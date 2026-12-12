@@ -1,0 +1,57 @@
+// German catalog for pi.ports.
+
+import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import type { messages } from "@earendil-works/p4/v1/ports";
+
+export const catalog = {
+	namespace: "pi.ports",
+	locale: "de",
+	messages: {
+		plugin: "Portweiterleitungen",
+		kindTitle: "Portweiterleitungen",
+		hiddenLine:
+			"Hier deaktiviert: Niemand hier und darunter sieht Portweiterleitungen, und Agenten hier können keine Ports weiterleiten.",
+		tickRead: "Portweiterleitungen sehen",
+		tickUse: "Ports weiterleiten",
+		tickManage: "Portweiterleitungen öffnen und schließen",
+		settingsNote: "Programme, die an einem Port eines Rechners lauschen, unter einer eigenen Adresse erreichbar.",
+		sessionNote: "Die Ports, die die Agenten dieser Sitzung weitergeleitet haben.",
+		noForwards: "Keine Ports weitergeleitet.",
+		forwardPort: "Port weiterleiten",
+		port: "Port",
+		name: "Name",
+		namePlaceholder: "Optional",
+		portOf: (port: number) => `Port ${port}`,
+		publicLabel: "Alle mit dem Link",
+		publicHint: "Alle dürfen sie ohne Anmeldung öffnen. Aus: nur der Eigentümer, angemeldet.",
+		openedByPerson: "Geöffnet von",
+		openedByAgents: "Geöffnet von den Agenten von",
+		openedElsewhere: "Nicht von diesem Pi geöffnet",
+		aSession: "einer Sitzung",
+		aPerson: "jemandem",
+		publicShort: "Öffentlich",
+		address: "Adresse",
+		publicAddress: "Öffentliche Adresse",
+		noAddress: "Noch nicht bekannt",
+		open: "Öffnen",
+		copyLink: "Link kopieren",
+		copied: "Kopiert",
+		closeForward: "Weiterleitung schließen",
+		forward: "Weiterleiten",
+		badPort: "Ein Port ist eine Zahl von 1 bis 65535.",
+		cardForwarding: "Leitet weiter",
+		cardForwarded: "Weitergeleitet",
+		cardListing: "Listet",
+		cardListed: "Gelistet",
+		cardClosing: "Schließt",
+		cardClosed: "Geschlossen",
+		cardForwards: "Portweiterleitungen",
+		cardNoForwards: "Keine Ports weitergeleitet.",
+		cardRuns: (count: number) => (count === 1 ? "Einen Port weitergeleitet" : `${count} Ports weitergeleitet`),
+		noCarrier: "Dieser Rechner kann keine Ports weiterleiten.",
+		ownerOnly:
+			"Nur ein Eigentümer öffnet, ändert und schließt Portweiterleitungen: Sie laufen über das Konto des Eigentümers.",
+		notLetIn: "Du darfst die Portweiterleitungen dieses Rechners hier nicht sehen.",
+		noMachine: "Diese Unterhaltung arbeitet auf keinem Rechner und hat daher keine Ports zum Weiterleiten.",
+	} satisfies Partial<MessagesOf<typeof messages>>,
+} satisfies Translation;

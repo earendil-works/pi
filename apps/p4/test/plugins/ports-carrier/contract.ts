@@ -1,0 +1,30 @@
+// Two machine kinds for the ports plugin's tests (test code): a box whose forwards the plugin's in-memory carrier keeps
+// (`p4-test-ports.box`), and a bare machine no carrier carries (`p4-test-ports.bare`, as an SSH host); and the
+// carrier's own controls, which a test reaches through the carriers registry.
+
+import { obj } from "@earendil-works/p4/v1";
+import { type MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
+import type { ForwardStatus } from "@earendil-works/p4/v1/ports";
+import type { ForwardCarrier } from "@earendil-works/p4/v1/server/ports";
+import { testPortsPlugin } from "./plugin.ts";
+
+/** A box: its forwards carried by the test carrier. */
+export const Box = testPortsPlugin.thing("box", {
+	make: { atLeast: "editor", for: "people" },
+	implements: MachineV1,
+	version: 1,
+	ticks: {},
+	input: obj({}),
+});
+
+/** A machine no carrier carries. */
+export const Bare = testPortsPlugin.thing("bare", {
+	make: { atLeast: "editor", for: "people" },
+	implements: MachineV1,
+	version: 1,
+	ticks: {},
+	input: obj({}),
+});
+
+/** The test carrier: a carrier, and how a test makes a box unavailable or ready again. */
+export type TestCarrier = ForwardCarrier & { setStatus(machine: MachineId, status: ForwardStatus): void };
