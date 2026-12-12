@@ -72,7 +72,9 @@ describe("threadedImages", () => {
 	});
 
 	it("keeps the thread a new burst started while the idle one still terminated", async () => {
-		const images = threadedImages(new URL("./image-thread-id-worker.ts", import.meta.url), 20, async () => {
+		// Idle long enough that the second thread still runs when the third request comes (20 ms was not, on a loaded
+		// machine: a third thread answered it).
+		const images = threadedImages(new URL("./image-thread-id-worker.ts", import.meta.url), 250, async () => {
 			throw new Error("a worker is required");
 		});
 		const a = (await prepare(images))!.data;
