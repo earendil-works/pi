@@ -55,7 +55,7 @@ person chose. The page's side of the bridge is tested in p4's browser tests (`ap
 `scripts/test-pikit.sh` runs `swift test` (arguments passed on, `--filter` for one suite) and fails unless Swift
 Testing reported a run that passed (its header says why). `scripts/test-scripts.sh` runs the release scripts' tests,
 Bash files in `scripts/test/` (one per script), each test under `scripts/bounded 300`, on fixtures made from Sparkle's
-package artifact.
+package artifact; the scripts' tests in Swift are `PiKit/Tests/Scripts/`, which `test-pikit.sh` runs.
 
 The checks of the sources, which CI's test job runs too:
 
@@ -301,7 +301,7 @@ A channel holds its feed (`<channel>/appcast.xml`) and its files (`<channel>/fil
 as JSON (`<channel>`). The job holds the channel's Sparkle key and its OIDC tokens for dl, nothing else, and runs:
 
 - `scripts/sparkle-tools.sh`: Sparkle's command-line tools of the version the app embeds, from Sparkle's Swift package
-  artifact checked against the sha256 in `scripts/sparkle.env` (`scripts/test/sparkle-tools.sh` keeps it,
+  artifact checked against the sha256 in `scripts/sparkle.env` (`SparkleToolsTests` keeps it,
   `PiKit/Package.swift` and `scripts/sparkle-files.txt` one version);
 - `scripts/appcast.sh`: reads the channel's feed, which must be in the state the job found the channel in, checks its
   signature and every build it lists, downloads the DMGs of the 7 newest and checks each against its item, and refuses a
@@ -324,8 +324,9 @@ and a re-run of this run after it published fails, for a person to look.
 A delta is small only if a build changes no file it need not change: Sparkle compares file by file, and a file with an
 extended attribute holding a code signature makes no delta at all (only Mach-O files and bundles are signed, by
 `sign-app.sh`). `scripts/test/appcast.sh` runs `appcast.sh` against a stand-in of dl on the loopback
-(`scripts/test/stand-in-dl.py`) with the Sparkle tools of PiKit's resolved package; `scripts/test/publish.sh` and
-`scripts/test/channel.sh` run the other two against stand-ins of dl and GitHub.
+(`scripts/test/stand-in-dl.py`) with the Sparkle tools of PiKit's resolved package; `scripts/test/publish.sh` runs
+`publish.sh` against it, and `ChannelTests` (`PiKit/Tests/Scripts/`) runs `channel.sh` against stand-ins of dl and
+GitHub.
 
 ## Known limits
 

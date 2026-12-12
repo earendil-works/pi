@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # A stand-in of dl.earendil.com and of GitHub's OIDC token endpoint on the loopback, for the publishing scripts' tests
-# (scripts/test/appcast.sh, channel.sh, publish.sh; ERNDL-1384). It serves the folder <root> and writes its port to
+# (scripts/test/appcast.sh and publish.sh; ERNDL-1384). It serves the folder <root> and writes its port to
 # <port file> once it listens; it ends when the shell that started it does.
 #
 #   GET /token?…&audience=<origin>   {"value": "token-<n>"}, a new token each time

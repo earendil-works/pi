@@ -13,9 +13,10 @@
 # tests cannot reach, as generate_appcast makes none of them: a new feed whose signature fails, older items it changed
 # or dropped, a delta that applies but gives another app, duplicate deltas; the script checks them anyway.
 
-# A throwaway key pair: the private seed and the public key, base64, as Sparkle's tools and Info.plist take them.
-secret=sKP+7VNC246kks62E0xgaiXRTeCATwKhMTqEKaC8TYw=
-public=LNtnMmRabGWa1CwyAx6FWHBPHYNEyy9RzcpGQWP1opA=
+# The tests' throwaway key pair: the private seed and the public key, base64, as Sparkle's tools and Info.plist take
+# them.
+secret="$(sed -n 's/^SPARKLE_TEST_SEED=//p' Tests/sparkle-test-key.env)"
+public="$(sed -n 's/^SPARKLE_TEST_PUBLIC_KEY=//p' Tests/sparkle-test-key.env)"
 tools=PiKit/.build/artifacts/sparkle/Sparkle/bin
 
 # The version of minute $1 of 2026-12-10, 0 to 59.
