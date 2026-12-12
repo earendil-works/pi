@@ -4,6 +4,7 @@
 // codemode-park-deadline.test.ts.
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import {
+	type DocumentId,
 	type Harness,
 	LiveDoc,
 	MemoryStorage,
@@ -33,7 +34,7 @@ import {
 	statusOf,
 	untilParked,
 } from "./codemode-park-support.ts";
-import { flush } from "./session-support.ts";
+import { ControlledStorage, flush } from "./session-support.ts";
 import { deferred, eventually } from "./task-support.ts";
 
 async function start(chat: ParkChat, code: string) {
@@ -669,4 +670,70 @@ describe("stock: calls the model makes, gated directly (no code mode)", () => {
 			await harness.close(context);
 		});
 	}
+});
+
+/** Memory storage that holds the `count`th commit changing a code mode journal until `release()`. */
+class JournalHold extends ControlledStorage {
+	private readonly kinds = new Map<DocumentId, string>();
+	private journalCommits = 0;
+	readonly entered = deferred();
+	private readonly gate = deferred();
+	private readonly count: number;
+
+	constructor(count: number) {
+		super();
+		this.count = count;
+	}
+
+	release(): void {
+		this.gate.resolve();
+	}
+
+	override async commit(...args: Parameters<ControlledStorage["commit"]>) {
+		const [batches] = args;
+		for (const writes of batches)
+			for (const write of writes)
+				if (write.type === "document.create") this.kinds.set(write.record.id, write.record.kind);
+		const journal = batches.some((writes) =>
+			writes.some(
+				(write) =>
+					write.type === "document.change" && this.kinds.get(write.id) === CodemodeJournalDoc.definition.kind,
+			),
+		);
+		if (journal && ++this.journalCommits === this.count) {
+			this.entered.resolve();
+			await this.gate.promise;
+		}
+		return super.commit(...args);
+	}
+}
+
+describe("parking and the journal", () => {
+	it("waits for the count of a result's drain to be recorded before it parks", async () => {
+		const chat = parkChat();
+		// Journal commits: the first run's count, the slow call's result, then the count after it (held). The status
+		// watch is armed already: it was while the slow call ran.
+		const storage = new JournalHold(3);
+		chat.setup.faux.setResponses([
+			script(`const a = tools.gated({ label: "a" }); await tools.slow({ label: "p" }); return await a;`),
+			DONE,
+		]);
+		const { harness, root } = await openPark(chat, storage);
+		const submission = await root.submit({ type: "input", content: "go" }, context);
+		await untilStatus(harness, "gated", "a", "sleeping");
+		chat.release("p");
+		await storage.entered.promise;
+		// The gated call is parked and the VM idle, the count's commit held (every Session read waits behind it): the
+		// VM keeps running until the count is recorded.
+		for (let turn = 0; turn < 20; turn++) await flush();
+		expect(chat.counters.vmEnds).toBe(0);
+		storage.release();
+		await untilParked(harness, 1);
+		// Parked with every count recorded: a replay checks it.
+		const journal = await harness.snapshot(CodemodeJournalDoc, await scriptTask(harness), context);
+		expect(journal?.entries.map((entry) => entry.issuedAfter)).toEqual([2]);
+		await answer(harness, "a");
+		expect((await submission.wait(context)).status).toBe("done");
+		await harness.close(context);
+	});
 });

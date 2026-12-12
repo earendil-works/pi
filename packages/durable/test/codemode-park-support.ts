@@ -66,6 +66,8 @@ export type Counters = {
 	passes: string[];
 	/** The gated calls' tasks by label, as their gate saw them. */
 	gated: Map<string, TaskId>;
+	/** The code mode calls' tasks, one per attempt. */
+	attempts: TaskId[];
 	/** Results a gated call's `afterTool` saw, by label: the place a mailbox withdraws its request. */
 	withdrawn: string[];
 };
@@ -96,6 +98,7 @@ export function parkChat(options: { readonly extension?: boolean; readonly model
 		effects: new Map(),
 		passes: [],
 		gated: new Map(),
+		attempts: [],
 		withdrawn: [],
 	};
 	const start = sandbox.start.bind(sandbox);
@@ -118,6 +121,7 @@ export function parkChat(options: { readonly extension?: boolean; readonly model
 			: {
 					...tool,
 					execute: async (args, api, callContext) => {
+						counters.attempts.push(api.taskId);
 						await hooks.beforeAttempt?.();
 						return tool.execute(args, instrument(api, counters, hooks), callContext);
 					},

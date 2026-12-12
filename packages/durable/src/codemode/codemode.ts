@@ -34,7 +34,7 @@
  * or when the script diverges: it makes another call, or calls in another order, than the journal says. Each ends the
  * call with an error result.
  */
-import { type Context, withAbortSignal } from "@earendil-works/chord/context";
+import type { Context } from "@earendil-works/chord/context";
 import { ownedSlice } from "@earendil-works/chord/delta";
 import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type { TextContent } from "@earendil-works/pi-ai";
@@ -373,11 +373,12 @@ class CodemodeCall {
 	private readonly pending = new Map<number, TaskId>();
 	/** The VM's last report that it waits: having processed result `seq`, it had issued `issued` calls. */
 	private idle: { seq: number; issued: number } | undefined;
-	/** The park, once the call decided to park (the first decision wins): nothing launches, journals, or delivers after. */
+	/**
+	 * The park, once the call decided to park (the first decision wins). Deciding stops the VM, so the run is finished
+	 * (`stopped`): nothing launches, journals, or delivers after, and the waits for nested results end with the
+	 * invocation; the next attempt reads those results by key.
+	 */
 	private parked: Extract<ToolPark, { kind: "wait" }> | undefined;
-	/** Ends the waits for nested results at a park: the next attempt reads them by key. */
-	private readonly waits = new AbortController();
-	private readonly waitContext: Context;
 	/** Tells the call when its nested calls' statuses change; armed at the first script that could park. */
 	private readonly statuses: NestedStatusWatch;
 	/** Whether a park check runs, and whether another one was asked for meanwhile. */
@@ -394,7 +395,6 @@ class CodemodeCall {
 		this.options = options;
 		this.api = api;
 		this.context = context;
-		this.waitContext = withAbortSignal(this.waits.signal, context);
 		this.statuses = new NestedStatusWatch(api, () => void this.checkPark());
 		this.gate = new Promise((resolve) => {
 			this.openGate = resolve;
@@ -568,14 +568,9 @@ class CodemodeCall {
 		);
 	}
 
-	/** Whether nothing more may happen: the run has its outcome, or the call decided, failed, or parked. */
+	/** Whether nothing more may happen: the run has its outcome (a park stops it too), or the call decided or failed. */
 	private get stopped(): boolean {
-		return (
-			this.parked !== undefined ||
-			this.ended !== undefined ||
-			this.failure !== undefined ||
-			this.run?.finished === true
-		);
+		return this.ended !== undefined || this.failure !== undefined || this.run?.finished === true;
 	}
 
 	private fail(error: unknown): void {
@@ -630,9 +625,9 @@ class CodemodeCall {
 				const calls = [...this.pending.keys()];
 				const on = [...this.pending.values()];
 				if (!(await this.allParked(on))) continue;
-				// Unchanged meanwhile: the same calls outstanding, no result journaled, no call made.
+				// Unchanged meanwhile: the same calls outstanding, no result journaled, no call made. Nothing else the rule
+				// reads changes without one of these (a result removes its call; the VM reports idle only after a delivery).
 				if (
-					!this.mayPark() ||
 					this.journalLength !== journalLength ||
 					this.issued !== issued ||
 					this.pending.size !== calls.length ||
@@ -640,7 +635,7 @@ class CodemodeCall {
 				)
 					continue;
 				this.parked = { kind: "wait", on, policy: "any" };
-				this.waits.abort(new Error("The script parked"));
+				// Ends the run at once (`stopped`): what still arrives is dropped.
 				this.controller.abort(new Error("The script parked"));
 				return;
 			} while (this.recheck);
@@ -1058,7 +1053,7 @@ class CodemodeCall {
 				void this.checkPark();
 			}
 			try {
-				result = await nested.result(this.waitContext);
+				result = await nested.result(this.context);
 			} finally {
 				if (live) this.pending.delete(call.id);
 			}
