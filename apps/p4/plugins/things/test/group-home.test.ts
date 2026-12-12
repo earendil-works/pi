@@ -2,8 +2,8 @@
 // by its address (`/w/<pi>/<A>/g/<group>`, A managing it) for its manager, at a phone's width and a desktop's: Used in
 // reads "No role" (a normal state), a role picked there turns it into A's people row and taken away leaves the page
 // as it was; a member's Open their page shows only while `Locate` places them from A; a member present nowhere opens it
-// too, A an inert crumb, with no Used in; anyone else reads "Not available". Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// too, A an inert crumb, with no Used in, a co-member's sheet saying where their page opens; anyone else reads "Not
+// available". Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -76,7 +76,7 @@ describe("a group with no role, for others", { skip: BROWSER_SKIP }, () => {
 	it("opens at its home for a member present nowhere there, A an inert crumb, with no Used in", async () => {
 		await paging("kim", async (page, tree, writes) => {
 			const { pi, A } = tree;
-			const { kids } = await roleless(writes, A);
+			const { kids, leo } = await roleless(writes, A);
 			await writes.store((store, ctx) =>
 				store.addToGroup({ group: kids, person: tree.person.kim, source: { kind: "manual" } }, ctx),
 			);
@@ -84,6 +84,19 @@ describe("a group with no role, for others", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-things-members] [data-things-member]") !== null`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-things-group-used-in]")`), null);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-things-not-available]")`), null);
+			// Leo, placed nowhere from A, and Kim no manager: his sheet offers nothing and says where his page opens.
+			await press({ page }, `[data-things-member="${leo}"]`);
+			const sheet = `document.querySelector('[data-things-member-sheet="${leo}"]')`;
+			await page.browser.wait(
+				`${sheet}?.textContent.includes("Their page opens from a place you share with them.")`,
+			);
+			assert.equal(
+				await page.browser.evaluate(
+					`${sheet}.querySelector("[data-things-member-open], [data-things-member-remove]")`,
+				),
+				null,
+				"a co-member's sheet at a roleless home offers nothing",
+			);
 		});
 	});
 

@@ -244,6 +244,8 @@ export const page = thingsPlugin.messages(
 			removeFromGroup: (group: string) => `Remove from ${group}`,
 			removeMemberNote: (name: string, group: string) =>
 				`Removes ${name} from ${group}; they keep whatever they have elsewhere.`,
+			// A member's sheet with nothing to do: their page isn't located from the place the group is seen from.
+			memberNoPage: "Their page opens from a place you share with them.",
 			usedIn: "Used in",
 			roleInPlace: (place: string) => `Role in ${place}`,
 			noRole: "No role",

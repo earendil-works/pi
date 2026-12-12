@@ -194,7 +194,7 @@ function Members({
 /**
  * A member's sheet: Open their page (where `Locate` places them from `workspace`: a member of a group with no role
  * there may be placed nowhere here; disabled while it loads, so nothing below it moves), Remove from <group> (where
- * the manager may), its line saying what it does.
+ * the manager may), its line saying what it does; offering neither, one line saying where their page opens.
  */
 function MemberSheet({
 	joined,
@@ -216,43 +216,49 @@ function MemberSheet({
 	const action = useAction();
 	const person = joined.row.person;
 	const located = useLocate({ workspace, person });
+	const opens = located.kind !== "denied";
+	// Nothing to offer: one line says where their page opens, in place of an empty list.
+	const note =
+		onRemove !== undefined ? t("removeMemberNote", joined.row.name, group) : opens ? undefined : t("memberNoPage");
 	return (
 		<RowSheet
 			data={{ "data-things-member-sheet": person }}
 			Icon={PersonIcon}
 			line={sources}
-			note={onRemove === undefined ? undefined : t("removeMemberNote", joined.row.name, group)}
+			note={note}
 			onClose={onClose}
 			title={joined.row.name}
 		>
 			{({ close }) => (
 				<>
-					<RowList>
-						{located.kind === "denied" ? null : (
-							<ActionRow
-								data={{ "data-things-member-open": person }}
-								disabled={located.kind === "loading"}
-								Icon={ChevronRightIcon}
-								label={t("openPage", joined.row.name)}
-								onChoose={() => host.openTarget({ kind: "person", workspace, person })}
-								plain
-							/>
-						)}
-						{onRemove === undefined ? null : (
-							<ActionRow
-								danger
-								data={{ "data-things-member-remove": person }}
-								Icon={PersonRemoveIcon}
-								label={t("removeFromGroup", group)}
-								onChoose={() =>
-									action.run(async (ctx) => {
-										await onRemove(ctx);
-										close();
-									})
-								}
-							/>
-						)}
-					</RowList>
+					{!opens && onRemove === undefined ? null : (
+						<RowList>
+							{!opens ? null : (
+								<ActionRow
+									data={{ "data-things-member-open": person }}
+									disabled={located.kind === "loading"}
+									Icon={ChevronRightIcon}
+									label={t("openPage", joined.row.name)}
+									onChoose={() => host.openTarget({ kind: "person", workspace, person })}
+									plain
+								/>
+							)}
+							{onRemove === undefined ? null : (
+								<ActionRow
+									danger
+									data={{ "data-things-member-remove": person }}
+									Icon={PersonRemoveIcon}
+									label={t("removeFromGroup", group)}
+									onChoose={() =>
+										action.run(async (ctx) => {
+											await onRemove(ctx);
+											close();
+										})
+									}
+								/>
+							)}
+						</RowList>
+					)}
 					<ErrorLine text={action.error} />
 				</>
 			)}
