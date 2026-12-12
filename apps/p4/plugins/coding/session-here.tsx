@@ -2,7 +2,8 @@
 // who have the session open now, from `SessionPresence` (holding it counts the reader in: its `count` and its first
 // four by name, never everyone): on a desktop up to three overlapping initials (`PersonInitial`, of the first ones but
 // the reader) and "+N" for the rest, two and "+N" while the session's frame is narrow (beside other panes: a container
-// query on the frame); on a phone one compact element, a people icon and the count. Named "Anna, Leo, and 1 more are
+// query on the frame; in the window's title bar, while the window is narrow); on a phone one compact element, a
+// people icon and the count. Named "Anna, Leo, and 1 more are
 // here" (its label and tooltip: two names at most); nothing while the reader is the only one here (any number of their
 // own tabs). A press opens the one Share sheet: the session's Share (`Share`: its actions on top, then one list of the
 // people with a role), given who is here (`here`) from `SessionHere`, held only while the sheet shows and read to its

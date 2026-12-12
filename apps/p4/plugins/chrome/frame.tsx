@@ -1,18 +1,18 @@
 // The page's frame, the chrome's `PageRoot` (target §21 "The chrome"): what the page shows comes from the page host,
-// asked once (`usePageView`), so the frame knows the view's area before the view renders; `PageView` renders it. Around
-// it the top bar (the desktop's or the phone's, by the viewport), or for a whole-page view (`area: "page"`) only the
-// corner button no view can hide; an app drawing the page's top bar and account (`frame: "own"`) gets none at either
-// width, only an empty strip as tall as a host window's titlebar area (none in a browser), so the window's controls
-// cover nothing of the app and the window still drags, and the main area to the window's edges (no bar to inset it as,
-// `data-bar`): it places the chrome's `AppSwitcher` (which draws the page the frame gives it, `ShownPage`),
-// `ChromeMenu` (the statuses, `OwnBar`) and `Account` itself, drawn only while that bar is; when its view fails
-// (`ViewBoundary`), the frame draws its own bar with the account, so the way Home stays with the app's own controls
-// gone; an app that decides on the chrome (`frame: "app"`) gets the whole page without it until it says, with
-// `useChrome`, that the chrome shows (`ChromeChoice`). A page no app draws gets its title row above its view
+// asked once (`usePageView`), so the frame knows the view's area before the view renders; `PageView` renders it. Above
+// it the window's one title bar (`title-bar.tsx`), the same at both widths, which the page fills with items
+// (`TitleBarItem`, `TitleBarTitle`); for a whole-page view (`area: "page"`) no bar, only the corner button no view can
+// hide. The chrome puts its own items in the bar (the switcher; the statuses and the account, by the viewport's form),
+// but for an app that places them itself (`frame: "own"`): it places the chrome's `AppSwitcher` (which draws the page
+// the frame gives it, `ShownPage`), `ChromeMenu` (the statuses, `OwnBar`) and `Account`, drawn only while the app's
+// items are, and its main area reaches the window's edges below the bar (no padding, `data-bar`); when its view fails
+// (`ViewBoundary`), the chrome puts its own items back, the account among them, so the way Home stays with the app's
+// own controls gone. An app that decides on the chrome (`frame: "app"`) gets the whole page without it until it says,
+// with `useChrome`, that the chrome shows (`ChromeChoice`). A page no app draws gets its title row above its view
 // (`TargetTitle`). While the next address loads the frame draws what the page still draws (`useDrawnPage`, the base's
 // rule: the page drawn last, an app only while its plugin registers it), its bar with it, and gives `PageView` (and its
-// parts, `ShownPage`) that page. The view keeps one place in
-// the tree whatever the frame shows around it, so it keeps its state. The
+// parts, `ShownPage`) that page. The view keeps one place in the tree whatever the frame shows around it, so it keeps
+// its state. The
 // document stays at the window's height and the main area below the bar scrolls (frame.module.css): its position is
 // kept per history entry, and it takes the focus where the page arrives with nothing focused (`entry-scroll.ts`). `/me`
 // and an unknown path are the chrome's own; home without an app says there is nothing yet. The page's holds
@@ -32,6 +32,7 @@ import {
 	useRoute,
 } from "@earendil-works/p4/v1/web";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AppSwitcherPart } from "./app-switcher.tsx";
 import { ChromeChoice } from "./contract.web.ts";
 import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
 import { useEntryScroll } from "./entry-scroll.ts";
@@ -39,11 +40,12 @@ import styles from "./frame.module.css";
 import { HoldBoundary } from "./hold-boundary.tsx";
 import { MePage } from "./me-page.tsx";
 import { messages } from "./messages.ts";
-import { PhoneBar } from "./phone-bar.tsx";
+import { PhoneBarActions } from "./phone-bar.tsx";
 import { usePluginsChip } from "./plugins-chip.tsx";
 import { OwnBar, ShownPage } from "./shown-page.ts";
 import { TargetTitle } from "./target-title.tsx";
-import { TopBar } from "./top-bar.tsx";
+import { TitleBar, TitleBarProvider } from "./title-bar.tsx";
+import { TopBarActions } from "./top-bar.tsx";
 import { SlotProvider, useSlotFilled } from "./top-bar-slot.tsx";
 import { ViewBoundary } from "./view-boundary.tsx";
 
@@ -61,7 +63,9 @@ export function Frame() {
 			{holds.map(({ key, plugin, Hold }) => (
 				<HoldBoundary Hold={Hold} key={key} plugin={plugin} />
 			))}
-			<Chrome onSlot={setSlot} />
+			<TitleBarProvider>
+				<Chrome onSlot={setSlot} />
+			</TitleBarProvider>
 		</SlotProvider>
 	);
 }
@@ -84,17 +88,23 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	const bare = page.kind === "loading" || (page.kind === "app" && page.app.frame === "app" && said !== true);
 	const whole = (page.kind === "target" && page.area === "page") || bare;
 	useEntryScroll(main, next.kind === "loading" ? "loading" : whole ? "page" : "main");
-	// Whether the page's view failed (`ViewBoundary`): an app that draws the page's top bar and account drew them in
-	// that view, so the frame draws its bar with the account while the failure shows.
+	// Whether the page's view failed (`ViewBoundary`): an app that places the chrome's items itself placed them in that
+	// view, so the chrome puts its own into the bar while the failure shows.
 	const [failed, setFailed] = useState(false);
 	const own = !whole && !failed && page.kind === "app" && page.app.frame === "own";
 	// What an app's own bar gets: one object while the chip's state is the same, so its menu renders only for a change.
 	const ownBar = useMemo(() => ({ chip }), [chip]);
-	const bar = narrow ? (
-		<PhoneBar chip={chip} onSlot={onSlot} slot={slot} shown={shownView(page)} />
-	) : (
-		<TopBar chip={chip} />
-	);
+	// The chrome's own items, but for an app that places them itself.
+	const items = own
+		? undefined
+		: {
+				leading: <AppSwitcherPart />,
+				trailing: narrow ? (
+					<PhoneBarActions chip={chip} onSlot={onSlot} shown={shownView(page)} slot={slot} />
+				) : (
+					<TopBarActions chip={chip} />
+				),
+			};
 	return (
 		<ShownPage.Provider value={page}>
 			<Layout.Root
@@ -103,7 +113,7 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 				data-bar={own ? "own" : undefined}
 				data-frame={page.kind}
 			>
-				{whole ? null : own ? <div className={styles.titlebarStrip} data-titlebar-strip="" /> : bar}
+				{whole ? null : <TitleBar chrome={items} form={narrow ? "phone" : "desktop"} />}
 				<Layout.Main className={styles.main} ref={main}>
 					<ChromeChoice.Provider value={setSaid}>
 						<OwnBar.Provider value={own ? ownBar : undefined}>

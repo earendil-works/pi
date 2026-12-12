@@ -491,7 +491,7 @@ export type TitleRowProps = {
 };
 
 /**
- * The one title row of a screen (target §18: the coding app's main-area headers, the chrome's row over a page no app
+ * The one title row of a screen (target §18: a placed session frame's header, the chrome's row over a page no app
  * draws): `lead`, the title block (`mark`, the name, "· Settings" muted after it while its Settings show, `line` beside
  * it on a desktop, under it on a phone), `actions`, the gear, `end`. The title gives way first (truncated), every
  * button keeps its size. The gear opens and closes the shown thing's Settings, pressed while they show; one whose

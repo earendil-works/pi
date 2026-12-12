@@ -1,7 +1,7 @@
 // The view's boundary (`view-boundary.tsx`) in a browser: a view that throws shows a sentence in its place, the error's
-// text folded below, the bar staying, and is reported; another address renders afresh. An app drawing the page's top
-// bar and the account itself (`frame: "own"`) whose view throws gets the chrome's bar, the account in it, at both
-// widths, until it renders again. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// text folded below, the bar staying, and is reported; another address renders afresh. An app placing the chrome's
+// parts in the title bar itself (`frame: "own"`) whose view throws gets the chrome's own items, the account among them,
+// at both widths, until it renders again. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -34,7 +34,7 @@ describe("the view's boundary", { skip: BROWSER_SKIP }, () => {
 
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
-		it(`gives an app with its own bar the chrome's bar while its view fails (${form})`, async () => {
+		it(`gives an app placing the chrome's items the chrome's own items while its view fails (${form})`, async () => {
 			await chromePage(
 				"anna",
 				async (page) => {
@@ -43,23 +43,20 @@ describe("the view's boundary", { skip: BROWSER_SKIP }, () => {
 						browser.wait(
 							`document.querySelector(${JSON.stringify(selector)})?.checkVisibility({ visibilityProperty: true }) === true`,
 						);
+					const homes = `document.querySelectorAll("[data-title-bar] [data-switcher-pi]").length`;
 					await page.open(`/-/fine?app=${TestOwnApp}`);
-					await shown("[data-own-bar] [data-switcher]");
-					assert.equal(await browser.evaluate(`document.querySelector("[data-top-bar]") === null`), true);
-					// Its view throws: the app's switcher went with it, so the chrome's bar comes, the account in it.
+					await shown("[data-title-bar] [data-own-bar] [data-switcher]");
+					assert.equal(await browser.evaluate(homes), 1, "the app's switcher only, none of the chrome's");
+					// Its view throws: the app's items went with it, so the chrome's own come, the account among them.
 					await browser.evaluate(`navigation.navigate("/-/throws?app=${TestOwnApp}")`);
 					await shown("[data-view-error]");
-					await shown("[data-top-bar] [data-switcher-pi]");
-					await shown("[data-top-bar] [data-account-menu]");
-					assert.equal(
-						await browser.evaluate(`document.querySelector("[data-titlebar-strip]") === null`),
-						true,
-						"no strip in the bar's place",
-					);
-					// It renders again at another address: its own bar, and no chrome bar over it.
+					await shown("[data-title-bar] [data-switcher-pi]");
+					await shown("[data-title-bar] [data-account-menu]");
+					assert.equal(await browser.evaluate(`document.querySelector("[data-own-bar]") === null`), true);
+					// It renders again at another address: its own items, and none of the chrome's.
 					await browser.evaluate(`navigation.navigate("/-/fine?app=${TestOwnApp}")`);
-					await shown("[data-own-bar] [data-switcher]");
-					await browser.wait(`document.querySelector("[data-top-bar]") === null`);
+					await shown("[data-title-bar] [data-own-bar] [data-switcher]");
+					await browser.wait(`${homes} === 1`);
 					const errors = browser.errors.splice(0);
 					assert.ok(
 						errors.every(

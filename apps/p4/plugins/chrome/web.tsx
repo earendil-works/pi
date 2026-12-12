@@ -1,6 +1,6 @@
-// The chrome plugin's web facet: the page's root (`PageRoot`, the frame), the components it offers (the app switcher,
-// the app tiles, the top bar's slot, the account's way in from an app's own phone bar, the person for an app placing
-// the account itself, the Plugins page), Pi's This Pi
+// The chrome plugin's web facet: the page's root (`PageRoot`, the frame), the components it offers (the title bar's
+// items, title and slot, the app switcher, the app tiles, the View sheet's slot, the statuses and the person for an app
+// placing them itself, the Plugins page), Pi's This Pi
 // → Plugins row (`PiSettings`), its texts, the person's Theme and Language editors on `/me`, and the page's
 // holds it brings: `Me`, Pi, the owner's `pi.control.plugins` (the Plugins chip) and the appearance, held from the
 // page's start for its life.
@@ -22,7 +22,17 @@ import { AccountPart } from "./account-menu.tsx";
 import { PlacedSwitcher } from "./app-switcher.tsx";
 import { AppTilesPart } from "./app-tiles.tsx";
 import { ChromeMenuPart } from "./chrome-menu.tsx";
-import { Account, AppSwitcher, AppTiles, ChromeMenu, PersonInitial, PluginsPage, TopBarSlot } from "./contract.web.ts";
+import {
+	Account,
+	AppSwitcher,
+	AppTiles,
+	ChromeMenu,
+	PersonInitial,
+	PluginsPage,
+	TitleBarItem,
+	TitleBarTitle,
+	TopBarSlot,
+} from "./contract.web.ts";
 import { Frame } from "./frame.tsx";
 import { LanguagePicker } from "./language.tsx";
 import { Language } from "./language-preference.ts";
@@ -34,12 +44,15 @@ import { PluginsPage as PluginsPagePart, PluginsSettingRow } from "./plugins-pag
 import { Theme } from "./preferences.ts";
 import { TextSizeHold } from "./text-size.tsx";
 import { AppearanceHold, ThemePicker } from "./theme.tsx";
+import { TitleBarItemPart, TitleBarTitlePart } from "./title-bar-items.tsx";
 import { TopBarSlotPart } from "./top-bar-slot.tsx";
 
 export default defineFacet((_host, self) => {
 	pluginTitle(self, { plugin: chromePlugin.name, title: messages.message("plugin"), Icon: MenuIcon });
 	self.contribute(PageRoot, Frame);
 	self.contribute(Components, [
+		componentOf(TitleBarItem, TitleBarItemPart),
+		componentOf(TitleBarTitle, TitleBarTitlePart),
 		componentOf(AppSwitcher, PlacedSwitcher),
 		componentOf(TopBarSlot, TopBarSlotPart),
 		componentOf(AppTiles, AppTilesPart),

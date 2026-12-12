@@ -1,16 +1,23 @@
 // The coding app's start (ERNDL-1275): the main area when the address ends at the rail's root with no other focus, or
 // when "new session" asked for it at a place (`StartOpener`, the piece `~new/<workspace>`), at both widths: the start
 // composer with its Where preset to the place (`start-composer.tsx`), the rail's root the top of the places Where
-// offers. No title and no gear: the place is the Where pill already, Pi's Settings the rail foot's ⚙, a place's its
-// row's ⋯; on a phone only the ☰ opening the rail stands above it, the chrome's statuses (`ChromeMenu`) at its end,
-// which stand alone there on a desktop while the sidebar is collapsed (`useStatusesInMain`).
+// offers. No title and no gear in the window's title bar: the place is the Where pill already, Pi's Settings the rail
+// foot's ⚙, a place's its row's ⋯; on a phone the bar holds only the ☰ opening the rail (`app-frame.tsx`) and the
+// chrome's statuses (`ChromeMenu`) at its end.
 
 import type { KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { Settings, useMessages, useNames, useWatch, useWorkspace, WorkspaceTitle } from "@earendil-works/p4/v1/web";
-import { ChromeMenu, PluginsPage } from "@earendil-works/p4/v1/web/chrome";
+import {
+	Settings,
+	useMessages,
+	useNames,
+	useNarrowViewport,
+	useWatch,
+	useWorkspace,
+	WorkspaceTitle,
+} from "@earendil-works/p4/v1/web";
+import { ChromeMenu, PluginsPage, TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 import { createContext, useContext, useMemo } from "react";
-import { RailButton, useStatusesInMain } from "./app-frame.tsx";
 import styles from "./coding.module.css";
 import { StartComposer } from "./contract.web.ts";
 import { MainHeader } from "./main-header.tsx";
@@ -28,16 +35,13 @@ export function useNewSession(): ReadonlyMap<KindName, (place: WorkspaceId) => v
 
 /** The start screen, its Where preset to `place`. */
 export function Start({ place }: { readonly place: WorkspaceId }) {
-	const statuses = useStatusesInMain();
+	const narrow = useNarrowViewport();
 	return (
 		<div className={styles.screen} data-coding-start="">
-			{statuses ? (
-				<div className={styles.startBar}>
-					<RailButton />
-					<span className={styles.startBarEnd}>
-						<ChromeMenu />
-					</span>
-				</div>
+			{narrow ? (
+				<TitleBarItem slot="trailing">
+					<ChromeMenu />
+				</TitleBarItem>
 			) : null}
 			<div className={styles.hosted}>
 				<StartComposer place={place} />

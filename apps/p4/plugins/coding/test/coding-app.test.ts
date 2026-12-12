@@ -84,7 +84,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
-		it(`the start screen draws no title and no gear: on a phone the ☰ above it, no other button (${form})`, async () => {
+		it(`the start screen draws no title and no gear: on a phone ☰ leads the title bar, no other button (${form})`, async () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
@@ -94,10 +94,24 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 					await browser.evaluate<string>(
 						`[...document.querySelectorAll("[data-coding-start] :is(button, h1, h2, [data-coding-place-header])")]
 							.filter((e) => !e.closest("[data-coding-start-composer]"))
+							.map((e) => e.outerHTML.slice(0, 60))
+							.join(",")`,
+					),
+					"",
+					"nothing above the composer",
+				);
+				// The title bar: no title; besides a desktop's switcher, statuses and sidebar control, only ☰ on a phone (the
+				// statuses say nothing here).
+				assert.equal(await browser.evaluate(`document.querySelector("[data-title-bar-title]") === null`), true);
+				assert.equal(
+					await browser.evaluate<string>(
+						`[...document.querySelectorAll("[data-title-bar] :is(button, a)")]
+							.filter((e) => !e.closest("[data-coding-rail-head]"))
 							.map((e) => e.getAttribute("data-coding-rail-open") === null ? e.outerHTML.slice(0, 60) : "☰")
 							.join(",")`,
 					),
 					viewport.phone ? "☰" : "",
+					"☰ leads the phone's bar",
 				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);

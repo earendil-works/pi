@@ -58,9 +58,9 @@ export type AppView<R = undefined> = {
 	readonly settings?: R;
 	readonly listed?: boolean;
 	/**
-	 * How the page's frame (the top bar with the app switcher and the account, on a phone its bar) goes with the app:
-	 * `"own"`, the app draws the page's top bar and the account itself at both widths, and the frame draws none over it
-	 * (while the app's view has failed, the frame draws its own in its place); `"app"`, the app decides whether the
+	 * How the page's frame (the title bar with the app switcher and the account) goes with the app: `"own"`, the app
+	 * places the switcher, the statuses and the account itself at both widths, and the chrome adds none of its own
+	 * (while the app's view has failed, the chrome puts its own back); `"app"`, the app decides whether the
 	 * frame shows, with `useChrome(visible)` (`/v1/web/chrome`) while it renders, and until its first call the frame
 	 * stays hidden (a reader the app keeps in never sees it flash). Without it the frame shows above the app as always.
 	 */

@@ -1,8 +1,10 @@
 // The hub app: drawn wherever a place on the address's path opens with it (a hub does from its first commit). Its rail
 // lists the teams below its root (held by the app's frame for its whole life: present ones are app links built from
-// the level it holds, `useAppLinks`, reading nothing per row; inert ones are named only); its main area shows the focus's own view by the view order, hosted with the rest of the app's piece, or a
-// level's Settings under `~settings`. Named where no place opening with it is above the target (the switcher's pick),
-// it can't show the target and says so (`AppCannotShow`).
+// the level it holds, `useAppLinks`, reading nothing per row; inert ones are named only); its main area shows the
+// focus's own view by the view order, hosted with the rest of the app's piece, or a level's Settings under `~settings`.
+// At the hub itself the window's title bar names it and holds its Settings button (`TitleBarTitle`, `TitleBarItem`).
+// Named where no place opening with it is above the target (the switcher's pick), it can't show the target and says so
+// (`AppCannotShow`).
 import { Button, Link, Stack, Text } from "@earendil-works/elanor-react";
 import type { PathRow, WorkspaceId } from "@earendil-works/p4/v1";
 import { compareNames } from "@earendil-works/p4/v1";
@@ -20,6 +22,7 @@ import {
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
+import { TitleBarItem, TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
 import { useMemo } from "react";
 import { HubApp, Team } from "./contract.ts";
 import type { HubMode } from "./hub-route.ts";
@@ -76,7 +79,10 @@ function Teams({ root, path }: { readonly root: WorkspaceId; readonly path: read
 	);
 }
 
-/** The main area: a level's Settings under `~settings`, a prompt at the hub itself, else the focus's own view. */
+/**
+ * The main area: a level's Settings under `~settings`; at the hub itself a prompt, the hub's name and its Settings
+ * button in the window's title bar; else the focus's own view.
+ */
 function Main({
 	root,
 	path,
@@ -94,13 +100,17 @@ function Main({
 		return <Settings key={level} target={{ kind: "workspace", workspace: level }} />;
 	}
 	if (focus === null) {
+		const name = path.at(-1)?.name ?? "";
 		return (
-			<Stack gap="small">
-				<Text>{t("pickOne", path.at(-1)?.name ?? "")}</Text>
-				<Button hierarchy="tertiary" data-team-gear onClick={() => route.go("settings")}>
-					{t("settings")}
-				</Button>
-			</Stack>
+			<>
+				<TitleBarTitle title={name} />
+				<TitleBarItem slot="trailing">
+					<Button hierarchy="tertiary" data-team-gear onClick={() => route.go("settings")}>
+						{t("settings")}
+					</Button>
+				</TitleBarItem>
+				<Text>{t("pickOne", name)}</Text>
+			</>
 		);
 	}
 	return <Focused target={focus} route={route} />;

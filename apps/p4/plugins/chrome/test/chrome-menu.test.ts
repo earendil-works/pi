@@ -1,7 +1,8 @@
-// `ChromeMenu` (`chrome-menu.tsx`) and `Account` (`account-menu.tsx`) in a browser, placed by an app drawing the page's
-// top bar and the account itself (`frame: "own"`, the test app's `p4-test-app.own`): the chrome draws no bar over the
-// app at either width, its menu no account; the account the app placed is in the viewport's form, on a desktop the
-// account menu with the person's name (no sheet), on a phone the button opening the account sheet. Light and dark.
+// `ChromeMenu` (`chrome-menu.tsx`) and `Account` (`account-menu.tsx`) in a browser, placed in the window's title bar by
+// an app placing the chrome's items itself (`frame: "own"`, the test app's `p4-test-app.own`): the chrome adds none of
+// its own items to the bar at either width, its menu no account; the account the app placed is in the viewport's form,
+// on a desktop the account menu with the person's name (no sheet), on a phone the button opening the account sheet.
+// Light and dark.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -36,13 +37,12 @@ async function ownBarPage(
 	const page = await openPage({ plugins: ["test/plugins/test-app"], as: owner, viewport, colorScheme }, context);
 	try {
 		await page.open(OWN_BAR);
-		await page.browser.wait(shown("[data-own-bar] [data-switcher]"));
-		assert.equal(await page.browser.evaluate(none("[data-top-bar]")), true, "no chrome bar over the app");
-		await page.browser.wait(shown("[data-own-bar] [data-account-menu]"));
+		await page.browser.wait(shown("[data-title-bar] [data-own-bar] [data-switcher]"));
+		await page.browser.wait(shown("[data-title-bar] [data-own-trailing] [data-account-menu]"));
 		assert.equal(
-			await page.browser.evaluate(`document.querySelectorAll("[data-own-bar] [data-account-menu]").length`),
+			await page.browser.evaluate(`document.querySelectorAll("[data-title-bar] [data-account-menu]").length`),
 			1,
-			"the app's account only: none in the menu",
+			"the app's account only: none of the chrome's, none in the menu",
 		);
 		await fn(page);
 		assert.deepEqual(page.browser.errors, []);
@@ -52,12 +52,11 @@ async function ownBarPage(
 	}
 }
 
-describe("the chrome's menu and account in an app's own bar", { skip: BROWSER_SKIP }, () => {
+describe("the chrome's menu and account placed by an app in the title bar", { skip: BROWSER_SKIP }, () => {
 	for (const colorScheme of ["light", "dark"] as const) {
 		it(`gives the account as the desktop's menu on a desktop (${colorScheme})`, async () => {
 			await ownBarPage(DESKTOP, colorScheme, async ({ browser }) => {
-				await browser.wait(shown("[data-own-bar] [data-account-menu]"));
-				await browser.click("[data-own-bar] [data-account-menu]");
+				await browser.click("[data-own-trailing] [data-account-menu]");
 				await browser.wait(shown("[data-account-popup] [data-account-me]"));
 				assert.equal(await browser.evaluate(none("[data-account-sheet]")), true, "no account sheet");
 			});
@@ -65,8 +64,7 @@ describe("the chrome's menu and account in an app's own bar", { skip: BROWSER_SK
 
 		it(`gives the account as the phone's button and sheet on a phone (${colorScheme})`, async () => {
 			await ownBarPage(PHONE, colorScheme, async ({ browser }) => {
-				await browser.wait(shown("[data-own-bar] [data-account-menu]"));
-				await browser.click("[data-own-bar] [data-account-menu]");
+				await browser.click("[data-own-trailing] [data-account-menu]");
 				await browser.wait(shown("[data-account-sheet] [data-account-me]"));
 			});
 		});

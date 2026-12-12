@@ -5,12 +5,14 @@
 // opens with (its `making`, `server.ts`) and which shows only targets with a workspace of that kind on their path
 // (elsewhere `AppCannotShow`), the app `p4-test-app.kiosk` (not listed; it decides on the chrome, `frame: "app"`:
 // hidden at its piece `hidden`, shown at `shown`, never said at `silent`), the app `p4-test-app.own` (not listed; it
-// draws the page's top bar and the account itself, `frame: "own"`, with the chrome's `AppSwitcher`, `ChromeMenu` and
-// `Account` in it, and throws at its piece `throws`), and
+// places the chrome's items itself, `frame: "own"`: the chrome's `AppSwitcher` and `ChromeMenu` in a title bar item at
+// "leading", `Account` at "trailing", and its title, `TitleBarTitle`; at its piece `second` a second title after it;
+// it throws at its piece `throws`), and
 // the app `p4-test-app.nested`, which `p4-test-app.nested` workspaces open with (its Settings piece `settings`, drawing
 // the focus's Settings face), each
-// printing its `AppProps` and hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes)
-// for a workspace focus: the app's tab, then the items' focused pane, in one address; each with an opening probe
+// printing its `AppProps` and hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes;
+// a title bar item and title of its own, shown only while it is the page's top view) for a workspace focus: the
+// app's tab, then the items' focused pane, in one address; each with an opening probe
 // (`openTarget` of an id typed in, naming no choice or the view `p4-test-app.wide`, and `useOpenWorkspace`). The
 // child's own view (with the opening probe too); the all-workspace views `p4-test-app.wide`, `p4-test-app.tabs` (a host
 // of tabs by target: the focused tab's piece from the address, the others' from the stored grid), `p4-test-app.solo`
@@ -38,7 +40,15 @@ import {
 	workspacePage,
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
-import { Account, AppSwitcher, ChromeMenu, TopBarSlot, useChrome } from "@earendil-works/p4/v1/web/chrome";
+import {
+	Account,
+	AppSwitcher,
+	ChromeMenu,
+	TitleBarItem,
+	TitleBarTitle,
+	TopBarSlot,
+	useChrome,
+} from "@earendil-works/p4/v1/web/chrome";
 import {
 	activatePane,
 	closePanes,
@@ -128,7 +138,7 @@ export default defineFacet((_host, self) => {
 		listed: false,
 		frame: "app",
 	});
-	// It draws the page's top bar and the account itself at both widths.
+	// It places the chrome's items in the title bar itself at both widths.
 	appView(self, {
 		app: TestOwnApp,
 		title: title("own"),
@@ -206,18 +216,27 @@ function KioskApp(props: AppProps<string | undefined>) {
 }
 
 /**
- * The app with its own bar: the chrome's switcher, menu and account in a header of its own, over its probe; it throws
- * while it renders at its piece `throws`.
+ * The app placing the chrome's items itself: the chrome's switcher and menu at "leading" (`data-own-bar`), its title,
+ * the account at "trailing", over its probe; at its piece `second` a second title (`data-own-second`); it throws while
+ * it renders at its piece `throws`.
  */
 function OwnBar(props: AppProps<string | undefined>) {
 	if (props.route.value === "throws") throw new Error(`${TestOwnApp} threw`);
 	return (
 		<>
-			<header data-own-bar="">
-				<AppSwitcher />
-				<ChromeMenu />
-				<Account />
-			</header>
+			<TitleBarItem slot="leading">
+				<span data-own-bar="">
+					<AppSwitcher />
+					<ChromeMenu />
+				</span>
+			</TitleBarItem>
+			<TitleBarTitle subtitle={<span data-own-subtitle="">sub</span>} title={<span data-own-title="">Own</span>} />
+			{props.route.value === "second" ? <TitleBarTitle title={<span data-own-second="">Second</span>} /> : null}
+			<TitleBarItem slot="trailing">
+				<span data-own-trailing="">
+					<Account />
+				</span>
+			</TitleBarItem>
 			<AppProbe {...props} app={TestOwnApp} />
 		</>
 	);
@@ -443,6 +462,13 @@ function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
 	const focused = route.value as PaneId | undefined;
 	return (
 		<div data-items={workspace} data-focused={route.value ?? ""} style={{ height: 300 }}>
+			{/* In the window's title bar only as the page's top view: hosted in an app, nothing. */}
+			<TitleBarItem slot="trailing">
+				<button data-items-trailing={workspace} type="button">
+					items
+				</button>
+			</TitleBarItem>
+			<TitleBarTitle title={<span data-items-title={workspace}>Items</span>} />
 			<PaneLayout
 				panes={panes}
 				tree={tree}

@@ -1,28 +1,19 @@
-// The desktop's top bar (target §21 "The chrome"), Elanor's `Layout.Header` with `TopNavigation`: the app switcher
-// (`AppSwitcher`: π Home and "<App> ▾") on the left; the owner's Plugins chip, the connection and the account menu on
-// the right. The bar names only the app: what the page shows says itself in the main area (an app's header, a view's
-// title row), and where it is, the app's own rail.
+// The chrome's own trailing items in a desktop's title bar (target §21 "The chrome"; the bar is `title-bar.tsx`, its
+// leading item the app switcher): the owner's Plugins chip, the connection and the account menu, at the bar's end. The
+// bar names only the app and what the page puts in it: where the page is, the app's own rail says.
 
-import { Layout, TopNavigation } from "@earendil-works/elanor-react";
 import { AccountMenu } from "./account-menu.tsx";
-import { AppSwitcherPart } from "./app-switcher.tsx";
 import type { ChipState } from "./chip-state.ts";
 import { ConnectionStatus } from "./connection.tsx";
 import { PluginsChip } from "./plugins-chip.tsx";
-import styles from "./top-bar.module.css";
 
-/** The desktop's bar, with the owner's Plugins chip (`chip`). */
-export function TopBar({ chip }: { readonly chip: ChipState }) {
+/** The desktop's own trailing items, with the owner's Plugins chip (`chip`). */
+export function TopBarActions({ chip }: { readonly chip: ChipState }) {
 	return (
-		<Layout.Header data-top-bar="desktop" render={<TopNavigation.Root className={styles.bar} />}>
-			<TopNavigation.Identity className={styles.identity}>
-				<AppSwitcherPart />
-			</TopNavigation.Identity>
-			<TopNavigation.Actions className={`${styles.actions} ${styles.boundedActions}`}>
-				{chip.kind === "none" ? null : <PluginsChip compact={false} state={chip} />}
-				<ConnectionStatus narrow={false} />
-				<AccountMenu />
-			</TopNavigation.Actions>
-		</Layout.Header>
+		<>
+			{chip.kind === "none" ? null : <PluginsChip compact={false} state={chip} />}
+			<ConnectionStatus narrow={false} />
+			<AccountMenu />
+		</>
 	);
 }

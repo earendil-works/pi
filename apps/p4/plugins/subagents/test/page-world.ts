@@ -90,10 +90,14 @@ export function shown(selector: string): string {
 	return `document.querySelector(${JSON.stringify(selector)})?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`;
 }
 
-/** The host a case runs in: the session's own view, or the coding app's frame. */
+/**
+ * The host a case runs in: the session's own view, or the coding app's frame; `header` where its header (the
+ * subagent's breadcrumb) is: in the view, or in the window's title bar.
+ */
 export type Host = {
 	readonly name: string;
 	readonly root: string;
+	readonly header: string;
 	readonly address: (w: CodingWorld, piece: string) => string;
 };
 
@@ -101,11 +105,13 @@ export const HOSTS: readonly Host[] = [
 	{
 		name: "the session's own view",
 		root: "[data-transcript-session]",
+		header: "[data-transcript-session]",
 		address: (w, piece) => pathTo([w.pi, w.p3, w.deployFix], `${piece}?view=pi.transcript.session`),
 	},
 	{
 		name: "the coding app's frame",
 		root: "[data-coding-session]",
+		header: "[data-title-bar]",
 		address: (w, piece) => pathTo([w.pi, w.p3, w.deployFix], `${piece}?app=pi.coding.app`),
 	},
 ];

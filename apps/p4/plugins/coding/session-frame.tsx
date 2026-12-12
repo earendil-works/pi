@@ -17,7 +17,8 @@
 // conversation's answers mark the session read. Archived or gone for the reader, it is "Not available" in place, the
 // address kept. Placed by another app (`SessionFrame`, `contract.web.ts`: `PlacedSessionFrame`), the frame keeps its
 // focused view and conversation in its own state, never the address (no history step: Back is the placing app's), and
-// its gear opens the session's Settings face where moves go (the page's view host).
+// its gear opens the session's Settings face where moves go (the page's view host). The header goes to the window's
+// title bar, a placed frame's to the frame's own top (`MainHeader`, `HeaderPlace`).
 
 import { Skeleton } from "@earendil-works/elanor-react";
 import { type SessionId, type Workspace, withTicks } from "@earendil-works/p4/v1";
@@ -54,6 +55,7 @@ import { type AreaGrid, areaGridKey, FRESH_AREA, parseAreaGrid } from "./area-gr
 import { useAreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
 import type { SessionFrameProps } from "./contract.web.ts";
+import { HeaderPlace } from "./main-header.tsx";
 import { useMarkRead } from "./mark-read.ts";
 import { SessionArea } from "./session-area.tsx";
 import { SessionHeader } from "./session-header.tsx";
@@ -84,9 +86,11 @@ function Placed({ session }: SessionFrameProps) {
 	);
 	return (
 		<SettingsRoute.Provider value={settings}>
-			<div className={styles.placed}>
-				<RoutedSessionFrame route={route} session={session} />
-			</div>
+			<HeaderPlace.Provider value="frame">
+				<div className={styles.placed}>
+					<RoutedSessionFrame route={route} session={session} />
+				</div>
+			</HeaderPlace.Provider>
 		</SettingsRoute.Provider>
 	);
 }
@@ -212,19 +216,17 @@ function FrameBody({
 		<OpenConversationProvider value={open}>
 			<SessionSideProvider value={moves.side}>
 				<div className={styles.frame} data-coding-session={session}>
-					<div className={styles.frameHead}>
-						<SessionHeader
-							conversation={shown}
-							items={parts.header}
-							onToggle={moves.act.toggle}
-							open={moves.openParts}
-							session={session}
-							side={parts.toggles}
-							subagent={subagent}
-							things={moves.narrow ? undefined : thingsButton}
-							workspace={held}
-						/>
-					</div>
+					<SessionHeader
+						conversation={shown}
+						items={parts.header}
+						onToggle={moves.act.toggle}
+						open={moves.openParts}
+						session={session}
+						side={parts.toggles}
+						subagent={subagent}
+						things={moves.narrow ? undefined : thingsButton}
+						workspace={held}
+					/>
 					<SessionArea
 						conversation={shown}
 						entries={parts.side}

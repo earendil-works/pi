@@ -1,9 +1,11 @@
 // The chrome's web contract (`@earendil-works/p4/v1/web/chrome`, target §18): the components it offers others, as
-// tokens; their implementations come with the chrome's web facet (`Components`). `AppSwitcher`: the app switcher (π,
-// the way Home, and "<App> ▾"), the one the chrome draws in its bar, for an app that draws its own bar to place in it.
+// tokens; their implementations come with the chrome's web facet (`Components`). `TitleBarItem`, `TitleBarTitle`: what
+// a screen puts into the window's one title bar, which the chrome draws (its buttons and its title). `AppSwitcher`: the
+// app switcher (π, the way Home, and "<App> ▾"), the one the chrome puts in its bar, for an app that places the
+// chrome's items itself.
 // `AppTiles`: the same apps as a grid of tiles, for a launcher (the home app) and an app's "can't show" screen
-// (`AppCannotShow`). `TopBarSlot`: where the page's top view puts controls of its own into the top bar (on a phone, the
-// View sheet's "This tab"). `ChromeMenu`: the chrome's statuses for an app that draws the page's top bar and account
+// (`AppCannotShow`). `TopBarSlot`: where the page's top view puts controls of its own into the phone's View sheet
+// ("This tab"). `ChromeMenu`: the chrome's statuses for an app that places the switcher, the statuses and the account
 // itself (`appView`'s `frame: "own"`). `Account`: the person and their account, for such an app to place.
 // `PersonInitial`: a person as their initial in a circle, `Account`'s and wherever people show small (who is here).
 // `ChromeVariant`: the switcher's and the account's compact form, for a collapsed sidebar.
@@ -21,7 +23,35 @@ export { Theme } from "./preferences.ts";
 const chromeWeb = plugin("pi.chrome");
 
 /**
- * How an app's own bar draws the switcher and the account: whole (`"default"`), or their compact form in a collapsed
+ * The title bar's slots, named after where their items show: `"leading"` before the title (after the macOS window
+ * buttons), `"trailing"` at the bar's end, before the Windows caption buttons. An item asks for a slot; the chrome
+ * decides where the slot shows.
+ */
+export type TitleBarSlotName = "leading" | "trailing";
+
+/**
+ * Content for the window's title bar in `slot`: rendered where it is declared (it keeps its context), shown in the bar.
+ * The author orders the controls inside one item; items of one slot follow their mount order. Only the page's top view
+ * fills the bar: inside a hosted view (a pane's view) it renders nothing; with no bar (a whole-page view, the chrome
+ * hidden) neither.
+ */
+export const TitleBarItem = chromeWeb.component<{
+	readonly slot: TitleBarSlotName;
+	readonly children: ReactNode;
+}>("title-bar-item");
+
+/**
+ * What the page shows, named in the title bar after the leading items: its `icon`, its `title` (a heading) and a
+ * `subtitle` beside it (under it on a phone). The latest mounted shows. Not inside a hosted view, as `TitleBarItem`.
+ */
+export const TitleBarTitle = chromeWeb.component<{
+	readonly title: ReactNode;
+	readonly subtitle?: ReactNode;
+	readonly icon?: ReactNode;
+}>("title-bar-title");
+
+/**
+ * How an app draws the switcher and the account it places: whole (`"default"`), or their compact form in a collapsed
  * sidebar (`"compact"`), the same controls with less in them, so the focus and the tab order stay (Elanor's Sidebar).
  */
 export type ChromeVariant = "default" | "compact";
@@ -29,11 +59,11 @@ export type ChromeVariant = "default" | "compact";
 /**
  * The app switcher of the page the chrome draws: π, a link Home, and the app drawing the page by its title with ▾
  * ("Coding ▾"; "Home ▾" at home), its menu Home and every listed app, in plugin order, each with its icon, the drawing
- * one ✓; a pick sets the app keeping the path. The chrome draws it in its bar for an app that doesn't draw its own
- * bar; an app that does (`frame: "own"`) places it itself (the coding app: its rail's head, on a phone its drawer's
- * top), where it draws only while the frame draws that bar: nothing while the app hides the chrome, nor outside the
- * frame. `variant` `"compact"` (a collapsed sidebar's): π over the drawing app's icon, the same link and the same
- * trigger of the menu, each named in a tooltip.
+ * one ✓; a pick sets the app keeping the path. The chrome puts it in its title bar's leading items; an app that places
+ * the chrome's items itself (`frame: "own"`) places it (the coding app: its `TitleBarItem` at `"leading"`, on a phone
+ * the drawer's head), where it draws only while the app's own items are drawn: nothing while the app hides the
+ * chrome, after its view failed, nor outside the frame. `variant` `"compact"` (a collapsed sidebar's): π over the
+ * drawing app's icon, the same link and the same trigger of the menu, each named in a tooltip.
  */
 export const AppSwitcher = chromeWeb.component<{ readonly variant?: ChromeVariant }>("app-switcher");
 
@@ -45,15 +75,15 @@ export const AppSwitcher = chromeWeb.component<{ readonly variant?: ChromeVarian
 export const AppTiles = chromeWeb.component<Record<never, never>>("app-tiles");
 
 /**
- * Controls of the page's top view for the top bar: shown in the phone's View sheet, "This tab", while it is open;
- * nothing on a desktop (a view shows them itself there).
+ * Controls of the page's top view for the phone's View sheet, "This tab", shown while it is open; nothing on a desktop
+ * (a view shows them itself there).
  */
 export const TopBarSlot = chromeWeb.component<{ readonly children: ReactNode }>("top-bar-slot");
 
 /**
- * The chrome's statuses for an app's own bar (`frame: "own"`), at both widths: the connection while not connected and
- * the owner's Plugins chip (compact) while it has something to say. Nothing where the chrome draws its bar (an app
- * without `frame: "own"`, a page no app draws, the app's view failed).
+ * The chrome's statuses for an app that places the chrome's items itself (`frame: "own"`), at both widths: the
+ * connection while not connected and the owner's Plugins chip (compact) while it has something to say. Nothing where
+ * the chrome puts its own items in the bar (an app without `frame: "own"`, a page no app draws, the app's view failed).
  */
 export const ChromeMenu = chromeWeb.component<Record<string, never>>("chrome-menu");
 

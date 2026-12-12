@@ -276,12 +276,19 @@ apps) do, so they draw again only when those changed.
 
 ## Phone and desktop
 
+- **The window's top row is the chrome's title bar** (`plugins/chrome/title-bar.tsx`), one per window. In the macOS
+  and Windows apps it sits beside the window's controls; in a browser it is an ordinary top row. Never draw a bar of
+  your own: name your screen with `TitleBarTitle { title, subtitle?, icon? }` and put its buttons in
+  `TitleBarItem { slot, children }` (`/v1/web/chrome`). Both render where you declare them, so they keep your
+  context. The latest title mounted shows; order your buttons inside one item. Inside a hosted view both render
+  nothing. Everything else is content below the bar, clear of the window's controls (recipes.md, "I want my screen's
+  title and buttons in the window's title bar").
 - **The viewport picks the form**: `useNarrowViewport()`, below 48rem, a media query known before the first render.
   Never measure a container for it: a narrow desktop pane shows the desktop form, and a look that follows the pane
   uses `@container` (each pane's body is a query container).
 - **The main area scrolls, never the document** (`plugins/chrome/frame.module.css`): a view sits in a scroller from the
-  bar's end to the window's (padded as the bar is, but for an app drawing its own bar, [apps.md](apps.md)), so its
-  sticky elements stick at the main area's top inset (one padding below the bar) and what it positions absolutely
+  bar's end to the window's (padded as the bar is, but for an app placing the chrome's items, [apps.md](apps.md)), so
+  its sticky elements stick at the main area's top inset (one padding below the bar) and what it positions absolutely
   scrolls with it. The view's root is a flex item of the main area, a column of the
   window's height below the bar: `flex: 1; min-block-size: 0` fills it (`plugins/coding/coding.module.css`'s `.app`);
   never compute a height from the window's (`100dvh` less a bar's guess misses an app's titlebar area). Read a
@@ -551,6 +558,7 @@ code: "Identity").
 | Ticks decide what is offered | `plugins/things/workspace-settings.tsx` (`Manage`: `withTicks` per row) |
 | An action's failure in the plugin's words | `plugins/chrome/sign-out.ts`, `plugins/chrome/account-menu.tsx` (`AccountItems`) |
 | The viewport's form; a persisted layout with quota handling | `plugins/layout/pane-layout.tsx` (`PaneLayout`), `plugins/layout/tree.ts`, `plugins/layout/grid-store.ts` |
+| The window's title bar: items rendered where declared, shown in the chrome's bar; a container taking a slot's items | `plugins/chrome/title-bar.tsx`, `plugins/chrome/title-bar-items.tsx`; a screen's items `plugins/coding/main-header.tsx`, the sidebar's and the drawer's slot `plugins/coding/app-frame.tsx` |
 | An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx`, `plugins/coding/rail-data.tsx` (`RailProvider`, `LevelHolder`) |
 | A list sorted once per change, the mark taken once per list | `plugins/coding/rail-model.ts` (`levelModel`, cached by its held level), `plugins/coding/session-rows.tsx` (`SessionMarks`) |
 | A headless model and dumb views: the rules a pure function of plain inputs, a gathering hook, the look as component tokens over the model, named states as fixtures | `plugins/coding/rail-model.ts`, `rail-data.tsx`, `rail-view.tsx`; `plugins/coding/fixtures/`; apps.md "Built so the look can change" |

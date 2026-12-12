@@ -138,6 +138,14 @@ const MUTATIONS: readonly Mutation[] = [
 	// No rule for an app kept only at the address it drew (`page-view.ts`'s `drawsAt`): a target gone while shown takes
 	// the page up at once, so another app at that address is never seen kept.
 	{
+		rule: "the title bar keeps the switcher whole as the sidebar collapses",
+		file: `${C}/app-frame.tsx`,
+		find: "<AppSwitcher />\n\t\t\t\t\t\t<ChromeMenu />",
+		replace: '<AppSwitcher variant={collapsed ? "compact" : "default"} />\n\t\t\t\t\t\t<ChromeMenu />',
+		tests: [`${C}/test/app-frame.test.ts`],
+		fails: "the title bar's π, switcher and control stay as they were",
+	},
+	{
 		rule: "widening the viewport closes the drawer",
 		file: `${C}/app-frame.tsx`,
 		find: "if (!narrow && drawerOpen) sheet.close();",
@@ -235,11 +243,12 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/providers/test/model-picker.test.ts"],
 	},
 	{
-		rule: "the phone's start screen keeps the ☰ opening the rail (its only control above the composer)",
-		file: `${C}/start.tsx`,
-		find: "<RailButton />",
-		replace: "{null}",
+		rule: "the phone's title bar leads with the ☰ opening the rail (the start screen's only control above the composer)",
+		file: `${C}/app-frame.tsx`,
+		find: 'data-coding-rail-open=""',
+		replace: 'data-coding-rail-gone=""',
 		tests: APP,
+		fails: "☰ leads the phone's bar",
 	},
 	{
 		rule: "ERNDL-1186 the coding app fills the page's main area",

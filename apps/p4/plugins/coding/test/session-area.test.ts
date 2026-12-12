@@ -9,7 +9,8 @@
 // closing the last view gives the transcript the whole area; a reload keeps the layout and the focused view; a session
 // met archived drops its stored area; a part the registry doesn't have and `~thing` where no session is focused fall
 // back in place. Shots at 1300 px. Placed by another app (`SessionFrame`, `test/plugins/coding-frame-probe`), at both
-// widths, two frames side by side each open, move and close their own views, the address and the history untouched.
+// widths, two frames side by side each open, move and close their own views, the address and the history untouched,
+// each header in its frame, not in the window's title bar.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -343,6 +344,14 @@ for (const [name, viewport] of [
 					);
 				await browser.wait(
 					`document.querySelector(${JSON.stringify(inFrame(w.deployFix, "[data-composer]"))}) !== null`,
+				);
+				// Each frame's header is its own: none of it goes to the window's title bar.
+				assert.equal(
+					await browser.evaluate(
+						`document.querySelector("[data-title-bar] :is([data-coding-session-header], [data-title-bar-title])")`,
+					),
+					null,
+					"the frames' headers in the frames",
 				);
 				const since = (await historyMoves(page)).length;
 				await browser.click(inFrame(w.deployFix, `[data-coding-side-toggle='${NOTES}']`));

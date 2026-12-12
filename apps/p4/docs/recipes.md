@@ -2593,6 +2593,46 @@ body is the query container.
 See: target [§18](target-api.md#18-reusing-built-ins); [`testing.md`](testing.md) "UI tests" (`PHONE`,
 `DESKTOP`).
 
+### I want my screen's title and buttons in the window's title bar
+
+The window's top row is the chrome's title bar ([`page.md`](page.md) "Phone and desktop"). Your screen names itself
+with `TitleBarTitle` and puts its buttons there with `TitleBarItem`; both show while the screen is mounted. The hub app
+at the hub itself:
+
+```tsx
+// rc-team/hub-app.tsx
+import { Button, Text } from "@earendil-works/elanor-react";
+import { TitleBarItem, TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
+
+	if (focus === null) {
+		const name = path.at(-1)?.name ?? "";
+		return (
+			<>
+				<TitleBarTitle title={name} />
+				<TitleBarItem slot="trailing">
+					<Button hierarchy="tertiary" data-team-gear onClick={() => route.go("settings")}>
+						{t("settings")}
+					</Button>
+				</TitleBarItem>
+				<Text>{t("pickOne", name)}</Text>
+			</>
+		);
+	}
+```
+
+- `slot`: `"trailing"` at the bar's end, `"leading"` before the title (your app's own controls, a phone's ☰). Which
+  items you give at which width is yours (`useNarrowViewport()`): the coding app's switcher leads on a desktop and sits
+  in its drawer on a phone (`plugins/coding/app-frame.tsx`).
+- Order your buttons inside one item; items of one slot show in mount order. One `TitleBarTitle` per screen.
+- In a hosted view (a pane's view) both render nothing: only the page's top view fills the bar.
+- The chrome adds its own items (π and the switcher, the statuses, the account) unless your app places them itself
+  (`frame: "own"`, [`apps.md`](apps.md) "The chrome around an app").
+
+Test your screen's items where they show: `[data-title-bar] <your hook>`. Where the bar sits in an app's window is the
+chrome's to test (`plugins/chrome/test/frame.test.ts`).
+
+See: target [§18](target-api.md#18-reusing-built-ins), [§21 "The chrome"](target-api.md#the-chrome).
+
 ### I want a sheet that Back closes
 
 `useSheet()` owns one history entry for the stack of sheets, and `SheetFrame` draws a sheet as a modal from 48rem and

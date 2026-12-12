@@ -96,8 +96,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 ### A view or other page UI
 - **Docs:** core, `page.md`; about 21k.
 - **Recipes:** "I want a view for my kind, and its piece of the address", "I want it right on a phone and a desktop",
-  "I want a sheet that Back closes", "I want the built-in Settings and Share", "I want texts in the
-  reader's language", "I want to test my page components fast".
+  "I want my screen's title and buttons in the window's title bar", "I want a sheet that Back closes", "I want the
+  built-in Settings and Share", "I want texts in the reader's language", "I want to test my page components fast".
 - **target-api:** §5, §18; §21 "The address", "Back, reload, links" for addresses and sheets.
 - **Source:** `plugins/notes/notes-view.tsx`, `src/things/thing-page.ts`, `src/api/v1/web/held.ts`,
   `src/things/lists-page.ts`, `plugins/coding/rail-sections.tsx` (a list) (`page.md` "Reference code").
@@ -106,7 +106,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 
 ### An app
 - **Docs:** core, `page.md`, `apps.md`; about 25k.
-- **Recipes:** "I want an app" (the template), "I want my app's sidebar to stay loaded"; "I want a settings screen per
+- **Recipes:** "I want an app" (the template), "I want my app's sidebar to stay loaded", "I want my screen's title
+  and buttons in the window's title bar"; "I want a settings screen per
   level in my app", "I want an app for home" or "I want a header item or a side pane in a session" only when you
   build that; for the coding app's extension points "I want a section in the coding app's settings", "I want my
   workspace kind's rows to look different in the rail", "I want a menu item on the coding rail's rows", "I want my own

@@ -1,13 +1,12 @@
 /* The coding app's frame and screens (coding-app.tsx, app-frame.tsx, the start, the session frame and its area):
  * the rail beside the main area on a desktop (Elanor's `Sidebar`, its look p4's own: these rules sit outside Elanor's
  * layer, so they win), the main area alone on a phone (the rail behind ☰, or the main area itself at the app's start).
- * The app fills the page's main area, which the chrome leaves at the window's edges (the app draws its own bar), so
- * the app insets what it draws: the sidebar, each screen (`.inset`), a session's frame on a phone; on a desktop a
- * session's header and its area's tabs run to the edges, one tone. A session's transcript scrolls inside the app. The
+ * The app fills the page's main area, which the chrome leaves at the window's edges below the title bar, so the app
+ * insets what it draws: the sidebar, each screen (`.inset`), a session's frame on a phone; on a desktop a session's
+ * area's tabs run to the edges. A session's transcript scrolls inside the app. The
  * rail's and the settings sheet's own looks are rail.module.css and settings.module.css. Elanor's tokens only. */
 
 .app {
-	--desktop-head-padding: var(--semantic-dimension-space-padding-medium);
 	display: flex;
 	flex: 1;
 	min-block-size: 0;
@@ -174,6 +173,30 @@
 	color: var(--semantic-color-icon-on-selected-fill);
 }
 
+/* A screen's items in the window's title bar (main-header.tsx): its buttons, the gear, on a phone the statuses. */
+.barItems {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* A screen's title in the title bar: the name gives way, cut short; "· Settings" keeps its place after it, muted. */
+.titleName {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.titleFace {
+	flex: none;
+	white-space: pre;
+	color: var(--semantic-color-text-secondary);
+	font-weight: normal;
+}
+
 /* The status mark's slot: the rail's icon column, so the name never moves as the mark changes. */
 .titleMark {
 	display: inline-flex;
@@ -208,9 +231,8 @@
 	min-block-size: 0;
 }
 
-/* On a desktop the session's header has the tone of its area's bands of tabs right below it (layout's
- * tab-bar.module.css), from the rail's edge to the window's. Its row and the rail's head share a centreline. The
- * padding is split above and below, so the tabs keep their place. */
+/* The header of a frame another app places (main-header.tsx) has, on a desktop, the tone of its area's bands of tabs
+ * right below it (layout's tab-bar.module.css). The padding is split above and below, so the tabs keep their place. */
 .frameHead {
 	padding-block: var(--desktop-head-padding);
 	padding-inline: calc(var(--semantic-dimension-radius-large) + var(--semantic-dimension-space-padding-large))
@@ -249,8 +271,7 @@
 	border-radius: 0;
 }
 
-/* The rail's head (app-frame.tsx): the chrome's app switcher, a row's height, at the sidebar's or the drawer's top; on
- * a desktop the chrome's statuses and the collapse control at its end. The switcher gives way first. */
+/* The drawer's head (app-frame.tsx): the chrome's app switcher, a row's height. */
 .railHead {
 	display: flex;
 	flex: none;
@@ -262,44 +283,20 @@
 	padding-inline: var(--semantic-dimension-space-padding-small);
 }
 
-/* A full-width band as tall as the padded session row; its controls share the list's inline insets. */
-.sidebar .railHead {
-	min-block-size: calc(var(--semantic-dimension-size-large) + 2 * var(--desktop-head-padding));
-	padding-inline: calc(var(--rail-start) + var(--semantic-dimension-space-padding-small))
-		calc(var(--rail-end) + var(--semantic-dimension-space-padding-small));
-	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-}
-
 .sidebar:not([data-collapsed]) {
 	--rail-row-end: var(--semantic-dimension-space-padding-x-small);
 	min-inline-size: calc(14rem + var(--semantic-dimension-space-padding-x-large));
 	max-inline-size: 50%;
 }
 
-.sidebar:not([data-collapsed]) .railHead {
-	--app-switcher-label-inset: var(--semantic-dimension-space-padding-xx-small);
-	padding-inline-end: calc(var(--rail-end) + var(--rail-row-end));
-}
-
-/* The panel fills 70% of its SVG, the row's ellipsis 60%. Keep both targets in the same column and end their ink
- * on the same line by moving only the wider glyph half the difference toward the start. */
-.sidebar:not([data-collapsed]) .collapse > svg {
-	position: relative;
-	inset-inline-end: calc(var(--semantic-dimension-size-icon) * 0.05);
-}
-
-/* Keep Home on the title's axis. Separate the layout action from the more closely spaced navigation pair. */
-.sidebar[data-collapsed] .railHead {
-	gap: var(--semantic-dimension-space-gap-medium);
-	padding-block: var(--semantic-dimension-space-padding-x-large) var(--desktop-head-padding);
-}
-
-.railHeadEnd {
+/* Leading the window's title bar on a desktop (app-frame.tsx): the chrome's app switcher, its statuses and the
+ * collapse control, the same whether the sidebar is expanded or collapsed. The switcher gives way first. */
+.barRail {
 	display: flex;
-	flex: none;
+	flex: 0 1 auto;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	margin-inline-start: auto;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
 }
 
 /* The drawer's title: for assistive technology only, the rail's header row names what it shows. */
@@ -310,25 +307,6 @@
 	overflow: hidden;
 	clip-path: inset(50%);
 	white-space: nowrap;
-}
-
-/* The start screen's row on a phone (on a desktop while the sidebar is collapsed): the ☰ opening the rail, where a
- * header's stands, and the chrome's statuses at its end. */
-.startBar {
-	display: flex;
-	align-items: center;
-}
-
-/* With nothing in it (a desktop's collapsed sidebar, nothing to say), no row: the composer stays where it was. */
-.startBar:not(:has(> :not(.startBarEnd), > .startBarEnd > *)) {
-	display: none;
-}
-
-.startBarEnd {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	margin-inline-start: auto;
 }
 
 .hosted {
@@ -602,6 +580,17 @@
 	}
 
 	.hereTight {
+		display: inline;
+	}
+}
+
+/* In the window's title bar (outside the frame): a narrow window. */
+@media (width < 60rem) {
+	.barItems :is(.hereLast, .hereWide) {
+		display: none;
+	}
+
+	.barItems .hereTight {
 		display: inline;
 	}
 }

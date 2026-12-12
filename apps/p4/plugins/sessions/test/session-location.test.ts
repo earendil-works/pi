@@ -38,7 +38,7 @@ import { AgentStore } from "../store.ts";
 const LINE = "[data-sessions-where]";
 
 /** The picker's line under the session's title (Configure). */
-const PICKER = "[data-coding-session-header] [data-sessions-location]";
+const PICKER = "[data-title-bar] [data-sessions-location]";
 
 /** A phone's and a desktop's widths for the shots. */
 const NARROW: Viewport = { ...PHONE, width: 400 };

@@ -61,7 +61,8 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | view host | the page part that resolves and draws a target's view (`useViewHost`, `HostedView`) | router |
 | component | a React component offered to others (`<plugin>Web.component`), no `View` suffix (`PaneLayout`) | widget |
 | layout | the pane grid: splits, tabs, chips on a phone | |
-| chrome | the page's frame: top bar, app switcher, account, the phone's View sheet | shell |
+| chrome | the page's frame: title bar, app switcher, account, the phone's View sheet | shell |
+| title bar | the window's one top row, the chrome's: beside an app window's controls, filled by the page's items (`TitleBarItem`, `TitleBarTitle`) | top bar, header, toolbar |
 
 ## The root on the page
 
