@@ -527,8 +527,8 @@ export class ConsumerSide {
 
 	/**
 	 * `failed`: its holder fails; its calls still waiting for a slot reject with the cause (a bound hold is unbound by it,
-	 * slice 7b; its calls in flight are rejected by the provider). A denial is access withdrawn under those calls as
-	 * under the ones in flight (slice 14 §2.3): `forbidden/revoked` for both; a call made after it meets the denied
+	 * slice 7b; its calls in flight are answered by the provider, a committed one by its instance). A denial is access
+	 * withdrawn under the waiting calls (slice 14 §2.3): `forbidden/revoked`; a call made after it meets the denied
 	 * reference and gets its plain `forbidden`.
 	 */
 	#failed(message: Extract<Message, { readonly kind: "failed" }>): void {

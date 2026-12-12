@@ -115,7 +115,8 @@ within each link's limits, compression at the origin, activation chains and revo
   start (`loading`, then `bound` or `failed`); invalid params or a cycle leave it refused `failed { broken }`; both are
   kept for a `retry`, which re-runs the start. An object its admission denies (slice 14) is `failed { denied }`: the
   hold unbinds, every call made before its consumer learnt of it is answered `forbidden/revoked` (in flight, waiting for
-  a call-window slot at the consumer or at a relay, or crossing the `failed`), and the consumer keeps its replicas as
+  a call-window slot at the consumer or at a relay, or crossing the `failed`), except one that committed: its instance
+  answers it with its result (design §6, "A call that committed answers"); and the consumer keeps its replicas as
   its references' last values, unbound (design §7, "A reference that goes away"); the next allow sends `loading`, then
   `bound`. **Bindings are fenced per acknowledgement:** one fence per unacknowledged `bound`, so a call is decoded by
   what its consumer had applied when it sent it (A, B, C before the first `ack`: a call sent between B's and C's

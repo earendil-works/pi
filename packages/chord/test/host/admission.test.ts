@@ -1300,10 +1300,10 @@ describe("the watch table (2.2)", () => {
 			(await ctx.get(Access, {})).set({ who: "server", mode: "none" }, ctx);
 		const { h, errors } = await served({ built: [], after }, { mode: "write" });
 		const doc = await h.get(Doc, { id: "a" }, context);
-		const writer = { write: doc.write! };
-		expect(await writer.write("x", context)).toBe("write:x");
+		expect(await doc.write!("x", context)).toBe("write:x");
 		expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
-		expect(told(await rejection(writer.write("y", context)))).toMatchObject({ code: "forbidden" });
+		// Made after the denial: its plain `forbidden`, no `revoked`.
+		expect(told(await rejection(doc.write!("y", context)))).toEqual({ code: "forbidden", message: "no access" });
 		expect(errors).toEqual([]);
 		await h.close(context);
 	});
@@ -2777,8 +2777,8 @@ describe("a call a readmission spared", () => {
 		await entered.promise;
 		await set("throw");
 		await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
-		// This parked retry's reload waits for no drain (its successor parks before any dependency check that would wait
-		// for the old ending): it is done while the call still runs.
+		// The reload waits for no drain: it is done while the call still runs (this parked retry's report waits for no
+		// dependency check that follows the old drain).
 		await h.reload([access, { name: "@test/doc", facet: docFacet({ built: [] }) }], context);
 		gate.resolve();
 		expect(await answer).toBe("write:x");

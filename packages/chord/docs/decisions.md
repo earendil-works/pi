@@ -5114,7 +5114,7 @@ a page's base code is a chunk of its own, fetched at the first call.
   IIFE, but a second module system for the base, and each lazy module's shared imports wired by hand); a route of the
   app's own serving engine files (its own CSP, caching, restart and release handling).
 
-## A call that committed answers through a change of its admission (ERNDL-1721, 2026-12-11; approved by the owner for another allowed value and a failed source; the denial path is his open question)
+## A call that committed answers through a change of its admission (ERNDL-1721, 2026-12-11; approved by the owner for another allowed value and a failed source; the denial path approved the same day, below)
 
 Refines slice 14's seal ("Slice 14, second part" (3): "calls rejected `unavailable`, or `forbidden/revoked` for a
 denial").
@@ -5136,27 +5136,26 @@ denial").
   transactions after the seal are refused `released` (the fence); the teardown's drain waits for it. Attempts without
   an admission are unchanged. Over a link nothing changes: a rebuild shows `loading`, which keeps the hold's calls in
   flight, each answered by the instance it runs on.
-- **The exception is the readmission's alone** (code review round 1, Astra; its recheck): an admitted call stays on
-  its attempt's list until its answer settles, and the object keeps its sealed attempts with such calls until then.
-  Three transitions every path passes end them, hooked there and not per call site (two rechecks found paths that
-  skipped a per-site call): the object's end (`#seal`), a reload's commit (`ChordObject.reload`, for a restart and a
-  retry alike, at once: new code replaces the call's; also while its sealed attempt still drains, its successor
-  parked or waiting for that drain, so a call that would still have answered then answers `released`; a call a
-  readmission spares on a restart's draining old attempt drains with it and ends at its seal; letting a call still
-  in its drain run to that drain's end is a backlog question for the owner, for a narrow window: done the same day,
-  below), and a denial
-  shown (`#disallow`,
-  which every denial passes: a rebuild's, a parked successor's, one met in a successor's admission parking, a failed
-  object's that follows its admission). A failure of the successor (its factory, a live failure) retires none of
-  the call's code, so it answers, over a link too (Astra's second recheck: a provider's unbind rejected every call
-  of the hold, also a committed one on the previous instance): a served call is a node of the call chain
-  (`ServedCall`), so a commit under it marks it, and an unbind for a failure that is no denial
-  (`Provider.unboundByFailure`) leaves a committed call to answer from its instance; a denial, a removal and a link's
-  end still reject them all. A seal after an earlier one ends them from a signal its
-  token knows as its own end, so a transaction it cancels is not reported. The link to the caller is released when
-  the answer settles, not at the drain's cleanup: a caller can still cancel a spared call whose handler outlasts the
-  drain. An abort's first cause stays final (`abortFrom` does nothing on an aborted signal): a caller letting go
-  after the seal no longer made a transaction the seal cut look cancelled by its caller (`transaction_cancelled`).
+- **The exception is the readmission's alone** (code review round 1, Astra; its recheck): an admitted call stays on its
+  attempt's list until its answer settles, and the object keeps its sealed attempts with such calls until then. Three
+  transitions every path passes end them, hooked there and not per call site (two rechecks found paths that skipped a
+  per-site call): the object's end (`#seal`), a reload's commit (`ChordObject.reload`, for a restart and a retry alike,
+  at once: new code replaces the call's; also while its sealed attempt still drains, its successor parked or waiting for
+  that drain, so a call that would still have answered then answers `released`; a call a readmission spares on a
+  restart's draining old attempt drains with it and ends at its seal; letting a call still in its drain run to that
+  drain's end was a backlog question, done the same day, below), and a denial shown (`#disallow`, which every denial
+  passes: a rebuild's, a parked successor's, one met in a successor's admission parking, a failed object's that follows
+  its admission; superseded the same day: a denial ends nothing of it, "A call that committed answers through a denial"
+  below). A failure of the successor (its factory, a live failure) retires none of the call's code, so it answers, over
+  a link too (Astra's second recheck: a provider's unbind rejected every call of the hold, also a committed one on the
+  previous instance): a served call is a node of the call chain (`ServedCall`), so a commit under it marks it, and an
+  unbind for a failure that is no denial (`Provider.unboundByFailure`) leaves a committed call to answer from its
+  instance; a denial (superseded the same day, below: it leaves it too), a removal and a link's end still reject them
+  all. A seal after an earlier one ends them from a signal its token knows as its own end, so a transaction it cancels
+  is not reported. The link to the caller is released when the answer settles, not at the drain's cleanup: a caller can
+  still cancel a spared call whose handler outlasts the drain. An abort's first cause stays final (`abortFrom` does
+  nothing on an aborted signal): a caller letting go after the seal no longer made a transaction the seal cut look
+  cancelled by its caller (`transaction_cancelled`).
 - **A limit, stated:** a spared call that waits on its own object waits for the successor, whose factory waits for
   the sealed attempt's drain, which waits for the call: it stalls until `closeTimeout` and fails `released`. A
   reload routes old work to the old attempt to avoid this; a readmission has no such routing, and no p4 call needs it
@@ -5167,7 +5166,7 @@ denial").
   refuses it).
 - **Not covered, stated:** a denial still rejects a committed call `forbidden/revoked`, here and over a link (the
   provider rejects the denied hold's calls), as the owner's rule of 2026-11-15 says ("every call made before its
-  caller learnt of the denial"); changing it is a question for the owner (answered the same day: "A call that
+  caller learnt of the denial"); changing it was a question for the owner (superseded the same day: "A call that
   committed answers through a denial", below). A commit made for a call on another host does not mark it: the call
   chain stops at the link.
 - **Rejected:** letting every call of a readmitted attempt run on (a call that did not commit would go on to write
@@ -5297,13 +5296,14 @@ Refines "A call that committed answers through a change of its admission" above,
   committed served call to its instance (`Provider.unboundByFailure`, which now takes every failure of the object);
   only a removal of its type and a link's end still reject every call (`Provider.unbound`). The consumer rejects only
   the calls still waiting for a slot, which never ran. Same host and link answer alike.
-- **A reload waits for a spared call's drain** (the backlog question of the entry above, done with the owner's yes
-  to this item): a reload's commit retires the spared calls (`Attempt.retire`) instead of ending them; each ends
-  `released` once its sealed attempt's drain is over (`closeTimeout`), at once when it is (a restart's successor is
-  live only after it), so a call that finishes within the drain answers with its result. Retiring the call adds no
+- **A spared call may finish its drain across a reload** (the backlog question of the entry above; the owner asked
+  for it, 2026-12-11): a reload's commit retires the spared calls (`Attempt.retire`) instead of ending them; each ends
+  `released` once its sealed attempt's drain is over (`closeTimeout`), at once when it is (always for a restart: a
+  live object's attempt ran its factory only after that drain), so a call that finishes within the drain answers
+  with its result. Retiring the call adds no
   wait to the reload commit: the retirement is a step at the sealed attempt's own drain end, which waits only for its
-  handlers. A retry's report still waits for its dependency check, which can follow the old drain. No ending waits
-  for a successor (ERNDL-1725's rule holds). A readmission that app code inside the reload's fate makes (a routine's
+  handlers. A retry's report still waits for its dependency check, which can follow the old drain. The drain waits
+  for no successor (ERNDL-1725's rule holds). A readmission that app code inside the reload's fate makes (a routine's
   stop listener, as the ownership table allows) spares calls after the commit's retirement pass: an attempt whose
   code the reload replaced already (its served type is not the object's) is retired as it is spared (code review
   round 2, Astra). The object's end still ends them at once.

@@ -1210,13 +1210,13 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({ title,
     that readmission's alone, and the object keeps the sealed attempt until then. The object's end (`released` on its
     host; over a link a removal of its type answers the call `unavailable` "… is not served here", §21), at once. A
     reload's commit (`released`): new code replaces the call's, and the call ends once its sealed attempt's drain is
-    over, at once when it is (a restart's successor goes live only after it), so one that finishes within the drain
-    still answers. Retiring the call adds no wait to the reload commit. A retry's report still waits for its dependency
-    check, which can follow the old drain. No ending waits for a successor. A call spared on code the reload replaced
-    already, by a readmission that app code inside the reload's fate makes (a routine's stop, an opener's abort), is
-    retired as it is spared. A call a readmission spares on a restart's draining old attempt drains with it and ends
-    at its seal. A denial (whichever path shows it) and a
-    failure of the successor (its factory, a live failure) end nothing of it: the call answers.
+    over, at once when it is (always for a restart: a live object's attempt ran its factory only after that drain), so
+    one that finishes within the drain still answers. Retiring the call adds no wait to the reload commit. A retry's
+    report still waits for its dependency check, which can follow the old drain. The drain waits for no successor
+    (§21). A call spared on code the reload replaced already, by a readmission that app code inside the reload's fate
+    makes (a routine's stop, an opener's abort), is retired as it is spared. A call a readmission spares on a restart's
+    draining old attempt drains with it and ends at its seal. A denial (whichever path shows it) and a failure of the
+    successor (its factory, a live failure) end nothing of it: the call answers.
   - **A limit:** a spared call that waits on its own object (calls it, `ctx.get`s it and waits for it live, or waits
     on an object that needs it) waits for the successor, which waits for this drain: it stalls until `closeTimeout`
     and then fails `released`. After a write that may change its own access, a handler answers without waiting on its
@@ -1508,7 +1508,7 @@ location are dropped.
 | object loading or restarting | park until live | readable (`loading`) |
 | unbound (not served, another version) or parked on a failed dependency | reject at once with the cause | `failed { waiting }` (slice 7a) |
 | object `failed` | reject at once with the cause | `failed` with cause and `retryAt` |
-| denied (slice 14) | reject at once with `forbidden` (`forbidden/revoked` for those in flight) | the last state: values and the last grant (one `failed` call to watches), until the next allow binds again |
+| denied (slice 14) | reject at once with `forbidden` (`forbidden/revoked` for those in flight, except one that committed, §6) | the last state: values and the last grant (one `failed` call to watches), until the next allow binds again |
 | ended (released, its object ended, revoked, `gone`, its host closed) | reject at once with the end's error | the last state, for good (below) |
 
 - **A reference that goes away keeps its last state** (ERNDL-1536; decisions.md, "A reference that goes away keeps its

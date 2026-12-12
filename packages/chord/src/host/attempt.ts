@@ -483,6 +483,12 @@ const NO_DOCUMENTS: ReadonlyMap<string, AnyDefinition> = new Map();
 /** No running work: the shared empty map. */
 const NO_WORK: ReadonlyMap<Promise<unknown>, (() => void) | undefined> = new Map();
 
+/** Where a reload's retirement of spared calls stands (`Attempt.retire`). */
+type Retirement = { readonly kind: "retired"; readonly error: ChordError } | { readonly kind: "drained" };
+
+/** Its drain over with answers still owed: the one value. */
+const DRAINED: Retirement = { kind: "drained" };
+
 /** No admitted calls: the shared empty map. */
 const NO_CALLS: ReadonlyMap<CallContext, AbortController> = new Map();
 
@@ -606,10 +612,11 @@ type AttemptExtras = {
 	 * (`sealReadmitted`), and a later seal the ones that change spared. Made by the first.
 	 */
 	calls: Map<CallContext, AbortController> | undefined;
-	/** New code replaced the code its spared calls run on (`retire`): they end with this once its drain is over. */
-	retired: ChordError | undefined;
-	/** Its drain at its end is over with spared calls still owing answers: a later `retire` ends them at once. */
-	drained: boolean | undefined;
+	/**
+	 * Its spared calls' end once a reload replaced their code (`retire`): with `error` when its drain is over, or its
+	 * drain over already with answers still owed, so a later `retire` ends them at once.
+	 */
+	retirement: Retirement | undefined;
 };
 
 /**
@@ -1803,16 +1810,17 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 */
 	retire(error: ChordError): void {
 		const more = this.#more();
-		if (more.drained === true) this.seal(error);
-		else more.retired ??= error;
+		if (more.retirement?.kind === "drained") this.seal(error);
+		else more.retirement ??= { kind: "retired", error };
 	}
 
 	/** Its drain at its end is over: spared calls that outlived it end now if a reload retired them, else at `retire`. */
 	#drainOver(): void {
 		const more = this.#extras;
 		if (more?.calls === undefined || more.calls.size === 0) return;
-		more.drained = true;
-		if (more.retired !== undefined) this.seal(more.retired);
+		const retirement = more.retirement;
+		more.retirement = DRAINED;
+		if (retirement?.kind === "retired") this.seal(retirement.error);
 	}
 
 	/** Whether admitted calls of its have answers still to settle (a sealed one's: spared by a readmission). */
@@ -2597,8 +2605,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			caches: undefined,
 			commits: undefined,
 			calls: undefined,
-			retired: undefined,
-			drained: undefined,
+			retirement: undefined,
 		};
 		return this.#extras;
 	}

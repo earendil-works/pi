@@ -3,9 +3,9 @@
 // registries, derives, live queries) and returns a watchable of `allow(value)` or `deny(reason)`. The factory is
 // handed the value, whose `granted` names the ticks the caller gets with the members they give. The attempt follows
 // the decision: an equal value changes nothing, another one rebuilds the object, a denial seals it (`failed {
-// denied }`, running calls rejected `forbidden/revoked`, its references keeping their last state). A route asks the
-// same way before it starts anything: no worker starts for a person who will be denied. The principal is identity
-// only; what a person may do is data.
+// denied }`, running calls rejected `forbidden/revoked` except one whose write committed, which answers with its
+// result; its references keeping their last state). A route asks the same way before it starts anything: no worker
+// starts for a person who will be denied. The principal is identity only; what a person may do is data.
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/69-admission.ts
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";

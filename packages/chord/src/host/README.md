@@ -495,9 +495,10 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   that is no `MessageSchema` breaks; getters reject at once, dependents show the denial and heal with it, no
   `parked_long`). From its allow on it follows the decision in the flush of the batch that changed it: an equal value
   (canonical JSON) changes nothing, a source that only loads keeps the last decision, another value seals the attempt
-  (calls `unavailable`) and a new one admits, a denial seals it (calls `forbidden/revoked`; its references keep their
-  last state: values, `ref.granted` and its given members), a failed source or a decision that throws seals it and the
-  new attempt parks `failed { waiting }`. A rebuild keeps the admission's requests until the next attempt's bound. A
+  (calls `unavailable`, except one that committed: it answers with its result) and a new one admits, a denial seals it
+  (calls `forbidden/revoked`, the same exception; its references keep their last state: values, `ref.granted` and its
+  given members), a failed source or a decision that throws seals it (the same exception) and the new attempt parks
+  `failed { waiting }`. A rebuild keeps the admission's requests until the next attempt's bound. A
   failed admitted object still follows a denial (`failed { denied }` in place of its failure, its last values kept, out
   of presence, its factory not run) and is retried by another allowed value. `self.job` is refused in an admitted
   factory. Presence lists a holder from its first allow until a denial; a lingering object whose decision changes ends.
