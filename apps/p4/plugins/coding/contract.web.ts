@@ -5,9 +5,18 @@
 // - `CodingRailActions`: menu items on rows of any kind.
 // The rail's look is two component tokens (`RailView`, `RailRowView`) that only render a headless model
 // (`rail-model.ts`): a plugin replaces one through `Components`, the first in plugin order winning. Every rule lives in
-// the model. A place's settings are its Settings face (the things layer's `Settings`), shown in the main area.
+// the model. A place's settings are its Settings face (the things layer's `Settings`), shown in the main area. The
+// start composer is a token too (`StartComposer`), so another app starts sessions the way the coding app does.
 
-import type { ChildPresence, Context, KindName, MessageData, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type {
+	ChildPresence,
+	Context,
+	KindName,
+	MessageData,
+	SessionId,
+	ThingId,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import { codingPlugin } from "./plugin.ts";
@@ -112,3 +121,16 @@ export const RailView = codingWeb.component<{ readonly model: RailModel }>("rail
 
 /** One rail row over the model: its icon, name (a link), line, fold, ⚙ and "+", and its menu. */
 export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly model: RailModel }>("rail-row-view");
+
+/** What `StartComposer` takes: the place its Where starts at, and what follows the send that made a session. */
+export type StartComposerProps = {
+	readonly place: WorkspaceId;
+	/** Called with the session its first message made, once sent; left out, the session opens (`openTarget`). */
+	readonly onStarted?: ((session: SessionId) => void) | undefined;
+};
+
+/**
+ * The coding app's start composer (`start-composer.tsx`): "What do you want to do?", where the session is made and
+ * works, the first-login ask, and the composer whose first message makes the session there.
+ */
+export const StartComposer = codingWeb.component<StartComposerProps>("start-composer");

@@ -12,10 +12,10 @@ import { ChromeMenu, PluginsPage } from "@earendil-works/p4/v1/web/chrome";
 import { createContext, useContext, useMemo } from "react";
 import { RailButton, useStatusesInMain } from "./app-frame.tsx";
 import styles from "./coding.module.css";
+import { StartComposer } from "./contract.web.ts";
 import { MainHeader } from "./main-header.tsx";
 import { messages } from "./messages.ts";
 import { CODING_MANAGE, SettingsRoute } from "./settings-route.tsx";
-import { StartComposer } from "./start-composer.tsx";
 
 /** Opens the start screen with its Where preset to a place: "new session" anywhere in the app. */
 export const StartOpener = createContext<(place: WorkspaceId) => void>(() => {});

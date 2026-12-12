@@ -256,6 +256,9 @@ redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the da
   the base items), or a kind's own in its `CodingRailRows` entry.
 - **The tree can't go** (Places is always drawn); a plugin wanting its own rail replaces `RailView` (`componentOf(...,
   { replaces: true })`).
+- **The start composer** is a token too, `StartComposer` (`/v1/web/coding`): another app places it to start sessions
+  as the coding app's start screen does, with `onStarted` getting the session its first message made (left out, the
+  session opens in its app; `test/plugins/coding-start-probe`).
 
 ## Latency and cost
 

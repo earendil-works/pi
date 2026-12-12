@@ -3,8 +3,8 @@
 // pass), its piece `codingRoute` with its Settings piece (a Settings face opened in the app shows in its main area);
 // the app's own registries (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), composed (`registries.ts`),
 // with the plugin's own contributions: Places in the rail (no title), the session rows' look; the default views of the
-// rail as its two component tokens' implementations; what "+ New" recommends; a new session's start elsewhere (the
-// app's start screen at the place, `MakeElsewhere`); its texts.
+// rail as its two component tokens' implementations, and the start composer's (`StartComposer`); what "+ New"
+// recommends; a new session's start elsewhere (the app's start screen at the place, `MakeElsewhere`); its texts.
 
 import { defineFacet, Pi, Translations } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
@@ -25,7 +25,14 @@ import {
 import { codingRoute, SETTINGS } from "./app-route.ts";
 import { CodingAppView } from "./coding-app.tsx";
 import { CodingApp, Project, ProjectView } from "./contract.ts";
-import { CodingRailActions, CodingRailRows, CodingRailSections, RailRowView, RailView } from "./contract.web.ts";
+import {
+	CodingRailActions,
+	CodingRailRows,
+	CodingRailSections,
+	RailRowView,
+	RailView,
+	StartComposer,
+} from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { codingPlugin } from "./plugin.ts";
 import { ProjectMake } from "./project-make.tsx";
@@ -35,6 +42,7 @@ import { PlacesSection } from "./rail-sections.tsx";
 import { RailViewImpl } from "./rail-view.tsx";
 import { composeActions, composeRows, composeSections } from "./registries.ts";
 import { SessionMarkIcon, SessionTime } from "./session-rows.tsx";
+import { StartComposerImpl } from "./start-composer.tsx";
 
 export default defineFacet((host, self) => {
 	host.serve(CodingRailSections, { compose: composeSections });
@@ -61,7 +69,11 @@ export default defineFacet((host, self) => {
 	});
 	self.contribute(CodingRailSections, [{ id: codingPlugin.id("places"), order: 50, Section: PlacesSection }]);
 	self.contribute(CodingRailRows, [{ kind: SessionWorkspace.name, Icon: SessionMarkIcon, Line: SessionTime }]);
-	self.contribute(Components, [componentOf(RailView, RailViewImpl), componentOf(RailRowView, RailRowViewImpl)]);
+	self.contribute(Components, [
+		componentOf(RailView, RailViewImpl),
+		componentOf(RailRowView, RailRowViewImpl),
+		componentOf(StartComposer, StartComposerImpl),
+	]);
 	// In the coding app, Pi puts sessions and projects first; a project, drawn by any app or its own view, puts sessions
 	// first (instructions join when the prompt plugin recommends them).
 	self.contribute(Recommended, [

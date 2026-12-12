@@ -6,7 +6,7 @@
 
 import { NotAvailable, useWorkspace, type WorkspaceViewProps } from "@earendil-works/p4/v1/web";
 import styles from "./coding.module.css";
-import { StartComposer } from "./start-composer.tsx";
+import { StartComposer } from "./contract.web.ts";
 
 /** The view of project `workspace`. */
 export function ProjectScreen({ workspace }: WorkspaceViewProps) {
