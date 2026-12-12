@@ -89,7 +89,7 @@ import {
 	MAX_CONCURRENT_MODEL_CALLS,
 	MODEL_CALLS,
 } from "./models.ts";
-import { NestedStatusWatch } from "./nested-status.ts";
+import { NestedStatusWatch, parkedStatus } from "./nested-status.ts";
 import { DEFAULT_MAX_OUTPUT_TOKENS, formatResult, type OutputFile } from "./output.ts";
 
 /**
@@ -385,13 +385,13 @@ class CodemodeCall {
 	 * invocation; the next attempt reads those results by key.
 	 */
 	private parked: Extract<ToolPark, { kind: "wait" }> | undefined;
-	/** Tells the call when its nested calls' statuses change; armed at the first script that could park. */
+	/** The nested calls' slot statuses, and a call when one may have parked; armed at the first script that could park. */
 	private readonly statuses: NestedStatusWatch;
-	/** Whether a park check runs, and whether another one was asked for meanwhile. */
-	private checking = false;
-	private recheck = false;
-	/** The nested call that kept the last check from parking: read first next time, usually still the one. */
-	private blocker: TaskId | undefined;
+	/**
+	 * The calls of `pending` not seen parked since they were admitted, in call order: a check reads from the first,
+	 * which kept the last one from parking, and stops at the first not parked, so each call is read about once.
+	 */
+	private readonly unverified = new Set<number>();
 	/** Whether this attempt may park: a timed script only with a live deadline timer to wake it (`deadline.ts`). */
 	private parkable = true;
 	/** The deadline task an earlier park of this call created; a commit that decides the outcome disarms it. */
@@ -401,7 +401,7 @@ class CodemodeCall {
 		this.options = options;
 		this.api = api;
 		this.context = context;
-		this.statuses = new NestedStatusWatch(api, () => void this.checkPark());
+		this.statuses = new NestedStatusWatch(api, () => this.checkPark());
 		this.gate = new Promise((resolve) => {
 			this.openGate = resolve;
 		});
@@ -490,9 +490,7 @@ class CodemodeCall {
 			);
 		}
 		const remaining = this.start.deadline === undefined ? undefined : this.start.deadline - this.api.now();
-		if (remaining !== undefined && remaining <= 0) {
-			return this.decide(errorResult(`Script timed out: its deadline passed while it was not running.`));
-		}
+		if (remaining !== undefined && remaining <= 0) return this.decide(await this.timedOut());
 
 		const onAbort = () => this.controller.abort(context.abortSignal?.reason);
 		context.abortSignal?.addEventListener("abort", onAbort, { once: true });
@@ -552,6 +550,43 @@ class CodemodeCall {
 		}
 	}
 
+	/**
+	 * The outcome of a call whose deadline passed while no VM ran (it was parked, or the process was down): the timeout,
+	 * and the calls the script made, from their nested calls' records, as a failed script lists them: their effects are
+	 * not undone. No VM starts and nothing runs again; a call without a result is `cancelled` (the call's cleanup
+	 * aborts it). Every key an attempt admitted is at most the last recorded count, so those are the keys to read.
+	 */
+	private async timedOut(): Promise<ToolExecutionResult> {
+		const { api, context } = this;
+		for (let id = 1; id <= this.durableIssued; id++) {
+			const member = await api.snapshot(NestedCallDoc, api.taskId, `c${id}`, context);
+			if (member?.taskId === undefined) continue;
+			const input = (await api.getTask(member.taskId, context))?.input as ToolTaskInput;
+			if (input.kind !== "nested") continue;
+			const call: CodemodeHostCall = { id, target: "tool", name: input.call.name, args: input.call.arguments };
+			this.started(call);
+			const result = member.result as NestedToolExecutionResult | undefined;
+			if (result !== undefined) this.finishRow(id, outcomeOf(call.name, result.structured === true, result), result);
+		}
+		const formatted = await formatResult(
+			{
+				ok: false,
+				error: { kind: "timeout", message: "its deadline passed while it was not running." },
+				output: [],
+				calls: [],
+			},
+			{
+				generatedImages: 0,
+				wallMs: api.now() - this.start.startedAt,
+				maxOutputTokens: this.start.maxOutputTokens,
+				calls: this.details().calls,
+				limits: OUTPUT_LIMITS,
+				write: this.outputFiles(),
+			},
+		);
+		return { output: formatted.content, isError: true };
+	}
+
 	/** Store an outcome the call decided, and end the VM if it runs; returns the outcome. */
 	private async decide(decided: ToolExecutionResult): Promise<ToolExecutionResult> {
 		const result = { ...decided, details: this.details() as unknown as JsonValue };
@@ -586,17 +621,19 @@ class CodemodeCall {
 	}
 
 	/**
-	 * A timed script parks only with a deadline timer that can still wake it: the deadline task installed, and the one
-	 * an earlier park created, if any, still live. One that ended without the deadline having come (aborted or faulted
-	 * on its own) leaves the script running, its VM's own deadline in force: a park never extends a timeout.
+	 * The deadline task an earlier park created, which the outcome's commit disarms whatever is installed now; and
+	 * whether this attempt may park. A timed script parks only with a deadline timer that can still wake it: the
+	 * deadline task installed, and the one an earlier park created, if any, still live. One that ended without the
+	 * deadline having come (aborted or faulted on its own) leaves the script running, its VM's own deadline in force: a
+	 * park never extends a timeout.
 	 */
 	private async findDeadline(until: number): Promise<void> {
 		const { api, context } = this;
+		this.deadline = (await api.snapshot(NestedCallDoc, api.taskId, DEADLINE_KEY, context))?.taskId;
 		if (api.registry.task(CodemodeDeadlineTask.definition.name) === undefined) {
 			this.parkable = false;
 			return;
 		}
-		this.deadline = (await api.snapshot(NestedCallDoc, api.taskId, DEADLINE_KEY, context))?.taskId;
 		if (this.deadline === undefined) return;
 		const status = (await api.getTask(this.deadline, context))?.state.status;
 		if ((status === "terminal" || status === "completing") && api.now() < until) this.parkable = false;
@@ -605,54 +642,40 @@ class CodemodeCall {
 	/**
 	 * Park when the script waits on nothing but parked nested calls (the park rule): the VM is idle, having processed
 	 * everything delivered and made no call since, nothing is being journaled, every call it made is launched, and each
-	 * one still without a result is a nested call whose task is `sleeping` or `waiting`. Then nothing can happen until
-	 * one of those tasks changes: the call stops the VM, writes no outcome, and parks with a wait on them (policy `any`,
-	 * so the script sees each result as it comes). A global, a model call waiting for its slot, a call still being
-	 * admitted, or a nested call that runs keeps the script running.
+	 * one still without a result is a nested call whose `pi.live` slot is `sleeping` or `waiting`. Then nothing can
+	 * happen until one of those calls changes: the call stops the VM, writes no outcome, and parks with a wait on their
+	 * tasks (policy `any`, so the script sees each result as it comes). A global, a model call waiting for its slot, a
+	 * call still being admitted, or a nested call that runs keeps the script running.
 	 *
-	 * Called after every change the rule reads: a call admitted, a journal commit, a nested call's status. One check at
-	 * a time; one asked for meanwhile runs after it. A child woken between its read and the park only makes the wait
-	 * end at once: the next attempt finds its result by key.
+	 * A slot is the call's status as its own commits show it: `sleeping` also while a woken gate runs again before
+	 * intent (intent sets `running`). Parking then is safe: a call that ends wakes the parked call, one that sleeps
+	 * again leaves it parked.
+	 *
+	 * Called after every change the rule reads: a call admitted, a journal commit, a commit that may have parked a
+	 * nested call. Synchronous once the watch is armed, so the rule holds at the moment the park is decided: the first
+	 * decision wins, and stopping the VM finishes the run, after which nothing is launched, journaled, or delivered.
+	 * A nested call that wakes or ends after that only makes the wait end at once: the next attempt reads it by key.
 	 */
-	private async checkPark(): Promise<void> {
-		if (this.checking) {
-			this.recheck = true;
+	private checkPark(): void {
+		if (!this.mayPark()) return;
+		if (!this.statuses.armed) {
+			// Armed before any status is read, so a commit after the read reaches a later check.
+			this.statuses.arm(this.context).then(
+				() => this.checkPark(),
+				(error: unknown) => {
+					if (!this.stopped) this.fail(error);
+				},
+			);
 			return;
 		}
-		this.checking = true;
-		try {
-			do {
-				this.recheck = false;
-				if (!this.mayPark()) continue;
-				// Armed before the statuses are read, so a change after the read reaches a later check.
-				await this.statuses.arm(this.context);
-				const journalLength = this.journalLength;
-				const issued = this.issued;
-				const calls = [...this.pending.keys()];
-				const on = [...this.pending.values()];
-				if (!(await this.allParked(on))) continue;
-				// Unchanged meanwhile: the same calls outstanding, no result journaled, no call made. Nothing else the rule
-				// reads changes without one of these (a result removes its call; the VM reports idle only after a delivery).
-				if (
-					this.journalLength !== journalLength ||
-					this.issued !== issued ||
-					this.pending.size !== calls.length ||
-					!calls.every((id) => this.pending.has(id))
-				)
-					continue;
-				this.parked = { kind: "wait", on, policy: "any" };
-				// Ends the run at once (`stopped`): what still arrives is dropped.
-				this.controller.abort(new Error("The script parked"));
-				return;
-			} while (this.recheck);
-		} catch (error) {
-			if (!this.stopped) this.fail(error);
-		} finally {
-			this.checking = false;
-		}
+		// The rule again after the reads, at the decision.
+		if (!this.allParked() || !this.mayPark()) return;
+		this.parked = { kind: "wait", on: [...this.pending.values()], policy: "any" };
+		// Ends the run at once (`stopped`): what still arrives is dropped.
+		this.controller.abort(new Error("The script parked"));
 	}
 
-	/** The park rule's part that needs no read: the VM waits on live tool calls only, and nothing is underway. */
+	/** The park rule's part about the call and its VM: it waits on live tool calls only, and nothing is underway. */
 	private mayPark(): boolean {
 		return (
 			this.parkable &&
@@ -673,13 +696,19 @@ class CodemodeCall {
 		);
 	}
 
-	/** Whether every task in `on` is parked; the one that was not last time is read first. */
-	private async allParked(on: readonly TaskId[]): Promise<boolean> {
-		const first = this.blocker !== undefined && on.includes(this.blocker) ? this.blocker : undefined;
-		for (const id of first === undefined ? on : [first, ...on.filter((other) => other !== first)]) {
-			const status = (await this.api.getTask(id, this.context))?.state.status;
-			if (status !== "sleeping" && status !== "waiting") {
-				this.blocker = id;
+	/**
+	 * Whether every pending call's slot is parked. The calls not seen parked yet are read in order up to the first that
+	 * is not; once all were seen, all are read again, since one may have run meanwhile, and one that has is read first
+	 * next time.
+	 */
+	private allParked(): boolean {
+		for (const id of this.unverified) {
+			if (!parkedStatus(this.statuses.status(this.pending.get(id)!))) return false;
+			this.unverified.delete(id);
+		}
+		for (const [id, task] of this.pending) {
+			if (!parkedStatus(this.statuses.status(task))) {
+				this.unverified.add(id);
 				return false;
 			}
 		}
@@ -913,38 +942,41 @@ class CodemodeCall {
 	 *
 	 * Held calls whose nested call already ended (a wake after a park: the calls that ended while no VM ran) are
 	 * delivered first, in one batch, in the order they ended (`endedAt`, then call ID for calls that ended together):
-	 * no VM observed them yet, so this order is their first. The others launch after them.
+	 * no VM observed them yet, so this order is their first. Which ended is read at one point, in one transaction, so
+	 * the batch is a state that existed. The others launch after them.
 	 */
 	private async release(): Promise<void> {
 		await this.gate;
 		if (this.stopped || this.released) return;
-		let calls = this.held.splice(0);
+		const calls = this.held.splice(0);
+		const launched: CodemodeHostCall[] = [];
 		const ended: { call: CodemodeHostCall; at: number }[] = [];
 		if (this.rerun) {
-			for (const call of calls) {
-				let found: Earlier;
-				try {
-					found = await this.earlier(call);
-				} catch (error) {
-					this.fail(error);
-					return;
-				}
-				if (this.stopped) return;
-				if (found.kind === "other") {
-					this.diverge(`call ${call.id} is ${describe(call)}, but was ${found.made}`);
-					return;
-				}
-				if (found.kind === "same" && found.endedAt !== undefined) ended.push({ call, at: found.endedAt });
+			let found: Earlier[];
+			try {
+				found = await this.earlier(calls);
+			} catch (error) {
+				this.fail(error);
+				return;
 			}
-		}
+			if (this.stopped) return;
+			for (const [index, call] of calls.entries()) {
+				const made = found[index]!;
+				if (made.kind === "other") {
+					this.diverge(`call ${call.id} is ${describe(call)}, but was ${made.made}`);
+					return;
+				}
+				if (made.kind === "same" && made.endedAt !== undefined) ended.push({ call, at: made.endedAt });
+				else launched.push(call);
+			}
+		} else launched.push(...calls);
 		if (ended.length > 0) {
 			ended.sort((a, b) => a.at - b.at || a.call.id - b.call.id);
-			calls = calls.filter((call) => !ended.some((done) => done.call === call));
 			// Still unreleased: no park check runs on a batch whose results are about to be delivered.
 			if (!(await this.deliverEnded(ended.map(({ call }) => call)))) return;
 		}
 		this.released = true;
-		this.waiting.push(...calls, ...this.held.splice(0));
+		this.waiting.push(...launched, ...this.held.splice(0));
 		this.launchCovered();
 	}
 
@@ -976,24 +1008,29 @@ class CodemodeCall {
 	}
 
 	/**
-	 * What an earlier attempt made under this call's key: nothing, this same call (with the time its nested call ended,
-	 * once it did), or another call: another target, tool, or arguments.
+	 * What an earlier attempt made under each call's key: nothing, this same call (with the time its nested call ended,
+	 * once it did), or another call: another target, tool, or arguments. The keys' tasks, which never change, are found
+	 * first; their records are then read together, in one transaction.
 	 */
-	private async earlier(call: CodemodeHostCall): Promise<Earlier> {
+	private async earlier(calls: readonly CodemodeHostCall[]): Promise<Earlier[]> {
 		const { api, context } = this;
-		const taskId = (await api.snapshot(NestedCallDoc, api.taskId, `c${call.id}`, context))?.taskId;
-		if (taskId === undefined) return NOT_MADE;
-		const record = await api.getTask(taskId, context);
-		const input = record?.input as ToolTaskInput | undefined;
-		if (input?.kind !== "nested") return NOT_MADE;
-		const made = input.call;
-		if (call.target === "tool" && made.name === call.name && sameJson(made.arguments, call.args ?? {})) {
+		const keyed: (TaskId | undefined)[] = [];
+		for (const call of calls)
+			keyed.push((await api.snapshot(NestedCallDoc, api.taskId, `c${call.id}`, context))?.taskId);
+		const records = await api.commit(
+			(tx) => Promise.all(keyed.map((taskId) => (taskId === undefined ? undefined : tx.task(taskId)))),
+			context,
+		);
+		return calls.map((call, index) => {
+			const record = records[index];
+			const input = record?.input as ToolTaskInput | undefined;
+			if (record === undefined || input?.kind !== "nested") return NOT_MADE;
+			const made = input.call;
+			if (call.target !== "tool" || made.name !== call.name || !sameJson(made.arguments, call.args ?? {}))
+				return { kind: "other", made: `tools.${made.name}(${JSON.stringify(made.arguments)})` };
 			// A record written before lifecycle times has no `endedAt`: it ended before any that has one.
-			return record!.state.status === "terminal"
-				? { kind: "same", endedAt: record!.endedAt ?? 0 }
-				: { kind: "same" };
-		}
-		return { kind: "other", made: `tools.${made.name}(${JSON.stringify(made.arguments)})` };
+			return record.state.status === "terminal" ? { kind: "same", endedAt: record.endedAt ?? 0 } : { kind: "same" };
+		});
 	}
 
 	/** Run one live call and journal its result. */
@@ -1056,12 +1093,16 @@ class CodemodeCall {
 			const live = !this.replayIndex.has(call.id);
 			if (live) {
 				this.pending.set(call.id, nested.taskId);
-				void this.checkPark();
+				this.unverified.add(call.id);
+				this.checkPark();
 			}
 			try {
 				result = await nested.result(this.context);
 			} finally {
-				if (live) this.pending.delete(call.id);
+				if (live) {
+					this.pending.delete(call.id);
+					this.unverified.delete(call.id);
+				}
 			}
 		} finally {
 			if (model) this.releaseModelSlot();
@@ -1203,7 +1244,7 @@ class CodemodeCall {
 		this.launchCovered();
 		this.committing = false;
 		void this.pump();
-		void this.checkPark();
+		this.checkPark();
 	}
 }
 
