@@ -20,7 +20,8 @@
 // device's forwards: a private one looks unknown to visitors and every one to anyone but the owner, p4's own port is
 // never reached, another page's WebSocket gets no owner's access, visitors hold at most so many channels and theirs
 // end once the forward is private, a redirect to the program's address points at the forward, and the device forwards
-// only while registered. The
+// only while registered. A Radius machine's forwards: only this Pi's tag makes a forward its, opening a port forwarded
+// already changes that forward, an agent without the feature can't forward. The
 // channel, revocation and end-to-end cases need a pi-env daemon (`P4_PI_ENV_DAEMONS` in a copy, which has
 // no cargo build).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
@@ -41,6 +42,7 @@ const HTTP = [`${R}/test/remote-http.test.ts`];
 const SIGN_IN = [`${R}/test/remote-sign-in.test.ts`];
 const FORWARD = [`${R}/test/remote-forward.test.ts`];
 const CARRIER = [`${R}/test/device-carrier.test.ts`];
+const MACHINE_FORWARDS = [`${R}/test/machine-forwards.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -539,6 +541,30 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "READY",
 		tests: CARRIER,
 		fails: "unavailable while registration is off",
+	},
+	{
+		rule: "only forwards tagged with this Pi's id are opened by it",
+		file: `${R}/machine-forwards.ts`,
+		find: "opened: tag !== undefined && tag.pi === pi ? tag.opened : null,",
+		replace: "opened: tag !== undefined ? tag.opened : null,",
+		tests: MACHINE_FORWARDS,
+		fails: "another Pi's forward has no opener",
+	},
+	{
+		rule: "opening a port a machine forwards already changes that forward",
+		file: `${R}/machine-forwards.ts`,
+		find: "const tag = found === undefined ? { tag: tagOf(await parts.pi(context), request.opened) } : { id: found.id };",
+		replace: "const tag = { tag: tagOf(await parts.pi(context), request.opened) };",
+		tests: MACHINE_FORWARDS,
+		fails: "one forward per port",
+	},
+	{
+		rule: "an agent without the forwards feature can't forward",
+		file: `${R}/machine-forwards.ts`,
+		find: 'if (!(features ?? []).includes("forwards")) {',
+		replace: "if (false) {",
+		tests: MACHINE_FORWARDS,
+		fails: "an agent too old",
 	},
 ];
 

@@ -4,14 +4,13 @@
 // commands (`commands.ts`). On it: the Radius machines (the kind `machine.ts` over its store `store.ts`, the sync of
 // the owner's machines at Radius into Pi `sync.ts`, the owner's machines for their pages `machines.ts` over Radius's
 // API `radius-api.ts`, every channel to a machine through the server's relay `machine-channels.ts`, its connector for
-// the keeper `connector.ts`, and its workers' way to their machines `targets.ts`), and the Radius model provider
-// (`model-provider.ts`, its models `models.ts`, the one the plugin keeps in Pi `provider-sync.ts`), and this Pi's
-// registration with Radius: its link to Radius's relay and its sign-in through it (`remote.ts`), with This device's
-// port forwards it carries (`device-forwards.ts`, `device-carrier.ts`).
-
+// the keeper `connector.ts`, its forward carrier `machine-forwards.ts`, and its workers' way to their machines
+// `targets.ts`), the Radius model provider (`model-provider.ts`, its models `models.ts`, the one the plugin keeps in
+// Pi `provider-sync.ts`), and this Pi's registration with Radius: its link to Radius's relay and its sign-in through
+// it (`remote.ts`), with This device's port forwards it carries (`device-forwards.ts`, `device-carrier.ts`).
 import { contribute, defineFacet, type Reference } from "@earendil-works/p4/v1";
-import { ServerCommands } from "@earendil-works/p4/v1/server";
-import { MachineHosts } from "@earendil-works/p4/v1/server/environments";
+import { type Connection, ServerCommands } from "@earendil-works/p4/v1/server";
+import { type MachineHost, MachineHosts } from "@earendil-works/p4/v1/server/environments";
 import { ModelDefinitions } from "@earendil-works/p4/v1/server/providers";
 import { serveAccount } from "./account.ts";
 import { RADIUS_COMMANDS, runCommand } from "./commands.ts";
@@ -20,6 +19,7 @@ import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { serveDeviceForwards } from "./device-forwards.ts";
 import { serveMachine } from "./machine.ts";
 import { RadiusChannels, serveChannels } from "./machine-channels.ts";
+import { serveMachineForwards } from "./machine-forwards.ts";
 import { serveMachines } from "./machines.ts";
 import { serveMcpSync } from "./mcp-sync.ts";
 import { radiusModelDefinitions, serveModelProvider } from "./model-provider.ts";
@@ -43,9 +43,12 @@ export default defineFacet((host, self) => {
 	serveMachine(host);
 	serveChannels(host);
 	serveTargets(host);
+	// Each Radius machine's connection by its host: the connector keeps them, the machines' forward carrier asks.
+	const connections = new WeakMap<MachineHost, Connection>();
 	contribute(host, radiusPlugin.id("connector"), (object) => {
-		object.contribute(MachineHosts, radiusConnector(object.get(RadiusChannels, {})));
+		object.contribute(MachineHosts, radiusConnector(object.get(RadiusChannels, {}), connections));
 	});
+	contribute(host, radiusPlugin.id("machine-forwards"), (object) => serveMachineForwards(object, connections));
 	serveModels(host);
 	serveModelProvider(host);
 	serveProviderSync(host);

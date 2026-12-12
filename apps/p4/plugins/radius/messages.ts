@@ -140,5 +140,7 @@ export const messages = radiusPlugin.messages({
 		noForward: "This port forward is gone.",
 		tooManyForwards: (count: number) => `This device has ${count} port forwards already: close one first.`,
 		ownPort: (port: number) => `Port ${port} is this Pi's own: it is never forwarded.`,
+		forwardsFailed: "Couldn't reach the machine's port forwards: the details say what went wrong.",
+		machineNoForwards: "This machine's Radius agent (pi-env) is too old to forward ports: update it on the machine.",
 	},
 });

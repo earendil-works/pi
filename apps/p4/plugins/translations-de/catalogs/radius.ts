@@ -145,5 +145,8 @@ export const catalog = {
 		noForward: "Diese Portweiterleitung gibt es nicht mehr.",
 		tooManyForwards: (count: number) => `Dieses Gerät hat schon ${count} Portweiterleitungen: Schließe zuerst eine.`,
 		ownPort: (port: number) => `Port ${port} gehört diesem Pi selbst: Er wird nie weitergeleitet.`,
+		forwardsFailed: "Die Portweiterleitungen des Rechners waren nicht erreichbar: Die Details sagen, was schiefging.",
+		machineNoForwards:
+			"Der Radius-Agent (pi-env) dieses Rechners ist zu alt, um Ports weiterzuleiten: Aktualisiere ihn auf dem Rechner.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;
