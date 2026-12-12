@@ -1,13 +1,14 @@
 #!/bin/sh
-# Checks measure.swift's interrupts without the screen, the app or the developer's preferences (review rounds 27 and
-# 28): a copy of the script with stand-ins (an app bundle that shows nothing, a `defaults` that holds a frame
-# in a file, no log stream or machine readings) is interrupted (SIGTERM) at two points:
+# Checks measure.swift's interrupts without the screen, the app or the developer's preferences: a copy of the script
+# with stand-ins (an app bundle that shows nothing, a `defaults` that holds a frame in a file, no log stream or machine
+# readings) is interrupted (SIGTERM) at two points:
 #   - while an instance is being launched, another instance of the same executable running beside it: the launched
 #     instance is quit, the other is not;
 #   - while the saved frames are taken away: no instance is launched after it.
 # Each time the measurement exits 130 and the frame is put back. Each step that can hang is bounded (scripts/bounded;
-# 600 s together): a hang fails the check, saying which step, and the exit quits what it launched. Run it after changing
-# measure.swift.
+# 270 s together, below the 300 s scripts/test-scripts.sh gives a test, so a step's own bound fires first): a hang fails
+# the check, saying which step, and the exit quits what it launched. Run it after changing measure.swift
+# (scripts/test-scripts.sh runs it).
 #
 #   scripts/test-measure-interrupts.sh
 set -eu
@@ -26,7 +27,7 @@ trap clean_up EXIT
 bundle="$work/Stand-in.app"
 mkdir -p "$bundle/Contents/MacOS"
 printf 'import AppKit\nNSApplication.shared.setActivationPolicy(.prohibited)\nNSApplication.shared.run()\n' >"$work/app.swift"
-"$here/bounded" 120 swiftc "$work/app.swift" -o "$bundle/Contents/MacOS/Pi"
+"$here/bounded" 60 swiftc "$work/app.swift" -o "$bundle/Contents/MacOS/Pi"
 cat >"$bundle/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -80,7 +81,7 @@ final class NoLog {
 	func time(of line: String, in pid: pid_t) -> Double? { nil }
 }
 SWIFT
-"$here/bounded" 180 swiftc "$work/measure.swift" -o "$work/measure"
+"$here/bounded" 90 swiftc "$work/measure.swift" -o "$work/measure"
 
 instances() { pgrep -f "$bundle/Contents/MacOS/Pi" | tr '\n' ' '; }
 
@@ -88,7 +89,7 @@ instances() { pgrep -f "$bundle/Contents/MacOS/Pi" | tr '\n' ' '; }
 interrupted() {
 	printf '0 0 816 510 0 0 1470 923 ' >"$work/frames"
 	set +e
-	"$here/bounded" 150 "$work/measure" "$bundle" "$work/blank" "$work/p4" 1 >/dev/null 2>"$work/stderr"
+	"$here/bounded" 60 "$work/measure" "$bundle" "$work/blank" "$work/p4" 1 >/dev/null 2>"$work/stderr"
 	status=$?
 	set -e
 	[ "$status" -eq 130 ] || {

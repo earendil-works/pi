@@ -1,9 +1,4 @@
-// The measurement's cleanup (scripts/measure.sh's `remove_run`): it removes the run's two Pis' stores and its work
-// directory only once both stores are named; with one that cannot be, also as its Pi's directory is gone, it removes
-// nothing and fails (Astra, review rounds 24 and 26: one store went though both were said kept; a gone directory was
-// skipped). And measure.swift's interrupts (scripts/test-measure-interrupts.sh, with stand-ins: no screen, no app, no
-// preferences of the developer's): one during a launch quits the launched instance, not another of the same
-// executable, and one while the frames are taken away launches nothing (Astra, review rounds 27 and 28).
+// The measurement's cleanup (scripts/measure.sh's `remove_run`), run on stand-in Pis' directories and stores.
 
 import Foundation
 import Testing
@@ -24,9 +19,9 @@ import Testing
 		case gone
 	}
 
-	/// Runs `remove_run` on a work directory with both Pis' directories, each Pi's store a directory of its own (Astra,
-	/// review round 25: one for both let a cleanup of only the last pass), `pi_store` naming the blank Pi's, the p4
-	/// Pi's as `p4` says; gives how it ended and whether the work directory and each store are still there.
+	/// Runs `remove_run` on a work directory with both Pis' directories, each Pi's store a directory of its own (one
+	/// for both would let a cleanup of only the last pass), `pi_store` naming the blank Pi's, the p4 Pi's as `p4` says;
+	/// gives how it ended and whether the work directory and each store are still there.
 	private func removeRun(_ p4: P4Pi) async throws -> (end: ChildEnd, work: Bool, stores: [Bool]) {
 		let files = FileManager.default
 		let scratch = files.temporaryDirectory.appending(path: "pi-measure-test-\(UUID())", directoryHint: .isDirectory)
@@ -52,17 +47,6 @@ import Testing
 			],
 			environment: ["SCRATCH": scratch.path, "PATH": "/usr/bin:/bin"], deadline: .seconds(30))
 		return (shell.end, files.fileExists(atPath: work.path), stores.map { files.fileExists(atPath: $0.path) })
-	}
-
-	// The check bounds its own steps, 600 s together; the deadline is a minute above (README, "How the tests are
-	// written").
-	@Test func anInterruptQuitsOnlyTheLaunchedInstanceAndAdmitsNoLaunchAfterIt() async throws {
-		let check = script.deletingLastPathComponent().appending(path: "test-measure-interrupts.sh")
-		let outcome = try await ChildProcess.run(
-			URL(filePath: "/bin/sh"), [check.path], keepOutput: true, deadline: .seconds(660))
-		#expect(
-			outcome.end == .exited(0),
-			"\(String(decoding: outcome.output, as: UTF8.self))\(String(decoding: outcome.errors, as: UTF8.self))")
 	}
 
 	@Test func bothStoresNamedItRemovesThemAndTheWork() async throws {

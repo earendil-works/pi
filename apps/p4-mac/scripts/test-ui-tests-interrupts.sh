@@ -16,7 +16,7 @@
 #     process runs, left running with what to do.
 # The work directory's path has a space, as a checkout's may. Every wait is for its event, with no limit of its own; the
 # one hang guard, GUARD, fails a check still waiting after that long, naming what it waited for. Run it after changing
-# scripts/ui-tests (the package's tests run it).
+# scripts/ui-tests (scripts/test-scripts.sh runs it).
 #
 #   scripts/test-ui-tests-interrupts.sh
 set -eu
@@ -45,8 +45,9 @@ fail() {
 	exit 1
 }
 
-# The one hang guard (seconds; the check takes about 25 s): a regression that leaves a wait waiting fails here.
-GUARD=600
+# The one hang guard (seconds; the check takes about 25 s): a regression that leaves a wait waiting fails here, below
+# the 300 s scripts/test-scripts.sh gives a test, so this guard and the cleanup run first.
+GUARD=240
 waiting="the start"
 trap 'fail "still waiting after $GUARD s for $waiting (left from the run: $(leftovers))"' TERM
 perl -e 'sleep $ARGV[0]; kill "TERM", $ARGV[1]' "$GUARD" $$ </dev/null >/dev/null 2>&1 &

@@ -1,7 +1,4 @@
-// The scripts' path to a Pi's data store (scripts/pi-store.sh), which measure.sh removes after a run: the store
-// PiDataStore.swift makes for that directory, also reached through a link and with a space in its path; with no hash to
-// be had it names nothing and fails (Astra, review round 23: it named the directory of every Pi's store), also with
-// output of more than the hash (Astra, review round 24).
+// The scripts' path to a Pi's data store (scripts/pi-store.sh), against the store PiDataStore.swift makes.
 
 import Foundation
 import Testing
@@ -50,7 +47,7 @@ import Testing
 
 	@Test(arguments: [
 		"shasum() { return 1; };", "shasum() { :; };", "shasum() { echo zz; };",
-		// A digest and a line more (Astra, review round 24).
+		// A digest and a line more.
 		"shasum() { /usr/bin/shasum \"$@\"; echo extra; };",
 	])
 	func withNoHashItNamesNothingAndFails(_ hash: String) async throws {

@@ -112,7 +112,7 @@ once settled; the page processes' memory by category; and the time from the proc
 when the run follows a restart (p4's page comes after it, warm). The Mac should be otherwise idle. A run that succeeded
 removes its two Pis and their data stores in the app's WebKit data; a failed one keeps them for their logs and says
 where. Interrupted (Ctrl-C), it quits the instance it launched, also one being launched, and puts the window's saved
-frames back; `scripts/test-measure-interrupts.sh` checks that without the screen (the package's tests run it).
+frames back; `scripts/test-measure-interrupts.sh` checks that without the screen (`scripts/test-scripts.sh` runs it).
 
 ## Package
 
