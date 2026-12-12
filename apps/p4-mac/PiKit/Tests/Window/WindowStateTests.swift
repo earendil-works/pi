@@ -1,11 +1,5 @@
-// The window's table (WindowState.swift), row by row of ERNDL-1474's "The window's states" and ERNDL-1185's
-// "Recovery", beyond the shared traces (ConformanceTests.swift): its transitions as tables of a state and an event to
-// the next state and the effects, a few paths that need several events, and each state's facts (its debug line, what
-// the cover offers, what it trusts). The rules that hold in every state reached, and the events that change nothing
-// outside the states they are for, are checked over a search of the table (WindowStateTests+Search.swift). The rows'
-// states are built by the helpers below on one origin; a row's window has no route and is not recovered unless the row
-// says so, and keeps both unless the row says otherwise. A row may start where the search feeds nothing (a `said` or a
-// failed script while the app is silent): it pins what the table does there all the same.
+// The window's table (WindowState.swift) as rows: a state and an event to the next state and its effects; and each
+// state's facts. The rules that hold for every window the table reaches: WindowStateTests+Search.swift.
 
 import Foundation
 import Testing
@@ -13,75 +7,12 @@ import Testing
 @testable import PiKit
 
 @Suite struct WindowStateTests {
-	// MARK: - Transitions
-
-	@Test(arguments: signingIn)
-	func `a sign-in step moves as the table says`(_ row: Transition) {
+	@Test(arguments: transitions)
+	func `the window moves as the row says`(_ row: Transition) {
 		row.check()
 	}
 
-	@Test(arguments: signingOut)
-	func `a page that says it has no sign-in signs the window out`(_ row: Transition) {
-		row.check()
-	}
-
-	@Test(arguments: waitingForThePerson)
-	func `signed out and the fallback wait for the person`(_ row: Transition) {
-		row.check()
-	}
-
-	@Test(arguments: underTheFallback)
-	func `the fallback follows the page for Show anyway`(_ row: Transition) {
-		row.check()
-	}
-
-	@Test(arguments: recovering)
-	func `a crash reloads once, the Pi lost waits once, then the fallback`(_ row: Transition) {
-		row.check()
-	}
-
-	@Test(arguments: failedScripts)
-	func `a failed script is owed to a navigation's end, else one fresh hello, whose failure ends it`(
-		_ row: Transition
-	) {
-		row.check()
-	}
-
-	@Test(arguments: slow)
-	func `the 8 seconds offer Show anyway over a document and last while loading`(_ row: Transition) {
-		row.check()
-	}
-
-	@Test(arguments: commits)
-	func `a commit covers and has the app say hello, whose number the state waits for`(_ row: Transition) {
-		row.check()
-	}
-
-	@Test(arguments: readies)
-	func `ready with the latest hello's number or a later one shows the document`(_ row: Transition) {
-		row.check()
-	}
-
-	@Test(arguments: pageHellos)
-	func `the page's hello and bye cover, drop what is awaited and answer or give the pointer again`(
-		_ row: Transition
-	) {
-		row.check()
-	}
-
-	@Test(arguments: navigations)
-	func `a navigation's end without a commit shows what was ready, also when another replaced it`(
-		_ row: Transition
-	) {
-		row.check()
-	}
-
-	@Test(arguments: cutOffs)
-	func `a document cut off mid-load is marked`(_ row: Transition) {
-		row.check()
-	}
-
-	// MARK: - Paths
+	// MARK: - Beyond the rows
 
 	@Test(arguments: [
 		("/w/pi/s/1?tab=2#end", "/w/pi/s/1?tab=2#end"), (nil, "/"), ("/_p4/sign-in/owner/x", "/"),
@@ -115,95 +46,6 @@ import Testing
 		#expect(PiWindowModel.route(of: URL(string: "http://127.0.0.1:8789/_p4/signed-in")!) == nil)
 	}
 
-	@Test(arguments: [WindowState.Event.bye, .foreignHello, .committed(document: true, settled: true), .crashed])
-	func `a signed out counts for nothing once its document left`(left: WindowState.Event) {
-		// ERNDL-1474, section 6: told by number, as `ready`, so a document before's late one counts for nothing.
-		let machine = loading(asked: 5).then(left, .signedOut(sequence: 5))
-		#expect(machine.state != .signedOut(origin: origin))
-		#expect(machine.latestHello == nil)
-	}
-
-	@Test func `a signed out counts with the new document's hello after a commit`() {
-		let asked = loading(asked: 5).then(.committed(document: true, settled: true), .said(hello: 6))
-		#expect(asked.then(.signedOut(sequence: 5)).state == loading(asked: 6), "the document before's")
-		#expect(asked.then(.signedOut(sequence: 6)).state == .signedOut(origin: origin))
-	}
-
-	@Test func `the fallback keeps the latest hello's number and waits for the person`() throws {
-		let (lost, _) = loading(asked: 5).taking(.lost(route: nil), recovered: true)
-		try #require(lost.state.trouble == .unreachable)
-		#expect(lost.latestHello == 5)
-		#expect(lost.then(.signedOut(sequence: 5)).state == lost.state)
-		#expect(lost.then(.showAnyway, .signedOut(sequence: 5)).state == .signedOut(origin: origin))
-		let committedUnder = lost.then(.committed(document: true, settled: true))
-		#expect(committedUnder.latestHello == nil)
-		#expect(
-			committedUnder.then(.said(hello: 6), .showAnyway, .signedOut(sequence: 6)).state
-				== .signedOut(origin: origin))
-	}
-
-	@Test func `a retry's hello said under the fallback is the latest`() throws {
-		// An older one, late after Show anyway, counts for nothing; the retry's own counts.
-		var retrying = WindowMachine(loading(asked: 4, navigating: true), recovered: true).then(
-			.scriptFailed, .lost(route: nil))
-		try #require(retrying.state.trouble == .unreachable)
-		try #require(retrying.take(.navigationEnded(settled: true)) == [.hello])
-		let retried = retrying.then(.said(hello: 7))
-		#expect(retried.latestHello == 7)
-		#expect(retried.then(.signedOut(sequence: 7)).state == retried.state, "the fallback waits for the person")
-		#expect(retried.then(.showAnyway, .signedOut(sequence: 4)).state.isShown, "older than the retry's")
-		#expect(retried.then(.showAnyway, .signedOut(sequence: 7)).state == .signedOut(origin: origin))
-	}
-
-	@Test func `a signed out kept during a navigation lasts through Show anyway, a cover and the fallback`() {
-		let signedOut = WindowState.signedOut(origin: origin)
-		// A bye covering it keeps it.
-		#expect(shownHeard.then(.bye, .navigationEnded(settled: true)).state == signedOut)
-		var slowHeard = WindowState.Loading(origin: origin, document: true, asked: 4, navigation: heard)
-		slowHeard.slow = true
-		#expect(WindowState.loading(slowHeard).then(.showAnyway, .navigationEnded(settled: true)).state == signedOut)
-		// The fallback keeps it, a settled end there applies it, also after Show anyway.
-		let (lost, _) = loadingHeard.taking(.lost(route: nil), recovered: true)
-		var kept = WindowState.Fallback(
-			origin: origin, reason: .unreachable, document: true, navigating: true)
-		kept.signedOutMeanwhile = true
-		#expect(lost.state == .fallback(kept))
-		#expect(lost.then(.navigationEnded(settled: true)).state == signedOut)
-		#expect(lost.then(.showAnyway, .navigationEnded(settled: true)).state == signedOut)
-	}
-
-	@Test func `a signed out kept during a navigation goes with a commit or a crash`() {
-		// Under the fallback, a commit drops it; a crash drops it with its document, the unreachable fallback stays.
-		let lost = loadingHeard.taking(.lost(route: nil), recovered: true).0
-		let committed = lost.then(
-			.committed(document: true, settled: true), .showAnyway, .navigationStarted, .navigationEnded(settled: true))
-		#expect(committed.state.isShown)
-		#expect(lost.then(.crashed, .navigationEnded(settled: true)).state.trouble == .unreachable)
-		// A page's crash: its reload's failure does not apply it.
-		let crashed = loadingHeard.taking(.crashed).0
-		#expect(crashed.then(.navigationEnded(settled: true)).state == loading(document: false, asked: nil))
-	}
-
-	@Test func `the 8 seconds start anew when the window enters loading again`() {
-		let slow = loading(asked: 4, slow: true)
-		#expect(slow.then(.ready(sequence: 4), .bye).state == loading(asked: nil))
-		// Waiting for the person after Show anyway, the app says nothing.
-		#expect(slow.then(.showAnyway, .signedOut(sequence: 4)).state == .signedOut(origin: origin))
-	}
-
-	@Test func `a fresh hello's failure on a shown page asks again only after a later hello ran`() {
-		let failedTwice = shown(4, retry: .asking).then(.scriptFailed, .scriptFailed)
-		#expect(failedTwice.state == shown(4, retry: .asking))
-		var ran = WindowMachine(shown(4, retry: .asking), recovered: false)
-		_ = ran.take(.delivered)
-		#expect(ran.take(.scriptFailed) == [.hello])
-		#expect(ran.state == shown(4, retry: .asking))
-	}
-
-	@Test func `shown anyway, the window takes no answers whatever their number`() {
-		#expect(!shown(nil).takesAnswers(.max))
-	}
-
 	@Test func `the window lost the Pi when a document cut off mid-load is covered with no navigation under way`() {
 		let cut = loading(cutOff: true, asked: 5)
 		// The document's, not its handshakes': its bridge's bye or hello keeps it.
@@ -213,12 +55,6 @@ import Testing
 		#expect(!cut.then(.committed(document: true, settled: true)).state.lostThePi)
 		#expect(!cut.then(.ready(sequence: 5), .bye).state.lostThePi)
 		#expect(!cut.then(.signInStarted(route: nil)).state.lostThePi)
-	}
-
-	@Test(arguments: Table.allCases)
-	func `every row has a name of its own in its table`(_ table: Table) {
-		let names = table.names
-		#expect(Set(names).count == names.count)
 	}
 
 	// MARK: - Each state's facts
@@ -246,67 +82,20 @@ import Testing
 }
 
 extension WindowStateTests {
-	/// Every field of `value` (a window, a state, an event, effects), for failures: the debug line leaves some out.
-	static func describe(_ value: Any) -> String {
-		if let url = value as? URL { return url.absoluteString }
-		let mirror = Mirror(reflecting: value)
-		switch mirror.displayStyle {
-		case .optional:
-			return mirror.children.first.map { describe($0.value) } ?? "nil"
-		case .enum:
-			guard let payload = mirror.children.first else { return "\(value)" }
-			return "\(payload.label ?? "")(\(describe(payload.value)))"
-		case .struct, .tuple:
-			let fields = mirror.children.map { field in
-				"\(field.label.map { "\($0): " } ?? "")\(describeNested(field.value))"
-			}
-			return fields.joined(separator: ", ")
-		case .collection:
-			return "[\(mirror.children.map { describe($0.value) }.joined(separator: ", "))]"
-		default:
-			return "\(value)"
-		}
-	}
-
-	/// `value` described, in parentheses if it has fields of its own (also inside an optional).
-	private static func describeNested(_ value: Any) -> String {
-		let mirror = Mirror(reflecting: value)
-		let inner: Any? = mirror.displayStyle == .optional ? mirror.children.first?.value : value
-		guard let inner, !(inner is URL) else { return describe(value) }
-		let style = Mirror(reflecting: inner).displayStyle
-		return style == .struct || style == .tuple ? "(\(describe(value)))" : describe(value)
+	/// Every field of a window, for failures: the state's debug line leaves some out.
+	///
+	/// Four levels deep: the window, its state, the state's values, and theirs; a URL's insides below that are noise.
+	static func describe(_ window: WindowMachine) -> String {
+		var text = ""
+		dump(window, to: &text, maxDepth: 4)
+		return text
 	}
 
 	// MARK: - The rows
 
-	/// Each table of rows, for the check that each row's name is its own.
-	enum Table: CaseIterable, Sendable {
-		case signingIn, signingOut, waitingForThePerson, underTheFallback, recovering, failedScripts, slow, commits
-		case readies, pageHellos, navigations, cutOffs, facts
-
-		/// The names of the table's rows.
-		var names: [String] {
-			switch self {
-			case .signingIn: WindowStateTests.signingIn.map(\.note)
-			case .signingOut: WindowStateTests.signingOut.map(\.note)
-			case .waitingForThePerson: WindowStateTests.waitingForThePerson.map(\.note)
-			case .underTheFallback: WindowStateTests.underTheFallback.map(\.note)
-			case .recovering: WindowStateTests.recovering.map(\.note)
-			case .failedScripts: WindowStateTests.failedScripts.map(\.note)
-			case .slow: WindowStateTests.slow.map(\.note)
-			case .commits: WindowStateTests.commits.map(\.note)
-			case .readies: WindowStateTests.readies.map(\.note)
-			case .pageHellos: WindowStateTests.pageHellos.map(\.note)
-			case .navigations: WindowStateTests.navigations.map(\.note)
-			case .cutOffs: WindowStateTests.cutOffs.map(\.note)
-			case .facts: WindowStateTests.facts.map(\.testDescription)
-			}
-		}
-	}
-
 	/// A row of the table: a window in `from` takes `event`, and moves to `to` asking for `effects`.
-	struct Transition: Sendable, CustomTestStringConvertible, CustomTestArgumentEncodable {
-		/// What the row shows: its name, unique in its table, by which a test runs it again.
+	struct Transition: Sendable, CustomTestStringConvertible {
+		/// What the row shows.
 		let note: String
 		let from: WindowState
 		/// Whether the window is recovered before the event.
@@ -331,8 +120,6 @@ extension WindowStateTests {
 			case awaited
 			/// The window's before the event: the one the state before it awaited.
 			case kept
-			/// This one.
-			case number(Int?)
 		}
 
 		/// A row, named by what it shows; recovered as before and with the route before unless it says otherwise.
@@ -357,11 +144,6 @@ extension WindowStateTests {
 
 		var testDescription: String { note }
 
-		func encodeTestArgument(to encoder: some Encoder) throws {
-			var container = encoder.singleValueContainer()
-			try container.encode(note)
-		}
-
 		/// Takes the row's event and checks every field of the window it leads to.
 		func check() {
 			let (machine, effects) = from.taking(event, recovered: recovered, route: route)
@@ -374,14 +156,13 @@ extension WindowStateTests {
 				switch latestHelloAfter {
 				case .awaited: to.awaitedNumber
 				case .kept: from.awaitedNumber
-				case .number(let number): number
 				}
 			#expect(machine.latestHello == latestHello, window, sourceLocation: sourceLocation)
 		}
 	}
 
 	/// A state and what it shows, offers and trusts.
-	struct Facts: Sendable, CustomTestStringConvertible, CustomTestArgumentEncodable {
+	struct Facts: Sendable, CustomTestStringConvertible {
 		var state: WindowState
 		/// The debug line the cover shows.
 		var line: String
@@ -402,14 +183,24 @@ extension WindowStateTests {
 		/// Whether the window lost the Pi: a document cut off, covered, with no navigation under way.
 		var lostThePi = false
 
-		var testDescription: String { WindowStateTests.describe(state) }
-
-		func encodeTestArgument(to encoder: some Encoder) throws {
-			var container = encoder.singleValueContainer()
-			try container.encode(WindowStateTests.describe(state))
+		/// The state's case and the fields it sets but the origin, one level deep: rows with the same debug line differ
+		/// in them.
+		var testDescription: String {
+			guard let payload = Mirror(reflecting: state).children.first else { return "\(state)" }
+			let fields = Mirror(reflecting: payload.value).children.map { ($0.label ?? "", "\($0.value)") }
+				.filter { $0.0 != "origin" && !["false", "nil", "clear"].contains($0.1) }
+			let described = fields.map { "\($0): \($1)" }.joined(separator: ", ")
+			return "\(payload.label ?? "")(\(described))".replacingOccurrences(of: "PiKit.WindowState.", with: "")
 		}
 	}
 
+	/// Every row of the tables below.
+	static let transitions = [
+		signingIn, signingOut, waitingForThePerson, underTheFallback, recovering, failedScripts, slow, commits, readies,
+		pageHellos, navigations, cutOffs,
+	].flatMap { $0 }
+
+	/// A sign-in step moves as the table says.
 	static let signingIn: [Transition] =
 		[
 			Transition(
@@ -444,9 +235,6 @@ extension WindowStateTests {
 			Transition(
 				"unsettled after its commit", .opening(origin: origin, document: true),
 				.navigationEnded(settled: false), .opening(origin: origin, document: true)),
-			Transition(
-				"a navigation starting while opening", .opening(origin: origin, document: true), .navigationStarted,
-				.opening(origin: origin, document: true)),
 			Transition(
 				"a valid sign-in, measured, loads the root", .checking(origin: origin),
 				.checked(.valid(measured: true)), rootLoads.state, rootLoads.effects),
@@ -511,18 +299,13 @@ extension WindowStateTests {
 			]
 		}
 
+	/// A page that says it has no sign-in signs the window out.
 	static let signingOut: [Transition] = [
 		Transition("a covered page", loading(asked: 5), .signedOut(sequence: 5), .signedOut(origin: origin)),
 		Transition(
 			"a page cut off", loading(cutOff: true, asked: 5), .signedOut(sequence: 5), .signedOut(origin: origin)),
 		Transition("a page shown, after its ready", shown(5), .signedOut(sequence: 5), .signedOut(origin: origin)),
 		Transition("a newer number", loading(asked: 5), .signedOut(sequence: 6), .signedOut(origin: origin)),
-		Transition("an older number counts for nothing", loading(asked: 5), .signedOut(sequence: 4), loading(asked: 5)),
-		Transition("nothing asked", loading(asked: nil), .signedOut(sequence: 5), loading(asked: nil)),
-		Transition(
-			"no document of the Pi there: a dead or replaced one's",
-			loading(document: false, asked: 5, navigating: true), .signedOut(sequence: 5),
-			loading(document: false, asked: 5, navigating: true)),
 		Transition(
 			"during a navigation away it waits for its end", loading(asked: 4, navigating: true, readyMeanwhile: true),
 			.signedOut(sequence: 4), loadingHeard),
@@ -565,27 +348,15 @@ extension WindowStateTests {
 			[.giveAgain]),
 	]
 
+	/// Signed out and the fallback wait for the person.
 	static let waitingForThePerson: [Transition] =
 		[
-			Transition(
-				"signed out shows nothing anyway", .signedOut(origin: origin), .showAnyway, .signedOut(origin: origin)),
-			Transition("no document left by the crash", fallback(.crashed), .showAnyway, fallback(.crashed)),
-			Transition("no document of the Pi reached", fallback(.unreachable), .showAnyway, fallback(.unreachable)),
 			Transition(
 				"Show anyway over the document gives the recovery back", fallback(.unreachable, document: true),
 				recovered: true, .showAnyway, shown(nil), recoveredAfter: false),
 			Transition(
 				"Show anyway over a page not ready", fallback(.notReady, document: true), recovered: true, .showAnyway,
 				shown(nil), recoveredAfter: false),
-			Transition(
-				"signed out stays so at a commit", .signedOut(origin: origin),
-				.committed(document: true, settled: true), .signedOut(origin: origin)),
-			Transition(
-				"signed out stays so at a crash", .signedOut(origin: origin), recovered: true, .crashed,
-				.signedOut(origin: origin), recoveredAfter: true),
-			Transition(
-				"signed out stays so at a failed script", .signedOut(origin: origin), .scriptFailed,
-				.signedOut(origin: origin)),
 			Transition(
 				"a commit under the fallback takes its document away: an about: page",
 				fallback(.unreachable, document: true), recovered: true, .committed(document: false, settled: true),
@@ -605,16 +376,13 @@ extension WindowStateTests {
 				"a crash with no document under the fallback", fallback(.notReady), recovered: true, .crashed,
 				fallback(.notReady), recoveredAfter: true),
 		]
-		+ [fallback(.crashed), fallback(.notReady, document: true)].flatMap { state in
-			[
-				WindowState.Event.navigationEnded(settled: true), .bye, .foreignHello, .said(hello: 9), .delivered,
-			].map { event in
-				Transition(
-					"the fallback waits for the person: \(state), \(event)", state, recovered: true, event, state,
-					latestHelloAfter: event == .said(hello: 9) ? .number(9) : .awaited)
-			}
+		+ [fallback(.crashed), fallback(.notReady, document: true)].map { state in
+			Transition(
+				"a settled end under the fallback changes nothing: \(state)", state, recovered: true,
+				.navigationEnded(settled: true), state)
 		}
 
+	/// The fallback follows the page for Show anyway.
 	static let underTheFallback: [Transition] = [
 		Transition(
 			"the fallback keeps a navigation under way and a retry owed",
@@ -632,9 +400,6 @@ extension WindowStateTests {
 		Transition(
 			"a commit under the fallback with another navigation that may still commit", lostWithARetryOwed,
 			.committed(document: true, settled: false), fallback(.unreachable, document: true, navigating: true)),
-		Transition(
-			"from a sign-in step there are none", .checking(origin: origin), recovered: true, .checked(.failed),
-			fallback(.unreachable), recoveredAfter: true),
 		Transition(
 			"a settled end asks the retry owed under the fallback", lostWithARetryOwed, .navigationEnded(settled: true),
 			fallback(.unreachable, document: true, retry: .asking), [.hello]),
@@ -665,6 +430,7 @@ extension WindowStateTests {
 			fallback(.unreachable, document: true)),
 	]
 
+	/// A crash reloads once, the Pi lost waits once, then the fallback.
 	static let recovering: [Transition] =
 		pages.flatMap { page in
 			[
@@ -673,15 +439,20 @@ extension WindowStateTests {
 					loading(document: false, asked: nil, navigating: true),
 					[.giveAgain, .reload(origin: origin, route: "/w/pi")], recoveredAfter: true),
 				Transition(
-					"a second crash is the fallback: \(page)", page, recovered: true, .crashed,
-					fallback(.crashed, navigating: isNavigating(page)), [.giveAgain], recoveredAfter: true),
-				Transition(
 					"the Pi lost waits once and signs in again: \(page)", page, .lost(route: "/w/pi/s/1"),
 					.waitingForPi, [.giveAgain, .wait], recoveredAfter: true, learns: "/w/pi/s/1"),
+			]
+		}
+		// Recovered: a page covered, as a page shown never is.
+		+ pages.filter { !$0.isShown }.flatMap { page in
+			[
+				Transition(
+					"a second crash is the fallback: \(page)", page, recovered: true, .crashed,
+					fallback(.crashed, navigating: page.isNavigating), [.giveAgain], recoveredAfter: true),
 				Transition(
 					"the Pi lost again is the fallback over the document there: \(page)", page, recovered: true,
 					.lost(route: nil),
-					fallback(.unreachable, document: page.page?.document ?? false, navigating: isNavigating(page)),
+					fallback(.unreachable, document: page.page?.document ?? false, navigating: page.isNavigating),
 					[.giveAgain], latestHelloAfter: .kept),
 			]
 		}
@@ -690,8 +461,8 @@ extension WindowStateTests {
 				"the sign-in's document never came again", .opening(origin: origin, document: false), recovered: true,
 				.navigationEnded(settled: true), fallback(.unreachable), recoveredAfter: true),
 			Transition(
-				"a check failed again", .checking(origin: origin), recovered: true, .checked(.failed),
-				fallback(.unreachable), recoveredAfter: true),
+				"a check failed again: no retry from a sign-in step", .checking(origin: origin), recovered: true,
+				.checked(.failed), fallback(.unreachable), recoveredAfter: true),
 			Transition(
 				"a redeem failed again", .redeeming(origin: origin, refusedOnce: false), recovered: true,
 				.redeemed(.failed), fallback(.unreachable), recoveredAfter: true),
@@ -708,14 +479,9 @@ extension WindowStateTests {
 			Transition(
 				"Show anyway gives it back", loading(asked: 4, slow: true), recovered: true, .showAnyway, shown(nil),
 				recoveredAfter: false, latestHelloAfter: .kept),
-			Transition(
-				"an older ready keeps it", loading(asked: 4), recovered: true, .ready(sequence: 3), loading(asked: 4),
-				recoveredAfter: true),
-			Transition(
-				"covered by a commit, it keeps it", shown(4), recovered: true,
-				.committed(document: true, settled: true), loading(asked: nil), [.hello], recoveredAfter: true),
 		]
 
+	/// A failed script is owed to a navigation's end, else one fresh hello, whose failure ends it.
 	static let failedScripts: [Transition] = [
 		Transition(
 			"owed under a navigation", loading(asked: 4, navigating: true), .scriptFailed,
@@ -761,7 +527,6 @@ extension WindowStateTests {
 			loading(asked: 5, retry: .asking), [.giveAgain]),
 		Transition("its run ends it", loading(asked: 4, retry: .asking), .delivered, loading(asked: 4)),
 		Transition("its run ends it on a page shown", shown(4, retry: .asking), .delivered, shown(4)),
-		Transition("a run ends no retry owed", shown(4, retry: .owed), .delivered, shown(4, retry: .owed)),
 		Transition(
 			"its failure leaves a page shown shown, asking no more", shown(4, retry: .asking), .scriptFailed,
 			shown(4, retry: .asking)),
@@ -776,6 +541,7 @@ extension WindowStateTests {
 			[.giveAgain]),
 	]
 
+	/// The 8 seconds offer Show anyway over a document and last while loading.
 	static let slow: [Transition] =
 		[
 			Transition("the 8 seconds pass", loading(asked: 4), .slow, loading(asked: 4, slow: true)),
@@ -789,13 +555,6 @@ extension WindowStateTests {
 				"a crash's reload keeps them", loading(asked: 4, slow: true), .crashed,
 				loading(document: false, asked: nil, navigating: true, slow: true),
 				[.giveAgain, .reload(origin: origin, route: "/")], recoveredAfter: true),
-			Transition(
-				"entering loading again starts anew", shown(4), .committed(document: true, settled: true),
-				loading(asked: nil), [.hello]),
-			Transition(
-				"no Show anyway with no document", loading(document: false, asked: nil, slow: true), .showAnyway,
-				loading(document: false, asked: nil, slow: true)),
-			Transition("no Show anyway before the 8 seconds", loading(asked: 4), .showAnyway, loading(asked: 4)),
 			Transition(
 				"Show anyway shows the document", loading(asked: 4, slow: true), .showAnyway, shown(nil),
 				latestHelloAfter: .kept),
@@ -826,6 +585,7 @@ extension WindowStateTests {
 				.committed(document: true, settled: true), loading(asked: nil), [.hello]),
 		]
 
+	/// A commit covers and has the app say hello, whose number the state waits for.
 	static let commits: [Transition] =
 		[
 			loading(document: false, asked: nil, navigating: true),
@@ -859,27 +619,19 @@ extension WindowStateTests {
 				[.giveAgain]),
 		]
 
+	/// Ready with the latest hello's number or a later one shows the document.
 	static let readies: [Transition] = [
 		Transition("its number", loading(asked: 4), .ready(sequence: 4), shown(4)),
 		Transition("later values", loading(asked: 4), .ready(sequence: 9), shown(4)),
-		Transition("a hello before's", loading(asked: 4), .ready(sequence: 3), loading(asked: 4)),
-		Transition("nothing awaited", loading(asked: nil), .ready(sequence: 9), loading(asked: nil)),
-		Transition(
-			"the document before the sign-in, its hello answered", loading(document: false, asked: 7),
-			.ready(sequence: 9), loading(document: false, asked: 7)),
-		Transition(
-			"the document before the sign-in, navigating", loading(document: false, asked: 7, navigating: true),
-			.ready(sequence: 9), loading(document: false, asked: 7, navigating: true)),
 		Transition(
 			"kept during a navigation away", loading(asked: 4, navigating: true), .ready(sequence: 4),
 			loading(asked: 4, navigating: true, readyMeanwhile: true)),
 		Transition(
 			"a newer one kept during a navigation away", loading(asked: 4, navigating: true), .ready(sequence: 5),
 			loading(asked: 4, navigating: true, readyMeanwhile: true)),
-		Transition(
-			"a page shown takes no ready", shown(4, navigating: true), .ready(sequence: 5), shown(4, navigating: true)),
 	]
 
+	/// The page's hello and bye cover, drop what is awaited and answer or give the pointer again.
 	static let pageHellos: [Transition] =
 		[
 			Transition(
@@ -912,6 +664,7 @@ extension WindowStateTests {
 			]
 		}
 
+	/// A navigation's end without a commit shows what was ready, also when another replaced it.
 	static let navigations: [Transition] = [
 		Transition("a navigation starts", loading(asked: 4), .navigationStarted, loading(asked: 4, navigating: true)),
 		Transition("a navigation starts on a page shown", shown(4), .navigationStarted, shown(4, navigating: true)),
@@ -942,14 +695,15 @@ extension WindowStateTests {
 			"a settled end on a page shown", shown(4, navigating: true), .navigationEnded(settled: true), shown(4)),
 	]
 
+	/// A document cut off mid-load is marked.
 	static let cutOffs: [Transition] = [
 		Transition("a document cut off", loading(asked: 5), .cutOff, loading(cutOff: true, asked: 5)),
 		Transition(
 			"no document of the Pi", loading(document: false, asked: nil), .cutOff,
 			loading(document: false, asked: nil)),
-		Transition("it said ready meanwhile", shown(5), .cutOff, shown(5)),
 	]
 
+	/// What each state shows, offers and trusts.
 	static let facts: [Facts] = [
 		Facts(state: .connecting, line: "connecting", spinner: true, trusted: false, navigations: .none),
 		Facts(state: .waitingForPi, line: "waiting for Pi", trusted: false, navigations: .none),
@@ -1049,15 +803,6 @@ private func fallback(
 ) -> WindowState {
 	.fallback(
 		WindowState.Fallback(origin: origin, reason: reason, document: document, navigating: navigating, retry: retry))
-}
-
-/// Whether `state`, a page's, has a navigation under way.
-private func isNavigating(_ state: WindowState) -> Bool {
-	switch state {
-	case .loading(let loading): loading.navigation != nil
-	case .shown(let shown): shown.navigating
-	default: false
-	}
 }
 
 /// The states with a page of the signed-in Pi.

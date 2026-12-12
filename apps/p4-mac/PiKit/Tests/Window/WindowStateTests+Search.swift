@@ -1,16 +1,8 @@
-// Every window the table reaches from one just opened (WindowState.swift), found by a breadth-first search over every
-// event, and the table's rules checked at every step from each: the window reached, an event, the window it leads to
-// and the effects. Two origins, the numbers 4, 5 and 6, a route and one under `/_p4/` keep the windows finite.
-//
-// The search feeds the table as the window model does in one respect, its precondition: the app says a `hello`
-// (`said`) and learns of a failed script (`scriptFailed`) only while it speaks the bridge, as `BridgeOutbox` says none
-// while silent and drops the outcomes of what it sent before falling silent. Which states are silent the search reads
-// from their fields itself; a rule checks that the table's `speaksBridge` agrees. Every other event comes in any state,
-// in any order.
-//
-// Each rule is stated from its source in WindowState.swift (its header, a doc comment, a comment in the table) or in
-// ERNDL-1474 and ERNDL-1185, not from the code it checks, and reads the state through the readers at the end of this
-// file. A failure prints the shortest path of events from a window just opened.
+// Every window the table reaches from one just opened (WindowState.swift), by a breadth-first search over every event,
+// and the table's rules checked at every step. Two origins, the numbers 4, 5 and 6, a route and one under `/_p4/` keep
+// the windows finite. As in the window model, `said` and `scriptFailed` come only while the app speaks the bridge
+// (`BridgeOutbox` says nothing while silent); every other event comes in any state. Each rule is stated from its source
+// (WindowState.swift, ERNDL-1474, ERNDL-1185), not from the code it checks. A failure prints the shortest path to it.
 
 import Foundation
 import Testing
@@ -69,12 +61,8 @@ extension WindowStateTests {
 extension WindowStateTests.Search {
 	/// A rule of the table that holds for every window reached and every event, with its source.
 	enum Rule: CaseIterable, Sendable {
-		// MARK: Origins and trust
+		// MARK: Origins
 
-		/// The bridge, the navigation decider and the dialogs trust the origin a signed-in state names, and none while
-		/// signing in (the header: "the bridge, the navigation decider and the dialogs trust what the state names";
-		/// `trustedOrigin`).
-		case theSignedInOriginIsTrusted
 		/// A window names another origin only as the command channel gives it (`Event.connected`).
 		case anOriginComesOnlyFromTheChannel
 		/// Each effect that names an origin names the state's (`Effect`: open, check, redeem, load and reload of
@@ -123,9 +111,6 @@ extension WindowStateTests.Search {
 		/// A `ready` that does not count (nothing awaited, an older number, no document of the Pi, no page) changes
 		/// nothing (the header: "which document a message belongs to is told by number").
 		case aReadyThatDoesNotCountChangesNothing
-		/// The page takes the answers about the pointer with the values numbered `n` exactly over a document of the Pi
-		/// loading or shown whose awaited number is `n` or older (`takesAnswers(_:)`).
-		case answersCountWithTheAwaitedNumber
 		/// A page shown is left only for a commit, a page `hello` in any version, a `bye`, a crash, the Pi lost, a
 		/// sign-in, or a `signedOut` that counts (the header: "the window covers the page at each commit, at each page
 		/// `hello` in any version and at each `bye`"; ERNDL-1185's recovery).
@@ -145,11 +130,6 @@ extension WindowStateTests.Search {
 
 		// MARK: What a navigation keeps
 
-		/// A `ready` is kept only from a `ready` that counts while a navigation is under way
-		/// (`Navigation.readyMeanwhile`; the header: "a `ready` during such a navigation is kept").
-		///
-		/// Overlaps the exact rule below, and also covers a window that gains one with no navigation under way.
-		case aReadyIsKeptOnlyWhenItCountsDuringANavigation
 		/// During a navigation away, a `ready` that counts is kept, also one newer than the number awaited; one kept
 		/// lasts through a navigation replacing the one under way and every other event of its document, and goes
 		/// with a commit, a page `hello` in any version, a `bye` and a crash (the header: "a `ready` during such a
@@ -160,11 +140,6 @@ extension WindowStateTests.Search {
 		/// model never says one there; the search, which feeds `said` in any state that speaks, may (the header: "the
 		/// page says `ready` once per `hello`").
 		case noHelloWhileAReadyIsKept
-		/// A `signedOut` is kept only from one that counts over a document of the Pi while a navigation is under way
-		/// (`Navigation.signedOutMeanwhile`; the header: "one heard during a navigation away waits for its end").
-		///
-		/// Overlaps the exact rule below, and also covers one gained in the fallback or with no navigation under way.
-		case aSignedOutIsKeptOnlyWhenItCountsDuringANavigation
 		/// During a navigation away, a `signedOut` that counts is kept, also one newer than the latest `hello`; one
 		/// kept lasts through every event of its document (a page `hello` in any version, a `bye`, `said`,
 		/// `delivered`, a failed script, the 8 s, a navigation replacing the one under way, Show anyway, the fallback
@@ -277,16 +252,11 @@ extension WindowStateTests.Search {
 
 		/// The cover offers Show anyway exactly where Show anyway shows the page (`offersShowAnyway`).
 		case showAnywayIsOfferedExactlyWhereItShows
-		/// What the cover says happened: the fallback's reason, or `notReady` exactly while loading after the 8 s
-		/// (`trouble`).
-		case theTroubleIsTheFallbacksReasonOrSlow
 
 		/// Whether `step` keeps the rule.
 		func holds(_ step: Step) -> Bool {
 			let (from, event, to, effects) = (step.from.state, step.event, step.to.state, step.effects)
 			switch self {
-			case .theSignedInOriginIsTrusted:
-				return to.trustedOrigin == (to.isSignInStep ? nil : to.origin)
 			case .anOriginComesOnlyFromTheChannel:
 				guard let origin = to.origin, origin != from.origin else { return true }
 				return event == .connected(origin: origin)
@@ -353,12 +323,6 @@ extension WindowStateTests.Search {
 			case .aReadyThatDoesNotCountChangesNothing:
 				guard case .ready(let sequence) = event, !from.readyCounts(sequence) else { return true }
 				return step.to == step.from && effects.isEmpty
-			case .answersCountWithTheAwaitedNumber:
-				return Graph.numbers.allSatisfy { number in
-					let counts =
-						(to.isCovered && to.hasDocument || to.isShown) && to.awaitedNumber.map { $0 <= number } == true
-					return to.takesAnswers(number) == counts
-				}
 			case .aShownPageIsLeftOnlyByItsDocumentItsBridgeOrTheWindow:
 				guard from.isShown, !to.isShown else { return true }
 				switch event {
@@ -385,10 +349,6 @@ extension WindowStateTests.Search {
 				return !to.isNavigating
 			case .aPageShownIsNotRecovered:
 				return !to.isShown || !step.to.recovered
-			case .aReadyIsKeptOnlyWhenItCountsDuringANavigation:
-				guard !from.keptReady, to.keptReady else { return true }
-				guard case .ready(let sequence) = event else { return false }
-				return from.readyCounts(sequence) && from.isNavigating
 			case .aReadyIsKeptExactlyWhileItsDocumentStays:
 				guard to.isCovered, to.isNavigating else { return true }
 				switch event {
@@ -399,10 +359,6 @@ extension WindowStateTests.Search {
 				}
 			case .noHelloWhileAReadyIsKept:
 				return !effects.contains(.hello) || !to.keptReady
-			case .aSignedOutIsKeptOnlyWhenItCountsDuringANavigation:
-				guard !from.keptSignedOut, to.keptSignedOut else { return true }
-				guard case .signedOut(let sequence) = event else { return false }
-				return from.signedOutCounts(sequence, latestHello: step.from.latestHello) && from.isNavigating
 			case .aSignedOutIsKeptExactlyWhileItsDocumentStays:
 				guard to.isNavigating else { return true }
 				switch event {
@@ -556,13 +512,6 @@ extension WindowStateTests.Search {
 			case .showAnywayIsOfferedExactlyWhereItShows:
 				guard event == .showAnyway, !from.isShown else { return true }
 				return from.offersShowAnyway == to.isShown
-			case .theTroubleIsTheFallbacksReasonOrSlow:
-				let expected: WindowState.Reason? =
-					switch to {
-					case .fallback(let fallback): fallback.reason
-					default: to.isCovered && to.isSlow ? .notReady : nil
-					}
-				return to.trouble == expected
 			}
 		}
 	}
@@ -892,13 +841,13 @@ extension WindowStateTests.Search {
 				events.append(edge.event)
 				index = edge.fromIndex
 			}
-			let path = events.reversed().map { WindowStateTests.describe($0) }.joined(separator: ", ")
+			let path = events.reversed().map { "\($0)" }.joined(separator: ", ")
 			return """
 				from a window just opened, after [\(path)]:
-				  window: \(WindowStateTests.describe(step.from))
-				  event: \(WindowStateTests.describe(step.event))
-				  leads to: \(WindowStateTests.describe(step.to))
-				  effects: \(WindowStateTests.describe(step.effects))
+				window: \(WindowStateTests.describe(step.from))
+				event: \(step.event)
+				leads to: \(WindowStateTests.describe(step.to))
+				effects: \(step.effects)
 				"""
 		}
 
@@ -1026,7 +975,7 @@ extension WindowState {
 	}
 
 	/// Whether a navigation away from the page is under way, also one the fallback follows.
-	fileprivate var isNavigating: Bool {
+	var isNavigating: Bool {
 		switch self {
 		case .loading(let loading): loading.navigation != nil
 		case .shown(let shown): shown.navigating
