@@ -690,8 +690,9 @@ class CodemodeCall {
 			this.context.abortSignal?.aborted !== true &&
 			this.released &&
 			!this.replaying &&
+			// Idle on the last delivery: the VM reports its calls before it waits, and makes none until it is delivered
+			// another result, so it made none since.
 			this.idle?.seq === this.journalLength &&
-			this.idle.issued === this.issued &&
 			!this.committing &&
 			this.queue.length === 0 &&
 			this.acks.size === 0 &&
