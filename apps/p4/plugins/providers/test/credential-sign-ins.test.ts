@@ -260,19 +260,19 @@ describe("signing in", () => {
 		it("is pi-ai's words without a provider's answer, any other failure general words with its status at most (`failures: pi-ai`; Astra)", async () => {
 			s = await providersServer([], [{ name: "test-pi-ai", facet: failing("test.pi-ai", "pi-ai") }]);
 			await ends("test.pi-ai", {
-				token: ["failedWith", ["OpenAI Codex token exchange failed (400)"]],
-				teapot: ["failedWith", ["HTTP 418"]],
-				parse: ["failed", []],
-				worded: ["failed", []],
-				mute: ["failed", []],
+				token: ["failedPiAi", ["OpenAI Codex token exchange failed (400)"]],
+				teapot: ["failedPiAi", ["HTTP 418"]],
+				parse: ["failedPiAi", [""]],
+				worded: ["failedPiAi", [""]],
+				mute: ["failedPiAi", [""]],
 			});
 		});
 
 		it("is pi-ai's for a flow that doesn't say: the default fails closed", async () => {
 			s = await providersServer([], [{ name: "test-default", facet: failing("test.default") }]);
 			await ends("test.default", {
-				token: ["failedWith", ["OpenAI Codex token exchange failed (400)"]],
-				worded: ["failed", []],
+				token: ["failedPiAi", ["OpenAI Codex token exchange failed (400)"]],
+				worded: ["failedPiAi", [""]],
 			});
 		});
 	});

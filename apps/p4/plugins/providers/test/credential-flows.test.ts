@@ -186,18 +186,18 @@ describe("a model provider kind's failed login", () => {
 	it("ends with pi-ai's failure as far as Auth's table passes it", async () => {
 		const said = 'OpenAI Codex token exchange failed (400): {"access_token":"tok-SECRET"}';
 		assert.deepEqual(await ending(async () => throwing(new Error(said))), [
-			"failedWith",
+			"failedPiAi",
 			["OpenAI Codex token exchange failed (400)"],
 		]);
 	});
 
 	it("ends a failure no rule takes in general words, keeping only its status (Astra)", async () => {
 		const said = 'Upstream failed: status=418; body={"access_token":"tok-SECRET"}';
-		assert.deepEqual(await ending(async () => throwing(new Error(said))), ["failedWith", ["HTTP 418"]]);
+		assert.deepEqual(await ending(async () => throwing(new Error(said))), ["failedPiAi", ["HTTP 418"]]);
 	});
 
 	it("ends a value thrown that is no Error in general words", async () => {
-		assert.deepEqual(await ending(async () => throwing("a thrown text")), ["failed", []]);
+		assert.deepEqual(await ending(async () => throwing("a thrown text")), ["failedPiAi", [""]]);
 	});
 
 	it("ends Copilot's real login on an empty answer from GitHub in general words (Astra: Unexpected end of JSON input)", async () => {
@@ -210,7 +210,7 @@ describe("a model provider kind's failed login", () => {
 			return url.hostname.endsWith("github.com") ? new Response("", { status: 200 }) : real(input, init);
 		};
 		try {
-			assert.deepEqual(await ending(async () => copilot), ["failed", []]);
+			assert.deepEqual(await ending(async () => copilot), ["failedPiAi", [""]]);
 		} finally {
 			globalThis.fetch = real;
 		}

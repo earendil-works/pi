@@ -35,9 +35,11 @@ export const messages = authPlugin.messages({
 		// Why signing in ended.
 		failed: "Signing in failed.",
 		failedTo: (provider: string) => `Signing in to ${provider} failed.`,
-		// A flow's own words for why it failed, as the server sends them (pi-ai's only as far as `publicText` passes
-		// them); the form says pi-ai's in the person's words (`pi-ai-texts.ts`).
+		// A flow's own words for why it failed (`failures: "own"`), as it wrote them.
 		failedWith: (why: string) => why,
+		// pi-ai's failure as far as the server passes it (`publicText`; "" for none of it): the form says it in the
+		// person's words (`pi-ai-texts.ts`).
+		failedPiAi: (why: string) => why,
 		// pi-ai's failures in the person's words (`pi-ai-texts.ts`).
 		olderCode: "That code is from an earlier attempt to sign in. Try again, then paste the new code.",
 		olderAddress:

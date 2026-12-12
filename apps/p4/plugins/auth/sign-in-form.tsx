@@ -186,23 +186,26 @@ function useSaid(providerName: string) {
 }
 
 /**
- * Why `attempt` ended, as the person reads it: pi-ai's failure in their words (`failedWith` carries its text), said for
- * what the flow asked to paste; a failure of no words as signing in to the provider failing; any other ending (another
- * flow's own words among them) as it is. Try again asks again but where a pi-ai failure says otherwise.
+ * Why `attempt` ended, as the person reads it: pi-ai's failure (`failedPiAi`) in their words, said for what the flow
+ * asked to paste, or as signing in to the provider failing where the server passed none of it or no rule takes it; any
+ * other ending (a flow's own words among them, `failedWith`) as it is, Try again asking again.
  */
 function endingOf(attempt: Extract<Attempt, { status: "ended" }>, providerName: string): Failure {
 	const { message, notices } = attempt;
-	const ours = message.namespace === messages.namespace;
 	const why = message.params[0];
+	if (message.namespace !== messages.namespace || message.key !== "failedPiAi" || typeof why !== "string") {
+		return { message, detail: undefined, retry: "choose" };
+	}
 	const notes = notices.flatMap((notice) =>
 		notice.type === "auth_url" && notice.instructions !== undefined ? [notice.instructions] : [],
 	);
-	const known =
-		ours && message.key === "failedWith" && typeof why === "string"
-			? failureOf(why, providerName, pastedOf(notes))
-			: undefined;
-	const shown = ours && message.key === "failed" ? messages.message("failedTo", providerName) : message;
-	return known ?? { message: shown, detail: undefined, retry: "choose" };
+	return (
+		failureOf(why, providerName, pastedOf(notes)) ?? {
+			message: messages.message("failedTo", providerName),
+			detail: undefined,
+			retry: "choose",
+		}
+	);
 }
 
 /** A step's number in a row's icon column, one component per number (made once, kept). */

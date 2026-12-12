@@ -396,15 +396,16 @@ class Running {
 }
 
 /**
- * What the person reads of a flow that failed with `error`: its words, else that signing in failed. A flow's own words
- * (`failures: "own"`) go as they are; pi-ai's (the default) only as far as `publicText` passes them, never a body a
- * provider's server answered (it may hold tokens); the form says them in the person's words (`pi-ai-texts.ts`).
+ * What the person reads of a flow that failed with `error`, under a key of its own per policy so the form rewords only
+ * pi-ai's: a flow's own words (`failures: "own"`) as they are (`failedWith`; `failed` for none); pi-ai's (the default)
+ * only as far as `publicText` passes them (`failedPiAi`), never a body a provider's server answered (it may hold
+ * tokens), which the form says in the person's words (`pi-ai-texts.ts`).
  */
 function failedMessage(error: unknown, flow: CredentialFlow): MessageData {
 	// A thrown value: a flow's `Error`, a request's, or anything a dependency throws.
 	const why = error instanceof Error ? error.message.trim() : "";
-	const said = flow.failures === "own" ? why : publicText(why);
-	return said === "" ? messages.message("failed") : messages.message("failedWith", said);
+	if (flow.failures !== "own") return messages.message("failedPiAi", publicText(why));
+	return why === "" ? messages.message("failed") : messages.message("failedWith", why);
 }
 
 /** Runs `flow` by `options` for `running`, its questions and steps told through `reports`: its credential. */

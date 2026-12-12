@@ -1,7 +1,7 @@
 // The flows probe's server facet (test code): a scripted sign-in flow in place of GitHub Copilot's (its plugin name
 // sorts before the providers plugin's, so its flow is the one kept), one method per state a sign-in shows, never
 // calling out: "browser", an address with instructions and the question repeating them ("bad" answers end it with an
-// error); "device", a device code, its address and progress, then waiting; "key", a secret question ("bad" refused).
+// error, "cancel" with words of its own that pi-ai's table has too); "device", a device code, its address and progress, then waiting; "key", a secret question ("bad" refused).
 
 import { defineFacet } from "@earendil-works/p4/v1";
 import { type CredentialFlow, CredentialFlows } from "@earendil-works/p4/v1/server/auth";
@@ -33,6 +33,7 @@ const flow: CredentialFlow = {
 				placeholder: "https://…",
 			});
 			if (answer === "bad") throw new Error("That code was wrong.");
+			if (answer === "cancel") throw new Error("Login cancelled");
 			interaction.notify({ type: "progress", message: "Exchanging the code…" });
 			return {};
 		}

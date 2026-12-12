@@ -36,6 +36,7 @@ export const catalog = {
 		failed: "Anmelden ist fehlgeschlagen.",
 		failedTo: (provider: string) => `Anmelden bei ${provider} ist fehlgeschlagen.`,
 		failedWith: (why: string) => why,
+		failedPiAi: (why: string) => why,
 		olderCode:
 			"Dieser Code stammt von einem früheren Versuch, dich anzumelden. Versuche es erneut und füge dann den neuen Code ein.",
 		olderAddress:
