@@ -34,7 +34,9 @@ describe("a pick row", { skip: BROWSER_SKIP }, () => {
 					await browser.wait(`document.querySelector("[data-things-share-row]") !== null`);
 					await browser.wait(`document.querySelector(${JSON.stringify(ROW)})?.tagName === "BUTTON"`);
 					// Below Global's things on a phone: brought into view before it is pressed.
-					await browser.evaluate(`document.querySelector(${JSON.stringify(ROW)}).scrollIntoView({ block: "center" })`);
+					await browser.evaluate(
+						`document.querySelector(${JSON.stringify(ROW)}).scrollIntoView({ block: "center" })`,
+					);
 					await browser.settled(ROW);
 					await browser.click(ROW);
 					await browser.wait(`${OPTIONS}.includes("app p4-test-app.global")`);
