@@ -478,7 +478,11 @@ export function buildContextEntries(
 	leafId?: string | null,
 	byId?: Map<string, SessionEntry>,
 ): SessionEntry[] {
-	const path = buildSessionPath(entries, leafId, byId);
+	return contextEntriesFromPath(buildSessionPath(entries, leafId, byId));
+}
+
+/** `buildContextEntries()` for a root-to-leaf path; returns `path` itself when it holds no compaction. */
+function contextEntriesFromPath(path: SessionEntry[]): SessionEntry[] {
 	let compaction: CompactionEntry | null = null;
 
 	for (const entry of path) {
@@ -548,9 +552,13 @@ export function buildSessionProjection(
 	leafId?: string | null,
 	byId?: Map<string, SessionEntry>,
 ): SessionProjection {
-	const path = buildSessionPath(entries, leafId, byId);
+	return projectionFromPath(buildSessionPath(entries, leafId, byId));
+}
+
+/** `buildSessionProjection()` for a root-to-leaf path. Reads `path`; neither keeps nor changes it. */
+function projectionFromPath(path: SessionEntry[]): SessionProjection {
 	const { thinkingLevel, model } = getSessionContextSettings(path);
-	const contextEntries = buildContextEntries(entries, leafId, byId);
+	const contextEntries = contextEntriesFromPath(path);
 	const edits = new Map<string, ContextEditEntry>();
 	for (const entry of contextEntries) {
 		if (entry.type === "context_edit") edits.set(entry.targetId, entry);
@@ -1009,6 +1017,11 @@ export class SessionManager {
 	private labelsById: Map<string, string> = new Map();
 	private labelTimestampsById: Map<string, string> = new Map();
 	private leafId: string | null = null;
+	/**
+	 * Root-to-leaf entries of `leafId`, kept between calls. A kept path starts at an entry without a
+	 * parent, and an entry and its parent do not change once appended.
+	 */
+	private leafPath: { leafId: string | null; entries: SessionEntry[] } | undefined;
 
 	/**
 	 * @param customSessionDir Custom session directory, or undefined for the cwd's default directory.
@@ -1093,6 +1106,7 @@ export class SessionManager {
 		this.labelsById.clear();
 		this.labelTimestampsById.clear();
 		this.leafId = null;
+		this.leafPath = undefined;
 		this.flushed = false;
 
 		if (this.persist) {
@@ -1125,6 +1139,7 @@ export class SessionManager {
 		this.labelsById.clear();
 		this.labelTimestampsById.clear();
 		this.leafId = null;
+		this.leafPath = undefined;
 		for (const entry of this.fileEntries) {
 			if (entry.type === "session") continue;
 			this.byId.set(entry.id, entry);
@@ -1506,6 +1521,7 @@ export class SessionManager {
 	 * Use buildSessionContext() to get the resolved messages for the LLM.
 	 */
 	getBranch(fromId?: string): SessionEntry[] {
+		if (fromId === undefined || fromId === this.leafId) return this._getLeafPath().slice();
 		const path: SessionEntry[] = [];
 		const startId = fromId ?? this.leafId;
 		let current = startId ? this.byId.get(startId) : undefined;
@@ -1515,6 +1531,33 @@ export class SessionManager {
 		}
 		path.reverse();
 		return path;
+	}
+
+	/**
+	 * The entries from the root to the current leaf, without walking the tree on every call.
+	 * Entries appended to the leaf extend the kept path; any other move of the leaf walks the
+	 * tree again. A path whose first entry names a parent that is not in the index is not kept:
+	 * the parent may be appended later. The array is shared between calls: copy it before
+	 * handing it out.
+	 */
+	private _getLeafPath(): SessionEntry[] {
+		const kept = this.leafPath;
+		if (kept && kept.leafId === this.leafId) return kept.entries;
+		const added: SessionEntry[] = [];
+		let current = this.leafId ? this.byId.get(this.leafId) : undefined;
+		let parentId: string | null = null;
+		while (current && current.id !== kept?.leafId) {
+			added.push(current);
+			parentId = current.parentId;
+			current = parentId ? this.byId.get(parentId) : undefined;
+		}
+		added.reverse();
+		// The walk stopped at the kept leaf, so the kept path is the start of the new one.
+		const entries = current && kept ? kept.entries : added;
+		if (entries !== added) for (const entry of added) entries.push(entry);
+		else if (parentId) return added;
+		this.leafPath = { leafId: this.leafId, entries };
+		return entries;
 	}
 
 	/**
@@ -1530,7 +1573,13 @@ export class SessionManager {
 	 * Uses tree traversal from current leaf.
 	 */
 	buildSessionProjection(): SessionProjection {
-		return buildSessionProjection(this.getEntries(), this.leafId, this.byId);
+		// The kept path answers for no leaf and for a leaf that is an indexed entry. With any other
+		// leaf id (a journal entry without an id) the walk from the leaf is empty and the projection
+		// falls back to the last entry.
+		if (this.leafId !== null && !(this.leafId && this.byId.has(this.leafId))) {
+			return buildSessionProjection(this.getEntries(), this.leafId, this.byId);
+		}
+		return projectionFromPath(this._getLeafPath());
 	}
 
 	buildSessionContext(): SessionContext {

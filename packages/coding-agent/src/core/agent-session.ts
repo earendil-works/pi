@@ -1080,6 +1080,19 @@ export class AgentSession {
 		return manager;
 	}
 
+	private _buildBoundaryProjection(drafts: SessionBoundaryDraft[]): SessionProjection {
+		// Without drafts, and with no leaf or a leaf that is an indexed entry, the scratch manager
+		// would hold the session's own branch and leaf. With any other leaf id (a journal entry
+		// without an id) it holds no entry, while the session's projection falls back to the last one.
+		const leafId = this.sessionManager.getLeafId();
+		const scratchHoldsSessionBranch = leafId ? this.sessionManager.getEntry(leafId) !== undefined : leafId === null;
+		if (drafts.length > 0 || !scratchHoldsSessionBranch) {
+			return this._createBoundaryPreviewManager(drafts).buildSessionProjection();
+		}
+		if (!this.sessionManager.getHeader()) throw new Error("Session header is missing");
+		return this.sessionManager.buildSessionProjection();
+	}
+
 	private _getPendingBoundaryMessages(): AgentMessage[] {
 		return [...this.agent.peekQueuedMessages(), ...this._pendingCustomMessages];
 	}
@@ -1088,7 +1101,7 @@ export class AgentSession {
 		drafts: SessionBoundaryDraft[],
 		boundary: "turn_end" | "agent_before_settle",
 	): BoundaryContextPreview {
-		const projection = this._createBoundaryPreviewManager(drafts).buildSessionProjection();
+		const projection = this._buildBoundaryProjection(drafts);
 		const pendingMessages = this._getPendingBoundaryMessages();
 		const llmMessages = convertToLlm(projection.messages);
 		const finalRole = llmMessages[llmMessages.length - 1]?.role;
