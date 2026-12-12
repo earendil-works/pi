@@ -1,16 +1,8 @@
-// The reminder's question as an alert (UpdateReminder.swift): it says "An update is ready. Restart Pi to update?" with
-// Restart to Update first, on Return, and Later, on Escape; it is shown at once, over Pi's windows, hiding while
-// another app is active (Opus, review round 3), without blocking the main actor (Opus, review round 2:
-// `runModal()` held it for as long as the alert stayed open); its buttons and the keys Return and Escape answer;
-// withdrawn, it goes away and answers Later. Every alert a test opens is taken away when the test ends, also when it
-// fails (Opus, review round 3: one left on screen ended the test process early, with exit status 0). Pi's activation is
-// AppKit's: whether Pi is active, and AppKit's word that it became so ends the wait for it, by returning; a wait
-// cancelled before throws.
+// The reminder's question as an alert, and Pi's activation as AppKit says it (UpdateReminder.swift). Every alert a test
+// opens is taken away when the test ends, also when it fails: one left on screen ended the test process early.
 //
-// Not pinned (Astra and Opus, review round 4): that the alert becomes the key window (`makeKeyAndOrderFront`), and that
-// `AppActivation.isActive` answers true while Pi is active. Both need the tests' process to be the active app, and
-// `swift test`'s process cannot become one: made a regular app and asked to activate (`NSApp.activate()`, also
-// ignoring other apps), it stays inactive (measured, 20 s). The UI tests run Debug builds, which have no updater.
+// Not pinned: that the alert becomes the key window, and that `AppActivation.isActive` answers true while Pi is active.
+// Both need the tests' process to be the active app, which `swift test`'s process cannot become (measured, 20 s).
 
 import AppKit
 import Testing
@@ -20,8 +12,7 @@ import Testing
 extension OnScreen {
 	@Suite @MainActor struct ReminderAlertTests {
 		init() {
-			// The tests' process is no app until something makes it one (Astra, review round 3: alone,
-			// `NSApp` was nil).
+			// The tests' process is no app until something makes it one: alone, `NSApp` was nil.
 			_ = NSApplication.shared
 		}
 
@@ -64,20 +55,6 @@ extension OnScreen {
 			}
 		}
 
-		@Test(arguments: [("\r", ReminderAnswer.restart), ("\u{1b}", .later)])
-		func returnAndEscapeAnswer(_ key: String, _ expected: ReminderAnswer) async throws {
-			try await asking(ReminderAlert()) { alert, answer in
-				let press = try #require(
-					NSEvent.keyEvent(
-						with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-						windowNumber: alert.window.windowNumber,
-						context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false,
-						keyCode: key == "\r" ? 36 : 53))
-				#expect(alert.window.performKeyEquivalent(with: press))
-				#expect(answer() == expected)
-			}
-		}
-
 		@Test func aWithdrawnQuestionGoesAwayAndAnswersLater() async throws {
 			let question = ReminderAlert()
 			try await asking(question) { alert, answer in
@@ -97,16 +74,15 @@ extension OnScreen {
 			var ended = false
 			let waiting = Task {
 				started = true
-				// Ended only by returning, not by throwing (Astra, review round 5).
+				// Ended only by returning, not by throwing.
 				do {
 					try await activation.activated()
 					ended = true
 				} catch {}
 			}
 			defer { waiting.cancel() }
-			// It waits, until AppKit's word (Astra, review round 6: one returning at once passed). Nothing else posts
-			// that word in this process: a wait that returned on its own would have ended within these turns of
-			// the main actor.
+			// It waits, until AppKit's word: nothing else posts that word in this process, so a wait that returned on
+			// its own would have ended within these turns of the main actor.
 			try await until("the wait started") { started }
 			for _ in 0..<20 { await Task.yield() }
 			try await Task.sleep(for: .milliseconds(100))

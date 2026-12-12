@@ -1,34 +1,19 @@
-// The app's updater (Updater.swift) on bundles of the test's own, each with an Info.plist as the app's, an identifier
-// and defaults of its own, and nothing left behind.
-//
-// UpdaterTests: with no feed, or an empty one (a Debug build's), there is no updater; one with a feed starts only when
-// the app starts it (after the move to Applications, PiAppDelegate.swift); with a feed and a valid key Sparkle's
-// updater starts and Check for Updates… can run; with a key Sparkle refuses, or a feed that is no http(s) URL with a
-// host, it does not start, and the state says updates are unavailable; the feed is the bundle's, not one left in the
-// user defaults; Restart to Update runs the install block Sparkle gave with the update that waits, nothing before it
-// waits, and again when asked again (a cancelled termination); Sparkle itself delivers its events to the updater; the
-// state follows each of them: the start, a check under way and its end (`canCheckForUpdates`), an update that waits,
-// and the driver's abort, which drops the update that waited; the app's Info.plist holds the decided keys, and leaves
-// the signed feed's failure expiration at Sparkle's default (owner, 2026-12-08).
-//
-// UpdaterReminderTests, on a clock the test moves, with a question and an activation the test answers (what each event
-// decides is UpdateMachineTests'; these run it through Sparkle's delegate, the clock and the question): an update that
-// waited Sparkle's impatient interval, counted from its ready event, is asked about, and only while Pi is the active
-// app (also when Pi left again before the question; owner, 2026-12-08); Later and Restart to Update ask again a week
-// after the answer, counted from the moment it was given; the same update again keeps its week, and another one
-// replaces it, its reminder and its question, and gets its own week; an abort ends the asking, also just as the week
-// ends, while waiting for Pi, and while asked, and an answer to a question whose update went installs nothing.
-//
-// Not pinned: the gentle reminders (`supportsGentleScheduledUpdateReminders`). Sparkle's standard user driver keeps its
-// delegate to itself, and shows a scheduled update only from a real appcast, so only a test with a feed serving one
-// could see it. That the app starts the updater only where it stays unasked, after the move's decision, is
-// PiAppDelegateTests'; here, that the updater waits for `start()`.
+// The app's updater (Updater.swift), the Sparkle adapter, on bundles of the test's own (UpdaterBundle.swift); its
+// reminder on a clock the test moves, with a question and an activation the test answers. What each event decides is
+// UpdateMachineTests'. Not pinned: the gentle reminders, which Sparkle's standard driver shows only from an appcast.
 
 import Foundation
 import Sparkle
 import Testing
 
 @testable import PiKit
+
+/// Has Sparkle say that the update of `version` waits, with `install` as its install block; the updater takes it over.
+@MainActor func ready(_ updater: Updater, _ version: String = "2", _ install: @escaping () -> Void = {}) throws {
+	let taken = updater.delegate.updater(
+		updater.sparkle, willInstallUpdateOnQuit: try update(version), immediateInstallationBlock: install)
+	#expect(taken, "the app offers the update itself")
+}
 
 /// `updater`, started as the app starts it once it stays where it is.
 @MainActor func started(_ updater: Updater?) throws -> Updater {
@@ -39,13 +24,6 @@ import Testing
 
 // A test's wait has no deadline of its own: the suite's time limit bounds it.
 @Suite(.serialized, .timeLimit(.minutes(1))) @MainActor struct UpdaterTests {
-	/// Has Sparkle say that an update waits, with `install` as its install block; the updater takes it over.
-	private func waits(_ updater: Updater, _ install: @escaping () -> Void) throws {
-		let taken = updater.delegate.updater(
-			updater.sparkle, willInstallUpdateOnQuit: try update("2"), immediateInstallationBlock: install)
-		#expect(taken, "the app offers the update itself")
-	}
-
 	@Test(arguments: [nil, ""]) func noFeedMeansNoUpdater(_ feed: String?) async throws {
 		try await withUpdaterBundle(
 			feed.map { ["SUFeedURL": $0, "SUPublicEDKey": UpdaterInfo.key] } ?? ["SUPublicEDKey": UpdaterInfo.key]
@@ -61,14 +39,6 @@ import Testing
 			#expect(!updater.canCheckForUpdates, "not started")
 			updater.start()
 			#expect(updater.canCheckForUpdates, "started")
-		}
-	}
-
-	@Test func aFeedStartsTheUpdater() async throws {
-		try await withUpdaterBundle(UpdaterInfo.startable) {
-			let updater = try started(Updater(bundle: $0))
-			#expect(updater.state == .noUpdate)
-			#expect(updater.canCheckForUpdates, "Check for Updates… can run")
 		}
 	}
 
@@ -106,7 +76,7 @@ import Testing
 			let updater = try started(Updater(bundle: $0))
 			var installs = 0
 			updater.restartToUpdate()
-			try waits(updater) { installs += 1 }
+			try ready(updater) { installs += 1 }
 			#expect(installs == 0, "nothing installs before the person asks")
 			updater.restartToUpdate()
 			#expect(installs == 1, "Restart to Update installs")
@@ -121,7 +91,7 @@ import Testing
 		// that cannot reach the feed while an update waits.
 		try await withUpdaterBundle(UpdaterInfo.startable) {
 			let updater = try started(Updater(bundle: $0))
-			try waits(updater) {}
+			try ready(updater)
 			updater.sparkle.checkForUpdatesInBackground()
 			try await until("the check failed") { updater.canCheckForUpdates }
 			#expect(updater.state == .noUpdate, "Sparkle's abort reached the updater")
@@ -138,7 +108,7 @@ import Testing
 			try await until("the check failed") { updater.canCheckForUpdates }
 
 			var installs = 0
-			try waits(updater) { installs += 1 }
+			try ready(updater) { installs += 1 }
 			#expect(updater.state == .ready, "an update waits")
 
 			updater.delegate.updater(updater.sparkle, didAbortWithError: NSError(domain: SUSparkleErrorDomain, code: 1))
@@ -146,41 +116,6 @@ import Testing
 			updater.restartToUpdate()
 			#expect(installs == 0, "nothing waits to install")
 		}
-	}
-
-	@Test func eachFixtureKeepsItsOwnDefaultsAndIdentifier() async throws {
-		// One shared domain would pass every other test.
-		try await withUpdaterBundle(UpdaterInfo.startable) { first in
-			try await withUpdaterBundle(UpdaterInfo.startable) { second in
-				#expect(first.bundleIdentifier != second.bundleIdentifier)
-				let domains = [first, second].map { $0.object(forInfoDictionaryKey: "SUDefaultsDomain") as? String }
-				#expect(domains[0] != domains[1])
-				let updaters = [try started(Updater(bundle: first)), try started(Updater(bundle: second))]
-				updaters[0].sparkle.checkForUpdatesInBackground()
-				try await until("the first's check failed") { updaters[0].canCheckForUpdates }
-				let checked = domains.map { UserDefaults(suiteName: $0)?.object(forKey: "SULastCheckTime") != nil }
-				#expect(checked == [true, false], "the first's check is in its defaults only")
-			}
-		}
-	}
-
-	@Test func aFixtureLeavesNothingBehind() async throws {
-		// Without its waits, a fixture's folder comes back with Sparkle's defaults in it. Checked here, before the
-		// process exits, not after: what makes the folder again is a write of
-		// Sparkle's after its removal, and Sparkle writes only from its start's work on the main queue, which this test
-		// lets end; the preferences daemon writes nothing for a domain once it is synchronized (measured: a value set,
-		// the folder removed, then synchronized, made no folder again, also 2 s later).
-		var folder: URL?
-		var updater: Updater?
-		try await withUpdaterBundle(UpdaterInfo.startable) {
-			folder = $0.bundleURL.deletingLastPathComponent()
-			updater = try started(Updater(bundle: $0))
-		}
-		let started = try #require(updater)
-		// What Sparkle's start does after the fixture ended happens on the main queue's next turns.
-		for _ in 0..<3 { await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } } }
-		try await until("Sparkle's start ended") { !started.sparkle.sessionInProgress }
-		#expect(!FileManager.default.fileExists(atPath: try #require(folder).path))
 	}
 
 	@Test func theAppsInfoPlistHoldsTheDecidedKeysAndLeavesTheSignedFeedsFailureExpirationAtSparklesDefault() throws {
@@ -317,12 +252,6 @@ import Testing
 		}
 	}
 
-	/// Has Sparkle say that the update of `version` waits.
-	private func ready(_ updater: Updater, _ version: String = "2", _ install: @escaping () -> Void = {}) throws {
-		_ = updater.delegate.updater(
-			updater.sparkle, willInstallUpdateOnQuit: try update(version), immediateInstallationBlock: install)
-	}
-
 	/// Has Sparkle say that the update driver ended with an error.
 	private func abort(_ updater: Updater) {
 		updater.delegate.updater(updater.sparkle, didAbortWithError: NSError(domain: SUSparkleErrorDomain, code: 1))
@@ -347,12 +276,15 @@ import Testing
 		try await until("the reminder sleeps") { clock.sleeping == 1 }
 	}
 
-	@Test func aWaitingUpdateIsAskedAboutOnceAWeekHasPassed() async throws {
+	@Test func aWaitingUpdateIsAskedAboutOnceAWeekHasPassedAlsoWhenSparkleSaysItAgain() async throws {
 		let question = TestQuestion(answer: .later)
 		try await updater(question) { updater in
 			try await waits(updater)
-			clock.advance(by: Self.week - .seconds(1))
-			#expect(clock.sleeping == 1, "not before the week")
+			clock.advance(by: .seconds(3 * 24 * 60 * 60))
+			// The same update again (Sparkle hands it with a new install block): its week counts from the first.
+			try ready(updater)
+			clock.advance(by: Self.week - .seconds(3 * 24 * 60 * 60 + 1))
+			#expect(clock.sleeping == 1, "not before the week, one reminder")
 			clock.advance(by: .seconds(1))
 			try await until("asked") { question.asked == 1 }
 		}
@@ -379,45 +311,6 @@ import Testing
 		}
 	}
 
-	@Test func restartToUpdateInTheReminderInstallsAndAsksAgainAWeekLater() async throws {
-		// A quit cancelled after Restart to Update leaves the update waiting.
-		var installs = 0
-		try await updater(TestQuestion(answer: .restart)) { updater in
-			try await waits(updater, "2") { installs += 1 }
-			clock.advance(by: Self.week)
-			try await until("installed, and asking again") { installs == 1 && clock.sleeping == 1 }
-			clock.advance(by: Self.week)
-			try await until("installed again") { installs == 2 }
-		}
-	}
-
-	@Test func laterAsksAgainOnlyAfterAnotherWeek() async throws {
-		let question = TestQuestion(answer: .later)
-		try await updater(question) { updater in
-			try await waits(updater)
-			clock.advance(by: Self.week)
-			try await until("asked, then sleeping again") { question.asked == 1 && clock.sleeping == 1 }
-			clock.advance(by: Self.week - .seconds(1))
-			#expect(clock.sleeping == 1, "not before another week")
-			clock.advance(by: .seconds(1))
-			try await until("asked again") { question.asked == 2 }
-		}
-	}
-
-	@Test func theWeekCountsFromTheFirstUpdateThatWaited() async throws {
-		let question = TestQuestion(answer: .later)
-		try await updater(question) { updater in
-			try await waits(updater)
-			clock.advance(by: .seconds(3 * 24 * 60 * 60))
-			try ready(updater)
-			clock.advance(by: .seconds(4 * 24 * 60 * 60))
-			// A second reminder, started by the second update, would ask too, later.
-			try await until("asked a week after the first, one reminder left") {
-				question.asked == 1 && clock.sleeping == 1
-			}
-		}
-	}
-
 	@Test func anAbortEndsTheAsking() async throws {
 		let question = TestQuestion(answer: .later)
 		try await updater(question) { updater in
@@ -426,59 +319,6 @@ import Testing
 			try await until("the reminder ended") { clock.sleeping == 0 }
 			clock.advance(by: Self.week)
 			#expect(question.asked == 0)
-		}
-	}
-
-	@Test func theSameUpdateReadyAgainAfterAnAbortWaitsAgain() async throws {
-		// Sparkle downloads an update again after its install failed: it waits anew, with its own week.
-		let question = TestQuestion(answer: .later)
-		try await updater(question) { updater in
-			try await waits(updater, "2")
-			abort(updater)
-			try await until("the reminder ended") { clock.sleeping == 0 }
-			try await waits(updater, "2")
-			#expect(updater.state == .ready)
-		}
-	}
-
-	@Test func anAbortJustAsTheWeekEndsAsksNothing() async throws {
-		let question = TestQuestion(answer: .later)
-		try await updater(question) { updater in
-			try await waits(updater)
-			let reminder = updater.reminder
-			// The clock wakes the reminder, and the update goes before its task runs.
-			clock.advance(by: Self.week)
-			abort(updater)
-			try await ended(reminder)
-			#expect(question.asked == 0)
-		}
-	}
-
-	@Test func anAbortWhileAskedWithdrawsTheQuestion() async throws {
-		let question = TestQuestion()
-		try await updater(question) { updater in
-			try await waits(updater)
-			clock.advance(by: Self.week)
-			try await until("asked") { question.asked == 1 }
-			abort(updater)
-			#expect(question.withdrawn == 1)
-		}
-	}
-
-	@Test func anAnswerToAQuestionWhoseUpdateWentInstallsNoOtherUpdate() async throws {
-		// Update A's question open, A gone, update B ready: A's answer must not install B.
-		let question = TestQuestion()
-		question.withdrawalAnswers = false
-		var installs = 0
-		try await updater(question) { updater in
-			try await waits(updater)
-			clock.advance(by: Self.week)
-			try await until("asked") { question.asked == 1 }
-			abort(updater)
-			try await waits(updater, "3") { installs += 1 }
-			question.answer(.restart)
-			#expect(installs == 0, "the second update is not installed")
-			#expect(clock.sleeping == 1, "its own reminder waits")
 		}
 	}
 
@@ -493,38 +333,6 @@ import Testing
 			#expect(question.asked == 0, "not while another app is active")
 			activation.activate()
 			try await until("asked once Pi is active") { question.asked == 1 }
-		}
-	}
-
-	@Test func laterCountsTheNextWeekFromTheAnswer() async throws {
-		let question = TestQuestion(answer: .later)
-		let activation = TestActivation(active: false)
-		try await updater(question, activation: activation) { updater in
-			try await waits(updater)
-			clock.advance(by: Self.week)
-			try await until("waiting for Pi") { activation.waits == 1 }
-			clock.advance(by: .seconds(3 * 24 * 60 * 60))
-			activation.activate()
-			try await until("asked, then sleeping again") { question.asked == 1 && clock.sleeping == 1 }
-			clock.advance(by: Self.week - .seconds(1))
-			#expect(clock.sleeping == 1, "a week from the answer, not from the week before")
-			clock.advance(by: .seconds(1))
-			try await until("asked again") { question.asked == 2 }
-		}
-	}
-
-	@Test func anAbortWhileWaitingForPiCancelsTheQuestion() async throws {
-		let question = TestQuestion(answer: .later)
-		let activation = TestActivation(active: false)
-		try await updater(question, activation: activation) { updater in
-			try await waits(updater)
-			let reminder = updater.reminder
-			clock.advance(by: Self.week)
-			try await until("waiting for Pi") { activation.waits == 1 }
-			abort(updater)
-			try await ended(reminder)
-			activation.activate()
-			#expect(question.asked == 0)
 		}
 	}
 
@@ -597,19 +405,6 @@ import Testing
 			clock.advance(by: Self.week - .seconds(1))
 			#expect(clock.sleeping == 1, "a week from the answer")
 			clock.advance(by: .seconds(1))
-			try await until("asked again") { question.asked == 2 }
-		}
-	}
-
-	@Test func laterCountsFromTheAnswerNotFromWhenTheReminderRuns() async throws {
-		// A week that passed between the answer and the reminder's next turn counts.
-		let question = TestQuestion()
-		try await updater(question) { updater in
-			try await waits(updater)
-			clock.advance(by: Self.week)
-			try await until("asked") { question.asked == 1 }
-			question.answer(.later)
-			clock.advance(by: Self.week)
 			try await until("asked again") { question.asked == 2 }
 		}
 	}

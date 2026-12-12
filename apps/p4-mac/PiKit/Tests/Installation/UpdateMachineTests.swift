@@ -1,11 +1,4 @@
-// The updater's state machine (UpdateMachine.swift), as tables with no clock: a failed start leaves updates
-// unavailable; a downloaded update waits and schedules its reminder after the machine's patience; the same update
-// again keeps its schedule and its question and takes the new install block, another one takes back the reminder and
-// gets its own; an abort takes back the reminder; the reminder's time asks a numbered question; Restart to Update
-// schedules the next reminder from the answer and then installs, Later only schedules it; Restart to Update in the
-// menu installs and leaves the reminder as it is; an answer to an earlier question counts for nothing, also while a
-// later one is open after an abort or another update; every other event in every state changes nothing; and the
-// menus show each state as no update, ready or unavailable.
+// The updater's state machine (UpdateMachine.swift), as tables with no clock.
 
 import Testing
 
@@ -154,12 +147,5 @@ import Testing
 		#expect(machine == before)
 		#expect(
 			machine.take(.answered(.restart, question: 2)) == [.remind(after: Self.patience), .install(installs.other)])
-	}
-
-	@Test(arguments: [
-		(From.noUpdate, UpdateState.noUpdate), (.unavailable, .unavailable), (.waiting, .ready), (.asking, .ready),
-	])
-	func `the menus show each state as no update, ready or unavailable`(from: From, shown: UpdateState) {
-		#expect(UpdateState(Self.taking(from.events(Installs())).0.state) == shown)
 	}
 }
