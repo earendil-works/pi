@@ -1,9 +1,7 @@
 // The sign-in's steps in the Pi's document (PageSignIn.swift), each a script in a real WebPage on `/_p4/signed-in` of a
 // server standing in for p4. (The window model's tests sign in against a stand-in Pi: PiWindowModelTests.swift.)
 
-import Darwin
 import Foundation
-import Synchronization
 import Testing
 import WebKit
 
@@ -222,41 +220,5 @@ import WebKit
 	private nonisolated static func answer(_ body: String) -> String {
 		"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
 			+ "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
-	}
-}
-
-/// A server on 127.0.0.1 (Loopback) that records each request's head and body and answers with `answer`, until
-/// `close`.
-private final class RecordingServer: Sendable {
-	let port: Int
-	private let state = Mutex(State())
-	private let stopped = DispatchSemaphore(value: 0)
-
-	/// What its threads and the test share.
-	private struct State {
-		var received: [String] = []
-		var serving = true
-	}
-
-	/// The requests so far, each its head and body.
-	var requests: [String] { state.withLock { $0.received } }
-
-	init(_ answer: @escaping @Sendable (String) -> String) throws {
-		let fd: Int32
-		(fd, port) = try Loopback.listening()
-		Loopback.accept(
-			on: fd, while: { [self] in state.withLock { $0.serving } }, ended: { [stopped] in stopped.signal() },
-			serve: { [self] head, client in
-				let text = head + String(decoding: Loopback.body(after: head, from: client), as: UTF8.self)
-				state.withLock { $0.received.append(text) }
-				Loopback.write(Data(answer(text).utf8), to: client)
-			})
-	}
-
-	/// Stops serving and closes the socket.
-	func close() {
-		state.withLock { $0.serving = false }
-		// A wait that blocks a thread has a deadline of its own (README, "How the tests are written").
-		if stopped.wait(timeout: .now() + 10) == .timedOut { Issue.record("the recording server did not stop") }
 	}
 }

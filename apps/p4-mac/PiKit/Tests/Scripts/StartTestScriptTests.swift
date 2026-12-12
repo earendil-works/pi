@@ -72,8 +72,7 @@ import Testing
 			let node = copy.appending(path: "node/bin/node")
 			try FileManager.default.createDirectory(
 				at: node.deletingLastPathComponent(), withIntermediateDirectories: true)
-			try Data("#!/bin/sh\necho '\(stopAnswer)'\nexit \(stopStatus)\n".utf8).write(to: node)
-			try #require(chmod(node.path(percentEncoded: false), 0o755) == 0)
+			try writeShellScript("echo '\(stopAnswer)'\nexit \(stopStatus)", to: node)
 			try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
 			try #require(
 				FileManager.default.createFile(

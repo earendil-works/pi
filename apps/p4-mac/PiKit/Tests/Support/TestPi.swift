@@ -111,7 +111,6 @@ final class TestPi: Sendable {
 	/// Answers the connections `fd` accepts until the server stops, then closes it.
 	private func accept(on fd: Int32) {
 		listeners.enter()
-		// One thread per connection (Loopback): WebKit opens connections it sends nothing on (preconnects).
 		Loopback.accept(
 			on: fd, while: { [self] in isServing }, ended: { [listeners] in listeners.leave() },
 			serve: { [self] head, client in serve(head, client) })
@@ -158,10 +157,10 @@ final class TestPi: Sendable {
 				let start = "<!doctype html><title>Pi</title><div id=root></div>" + String(repeating: " ", count: 8192)
 				let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nTransfer-Encoding: chunked\r\n\r\n"
 				let chunk = String(start.utf8.count, radix: 16) + "\r\n" + start + "\r\n"
-				_ = Array((head + chunk).utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
+				Loopback.write(Data((head + chunk).utf8), to: client)
 				usleep(500_000)
 				let garbage = "zz-not-a-chunk\r\n\r\n"
-				_ = Array(garbage.utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
+				Loopback.write(Data(garbage.utf8), to: client)
 				return
 			}
 			if path == Self.signedIn {
@@ -194,7 +193,7 @@ final class TestPi: Sendable {
 	private func start(_ client: Int32, reset: Bool) {
 		let start = "<!doctype html><title>Pi</title><div id=root></div>" + String(repeating: " ", count: 8192)
 		let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(start.utf8.count + 100_000)\r\n\r\n"
-		_ = Array((head + start).utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
+		Loopback.write(Data((head + start).utf8), to: client)
 		guard reset else {
 			var byte: UInt8 = 0
 			while isServing {
@@ -267,8 +266,10 @@ final class TestPi: Sendable {
 	/// The owner link's post: reads its body, answers the sign-in token for the current link's token (`signIn(for:)`)
 	/// as p4 does, 403 for any other.
 	private func signIn(_ head: String, _ client: Int32) -> String {
-		let posted = Loopback.body(after: head, from: client)
-		let token = (try? JSONSerialization.jsonObject(with: posted) as? [String: String])?["token"]
+		// A body shorter than its Content-Length is refused, not read as far as it came.
+		let token = Loopback.body(after: head, from: client).flatMap {
+			(try? JSONSerialization.jsonObject(with: $0) as? [String: String])?["token"]
+		}
 		guard let token, links.redeem(token) else {
 			return "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 		}

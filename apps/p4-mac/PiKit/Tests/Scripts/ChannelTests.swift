@@ -1,5 +1,5 @@
 // scripts/channel.sh: how a commit stands to an update channel, or why it cannot tell, against stand-ins of dl's
-// channel JSON (StandInDl) and of GitHub's command-line tool (its commit and compare answers).
+// channel JSON (RecordingServer) and of GitHub's command-line tool (its commit and compare answers).
 
 import Foundation
 import Testing
@@ -91,9 +91,11 @@ import Testing
 	/// Runs channel.sh for `sha` in run 200 on the stand-in's channel `pi-mac-dev/nightly`, answered as `given` says,
 	/// with a `gh` that answers the commit's committer time and the comparison as `given` says.
 	private func channel(_ given: Given) async throws -> ChildOutcome {
-		let dl = try StandInDl()
-		defer { dl.stop() }
-		dl.answer("/pi-mac-dev/nightly", status: given.status, body: given.channel)
+		let dl = try RecordingServer { _ in
+			"HTTP/1.1 \(given.status) Stand-in\r\nContent-Length: \(given.channel.utf8.count)\r\nConnection: close\r\n\r\n"
+				+ given.channel
+		}
+		defer { dl.close() }
 		let bin = try temporaryDirectory()
 		defer { try? FileManager.default.removeItem(at: bin) }
 		try writeShellScript(
@@ -103,13 +105,16 @@ import Testing
 				*/compare/*) [ -n "$STUB_COMPARE" ] || exit 1; echo "$STUB_COMPARE" ;;
 			esac
 			""", to: bin.appending(path: "gh"))
-		return try await ChildProcess.run(
-			Checkout.appFolder.appending(path: "scripts/channel.sh"), ["\(dl.origin)/pi-mac-dev/nightly", Self.sha],
+		let outcome = try await ChildProcess.run(
+			Checkout.appFolder.appending(path: "scripts/channel.sh"),
+			["http://127.0.0.1:\(dl.port)/pi-mac-dev/nightly", Self.sha],
 			environment: [
 				"PATH": "\(bin.path(percentEncoded: false)):/usr/bin:/bin", "GH_TOKEN": "token",
 				"GITHUB_REPOSITORY": "earendil-works/pi", "GITHUB_RUN_ID": "200", "STUB_COMMITTED": given.committed,
 				"STUB_COMPARE": given.compare,
 			],
 			keepOutput: true, deadline: .seconds(30))
+		#expect(dl.requests.allSatisfy { $0.hasPrefix("GET /pi-mac-dev/nightly ") }, "asked: \(dl.requests)")
+		return outcome
 	}
 }

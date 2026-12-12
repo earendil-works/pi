@@ -1,6 +1,5 @@
-// The tests' HTTP stand-ins on 127.0.0.1 (TestPi, StandInDl, PageSignInTests' server): a listening socket on a free
-// port, the loop that accepts its connections and reads each request's head, a request's body, and a write of a whole
-// answer.
+// What the tests' HTTP stand-ins on 127.0.0.1 share: a listening socket on a free port, the loop that accepts its
+// connections and reads each request's head, a request's body, and a write of a whole answer.
 
 import Darwin
 import Foundation
@@ -32,8 +31,9 @@ enum Loopback {
 	/// thread of its own, its request's head (up to the blank line) read and given to `serve` with the connection,
 	/// which is closed after.
 	///
-	/// Every read gives up once `serving` no longer holds: a client that sends nothing (WebKit's preconnects) holds up
-	/// no stop.
+	/// The head's reads give up once `serving` no longer holds, so a client that sends nothing (WebKit opens connections
+	/// it sends nothing on: preconnects) holds up no stop; nothing waits for a request whose head was read, which `serve`
+	/// answers as it does.
 	static func accept(
 		on fd: Int32, while serving: @escaping @Sendable () -> Bool, ended: @escaping @Sendable () -> Void = {},
 		serve: @escaping @Sendable (_ head: String, _ client: Int32) -> Void
@@ -67,20 +67,20 @@ enum Loopback {
 		}
 	}
 
-	/// The body `client` sends after `head`: as much as its `Content-Length` says, or what came before the connection
-	/// ended.
-	static func body(after head: String, from client: Int32) -> Data {
+	/// The body `client` sends after `head`, as long as its `Content-Length` says; nil when the connection ended
+	/// before all of it came.
+	static func body(after head: String, from client: Int32) -> Data? {
 		let length =
 			head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("content-length:") }
 			.flatMap { Int($0.dropFirst("content-length:".count).trimmingCharacters(in: .whitespaces)) } ?? 0
-		var body = [UInt8](repeating: 0, count: length)
+		var body = Data(count: length)
 		var got = 0
 		while got < length {
-			let n = read(client, &body[got], length - got)
-			guard n > 0 else { break }
+			let n = body.withUnsafeMutableBytes { read(client, $0.baseAddress! + got, length - got) }
+			guard n > 0 else { return nil }
 			got += n
 		}
-		return Data(body[0..<got])
+		return body
 	}
 
 	/// Writes all of `data` to `client`, or as much as it takes before the connection fails.

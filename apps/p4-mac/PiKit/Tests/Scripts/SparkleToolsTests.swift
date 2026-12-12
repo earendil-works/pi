@@ -6,7 +6,8 @@ import Testing
 
 @Suite struct SparkleToolsTests {
 	@Test func `the tools' pin and the embedded framework are the Sparkle PiKit depends on`() throws {
-		let read = { (path: String) in try String(contentsOf: Checkout.appFolder.appending(path: path), encoding: .utf8)
+		func read(_ path: String) throws -> String {
+			try String(contentsOf: Checkout.appFolder.appending(path: path), encoding: .utf8)
 		}
 		let exact = try #require(
 			read("PiKit/Package.swift").firstMatch(of: /sparkle-project\/Sparkle", exact: "([0-9.]+)"/)?.1)

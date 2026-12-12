@@ -8,13 +8,14 @@ import Testing
 
 /// The real image's case has three `hdiutil` steps of 240 s at most (DiskImage).
 @Suite(.timeLimit(.minutes(15))) struct SettleImagesTests {
-	/// The `hdiutil info` answers, call by call (the last for every call after it; nil: it fails), with `{scratch}` for
-	/// the scratch folder, which holds the folder waited on, `folder`; how the script ends and how often it asked.
+	/// A row: the `hdiutil info` answers, one per call the script makes, and the failure it then says (nil: none).
+	///
+	/// The last answer stands for every call after it; a nil answer fails. `{scratch}` stands for the scratch folder,
+	/// which holds the folder waited on, `folder`.
 	struct Given: Sendable, CustomTestStringConvertible {
 		let testDescription: String
 		let answers: [String?]
-		let end: Int32
-		let calls: Int
+		var fails: String?
 	}
 
 	// The folder is /private/tmp/… to the script (`pwd -P`); hdiutil names an image by the path it was attached with,
@@ -25,13 +26,11 @@ import Testing
 			testDescription: "an image in the folder, then none",
 			answers: [
 				"image-path      : {scratch}//folder/Pi.dmg", "image-path      : /private{scratch}/folder/Pi.dmg", "",
-			],
-			end: 0, calls: 3),
+			]),
 		Given(
 			testDescription: "images elsewhere only",
-			answers: ["image-path      : {scratch}/elsewhere/Pi.dmg\nimage-path      : {scratch}/folder-2/Pi.dmg"],
-			end: 0, calls: 1),
-		Given(testDescription: "a failing hdiutil info", answers: [nil], end: 1, calls: 1),
+			answers: ["image-path      : {scratch}/elsewhere/Pi.dmg\nimage-path      : {scratch}/folder-2/Pi.dmg"]),
+		Given(testDescription: "a failing hdiutil info", answers: [nil], fails: "hdiutil info failed"),
 	])
 	func `it waits while an image in the folder is attached, and fails when it cannot tell`(
 		_ given: Given
@@ -51,9 +50,10 @@ import Testing
 			to: bin.appending(path: "hdiutil"))
 		let settled = try await settle(
 			scratch.appending(path: "folder"), seconds: 60, path: "\(bin.path(percentEncoded: false)):")
-		#expect(settled.end == .exited(given.end), "\(settled.lastErrorLine ?? "")")
+		#expect(settled.end == .exited(given.fails == nil ? 0 : 1), "\(settled.lastErrorLine ?? "")")
+		if let fails = given.fails { #expect(String(decoding: settled.errors, as: UTF8.self).contains(fails)) }
 		let calls = try String(contentsOf: bin.appending(path: "hdiutil.calls"), encoding: .utf8)
-		#expect(calls == String(repeating: "info\n", count: given.calls))
+		#expect(calls == String(repeating: "info\n", count: given.answers.count))
 	}
 
 	@Test func `an image in the folder still attached at the deadline fails it, named`() async throws {
