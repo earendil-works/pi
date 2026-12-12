@@ -9,8 +9,9 @@
 // path in its own app; a joined open refused stays on its entry, Back and Forward not bringing the refusal back. What
 // still draws follows the live registry, in the real frame and for the chrome's parts alike (`useDrawingApp`): an app
 // registered meanwhile names its app in the kept page's links and opens alike; one whose plugin is removed is drawn and
-// bound no more; one whose plugin is reloaded draws its new registration, never the old; a refused open ends the app
-// bound; a move inside one app keeps `useAppLinks`' identity. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// bound no more; one whose plugin is reloaded draws its new registration, never the old, and never corrects the next
+// page's address for a piece or a bar it changed (its own address is, once current again, on Back); a refused open ends
+// the app bound; a move inside one app keeps `useAppLinks`' identity. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
@@ -300,6 +301,32 @@ function Other({ path }) {
 	);
 }`;
 
+/**
+ * The app `other.app` as a user plugin for its reloads: `version` on its root (`data-other`), drawing the page's top bar
+ * itself where `own`, a piece of one segment where `route` (none of its own without), and a link to A (`[data-go]`).
+ */
+function reloadable(version: string, own: boolean, route: boolean): string {
+	return `import { defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
+import { appView, useAppLinks, useLinkHref } from "@earendil-works/p4/v1/web";
+const other = plugin("other");
+const messages = other.messages({ en: { title: "Other" } });
+export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+	appView(self, {
+		app: other.app("app"), title: messages.message("title"), Icon: () => null, View: Other,
+		${own ? `frame: "own",` : ""}
+		${route ? "route: { parse: (piece) => ({ value: piece[0], inner: piece.slice(1) }), format: (value) => (value ? [value] : []) }," : ""}
+	});
+});
+function Other({ path }) {
+	const linkTo = useAppLinks();
+	const href = useLinkHref();
+	const a = path[1];
+	const to = linkTo({ target: { kind: "workspace", workspace: a.workspace }, path: path.slice(0, 2).map((row) => row.workspace), opensWith: a.opensWith });
+	return <div data-other="${version}">{to === undefined ? null : <a data-go="" href={href(to)}>A</a>}</div>;
+}`;
+}
+
 /** The test plugins beside the probe: the monitor writing what the chrome's parts read on the document. */
 const WATCHED = ["test/plugins/drawing-monitor", ...PLUGINS];
 
@@ -417,6 +444,73 @@ for (const [form, viewport] of [
 						await page.browser.wait(`document.querySelector("[data-app]") !== null`);
 					},
 					{ plugins: WATCHED, viewport, chrome: true },
+				);
+			});
+		}
+
+		// A reload of the app still drawn, its piece or its bar changed: it draws as its new registration says, and the
+		// address, the next page's by now, is never corrected for it; the kept page's own address is, once it is current.
+		for (const change of ["piece", "bar", "removed"] as const) {
+			it(`never moves the next page's address for a kept app reloaded (${change})`, async () => {
+				await paging(
+					"anna",
+					async (page, { pi, A, C }) => {
+						const file = join(page.server.userRoot, "other.web.tsx");
+						const load = async (version: string, own: boolean, route: boolean) => {
+							await writeFile(file, reloadable(version, own, route));
+							await page.server.apply(context);
+						};
+						await mkdir(page.server.userRoot, { recursive: true });
+						await load("1", true, true);
+						const start = pathTo([pi, A, C], "/-/details?app=other.app");
+						const destination = pathTo([pi, A], "?app=p4-test-app.app");
+						await recordFrames(page);
+						await page.open(start);
+						await page.browser.wait(
+							`document.documentElement.dataset.drawing === "other.app" && document.querySelector('[data-other="1"] [data-go]') !== null`,
+						);
+						const bar = `[document.querySelector("[data-frame]").dataset.bar ?? "none", document.querySelector("[data-top-bar]")?.dataset.topBar ?? "none"]`;
+						assert.deepEqual(await page.browser.evaluate(bar), ["own", "none"]);
+						// A's page waits for its Locate while Other still draws C.
+						await gateFrames(page, LOCATE);
+						await page.browser.click("[data-go]");
+						await at(page, destination);
+						await gatedFrames(page);
+						await page.browser.evaluate(PAINTED);
+						if (change === "removed") {
+							await rm(file);
+							await page.server.apply(context);
+							await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
+							await page.browser.evaluate(PAINTED);
+							assert.deepEqual(await page.browser.evaluate(bar), ["none", "none"]);
+							assert.equal(await mark(page, "drawing"), "none");
+						} else {
+							// Its own bar gone either way; "piece": no route of its own any more, so `details` is none of its.
+							await load("2", false, change === "bar");
+							await page.browser.wait(
+								`document.documentElement.dataset.registrations === "2" && document.querySelector('[data-other="2"]') !== null`,
+							);
+							await page.browser.evaluate(PAINTED);
+							assert.deepEqual(await page.browser.evaluate(bar), ["none", viewport.phone ? "phone" : "desktop"]);
+						}
+						assert.equal(
+							await page.browser.evaluate("location.pathname + location.search"),
+							destination,
+							"the kept app's reload doesn't correct the next page's address",
+						);
+						await releaseFrames(page);
+						await page.browser.wait(`document.querySelector("[data-app]") !== null`);
+						await at(page, destination);
+						if (change !== "removed") {
+							// Back to C: corrected only now, its own address current ("piece": the start, in place).
+							await page.browser.back();
+							await at(page, change === "bar" ? start : pathTo([pi, A, C], "?app=other.app"));
+							await page.browser.wait(`document.querySelector('[data-other="2"]') !== null`);
+							await page.browser.forward();
+							await at(page, destination);
+						}
+					},
+					{ plugins: ["test/plugins/drawing-monitor"], viewport, chrome: true },
 				);
 			});
 		}

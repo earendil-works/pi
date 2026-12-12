@@ -1446,8 +1446,22 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "what still draws re-resolves a kept app page from the live registry",
 		file: "src/things/page-view.ts",
-		find: "return app === last.app && apps === last.apps ? last : { ...last, app, apps };",
+		find: "return { ...last, app, apps, piece: read.malformed ?? last.piece };",
 		replace: "return last;",
+		tests: ["test/things/page-view.test.ts"],
+	},
+	{
+		rule: "what still draws keeps the live registry for a kept app page whose registration stays",
+		file: "src/things/page-view.ts",
+		find: "if (app === last.app) return apps === last.apps ? last : { ...last, apps };",
+		replace: "if (app === last.app) return last;",
+		tests: ["test/things/page-view.test.ts"],
+	},
+	{
+		rule: "what still draws reads a reloaded registration's piece with its own shape, its start where it can't",
+		file: "src/things/page-view.ts",
+		find: "piece: read.malformed ?? last.piece",
+		replace: "piece: last.piece",
 		tests: ["test/things/page-view.test.ts"],
 	},
 	{
@@ -1467,8 +1481,8 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "what still draws is the very page drawn last where nothing changed",
 		file: "src/things/page-view.ts",
-		find: "return app === last.app && apps === last.apps ? last : { ...last, app, apps };",
-		replace: "return { ...last, app, apps };",
+		find: "if (app === last.app) return apps === last.apps ? last : { ...last, apps };",
+		replace: "if (app === last.app) return { ...last, apps };",
 		tests: ["test/things/page-view.test.ts"],
 	},
 	{

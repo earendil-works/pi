@@ -43,8 +43,8 @@ const ROWS: readonly PathRow[] = [PI, LAB].map((workspace) => ({
 	opensWith: null,
 }));
 
-/** An app page of `drawn` among `apps`, at the lab. */
-function appPage(drawn: RegisteredApp, apps: RegisteredApps): PageShown {
+/** An app page of `drawn` among `apps`, at the lab, with `piece`. */
+function appPage(drawn: RegisteredApp, apps: RegisteredApps, piece: readonly string[] = []): PageShown {
 	const choice = { kind: "app", app: drawn.app } as const;
 	return {
 		kind: "app",
@@ -56,7 +56,7 @@ function appPage(drawn: RegisteredApp, apps: RegisteredApps): PageShown {
 		path: ROWS,
 		end: undefined,
 		focus: TARGET,
-		piece: [],
+		piece,
 	};
 }
 
@@ -100,6 +100,26 @@ describe("what the page still draws", () => {
 		const replaced = registered(reloaded);
 		const again = drawnPage(LOADING, kept, ELSEWHERE, replaced);
 		assert.ok(again.kind === "app" && again.app === reloaded && again.apps === replaced, "the new registration");
+	});
+
+	it("reads a reloaded registration's piece with its own shape: one it can't read draws its start", () => {
+		const details = appPage(lab, apps, ["details"]);
+		// The reloaded app has no segments of its own: the piece its old registration drew is none of its.
+		const plain = app("acme.lab.app");
+		const started = drawnPage(LOADING, details, ELSEWHERE, registered(plain));
+		assert.ok(started.kind === "app" && started.app === plain);
+		assert.deepEqual(started.piece, []);
+		// One whose shape reads it keeps it.
+		const shaped: RegisteredApp = {
+			...app("acme.lab.app"),
+			route: {
+				parse: (segments) => ({ value: segments[0], inner: segments.slice(1) }),
+				format: (value) => (value === undefined ? [] : [String(value)]),
+			},
+		};
+		const kept = drawnPage(LOADING, details, ELSEWHERE, registered(shaped));
+		assert.ok(kept.kind === "app" && kept.app === shaped);
+		assert.deepEqual(kept.piece, ["details"]);
 	});
 
 	it("drops a kept app page whose app is no longer registered", () => {

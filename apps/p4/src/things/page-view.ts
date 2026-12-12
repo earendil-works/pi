@@ -41,6 +41,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type AppPick, appNamed, pickApp, pickHomeApp } from "./app-order.ts";
 import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
 import { DefaultApp } from "./default-app.ts";
+import { parsePiece } from "./hosted-route.ts";
 import { isPathOf, usePathRows } from "./path-rows.ts";
 import { showedAt, wasShownAt } from "./shown-targets.ts";
 import { useThingHold } from "./thing-page.ts";
@@ -132,7 +133,7 @@ export function PageHostBinding() {
 
 /**
  * What the page still draws for `page`, the page decided now (keeping its identity while that doesn't change): the one
- * rule (`drawnPage`) the chrome's frame, the page host's rendering and the page's view host's binding all follow, each
+ * rule (`drawnPage`) the page's frame (for its bar and its `PageView`) and the page's view host's binding follow, each
  * from its own last answer, so what draws, what links name and what opens move from agree.
  */
 export function useDrawnPage(page: PageShown): PageShown {
@@ -151,7 +152,8 @@ export function useDrawnPage(page: PageShown): PageShown {
  * as `denied` refused), `last` what was drawn before (`loading` at first), at `route`, among the apps registered now
  * (`undefined` while they load: what was drawn stays as it was).
  * - `page` loading: `last`, but an app page only while `apps` registers its app (by id: the live registration, with the
- *   live registry, so what draws and what it moves and links by are never an older copy); gone, nothing.
+ *   live registry, so what draws and what it moves and links by are never an older copy; a reloaded registration's
+ *   piece read with its own shape, one it can't read its start); gone, nothing.
  * - `page` denied, not refused, at the address an app page `last` was drawn at: `last` the same way (the app shows its
  *   target unreadable in place while the page goes up).
  * - else `page`.
@@ -165,7 +167,11 @@ export function drawnPage(page: PageShown, last: PageShown, route: Route, apps: 
 	if (last.kind !== "app" || apps === undefined) return last;
 	const app = apps.byId.get(last.app.app)?.value;
 	if (app === undefined) return page;
-	return app === last.app && apps === last.apps ? last : { ...last, app, apps };
+	if (app === last.app) return apps === last.apps ? last : { ...last, apps };
+	// A reloaded registration reads the piece the old one drew with its own shape: one it can't read draws its start,
+	// with no correction of the address (the address is the next page's now; the page corrects its own when it is).
+	const read = parsePiece(app.route, last.piece);
+	return { ...last, app, apps, piece: read.malformed ?? last.piece };
 }
 
 /** A page an app draws. */
