@@ -1,0 +1,129 @@
+/*
+ * A labelled block of code in a coding tool's step, with the steps view's look (`step-code.module.css` in the
+ * transcript): the label's row with the copy button at its end; the code wrapped (no sideways scrolling) in the code's
+ * font, so `lh` is a line of code; closed, cut to its first 12 lines with its end faded, or to its last 10 with its
+ * start faded and its end at the bottom (a command's prompt line above them, never cut); a failure's error with its
+ * label and an edge at its start in the negative colour; a diff's lines on the positive and negative fills; under a
+ * block, a command's failure in the negative colour and a quiet note. Elanor's tokens only.
+ */
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.label {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.snippet {
+	min-inline-size: 0;
+	font: var(--semantic-typography-code-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+/* Elanor's snippet keeps each line whole and scrolls it sideways; here a line wraps, anywhere it must. */
+.snippet code {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.prompt {
+	display: block;
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.sign {
+	color: var(--semantic-color-text-secondary);
+	user-select: none;
+}
+
+.box {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.box[data-keep="start"]:not([data-tools-code-state="open"]) {
+	max-block-size: 12lh;
+	overflow: hidden;
+}
+
+/* The tail at the bottom: what overflows is the start, clipped above. */
+.box[data-keep="end"]:not([data-tools-code-state="open"]) {
+	justify-content: flex-end;
+	max-block-size: 10lh;
+	overflow: hidden;
+}
+
+.box[data-keep="start"][data-tools-code-state="cut"] {
+	mask-image: linear-gradient(to bottom, black calc(100% - 3lh), transparent);
+}
+
+.box[data-keep="end"][data-tools-code-state="cut"] {
+	mask-image: linear-gradient(to top, black calc(100% - 3lh), transparent);
+}
+
+.lines {
+	display: block;
+	flex: none;
+}
+
+.section[data-tools-code-error] .label {
+	color: var(--semantic-color-text-negative);
+}
+
+.section[data-tools-code-error] .snippet {
+	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-negative);
+}
+
+/* Each line a block of its own, so its fill spans the line; an empty line keeps its height. */
+.diffLine {
+	display: block;
+	min-block-size: 1lh;
+}
+
+.diffLine[data-diff="add"] {
+	background: var(--semantic-color-background-fill-secondary-positive);
+	color: var(--semantic-color-text-on-secondary-fill-positive);
+}
+
+.diffLine[data-diff="remove"] {
+	background: var(--semantic-color-background-fill-secondary-negative);
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+.diffLine[data-diff="hunk"] {
+	color: var(--semantic-color-text-secondary);
+}
+
+.toggle {
+	align-self: flex-start;
+}
+
+/* Under a block: why a command failed, in the negative colour; a quiet note (its output's file). */
+.error,
+.note {
+	margin: 0;
+	font: var(--semantic-typography-ui-tertiary);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.error {
+	color: var(--semantic-color-text-negative);
+}
+
+.note {
+	color: var(--semantic-color-text-secondary);
+}

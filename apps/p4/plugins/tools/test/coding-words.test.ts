@@ -1,17 +1,27 @@
 // The coding tools' cards' words (`coding-words.ts`): bash's "Ran" and "Searched" (and their present tense, a command's
-// first line), its description (a failure's first line, else its last output line; without output, Durable's error),
-// its exit code and no input (its terminal block shows the command); read's, write's and edit's verbs over the file's
-// name, their descriptions (a failure's first line, a missing or refused file or a folder in their words, else a read's
-// image or lines, else the path), inputs (none, the content in its language, the edits as a diff) and outputs (a done
-// edit's changes as Durable's diff, else a write's and an edit's error only, never their sentence); and each tool's
-// summary.
+// first line), its description (a failure's reason when its exit code doesn't say it, its first line, else its last
+// output line; without output, Durable's error), its word (its exit code, a timeout, an abort) and its errors apart
+// from its output; read's, write's and edit's verbs over the file's name, their descriptions (a failure's first line, a
+// missing or refused file or a folder in their words as This device and pi-env's daemon word them, never matched inside
+// a path, else a read's lines, else the path); a write's content in its language, an edit's changes (Durable's diff
+// once done, else the replacements read as Durable's edit reads its arguments, else the arguments), a failure's error;
+// and each tool's summary.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { JsonObject } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { CallStatus, ToolCall } from "@earendil-works/p4/v1/web/transcript";
-import { bashWords, editWords, readWords, writeWords } from "../coding-words.ts";
+import {
+	bashWords,
+	commandErrors,
+	editChanges,
+	editWords,
+	errorText,
+	readWords,
+	writeWords,
+	writtenContent,
+} from "../coding-words.ts";
 
 /** A call of `name` with `args`, done with `output` unless `status` says otherwise. */
 function call(name: string, args: JsonObject, output = "", status: CallStatus = "done"): ToolCall {
@@ -62,17 +72,35 @@ describe("bash's card", () => {
 		assert.equal(bashWords.description!(call("bash", { command: "true" })), undefined);
 	});
 
-	it("names a nonzero exit's code from Durable's diagnostic; nothing for another failure", () => {
+	it("names a nonzero exit's code from Durable's diagnostic; nothing for a failure it has no word for", () => {
 		const failure = bashWords.failure!(exited("x", "no", 2));
 		assert.deepEqual([failure?.key, failure?.params], ["exitCode", [2]]);
-		const timedOut = failedCall("bash", { command: "x" }, "", "tool_error", "Command timed out after 5 seconds");
-		assert.equal(bashWords.failure!(timedOut), undefined);
+		const other = failedCall("bash", { command: "x" }, "", "tool_error", "spawn /bin/bash ENOENT");
+		assert.equal(bashWords.failure!(other), undefined);
 	});
 
-	it("shows no input of its own (its terminal block shows the command), and counts commands", () => {
-		assert.equal(bashWords.input!(call("bash", { command: "npm test" })), null);
+	it("counts commands", () => {
 		const summary = bashWords.summary!(2);
 		assert.deepEqual([summary.message.key, summary.message.params, summary.count], ["ranCommands", [2], 2]);
+	});
+
+	// Opus M1, Astra must 4: a command that timed out after printing kept only its output's first line.
+	it("a timed-out or aborted command says why, ahead of its output, and is named by how it ended", () => {
+		const timedOut = failedCall(
+			"bash",
+			{ command: "npm run build", timeout: 30 },
+			"> webshop@2.3.1 build\nbundling src/a.tsx\n",
+			"tool_error",
+			"Command timed out after 30 seconds",
+		);
+		assert.equal(bashWords.description!(timedOut), "Command timed out after 30 seconds");
+		assert.equal(bashWords.failure!(timedOut)?.key, "timedOut");
+		assert.equal(commandErrors(timedOut), "Command timed out after 30 seconds", "apart from its output");
+		const aborted = failedCall("bash", { command: "sleep 9" }, "", "tool_error", "Command aborted");
+		assert.equal(bashWords.failure!(aborted)?.key, "cardAborted");
+		// An exit code says it alone: no errors besides.
+		assert.equal(commandErrors(exited("false", "no", 1)), undefined);
+		assert.equal(commandErrors(call("bash", { command: "true" })), undefined);
 	});
 });
 
@@ -97,7 +125,7 @@ describe("read's card", () => {
 			...call("read", { path: "a.png" }),
 			images: [{ type: "image", mimeType: "image/png", ref: picture, width: 1, height: 1 }],
 		};
-		assert.equal((readWords.description!(image) as { key: string }).key, "readImage");
+		assert.equal(readWords.description!(image), "a.png", "a picture read: its path, as any read");
 		const failed = failedCall("read", { path: "a.ts" }, "", "tool_error", "Offset 40 is beyond end of file\nmore");
 		assert.equal(readWords.description!(failed), "Offset 40 is beyond end of file");
 	});
@@ -109,12 +137,33 @@ describe("read's card", () => {
 			);
 			return typeof line === "string" ? line : [line?.key, line?.params];
 		};
-		const missing = ["noSuchFile", ["server/secrets.json"]];
-		assert.deepEqual(said("ENOENT: no such file or directory, open '/home/kim/server/secrets.json'"), missing);
-		assert.deepEqual(said("No such file or directory (os error 2)"), missing);
+		// As This device and pi-env's daemon word them alike.
+		assert.deepEqual(said("ENOENT: no such file or directory, open '/home/kim/server/secrets.json'"), [
+			"noSuchFile",
+			["server/secrets.json"],
+		]);
 		assert.deepEqual(said("EACCES: permission denied, open '/x'"), ["noPermission", ["server/secrets.json"]]);
 		assert.deepEqual(said("EISDIR: illegal operation on a directory, read"), ["isFolder", ["server/secrets.json"]]);
 		assert.equal(said("Read failed"), "Read failed");
+	});
+
+	// Astra must 1: an edit's own error format went unrecognized, and a code inside a file's name matched.
+	it("knows an edit's error by the environment's code at its end, never by words inside a path", () => {
+		const said = (path: string, message: string) => {
+			const line = editWords.description!(failedCall("edit", { path, edits: [] }, "", "tool_error", message));
+			return typeof line === "string" ? line : [line?.key, line?.params];
+		};
+		assert.deepEqual(said("missing", "Could not edit file: missing. Error code: not_found."), [
+			"noSuchFile",
+			["missing"],
+		]);
+		assert.deepEqual(said("secret", "Could not edit file: secret. Error code: permission_denied."), [
+			"noPermission",
+			["secret"],
+		]);
+		const mismatch =
+			"Could not find the exact text in ENOENT.md. The old text must match exactly including all whitespace and newlines.";
+		assert.equal(said("ENOENT.md", mismatch), mismatch);
 	});
 
 	it("shows no input, and counts files", () => {
@@ -135,21 +184,20 @@ describe("write's card", () => {
 	});
 
 	it("shows the content in the file's language, none for an unknown extension", () => {
-		assert.deepEqual(writeWords.input!(call("write", { path: "src/A.TSX", content: "x" })), {
+		assert.deepEqual(writtenContent(call("write", { path: "src/A.TSX", content: "x" })), {
 			code: "x",
 			language: "typescript",
 		});
-		assert.deepEqual(writeWords.input!(call("write", { path: "notes.txt", content: "x" })), { code: "x" });
-		assert.deepEqual(writeWords.input!(call("write", { path: ".env", content: "x" })), { code: "x" });
+		assert.deepEqual(writtenContent(call("write", { path: "notes.txt", content: "x" })), { code: "x" });
+		assert.deepEqual(writtenContent(call("write", { path: ".env", content: "x" })), { code: "x" });
 	});
 
-	it("shows no output but an error: never the tool's sentence", () => {
-		assert.equal(
-			writeWords.output!(call("write", { path: "a.ts", content: "x" }, "Successfully wrote to a.ts")),
-			null,
-		);
+	it("shows an error only when it failed: never the tool's sentence", () => {
+		assert.equal(errorText(call("write", { path: "a.ts", content: "x" }, "Successfully wrote to a.ts")), undefined);
 		const failed = failedCall("write", { path: "a.ts", content: "x" }, "", "tool_error", "EACCES: permission denied");
-		assert.deepEqual(writeWords.output!(failed), { code: "EACCES: permission denied" });
+		assert.equal(errorText(failed), "EACCES: permission denied");
+		// Its own output as written, also its last line break.
+		assert.equal(errorText({ ...failed, output: "partial  \n" }), "partial  \n");
 	});
 });
 
@@ -172,34 +220,48 @@ describe("edit's card", () => {
 			{ oldText: "a\nb", newText: "c" },
 			{ oldText: "d", newText: "e\nf" },
 		];
-		assert.deepEqual(editWords.input!(call("edit", { path: "a.ts", edits })), {
+		assert.deepEqual(editChanges(call("edit", { path: "a.ts", edits })), {
 			code: "@@\n-a\n-b\n+c\n@@\n-d\n+e\n+f",
 			language: "diff",
 		});
-		assert.deepEqual(editWords.input!(call("edit", { path: "a.ts", oldText: "x", newText: "y" })), {
+		assert.deepEqual(editChanges(call("edit", { path: "a.ts", oldText: "x", newText: "y" })), {
 			code: "@@\n-x\n+y",
 			language: "diff",
 		});
-		assert.equal(editWords.input!(call("edit", { path: "a.ts", edits: [{ oldText: 1 }] })), null);
 	});
 
-	it("done, shows what changed (Durable's diff) as its output and no input; failed, its replacements and its error", () => {
+	// Astra should: arguments Durable's edit repairs (`prepareEditArguments`) showed nothing, or lost a replacement.
+	it("reads its replacements as Durable's edit does: one replacement, JSON text, a single pair after a list", () => {
+		const replacement = { oldText: "gone", newText: "new" };
+		const shown = (args: JsonObject) =>
+			editChanges(failedCall("edit", { path: "a", ...args }, "", "tool_error", "x"));
+		assert.deepEqual(shown({ edits: replacement }), { code: "@@\n-gone\n+new", language: "diff" });
+		assert.deepEqual(shown({ edits: JSON.stringify([replacement]) }), { code: "@@\n-gone\n+new", language: "diff" });
+		assert.deepEqual(shown({ edits: JSON.stringify(replacement) }), { code: "@@\n-gone\n+new", language: "diff" });
+		assert.deepEqual(shown({ edits: [replacement], oldText: "second", newText: "third" }), {
+			code: "@@\n-gone\n+new\n@@\n-second\n+third",
+			language: "diff",
+		});
+		// Arguments it can't read as replacements: as they are.
+		assert.deepEqual(shown({ edits: [{ oldText: 1 }] }), {
+			code: JSON.stringify({ path: "a", edits: [{ oldText: 1 }] }, null, 2),
+			language: "json",
+		});
+	});
+
+	it("done, shows what changed (Durable's diff), never the tool's sentence; failed, its replacements and its error", () => {
 		const edits = [{ oldText: "a", newText: "b" }];
 		const diff = "  1 x\n- 2 a\n+ 2 b";
 		const done: ToolCall = {
 			...call("edit", { path: "a.ts", edits }, "Successfully replaced 1 block(s) in a.ts."),
 			details: { diff, patch: "", firstChangedLine: 2 },
 		};
-		assert.equal(editWords.input!(done), null);
-		assert.deepEqual(editWords.output!(done), { code: diff, language: "diff" });
-		// Without Durable's diff: nothing, never the tool's sentence.
-		assert.equal(
-			editWords.output!(call("edit", { path: "a.ts", edits }, "Successfully replaced 1 block(s) in a.ts.")),
-			null,
-		);
+		assert.deepEqual(editChanges(done), { code: diff, language: "diff" });
+		assert.equal(errorText(done), undefined);
 		const failed = failedCall("edit", { path: "a.ts", edits }, "", "tool_error", "Could not find the exact text");
-		assert.deepEqual(editWords.input!(failed), { code: "@@\n-a\n+b", language: "diff" });
-		assert.deepEqual(editWords.output!(failed), { code: "Could not find the exact text" });
-		assert.equal(editWords.output!({ ...done, status: "running" }), null, "running: nothing yet");
+		assert.deepEqual(editChanges(failed), { code: "@@\n-a\n+b", language: "diff" });
+		assert.equal(errorText(failed), "Could not find the exact text");
+		// Running: what it asked for.
+		assert.deepEqual(editChanges({ ...done, status: "running" }), { code: "@@\n-a\n+b", language: "diff" });
 	});
 });

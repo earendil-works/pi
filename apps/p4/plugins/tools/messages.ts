@@ -40,16 +40,22 @@ export const messages = toolsPlugin.messages({
 		readFiles: (count: number) => (count === 1 ? "Read a file" : `Read ${count} files`),
 		wroteFiles: (count: number) => (count === 1 ? "Wrote a file" : `Wrote ${count} files`),
 		editedFiles: (count: number) => (count === 1 ? "Edited a file" : `Edited ${count} files`),
-		// A read's step: an image read, or the lines it read (1-based, as the tool counts them).
-		readImage: "Image",
+		// A read's step: the lines it read (1-based, as the tool counts them).
 		readLines: (from: number, to: number) => `Lines ${from}–${to}`,
 		readFrom: (from: number) => `From line ${from}`,
 		// A command that failed: its exit code.
 		exitCode: (code: number) => `exit ${code}`,
-		// A command's terminal block in its step: its label, its copy button, its toggle, its spilled output's file.
+		// A command that ended otherwise: its word at the end of its step's title.
+		timedOut: "timed out",
+		cardAborted: "aborted",
+		// A step's code blocks: their labels, their copy button, their toggle, a spilled output's file.
 		terminal: "Terminal",
+		changes: "Changes",
+		content: "Content",
+		error: "Error",
 		copy: "Copy",
 		showAllLines: (count: number) => `Show all ${count} lines`,
+		showFirstLines: (count: number) => `Show the first ${count} lines`,
 		showLastLines: (count: number) => `Show the last ${count} lines`,
 		fullOutput: (path: string) => `The whole output is in ${path}`,
 		// A file tool that failed, with the path it named.
