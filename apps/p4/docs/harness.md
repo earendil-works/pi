@@ -347,7 +347,9 @@ word errors so they say the fix (`invalid(...)`).
   script fails, the worker goes on. No CPU limit beyond the script's `timeout_ms`; Stop ends the thread.
 - The sandbox starts at the first script: a session that never runs one loads no wasm.
 - A script survives a restart by replay: it runs again with the results it got, finished calls are not run again.
-- A script awaiting a call a hook parked holds its thread and VM for the whole wait.
+- A script whose calls without a result are all parked (a hook's gate, a tool that sleeps) parks too: its VM and
+  thread stop and the worker may stop; the answer wakes it, and it replays and goes on (target §6, "Code mode"). A
+  script with `timeout_ms` keeps the worker up until its deadline.
 
 ### Models and environments
 

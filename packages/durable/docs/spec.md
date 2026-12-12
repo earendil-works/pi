@@ -5176,10 +5176,10 @@ once (section 5.5).
 
 A wake runs `execute()` again (section 8.4), which replays the script as a rerun
 does: the journal in its committed order, then the held calls checked against
-their keys. Held calls whose nested call is already terminal, the calls that
-ended while no VM ran, no VM has observed yet. Which ended is read at one point:
-the keys' tasks first, then their records together in one transaction, so the
-batch is a state that existed. They are journaled and delivered
+their keys. The held calls whose nested call is already terminal ended while no
+VM ran, so no VM has observed them. Which ended is read at one point: the keys'
+tasks first, then their records together in one transaction, so the batch is a
+state that existed. They are journaled and delivered
 first, in one batch, in the order their tasks ended (`endedAt`, then call ID for
 calls that ended at the same time); the others launch after them. So with
 `Promise.race(calls)`, of two calls answered while the script was parked the one
@@ -7368,8 +7368,9 @@ These are contracts, not invitations to add defensive machinery:
   registry changes, so its side effects are idempotent, its deadlines are
   memoized, and an approval binds to the arguments it saw.
 - **Awaiting a parked nested call:** a caller awaiting `executeTool()` with
-  `wait: true`, as code mode does, keeps its invocation while the nested call is
-  parked; only parking on handles frees it.
+  `wait: true` keeps its invocation while the nested call is parked; only parking
+  on handles frees it, as code mode does for a script waiting only on parked
+  calls (section 7.6).
 - **A parked call keeps its run busy:** new messages queue and are placed after
   the round; Stop is the way out.
 - **Idle hosts:** a host whose process exits when idle hands its next `at` to

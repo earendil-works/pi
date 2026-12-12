@@ -1202,10 +1202,10 @@ session's logins. No `tool_search` is installed.
   with "the sandbox changed" instead of resuming it.
 - **Restarts:** a script survives a restart by replay (Durable's journal): it runs again from its start data with the
   results it got before, finished calls are not run again, a call cut off follows its own `replay`.
-- **Waiting:** a script that waits on nothing but nested calls a hook or the tool itself parked parks too (Durable's code
-  mode, its spec §7.6 "Parking"; earendil-works/pi#12026): its VM and thread stop, no invocation is left, and the worker
-  may stop (section 9); an answer wakes the call, which replays the script and goes on. A script waiting on a call that
-  runs, on a model call or on a global keeps running. A script with `timeout_ms` parks beside a timer at its deadline,
+- **Waiting:** a script whose calls without a result are all parked, by a hook or by the tool itself, parks too
+  (Durable's code mode, its spec §7.6 "Parking"; earendil-works/pi#12026): its VM and thread stop, no invocation is
+  left, and the worker may stop (section 9); an answer wakes the call, which replays the script and goes on. A script
+  with a call that runs, a model call or a global without a result keeps running. A script with `timeout_ms` parks beside a timer at its deadline,
   which keeps the worker up until then (`wake().at`, section 9).
 - **Subagents:** which subagents get code mode is the subagents plugin's rule.
 - **Tools are behind code mode by default:** the harness installs every tool it is given, a kind part's or an
@@ -3571,7 +3571,7 @@ calls `APPROVALS` names whether or not a deploy target is held (the tally recipe
 - **While a call is parked** its slot is `sleeping`: the tool card shows it parked (section 18). Nothing in the base
   tells a person's yes apart from any other sleep, so a session's run state has no "waiting for approval".
 - **Code mode:** a direct call parked by a hook sleeps durably, and so does a script awaiting parked nested calls: once
-  every call it waits for is parked, the code mode call parks on them and its VM stops (section 6, "Code mode"), so
+  every call without a result is parked, the code mode call parks on them and its VM stops (section 6, "Code mode"), so
   the worker can stop while the person decides; the answer wakes the script, which replays and goes on
   (earendil-works/pi#12026).
 - **Not `terminate`:** it ends a run only when every call of the round asks for it, and code mode drops it; a gate parks
