@@ -68,11 +68,12 @@
 	block-size: var(--timeline-icon);
 }
 
-.item[data-status="failed"] .icon {
+/* The step's own icon only: an open step may hold a timeline of its own (a script's calls). */
+.item[data-status="failed"] > .header > .icon {
 	color: var(--semantic-color-icon-negative);
 }
 
-.item[data-status="running"] .icon {
+.item[data-status="running"] > .header > .icon {
 	color: var(--semantic-color-icon-primary);
 	animation: breathe var(--semantic-transition-pulse-duration) var(--semantic-transition-pulse-timing-function)
 		infinite alternate;
@@ -209,7 +210,7 @@
 		transition: none;
 	}
 
-	.item[data-status="running"] .icon {
+	.item[data-status="running"] > .header > .icon {
 		animation: none;
 	}
 }
