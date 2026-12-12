@@ -784,8 +784,8 @@ problem and recommendation.
      tool).
 159. Its approval gates are superseded by 199. DECIDED (Mario): requests go through the things plugin to the inbox
      (ERNDL-707), not the transcript; the tool answers at once, the result comes as a message (ReplyTo). Claims A/B for
-     Armin. Permissions park at beforeTool gates; code mode's idle gap is #12026 item 1 (#11981 closed by Mario, work
-     still open).
+     Armin. Permissions park at beforeTool gates; code mode's idle gap was #12026 item 1, closed since: a script waiting
+     only on parked calls parks too (target §6, "Code mode").
 160. Its approvals part is superseded by 199; its selected-vault part by 213. DECIDED (main session, 2026-11-28
      night; reversible, for Mario): for v3.2:
      the people tick on agent-only kinds is `see` (coding tools' agent flag `read` collides; supersedes the word in

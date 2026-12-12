@@ -50,3 +50,14 @@ export const CALL_PREFIX = "\u0001call ";
 export function callAnswer(tool: string, args: JsonObject): string {
 	return `${CALL_PREFIX}${tool} ${JSON.stringify(args)}`;
 }
+
+/** What starts a script's answer of several tool calls in one message: `callsAnswer` makes it. */
+export const CALLS_PREFIX = "\u0001calls ";
+
+/**
+ * A script's answer that makes several tool calls in one message, in order, each `{ tool, args }` (a test's script
+ * for a round of calls: parallel unless a tool or the settings make it sequential).
+ */
+export function callsAnswer(calls: readonly { readonly tool: string; readonly args: JsonObject }[]): string {
+	return `${CALLS_PREFIX}${JSON.stringify(calls)}`;
+}

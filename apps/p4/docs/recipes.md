@@ -3125,7 +3125,7 @@ afterEach(async () => {
 
 - Load `TEST_MODEL_PROVIDER` among `plugins` for `testModelProvider`; each request takes the script's next answer (the
   last repeats): a text (also one starting `call `), or a tool call made by `callAnswer(tool, args)` (`callAnswer(
-  "codemode", { code })`: a script).
+  "codemode", { code })`: a script), or a round of calls made by `callsAnswer([{ tool, args }, ...])`.
 - A server per case, in `beforeEach` ([`testing.md`](testing.md) "The rules").
 - `person(t, { name, in: [workspace], role? }, context)` gives the person `role` (Editor by default) in each workspace
   of `in`, as the owner would by hand; without `in` they have no role anywhere until someone gives them one

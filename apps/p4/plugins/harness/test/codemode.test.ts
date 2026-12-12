@@ -4,8 +4,9 @@
 // scripts; values reach scripts as values, a text-only tool's as a string, its failure as a rejection; no `models.*`;
 // each script runs in a worker thread of its own, none before the first script, gone once it ended; a tick taken back
 // mid-script refuses the next call and changes no offered tool or system entry; a script survives a reload of the
-// harness by replay (finished calls not run again, a safe one cut off run again, an unsafe one `interrupted`), also
-// while it waits on a parked nested call, which holds its invocation; a computing script blocks no other conversation,
+// harness by replay (finished calls not run again, a safe one cut off run again, an unsafe one `interrupted`); a script
+// waiting on nothing but a parked nested call parks too (no invocation, no thread, the worker not busy) and resumes by
+// replay once the call ends, also across a reload; a computing script blocks no other conversation,
 // Stop ends it at once, `timeout_ms` at its deadline, the heap cap with an out-of-memory error; a changed heap cap ends
 // an interrupted script ("the sandbox changed"); the sandbox and the harness are collected after close. (The notes
 // kind's tools through code mode, on a real session: the notes plugin's worker test and the end-to-end walk.)
@@ -44,6 +45,7 @@ import {
 	ROOT_CONVERSATION_ID,
 	type TaskId,
 	ToolTask,
+	WorkerBusy,
 } from "@earendil-works/p4/v1/worker";
 import { defineSignal, MemoryStorage, type Storage } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
@@ -549,18 +551,29 @@ describe("a script waiting on a parked nested call", () => {
 		return { at, tool };
 	};
 
-	it("holds its invocation while the call is parked, and gets the value once it is delivered", async () => {
+	it("parks too while the call is parked: no invocation, no thread, the worker not busy; the value comes later", async (t) => {
+		const threads = watchThreads();
+		t.after(() => threads.stop());
 		const { at, tool } = parked();
-		const harness = await (await shelfWorld(() => [tool])).harness(context);
+		const w = await shelfWorld(() => [tool]);
+		const harness = await w.harness(context);
+		const busy = await w.host.registry(WorkerBusy, context);
 		FAUX.setResponses([scripted("return await tools.test__shelf__hold({});"), answer("ok")]);
 		const id = await submit(harness, "wait", "r-park");
 		await at.entered.promise;
+		// The script waits on nothing but the parked call: the code mode call parks with it (#12026).
 		await eventually(
 			() => harness.durable.inspect(context),
-			({ tasks }) => tasks.some(isSleeping),
+			({ tasks }) => tasks.some(isSleeping) && tasks.some(isWaiting) && !tasks.some(isRunningTool),
 		);
-		// The script awaits the parked call: its invocation stays, so the session stays up (#12026 item 1).
-		assert.equal(harness.durable.wake().active, true);
+		assert.deepEqual(harness.durable.wake(), { active: false });
+		await eventually(
+			() => busy.value,
+			(value) => value === 0,
+		);
+		// Its script's thread exited with its VM.
+		assert.equal(threads.exits.length, 1);
+		await Promise.all(threads.exits);
 		assert.equal(await harness.durable.signal(at.taskId!, Go, "go", { word: "hello" }, context), "delivered");
 		assert.equal((await (await harness.durable.submission(id, context))!.wait(context)).status, "done");
 		assert.match((await scriptResult(harness.durable)).text, /\bhello\b/);
@@ -580,10 +593,12 @@ describe("a script waiting on a parked nested call", () => {
 		const parkedTask = at.taskId!;
 		await w.reload(HARNESS.name, context);
 		const after = await waitForHarness(w, before);
+		// Parked as it was: the reopened harness runs nothing for it.
 		await eventually(
-			() => after.durable.wake(),
-			({ active }) => active,
+			() => after.durable.inspect(context),
+			({ tasks }) => tasks.some(isWaiting),
 		);
+		assert.equal(after.durable.wake().active, false);
 		assert.equal(await after.durable.signal(parkedTask, Go, "go", { word: "again" }, context), "delivered");
 		assert.equal((await (await after.durable.submission(id, context))!.wait(context)).status, "done");
 		assert.match((await scriptResult(after.durable)).text, /\bagain\b/);
@@ -674,18 +689,19 @@ describe("the sandbox's fingerprint", () => {
 			const hold = defineExtension({
 				name: "test.hold",
 				tools: [
+					// Runs until the restart: the script waits on a running call, so the restart interrupts it (a parked
+					// call would park the script instead). Not replay-safe, so the call is not run again on its own.
 					defineTool({
 						name: "hold",
 						description: "Holds.",
 						parameters: obj({}),
 						structuredOutputSchema: str(),
-						replay: "safe",
 						direct: true,
-						execute: async (_args, api, ctx) => {
+						execute: async (_args, _api, ctx) => {
 							runs++;
 							entered.resolve();
-							if ((await api.readSignal(Go, "go", ctx))?.kind === "value") return said("go");
-							return { kind: "sleep", signals: [Go.key("go")] };
+							await untilAborted(ctx);
+							return said("go");
 						},
 					}),
 				],
@@ -695,10 +711,6 @@ describe("the sandbox's fingerprint", () => {
 			const root = (await first.durable.root(context))!;
 			const submitted = await root.submit({ type: "input", content: "hold" }, context);
 			await entered.promise;
-			await eventually(
-				() => first.durable.inspect(context),
-				({ tasks }) => tasks.some(isSleeping),
-			);
 			await first.close();
 			const smaller = () => new CodemodeSandbox({ memoryLimitBytes: CODEMODE_HEAP_BYTES / 2 });
 			FAUX.setResponses([answer("ok")]);
@@ -765,6 +777,10 @@ const isRunningTool = (task: {
 	readonly record: { readonly kind: string };
 	readonly state: { readonly kind: string };
 }) => task.record.kind === "pi.tool" && task.state.kind === "running";
+
+/** A tool task parked on its nested calls (a script's `codemode` call waiting). */
+const isWaiting = (task: { readonly record: { readonly kind: string }; readonly state: { readonly kind: string } }) =>
+	task.record.kind === "pi.tool" && task.state.kind === "waiting";
 
 /** A tool task parked asleep (a nested call waiting on its signal). */
 const isSleeping = (task: { readonly record: { readonly kind: string }; readonly state: { readonly kind: string } }) =>

@@ -543,6 +543,7 @@ describe("the entry points", () => {
 			"TEST_PLACES",
 			"builtInPlugin",
 			"callAnswer",
+			"callsAnswer",
 			"ids",
 			"kindServer",
 			"machineConnectorCases",
