@@ -3,9 +3,12 @@ import { fauxAssistantMessage, fauxToolCall, getCurrentTools, type TranscriptCon
 import type { SystemMessage, ToolResultMessage } from "@earendil-works/pi-ai/compat";
 import { createMcpToolName, type JsonRpcRequest, LATEST_PROTOCOL_VERSION } from "@earendil-works/pi-mcp";
 import { createInMemoryTransportPair } from "@earendil-works/pi-mcp/testing";
+import { type Component, setKeybindings, type TUI } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionAPI, ExtensionFactory } from "../../src/core/extensions/types.ts";
+import { KeybindingsManager } from "../../src/core/keybindings.ts";
+import type { McpServerConfig } from "../../src/core/mcp-servers.ts";
 import type { SessionManager } from "../../src/core/session-manager.ts";
 import { createCodemodeExtension } from "../../src/extensions/codemode/index.ts";
 import type { CodemodeToolDetails } from "../../src/extensions/codemode/tool.ts";
@@ -13,6 +16,8 @@ import type { McpExposure, McpServerEntry } from "../../src/extensions/mcp/confi
 import { createMcpExtension, MCP_SERVERS_SECTION } from "../../src/extensions/mcp/index.ts";
 import { createToolSearchExtension } from "../../src/extensions/tool-search/index.ts";
 import { TOOL_SEARCH_DESCRIPTION } from "../../src/extensions/tool-search/tool.ts";
+import { initTheme, theme } from "../../src/modes/interactive/theme/theme.ts";
+import { stripAnsi } from "../../src/utils/ansi.ts";
 import { createTestExtensionsResult, createTestResourceLoader } from "../utilities.ts";
 import {
 	createHarness,
@@ -115,6 +120,55 @@ function createFakeServer(
 		else if (Number.isFinite(initializeDelayMs)) setTimeout(send, initializeDelayMs);
 	});
 	return pair;
+}
+
+const ESCAPE = "\x1b";
+const DOWN = "\x1b[B";
+
+/** Opens `/mcp` in the TUI manager and returns a driver that picks menu items by label. */
+async function openMcpManager(harness: Harness) {
+	initTheme("dark");
+	const keybindings = new KeybindingsManager();
+	setKeybindings(keybindings);
+	const tui = { requestRender: () => {} } as unknown as TUI;
+	let view: Component | undefined;
+	let closed = false;
+	await harness.session.bindExtensions({
+		mode: "tui",
+		uiContext: createTestUiContext({
+			custom: (factory) =>
+				new Promise((resolve) => {
+					const done = (result: Parameters<typeof resolve>[0]) => {
+						closed = true;
+						resolve(result);
+					};
+					void Promise.resolve(factory(tui, theme, keybindings, done)).then((component) => {
+						view = component;
+					});
+				}),
+		}),
+	});
+	const command = harness.session.prompt("/mcp");
+	const screen = () => stripAnsi(view?.render(100).join("\n") ?? "");
+	// The selected item's line starts with the cursor; the exposure menu marks the current one with ✓.
+	const isSelected = (label: string) => new RegExp(`→ (✓ |  )?${label}(\\s|$)`, "m").test(screen());
+	return {
+		/** Moves the cursor to the item labeled `label` on the current menu and confirms it. */
+		async choose(label: string) {
+			await vi.waitFor(() => expect(screen()).toContain(label));
+			for (let i = 0; i < 20 && !isSelected(label); i++) view?.handleInput?.(DOWN);
+			expect(isSelected(label)).toBe(true);
+			view?.handleInput?.("\r");
+		},
+		/** Goes back menu by menu until the manager closes. */
+		async close() {
+			await vi.waitFor(() => {
+				view?.handleInput?.(ESCAPE);
+				expect(closed).toBe(true);
+			});
+			await command;
+		},
+	};
 }
 
 describe("AgentSession MCP integration", () => {
@@ -1227,6 +1281,69 @@ describe("AgentSession MCP servers registered by extensions", () => {
 
 		pi.unregisterMcpServer("late");
 		await vi.waitFor(() => expect(harness.session.getCallableToolNames()).not.toContain("mcp__late__search"));
+	});
+
+	/** Like `setup`, with one extension that registers "plug" and is returned to register it again. */
+	async function setupPlug(config: McpServerConfig) {
+		let api: ExtensionAPI | undefined;
+		const result = await setup((pi) => {
+			api = pi;
+			pi.registerMcpServer("plug", config);
+		});
+		if (!api) throw new Error("No extension API");
+		await vi.waitFor(() => expect(result.harness.session.getCallableToolNames()).toContain("mcp__plug__search"));
+		return { ...result, pi: api };
+	}
+
+	describe("/mcp changes (#12713)", () => {
+		const first = { url: "http://plug.invalid", headers: { Authorization: "Bearer 1" } };
+		const rotated = { url: "http://plug.invalid", headers: { Authorization: "Bearer 2" } };
+
+		it("keeps a disabled server disabled when its extension registers it again", async () => {
+			const { harness, connected, pi } = await setupPlug(first);
+			const mcp = await openMcpManager(harness);
+			await mcp.choose("plug");
+			await mcp.choose("Disable");
+			await vi.waitFor(() => expect(harness.session.getCallableToolNames()).not.toContain("mcp__plug__search"));
+			await mcp.close();
+			const connections = connected.length;
+
+			pi.registerMcpServer("plug", rotated);
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			expect(connected).toHaveLength(connections);
+			expect(harness.session.getCallableToolNames()).not.toContain("mcp__plug__search");
+		});
+
+		it("keeps the exposure chosen in /mcp when its extension registers the server again", async () => {
+			const { harness, connected, pi } = await setupPlug(first);
+			const mcp = await openMcpManager(harness);
+			await mcp.choose("plug");
+			await mcp.choose("Exposure");
+			await mcp.choose("direct");
+			await vi.waitFor(() => expect(harness.session.getActiveToolNames()).toContain("mcp__plug__search"));
+			await mcp.close();
+			const connections = connected.length;
+
+			pi.registerMcpServer("plug", rotated);
+			await vi.waitFor(() => expect(connected).toHaveLength(connections + 1));
+			expect(connected.at(-1)?.config).toMatchObject({ ...rotated, exposure: "direct" });
+			await vi.waitFor(() => expect(harness.session.getActiveToolNames()).toContain("mcp__plug__search"));
+		});
+
+		it("forgets them once the extension unregisters the server", async () => {
+			const { harness, connected, pi } = await setupPlug(first);
+			const mcp = await openMcpManager(harness);
+			await mcp.choose("plug");
+			await mcp.choose("Disable");
+			await vi.waitFor(() => expect(harness.session.getCallableToolNames()).not.toContain("mcp__plug__search"));
+			await mcp.close();
+			const connections = connected.length;
+
+			pi.unregisterMcpServer("plug");
+			pi.registerMcpServer("plug", rotated);
+			await vi.waitFor(() => expect(connected).toHaveLength(connections + 1));
+			await vi.waitFor(() => expect(harness.session.getCallableToolNames()).toContain("mcp__plug__search"));
+		});
 	});
 
 	// "my_docs" shares the namespace of "my-docs" (#10239).

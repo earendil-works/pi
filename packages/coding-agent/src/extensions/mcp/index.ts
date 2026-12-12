@@ -376,6 +376,8 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 
 		const connections = () => servers.flatMap((server) => (server.connection ? [server.connection] : []));
 		const findServer = (name: string) => servers.find((server) => server.entry.name === name);
+		/** `/mcp` changes to servers extensions registered, kept for the session across re-registrations. */
+		const sessionPatches = new Map<string, McpServerConfigPatch>();
 
 		/** Servers extensions registered, except names `mcp.json` defines, which take precedence. */
 		const registeredServers = (): { servers: McpServer[]; overridden: string[] } => {
@@ -390,7 +392,12 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 					continue;
 				}
 				registered.push({
-					entry: { name, config, source: extensionPath, scope: "extension" },
+					entry: {
+						name,
+						config: { ...config, ...sessionPatches.get(name) },
+						source: extensionPath,
+						scope: "extension",
+					},
 					registeredConfig: JSON.stringify(config),
 				});
 			}
@@ -736,7 +743,9 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 		const saveConfig = (server: McpServer, patch: McpServerConfigPatch, inProject = false): string | undefined => {
 			const override = inProject ? projectConfig : server.entry.override;
 			const entry = override ? { ...server.entry, override } : server.entry;
-			if (entry.scope !== "extension") {
+			if (entry.scope === "extension") {
+				sessionPatches.set(entry.name, { ...sessionPatches.get(entry.name), ...patch });
+			} else {
 				try {
 					updateConfig(entry, patch);
 				} catch (error) {
@@ -1203,6 +1212,7 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 			modelRegistry = ctx.modelRegistry;
 			session = new AbortController();
 			const { signal } = session;
+			sessionPatches.clear();
 			configuredEntries = loaded.servers;
 			const registered = registeredServers();
 			overridden = registered.overridden;
@@ -1318,6 +1328,10 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 			const registered = registeredServers();
 			overridden = registered.overridden;
 			const next = new Map(registered.servers.map((server) => [server.entry.name, server]));
+			// Servers no longer registered drop the session's changes, so a later registration starts fresh.
+			for (const name of sessionPatches.keys()) {
+				if (!pi.getMcpServers().some((server) => server.name === name)) sessionPatches.delete(name);
+			}
 			// Unregistered servers and re-registered ones with a new config are dropped; the latter come back below.
 			const removed = servers.filter(
 				(server) =>
