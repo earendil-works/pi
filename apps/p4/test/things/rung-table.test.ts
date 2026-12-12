@@ -201,11 +201,12 @@ const MATRIX: readonly {
 		kind: AgentKind,
 		people: [
 			["read"],
-			["read", "send", "stop"],
-			["configure", "read", "send", "stop"],
-			["configure", "read", "send", "stop"],
+			["archive", "read", "send", "stop"],
+			["archive", "configure", "read", "send", "stop"],
+			["archive", "configure", "read", "send", "stop"],
 		],
-		agents: [["read"], ["read"], ["configure", "read"], ["configure", "read"]],
+		// Archive is for all from Participant: the session's own agents archive their subagents through their Editor role.
+		agents: [["read"], ["archive", "read"], ["archive", "configure", "read"], ["archive", "configure", "read"]],
 	},
 	{
 		kind: SessionDefaultsKind,
