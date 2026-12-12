@@ -1,14 +1,20 @@
 // A parked script's deadline (`timeout_ms`, spec §7.6 "Parking"): a task the call owns sleeps until the original
 // absolute deadline beside the parked calls, ends the script there, and is disarmed by every outcome the call decides.
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createModels } from "@earendil-works/pi-ai";
 import { createRegistry, Harness, MemoryStorage, type TaskId } from "@earendil-works/pi-durable";
 import { describe, expect, it } from "vitest";
 import { CodemodeJournalDoc } from "../src/codemode/codemode.ts";
 import { CodemodeDeadlineTask, disarmDeadline } from "../src/codemode/deadline.ts";
+import { NodeExecutionEnv } from "../src/env/node.ts";
+import { openChat } from "./chat-support.ts";
 import {
 	answer,
 	context,
 	DONE,
+	GatedParkStorage,
 	nestedByLabel,
 	openPark,
 	type ParkChat,
@@ -203,18 +209,14 @@ describe("a timed script that parks", () => {
 		for (const when of ["parked", "replay", "before the park"] as const) {
 			const chat = parkChat();
 			let attempts = 0;
+			const storage = new GatedParkStorage();
 			const { harness, root, submission } = await start(
 				chat,
 				`${TIMED}await tools.gated({ label: "a" }); return await tools.gated({ label: "b" });`,
+				storage,
 			);
-			if (when === "before the park") {
-				// Stop as the park is decided: when code mode reads the gated call's slot parked.
-				chat.hooks.onSlotsRead = (live) => {
-					if (live.nestedTools?.[0]?.status !== "sleeping") return;
-					chat.hooks.onSlotsRead = undefined;
-					void root.abort(context);
-				};
-			}
+			// Stop right after the gated call parked, before code mode saw it: the park, if decided, is refused.
+			if (when === "before the park") storage.onGatedPark = () => void root.abort(context);
 			await (when === "before the park"
 				? eventually(async () => (await statusOf(harness, await scriptTask(harness))) === "terminal")
 				: untilParked(harness, 2));
@@ -260,7 +262,7 @@ describe("a timed script that parks", () => {
 	});
 });
 
-describe("a timed script's outcome (review round 1)", () => {
+describe("a timed script's outcome", () => {
 	it("disarms its deadline task also when the deadline definition is not installed at the outcome", async () => {
 		const chat = parkChat();
 		const { harness, submission } = await start(chat, `${TIMED}return await tools.gated({ label: "a" });`);
@@ -311,6 +313,135 @@ describe("a timed script's outcome (review round 1)", () => {
 		expect(chat.counters.vmStarts).toBe(1);
 		await nothingLive(harness);
 		await harness.close(context);
+	});
+});
+
+describe("a timeout while parked, as the script's own failure", () => {
+	/** Time the parked script out: the clock past its deadline, then scheduling. */
+	async function timeOut(chat: ParkChat, harness: Harness, count: number) {
+		await untilParked(harness, count);
+		chat.clock.now += HOUR;
+		harness.resume();
+	}
+
+	it("lists calls that ended at one point: two ended while their keys were read show both, in summary and details", async () => {
+		const chat = parkChat();
+		const { harness, root, submission } = await start(
+			chat,
+			`${TIMED}await Promise.all([tools.gated({ label: "a" }), tools.gated({ label: "b" })]);`,
+		);
+		const [a, b] = await untilParked(harness, 3);
+		chat.hooks.afterSnapshot = async (key) => {
+			if (key !== "c1") return;
+			chat.hooks.afterSnapshot = undefined;
+			// After the first key was read, before the second: A ends, then B.
+			await answer(harness, "a");
+			await eventually(async () => (await statusOf(harness, a!)) === "terminal");
+			chat.clock.now++;
+			await answer(harness, "b");
+			await eventually(async () => (await statusOf(harness, b!)) === "terminal");
+		};
+		chat.clock.now += HOUR;
+		harness.resume();
+		expect((await submission.wait(context)).status).toBe("done");
+		expect(Object.fromEntries(chat.counters.effects)).toEqual({ a: 1, b: 1 });
+		expect((await scriptResult(harness)).text).toContain(
+			"Tool calls made before the failure (they are not undone): gated (ok), gated (ok)",
+		);
+		const entry = (await root.entries({}, 100, undefined, context)).items.find(
+			(candidate) => candidate.model?.[0]?.role === "toolResult",
+		)!;
+		expect(entry.model![0]).toMatchObject({
+			details: {
+				calls: [
+					{ name: "gated", status: "ok" },
+					{ name: "gated", status: "ok" },
+				],
+			},
+		});
+		await harness.close(context);
+	});
+
+	it("keeps a cut call's truncation notice and spill path", async () => {
+		const chat = parkChat();
+		addTool(chat.setup.registry, {
+			...tool("big"),
+			outputLimits: { maxLines: 1 },
+			execute: async () => ({
+				output: [{ type: "text", text: "one\ntwo" }],
+				diagnostics: [{ severity: "info", code: "full_output", message: "Full output: /tmp/big.txt" }],
+			}),
+		});
+		const { harness, submission } = await start(
+			chat,
+			`${TIMED}await tools.big({}); await tools.gated({ label: "b" });`,
+		);
+		await timeOut(chat, harness, 2);
+		expect((await submission.wait(context)).status).toBe("done");
+		const { text } = await scriptResult(harness);
+		expect(text).toContain("big (ok)");
+		expect(text).toContain("[warn] tools.big: Output truncated");
+		expect(text).toContain("Full output: /tmp/big.txt");
+		await harness.close(context);
+	});
+
+	it("notes generated images the script did not show", async () => {
+		const chat = parkChat({ models: true });
+		const codemode = chat.setup.registry.snapshot().extension("codemode")!;
+		chat.setup.registry.install({
+			...codemode,
+			tools: codemode.tools!.map((candidate) =>
+				candidate.name !== "pi.codemode.models.generateImages"
+					? candidate
+					: {
+							...candidate,
+							execute: async () => ({
+								output: [],
+								structuredOutput: { output: [{ type: "image", mimeType: "image/png", data: "AA==" }] },
+							}),
+						},
+			),
+		});
+		const { harness, submission } = await start(
+			chat,
+			`${TIMED}const r = await models.generateImages({}, {}); if (r.output.length !== 1) throw Error("no image"); await tools.gated({ label: "g" });`,
+		);
+		await timeOut(chat, harness, 2);
+		expect((await submission.wait(context)).status).toBe("done");
+		const { text } = await scriptResult(harness);
+		expect(text).toContain("models.generateImages (ok)");
+		expect(text).toContain("Note: models.generateImages() returned 1 image that the script did not show");
+		await harness.close(context);
+	});
+
+	it("keeps the spill path in details when its own text is cut", async () => {
+		const chat = parkChat();
+		const directory = await mkdtemp(join(tmpdir(), "pi-durable-codemode-timeout-"));
+		try {
+			const env = new NodeExecutionEnv({ cwd: directory });
+			env.createTempDir = async () => ({ ok: true, value: directory });
+			chat.setup.faux.setResponses([
+				script(
+					`// @options: {"timeout_ms": ${HOUR}, "max_output_tokens": 20}\nawait tools.charge({ label: "a" }); await tools.gated({ label: "b" });`,
+				),
+				DONE,
+			]);
+			const { root, harness } = await openChat(new MemoryStorage(), chat.setup, { env });
+			harness.resume();
+			const submission = await root.submit({ type: "input", content: "go" }, context);
+			await timeOut(chat, harness, 2);
+			expect((await submission.wait(context)).status).toBe("done");
+			const path = join(directory, "output.txt");
+			expect((await scriptResult(harness)).text).toContain(`[Full output: ${path}`);
+			expect(await readFile(path, "utf8")).toContain("charge (ok)");
+			const entry = (await root.entries({}, 100, undefined, context)).items.find(
+				(candidate) => candidate.model?.[0]?.role === "toolResult",
+			)!;
+			expect(entry.model![0]).toMatchObject({ details: { fullOutputPath: path } });
+			await harness.close(context);
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
 	});
 });
 

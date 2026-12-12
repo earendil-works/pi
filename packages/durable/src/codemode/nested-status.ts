@@ -8,9 +8,8 @@
  * their output into the same document.
  *
  * Solution: one watch of the conversation's `pi.live`, armed only once the call first has a script that waits on
- * nothing but nested calls, and stopped when the call's attempt ends. Its latest value answers a call's slot status
- * synchronously (`status()`), by the slot's position, remembered per task: slots are appended in creation order, so a
- * position changes only when a removal shifts the slots after it, which the last slot indexed tells. A commit that
+ * nothing but nested calls, and stopped when the call's attempt ends. Its latest delivered value answers a call's slot
+ * status synchronously (`status()`), found by its task ID: the slots' task IDs ascend (spec §8.2). A commit that
  * parks no nested call (output, details, diagnostics, a call that starts or ends, other parts of the document) is
  * dropped after a look at its operations; one that may have parked one calls `changed`.
  */
@@ -33,10 +32,6 @@ export class NestedStatusWatch {
 	private arming: Promise<void> | undefined;
 	private watch: DocumentWatch<LiveState> | undefined;
 	private stopped = false;
-	/** Each indexed slot's position, by its task; `indexed` slots are indexed, the last of them `last`. */
-	private readonly positions = new Map<TaskId, number>();
-	private indexed = 0;
-	private last: TaskId | undefined;
 
 	constructor(api: ToolExecutionApi, changed: () => void) {
 		this.api = api;
@@ -54,7 +49,8 @@ export class NestedStatusWatch {
 	 */
 	arm(context: Context): Promise<void> {
 		this.arming ??= this.api.watchDoc(LiveDoc, this.api.conversationId, context).then((watch) => {
-			if (watch === undefined) return;
+			// The call's own slot is in it while the call runs.
+			if (watch === undefined) throw new Error("pi.live is absent while a tool runs");
 			// Stopped while it was acquired: nothing may call back any more.
 			if (this.stopped) {
 				void watch.stop();
@@ -71,9 +67,16 @@ export class NestedStatusWatch {
 	/** The status of `task`'s nested slot in the latest value the watch delivered; undefined while it shows none. */
 	status(task: TaskId): JsonValue | undefined {
 		const slots = this.watch?.value.nestedTools ?? [];
-		let at = this.positions.get(task);
-		if (at === undefined || slots[at]?.taskId !== task) at = this.locate(slots, task);
-		return at === undefined ? undefined : slots[at]!.status;
+		let low = 0;
+		let high = slots.length - 1;
+		while (low <= high) {
+			const middle = (low + high) >>> 1;
+			const found = slots[middle]!.taskId;
+			if (found === task) return slots[middle]!.status;
+			if (found < task) low = middle + 1;
+			else high = middle - 1;
+		}
+		return undefined;
 	}
 
 	/** Stop the watch, if armed; no `changed` call starts after this. */
@@ -81,20 +84,6 @@ export class NestedStatusWatch {
 		this.stopped = true;
 		await this.arming?.catch(() => {});
 		await this.watch?.stop();
-	}
-
-	/**
-	 * Index the slots appended since the last lookup; all of them again when a removal shifted them. Slots are only
-	 * appended and removed, so any removal at or before the last slot indexed moves that slot: it tells.
-	 */
-	private locate(slots: readonly { readonly taskId: TaskId }[], task: TaskId): number | undefined {
-		if (this.last !== undefined && slots[this.indexed - 1]?.taskId !== this.last) {
-			this.positions.clear();
-			this.indexed = 0;
-		}
-		for (; this.indexed < slots.length; this.indexed++) this.positions.set(slots[this.indexed]!.taskId, this.indexed);
-		this.last = slots[this.indexed - 1]?.taskId;
-		return this.positions.get(task);
 	}
 }
 

@@ -20,6 +20,7 @@ import {
 	answer,
 	context,
 	DONE,
+	GatedParkStorage,
 	Go,
 	hasResult,
 	journalIds,
@@ -752,7 +753,7 @@ describe("parking and the journal", () => {
 	});
 });
 
-describe("the park decided at one point (review round 1)", () => {
+describe("the park decided at one point", () => {
 	it("a global the script starts while the status watch is acquired keeps it running, and runs once", async () => {
 		const chat = parkChat();
 		const acquired = deferred();
@@ -782,15 +783,12 @@ describe("the park decided at one point (review round 1)", () => {
 		await harness.close(context);
 	});
 
-	it("a sandbox closed as the park is decided: no park, and the next process resumes the script", async () => {
+	it("a sandbox closed after the call parked, before code mode saw it: no park, the next process resumes the script", async () => {
 		const chat = parkChat();
-		const storage = new ControlledStorage();
-		chat.hooks.onSlotsRead = (live) => {
-			if (live.nestedTools?.[0]?.status !== "sleeping") return;
-			chat.hooks.onSlotsRead = undefined;
-			// Finishes the run at once, as a host's shutdown does.
-			void chat.sandbox.close();
-		};
+		const storage = new GatedParkStorage();
+		// After the gated call's park commit, before code mode sees it: closing finishes the run at once, as a host's
+		// shutdown does.
+		storage.onGatedPark = () => void chat.sandbox.close();
 		chat.setup.faux.setResponses([script(`return await tools.gated({ label: "a" });`), DONE]);
 		const first = await openPark(chat, storage);
 		const submission = await first.root.submit({ type: "input", content: "go" }, context);
@@ -992,7 +990,7 @@ describe("slots that move", () => {
 	});
 });
 
-describe("costs and the reattached batch (review round 1)", () => {
+describe("costs and the reattached batch", () => {
 	it("reads which held calls ended at one point: calls that end while the keys are read are one batch", async () => {
 		const chat = parkChat();
 		const { harness, submission } = await start(

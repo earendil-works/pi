@@ -5151,11 +5151,12 @@ while its slot says `sleeping`. Parking then is safe: a call that ends wakes the
 parked code mode call, and one whose gates sleep again, on another key or the
 same, leaves it parked. A rule by task status would keep the script running
 through that pass, and a gate that sleeps again writes no slot change that could
-end it.
+end it. The slot is read as the watch below last delivered it: a park on a call
+whose intent has landed since only costs one replay when the call ends.
 
 Code mode reads the slots from one watch of `pi.live`, armed once the script
 first waits only on nested calls and stopped when the attempt ends; each slot is
-found by the position it was appended at, remembered per task. A commit whose
+found by its task ID (the slots' task IDs ascend, section 8.2). A commit whose
 operations set no nested slot `sleeping` or `waiting` (running output, details, a
 call that starts or ends) is dropped by its operations. The rule is checked when
 a call is admitted, after a journal commit, and after a commit that may have
@@ -5193,10 +5194,14 @@ task owned by the call, under the key `deadline`, sleeping until the start data'
 `deadline`, and every park adds it to `on`; the deadline is the original one,
 never moved by a park. When it fires, the call wakes, finds its deadline passed,
 and ends with the timeout error before starting a VM: "Script timed out: its
-deadline passed while it was not running.", followed, as for a failed script, by
-the calls already made ("they are not undone"), from their nested calls' keyed
-records (a call without a result `cancelled`), which the result's `details` list
-too; nothing runs again, and its cleanup aborts the parked nested calls. The
+deadline passed while it was not running.", as the script's own failure: followed
+by the calls already made ("they are not undone"), from their nested calls' keyed
+records, read at one point in one transaction (a call without a result
+`cancelled`), with their truncation notices and a note on generated images the
+script did not show, which the result's `details` list too, and its text cut to
+`max_output_tokens` like any result's, the full text in a file
+(`details.fullOutputPath`); nothing runs again, and its cleanup aborts the parked
+nested calls. The
 commit that stores the call's `result`, whatever ends it, first disarms the task
 with a private signal, so a finished call never waits for the timer as
 `completing`; the call finds the task by its key whatever is installed, so a
