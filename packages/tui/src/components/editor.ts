@@ -235,6 +235,28 @@ interface LayoutLine {
 	cursorPos?: number;
 }
 
+/** One visual row: a wrapped chunk of a logical line. */
+interface VisualLine {
+	logicalLine: number;
+	startCol: number;
+	length: number;
+	text: string;
+}
+
+/** The wrapped rows of the text at one width, and what they were built from. */
+interface VisualLayout {
+	width: number;
+	/** The logical lines the rows were built from, compared line by line to find out whether they are current. */
+	lines: readonly string[];
+	/** Paste ids the rows were built with: lines with paste markers wrap their valid markers as one unit. */
+	pasteIds: Set<number>;
+	/** Wrapped chunks by logical line text, reused by the next build for lines that did not change. */
+	chunks: Map<string, TextChunk[]>;
+	rows: VisualLine[];
+	/** Index of each logical line's first row. */
+	firstRows: number[];
+}
+
 export interface EditorTheme {
 	borderColor: (str: string) => string;
 	selectList: SelectListTheme;
@@ -331,6 +353,8 @@ export class Editor implements Component, Focusable {
 
 	// Store last render geometry for cursor navigation and mouse hit-testing.
 	private lastWidth: number = 80;
+	// Cursor movement and rendering share it; without it every key wrapped the whole text several times.
+	private visualLayout?: VisualLayout;
 	private renderedVisibleLineCount = 1;
 	private renderedAutocompleteHeight = 0;
 
@@ -471,15 +495,12 @@ export class Editor implements Component, Focusable {
 	}
 
 	private isOnFirstVisualLine(): boolean {
-		const visualLines = this.buildVisualLineMap(this.lastWidth);
-		const currentVisualLine = this.findCurrentVisualLine(visualLines);
-		return currentVisualLine === 0;
+		return this.findCurrentVisualLine(this.getVisualLayout(this.lastWidth)) === 0;
 	}
 
 	private isOnLastVisualLine(): boolean {
-		const visualLines = this.buildVisualLineMap(this.lastWidth);
-		const currentVisualLine = this.findCurrentVisualLine(visualLines);
-		return currentVisualLine === visualLines.length - 1;
+		const layout = this.getVisualLayout(this.lastWidth);
+		return this.findCurrentVisualLine(layout) === layout.rows.length - 1;
 	}
 
 	private navigateHistory(direction: 1 | -1): void {
@@ -562,15 +583,14 @@ export class Editor implements Component, Focusable {
 		this.lastWidth = layoutWidth;
 
 		// Layout the text
-		const layoutLines = this.layoutText(layoutWidth);
+		const layout = this.getVisualLayout(layoutWidth);
+		const rowCount = layout.rows.length;
 
 		// Calculate max visible lines: 30% of terminal height, minimum 5 lines
 		const terminalRows = this.tui.terminal.rows;
 		const maxVisibleLines = Math.max(5, Math.floor(terminalRows * 0.3));
 
-		// Find the cursor line index in layoutLines
-		let cursorLineIndex = layoutLines.findIndex((line) => line.hasCursor);
-		if (cursorLineIndex === -1) cursorLineIndex = 0;
+		const cursorLineIndex = this.findCurrentVisualLine(layout);
 
 		// Adjust scroll offset to keep cursor visible
 		if (cursorLineIndex < this.scrollOffset) {
@@ -580,11 +600,16 @@ export class Editor implements Component, Focusable {
 		}
 
 		// Clamp scroll offset to valid range
-		const maxScrollOffset = Math.max(0, layoutLines.length - maxVisibleLines);
+		const maxScrollOffset = Math.max(0, rowCount - maxVisibleLines);
 		this.scrollOffset = Math.max(0, Math.min(this.scrollOffset, maxScrollOffset));
 
-		// Get visible lines slice
-		const visibleLines = layoutLines.slice(this.scrollOffset, this.scrollOffset + maxVisibleLines);
+		// Only the visible rows become layout lines.
+		const visibleLines = this.layoutRows(
+			layout,
+			this.scrollOffset,
+			this.scrollOffset + maxVisibleLines,
+			cursorLineIndex,
+		);
 		this.renderedVisibleLineCount = visibleLines.length;
 
 		const result: string[] = [];
@@ -643,7 +668,7 @@ export class Editor implements Component, Focusable {
 		}
 
 		// Render bottom border (with scroll indicator if more content below)
-		const linesBelow = layoutLines.length - (this.scrollOffset + visibleLines.length);
+		const linesBelow = rowCount - (this.scrollOffset + visibleLines.length);
 		result.push(this.renderBottomBorder(width, linesBelow));
 
 		// Add autocomplete list if active
@@ -689,7 +714,7 @@ export class Editor implements Component, Focusable {
 		if (event.type !== "click" || event.button !== "left") return undefined;
 		if (event.y <= 0 || event.y > this.renderedVisibleLineCount) return { handled: true, focus: true };
 
-		const visualLines = this.buildVisualLineMap(this.lastWidth);
+		const visualLines = this.getVisualLayout(this.lastWidth).rows;
 		const visualLineIndex = this.scrollOffset + event.y - 1;
 		const visualLine = visualLines[visualLineIndex];
 		if (!visualLine) return { handled: true, focus: true };
@@ -995,91 +1020,19 @@ export class Editor implements Component, Focusable {
 		}
 	}
 
-	private layoutText(contentWidth: number): LayoutLine[] {
+	/** Layout lines for rows `start` to `end` of `layout`, with the cursor on row `cursorRow`. */
+	private layoutRows(layout: VisualLayout, start: number, end: number, cursorRow: number): LayoutLine[] {
 		const layoutLines: LayoutLine[] = [];
-
-		if (this.state.lines.length === 0 || (this.state.lines.length === 1 && this.state.lines[0] === "")) {
-			// Empty editor
-			layoutLines.push({
-				text: "",
-				hasCursor: true,
-				cursorPos: 0,
-			});
-			return layoutLines;
-		}
-
-		// Process each logical line
-		for (let i = 0; i < this.state.lines.length; i++) {
-			const line = this.state.lines[i] || "";
-			const isCurrentLine = i === this.state.cursorLine;
-			const lineVisibleWidth = visibleWidth(line);
-
-			if (lineVisibleWidth <= contentWidth) {
-				// Line fits in one layout line
-				if (isCurrentLine) {
-					layoutLines.push({
-						text: line,
-						hasCursor: true,
-						cursorPos: this.state.cursorCol,
-					});
-				} else {
-					layoutLines.push({
-						text: line,
-						hasCursor: false,
-					});
-				}
-			} else {
-				// Line needs wrapping - use word-aware wrapping
-				const chunks = wordWrapLine(line, contentWidth, [...this.segment(line, "grapheme")]);
-
-				for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
-					const chunk = chunks[chunkIndex];
-					if (!chunk) continue;
-
-					const cursorPos = this.state.cursorCol;
-					const isLastChunk = chunkIndex === chunks.length - 1;
-
-					// Determine if cursor is in this chunk
-					// For word-wrapped chunks, we need to handle the case where
-					// cursor might be in trimmed whitespace at end of chunk
-					let hasCursorInChunk = false;
-					let adjustedCursorPos = 0;
-
-					if (isCurrentLine) {
-						if (isLastChunk) {
-							// Last chunk: cursor belongs here if >= startIndex
-							hasCursorInChunk = cursorPos >= chunk.startIndex;
-							adjustedCursorPos = cursorPos - chunk.startIndex;
-						} else {
-							// Non-last chunk: cursor belongs here if in range [startIndex, endIndex)
-							// But we need to handle the visual position in the trimmed text
-							hasCursorInChunk = cursorPos >= chunk.startIndex && cursorPos < chunk.endIndex;
-							if (hasCursorInChunk) {
-								adjustedCursorPos = cursorPos - chunk.startIndex;
-								// Clamp to text length (in case cursor was in trimmed whitespace)
-								if (adjustedCursorPos > chunk.text.length) {
-									adjustedCursorPos = chunk.text.length;
-								}
-							}
-						}
-					}
-
-					if (hasCursorInChunk) {
-						layoutLines.push({
-							text: chunk.text,
-							hasCursor: true,
-							cursorPos: adjustedCursorPos,
-						});
-					} else {
-						layoutLines.push({
-							text: chunk.text,
-							hasCursor: false,
-						});
-					}
-				}
+		for (let index = start; index < Math.min(end, layout.rows.length); index++) {
+			const row = layout.rows[index]!;
+			if (index !== cursorRow) {
+				layoutLines.push({ text: row.text, hasCursor: false });
+				continue;
 			}
+			// The cursor may sit in whitespace a wrapped row does not show; keep it on the row.
+			const cursorPos = Math.min(this.state.cursorCol - row.startCol, row.text.length);
+			layoutLines.push({ text: row.text, hasCursor: true, cursorPos });
 		}
-
 		return layoutLines;
 	}
 
@@ -1475,11 +1428,8 @@ export class Editor implements Component, Focusable {
 	 * Move cursor to a target visual line, applying sticky column logic.
 	 * Shared by moveCursor() and pageScroll().
 	 */
-	private moveToVisualLine(
-		visualLines: Array<{ logicalLine: number; startCol: number; length: number }>,
-		currentVisualLine: number,
-		targetVisualLine: number,
-	): void {
+	private moveToVisualLine(layout: VisualLayout, currentVisualLine: number, targetVisualLine: number): void {
+		const visualLines = layout.rows;
 		const currentVL = visualLines[currentVisualLine];
 		const targetVL = visualLines[targetVisualLine];
 		if (!(currentVL && targetVL)) return;
@@ -1489,7 +1439,7 @@ export class Editor implements Component, Focusable {
 		// column even after a resize reshuffles VLs.
 		let currentVisualCol: number;
 		if (this.snappedFromCursorCol !== null) {
-			const vlIndex = this.findVisualLineAt(visualLines, currentVL.logicalLine, this.snappedFromCursorCol);
+			const vlIndex = this.findVisualLineAt(layout, currentVL.logicalLine, this.snappedFromCursorCol);
 			currentVisualCol = this.snappedFromCursorCol - visualLines[vlIndex].startCol;
 		} else {
 			currentVisualCol = this.state.cursorCol - currentVL.startCol;
@@ -1539,7 +1489,7 @@ export class Editor implements Component, Focusable {
 						next++;
 					}
 					if (next < visualLines.length) {
-						this.moveToVisualLine(visualLines, currentVisualLine, next);
+						this.moveToVisualLine(layout, currentVisualLine, next);
 						return;
 					}
 				}
@@ -1826,50 +1776,60 @@ export class Editor implements Component, Focusable {
 	}
 
 	/**
-	 * Build a mapping from visual lines to logical positions.
-	 * Returns an array where each element represents a visual line with:
-	 * - logicalLine: index into this.state.lines
-	 * - startCol: starting column in the logical line
-	 * - length: length of this visual line segment
+	 * The visual rows of the text at `width`. The last layout is returned while the text, width and paste ids are
+	 * unchanged; otherwise it is rebuilt, wrapping only logical lines whose text it has not wrapped before.
 	 */
-	private buildVisualLineMap(width: number): Array<{ logicalLine: number; startCol: number; length: number }> {
-		const visualLines: Array<{ logicalLine: number; startCol: number; length: number }> = [];
+	private getVisualLayout(width: number): VisualLayout {
+		// An editor without lines shows one empty row, like an empty line.
+		const lines = this.state.lines.length > 0 ? this.state.lines : [""];
+		const pasteIds = this.validPasteIds();
+		const previous = this.visualLayout;
+		const reusable =
+			previous?.width === width &&
+			previous.pasteIds.size === pasteIds.size &&
+			[...pasteIds].every((id) => previous.pasteIds.has(id));
+		if (reusable && previous.lines.length === lines.length && previous.lines.every((line, i) => line === lines[i])) {
+			return previous;
+		}
 
-		for (let i = 0; i < this.state.lines.length; i++) {
-			const line = this.state.lines[i] || "";
-			const lineVisWidth = visibleWidth(line);
-			if (line.length === 0) {
-				// Empty line still takes one visual line
-				visualLines.push({ logicalLine: i, startCol: 0, length: 0 });
-			} else if (lineVisWidth <= width) {
-				visualLines.push({ logicalLine: i, startCol: 0, length: line.length });
-			} else {
-				// Line needs wrapping - use word-aware wrapping
-				const chunks = wordWrapLine(line, width, [...this.segment(line, "grapheme")]);
-				for (const chunk of chunks) {
-					visualLines.push({
-						logicalLine: i,
-						startCol: chunk.startIndex,
-						length: chunk.endIndex - chunk.startIndex,
-					});
-				}
+		const chunks = new Map<string, TextChunk[]>();
+		const rows: VisualLine[] = [];
+		const firstRows: number[] = [];
+		for (let i = 0; i < lines.length; i++) {
+			const line = lines[i] || "";
+			let lineChunks = chunks.get(line) ?? (reusable ? previous.chunks.get(line) : undefined);
+			if (!lineChunks) {
+				// A line that fits is one row; only longer lines are segmented and wrapped.
+				lineChunks =
+					visibleWidth(line) <= width
+						? [{ text: line, startIndex: 0, endIndex: line.length }]
+						: wordWrapLine(line, width, [...this.segment(line, "grapheme")]);
+			}
+			chunks.set(line, lineChunks);
+			firstRows.push(rows.length);
+			for (const chunk of lineChunks) {
+				rows.push({
+					logicalLine: i,
+					startCol: chunk.startIndex,
+					length: chunk.endIndex - chunk.startIndex,
+					text: chunk.text,
+				});
 			}
 		}
 
-		return visualLines;
+		this.visualLayout = { width, lines: [...lines], pasteIds, chunks, rows, firstRows };
+		return this.visualLayout;
 	}
 
 	/**
 	 * Find the visual line index that contains the given logical position.
 	 */
-	private findVisualLineAt(
-		visualLines: Array<{ logicalLine: number; startCol: number; length: number }>,
-		line: number,
-		col: number,
-	): number {
-		for (let i = 0; i < visualLines.length; i++) {
-			const vl = visualLines[i];
-			if (!vl || vl.logicalLine !== line) continue;
+	private findVisualLineAt(layout: VisualLayout, line: number, col: number): number {
+		const visualLines = layout.rows;
+		const first = layout.firstRows[line];
+		if (first === undefined) return visualLines.length - 1;
+		for (let i = first; i < visualLines.length && visualLines[i]!.logicalLine === line; i++) {
+			const vl = visualLines[i]!;
 			const offset = col - vl.startCol;
 			// Cursor is in this segment if it's within range. For the last
 			// segment of a logical line, cursor can be at length (end position)
@@ -1884,22 +1844,21 @@ export class Editor implements Component, Focusable {
 	/**
 	 * Find the visual line index for the current cursor position.
 	 */
-	private findCurrentVisualLine(
-		visualLines: Array<{ logicalLine: number; startCol: number; length: number }>,
-	): number {
-		return this.findVisualLineAt(visualLines, this.state.cursorLine, this.state.cursorCol);
+	private findCurrentVisualLine(layout: VisualLayout): number {
+		return this.findVisualLineAt(layout, this.state.cursorLine, this.state.cursorCol);
 	}
 
 	private moveCursor(deltaLine: number, deltaCol: number): void {
 		this.lastAction = null;
-		const visualLines = this.buildVisualLineMap(this.lastWidth);
-		const currentVisualLine = this.findCurrentVisualLine(visualLines);
+		const layout = this.getVisualLayout(this.lastWidth);
+		const visualLines = layout.rows;
+		const currentVisualLine = this.findCurrentVisualLine(layout);
 
 		if (deltaLine !== 0) {
 			const targetVisualLine = currentVisualLine + deltaLine;
 
 			if (targetVisualLine >= 0 && targetVisualLine < visualLines.length) {
-				this.moveToVisualLine(visualLines, currentVisualLine, targetVisualLine);
+				this.moveToVisualLine(layout, currentVisualLine, targetVisualLine);
 			}
 		}
 
@@ -1962,11 +1921,11 @@ export class Editor implements Component, Focusable {
 		const terminalRows = this.tui.terminal.rows;
 		const pageSize = Math.max(5, Math.floor(terminalRows * 0.3));
 
-		const visualLines = this.buildVisualLineMap(this.lastWidth);
-		const currentVisualLine = this.findCurrentVisualLine(visualLines);
-		const targetVisualLine = Math.max(0, Math.min(visualLines.length - 1, currentVisualLine + direction * pageSize));
+		const layout = this.getVisualLayout(this.lastWidth);
+		const currentVisualLine = this.findCurrentVisualLine(layout);
+		const targetVisualLine = Math.max(0, Math.min(layout.rows.length - 1, currentVisualLine + direction * pageSize));
 
-		this.moveToVisualLine(visualLines, currentVisualLine, targetVisualLine);
+		this.moveToVisualLine(layout, currentVisualLine, targetVisualLine);
 	}
 
 	private moveWordBackwards(): void {

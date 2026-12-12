@@ -4785,4 +4785,58 @@ describe("Editor component", () => {
 			assert.strictEqual(submitted, pastedText);
 		});
 	});
+
+	describe("Layout cache", () => {
+		// Regression test for https://github.com/earendil-works/pi/issues/8029: every key wrapped the whole text
+		// several times, so one Up press in a 7,000-line prompt took over two seconds.
+		it("moves the cursor through a large prompt without wrapping every line again", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			const line = "The quick brown fox jumps over the lazy dog and keeps running across the field. ";
+			editor.setText(Array.from({ length: 5000 }, (_, i) => `${i} ${line}${line}`).join("\n"));
+			editor.render(80);
+
+			const start = performance.now();
+			for (let i = 0; i < 200; i++) {
+				editor.handleInput("\x1b[A");
+				editor.render(80);
+			}
+			const elapsed = performance.now() - start;
+
+			// Each line wraps to 3 rows at width 79, so 200 rows up from the end is line 4933.
+			assert.strictEqual(editor.getCursor().line, 4933);
+			assert.ok(elapsed < 1000, `200 Up presses took ${elapsed.toFixed(0)} ms`);
+		});
+
+		it("wraps an edited line again", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.setText("short\nlast");
+			editor.render(20);
+			editor.handleInput("\x1b[A");
+			editor.handleInput("\x05"); // Ctrl+E
+			editor.handleInput(" and now long enough to wrap");
+			editor.render(20);
+
+			// Line 0 now wraps; Down from its first row stays on line 0.
+			editor.handleInput("\x01"); // Ctrl+A
+			editor.handleInput("\x1b[B");
+			assert.strictEqual(editor.getCursor().line, 0);
+			editor.handleInput("\x1b[B");
+			editor.handleInput("\x1b[B");
+			assert.strictEqual(editor.getCursor().line, 1);
+		});
+
+		it("wraps again when the width changes", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.setText("aaaa bbbb cccc dddd eeee\nlast");
+			editor.render(40);
+			editor.handleInput("\x1b[A");
+			assert.deepStrictEqual(editor.getCursor(), { line: 0, col: 4 });
+
+			editor.handleInput("\x1b[B");
+			editor.render(10);
+			editor.handleInput("\x1b[A");
+			// At width 9 line 0 wraps to four rows; Up from col 4 of line 1 lands on col 4 of the last one, "dddd eeee".
+			assert.deepStrictEqual(editor.getCursor(), { line: 0, col: 19 });
+		});
+	});
 });
