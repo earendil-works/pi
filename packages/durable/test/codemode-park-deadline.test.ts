@@ -1,0 +1,333 @@
+// A parked script's deadline (`timeout_ms`, spec §7.6 "Parking"): a task the call owns sleeps until the original
+// absolute deadline beside the parked calls, ends the script there, and is disarmed by every outcome the call decides.
+import { createModels } from "@earendil-works/pi-ai";
+import { createRegistry, Harness, MemoryStorage, type TaskId } from "@earendil-works/pi-durable";
+import { describe, expect, it } from "vitest";
+import { CodemodeJournalDoc } from "../src/codemode/codemode.ts";
+import { CodemodeDeadlineTask, disarmDeadline } from "../src/codemode/deadline.ts";
+import {
+	answer,
+	context,
+	DONE,
+	nestedByLabel,
+	openPark,
+	type ParkChat,
+	parkChat,
+	parkedCall,
+	script,
+	scriptResult,
+	scriptTask,
+	statusOf,
+	untilParked,
+} from "./codemode-park-support.ts";
+import { addTool, tool } from "./harness-support.ts";
+import { ControlledStorage } from "./session-support.ts";
+import { eventually } from "./task-support.ts";
+
+const HOUR = 60 * 60 * 1000;
+
+/** The script's options line: a deadline an hour after it starts, on the Harness clock. */
+const TIMED = `// @options: {"timeout_ms": ${HOUR}}\n`;
+
+async function start(chat: ParkChat, code: string, storage = new MemoryStorage()) {
+	chat.setup.faux.setResponses([script(code), DONE]);
+	const opened = await openPark(chat, storage);
+	const submission = await opened.root.submit({ type: "input", content: "go" }, context);
+	return { ...opened, submission };
+}
+
+/** Every live deadline task, and every one ever created by the call's key. */
+async function deadlines(harness: Harness): Promise<{ id: TaskId; status: string; until: number }[]> {
+	const tasks = (
+		await harness.commit((tx) => tx.scanTasks({ kind: CodemodeDeadlineTask.definition.name }, 100), context)
+	).items;
+	return tasks.map((task) => ({
+		id: task.id,
+		status: task.state.status,
+		until: (task.input as { until: number }).until,
+	}));
+}
+
+/** The deadline task's outcome, once terminal. */
+async function outcomeOf(harness: Harness, id: TaskId) {
+	const record = await harness.getTask(id, context);
+	return record?.state.status === "terminal" ? record.state.outcome : undefined;
+}
+
+/** Nothing live is left: no task holds `completing`, no timer `wake.at`. */
+async function nothingLive(harness: Harness): Promise<void> {
+	await eventually(async () => (await harness.inspect(context)).tasks.length === 0);
+	expect(harness.wake()).toEqual({ active: false });
+}
+
+describe("a timed script that parks", () => {
+	it("parks with a deadline task at its original deadline; an answer ends the script and disarms it", async () => {
+		const chat = parkChat();
+		const startedAt = chat.clock.now;
+		const { harness, submission } = await start(chat, `${TIMED}return await tools.gated({ label: "a" });`);
+		const on = await untilParked(harness, 2);
+		const [deadline] = await deadlines(harness);
+		expect(on).toEqual([(await nestedByLabel(harness)).get("gated:a"), deadline!.id]);
+		expect(deadline).toMatchObject({ status: "sleeping", until: startedAt + HOUR });
+		// The worker stays for the timer, not for the parked call: no invocation, a wake time.
+		expect(harness.wake()).toEqual({ active: false, at: startedAt + HOUR });
+		await answer(harness, "a");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect(await scriptResult(harness)).toEqual({ text: "gated a", isError: false });
+		expect(await outcomeOf(harness, deadline!.id)).toEqual({ status: "completed", result: { fired: false } });
+		await nothingLive(harness);
+		await harness.close(context);
+	});
+
+	it("parks again on the same deadline task, never moving the deadline", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(
+			chat,
+			`${TIMED}await tools.gated({ label: "a" }); return await tools.gated({ label: "b" });`,
+		);
+		const first = await untilParked(harness, 2);
+		const [deadline] = await deadlines(harness);
+		chat.clock.now += HOUR / 2;
+		await answer(harness, "a");
+		await eventually(async () => (await nestedByLabel(harness)).has("gated:b"));
+		const second = await untilParked(harness, 2);
+		expect(second[1]).toBe(first[1]);
+		expect(await deadlines(harness)).toEqual([deadline]);
+		await answer(harness, "b");
+		expect((await submission.wait(context)).status).toBe("done");
+		await nothingLive(harness);
+		await harness.close(context);
+	});
+
+	it("ends at its deadline while parked: the timeout, its parked calls aborted without running, no VM", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(
+			chat,
+			`${TIMED}return await Promise.all([tools.gated({ label: "a" }), tools.gated({ label: "b" })]);`,
+		);
+		await untilParked(harness, 3);
+		const [deadline] = await deadlines(harness);
+		chat.clock.now += HOUR;
+		harness.resume();
+		expect((await submission.wait(context)).status).toBe("done");
+		const result = await scriptResult(harness);
+		expect(result.isError).toBe(true);
+		expect(result.text).toContain("Script timed out: its deadline passed while it was not running.");
+		expect(await outcomeOf(harness, deadline!.id)).toEqual({ status: "completed", result: { fired: true } });
+		expect(chat.counters.effects.size).toBe(0);
+		expect(chat.counters.withdrawn.sort()).toEqual(["a", "b"]);
+		expect(chat.counters.vmStarts).toBe(1);
+		await nothingLive(harness);
+		await harness.close(context);
+	});
+
+	it("ends at its deadline when it passed while no process ran, after a restart", async () => {
+		const chat = parkChat();
+		const storage = new ControlledStorage();
+		const { harness, submission } = await start(chat, `${TIMED}return await tools.gated({ label: "a" });`, storage);
+		await untilParked(harness, 2);
+		await harness.close(context);
+		chat.clock.now += 2 * HOUR;
+		const reopened = await openPark(chat, storage.reopen());
+		expect((await (await reopened.harness.submission(submission.id, context))!.wait(context)).status).toBe("done");
+		expect((await scriptResult(reopened.harness)).text).toContain("deadline passed while it was not running");
+		expect(chat.counters.effects.size).toBe(0);
+		expect(chat.counters.vmStarts).toBe(1);
+		await nothingLive(reopened.harness);
+		await reopened.harness.close(context);
+	});
+
+	it("ends at its deadline when an answer comes in the same tick: the deadline is checked first", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(chat, `${TIMED}return await tools.gated({ label: "a" });`);
+		await untilParked(harness, 2);
+		chat.clock.now += HOUR;
+		await answer(harness, "a");
+		harness.resume();
+		expect((await submission.wait(context)).status).toBe("done");
+		expect((await scriptResult(harness)).text).toContain("deadline passed while it was not running");
+		expect(chat.counters.vmStarts).toBe(1);
+		await nothingLive(harness);
+		await harness.close(context);
+	});
+
+	it("times out in its VM after a wake, with the time left of its original deadline, and disarms the timer", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(chat, `${TIMED}await tools.gated({ label: "a" }); for (;;) {}`);
+		await untilParked(harness, 2);
+		const [deadline] = await deadlines(harness);
+		// 100 ms of the hour left when the answer wakes it: the replayed VM gets those, not a new hour.
+		chat.clock.now += HOUR - 100;
+		await answer(harness, "a");
+		expect((await submission.wait(context)).status).toBe("done");
+		const result = await scriptResult(harness);
+		expect(result.isError).toBe(true);
+		expect(result.text).toContain("timed out");
+		expect(await outcomeOf(harness, deadline!.id)).toEqual({ status: "completed", result: { fired: false } });
+		await nothingLive(harness);
+		await harness.close(context);
+	});
+
+	it("disarms its deadline when the script ends with an error, a denial, or a divergence", async () => {
+		for (const ending of ["denied", "diverged"] as const) {
+			const chat = parkChat();
+			const { harness, submission } = await start(
+				chat,
+				`${TIMED}await tools.fast({ label: "p" }); return await tools.gated({ label: "a" });`,
+			);
+			await untilParked(harness, 2);
+			const [deadline] = await deadlines(harness);
+			if (ending === "diverged") {
+				const task = await scriptTask(harness);
+				await harness.commit(async (tx) => {
+					(await tx.doc(CodemodeJournalDoc, task)).entries[0]!.issuedAfter = 9;
+				}, context);
+			}
+			await answer(harness, "a", ending !== "denied");
+			expect((await submission.wait(context)).status).toBe("done");
+			expect((await scriptResult(harness)).isError).toBe(true);
+			expect(await outcomeOf(harness, deadline!.id)).toEqual({ status: "completed", result: { fired: false } });
+			await nothingLive(harness);
+			await harness.close(context);
+		}
+	});
+
+	it("is aborted with the call by a Stop while parked, during the replay, and before the park is stored", async () => {
+		for (const when of ["parked", "replay", "before the park"] as const) {
+			const chat = parkChat();
+			let attempts = 0;
+			const { harness, root, submission } = await start(
+				chat,
+				`${TIMED}await tools.gated({ label: "a" }); return await tools.gated({ label: "b" });`,
+			);
+			if (when === "before the park") {
+				chat.hooks.afterTaskRead = async (_id, status) => {
+					if (status !== "sleeping") return;
+					chat.hooks.afterTaskRead = undefined;
+					void root.abort(context);
+					await eventually(
+						async () => (await harness.getTask(await scriptTask(harness), context))?.abortRequested === true,
+					);
+				};
+			}
+			await (when === "before the park"
+				? eventually(async () => (await statusOf(harness, await scriptTask(harness))) === "terminal")
+				: untilParked(harness, 2));
+			if (when === "replay") {
+				chat.hooks.beforeAttempt = async () => {
+					if (++attempts > 1) return;
+					void root.abort(context);
+					await eventually(
+						async () => (await harness.getTask(await scriptTask(harness), context))?.abortRequested === true,
+					);
+				};
+				await answer(harness, "a");
+			}
+			if (when === "parked") await root.abort(context);
+			expect((await submission.wait(context)).status).toBe("unanswered");
+			const tasks = await deadlines(harness);
+			for (const { id } of tasks) expect((await outcomeOf(harness, id))?.status).toBe("aborted");
+			expect(chat.counters.effects.get("b")).toBeUndefined();
+			expect(chat.counters.vmEnds).toBe(chat.counters.vmStarts);
+			await nothingLive(harness);
+			await harness.close(context);
+		}
+	});
+
+	it("starts no VM when a registry change or an open asks the parked calls' gates again", async () => {
+		const chat = parkChat();
+		const storage = new ControlledStorage();
+		const { harness, submission } = await start(chat, `${TIMED}return await tools.gated({ label: "a" });`, storage);
+		await untilParked(harness, 2);
+		addTool(chat.setup.registry, tool("unrelated"));
+		await eventually(() => chat.counters.passes.length === 2);
+		expect(await parkedCall(harness)).toBeDefined();
+		await harness.close(context);
+		const reopened = await openPark(chat, storage.reopen());
+		await eventually(() => chat.counters.passes.length === 3);
+		await untilParked(reopened.harness, 2);
+		expect(chat.counters.passes).toEqual(["a:park", "a:park", "a:park"]);
+		expect(chat.counters.vmStarts).toBe(1);
+		await answer(reopened.harness, "a");
+		expect((await (await reopened.harness.submission(submission.id, context))!.wait(context)).status).toBe("done");
+		expect(chat.counters.vmStarts).toBe(2);
+		await reopened.harness.close(context);
+	});
+});
+
+describe("a timed script whose deadline cannot wake it", () => {
+	it("does not park with the code mode tool installed alone, without its deadline task; an untimed one does", async () => {
+		for (const timed of [true, false]) {
+			const chat = parkChat({ extension: false });
+			const { harness, submission } = await start(
+				chat,
+				`${timed ? TIMED : ""}return await tools.gated({ label: "a" });`,
+			);
+			await eventually(
+				async () => (await statusOf(harness, (await nestedByLabel(harness)).get("gated:a")!)) === "sleeping",
+			);
+			if (timed) {
+				await eventually(() => chat.counters.passes.length === 1);
+				expect(harness.wake().active).toBe(true);
+				expect(await parkedCall(harness)).toBeUndefined();
+			} else await untilParked(harness, 1);
+			await answer(harness, "a");
+			expect((await submission.wait(context)).status).toBe("done");
+			expect(chat.counters.vmStarts).toBe(timed ? 1 : 2);
+			await harness.close(context);
+		}
+	});
+
+	it("does not park again once its deadline task ended on its own, its VM's deadline still in force", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(
+			chat,
+			`${TIMED}await tools.gated({ label: "a" }); return await tools.gated({ label: "b" });`,
+		);
+		await untilParked(harness, 2);
+		const [deadline] = await deadlines(harness);
+		// Ended by someone else, the deadline far off: the call wakes and must not park on it again.
+		await harness.abortTask(deadline!.id, context);
+		await eventually(
+			async () => chat.counters.vmStarts === 2 && (await statusOf(harness, await scriptTask(harness))) === "running",
+		);
+		await answer(harness, "a");
+		await eventually(async () => (await nestedByLabel(harness)).has("gated:b"));
+		await eventually(
+			async () => (await statusOf(harness, (await nestedByLabel(harness)).get("gated:b")!)) === "sleeping",
+		);
+		expect(harness.wake().active).toBe(true);
+		expect(await parkedCall(harness)).toBeUndefined();
+		expect(chat.counters.vmStarts).toBe(2);
+		await answer(harness, "b");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect((await scriptResult(harness)).text).toBe("gated b");
+		await harness.close(context);
+	});
+});
+
+describe("the deadline task", () => {
+	it("completes at once when disarmed before it ever ran", async () => {
+		const registry = createRegistry();
+		registry.install({ name: "deadline", tasks: [CodemodeDeadlineTask] });
+		const harness = await Harness.open(
+			new MemoryStorage(),
+			{ models: createModels(), registry, now: () => 0 },
+			context,
+		);
+		const root = await harness.root(context);
+		const id = await root.commit(
+			(tx) => tx.createTask(CodemodeDeadlineTask, { until: HOUR }, { ownership: { kind: "conversation" } }),
+			context,
+		);
+		await harness.commit((tx) => disarmDeadline(tx, id), context);
+		harness.resume();
+		expect((await harness.waitForTask(id, context)).state.outcome).toEqual({
+			status: "completed",
+			result: { fired: false },
+		});
+		// A second disarm of an ended task changes nothing.
+		await harness.commit((tx) => disarmDeadline(tx, id), context);
+		await harness.close(context);
+	});
+});
