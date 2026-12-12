@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A daemon that takes longer than 30 s to answer `hello` (a VM booting without KVM, say) no longer fails with `pi-env connection timed out`: the 30 s silence limit starts after `hello`, and only the 60 s start limit bounds the start ([#12648](https://github.com/earendil-works/pi/issues/12648)).
+
 ## [1.10.0] - 2026-12-11
 
 ### Breaking Changes
