@@ -143,7 +143,7 @@ describe("TUI render scheduling", () => {
 		tui.stop();
 	});
 
-	it("spaces out content frames by twice their recent cost", async () => {
+	it("spaces out content frames by twice their median cost", async () => {
 		const { tui, component, lastFrameStart } = startSlowTui();
 
 		component.lines = ["next"];
@@ -152,6 +152,18 @@ describe("TUI render scheduling", () => {
 
 		// Five 40 ms frames make the interval 80 ms, measured from the start of the last frame.
 		assert.ok(frameAt - lastFrameStart >= 75, `content frame after ${frameAt - lastFrameStart} ms`);
+		tui.stop();
+	});
+
+	it("does not space out frames after a single slow frame", async () => {
+		// The median of the last five costs is 2 ms; their average would make the interval about 70 ms.
+		const { tui, component, lastFrameStart } = startSlowTui([160, 2, 2, 2, 2]);
+
+		component.lines = ["next"];
+		tui.requestRender();
+		const frameAt = await waitForRenderOf(component);
+
+		assert.ok(frameAt - lastFrameStart < 50, `content frame after ${frameAt - lastFrameStart} ms`);
 		tui.stop();
 	});
 
@@ -198,14 +210,22 @@ class ViewChangeTui extends TuiMainScreen {
 	}
 }
 
-/** Start a TUI whose last five frames each took 40 ms. */
-function startSlowTui(): { tui: ViewChangeTui; component: SlowComponent; lastFrameStart: number } {
+/** Start a TUI whose last frames took `costs` ms each, by default five frames of 40 ms. */
+function startSlowTui(costs = [40, 40, 40, 40, 40]): {
+	tui: ViewChangeTui;
+	component: SlowComponent;
+	lastFrameStart: number;
+} {
 	const tui = new ViewChangeTui(new VirtualTerminal(40, 10));
 	const component = new SlowComponent();
 	component.lines = ["initial"];
 	tui.addChild(component);
 	tui.start();
-	for (let frame = 0; frame < 5; frame++) tui.renderNow();
+	for (const cost of costs) {
+		component.costMs = cost;
+		tui.renderNow();
+	}
+	component.costMs = 0;
 	return { tui, component, lastFrameStart: component.renderStarts.at(-1)! };
 }
 

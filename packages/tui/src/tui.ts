@@ -613,8 +613,9 @@ export abstract class TuiBase extends Container implements TUI {
 	private renderTimer: NodeJS.Timeout | undefined;
 	private lastRenderAt = 0;
 	private static readonly MIN_RENDER_INTERVAL_MS = 16;
-	// Frames that change content wait twice their recent average cost, so rendering a long transcript takes at most
-	// about half a core. The cap keeps a slow frame rate from lagging behind streamed text.
+	// Frames that change content wait twice the median cost of the last five, so rendering a long transcript takes at
+	// most about half a core; the median ignores a single slow frame (a GC pause, a resize). The cap keeps a slow frame
+	// rate from lagging behind streamed text.
 	private static readonly MAX_RENDER_INTERVAL_MS = 100;
 	private static readonly FRAME_COST_SAMPLES = 5;
 	private frameCosts: number[] = [];
@@ -1198,9 +1199,8 @@ export abstract class TuiBase extends Container implements TUI {
 
 	private getRenderInterval(): number {
 		if (this.viewChangeRequested || this.frameCosts.length === 0) return TuiBase.MIN_RENDER_INTERVAL_MS;
-		let total = 0;
-		for (const cost of this.frameCosts) total += cost;
-		const interval = (2 * total) / this.frameCosts.length;
+		const sorted = [...this.frameCosts].sort((a, b) => a - b);
+		const interval = 2 * sorted[Math.floor(sorted.length / 2)]!;
 		return Math.min(TuiBase.MAX_RENDER_INTERVAL_MS, Math.max(TuiBase.MIN_RENDER_INTERVAL_MS, interval));
 	}
 
