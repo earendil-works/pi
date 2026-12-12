@@ -7,8 +7,11 @@
 //
 // Spawn, in order: in one Durable commit the anchor, the conversation it owns (made, or forked before the caller's
 // current turn), idle, and the anchor's carrier of the task (`tasks.ts`), which waits; then its row on A with its
-// first choices (one write, the checks of each choice's own method; a refusal aborts the anchor, its carrier with it);
-// once the worker applied them, the task is submitted (the call, and its carrier: one request, admitted once). A crash
+// first choices (one write, the checks of each choice's own method: a model the session's providers don't offer is
+// refused there; a refusal aborts the anchor, its carrier with it); once the worker applied them (a model the session
+// hasn't used yet is defined then: the settings name it, so the providers fetch its definition, and readiness waits
+// for it), the task is submitted (the call, and its carrier: one request, admitted once), unless this worker's models
+// still lack the model: then the carrier ends it unsent and reports why, as after a restart. A crash
 // before A's row leaves an idle conversation and its anchor with no row: the worker ends such anchors when it opens
 // (`worker.ts`, `orphans`); after it, the carrier submits the task when the harness opens again.
 //
@@ -306,7 +309,6 @@ async function spawn(call: Call) {
 	// `main` names the main agent in a send: no subagent takes it.
 	if (name === MAIN_NAME)
 		throw invalid("args", "subagents: main names the main agent; give the subagent another name");
-	if (model !== undefined && model !== null) available(api, model);
 	const settings = await settingsOf(call, context);
 	const holder = registryOf(settings).get(name);
 	if (holder !== undefined && settings.conversations.get(holder)?.archived !== true)
@@ -385,13 +387,21 @@ async function spawn(call: Call) {
 	// request, is admitted once).
 	await until(sources.settings, (now) => now?.known === true && now.conversations.get(key)?.name === name, context);
 	await open(call).ready(context);
+	const given = granted(allowed ?? null, offers, false);
+	// Never on another model than the one asked for: still missing here once ready (refused since, the readiness bound
+	// passed, a kind without request code on this worker), nothing is submitted; its carrier applies the same rule and
+	// reports that the task was not sent (`tasks.ts`, `notSent`; `api.models` is read at each access).
+	if (model !== undefined && model !== null && api.models.getModel(model.provider, model.model) === undefined) {
+		const note = `It never ran: the model ${model.model} of provider ${model.provider} isn't available here; the task was not sent.`;
+		return { value: { name, conversation: key, tools: given, note }, conversation: key };
+	}
 	const child = (await api.conversation(made.conversation, context))!;
 	await child.submit(messageDraft(task, author, requestOf(made.carrier, {}, 1), made.carrier), context);
 	const uncached = fork && (model !== undefined || tools !== undefined);
 	const value = {
 		name,
 		conversation: key,
-		tools: granted(allowed ?? null, offers, false),
+		tools: given,
 		...(uncached ? { note: "Context not cached: a fork on another model or with fewer tools pays it in full." } : {}),
 	};
 	return { value, conversation: key };
@@ -436,15 +446,6 @@ function mainAuthor(api: ToolExecutionApi, settings: KnownSettings): InputAuthor
 		name: MAIN_NAME,
 		...(conversation === settings.main ? { main: true } : {}),
 	};
-}
-
-/**
- * Refuses `model` when this worker's models don't have it (A offers a provider the worker wasn't given): a subagent
- * never runs on another model than the one asked for.
- */
-function available(api: ToolExecutionApi, model: ModelChoice): void {
-	if (api.models.getModel(model.provider, model.model) === undefined)
-		throw invalid("args", `subagents: model ${model.model} of provider ${model.provider} isn't available here`);
 }
 
 /**
@@ -607,7 +608,6 @@ async function configureAgent(call: Call) {
 	const settings = await settingsOf(call, context);
 	const conversation = agentNamed(settings, args.name);
 	const reply = settings.conversations.get(conversation)?.reply !== undefined;
-	if (args.model !== undefined && args.model !== null) available(call.api, args.model);
 	const offers = args.tools === undefined ? undefined : await offered(api, context);
 	// As at spawn: A stores the selectors given that name something offered.
 	const tools = args.tools === undefined || args.tools === null ? args.tools : recognized(args.tools, offers!);

@@ -2662,8 +2662,13 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   then `A.addAgent` (one write: the name and the first choices, each checked as its own method checks it; agents only;
   a refusal aborts the anchor, its conversation and carrier with it); once the worker applied them, the task is
   submitted (by the call, and by the carrier: one request id, admitted once, so a restart in between still delivers
-  it; a script's waiting spawn leaves it to the carrier). A model the worker's models don't have is refused before anything (a subagent never runs on
-  another model than the one asked for), at `configure` too. A spawn cut off before A's row leaves an anchor no row
+  it; a script's waiting spawn leaves it to the carrier). A model the session's model providers don't offer is refused
+  by `addAgent` (at `configure`, by `setModel`): "model … is not offered to session …". One they offer that the session
+  hasn't used yet needs nothing more: once A's row names it, the worker fetches its definition, as for any model its
+  settings name, and readiness waits for it. A subagent never runs on another model than the one asked for: a model
+  still missing on the worker once it is ready (a kind without request code there) is never submitted; the spawn
+  answers "It never ran: … the task was not sent." and the carrier reports it, as after a restart. A spawn cut off
+  before A's row leaves an anchor no row
   names: the worker ends it, its carrier with it, when the harness opens. Names are unique among the subagents not
   archived (A's `addAgent` refuses a name one of those holds; a restore of an archived one whose name another took
   is refused too).

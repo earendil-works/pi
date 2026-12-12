@@ -290,7 +290,7 @@ describe("spawning, cut off or refused", () => {
 		);
 	});
 
-	it("refuses a model the worker doesn't have, though A offers it: nothing registered, nothing run", async () => {
+	it("never runs on a model A offers but the worker still lacks once ready: registered, never sent, reported", async () => {
 		const provider = await testModelProvider(
 			t,
 			{ workspace: h.workspace, by: await owner(t, context), name: "only on the server" },
@@ -310,10 +310,48 @@ describe("spawning, cut off or refused", () => {
 			[/Run on the other provider/, say("Ran on the wrong provider.")],
 		]);
 		await h.ask("spawn elsewhere", context);
+		const elsewhere = (await registry()).get("elsewhere")!;
+		await carriersDone();
+		// The spawn submits before its call returns: no input there now is none ever.
+		assert.deepEqual(
+			await inputsBy(conversationId(elsewhere), "conversation"),
+			[],
+			"no subagent on a model this worker lacks",
+		);
 		const result = h.results().findLast(({ tool }) => tool === "subagent")!;
-		assert.ok(result.isError, "no subagent on a model this worker lacks");
-		assert.match(result.text, /isn't available here/);
-		assert.equal((await registry()).has("elsewhere"), false);
+		assert.ok(!result.isError, "A offers it: the spawn registers it");
+		assert.match(
+			result.text,
+			/It never ran: the model faux-1 of provider .* isn't available here; the task was not sent/,
+		);
+		const [notSent] = await eventually(
+			() => reportsOf(elsewhere),
+			(found) => found.length > 0,
+		);
+		assert.match(notSent!.said, /isn't available here; the task was not sent/);
+	});
+
+	it("refuses a model the session's providers don't offer, through A: nothing registered, nothing run", async () => {
+		const chosen = (await onA((a, ctx) => until(a.model, () => true, ctx)))!;
+		routed([
+			[
+				/spawn on nothing/,
+				() =>
+					call("subagent", {
+						action: "spawn",
+						name: "nowhere",
+						task: "Run on no model",
+						model: { ...chosen, model: "faux-none" },
+					}),
+			],
+			[/Run on no model/, say("Ran anyway.")],
+		]);
+		await h.ask("spawn on nothing", context);
+		const result = h.results().findLast(({ tool }) => tool === "subagent")!;
+		assert.ok(result.isError, "refused");
+		assert.match(result.text, /model faux-none of .* is not offered to session/);
+		assert.equal((await registry()).has("nowhere"), false, "nothing registered");
+		await carriersDone();
 	});
 });
 

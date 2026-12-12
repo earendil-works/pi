@@ -1,0 +1,211 @@
+// A subagent's model on a real server and worker (target §9, "Subagents"): a spawn on a model the session's model
+// providers offer but the session never used runs it at the first try (A's row names it, so the worker fetches its
+// definition, and the spawn submits once ready); a model they don't offer is refused by A, nothing registered; after a
+// restart the new worker defines a subagent's own model again from A's row, and the subagent answers on it.
+
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	idOf,
+	type P4Principal,
+	type SessionId,
+	sessionOf,
+	ThingsList,
+	until,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import type { ProviderId } from "@earendil-works/p4/v1/providers";
+import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import {
+	callAnswer,
+	ids,
+	owner as machineOwner,
+	type PagePerson,
+	TEST_MODEL_PROVIDER,
+	type TestServer,
+	testModelProvider,
+	testServer,
+	thingsStore,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/web";
+
+let t: TestServer;
+let owner: PagePerson;
+
+beforeEach(async () => {
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	owner = await machineOwner(t, context);
+});
+
+afterEach(() => t?.close(context));
+
+/**
+ * A session in Pi on model provider "Main"'s `faux-1`, answering `main(other)` (each request of a conversation answers
+ * the entry its count of answers names, the last repeated), and a second model provider, `other`, answering `script`:
+ * the session's agents are offered both, and use only "Main"'s.
+ */
+async function sessionWith(main: (other: ProviderId) => readonly string[], script: readonly string[]) {
+	const pi = (await thingsStore(t.host, context)).pi;
+	const by = owner;
+	const other = await testModelProvider(t, { workspace: pi, by, script, name: "Other" }, context);
+	const first = await testModelProvider(t, { workspace: pi, by, script: main(other), name: "Main" }, context);
+	const model = { provider: first, model: ids.model("faux-1"), thinking: "off" } as const;
+	const session = await t.host.root(async (ctx) => {
+		const made = await makeWorkspace(
+			await ctx.get(Things, {}),
+			SessionWorkspace,
+			{ workspace: pi, name: "Spawner", input: { model }, by: { kind: "person", person: owner.person } },
+			ctx,
+		);
+		return sessionOf(made.workspace);
+	}, context);
+	return { session, other };
+}
+
+/** Runs `fn` as the owner (the session's maker: its Admin), over a link signed in as them. */
+async function asOwner<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+	return (await t.client(owner, context)).root(fn, context);
+}
+
+/** Session `session`'s agent thing (A), held as the owner in `ctx`. */
+async function agentOf(session: SessionId, ctx: Ctx<P4Principal>) {
+	const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
+	const [row] = (await until(things.list, (list) => list.rows.length > 0, within("A's row", ctx))).rows;
+	return ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });
+}
+
+/** Sends `text` to conversation `conversation` of `session` (its main one when none is named), as the owner. */
+async function send(session: SessionId, text: string, conversation?: ConversationKey): Promise<void> {
+	await asOwner(async (ctx) => {
+		const agent = await agentOf(session, ctx);
+		const to = conversation ?? (await until(agent.main, (key) => key !== null, within("A's main", ctx)))!;
+		const feed = await ctx.get(AgentConversation, { session, conversation: to });
+		await withTicks(feed, "send")!.submit({ parts: [text], whenBusy: "steer", requestId: randomUUID() }, ctx);
+	});
+}
+
+/** Subagent `name`'s conversation in `session`, once A lists it. */
+function subagent(session: SessionId, name: string): Promise<ConversationKey> {
+	return asOwner(async (ctx) => {
+		const agent = await agentOf(session, ctx);
+		const { rows } = await until(
+			agent.conversations,
+			(list) => list.rows.some((row) => row.name === name),
+			within(`subagent ${name}`, ctx),
+		);
+		return rows.find((row) => row.name === name)!.conversation;
+	});
+}
+
+/** Conversation `conversation`'s entries once `done` holds for them (its live window: a few entries here). */
+function entriesOnce(
+	session: SessionId,
+	conversation: ConversationKey | undefined,
+	done: (entries: readonly EntryRecord[]) => boolean,
+	what: string,
+): Promise<readonly EntryRecord[]> {
+	return asOwner(async (ctx) => {
+		const agent = await agentOf(session, ctx);
+		const key = conversation ?? (await until(agent.main, (main) => main !== null, within("A's main", ctx)))!;
+		const read = withTicks(await ctx.get(AgentConversation, { session, conversation: key }), "read")!;
+		// The feed's view is Durable's shape, sent as `unknown()`: typed here as Durable's.
+		const entries = (view: unknown) => ((view as ConversationView | null)?.entries ?? []) as readonly EntryRecord[];
+		return entries(await until(read.view, (view) => done(entries(view)), within(what, ctx)));
+	});
+}
+
+/** The answers in `entries`: each assistant message's model and text. */
+function answers(entries: readonly EntryRecord[]): { model: string; text: string }[] {
+	return entries.flatMap((entry) => {
+		const message = entry.model?.[0];
+		if (message?.role !== "assistant") return [];
+		const text = message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+		return text === "" ? [] : [{ model: message.model, text }];
+	});
+}
+
+/** The spawn the main agent's script calls: subagent `name` on `other`'s `model`. */
+function spawnOn(name: string, other: ProviderId, model: string): string {
+	return callAnswer("subagent", {
+		action: "spawn",
+		name,
+		task: "Review the diff",
+		model: { provider: other, model, thinking: "off" },
+	});
+}
+
+describe("a subagent's model", () => {
+	it("a model the session's providers offer and the session never used runs at the first try", async () => {
+		const { session } = await sessionWith(
+			(other) => [spawnOn("reviewer", other, "faux-thinking"), "Spawned.", "Noted."],
+			["Reviewed."],
+		);
+		await send(session, "spawn a reviewer");
+		const reviewer = await subagent(session, "reviewer");
+		const said = await entriesOnce(session, reviewer, (all) => answers(all).length > 0, "the reviewer's answer");
+		assert.deepEqual(answers(said), [{ model: "faux-thinking", text: "Reviewed." }], "on the model asked for");
+		const main = await entriesOnce(
+			session,
+			undefined,
+			(all) => answers(all).some(({ text }) => text === "Spawned."),
+			"the spawn's turn",
+		);
+		assert.equal(toolErrors(main).length, 0, "the spawn was not refused");
+	});
+
+	it("a model the session's providers don't offer is refused by A: nothing registered", async () => {
+		const { session } = await sessionWith(
+			(other) => [spawnOn("reviewer", other, "faux-none"), "Refused."],
+			["Ran anyway."],
+		);
+		await send(session, "spawn a reviewer");
+		const main = await entriesOnce(
+			session,
+			undefined,
+			(all) => answers(all).some(({ text }) => text === "Refused."),
+			"the refused spawn's turn",
+		);
+		assert.match(toolErrors(main).join(), /model faux-none of .* is not offered to session/);
+		const registered = await asOwner(
+			async (ctx) => (await until((await agentOf(session, ctx)).settings, () => true, ctx)).rows,
+		);
+		assert.equal(
+			registered.some(({ name }) => name === "reviewer"),
+			false,
+			"nothing registered",
+		);
+	});
+
+	it("after a restart, the new worker defines a subagent's own model from A's row: it answers on it", async () => {
+		const { session } = await sessionWith(
+			(other) => [spawnOn("reviewer", other, "faux-thinking"), "Spawned.", "Noted."],
+			["Reviewed.", "Reviewed again."],
+		);
+		await send(session, "spawn a reviewer");
+		const reviewer = await subagent(session, "reviewer");
+		await entriesOnce(session, reviewer, (all) => answers(all).length > 0, "the reviewer's first answer");
+		t = await t.restart(context);
+		await send(session, "Look again.", reviewer);
+		const said = await entriesOnce(session, reviewer, (all) => answers(all).length > 1, "the reviewer's next answer");
+		assert.deepEqual(
+			answers(said).at(-1),
+			{ model: "faux-thinking", text: "Reviewed again." },
+			"on its own model after the restart",
+		);
+	});
+});
+
+/** The texts of the failed tool results in `entries`. */
+function toolErrors(entries: readonly EntryRecord[]): string[] {
+	return entries.flatMap((entry) => {
+		const message = entry.model?.[0];
+		if (message?.role !== "toolResult" || !message.isError) return [];
+		return [message.content.map((part) => (part.type === "text" ? part.text : "")).join("")];
+	});
+}

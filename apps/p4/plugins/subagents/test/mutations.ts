@@ -84,10 +84,10 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no grandchild registered",
 	},
 	{
-		rule: "subagents: a model the worker doesn't have is refused",
+		rule: "subagents: a spawn never submits on a model the worker lacks once ready",
 		file: `${S}/tool.ts`,
-		find: "if (model !== undefined && model !== null) available(api, model);",
-		replace: "",
+		find: "if (model !== undefined && model !== null && api.models.getModel(model.provider, model.model) === undefined) {",
+		replace: "if (false) {",
 		tests: WORKER,
 		fails: "no subagent on a model this worker lacks",
 	},
