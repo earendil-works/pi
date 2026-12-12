@@ -132,7 +132,7 @@ async function runAuthLoginCommand(args: string[]): Promise<number> {
 	const cwd = process.cwd();
 	const agentDir = getAgentDir();
 	const settingsManager = SettingsManager.create(cwd, agentDir, { projectTrusted: false });
-	applyHttpProxySettings(settingsManager.getGlobalSettings().httpProxy);
+	applyHttpProxySettings(settingsManager.getGlobalOrManagedSetting("httpProxy"));
 	configureHttpDispatcher(settingsManager.getHttpIdleTimeoutMs());
 	const modelRuntime = await ModelRuntime.create({ allowModelNetwork: false, signal: AbortSignal.timeout(15_000) });
 
@@ -514,7 +514,10 @@ function buildSessionOptions(
 			message: `--provider requires --model (for example: --provider ${parsed.provider} --model <pattern>)`,
 		});
 	}
-	if (parsed.model) {
+	const managedSettings = settingsManager.getManagedSettings();
+	if (parsed.model && (managedSettings.defaultProvider !== undefined || managedSettings.defaultModel !== undefined)) {
+		diagnostics.push({ type: "warning", message: "--model is ignored: managed settings set the default model" });
+	} else if (parsed.model) {
 		const resolved = resolveCliModel({
 			cliProvider: parsed.provider,
 			cliModel: parsed.model,
@@ -649,7 +652,7 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 	}
 	const agentDir = getAgentDir();
 	const bootstrapSettingsManager = SettingsManager.create(cwd, agentDir, { projectTrusted: false });
-	applyHttpProxySettings(bootstrapSettingsManager.getGlobalSettings().httpProxy);
+	applyHttpProxySettings(bootstrapSettingsManager.getGlobalOrManagedSetting("httpProxy"));
 	configureHttpDispatcher();
 
 	if (await handlePackageCommand(args, { extensionFactories })) {
@@ -887,7 +890,11 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 			})),
 		];
 
-		const modelPatterns = parsed.models ?? settingsManager.getEnabledModels();
+		const managedEnabledModels = settingsManager.getManagedSettings().enabledModels;
+		if (parsed.models && managedEnabledModels) {
+			diagnostics.push({ type: "warning", message: "--models is ignored: managed settings set enabledModels" });
+		}
+		const modelPatterns = managedEnabledModels ?? parsed.models ?? settingsManager.getEnabledModels();
 		const { scopedModels, diagnostics: modelScopeDiagnostics } =
 			modelPatterns && modelPatterns.length > 0
 				? await resolveModelScopeWithDiagnostics(modelPatterns, modelRuntime, {
@@ -960,7 +967,7 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 	const { services, session, modelFallbackMessage } = runtime;
 	const { settingsManager, modelRuntime, resourceLoader } = services;
 	setCapabilityOverrides(settingsManager.getTerminalCapabilityOverrides());
-	applyHttpProxySettings(settingsManager.getGlobalSettings().httpProxy);
+	applyHttpProxySettings(settingsManager.getGlobalOrManagedSetting("httpProxy"));
 	configureHttpDispatcher(settingsManager.getHttpIdleTimeoutMs());
 
 	// Taking them marks them reported, so the modes do not report them again after a session replacement.

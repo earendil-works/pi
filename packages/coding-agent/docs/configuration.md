@@ -45,3 +45,28 @@ Context files are separate from project `.pi` configuration. Pi loads them from 
 An `AGENTS.override.md` replaces `AGENTS.md` or `CLAUDE.md` only in the same directory. It does not suppress context files from the agent directory or other directories.
 
 Context-file discovery does not require project trust.
+
+## Managed settings
+
+Administrators can set settings that win over the user's. Pi reads two sources, using the same keys as `settings.json`:
+
+| Source | Path |
+|---|---|
+| System settings file | macOS: `/Library/Application Support/pi/settings.json`<br>Linux: `/etc/pi/settings.json`<br>Windows: `%ProgramData%\pi\settings.json` |
+| macOS managed preferences (domain `ai.pi.managed`), written by MDM | `/Library/Managed Preferences/<user>/ai.pi.managed.plist`, else `/Library/Managed Preferences/ai.pi.managed.plist` |
+
+The per-user plist replaces the machine plist; the two are not merged. Profile keys starting with `Payload` are ignored.
+
+Settings are resolved in this order. A key set by a later layer replaces the earlier value, including arrays:
+
+1. `<agent-dir>/settings.json`
+2. `.pi/settings.json`, after project trust
+3. Overrides for this process, such as `--theme`
+4. The system settings file
+5. The managed plist
+
+Pi reports a managed source it cannot parse as a settings warning and ignores that source. `/settings` still writes the user file, so a managed key keeps its managed value.
+
+A managed `packages`, `extensions`, `skills`, `prompts`, or `themes` list replaces both the user and the project list, and `pi update` updates the managed packages. A managed `defaultProvider` or `defaultModel` makes `--model` ignored, and a managed `enabledModels` makes `--models` ignored; Pi prints a warning for each.
+
+Managed settings set what Pi loads by default. They are not a security boundary: a user can still switch models with `/model` or load an extension with `--extension`.
