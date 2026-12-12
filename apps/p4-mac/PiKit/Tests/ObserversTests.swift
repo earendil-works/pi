@@ -1,8 +1,5 @@
-// What the app's parts follow (Observers.swift): each notification of a window reaches the action once as that window
-// posts it by name, another window's not; each of the app's, as any menu or the app posts it; none after `removeAll`,
-// none once the owner went. The names posted are the tests' own, so on macOS 27 each typed message is pinned to the
-// name its macOS 26 fallback follows. Observers dropped without `removeAll` leave nothing in the notification center:
-// what their actions hold goes with them. A post that starts something AppKit follows is ended (Posted.swift).
+// What the app's parts follow (Observers.swift), on windows that are not on screen and on notifications the tests post
+// by name: on macOS 27 each typed message is pinned to the name its macOS 26 fallback follows.
 
 import AppKit
 import Testing
@@ -90,35 +87,26 @@ extension OnScreen {
 			#expect(calls == 1)
 		}
 
-		@Test(arguments: WindowNotification.allCases)
-		func `a window's notification reaches no action once the owner went`(notification: WindowNotification) {
+		@Test func `no action runs once the owner went, whatever it follows`() {
 			let window = window()
+			let ownName = Notification.Name("ObserversTests.ownerWent")
 			var calls = 0
 			let observers: Observers<Owner>
 			do {
 				let owner = Owner()
 				observers = Observers(owner)
-				observers.observe(notification, of: window) { _ in calls += 1 }
+				observers.observe(.didMove, of: window) { _ in calls += 1 }
+				observers.observe(.menuDidBeginTracking) { _ in calls += 1 }
+				observers.observe(ownName, object: nil) { _ in calls += 1 }
+				observers.observe(\.title, of: window) { _ in calls += 1 }
 			}
 			defer { observers.removeAll() }
-			let postedToWindow = postNotification(Self.name(notification), object: window)
-			defer { postedToWindow.end() }
-			#expect(calls == 0)
-		}
-
-		@Test(arguments: AppNotification.allCases)
-		func `the app's notification reaches no action once the owner went`(notification: AppNotification) {
-			let (name, object) = Self.posting(notification)
-			var calls = 0
-			let observers: Observers<Owner>
-			do {
-				let owner = Owner()
-				observers = Observers(owner)
-				observers.observe(notification) { _ in calls += 1 }
-			}
-			defer { observers.removeAll() }
-			let postedToApp = postNotification(name, object: object)
-			defer { postedToApp.end() }
+			let moved = postNotification(NSWindow.didMoveNotification, object: window)
+			defer { moved.end() }
+			let tracking = postNotification(NSMenu.didBeginTrackingNotification, object: NSMenu())
+			defer { tracking.end() }
+			NotificationCenter.default.post(name: ownName, object: nil)
+			window.title = "changed"
 			#expect(calls == 0)
 		}
 

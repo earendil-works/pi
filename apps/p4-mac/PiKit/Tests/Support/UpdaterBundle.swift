@@ -19,7 +19,7 @@ enum UpdaterInfo {
 /// person's preferences, and probes its installer by the bundle's identifier: so no two fixtures share either, also
 /// across test processes. After `body`, also after a failure, the updater's start is let finish (it writes its
 /// defaults on the main queue's next turn, SPUUpdater.m, `startUpdater:`) and the defaults are written out before the
-/// folder is removed: no write comes after to make it again (`UpdaterTests.aFixtureLeavesNothingBehind`).
+/// folder is removed: no write comes after to make it again.
 @MainActor func withUpdaterBundle(_ info: [String: Any], _ body: (Bundle) async throws -> Void) async throws {
 	let id = UUID().uuidString
 	let folder = FileManager.default.temporaryDirectory.appending(
