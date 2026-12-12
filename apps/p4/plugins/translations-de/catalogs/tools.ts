@@ -45,7 +45,7 @@ export const catalog = {
 		content: "Inhalt",
 		error: "Fehler",
 		copy: "Kopieren",
-		showAllLines: (count: number) => `Alle ${count} Zeilen anzeigen`,
+		showAllLines: (count: number) => (count === 1 ? "Alles anzeigen" : `Alle ${count} Zeilen anzeigen`),
 		showFirstLines: (count: number) => `Die ersten ${count} Zeilen anzeigen`,
 		showLastLines: (count: number) => `Die letzten ${count} Zeilen anzeigen`,
 		fullOutput: (path: string) => `Die ganze Ausgabe steht in ${path}`,

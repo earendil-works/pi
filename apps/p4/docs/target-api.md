@@ -4615,17 +4615,18 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   and count ("used web_fetch 3 times"). Its steps are never rows of the transcript: pressed, the line shows the run in
   the steps view.
 - **The steps view** (`StepsPane`, the transcript plugin's own side entry of `SessionParts`): one run on a timeline,
-  each step its words (`running` while it runs, else `describe`), its title line ending, never cut, with how it
-  failed (its card's `failure` word, "exit 1", else Failed or Interrupted, as a step row says it) and, once it ran, how
-  long it took ("exit 1 · 2.3s"), and its `description` (left out: why it failed, else the first line of the card's
-  `input`), opening to its `input` (left out: the arguments as JSON) and its `output` (left out: its text, or for a
-  failure without text its error diagnostics' words; `null`: nothing; `Detail` in its place where the card has one; an
-  image result as its images), as code with a copy button; under them Durable's warnings ("Output truncated…") and a
-  read cut short ("Showing lines 1-2000 of 5000…", an info note coded `truncated`), each a quiet line, its other info
-  notes left out. A picture (a result's, a message's) opens the transcript's viewer (Elanor's `ImageViewer`) as a
-  sheet, Back closing it, stepping through all of that result's or message's pictures. Its piece names the conversation, the run by its first step's id and the step opened; a press on the
-  line opens it at the step in front, at its end from the newest step or the summary, and the line keeps its pressed
-  look while the view shows its run. Where a session shows without an area (its own view) the line only turns.
+  each step its words (`running` while it runs, else `describe`), its title line ending, never cut, with how it failed
+  (its card's `failure` word, "exit 1", else Failed or Interrupted, as a step row says it) and, once it ran, how long it
+  took ("exit 1 · 2.3s"), and its `description` (left out: why it failed, else the first line of the card's `input`),
+  opening to its `input` (left out: the arguments as JSON) and its `output` (left out: its text, or for a failure
+  without text its error diagnostics' words; `null`: nothing; `Detail` in its place where the card has one; an image
+  result as its images), as code with a copy button; under them Durable's warnings ("Output truncated…") and a read cut
+  short ("Showing lines 1-2000 of 5000", an info note coded `truncated`, its hint to the model left out), each a quiet
+  line, its other info notes left out. A picture (a result's, a message's) opens the transcript's viewer (Elanor's
+  `ImageViewer`) as a sheet, Back closing it, stepping through all of that result's or message's pictures. Its piece
+  names the conversation, the run by its first step's id and the step opened; a press on the line opens it at the step
+  in front, at its end from the newest step or the summary, and the line keeps its pressed look while the view shows its
+  run. Where a session shows without an area (its own view) the line only turns.
 - **Results** (Max's Transcript spec, "Result"): a call whose card's `hasResult` says `after` shows its `Result` after
   its turn's answer (once the turn is over), the turn's results one below the other; `inline` right after the call, the
   run's line split around it. A card with a `Result` and no `hasResult` is `after`. Never inside the run's line.

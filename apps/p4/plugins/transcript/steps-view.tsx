@@ -15,7 +15,7 @@
 // picture viewer.
 
 import { ImageViewer, type ImageViewerItem, Text } from "@earendil-works/elanor-react";
-import { type SessionId, withTicks } from "@earendil-works/p4/v1";
+import { type MessageData, type SessionId, withTicks } from "@earendil-works/p4/v1";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
 	type AssistantMessage,
@@ -301,16 +301,7 @@ function CallItem(props: {
 	const text = useMessageText();
 	const { id, card, call, tool } = props;
 	const failed = callFailed(call.status);
-	// How it failed, in a word: its card's ("exit 1"), else Failed or Interrupted, as a step row says it.
-	const word = call.status === "error" ? card?.failure?.(tool) : undefined;
-	const failure =
-		call.status === "interrupted"
-			? t("statusInterrupted")
-			: call.status !== "error"
-				? undefined
-				: word === undefined
-					? t("statusError")
-					: text(word);
+	const failure = failureWord(call.status, card?.failure?.(tool), text, t("statusError"), t("statusInterrupted"));
 	const input = stepInput(card, tool);
 	const output = stepOutput(card, tool);
 	// Its card's, else why it failed, else its input's first line when that is the tool's own (arguments as JSON say
@@ -371,8 +362,28 @@ function CallItem(props: {
 }
 
 /**
+ * How a failed call failed, in a word, as a step row says it: its card's (`cardWord`, "exit 1"), else `failed`;
+ * `interrupted` for one a restart cut; none for a call that didn't fail.
+ */
+function failureWord(
+	status: CallStatus,
+	cardWord: MessageData | undefined,
+	text: (message: MessageData) => string,
+	failed: string,
+	interrupted: string,
+): string | undefined {
+	if (status === "interrupted") return interrupted;
+	if (status !== "error") return undefined;
+	return cardWord === undefined ? failed : text(cardWord);
+}
+
+/** Durable's hint to the model at the end of a read cut short: the reader reads on with no offset. */
+const MODEL_HINT = /\s*Use offset=\d+ to continue\.$/;
+
+/**
  * Durable's notes a reader needs under a step: its warnings ("Output truncated…") and a read cut short ("Showing lines
- * 1-2000 of 5000…", an info note coded `truncated`), each one quiet line; its other info notes say nothing new.
+ * 1-2000 of 5000", an info note coded `truncated`, its hint to the model left out), each one quiet line; its other
+ * info notes say nothing new.
  */
 function StepNotes({ diagnostics }: { readonly diagnostics: readonly ToolDiagnostic[] }) {
 	const notes = diagnostics.filter(
@@ -381,7 +392,7 @@ function StepNotes({ diagnostics }: { readonly diagnostics: readonly ToolDiagnos
 	return notes.map((note, index) => (
 		// biome-ignore lint/suspicious/noArrayIndexKey: a call's diagnostics never move.
 		<Text key={index} className={styles.muted} data-step-note="">
-			{note.message}
+			{note.message.replace(MODEL_HINT, "")}
 		</Text>
 	));
 }

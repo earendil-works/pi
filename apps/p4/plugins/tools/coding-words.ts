@@ -9,7 +9,7 @@
 // as Durable reads them), a failure's error. The cards are joined in `coding-cards.tsx`.
 
 import type { MessageData } from "@earendil-works/p4/v1";
-import type { CallStatus, CardCall, Label, ToolCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
+import type { CallStatus, CardCall, Label, StepCode, ToolCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import { messages } from "./messages.ts";
 
 /** A coding tool's card's words, description, failure and input. */
@@ -81,11 +81,8 @@ export const editWords: CodingWords = {
 	summary: (count) => ({ message: messages.message("editedFiles", count), count }),
 };
 
-/** Code in a step: its text and its language, when known. */
-export type ShownCode = { readonly code: string; readonly language?: string };
-
 /** A write's content in the file's language; none without one. */
-export function writtenContent(call: ToolCall): ShownCode | undefined {
+export function writtenContent(call: ToolCall): StepCode | undefined {
 	const content = stringArg(call, "content");
 	if (content === undefined) return undefined;
 	const language = LANGUAGES[extensionOf(pathOf(call) ?? "")];
@@ -97,7 +94,7 @@ export function writtenContent(call: ToolCall): ShownCode | undefined {
  * or once it failed, the replacements it asked for as a diff, read as Durable reads them; arguments it couldn't read
  * as such, as they are (JSON).
  */
-export function editChanges(call: ToolCall): ShownCode | undefined {
+export function editChanges(call: ToolCall): StepCode | undefined {
 	const changed = changedOf(call);
 	if (changed !== undefined) return { code: changed, language: "diff" };
 	const edits = editsOf(call);

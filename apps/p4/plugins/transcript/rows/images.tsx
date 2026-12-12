@@ -38,7 +38,7 @@ function Grid({ images }: { readonly images: readonly ImageReference[] }) {
 							height: state.height,
 							alt: t("imageOf", index + 1, images.length),
 							// What Download saves it as: its place in the gallery, its type's extension.
-							filename: `image-${index + 1}.${images[index]!.mimeType.split("/")[1]}`,
+							filename: `image-${index + 1}.${extensionOf(images[index]!.mimeType)}`,
 						}
 					: undefined,
 			),
@@ -89,4 +89,9 @@ function Grid({ images }: { readonly images: readonly ImageReference[] }) {
 			})}
 		</ImageGrid.Root>
 	);
+}
+
+/** A picture type's file extension: its subtype without a structured suffix (`image/svg+xml`: `svg`). */
+function extensionOf(mimeType: string): string {
+	return (mimeType.split("/")[1] ?? "").split("+")[0] ?? "";
 }

@@ -143,7 +143,8 @@ for (const viewport of [PHONE, DESKTOP]) {
 				await showSteps(page, 1);
 				await openStep(page, 0);
 				const read = await shown(page, 0);
-				assert.deepEqual(read.notes, [showing, "Output truncated: 3 lines dropped"]);
+				// Without Durable's hint to the model: the reader reads on with Show all, not with an offset.
+				assert.deepEqual(read.notes, ["Showing lines 1-2000 of 5000.", "Output truncated: 3 lines dropped"]);
 				noErrors(w);
 			} finally {
 				await w.close();
@@ -279,6 +280,29 @@ for (const viewport of [PHONE, DESKTOP]) {
 				await page.browser.click(`${step(0)} [data-tools-code] > button[aria-expanded]`);
 				await page.browser.wait(
 					`document.querySelector('${step(0)} [data-tools-code-lines]').textContent === ${JSON.stringify(output.slice(0, -1))}`,
+				);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("one line too long for the closed block opens with Show all", async () => {
+			const { w } = await areaWorld(viewport);
+			try {
+				const { page } = w;
+				const line = "x".repeat(6000);
+				await write(w, [{ tool: "bash", args: { command: "cat bundle.min.js" }, result: line }], "Printed.");
+				await showSteps(page, 1);
+				await openStep(page, 0);
+				assert.equal((await shown(page, 0)).toggle, "Show all", "no count for one line");
+				assert.ok(
+					(
+						await page.browser.evaluate<string>(
+							`document.querySelector('${step(0)} [data-tools-code-lines]').textContent`,
+						)
+					).length < line.length,
+					"closed, it draws no more than it shows",
 				);
 				noErrors(w);
 			} finally {

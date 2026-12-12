@@ -54,7 +54,7 @@ export const messages = toolsPlugin.messages({
 		content: "Content",
 		error: "Error",
 		copy: "Copy",
-		showAllLines: (count: number) => `Show all ${count} lines`,
+		showAllLines: (count: number) => (count === 1 ? "Show all" : `Show all ${count} lines`),
 		showFirstLines: (count: number) => `Show the first ${count} lines`,
 		showLastLines: (count: number) => `Show the last ${count} lines`,
 		fullOutput: (path: string) => `The whole output is in ${path}`,
