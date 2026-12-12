@@ -19,7 +19,7 @@ import { ids, within } from "@earendil-works/p4/v1/testing";
 import { type WebSocket, WebSocketServer } from "ws";
 import { DeviceForwardsStore } from "../device-forwards.ts";
 import { VISITORS } from "../remote-forward.ts";
-import { forwardOrigin, named, OWNER } from "./fake-relay.ts";
+import { forwardOrigin, named, OWNER, type SocketAnswer } from "./fake-relay.ts";
 import { ORGANIZATION } from "./oauth-stand-in.ts";
 import { type RemoteWorld, remoteWorld } from "./remote-world.ts";
 
@@ -139,9 +139,9 @@ describe("the owner's channels", () => {
 	it("are refused from another page: its WebSocket, its post", async () => {
 		const { forward } = await forwardOf();
 		const stranger = forwardOrigin("other", "public");
-		assert.deepEqual(
-			await w.relay.socket("/ws", [["Origin", stranger]], toForward(forward)),
-			{ kind: "refused", code: 1008 },
+		assert.equal(
+			refusal(await w.relay.socket("/ws", [["Origin", stranger]], toForward(forward))),
+			1008,
 			"another page's WebSocket refused",
 		);
 		const post = await w.relay.http(
@@ -160,10 +160,7 @@ describe("who reaches a forward", () => {
 		const { forward } = await forwardOf();
 		const hidden = await w.relay.http({ method: "GET", path: "/echo" }, { open: toForward(forward, "anonymous") });
 		assert.equal(hidden.kind === "response" && hidden.status, 404, "a private forward looks unknown");
-		assert.deepEqual(await w.relay.socket("/ws", [], toForward(forward, "anonymous")), {
-			kind: "refused",
-			code: 1008,
-		});
+		assert.equal(refusal(await w.relay.socket("/ws", [], toForward(forward, "anonymous"))), 1008);
 		const { carrier, machine } = await device();
 		await carrier.setPublic(machine, { forward, public: true }, context);
 		const shown = await w.relay.http({ method: "GET", path: "/echo" }, { open: toForward(forward, "anonymous") });
@@ -185,7 +182,7 @@ describe("who reaches a forward", () => {
 	it("an unknown forward and p4's own port look unknown", async () => {
 		const unknown = await w.relay.http({ method: "GET", path: "/" }, { open: toForward("nosuch1") });
 		assert.equal(unknown.kind === "response" && unknown.status, 404);
-		assert.deepEqual(await w.relay.socket("/", [], toForward("nosuch1")), { kind: "refused", code: 1008 });
+		assert.equal(refusal(await w.relay.socket("/", [], toForward("nosuch1"))), 1008);
 		// Stored past the carrier, which refuses it: the link never reaches p4 itself.
 		const own = await w.t.host.root(
 			async (ctx) => (await ctx.get(DeviceForwardsStore, {})).open({ port: w.t.port, opened: BY_PERSON }, ctx),
@@ -214,9 +211,9 @@ describe("who reaches a forward", () => {
 			assert.equal(answer.kind, "paired", `visitor ${at + 1}`);
 			if (answer.kind === "paired") sockets.push(answer.socket);
 		}
-		assert.deepEqual(
-			await w.relay.socket("/ws", [], toForward(forward, "anonymous")),
-			{ kind: "refused", code: 1008 },
+		assert.equal(
+			refusal(await w.relay.socket("/ws", [], toForward(forward, "anonymous"))),
+			1008,
 			"the ninth visitor refused",
 		);
 		const owners = await w.relay.socket("/ws", [], toForward(forward));
@@ -288,6 +285,16 @@ async function startProgram(): Promise<Program> {
 			return closed;
 		},
 	};
+}
+
+/**
+ * A WebSocket channel's refusal code, or `"paired"` (its socket closed): never the answer itself, whose socket an
+ * assertion's diff would walk.
+ */
+function refusal(answer: SocketAnswer): number | undefined | "paired" {
+	if (answer.kind === "refused") return answer.code;
+	answer.socket.close();
+	return "paired";
 }
 
 /** `socket`'s next message as text. */
