@@ -7,7 +7,7 @@ import { Text } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
 import { useMessages, useMessageText } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
-import { type StepPlace, stepLines, stepOutput, timelineStatus } from "./call-step.ts";
+import { outputShown, type StepPart, type StepPlace, stepLines, stepOutput, timelineStatus } from "./call-step.ts";
 import type { StepCode, ToolCall, ToolCard } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { Images } from "./rows/images.tsx";
@@ -17,7 +17,9 @@ import { CodeSection } from "./step-code.tsx";
 import styles from "./steps-view.module.css";
 
 /** What draws in place of a call's output (`StepPart`): the output part, or a card's part, `node`. */
-export type CallPart = { readonly kind: "none" } | { readonly kind: "own" | "reused"; readonly node: ReactNode };
+export type CallPart =
+	| { readonly kind: "none" }
+	| { readonly kind: Exclude<StepPart, "none">; readonly node: ReactNode };
 
 /** No card's part: the output part draws. */
 export const OUTPUT_PART: CallPart = { kind: "none" };
@@ -38,12 +40,7 @@ export function CallParts(props: {
 	const { t } = useMessages(messages);
 	const failed = timelineStatus(tool.status) === "failed";
 	const output = stepOutput(card, tool);
-	const lines = stepLines(
-		place,
-		tool.status,
-		part.kind,
-		output !== null ? "shown" : card?.output !== undefined ? "declined" : "none",
-	);
+	const lines = stepLines(place, tool.status, part.kind, outputShown(card, tool, output));
 	return (
 		<>
 			{input === null ? null : <CodeSection label={t("input")} code={input} />}

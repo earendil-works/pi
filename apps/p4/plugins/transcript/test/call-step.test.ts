@@ -1,11 +1,13 @@
 // A call's step (`call-step.ts`): its input, from arguments kept only cut (a settled script's long call) their cut
 // text whatever its card would make of whole ones, else its card's, else its arguments as JSON; and the lines an opened
-// step says after its parts (`stepLines`), every place, part, status and output against its table.
+// step says after its parts (`stepLines`), every place, part, status and output against its table, a call's pictures
+// counting as its output (`outputShown`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
+	outputShown,
 	type StepLines,
 	type StepOutputShown,
 	type StepPart,
@@ -120,5 +122,22 @@ describe("an opened step's lines", () => {
 		assert.deepEqual(stepLines("script", "done", "own", "none"), QUIET, "nothing after a script's call's part");
 		assert.deepEqual(stepLines("script", "parked", "reused", "none"), WAITING, "a parked call waits");
 		assert.deepEqual(stepLines("script", "done", "reused", "none").note, "outputNotKept");
+	});
+
+	// Astra and Opus, merge recheck: a read of a picture, its picture and no text, was taken for no output.
+	it("count a call's pictures as its output, as its text", () => {
+		const picture: ToolCall["images"][number] = {
+			type: "image",
+			mimeType: "image/png",
+			ref: { kind: "entry", entry: ids.entry(9), message: 0, part: 0 },
+			width: null,
+			height: null,
+		};
+		const image: ToolCall = { ...CALL, name: "read", output: "", images: [picture] };
+		assert.equal(outputShown(undefined, image, null), "shown", "a picture alone is the output");
+		assert.deepEqual(stepLines("run", "done", "none", outputShown(undefined, image, null)), QUIET);
+		assert.equal(outputShown(undefined, CALL, { code: "ls" }), "shown");
+		assert.equal(outputShown(undefined, CALL, null), "none");
+		assert.equal(outputShown({ output: () => null }, CALL, null), "declined");
 	});
 });

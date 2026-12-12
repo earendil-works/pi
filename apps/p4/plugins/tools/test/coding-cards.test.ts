@@ -174,6 +174,11 @@ for (const viewport of [PHONE, DESKTOP]) {
 				const read = await shown(page, 0);
 				assert.match(read.button, /^Read logo\.pngpublic\/logo\.png, 20ms$/, "described by its path");
 				assert.deepEqual(read.labels, ["Image"], "the picture alone: no output, no note");
+				// Astra and Opus, merge recheck: a picture with no text was followed by "No output.".
+				const panel = await page.browser.evaluate<string>(
+					`document.querySelector(${JSON.stringify(`${step(0)} [role="region"]`)}).innerText.trim()`,
+				);
+				assert.ok(!panel.includes("No output."), `the picture is the output: ${panel}`);
 				assert.equal(await page.browser.evaluate(HARNESS_SHOWN), false);
 				await page.browser.settled("[data-transcript-steps]");
 				await page.browser.screenshot(join(SHOTS, `coding-cards-image-${width}.png`));

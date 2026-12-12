@@ -4,7 +4,7 @@
 // never ending the reader's move), the end holding only measured room, and rows memoized; a run's line per step, never
 // per token, a compaction's one marker, an answer of only thinking shown; who sent a message (ERNDL-1485); the session
 // view's composer only with Send; a side entry's route of one type from the entry to its host, parsed by its own shape;
-// an opened step's lines (nothing after a card's own part, Waiting whatever draws).
+// an opened step's lines (nothing after a card's own part, Waiting whatever draws, pictures counting as output).
 // `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
@@ -639,6 +639,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'case "pending":\n\t\tcase "parked":',
 		tests: [`${T}/test/call-step.test.ts`],
 		fails: "a parked call waits",
+	},
+	{
+		rule: "a call's pictures are its output, as its text",
+		file: `${T}/call-step.ts`,
+		find: 'if (output !== null || tool.images.length > 0) return "shown";',
+		replace: 'if (output !== null) return "shown";',
+		tests: [`${T}/test/call-step.test.ts`],
+		fails: "a picture alone is the output",
 	},
 ];
 

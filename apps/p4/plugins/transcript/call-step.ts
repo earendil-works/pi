@@ -42,7 +42,10 @@ export function timelineStatus(status: CallStatus): TimelineStatus {
 	}
 }
 
-/** Where a step shows a call: a call of the run, or a script's call (inside the script's step). */
+/**
+ * Where a step shows a call: a call of the run, or a script's call (inside the script's step). Only a script's call
+ * has a `reused` part (`StepPart`): a call of the run's `Detail` is its own.
+ */
 export type StepPlace = "run" | "script";
 
 /**
@@ -53,10 +56,19 @@ export type StepPlace = "run" | "script";
 export type StepPart = "none" | "own" | "reused";
 
 /**
- * What an opened call's step has of its output: its text (`shown`; a failure's error too), none, or none because its
- * card's `output` answered none (`declined`: the card says there is nothing to show).
+ * What an opened call's step has of its output: its text or its pictures (`shown`; a failure's error too), none, or
+ * none because its card's `output` answered none (`declined`: the card says there is nothing to show).
  */
 export type StepOutputShown = "shown" | "none" | "declined";
+
+/**
+ * What the output part has of `tool`'s output (`StepOutputShown`), its step's output being `output` (`stepOutput`'s):
+ * its text, else its pictures (a read of a picture is the picture alone), else none or what its card declined.
+ */
+export function outputShown(card: ToolCard | undefined, tool: ToolCall, output: StepCode | null): StepOutputShown {
+	if (output !== null || tool.images.length > 0) return "shown";
+	return card?.output === undefined ? "none" : "declined";
+}
 
 /** The lines an opened step says after its parts: a status line, then a note; each a message key, or none. */
 export type StepLines = {
