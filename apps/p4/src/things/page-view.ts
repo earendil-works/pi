@@ -37,7 +37,7 @@ import {
 	useRoute,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { type AppPick, appNamed, pickApp, pickHomeApp } from "./app-order.ts";
 import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
 import { DefaultApp } from "./default-app.ts";
@@ -45,7 +45,7 @@ import { isPathOf, usePathRows } from "./path-rows.ts";
 import { showedAt, wasShownAt } from "./shown-targets.ts";
 import { useThingHold } from "./thing-page.ts";
 import { type Shown, useAskedThingHold, useViewOrder, type ViewPick } from "./use-view-order.ts";
-import { useBindPageHost, usePageRefused } from "./view-host.ts";
+import { sameTarget, useBindPageHost, usePageRefused } from "./view-host.ts";
 import { Workspace } from "./workspace.ts";
 
 /**
@@ -125,8 +125,44 @@ export function usePageView(): PageShown {
  * hold, so one owner binds it however many components read the page (the base's page code: the one copy of the host).
  */
 export function PageHostBinding() {
-	useBindPageHost(shownOf(useDecided()));
+	useBindPageHost(useDrawn(shownOf(useDecided())));
 	return null;
+}
+
+/**
+ * What the frame draws for `page` (`PageView`, the things plugin's): the app page drawn last while the next address
+ * loads, or while the address it drew turned unreadable in place, so the app the person still sees keeps its path and
+ * its app for what it opens; ended once another page is decided, or once its app is no longer registered.
+ */
+function useDrawn(page: PageShown): PageShown {
+	const route = useRoute();
+	const apps = useRegistry(Apps);
+	// Written in the render, as the frame's own: it only ever holds a page that was decided.
+	const kept = useRef<AppPage | undefined>(undefined);
+	const inApp = page.kind === "denied" && kept.current !== undefined && drawsAt(kept.current, route);
+	if (page.kind === "app") kept.current = page;
+	else if (page.kind !== "loading" && !inApp) kept.current = undefined;
+	const drawn = kept.current;
+	if (page.kind === "app" || drawn === undefined) return page;
+	return apps?.byId.get(drawn.app.app)?.value === drawn.app ? drawn : page;
+}
+
+/** A page an app draws. */
+type AppPage = Extract<PageShown, { readonly kind: "app" }>;
+
+/**
+ * Whether `route` is the address `page` was drawn at: its target at its path, drawn by its app as the address named it,
+ * with its piece.
+ */
+function drawsAt(page: AppPage, route: Route): boolean {
+	if (route.kind !== "target" || page.target === undefined || !sameTarget(page.target, route.target)) return false;
+	if (appNamed(route.face)?.app !== page.app.app) return false;
+	return (
+		page.path.length === route.path.length &&
+		page.path.every(({ workspace }, at) => workspace === route.path[at]) &&
+		page.piece.length === route.piece.length &&
+		page.piece.every((segment, at) => segment === route.piece[at])
+	);
 }
 
 /** What the page decided for its address (see the file's head). */

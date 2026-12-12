@@ -1444,6 +1444,20 @@ const MAKING_4A: readonly Mutation[] = [
 		fails: "one Locate waits for every click",
 	},
 	{
+		rule: "the page's view host keeps the app still drawn while the next address loads (in a browser)",
+		file: "src/things/page-view.ts",
+		find: 'if (page.kind === "app" || drawn === undefined) return page;',
+		replace: "return page;",
+		tests: ["test/app-links.test.ts"],
+	},
+	{
+		rule: "an app's links name the app drawing them in the render it draws (in a browser)",
+		file: "src/things/view-host.ts",
+		find: '(): AppChoice | undefined => drawn ?? (bound === undefined ? undefined : { kind: "app", app: bound }),',
+		replace: '(): AppChoice | undefined => (bound === undefined ? undefined : { kind: "app", app: bound }),',
+		tests: ["test/app-links.test.ts"],
+	},
+	{
 		rule: "a thing opened inside an app stays in it (in a browser)",
 		file: "src/things/app-order.ts",
 		find: 'if (target.kind !== "workspace") return from;',

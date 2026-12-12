@@ -28,6 +28,7 @@ import {
 	BACKGROUND_CONTEXT,
 	type Host,
 	type PathRow,
+	type RegistryValue,
 	reportError,
 	until,
 	type ViewId,
@@ -35,17 +36,18 @@ import {
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import {
+	type AppChoice,
 	type Face,
 	navigate,
 	type Target,
 	targetPath,
 	useHost,
-	useRegistry,
 	useScreenId,
+	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { createContext, useCallback, useContext, useLayoutEffect, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { type AppLinkTo, appOfLink, linkAddressOf } from "./app-order.ts";
-import { Apps } from "./apps.ts";
+import { Apps, DrawingApp, type RegisteredApps } from "./apps.ts";
 import { Locate, NOT_ASKED } from "./locate.ts";
 import type { PageShown } from "./page-view.ts";
 import { locateOf } from "./path-rows.ts";
@@ -115,17 +117,23 @@ export function useOpenWorkspace(): (workspace: WorkspaceId) => void {
 
 /**
  * Links in the app drawing the page, from rows the caller holds (target §21, "An app's links"): taken once per list,
- * one function while the drawing app and the registered apps stay. It reads nothing: a list of links sends no hold. It
+ * one function while the drawing app and the registered apps stay. Inside an app the drawing app is the one drawing
+ * that render (`DrawingApp`), so its first links name it too. It reads nothing: a list of links sends no hold. It
  * answers a link's address (`linkAddressOf`), `undefined` while the apps (for a link without a piece) or a workspace's
  * own Opens with aren't in.
  */
 export function useAppLinks(): (to: AppLinkTo) => string | undefined {
-	const drawing = useDrawingApp();
-	const apps = useRegistry(Apps);
-	return useCallback(
-		(to: AppLinkTo) => linkAddressOf(to, drawing === undefined ? undefined : { kind: "app", app: drawing }, apps),
-		[drawing, apps],
+	// Inside an app its own choice, in the render it draws; elsewhere (the chrome's parts) the page host's.
+	const drawn = useContext(DrawingApp);
+	const bound = useDrawingApp();
+	// The page's one read of the registry: a list mounted after it answered has the apps in its first render.
+	const host = pageHostOf(useHost());
+	const apps = useWatch(useSyncExternalStore(host.subscribe, host.apps));
+	const from = useMemo(
+		(): AppChoice | undefined => drawn ?? (bound === undefined ? undefined : { kind: "app", app: bound }),
+		[drawn, bound],
 	);
+	return useCallback((to: AppLinkTo) => linkAddressOf(to, from, apps), [from, apps]);
 }
 
 /**
@@ -183,11 +191,24 @@ class PageHost implements ViewHost {
 	#pending: { readonly target: Target; readonly opening: Opening; readonly stop: AbortController } | undefined;
 	/** The screen a denied open showed "Not available" on, until a move to another screen. */
 	#refused: string | undefined;
+	/** The registered apps, once the page's read of them answered (links read them in their first render). */
+	#apps: RegistryValue<RegisteredApps> | undefined;
 	readonly #listeners = new Set<() => void>();
 
 	constructor(chord: Host) {
 		this.#chord = chord;
+		chord.registry(Apps, BACKGROUND_CONTEXT).then(
+			(apps) => {
+				this.#apps = apps;
+				this.#tell();
+			},
+			// No apps served (none answered in time) or the host closed: links name no app's own then, as with none.
+			(error: unknown) => reportError("p4 web: the page's apps weren't read", error, BACKGROUND_CONTEXT),
+		);
 	}
+
+	/** The registered apps' value, once read (`useSyncExternalStore`). */
+	readonly apps = (): RegistryValue<RegisteredApps> | undefined => this.#apps;
 
 	/** Opens `target` in `face` (none: resolved). A property: parts keep it and call it alone. */
 	readonly openTarget = (target: Target, face?: Face): void => {
@@ -335,7 +356,7 @@ function faceOf(
 }
 
 /** Whether `a` and `b` name the same target, field by field. */
-function sameTarget(a: Target, b: Target): boolean {
+export function sameTarget(a: Target, b: Target): boolean {
 	switch (a.kind) {
 		case "workspace":
 			return b.kind === "workspace" && a.workspace === b.workspace;

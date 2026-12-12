@@ -17,7 +17,7 @@ import type {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { AppChoice, RouteShape, Target, ViewRoute } from "@earendil-works/p4/v1/web";
-import type { ComponentType } from "react";
+import { type ComponentType, createContext, createElement } from "react";
 import { collect, collectedByKey } from "./collect.ts";
 import { thingsPlugin } from "./plugin.ts";
 
@@ -101,13 +101,26 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 			title: app.title,
 			Icon: app.Icon,
 			// The host parses the piece with this entry's own shape, so the app only ever gets values of `R`.
-			View: app.View as unknown as ComponentType<AppProps<unknown>>,
+			View: drawnBy(app.View as unknown as ComponentType<AppProps<unknown>>),
 			route: app.route as RouteShape<unknown> | undefined,
 			settings: app.settings === undefined ? undefined : app.route?.format(app.settings),
 			listed: app.listed ?? true,
 			frame: app.frame,
 		},
 	]);
+}
+
+/**
+ * How the address names the app drawing the subtree, given to it in the same render it draws (`useAppLinks` reads it):
+ * the page host's binding comes a commit later. `undefined` outside an app.
+ */
+export const DrawingApp = createContext<AppChoice | undefined>(undefined);
+
+/** `View`, its subtree told the app drawing it (`DrawingApp`); made once per registration, so it never remounts. */
+function drawnBy(View: ComponentType<AppProps<unknown>>): ComponentType<AppProps<unknown>> {
+	return function Drawn(props: AppProps<unknown>) {
+		return createElement(DrawingApp.Provider, { value: props.choice }, createElement(View, props));
+	};
 }
 
 /** Serves `Apps` on the page (the things layer's web facet). */
