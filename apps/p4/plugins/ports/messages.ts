@@ -49,6 +49,8 @@ export const messages = portsPlugin.messages({
 		cardClosing: "Closing",
 		cardClosed: "Closed",
 		cardRuns: (count: number) => (count === 1 ? "Forwarded a port" : `Forwarded ${count} ports`),
+		// An open's forward once it is gone.
+		forwardClosed: "Closed",
 		// Refusals.
 		noCarrier: "This machine can't forward ports.",
 		ownerOnly: "Only an owner opens, changes and closes port forwards: they go out under the owner's account.",

@@ -3,7 +3,7 @@
 // writes a settled one (`test/plugins/transcript-answer`), at the phone's and the desktop's widths, light and dark: the
 // script's open is a row of its own after the script, its forward looked up as the reader (the session's agents'
 // forward of that port): its name, Open (its address), Copy link, and Copy public link while public; once the forward
-// is closed the card shows it no more. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// is closed the card shows it as closed, its name and port with no links. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -22,7 +22,7 @@ import { OPEN_TOOL } from "../tool-names.ts";
 describe("the forward tools' cards", { skip: BROWSER_SKIP }, () => {
 	for (const { viewport, colorScheme } of LOOKS) {
 		const look = `${viewport.phone ? "phone" : "desktop"}-${colorScheme}`;
-		it(`a script's open shows the forward with Open and Copy link (${look})`, async () => {
+		it(`a script's open shows the forward with Open and Copy link, then as closed (${look})`, async () => {
 			const w = await codingWorld(viewport, colorScheme, "owner", [
 				"test/plugins/transcript-answer",
 				"test/plugins/ports-carrier",
@@ -63,6 +63,11 @@ describe("the forward tools' cards", { skip: BROWSER_SKIP }, () => {
 				await browser.screenshot(join(SHOTS, `ports-card-${look}.png`));
 				await carrier.close(machine, forward.forward, context);
 				await browser.wait(`document.querySelector('${line}') === null`);
+				const closed = `document.querySelector('[data-ports-card="5173"] [data-ports-card-closed]')`;
+				await browser.wait(`${closed}?.checkVisibility() === true`);
+				assert.equal(await browser.evaluate<string>(`${closed}.textContent`), "Web · Port 5173Closed");
+				assert.equal(await browser.evaluate(`${closed}.querySelector("a, button")`), null, "no links once closed");
+				await browser.screenshot(join(SHOTS, `ports-card-closed-${look}.png`));
 				assert.deepEqual(w.page.browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {

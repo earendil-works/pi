@@ -47,6 +47,7 @@ export const catalog = {
 		cardClosing: "Schließt",
 		cardClosed: "Geschlossen",
 		cardRuns: (count: number) => (count === 1 ? "Einen Port weitergeleitet" : `${count} Ports weitergeleitet`),
+		forwardClosed: "Geschlossen",
 		noCarrier: "Dieser Rechner kann keine Ports weiterleiten.",
 		ownerOnly:
 			"Nur ein Eigentümer öffnet, ändert und schließt Portweiterleitungen: Sie laufen über das Konto des Eigentümers.",

@@ -99,7 +99,8 @@ function closeTool(held: Held, locationOf: LocationOf) {
 		name: CLOSE_TOOL,
 		description:
 			"Close the forward of a port of the machine you work on: its addresses stop working. Answers " +
-			"{ closed }: the forward closed, null when the port had none.",
+			"{ closed }: the forward closed, null when the port had none. Close only once what should come first is " +
+			"over: tool calls of one reply run at the same time.",
 		parameters: obj({ port: PORT }),
 		structuredOutputSchema: Closed,
 		// Closing a port again closes nothing more: a rerun after a restart answers its first run's.
