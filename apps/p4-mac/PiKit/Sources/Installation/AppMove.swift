@@ -77,11 +77,6 @@ public final class AppMove {
 		self.folder = folder
 	}
 
-	/// The move as the app makes it: its alerts, relaunch and quit, into Applications.
-	public convenience init() {
-		self.init(actions: .app)
-	}
-
 	/// At launch: from a read-only volume (`readOnly`), the offer to move the app at `bundle`, and the move; then,
 	/// unless the app moved and quits, `goOn` with why the app stays where it is.
 	func atLaunch(_ bundle: URL, readOnly: Bool, then goOn: @escaping @MainActor (Stay) -> Void) {

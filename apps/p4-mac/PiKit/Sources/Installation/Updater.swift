@@ -44,8 +44,6 @@ public final class Updater {
 	@ObservationIgnored let feed: String
 	/// Sparkle's updater.
 	@ObservationIgnored let sparkle: SPUUpdater
-	/// Kept as the controller keeps it (its `userDriver`), though the updater holds it too.
-	@ObservationIgnored private let userDriver: SPUStandardUserDriver
 	/// Sparkle's delegates, held here: Sparkle holds them weakly.
 	@ObservationIgnored let delegate: UpdaterDelegate
 	/// Follows Sparkle's `canCheckForUpdates` into `canCheckForUpdates`.
@@ -81,7 +79,7 @@ public final class Updater {
 		machine = UpdateMachine(
 			patience: .seconds(SPUUpdaterSettings(hostBundle: bundle).impatientUpdateCheckInterval))
 		delegate = UpdaterDelegate()
-		userDriver = SPUStandardUserDriver(hostBundle: bundle, delegate: delegate)
+		let userDriver = SPUStandardUserDriver(hostBundle: bundle, delegate: delegate)
 		sparkle = SPUUpdater(hostBundle: bundle, applicationBundle: bundle, userDriver: userDriver, delegate: delegate)
 		delegate.owner = self
 		canCheckObservation = sparkle.observe(\.canCheckForUpdates, options: [.initial, .new]) {
