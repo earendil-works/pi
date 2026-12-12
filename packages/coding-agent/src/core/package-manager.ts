@@ -1368,8 +1368,9 @@ export class DefaultPackageManager implements PackageManager {
 	}
 
 	/**
-	 * npm can resolve stale registry metadata shortly after a publish and install the old
-	 * version without an error. Warn when an announced update did not change the installed version.
+	 * Warn when an announced update did not change the installed version. npm can resolve
+	 * stale registry metadata shortly after a publish and install the old version without
+	 * an error, or `min-release-age`/`before` npm config can exclude the target version.
 	 */
 	private async reportUnchangedNpmUpdates(sources: NpmUpdateTarget[], scope: InstalledSourceScope): Promise<void> {
 		const unchanged = sources.filter((entry) => {
