@@ -198,6 +198,9 @@ being written stays plain to avoid running the highlighter on each delta. A clos
 block settles; if the answer ends without a closing fence, the last line can remain plain. An answer of only thinking
 has no answer row: its run's line reports it shown (`answeredAt`), as the read mark counts it an answer. Where the conversation changed, a `marker` row
 (Elanor's `Marker`): between rules for the context (compacted, handed off, begun anew), at the start for a stop.
+A picture in a message or a call's result opens the transcript's picture viewer (Elanor's `ImageViewer`,
+`picture-viewer.tsx`; one per transcript and per steps view, outside the rows) as a sheet, so Back closes it; it steps
+through that message's or result's pictures, also those its grid counts instead of showing.
 
 **How much of a turn shows is the reader's** (p3's `detail`, carried over as a personal preference, owner decision):
 `DetailLevel` (`transcript/detail.ts`, `pi.transcript.detail`, 1 to 4, default 2), declared by the transcript's server

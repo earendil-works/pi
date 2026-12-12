@@ -42,6 +42,7 @@ import type { ConversationModel, ConversationModels, FeedRef } from "./conversat
 import { DetailLevel } from "./detail.ts";
 import { WaitingLines } from "./in-place.ts";
 import { messages } from "./messages.ts";
+import { PictureViewer, pictureViewerHandle } from "./picture-viewer.tsx";
 import { Reveals } from "./reveals.ts";
 import { RowCache } from "./row-cache.ts";
 import { Images } from "./rows/images.tsx";
@@ -97,6 +98,7 @@ function Run(props: { readonly session: SessionId; readonly spot: StepsSpot; rea
 	// The steps show whole: nothing is written in here, and no line waits for an answer.
 	const [reveals] = useState(() => new Reveals(new Set()));
 	const [waiting] = useState(() => new WaitingLines());
+	const [pictures] = useState(pictureViewerHandle);
 	const shared = useMemo<TranscriptShared>(
 		() => ({
 			model,
@@ -108,8 +110,9 @@ function Run(props: { readonly session: SessionId; readonly spot: StepsSpot; rea
 			quote: undefined,
 			pickModel: undefined,
 			withdraw: undefined,
+			pictures,
 		}),
-		[model, session, spot.conversation, shown, reveals, waiting],
+		[model, session, spot.conversation, shown, reveals, waiting, pictures],
 	);
 	const [, setShowing] = useShownRun(session);
 	useEffect(() => {
@@ -118,6 +121,7 @@ function Run(props: { readonly session: SessionId; readonly spot: StepsSpot; rea
 	}, [setShowing, spot.conversation, spot.run]);
 	return (
 		<TranscriptContext value={shared}>
+			<PictureViewer handle={pictures} />
 			<Steps spot={spot} />
 		</TranscriptContext>
 	);

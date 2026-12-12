@@ -49,6 +49,7 @@ import { ChipsProvider } from "./mention-chip.tsx";
 import { messages } from "./messages.ts";
 import { PathMentions, PathMentionsContext } from "./path-mentions.ts";
 import { ConversationPathReader } from "./path-reader.tsx";
+import { PictureViewer, pictureViewerHandle } from "./picture-viewer.tsx";
 import { openedTexts, Reveals } from "./reveals.ts";
 import { RowCache } from "./row-cache.ts";
 import { RowView } from "./rows/row-view.tsx";
@@ -238,9 +239,10 @@ function Conversation(props: HeldProps) {
 	const picking = props.onPickModel !== undefined;
 	const pickModel = useMemo(() => (picking ? () => onPickModel.current?.() : undefined), [picking]);
 	useEffect(() => () => shown.close(), [shown]);
+	const [pictures] = useState(pictureViewerHandle);
 	const shared = useMemo<TranscriptShared>(
-		() => ({ model, session, conversation, shown, reveals, waiting, quote, pickModel, withdraw }),
-		[model, session, conversation, shown, reveals, waiting, quote, pickModel, withdraw],
+		() => ({ model, session, conversation, shown, reveals, waiting, quote, pickModel, withdraw, pictures }),
+		[model, session, conversation, shown, reveals, waiting, quote, pickModel, withdraw, pictures],
 	);
 	const senders = useSenders(session);
 	const mentions = useKnownMentions(session, conversation, items);
@@ -265,6 +267,7 @@ function Conversation(props: HeldProps) {
 					<PathMentionsContext value={paths}>
 						<ChipsProvider>
 							<ConversationPathReader paths={paths} where={mentions.where} />
+							<PictureViewer handle={pictures} />
 							{/* A named region (a labelled `section`), never a live region (`role="log"`): Elanor's Ticker and
 					    Marker announce a run's line and a marker themselves, and inside a live region they would be read
 					    twice. */}

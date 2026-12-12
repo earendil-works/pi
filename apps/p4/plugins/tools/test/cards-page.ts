@@ -1,8 +1,9 @@
 // The coding tools' cards' page tests' helpers: calls of read, write, edit and bash written into Deploy fix's main
 // conversation as Durable writes them (their own output, their diagnostics rendered after it, an image, the edit's
-// diff, the time taken), the run's line pressed to show them in the steps view, a step opened; and the calls each case
-// writes.
+// diff, the time taken), the run's line pressed to show them in the steps view, a step opened; the calls each case
+// writes, and a small PNG.
 
+import { deflateSync } from "node:zlib";
 import { BACKGROUND_CONTEXT as context, type JsonObject, type JsonValue } from "@earendil-works/p4/v1";
 import type { OpenedPage } from "@earendil-works/p4/v1/testing";
 import type { CodingWorld } from "../../../test/coding-world.ts";
@@ -119,3 +120,52 @@ export const FAILING: readonly Written[] = [
 		durationMs: 240,
 	},
 ];
+
+/** A read of a picture: the image, and Durable's note on it. */
+export function imageRead(): Written {
+	return {
+		tool: "read",
+		args: { path: "public/logo.png" },
+		result: "",
+		image: png(192, 128),
+		diagnostics: [{ severity: "info", code: "image", message: "Read image file [image/png]." }],
+		durationMs: 20,
+	};
+}
+
+/** A `width` by `height` PNG of one colour, as base64: a picture a read returns. */
+export function png(width: number, height: number): string {
+	const row = Buffer.alloc(1 + width * 3);
+	for (let x = 0; x < width; x++) row.set([0x6b, 0x4c, 0xd6], 1 + x * 3);
+	const pixels = Buffer.concat(Array.from({ length: height }, () => row));
+	const header = Buffer.alloc(13);
+	header.writeUInt32BE(width, 0);
+	header.writeUInt32BE(height, 4);
+	header.set([8, 2, 0, 0, 0], 8);
+	return Buffer.concat([
+		Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+		chunk("IHDR", header),
+		chunk("IDAT", deflateSync(pixels)),
+		chunk("IEND", Buffer.alloc(0)),
+	]).toString("base64");
+}
+
+/** A PNG chunk: its length, type, data and CRC. */
+function chunk(type: string, data: Buffer): Buffer {
+	const head = Buffer.alloc(8);
+	head.writeUInt32BE(data.length, 0);
+	head.write(type, 4, "ascii");
+	const crc = Buffer.alloc(4);
+	crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])), 0);
+	return Buffer.concat([head, data, crc]);
+}
+
+/** CRC-32 of `bytes`, as PNG computes it. */
+function crc32(bytes: Buffer): number {
+	let crc = 0xffffffff;
+	for (const byte of bytes) {
+		crc ^= byte;
+		for (let bit = 0; bit < 8; bit++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+	}
+	return (crc ^ 0xffffffff) >>> 0;
+}

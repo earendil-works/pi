@@ -1,8 +1,8 @@
 // What a transcript's rows share, given once per transcript (a stable value, so no row re-renders when the transcript
 // does): the conversation's model (its live slices and its feed), where it is, the tracker of answers on screen, the
 // texts' reveals, the waiting lines an answer takes the place of, the host's quote (when it quotes into a composer),
-// its model pick (when it opens its composer's model picker) and the feed's `withdraw` (with Send: the reader's own
-// queued messages are taken back through it); and the hook a row reads one live slice with (it re-renders at the frames
+// its model pick (when it opens its composer's model picker), the feed's `withdraw` (with Send: the reader's own
+// queued messages are taken back through it) and the handle of its picture viewer; and the hook a row reads one live slice with (it re-renders at the frames
 // that change that slice alone).
 
 import type { Context, SessionId } from "@earendil-works/p4/v1";
@@ -12,6 +12,7 @@ import type { Quote } from "./contract.web.ts";
 import type { ConversationModel } from "./conversation-model.ts";
 import type { WaitingLines } from "./in-place.ts";
 import type { SliceKey, SliceOf } from "./live-store.ts";
+import type { PictureViewerHandle } from "./picture-viewer.tsx";
 import type { Reveals } from "./reveals.ts";
 import type { ShownTracker } from "./shown.ts";
 
@@ -31,6 +32,8 @@ export type TranscriptShared = {
 	readonly pickModel: (() => void) | undefined;
 	/** Takes back the reader's own queued message `item` (the feed's `withdraw`); none without Send. */
 	readonly withdraw: ((item: number, context: Context) => Promise<"withdrawn" | "gone">) | undefined;
+	/** Opens the transcript's picture viewer: a press on a picture of its rows. */
+	readonly pictures: PictureViewerHandle;
 };
 
 /** The transcript's shared parts, for its rows. */

@@ -568,6 +568,34 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(longOne!.showMore, true, "a long message folds under Show more");
 			});
 
+			it("a message's picture opens the viewer on it, stepping through all its pictures; Back closes it", async () => {
+				const viewer = await w.session("Viewer");
+				await w.writer(viewer, (probe) => probe.say({ from: w.reader, text: "five pictures", images: 5 }, context));
+				await w.show(viewer);
+				const cell = `[data-transcript-user] [data-transcript-images] button`;
+				await w.page.browser.wait(`document.querySelectorAll(${JSON.stringify(cell)}).length === 4`);
+				const index = (await w.page.browser.history()).index;
+				await w.page.browser.click(cell);
+				const shown = `document.querySelector("[data-transcript-viewer]")?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`;
+				await w.page.browser.wait(shown);
+				const count = `document.querySelector("[data-transcript-viewer]").textContent`;
+				await w.page.browser.wait(`${count}.includes("1 of 5")`);
+				// The fifth, counted on the grid's last cell, is a step away like the rest.
+				for (const at of [2, 3, 4, 5]) {
+					for (const type of ["rawKeyDown", "keyUp"] as const)
+						await w.page.browser.call("Input.dispatchKeyEvent", {
+							type,
+							key: "ArrowRight",
+							code: "ArrowRight",
+							windowsVirtualKeyCode: 39,
+						});
+					await w.page.browser.wait(`${count}.includes("${at} of 5")`);
+				}
+				await w.page.browser.back();
+				await w.page.browser.wait(`!(${shown})`);
+				assert.equal((await w.page.browser.history()).index, index, "Back closed the viewer");
+			});
+
 			// Ramiz's c6fedb0e8 (p3): a message's quotes as `Message.Quote` references, its own words as they were
 			// written.
 			it("shows a message's quote as a short reference in plain text, its own words below it", async () => {
