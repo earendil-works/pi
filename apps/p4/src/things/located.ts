@@ -6,10 +6,21 @@
 // Hide holder). And where one thing lives for a caller let in on it there (`ThingPlace`, `thing-place.ts`): its place
 // by key, then their role on it there, O(depth).
 
-import type { GroupId, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
-import type { GroupMeeting, Who } from "./access-rules.ts";
+import type { GroupId, PersonId, Static, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Who } from "./access-rules.ts";
+import type { GroupLine } from "./caches.ts";
 import { type Caller, type Party, partyKey } from "./contract.ts";
-import { EVERY_THING, hereOf, type ListReads, managedRow, memberThrough, shareEntry, thingRow } from "./list-rows.ts";
+import type { GroupInfo } from "./group.ts";
+import {
+	EVERY_THING,
+	groupAtHome,
+	hereAs,
+	type ListReads,
+	managedRow,
+	memberThrough,
+	shareEntry,
+	thingRow,
+} from "./list-rows.ts";
 import type { LocateAnswer, PathRow } from "./locate.ts";
 import { ticksAt } from "./rung-table.ts";
 import { NO_PARENT, opensWithOf } from "./tables.ts";
@@ -40,12 +51,14 @@ export type LocateSource = {
  * group's they are located through), whether their label shows now or not (their label's change asks it again).
  */
 export function locatedOf(r: ListReads, source: LocateSource): ComputedValue<LocateAnswer> {
-	const here = hereOf(r, source.workspace, source.asker);
+	// The asker read once, for every route.
+	const who = r.rules.who(source.asker);
+	const here = hereAs(r, source.workspace, who);
 	if (here === undefined) {
-		if (source.thing !== "") return unnamed(letInAtHome(r, source));
-		return unnamed(source.group === "" ? DENIED : groupAtHome(r, source));
+		if (source.thing !== "") return unnamed(letInAtHome(r, source, who));
+		return unnamed(source.group === "" ? DENIED : groupNotPresent(r, source, who));
 	}
-	const path = pathOf(r, source.workspace, here.who, source.under);
+	const path = pathOf(r, source.workspace, who, source.under);
 	if (path === undefined) return unnamed(DENIED);
 	if (source.thing !== "") {
 		const row = managedRow(r, here, source.thing, EVERY_THING);
@@ -65,7 +78,10 @@ export function locatedOf(r: ListReads, source: LocateSource): ComputedValue<Loc
 				value: { kind: "ready", placement: "people", path, row: entry.row, through: null },
 				named: entry.named,
 			};
-		if (source.person === "") return unnamed(groupAtHome(r, source));
+		if (source.person === "") {
+			const row = groupAtHome(r, source.workspace, source.group, who);
+			return unnamed(row === undefined ? DENIED : { kind: "ready", placement: "group", path, row: infoOf(row) });
+		}
 		// A person present only through a group: located for a reader who may see that group's members.
 		const member = memberThrough(r, here, source.person);
 		if (member === undefined) return unnamed(DENIED);
@@ -113,13 +129,13 @@ function unnamed(value: LocateAnswer): ComputedValue<LocateAnswer> {
  * have a row on, target §8), each inert unless present there; else `denied`. No other thing, list or workspace opens
  * for them through it.
  */
-function letInAtHome(r: ListReads, source: LocateSource): LocateAnswer {
+function letInAtHome(r: ListReads, source: LocateSource, who: Who): LocateAnswer {
 	const { workspace, thing } = source;
 	const row = r.c.things.get({ thing });
 	if (row === undefined) return DENIED;
 	const answer = r.rules.answer(workspace, thing, source.asker);
 	if (answer === undefined) return DENIED;
-	const path = pathOf(r, workspace, r.rules.who(source.asker), source.under);
+	const path = pathOf(r, workspace, who, source.under);
 	if (path === undefined) return DENIED;
 	const depths = r.rules.depths(workspace);
 	return {
@@ -132,32 +148,25 @@ function letInAtHome(r: ListReads, source: LocateSource): LocateAnswer {
 }
 
 /**
- * Group `source.group` at `source.workspace` with no people row there for the asker (none of its own on the path, a
- * None row, or the asker not present there): located as itself (`group`, its info) when the workspace is its home
- * (its managing workspace; Pi for a group the people, a provider or a plugin manage) and its admission lets the asker
- * see it as its manager, a member or an owner (`groupAccess` with no meeting), its path's rows inert where the asker
- * isn't present; else `denied`. So every group's page opens for those, whether it has a role anywhere or not.
+ * Group `source.group` at `source.workspace` for an asker (`who`) not present there: located as itself (`group`, its
+ * info) at its home for its manager, a member or an owner (`groupAtHome`), every row of its path inert where they
+ * aren't present (a member present nowhere there); else `denied`. So every group's page opens for those, whether it
+ * has a role anywhere or not, and wherever they are.
  */
-function groupAtHome(r: ListReads, source: LocateSource): LocateAnswer {
-	const { workspace, group } = source;
-	const row = r.c.groups.get({ group });
+function groupNotPresent(r: ListReads, source: LocateSource, who: Who): LocateAnswer {
+	const { workspace } = source;
 	// Its line and every one above it live (an archived or cut workspace has no path).
-	if (row === undefined || r.rules.walkOf(workspace) === undefined) return DENIED;
-	const { name, managedBy } = row;
-	const home =
-		managedBy.kind === "workspace"
-			? managedBy.workspace === workspace
-			: r.c.workspaces.get({ workspace })!.parent === NO_PARENT;
-	if (!home) return DENIED;
-	const who = r.rules.who(source.asker);
-	if (r.rules.groupAccess(group, who, NO_MEETING) === "none") return DENIED;
+	if (r.rules.walkOf(workspace) === undefined) return DENIED;
+	const row = groupAtHome(r, workspace, source.group, who);
+	if (row === undefined) return DENIED;
 	const path = pathOf(r, workspace, who, source.under);
-	if (path === undefined) return DENIED;
-	return { kind: "ready", placement: "group", path, row: { group, name, managedBy } };
+	return path === undefined ? DENIED : { kind: "ready", placement: "group", path, row: infoOf(row) };
 }
 
-/** Its manager, a member or an owner: the route through a place where both are present is that place's people list. */
-const NO_MEETING: GroupMeeting = { kind: "none" };
+/** A group's info as `Group` has it, from its row. */
+function infoOf({ group, name, managedBy }: GroupLine): Static<typeof GroupInfo> {
+	return { group, name, managedBy };
+}
 
 /**
  * The path rows from Pi down to `workspace`, each with whether `who` is present there; its names are shown, inert ones

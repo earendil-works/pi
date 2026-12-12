@@ -17,7 +17,7 @@
 // stay persons), then the Settings of the place it was seen from. A reader the group's admission refuses (present where
 // it is put in, neither a member nor its manager nor an owner) reads that they can't see its members.
 
-import type { Context, GroupId, PersonId, Reference, Rung, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Context, GroupId, PathRow, PersonId, Reference, Rung, WorkspaceId } from "@earendil-works/p4/v1";
 import { Group, type GroupMember, type ManagedBy, RUNGS, withTicks } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
@@ -70,6 +70,8 @@ export function GroupScreen({ workspace, group }: GroupViewProps) {
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ref?.info);
 	const change = withTicks(ref, "change");
+	// The page's own answer for the group here (one hold per page): its path names the managing workspace at its home.
+	const located = useLocate({ workspace, group });
 	// Where its manager acts (adds members, invites into it, removes it): the managing workspace, or, for a group the
 	// owners manage, the place it is seen from (their Share is everywhere).
 	const place =
@@ -86,7 +88,11 @@ export function GroupScreen({ workspace, group }: GroupViewProps) {
 							name={info.name}
 							onRename={change === undefined ? undefined : (name, ctx) => change.renameGroup({ name }, ctx)}
 						/>
-						<ManagerLine managedBy={info.managedBy} texts={texts} />
+						<ManagerLine
+							managedBy={info.managedBy}
+							path={located.kind === "ready" ? located.path : undefined}
+							texts={texts}
+						/>
 					</div>
 				</div>
 			)}
@@ -104,10 +110,26 @@ export function GroupScreen({ workspace, group }: GroupViewProps) {
 	);
 }
 
-/** "Group · managed by <place>" (a component of its own: its hook holds the managing workspace). */
-function ManagerLine({ managedBy, texts }: { readonly managedBy: ManagedBy; readonly texts: PeopleTexts }) {
+/**
+ * "Group · managed by <place>": the managing workspace named by the row of `path` (the group's answer here) where it is
+ * on it, as at its home (its name is on the reader's own path, also where they aren't present there), else from its
+ * own hold (a component of its own: its hook holds it).
+ */
+function ManagerLine({
+	managedBy,
+	path,
+	texts,
+}: {
+	readonly managedBy: ManagedBy;
+	readonly path: readonly PathRow[] | undefined;
+	readonly texts: PeopleTexts;
+}) {
 	const { t } = useMessages(page);
-	const named = useManagingWorkspace(managedBy);
+	const names = useNames();
+	const onPath =
+		managedBy.kind === "workspace" ? path?.find((row) => row.workspace === managedBy.workspace) : undefined;
+	const held = useManagingWorkspace(onPath === undefined ? managedBy : undefined);
+	const named = onPath === undefined ? held : names.place(onPath.kind, onPath.name);
 	return (
 		<span className={styles.line} data-things-group-manager="">
 			{managedBy.kind === "workspace" && named !== undefined

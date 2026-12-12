@@ -2,8 +2,8 @@
 // by its address (`/w/<pi>/<A>/g/<group>`, A managing it) for its manager, at a phone's width and a desktop's: Used in
 // reads "No role" (a normal state), a role picked there turns it into A's people row and taken away leaves the page
 // as it was; a member's Open their page shows only while `Locate` places them from A; a member present nowhere opens it
-// too, A an inert crumb, with no Used in, a co-member's sheet saying where their page opens; anyone else reads "Not
-// available". Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// too, A an inert crumb, with no Used in, a co-member's sheet saying where their page opens, the manager named from
+// the home's path; anyone else reads "Not available". Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -96,6 +96,21 @@ describe("a group with no role, for others", { skip: BROWSER_SKIP }, () => {
 				),
 				null,
 				"a co-member's sheet at a roleless home offers nothing",
+			);
+		});
+	});
+
+	// Astra, ERNDL-1723 round 1 (should 4): its home's path names the managing workspace, held or not.
+	it("names its managing workspace from its home's path for a member who can't hold that workspace", async () => {
+		await paging("kim", async (page, { pi, secret, person }, writes) => {
+			const group = await writes.store(async (store, ctx) => {
+				const made = await store.makeWorkspaceGroup({ workspace: secret, name: "Crew" }, ctx);
+				await store.addToGroup({ group: made, person: person.kim, source: { kind: "manual" } }, ctx);
+				return made;
+			});
+			await page.open(pathTo([pi, secret], `/g/${group}?view=pi.things.group`));
+			await page.browser.wait(
+				`document.querySelector("[data-things-group-manager]")?.textContent === "Group · managed by Secret"`,
 			);
 		});
 	});

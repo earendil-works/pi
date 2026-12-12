@@ -25,6 +25,7 @@ import {
 	type P4Principal,
 	type Party,
 	type PersonId,
+	PI_WORKSPACE,
 	type Reference,
 	type Role,
 	type SessionId,
@@ -38,7 +39,7 @@ import {
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
 import { partyKey, sourceKey } from "../../src/things/contract.ts";
-import type { KeyedSource } from "../../src/things/list-rows.ts";
+import { type KeyedSource, shareList } from "../../src/things/list-rows.ts";
 import { locatedOf } from "../../src/things/located.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
@@ -957,5 +958,64 @@ describe("Locate of a fixed thing", () => {
 				{ principal },
 			);
 		assert.deepEqual([await fixedOf(ids.thing(fixture)), await fixedOf(plain)], [true, false]);
+	});
+});
+
+describe("a group at its home, computed over the World's caches", () => {
+	/** A counted World with Pi, Family below it managing Kids (no role anywhere), and the machine's owner. */
+	async function family(t: TestContext) {
+		const { w, engine } = await worldWithEngine(context);
+		t.after(() => w.close(context));
+		const s = await w.host.get(ThingsStore, {}, context);
+		const pi = (await s.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+		const home = await s.makeWorkspace(
+			{ workspace: pi, kind: TestArea.name, name: "Family", input: {}, by: BY },
+			context,
+		);
+		const kids = await s.makeWorkspaceGroup({ workspace: home, name: "Kids" }, context);
+		const owner = { kind: "person", person: (await s.machineOwner({}, context)).person } as const;
+		return { s, engine, pi, home, kids, owner };
+	}
+
+	/** `group` located from `workspace` for `asker`, computed now. */
+	const at = (engine: Engine, workspace: WorkspaceId, group: GroupId, asker: Caller) =>
+		locatedOf(engine.listReads(), { ...NOT_ASKED, workspace, group, asker }).value;
+
+	// Astra, ERNDL-1723 round 1 (must 1): the empty workspace marker has no line.
+	it("denies a group asked at the empty workspace marker, and places it at Pi's own id", async (t) => {
+		const { s, engine, pi } = await family(t);
+		const crew = await s.makeGroup({ name: "Crew", managedBy: { kind: "people" } }, context);
+		const server: Caller = { kind: "server" };
+		assert.deepEqual(at(engine, PI_WORKSPACE, crew, server), { kind: "denied" }, "no home at the empty marker");
+		const placed = at(engine, pi, crew, server);
+		assert.equal(placed.kind === "ready" && placed.placement, "group");
+	});
+
+	// Astra, ERNDL-1723 round 1 (should 5): the asker and the path are read once.
+	it("reads its asker once and makes one path row per workspace on the path", async (t) => {
+		const { s, engine, pi, owner } = await family(t);
+		const crew = await s.makeGroup({ name: "Crew", managedBy: { kind: "people" } }, context);
+		const who = t.mock.method(engine.rules, "who");
+		const present = t.mock.method(engine.rules, "presentAt");
+		assert.equal(at(engine, pi, crew, owner).kind, "ready");
+		assert.deepEqual({ who: who.mock.callCount(), rows: present.mock.callCount() }, { who: 1, rows: 1 });
+	});
+
+	// Astra, ERNDL-1723 round 1 (must 2): Share says a group's page opens where Locate places it.
+	it("Share's row of a group opens where Locate places it at its home: a role on a thing, a None row here", async (t) => {
+		const { s, engine, home, kids, owner } = await family(t);
+		const journal = await s.make({ workspace: home, kind: Board.name, name: "Journal", input: {}, by: BY }, context);
+		const party: Party = { kind: "group", group: kids };
+		await s.setRole({ workspace: home, thing: journal, party, role: "viewer", source: BY, by: BY }, context);
+		const opens = () =>
+			shareList(engine.listReads(), home, owner, journal).rows.find((row) => row.partyKey === partyKey(party))
+				?.opens;
+		const located = at(engine, home, kids, owner);
+		assert.equal(located.kind === "ready" && located.placement, "group");
+		assert.equal(opens(), true, "a group's Share row opens where Locate places it");
+		// Its own None row at its home: Locate places it at its home all the same.
+		await s.setRole({ workspace: home, party, role: "none", source: BY, by: BY }, context);
+		assert.equal(at(engine, home, kids, owner).kind, "ready");
+		assert.equal(opens(), true, "a group with a None row at its home opens there");
 	});
 });

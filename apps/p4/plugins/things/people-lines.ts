@@ -76,13 +76,13 @@ export function usePeopleTexts(): PeopleTexts {
 
 /**
  * The name of the workspace managing a group, from its own hold: a workspace on the reader's own paths answers present
- * or inert with its name (the root's word for the root); `undefined` off them (denied), while it loads, and for a manager that is no workspace (no
- * hold).
+ * or inert with its name (the root's word for the root); `undefined` off them (denied), while it loads, and for a manager
+ * that is no workspace or none asked (no hold).
  */
-export function useManagingWorkspace(managedBy: ManagedBy): string | undefined {
+export function useManagingWorkspace(managedBy: ManagedBy | undefined): string | undefined {
 	const held = useThingHold(
 		Workspace,
-		managedBy.kind === "workspace" ? { workspace: managedBy.workspace } : undefined,
+		managedBy?.kind === "workspace" ? { workspace: managedBy.workspace } : undefined,
 	);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	const names = useNames();

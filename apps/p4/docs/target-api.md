@@ -3748,8 +3748,8 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   what it would have without its row here ("Use inherited (Editor from P)"); `whenPrivate` what it would keep were the
   workspace Private (the same walk with rows from above stopping there: `none` for those Private's switch says stop
   coming in; `null` on a thing's list, where Private isn't offered); `opens` whether the party's page opens for the
-  reader from here (`Locate`'s rule: a row of its own on the path, or a person seen through a group whose members the
-  reader may see; never a session's agents); `by` who set the row that decides (`ShareBy`: its setter, `ShareSetter`: a
+  reader from here (`Locate`'s rule: a row of its own on the path, a person seen through a group whose members the
+  reader may see, or a group at its home for its manager, a member or an owner; never a session's agents); `by` who set the row that decides (`ShareBy`: its setter, `ShareSetter`: a
   person, a session's agents, the system as the owner flag, a maker or a session's own agents, a plugin, or someone
   since removed; or, for a row an invite link wrote, `{ kind: "link", maker }`, the link and the setter who made it),
   under the hidden-names rule. Names under the hidden-names rule: an agent the reader may not name has `name: ""` and

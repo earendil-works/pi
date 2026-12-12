@@ -28,7 +28,7 @@ import type {
 import type { AccessRules, GroupMeeting, Who } from "./access-rules.ts";
 import { type AllGroupsSource, allGroups } from "./all-groups.ts";
 import { type AllPeopleSource, allPeople } from "./all-people.ts";
-import type { Caches, PersonLine, RoleLine, ThingLine } from "./caches.ts";
+import type { Caches, GroupLine, PersonLine, RoleLine, ThingLine } from "./caches.ts";
 import { type Caller, NO_KIND, type Party, partyKey, partyOf, type Source } from "./contract.ts";
 import { type AllLinksSource, allInviteLinks, type InviteLinksSource, inviteLinks } from "./invite-links.ts";
 import { labelled, labelOf } from "./labels.ts";
@@ -85,9 +85,13 @@ export type Here = {
 
 /** `caller` in `workspace`: `undefined` when they aren't present there (no list of it is theirs). */
 export function hereOf(r: ListReads, workspace: WorkspaceId, caller: Caller): Here | undefined {
+	return hereAs(r, workspace, r.rules.who(caller));
+}
+
+/** `hereOf` for a caller read already as `who`. */
+export function hereAs(r: ListReads, workspace: WorkspaceId, who: Who): Here | undefined {
 	const access = r.rules.accessOf(workspace);
 	if (access === GONE || access.own === undefined) return undefined;
-	const who = r.rules.who(caller);
 	const own = r.rules.ownAnswer(workspace, who);
 	if (own === undefined) return undefined;
 	return { workspace, access, who, own, depths: r.rules.depths(workspace) };
@@ -559,18 +563,45 @@ export function memberThrough(
 
 /**
  * Whether `party`'s page opens for the caller of `here` from its workspace (`Locate`'s rule, `locatedOf`): a person or
- * a group present there by a row of its own on the path, or a person present only through a group whose members the
- * caller may see (`memberThrough`); a session's agents have no page.
+ * a group present there by a row of its own on the path, a person present only through a group whose members the
+ * caller may see (`memberThrough`), or a group at its home for its manager, a member or an owner (`groupAtHome`); a
+ * session's agents have no page.
  */
 export function opensHere(r: ListReads, here: Here, party: Party): boolean {
 	if (party.kind === "agent") return false;
 	const key = partyKey(party);
 	// A row of its own on the path: present by who wins there (an own None removes it, group rows below included).
-	for (const at of here.depths.keys())
-		if (r.c.roles.get({ at, partyKey: key }) !== undefined)
-			return r.rules.shareRole(r.rules.partiesOfKey(key), here.workspace, undefined).role !== "none";
-	return party.kind === "person" && memberThrough(r, here, party.person) !== undefined;
+	for (const at of here.depths.keys()) {
+		if (r.c.roles.get({ at, partyKey: key }) === undefined) continue;
+		if (r.rules.shareRole(r.rules.partiesOfKey(key), here.workspace, undefined).role !== "none") return true;
+		break;
+	}
+	return party.kind === "person"
+		? memberThrough(r, here, party.person) !== undefined
+		: groupAtHome(r, here.workspace, party.group, here.who) !== undefined;
 }
+
+/**
+ * Group `group`'s row when `workspace` is its home (its managing workspace; Pi for a group the people, a provider or a
+ * plugin manage) and `who` sees it there as its manager, a member or an owner (`groupAccess` with no meeting: the
+ * route through a place where both are present is that place's people list); else `undefined`. Where `Locate` places
+ * a group with no people row (`located.ts`), and Share's `opens` for one. Keyed reads; the workspace's line is the
+ * caller's to have found live.
+ */
+export function groupAtHome(r: ListReads, workspace: WorkspaceId, group: GroupId, who: Who): GroupLine | undefined {
+	const row = r.c.groups.get({ group });
+	if (row === undefined) return undefined;
+	const { managedBy } = row;
+	// The root is the one line with no parent (an empty id has no line: no home).
+	const home =
+		managedBy.kind === "workspace"
+			? managedBy.workspace === workspace
+			: r.c.workspaces.get({ workspace })?.parent === NO_PARENT;
+	return home && r.rules.groupAccess(group, who, NO_MEETING) !== "none" ? row : undefined;
+}
+
+/** Its manager, a member or an owner. */
+const NO_MEETING: GroupMeeting = { kind: "none" };
 
 /**
  * A keyed value's source as its object names it: where one target sits (`Locate`), or where one thing lives for its
