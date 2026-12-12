@@ -2636,6 +2636,71 @@ describe("Editor component", () => {
 			assert.deepStrictEqual(requests.at(-1), { text: "@/tmp/", force: true });
 		});
 
+		// #12758: text that only matches an earlier completion must not revive its removed trigger
+		it("forgets a removed trigger on submit, replaced text, history and undo", async (t) => {
+			t.mock.timers.enable({ apis: ["setTimeout"] });
+			const provider = new CombinedAutocompleteProvider([], process.cwd());
+			const create = () => {
+				const editor = new Editor(createTestTUI(), defaultEditorTheme);
+				const requests: string[] = [];
+				editor.setAutocompleteProvider({
+					getSuggestions: async (lines, cursorLine, cursorCol) => {
+						const before = lines[cursorLine]!.slice(0, cursorCol);
+						requests.push(before);
+						return before === "@sr"
+							? { prefix: "@sr", items: [{ value: "@src/", label: "src/", trigger: "@" }] }
+							: null;
+					},
+					applyCompletion: (...args) => provider.applyCompletion(...args),
+				});
+				return { editor, requests };
+			};
+			const accept = async (editor: Editor) => {
+				editor.setText("@sr");
+				editor.handleInput("\t");
+				await flushAutocomplete();
+				assert.strictEqual(editor.getText(), "src/");
+			};
+			const typeX = async (editor: Editor) => {
+				editor.handleInput("x");
+				t.mock.timers.tick(20);
+				await flushAutocomplete();
+			};
+
+			for (const leave of [
+				// Submit, then a new prompt starting with the same path.
+				(editor: Editor) => {
+					editor.handleInput("\r");
+					for (const char of "src/") editor.handleInput(char);
+				},
+				// Text replaced from outside (Ctrl+G, a dialog restoring the draft).
+				(editor: Editor) => editor.setText("src/"),
+				// History: the same prompt recalled.
+				(editor: Editor) => {
+					editor.addToHistory("src/");
+					editor.handleInput("\x1b[A");
+				},
+			]) {
+				const { editor, requests } = create();
+				await accept(editor);
+				leave(editor);
+				await typeX(editor);
+				assert.deepStrictEqual(requests, ["@sr"]);
+			}
+
+			// Undo back to the accepted directory: completion inside it stops, the text stays plain.
+			const { editor, requests } = create();
+			await accept(editor);
+			editor.handleInput("a");
+			t.mock.timers.tick(20);
+			await flushAutocomplete();
+			assert.deepStrictEqual(requests, ["@sr", "@src/a"]);
+			editor.handleInput("\x1f");
+			assert.strictEqual(editor.getText(), "src/");
+			await typeX(editor);
+			assert.deepStrictEqual(requests, ["@sr", "@src/a"]);
+		});
+
 		it("forgets a removed trigger once the text before its token changes", async (t) => {
 			t.mock.timers.enable({ apis: ["setTimeout"] });
 			const provider = new CombinedAutocompleteProvider([], process.cwd());

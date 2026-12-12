@@ -50,6 +50,8 @@ export type FileCompletion = {
 	onCompositionStart(): void;
 	onCompositionEnd(): void;
 	choose(index: number): void;
+	/** Forgets completion state tied to the current draft; call when the draft is sent or replaced from outside. */
+	reset(): void;
 };
 
 export function useFileCompletion(
@@ -76,6 +78,11 @@ export function useFileCompletion(
 	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	// The trigger (`@`) the last applied item lost: completion puts it back while the caret stays in that token.
 	const removed = useRef<RemovedTrigger>(undefined);
+	// Another draft (session or conversation): its text did not come from this completion, even where it matches.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: only a new scope forgets it.
+	useEffect(() => {
+		removed.current = undefined;
+	}, [scope?.session, scope?.conversation]);
 	// Re-renders when the index becomes live (or goes), so the arrival below can ask again.
 	const status = useStatus(index);
 	const live = status === "live" ? index : undefined;
@@ -264,6 +271,10 @@ export function useFileCompletion(
 		},
 		onCompositionEnd: () => {
 			composing.current = false;
+		},
+		reset: () => {
+			removed.current = undefined;
+			close();
 		},
 		choose: (selected) => {
 			const item = popover?.items[selected];
