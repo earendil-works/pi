@@ -10,7 +10,7 @@
 // `PluginsPage`: the owner's Plugins page, for an app to host. `ChromeChoice` and `useChrome`: an app with `frame:
 // "app"` says whether the chrome shows.
 
-import { namedContext, type PageShown, plugin } from "@earendil-works/p4/v1/web";
+import { namedContext, plugin } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useContext, useLayoutEffect } from "react";
 
 // The plugin's message catalog, for translations (`translations-de`).
@@ -38,10 +38,11 @@ export type ChromeVariant = "default" | "compact";
 export const AppSwitcher = chromeWeb.component<{ readonly variant?: ChromeVariant }>("app-switcher");
 
 /**
- * The apps of `page`'s switcher as a grid of tiles (the home app's main area, `AppCannotShow`'s ways on): the same apps
- * in the same order, each a link to where its switcher entry goes, but for the app drawing the page.
+ * The apps of the switcher of the page the chrome's frame draws as a grid of tiles (the home app's main area,
+ * `AppCannotShow`'s ways on): the same apps in the same order, each a link to where its switcher entry goes, but for the
+ * app drawing the page; nothing outside the chrome's frame.
  */
-export const AppTiles = chromeWeb.component<{ readonly page: PageShown }>("app-tiles");
+export const AppTiles = chromeWeb.component<Record<never, never>>("app-tiles");
 
 /**
  * Controls of the page's top view for the top bar: shown in the phone's View sheet, "This tab", while it is open;

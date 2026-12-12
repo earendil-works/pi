@@ -542,7 +542,7 @@ code: "Identity").
 | An answer built once per change at its source; a hook composing answers memoizes them | `src/api/v1/web/answer-cache.ts` (`answerCache`), `src/api/v1/web/held.ts` (`heldOf`), `src/things/lists-page.ts` (`wholeOf`, `pagedOf`), `plugins/preferences/contract.web.ts` (`usePreference`) |
 | Whole and paged list hooks | `src/things/lists-page.ts` (`useThings`, `useWhole`; `usePicker`, `usePagedHold`) |
 | A one-shot hold with `until` | `src/things/view-host.ts` (`pathOf`) |
-| What still draws while the next address loads: one pure rule every reader follows (the frame, the page host's rendering, the view host's binding), the very page back where nothing changed | `src/things/page-view.ts` (`drawnPage`, `useDrawnPage`) |
+| What still draws while the next address loads: one pure rule the frame follows (for its bar and the page it gives `PageView`) and the view host's binding, the very page back where nothing changed | `src/things/page-view.ts` (`drawnPage`, `useDrawnPage`) |
 | A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx` (`PhoneCorner`), `plugins/chrome/page-sheets.tsx` (`AppsSheet`), `plugins/things/sheet-frame.tsx` (`FramedSheet`) |
 | `usePopup` on a menu | `plugins/chrome/account-menu.tsx` (`AccountPopup`), `plugins/things/rows.tsx` (`PickMenuRow`) |
 | A link: one `useLinkHref()` per list, each entry a plain `href` | `plugins/chrome/app-switcher.tsx`, `plugins/chrome/app-tiles.tsx` |

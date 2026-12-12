@@ -9,14 +9,7 @@
 
 import { Container, Heading, Stack } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE } from "@earendil-works/p4/v1";
-import {
-	type AppProps,
-	useComponent,
-	useMessages,
-	usePageView,
-	useWatch,
-	useWorkspace,
-} from "@earendil-works/p4/v1/web";
+import { type AppProps, useComponent, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { RestoreBackup } from "@earendil-works/p4/v1/web/backup";
 import { AppTiles } from "@earendil-works/p4/v1/web/chrome";
 import { ImportLogins } from "@earendil-works/p4/v1/web/login-import";
@@ -29,7 +22,6 @@ import { messages } from "./messages.ts";
 /** Home: the setup cards while they apply, then the app tiles. */
 export function HomeAppView(_props: AppProps) {
 	const { t } = useMessages(messages);
-	const page = usePageView();
 	const Tiles = useComponent(AppTiles);
 	const Import = useComponent(ImportLogins);
 	const Restore = useComponent(RestoreBackup);
@@ -42,7 +34,7 @@ export function HomeAppView(_props: AppProps) {
 					<Heading level={2} size={4}>
 						{t("apps")}
 					</Heading>
-					{Tiles === undefined ? null : <Tiles page={page} />}
+					{Tiles === undefined ? null : <Tiles />}
 				</Stack>
 				<AboutRadius />
 			</Stack>

@@ -1,15 +1,12 @@
-// `PageView` (the token is `/v1/web`'s, `contract.web.ts`): the page host's rendering of what `usePageView()` decided
-// (target §21). An app gets its `AppProps` (how the address names it, its root, the path rows, the focus, its route
+// `PageView` (the token is `/v1/web`'s, `contract.web.ts`): the page host's rendering of the page its frame gives it,
+// what the page still draws (`useDrawnPage(usePageView())`, target §21). An app gets its `AppProps` (how the address names it, its root, the path rows, the focus, its route
 // over the piece); a target its view with its piece, or the Settings face; a denied target, and an address naming
 // another path than its real one, the neutral "Not available". Each piece's changes become the page's history: a push
 // is a new entry (`navigate`), a replace corrects the current one (`redirect`), always at the same path with the app
 // (`?app=`) or the view pinned. A target the page's view host found denied comes as `denied` too (`usePageView` binds
-// the host to what shows). What draws is what the page still draws (`useDrawnPage`, the base's rule): while the next
-// address loads, the page shown last stays drawn as it was (the same component, so an app's frame and its state are
-// kept: a move inside an app doesn't blank or rebuild it), an app only while its plugin registers it; nothing of the
-// next address shows before it is decided. A target an app shows that turns unreadable at the address it drew stays
-// drawn by the app while the page goes up to the nearest place the reader still sees; where there is none, the app
-// shows it "Not available" itself.
+// the host to what shows). It draws the page as given: the frame keeps the page shown last while the next address
+// loads (`useDrawnPage`), so an app stays the same component (its frame and its state kept: a move inside an app
+// doesn't blank or rebuild it).
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -22,18 +19,15 @@ import {
 	Settings,
 	type Target,
 	targetPath,
-	useDrawnPage,
 	useHostedRoute,
 } from "@earendil-works/p4/v1/web";
 import { useCallback, useMemo } from "react";
 import { HostedShown } from "./hosted-view.tsx";
 import { NotAvailable, NoView } from "./not-available.tsx";
 
-/** What `usePageView()` decided (see the file's head). */
+/** The page it is given: what the page still draws, as its frame follows the rule (see the file's head). */
 export function PageViewPart({ page }: { readonly page: PageShown }) {
-	// What the page still draws: the base's one rule (the frame and the page's view host follow it too).
-	const drawn = useDrawnPage(page);
-	switch (drawn.kind) {
+	switch (page.kind) {
 		case "loading":
 		case "me":
 		case "unknown":
@@ -42,9 +36,9 @@ export function PageViewPart({ page }: { readonly page: PageShown }) {
 		case "denied":
 			return <NotAvailable />;
 		case "app":
-			return <App page={drawn} />;
+			return <App page={page} />;
 		case "target":
-			return <Shown page={drawn} />;
+			return <Shown page={page} />;
 	}
 }
 

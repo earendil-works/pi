@@ -179,7 +179,10 @@ export type HostedViewProps = {
  */
 export const HostedView = thingsWeb.component<HostedViewProps>("hosted-view");
 
-/** The page host: renders what `usePageView()` decided (the chrome's frame calls the hook once and renders this). */
+/**
+ * The page host's rendering: draws the page it's given. A frame gives it what still draws, `useDrawnPage(usePageView())`
+ * (the chrome's frame calls them once and renders this).
+ */
 export const PageView = thingsWeb.component<{ readonly page: PageShown }>("page-view");
 
 /** What a sheet frame shows: its title, its content, and what a dismissal asks of its owner. */

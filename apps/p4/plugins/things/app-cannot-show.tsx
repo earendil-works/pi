@@ -17,7 +17,6 @@ import {
 	useMessageText,
 	useNames,
 	useNarrowViewport,
-	usePageView,
 	usePathRows,
 	useRegistry,
 	useViewOrder,
@@ -36,7 +35,6 @@ export function AppCannotShowView({ target, app }: { readonly target: Target; re
 	const rows = usePathRows(target);
 	const title = useRegistry(Apps)?.byId.get(app)?.value.title;
 	const pick = useViewOrder(target, { where: "page" });
-	const shown = usePageView();
 	if (rows.kind !== "ready") return null;
 	// A ready path holds Pi's row at least.
 	const last = rows.rows.at(-1)!;
@@ -67,7 +65,7 @@ export function AppCannotShowView({ target, app }: { readonly target: Target; re
 				)}
 			</EmptyState.Body>
 			<Text render={<p />}>{t("orOpenIn")}</Text>
-			<AppTiles page={shown} />
+			<AppTiles />
 		</EmptyState.Root>
 	);
 }

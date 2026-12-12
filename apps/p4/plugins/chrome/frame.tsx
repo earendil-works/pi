@@ -10,7 +10,8 @@
 // gone; an app that decides on the chrome (`frame: "app"`) gets the whole page without it until it says, with
 // `useChrome`, that the chrome shows (`ChromeChoice`). A page no app draws gets its title row above its view
 // (`TargetTitle`). While the next address loads the frame draws what the page still draws (`useDrawnPage`, the base's
-// rule: the page drawn last, an app only while its plugin registers it), its bar with it. The view keeps one place in
+// rule: the page drawn last, an app only while its plugin registers it), its bar with it, and gives `PageView` (and its
+// parts, `ShownPage`) that page. The view keeps one place in
 // the tree whatever the frame shows around it, so it keeps its state. The
 // document stays at the window's height and the main area below the bar scrolls (frame.module.css): its position is
 // kept per history entry, and it takes the focus where the page arrives with nothing focused (`entry-scroll.ts`). `/me`
