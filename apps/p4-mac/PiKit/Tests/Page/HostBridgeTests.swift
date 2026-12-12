@@ -11,7 +11,7 @@ import WebKit
 
 @testable import PiKit
 
-@Suite(.timeLimit(.minutes(1))) struct HostBridgeTests {
+@Suite(.timeLimit(.minutes(1)), .app) struct HostBridgeTests {
 	let pi = Origin(URL(string: "http://127.0.0.1:8789")!)
 
 	/// Whether a main frame of `scheme`, `host` and `port` (as WebKit gives them) is on the origin of `url`.
@@ -65,7 +65,6 @@ import WebKit
 
 	@Test @MainActor func aPageOnThePisOriginInAnySpellingIsHeardAndAnswered() async throws {
 		// Against WebKit's own frame origins and `location.origin`, both ways.
-		_ = NSApplication.shared
 		let spellings = [
 			"http://127.0.0.1:8080", "https://Pi.Example:443", "http://[::1]:8080",
 			"https://[2001:0db8:0:0:0:0:0:1]:8443/",
@@ -102,7 +101,6 @@ import WebKit
 	@Test @MainActor func `the page runs the app's message on the Pi's origin only, and a script it broke throws`()
 		async throws
 	{
-		_ = NSApplication.shared
 		let url = try #require(URL(string: "http://127.0.0.1:8789"))
 		let origin = try #require(Origin(url))
 		var configuration = WebPage.Configuration()

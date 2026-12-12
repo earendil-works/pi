@@ -15,10 +15,6 @@ extension OnScreen {
 		/// Something an action holds.
 		private final class Held {}
 
-		init() {
-			_ = NSApplication.shared
-		}
-
 		/// A window, not on screen.
 		private func window() -> NSWindow {
 			NSWindow(

@@ -9,7 +9,6 @@
 // document, also another origin's `/_p4/signed-in`, asking nothing. (The model's tests sign in against a stand-in Pi:
 // PiWindowModelTests.swift.)
 
-import AppKit
 import Darwin
 import Foundation
 import Testing
@@ -17,7 +16,7 @@ import WebKit
 
 @testable import PiKit
 
-@Suite(.serialized, .timeLimit(.minutes(1))) @MainActor struct PageSignInTests {
+@Suite(.serialized, .timeLimit(.minutes(1)), .app) @MainActor struct PageSignInTests {
 	@Test func aRedeemedLinksTokenIsPostedFromTheDocumentAndP4sSignInKept() async throws {
 		let pi = try RecordingServer(Self.p4 { _ in Self.answer(#"{"token":"signed-in","open":"/elsewhere"}"#) })
 		defer { pi.close() }
@@ -189,7 +188,6 @@ import WebKit
 
 	/// A page of its own (a store that keeps nothing) on `/_p4/signed-in` of `pi`.
 	private static func signInDocument(of pi: RecordingServer) async throws -> WebPage {
-		_ = NSApplication.shared
 		var configuration = WebPage.Configuration()
 		configuration.websiteDataStore = .nonPersistent()
 		let page = WebPage(configuration: configuration)

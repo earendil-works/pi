@@ -6,4 +6,4 @@
 
 import Testing
 
-@Suite(.serialized, .timeLimit(.minutes(1))) enum OnScreen {}
+@Suite(.serialized, .timeLimit(.minutes(1)), .app) enum OnScreen {}

@@ -28,7 +28,6 @@ extension OnScreen {
 			covered: Bool = false, focused: Bool = false,
 			_ body: (PageKeyboard, CountingWindow, WKWebView, NSButton) throws -> Void
 		) rethrows {
-			_ = NSApplication.shared
 			let window = CountingWindow(
 				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
 				defer: false)

@@ -34,7 +34,6 @@ extension OnScreen {
 		}
 
 		@Test func everyDialogOpenOnTheWindowIsAnsweredWithCancelOnceThePageLeavesIt() async throws {
-			_ = NSApplication.shared
 			let window = NSWindow(
 				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
 				defer: false)
@@ -90,7 +89,6 @@ extension OnScreen {
 
 		@Test(arguments: Answer.allCases)
 		func `the page's script gets the button pressed, and a prompt the text typed`(answer: Answer) async throws {
-			_ = NSApplication.shared
 			let window = NSWindow(
 				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
 				defer: false)

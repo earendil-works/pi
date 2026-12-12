@@ -11,11 +11,6 @@ import Testing
 
 extension OnScreen {
 	@Suite @MainActor struct ReminderAlertTests {
-		init() {
-			// The tests' process is no app until something makes it one: alone, `NSApp` was nil.
-			_ = NSApplication.shared
-		}
-
 		@Test func theAlertOffersRestartToUpdateOnReturnAndLaterOnEscape() {
 			let alert = ReminderAlert.alert()
 			#expect(alert.messageText == "An update is ready. Restart Pi to update?")
