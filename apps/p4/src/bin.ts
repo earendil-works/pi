@@ -713,7 +713,8 @@ type PiState = "running" | "starting" | "stopped" | "not answering" | "superviso
 
 /**
  * A Pi's row of `p4 list`: its state as its server and supervisor say it, or why p4 could not ask them (`failed`). Its
- * data directory is the real path once p4 resolved it, else the path as built.
+ * data directory is the real path once `existingDataDir` accepted it, else (refused, its error naming the real path)
+ * the path as built from the name.
  */
 type Row =
 	| {
@@ -760,8 +761,7 @@ async function rowOf(name: string, dirs: PiDirs): Promise<Row | undefined> {
 		return failedRow(name, dirs.data, error);
 	}
 	if (found === undefined) return undefined;
-	const dataDir = found;
-	return askedRow(name, dirs.config, dataDir).catch((error: unknown) => failedRow(name, dataDir, error));
+	return askedRow(name, dirs.config, found).catch((error: unknown) => failedRow(name, found, error));
 }
 
 /** The row of the Pi `name` whose data directory `dataDir` exists; `undefined` before its first start. */

@@ -407,46 +407,53 @@ describe("the p4 command", { concurrency: true }, () => {
 		);
 	});
 
-	it("gives a Pi's data directory as its real path once it resolved it, else as built", async (t) => {
+	it("gives a Pi's data directory as its real path once it was accepted, else as built", async (t) => {
 		const { home, p4 } = await homeOf(t);
-		// The Pis' data folder, a link to a folder elsewhere: "two" resolves, "loose" (not private) fails before.
+		// The Pis' data folder, a link to a folder elsewhere. "two" is accepted; "bad" too, then fails on its malformed
+		// pi.json; "loose" resolves and is refused (not private), its error naming the real path.
 		const folder = pisDirsIn(home).data;
 		const real = join(home, "real");
-		await mkdir(join(real, "two"), { recursive: true, mode: 0o700 });
-		await mkdir(join(real, "loose"), { mode: 0o700 });
+		for (const name of ["bad", "loose", "two"]) await mkdir(join(real, name), { recursive: true, mode: 0o700 });
 		await chmod(join(real, "loose"), 0o755);
 		await mkdir(dirname(folder), { recursive: true, mode: 0o700 });
 		await symlink(real, folder);
-		const config = piDirsIn(home, "two").config;
-		await mkdir(config, { recursive: true, mode: 0o700 });
-		await writeFile(join(config, "pi.json"), JSON.stringify({ port: 51234 }));
+		for (const [name, text] of [
+			["two", JSON.stringify({ port: 51234 })],
+			["bad", "{"],
+		] as const) {
+			const config = piDirsIn(home, name).config;
+			await mkdir(config, { recursive: true, mode: 0o700 });
+			await writeFile(join(config, "pi.json"), text);
+		}
 		const json = await p4("list", "--json");
 		assert.equal(json.code, 0, json.out);
-		const listed = JSON.parse(json.out) as { pis: { name: string; dataDir: string }[] };
+		const listed = JSON.parse(json.out) as {
+			pis: { name: string; state: string; dataDir: string; error?: string }[];
+		};
 		assert.deepEqual(
-			listed.pis.map(({ name, dataDir }) => [name, dataDir]),
+			listed.pis.map(({ name, state, dataDir }) => [name, state, dataDir]),
 			[
-				["loose", join(folder, "loose")],
-				["two", join(real, "two")],
+				["bad", "unknown", join(real, "bad")],
+				["loose", "unknown", join(folder, "loose")],
+				["two", "stopped", join(real, "two")],
 			],
 		);
+		const refused = listed.pis[1]?.error ?? "";
+		assert.ok(refused.includes(`the data directory ${join(real, "loose")} is not private`), refused);
 	});
 
-	// An empty list reads as every Pi gone: only a missing folder is no Pi.
+	// An empty list reads as every Pi gone: only a missing folder is no Pi. A file where the folder goes fails on every
+	// account (root reads a folder it may not).
 	it("fails the list when it cannot read the Pis' folder, never saying there is no Pi", async (t) => {
 		const { home, p4 } = await homeOf(t);
 		const folder = pisDirsIn(home).data;
-		await mkdir(folder, { recursive: true, mode: 0o700 });
-		await chmod(folder, 0o300);
-		try {
-			for (const args of [["list", "--json"], ["list"]]) {
-				const failed = await p4(...args);
-				assert.equal(failed.code, 1, failed.out);
-				assert.match(failed.out, /^p4: cannot list the Pis in .*EACCES/m);
-				assert.doesNotMatch(failed.out, /"pis"|no Pi yet/);
-			}
-		} finally {
-			await chmod(folder, 0o700);
+		await mkdir(dirname(folder), { recursive: true, mode: 0o700 });
+		await writeFile(folder, "");
+		for (const args of [["list", "--json"], ["list"]]) {
+			const failed = await p4(...args);
+			assert.equal(failed.code, 1, failed.out);
+			assert.match(failed.out, /^p4: cannot list the Pis in .*ENOTDIR/m);
+			assert.doesNotMatch(failed.out, /"pis"|no Pi yet/);
 		}
 	});
 
