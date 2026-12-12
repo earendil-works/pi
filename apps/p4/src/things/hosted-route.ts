@@ -15,8 +15,9 @@ const CurrentContext = createContext(true);
 
 /**
  * Says whether the page `children` draw is the one decided for the address now (`current`; `false`: only still drawn
- * while the next address loads): the page host's rendering puts it around the page it draws, the same element either
- * way, so what it draws stays mounted. Read by every hosted route below it (see the file's head).
+ * while the next address loads): `PageView`'s implementation draws its page inside it, the same element either way, so
+ * what it draws stays mounted, and a replacement of `PageView` does the same. Read by every hosted route below it (see
+ * the file's head).
  */
 export function PageCurrent({ current, children }: { readonly current: boolean; readonly children: ReactNode }) {
 	return createElement(CurrentContext.Provider, { value: current }, children);
@@ -34,21 +35,23 @@ export function useHostedRoute<R>(
 	latest.current = onPiece;
 	const parsed = useMemo(() => parsePiece(shape, same), [shape, same]);
 	const malformed = parsed.malformed;
-	useEffect(() => {
-		if (malformed !== undefined) latest.current(malformed, "replace");
-	}, [malformed]);
-	// Asked again when the page turns current (a host writing the address dropped it while it was only still drawn),
-	// for a piece still malformed then; never at the first render, which the effect above has asked already.
 	const current = useContext(CurrentContext);
-	const lastMalformed = useRef(malformed);
-	lastMalformed.current = malformed;
-	const wasCurrent = useRef(current);
+	// The malformed piece last committed, and the one asked while the page was current: a piece is asked once as it
+	// turns malformed (whatever `current`: a host keeping its piece elsewhere corrects at once), and once more as the page
+	// turns current if it wasn't asked while current (a host writing the address dropped it), never twice in one commit.
+	const committed = useRef<readonly string[] | undefined>(undefined);
+	const askedCurrent = useRef<readonly string[] | undefined>(undefined);
 	useEffect(() => {
-		const became = current && !wasCurrent.current;
-		wasCurrent.current = current;
-		const still = lastMalformed.current;
-		if (became && still !== undefined) latest.current(still, "replace");
-	}, [current]);
+		const changed = malformed !== committed.current;
+		committed.current = malformed;
+		if (malformed === undefined) {
+			askedCurrent.current = undefined;
+			return;
+		}
+		if (!changed && (!current || askedCurrent.current === malformed)) return;
+		latest.current(malformed, "replace");
+		askedCurrent.current = current ? malformed : undefined;
+	}, [malformed, current]);
 	return useMemo(() => {
 		const format = (value: R) => (shape === undefined ? [] : shape.format(value));
 		return {

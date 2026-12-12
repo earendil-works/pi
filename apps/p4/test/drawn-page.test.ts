@@ -7,7 +7,8 @@
 // next page's address for a piece or a bar it changed, at any level of its piece (a view it hosts too); its own address
 // is corrected once drawn for it again, on Back, also with the app still mounted (Back before the next page is decided,
 // or C readable again after it was denied in place: `PageCurrent`); its pushes go as ever; its tiles keep its path; a
-// refused open ends the app bound; a move inside one app keeps `useAppLinks`' identity. Skipped without
+// refused open ends the app bound; a move inside one app keeps `useAppLinks`' identity; a stale link inside one app is
+// corrected once, one history write, at the app's level and a hosted route's. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -16,7 +17,18 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
-import { at, gatedFrames, gateFrames, PAINTED, pathTo, recordFrames, releaseFrames } from "./page-tools.ts";
+import {
+	at,
+	gatedFrames,
+	gateFrames,
+	heldFrames,
+	historyMoves,
+	PAINTED,
+	pathTo,
+	recordFrames,
+	recordHistory,
+	releaseFrames,
+} from "./page-tools.ts";
 import { paging } from "./test-app-page.ts";
 
 const PROBE = "p4-app-link-probe.app";
@@ -554,6 +566,149 @@ for (const [form, viewport] of [
 						}
 						await page.browser.wait(`${showing} && document.querySelector('[data-other="2"]') !== null`);
 						await at(page, corrected);
+					},
+					{ plugins: OWED, viewport, chrome: true },
+				);
+			});
+		}
+	});
+}
+
+/**
+ * The app `other.app` as a user plugin with a link (`[data-go]`) to `link`: with no piece of its own ("outer"), or one
+ * segment of its own and a hosted route over the rest that reads none (`useHostedRoute(undefined, …)`, "nested"), its
+ * asks recorded in `window.asks`.
+ */
+function linking(link: string, level: "outer" | "nested"): string {
+	const own =
+		level === "outer"
+			? ""
+			: "route: { parse: (piece) => ({ value: piece[0], inner: piece.slice(1) }), format: (value) => (value ? [value] : []) },";
+	const nested =
+		level === "outer"
+			? ""
+			: `const onPiece = (piece, how) => {
+		(window.asks ??= []).push([piece, how]);
+		if (how === "replace") route.replace(route.value, piece);
+		else route.go(route.value, piece);
+	};
+	useHostedRoute(undefined, route.inner, onPiece);`;
+	return `import { defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
+import { appView, useHostedRoute } from "@earendil-works/p4/v1/web";
+const other = plugin("other");
+const messages = other.messages({ en: { title: "Other" } });
+export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+	appView(self, { app: other.app("app"), title: messages.message("title"), Icon: () => null, View: Other, ${own} });
+});
+function Other({ path, route }) {
+	${nested}
+	return <div data-other={path.at(-1).workspace}><a data-go="" href="${link}">Go</a></div>;
+}`;
+}
+
+for (const [form, viewport] of [
+	["desktop", DESKTOP],
+	["phone", PHONE],
+] as const) {
+	describe(`a stale link inside one app (${form})`, { skip: BROWSER_SKIP }, () => {
+		// A link in C to O with a piece the app reads none of: O's page turns current in the very render its piece turns
+		// unreadable, the app the same. One correction, one history write, at either level; none for a piece it reads; none
+		// again over Back, Forward and a refused open.
+		const cases = [
+			["outer", "stale"],
+			["outer", "back-before"],
+			["outer", "good"],
+			["nested", "stale"],
+			["nested", "good"],
+		] as const;
+		for (const [level, change] of cases) {
+			it(`corrects the next page's piece once, the app kept mounted (${level}, ${change})`, async () => {
+				await paging(
+					"anna",
+					async (page, { pi, A, C, O, secret }) => {
+						const { browser } = page;
+						const own = level === "outer" ? "" : "/-/details";
+						const start = pathTo([pi, A, C], `${own}?app=other.app`);
+						const clean = pathTo([pi, A, O], `${own}?app=other.app`);
+						const stale = pathTo([pi, A, O], `${level === "outer" ? "/-/old" : "/-/details/old"}?app=other.app`);
+						const to = change === "good" ? clean : stale;
+						await mkdir(page.server.userRoot, { recursive: true });
+						await writeFile(join(page.server.userRoot, "other.web.tsx"), linking(to, level));
+						await page.server.apply(context);
+						await recordFrames(page);
+						await recordHistory(page);
+						await page.open(start);
+						const show = async (id: string) => {
+							await browser.wait(
+								`document.documentElement.dataset.pageReader === "app" && document.querySelector('[data-other="${id}"]') !== null`,
+							);
+							await browser.evaluate(PAINTED);
+						};
+						await show(C);
+						await browser.evaluate(`void (window.mounted = document.querySelector("[data-other]"))`);
+						// The addresses each replace writes.
+						await browser.evaluate(
+							`void (() => { window.paths = []; const real = history.replaceState.bind(history); history.replaceState = (state, title, url) => { window.paths.push(url); return real(state, title, url); }; })()`,
+						);
+						const base = (await historyMoves(page)).length;
+						const moves = async () => (await historyMoves(page)).slice(base);
+						await gateFrames(page, LOCATE);
+						await browser.click("[data-go]");
+						await at(page, to);
+						await gatedFrames(page);
+						await browser.wait(`document.documentElement.dataset.pageReader === "loading"`);
+						const [hold] = await heldFrames(page);
+						assert.ok(hold?.kind === "hold" && hold.contract === LOCATE && hold.params.includes(O));
+						assert.deepEqual(await moves(), ["pushState"]);
+						if (change === "back-before") {
+							await browser.back();
+							await at(page, start);
+							await releaseFrames(page);
+							await show(C);
+							assert.deepEqual(await moves(), ["pushState"]);
+							await browser.forward();
+						} else await releaseFrames(page);
+						await at(page, clean);
+						await show(O);
+						assert.equal(
+							await browser.evaluate(`window.mounted === document.querySelector("[data-other]")`),
+							true,
+							"the same app, still mounted",
+						);
+						const after = await moves();
+						for (let round = 0; round < 2; round++) {
+							await browser.back();
+							await at(page, start);
+							await show(C);
+							await browser.forward();
+							await at(page, clean);
+							await show(O);
+						}
+						await browser.evaluate(
+							`void window.dispatchEvent(new CustomEvent("page-opener.open", { detail: ${JSON.stringify(secret)} }))`,
+						);
+						await browser.wait(
+							`document.documentElement.dataset.pageReader === "denied" && document.documentElement.dataset.drawing === "none"`,
+						);
+						await browser.back();
+						await at(page, start);
+						await show(C);
+						await browser.forward();
+						await at(page, clean);
+						await show(O);
+						assert.deepEqual(await moves(), after, "no correction again over Back, Forward and a refused open");
+						assert.deepEqual(
+							after,
+							change === "good" ? ["pushState"] : ["pushState", "replaceState"],
+							"one correction per unreadable piece",
+						);
+						if (level === "nested")
+							assert.deepEqual(
+								await browser.evaluate("[window.paths, window.asks ?? []]"),
+								change === "good" ? [[], []] : [[clean], [[[], "replace"]]],
+								"one ask from the hosted route, one replace to its start",
+							);
 					},
 					{ plugins: OWED, viewport, chrome: true },
 				);

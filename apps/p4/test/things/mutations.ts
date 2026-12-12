@@ -1481,8 +1481,25 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "a hosted route asks a malformed piece's correction again once its page turns current",
 		file: "src/things/hosted-route.ts",
-		find: 'if (became && still !== undefined) latest.current(still, "replace");',
-		replace: "",
+		find: "if (!changed && (!current || askedCurrent.current === malformed)) return;",
+		replace: "if (!changed) return;",
+		tests: ["plugins/things/test/page-view.test.tsx"],
+		fails: "the start, in place, once current",
+	},
+	{
+		rule: "a hosted route asks a malformed piece's correction once, also when it turns malformed as its page turns current",
+		file: "src/things/hosted-route.ts",
+		find: 'latest.current(malformed, "replace");\n\t\taskedCurrent',
+		replace:
+			'latest.current(malformed, "replace");\n\t\tif (changed && current) latest.current(malformed, "replace");\n\t\taskedCurrent',
+		tests: ["plugins/things/test/page-view.test.tsx"],
+		fails: "one correction in the commit",
+	},
+	{
+		rule: "a correction asked while the page is only still drawn is asked again once it turns current",
+		file: "src/things/hosted-route.ts",
+		find: "askedCurrent.current = current ? malformed : undefined;",
+		replace: "askedCurrent.current = malformed;",
 		tests: ["plugins/things/test/page-view.test.tsx"],
 		fails: "the start, in place, once current",
 	},

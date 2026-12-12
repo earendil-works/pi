@@ -1,7 +1,8 @@
 // The page host's rendering (`page-view.tsx`) on page stand-ins: a piece correction (the app's route reading none of
 // its piece, so its start replaces it) changes the address only from the page decided for it (`current`); a page only
 // still drawn while the next address loads (`current={false}`) leaves the address as it is, whatever asks, and asks
-// again once it turns current, still mounted (`PageCurrent`). In a browser, the kept page while a real move waits:
+// again once it turns current, still mounted (`PageCurrent`), once only when its piece turns unreadable in the very
+// render it turns current. In a browser, the kept page while a real move waits:
 // `test/drawn-page.test.ts`.
 
 import assert from "node:assert/strict";
@@ -9,7 +10,7 @@ import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { appView, FolderIcon, PageView, usePageView } from "@earendil-works/p4/v1/web";
+import { appView, FolderIcon, navigate, PageView, usePageView, useRoute } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useEffect } from "react";
 
@@ -61,14 +62,24 @@ function Settled({ current }: { readonly current: boolean }) {
 	return null;
 }
 
-/** A page stand-in at Pi in the probe app, its piece one the app can't read. */
-function opened(): Promise<PageStandIns> {
+/**
+ * The page as a frame draws it, only still drawn while its address names the piece `ok`: so a move from there to `bad`
+ * turns the piece unreadable and the page current in one render (and current it stays once corrected).
+ */
+function Flipping() {
+	const route = useRoute();
+	const current = !(route.kind === "target" && route.piece[0] === "ok");
+	return <Frame current={current} />;
+}
+
+/** A page stand-in at Pi in the probe app, at `address` (by default a piece the app can't read). */
+function opened(address = START): Promise<PageStandIns> {
 	return pageStandIns(
 		{
 			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 			builtIns: ["things"],
 			facets: [{ name: "p4-piece-probe", facet: pieceWeb }],
-			address: START,
+			address,
 		},
 		context,
 	);
@@ -112,6 +123,20 @@ describe("a piece's correction", () => {
 			"the start, in place, once current",
 		);
 		assert.equal(document.querySelector("[data-piece-app]"), drawn, "the same app, mounted");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("asks once when its piece turns unreadable in the very render the page turns current", async () => {
+		page = await opened(`/w/${pi}/-/ok?app=${APP}`);
+		page.render(<Flipping />);
+		await waitFor(() => assert.equal(document.documentElement.dataset.settled, "false"));
+		const before = page.log.moves.length;
+		// The next address names a piece the app can't read, and the page drawing it is current in that same render.
+		navigate(START);
+		await waitFor(() => assert.equal(location.pathname + location.search, `/w/${pi}?app=${APP}`));
+		await waitFor(() => assert.equal(document.documentElement.dataset.settled, "true"));
+		const fixes = page.log.moves.slice(before).filter((move) => move.kind === "replace");
+		assert.deepEqual(fixes, [{ kind: "replace", to: `/w/${pi}?app=${APP}` }], "one correction in the commit");
 		assert.deepEqual(page.errors, []);
 	});
 
