@@ -9,22 +9,23 @@ import Testing
 
 @Suite struct OriginTests {
 	@Test func aURLsOriginIsSerializedAsTheBrowserDoes() {
-		// What the app's script compares `location.origin` with (Astra, review round 29: not the page's `URL`).
+		// What the app's script compares `location.origin` with, not the page's `URL`.
 		let cases = [
 			"http://127.0.0.1:8789": "http://127.0.0.1:8789",
 			"http://127.0.0.1:8789/": "http://127.0.0.1:8789",
 			"http://pi.example:80/w": "http://pi.example",
+			"http://pi.example:443": "http://pi.example:443",
+			"https://pi.example:80": "https://pi.example:80",
 			"https://Pi.Example:443": "https://pi.example",
 			"HTTPS://pi.example:8443/x?y#z": "https://pi.example:8443",
 			"http://[::1]:8080": "http://[::1]:8080",
-			// As the browser spells them (Opus and Astra, review round 31).
+			// As the browser spells them.
 			"http://ex%41mple.com": "http://example.com",
 			"https://bücher.example": "https://xn--bcher-kva.example",
 			"http://[0:0::1]": "http://[::1]",
 			"https://[2001:0db8:0:0:0:0:0:1]:8443": "https://[2001:db8::1]:8443",
 			"http://127.1:8789": "http://127.0.0.1:8789",
 			"http://0x7f.0.0.1": "http://127.0.0.1",
-			// Astra, review round 32.
 			"http://127.0.0.1.:8080": "http://127.0.0.1:8080",
 			"http://[::ffff:192.0.2.128]:8080": "http://[::ffff:c000:280]:8080",
 			"http://[::127.0.0.1]": "http://[::7f00:1]",
@@ -44,8 +45,9 @@ import Testing
 			Origin(scheme: "https", host: "pi.example", port: 0)?.serialized == "https://pi.example",
 			"WebKit's default port")
 		#expect(Origin(scheme: "http", host: "::1", port: 8080)?.serialized == "http://[::1]:8080")
+		#expect(Origin(scheme: "http", host: "[::1]", port: 8080)?.serialized == "http://[::1]:8080")
 		#expect(Origin(scheme: "http", host: "", port: 80) == nil)
-		// A host no browser takes has none, never a trap (Opus, review round 31).
+		// A host no browser takes has none, never a trap.
 		#expect(Origin(scheme: "http", host: "bücher.example", port: nil) == nil, "not in punycode")
 		#expect(Origin(scheme: "http", host: "fe80::1%en0", port: nil) == nil)
 		#expect(Origin(scheme: "http", host: "a b", port: nil) == nil)
