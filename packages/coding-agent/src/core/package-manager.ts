@@ -1364,29 +1364,62 @@ export class DefaultPackageManager implements PackageManager {
 			await this.installNpmBatch(specs, scope);
 		});
 
-		this.reportUnchangedNpmUpdates(sources, scope);
+		await this.reportUnchangedNpmUpdates(sources, scope);
 	}
 
 	/**
 	 * npm can resolve stale registry metadata shortly after a publish and install the old
 	 * version without an error. Warn when an announced update did not change the installed version.
 	 */
-	private reportUnchangedNpmUpdates(sources: NpmUpdateTarget[], scope: InstalledSourceScope): void {
-		for (const entry of sources) {
+	private async reportUnchangedNpmUpdates(sources: NpmUpdateTarget[], scope: InstalledSourceScope): Promise<void> {
+		const unchanged = sources.filter((entry) => {
 			if (!entry.installedVersion || !entry.targetVersion) {
-				continue;
+				return false;
 			}
 			const installedPath = this.getManagedNpmInstallPath(entry.parsed, scope);
-			const versionAfter = this.getInstalledNpmVersion(installedPath);
-			if (versionAfter !== entry.installedVersion) {
-				continue;
-			}
+			return this.getInstalledNpmVersion(installedPath) === entry.installedVersion;
+		});
+		if (unchanged.length === 0) {
+			return;
+		}
+
+		const filterMessage = await this.getNpmVersionFilterMessage();
+		const cause = filterMessage ?? "npm registry metadata may be stale, try again in a few minutes";
+		for (const entry of unchanged) {
 			this.emitProgress({
 				type: "progress",
 				action: "update",
 				source: entry.source,
-				message: `${entry.source} is still ${versionAfter} (registry reports ${entry.targetVersion}); npm registry metadata may be stale, try again in a few minutes`,
+				message: `${entry.source} is still ${entry.installedVersion} (registry reports ${entry.targetVersion}); ${cause}`,
 			});
+		}
+	}
+
+	/** Returns a cause fragment when npm config filters versions; `before` wins over `min-release-age`, matching npm precedence. */
+	private async getNpmVersionFilterMessage(): Promise<string | undefined> {
+		const before = await this.getNpmConfigValue("before");
+		if (before) {
+			return `npm config before=${before} only installs versions published on or before that date`;
+		}
+		const minReleaseAge = await this.getNpmConfigValue("min-release-age");
+		const days = minReleaseAge ? Number(minReleaseAge) : Number.NaN;
+		if (Number.isInteger(days) && days > 0) {
+			return `npm config min-release-age=${days} only installs versions published more than ${days} ${days === 1 ? "day" : "days"} ago`;
+		}
+		return undefined;
+	}
+
+	private async getNpmConfigValue(key: string): Promise<string | undefined> {
+		const npmCommand = this.getNpmCommand();
+		try {
+			const stdout = await this.runCommandCapture(npmCommand.command, [...npmCommand.args, "config", "get", key], {
+				cwd: this.cwd,
+				timeoutMs: NETWORK_TIMEOUT_MS,
+			});
+			const raw = stdout.trim();
+			return raw && raw !== "null" && raw !== "undefined" ? raw : undefined;
+		} catch {
+			return undefined;
 		}
 	}
 

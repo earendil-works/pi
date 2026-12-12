@@ -2851,6 +2851,9 @@ export default function(api) { api.registerTool({ name: "test", description: "te
 				.spyOn(packageManager as any, "runCommandCapture")
 				.mockImplementation(async (...callArgs: unknown[]) => {
 					const [_command, args] = callArgs as [string, string[]];
+					if (args[0] === "config") {
+						return "null\n";
+					}
 					if (args[0] !== "view") {
 						throw new Error(`Unexpected runCommandCapture args: ${args.join(" ")}`);
 					}
@@ -2894,7 +2897,8 @@ export default function(api) { api.registerTool({ name: "test", description: "te
 
 			await packageManager.update();
 
-			expect(runCommandCaptureSpy).toHaveBeenCalledTimes(5);
+			// 5 version lookups plus one `before` and one `min-release-age` config read per scope batch.
+			expect(runCommandCaptureSpy).toHaveBeenCalledTimes(9);
 			expect(runCommandSpy).toHaveBeenCalledTimes(2);
 			expect(runCommandSpy).toHaveBeenNthCalledWith(
 				1,
@@ -2974,7 +2978,10 @@ export default function(api) { api.registerTool({ name: "test", description: "te
 			writeFileSync(join(freshPath, "package.json"), JSON.stringify({ name: "fresh-pkg", version: "1.0.0" }));
 			settingsManager.setPackages(["npm:stale-pkg", "npm:fresh-pkg"]);
 
-			vi.spyOn(packageManager as any, "runCommandCapture").mockResolvedValue('"1.0.1"');
+			vi.spyOn(packageManager as any, "runCommandCapture").mockImplementation(async (...callArgs: unknown[]) => {
+				const [_command, args] = callArgs as [string, string[]];
+				return args[0] === "config" ? "null\n" : '"1.0.1"';
+			});
 			vi.spyOn(packageManager as any, "runCommand").mockImplementation(async () => {
 				// Simulate npm resolving stale metadata for stale-pkg only.
 				writeFileSync(join(freshPath, "package.json"), JSON.stringify({ name: "fresh-pkg", version: "1.0.1" }));
@@ -2990,6 +2997,66 @@ export default function(api) { api.registerTool({ name: "test", description: "te
 			expect(warnings[0].source).toBe("npm:stale-pkg");
 			expect(warnings[0].message).toContain("is still 1.0.0");
 			expect(warnings[0].message).toContain("1.0.1");
+			expect(warnings[0].message).toContain("registry metadata may be stale");
+		});
+
+		// #13046: npm min-release-age filtered the target version out of the install, and the warning blamed stale registry metadata.
+		it("should name npm min-release-age when it blocks an update", async () => {
+			const stalePath = join(agentDir, "npm", "node_modules", "stale-pkg");
+			mkdirSync(stalePath, { recursive: true });
+			writeFileSync(join(stalePath, "package.json"), JSON.stringify({ name: "stale-pkg", version: "1.0.0" }));
+			settingsManager.setPackages(["npm:stale-pkg"]);
+
+			vi.spyOn(packageManager as any, "runCommandCapture").mockImplementation(async (...callArgs: unknown[]) => {
+				const [_command, args] = callArgs as [string, string[]];
+				if (args[0] === "config" && args[2] === "min-release-age") {
+					return "7\n";
+				}
+				return args[0] === "config" ? "null\n" : '"1.0.1"';
+			});
+			vi.spyOn(packageManager as any, "runCommand").mockResolvedValue(undefined);
+
+			const events: ProgressEvent[] = [];
+			packageManager.setProgressCallback((event) => events.push(event));
+
+			await packageManager.update();
+
+			const warnings = events.filter((event) => event.type === "progress");
+			expect(warnings).toHaveLength(1);
+			expect(warnings[0].message).toContain("is still 1.0.0");
+			expect(warnings[0].message).toContain("registry reports 1.0.1");
+			expect(warnings[0].message).toContain("npm config min-release-age=7");
+			expect(warnings[0].message).not.toContain("registry metadata");
+		});
+
+		it("should name npm before when it blocks an update, ahead of min-release-age", async () => {
+			const stalePath = join(agentDir, "npm", "node_modules", "stale-pkg");
+			mkdirSync(stalePath, { recursive: true });
+			writeFileSync(join(stalePath, "package.json"), JSON.stringify({ name: "stale-pkg", version: "1.0.0" }));
+			settingsManager.setPackages(["npm:stale-pkg"]);
+
+			vi.spyOn(packageManager as any, "runCommandCapture").mockImplementation(async (...callArgs: unknown[]) => {
+				const [_command, args] = callArgs as [string, string[]];
+				if (args[0] === "config" && args[2] === "before") {
+					return "2026-12-05\n";
+				}
+				if (args[0] === "config" && args[2] === "min-release-age") {
+					return "7\n";
+				}
+				return '"1.0.1"';
+			});
+			vi.spyOn(packageManager as any, "runCommand").mockResolvedValue(undefined);
+
+			const events: ProgressEvent[] = [];
+			packageManager.setProgressCallback((event) => events.push(event));
+
+			await packageManager.update();
+
+			const warnings = events.filter((event) => event.type === "progress");
+			expect(warnings).toHaveLength(1);
+			expect(warnings[0].message).toContain("npm config before=2026-12-05");
+			expect(warnings[0].message).not.toContain("min-release-age");
+			expect(warnings[0].message).not.toContain("registry metadata");
 		});
 
 		it("should suggest npm source prefixes for update lookups", async () => {
