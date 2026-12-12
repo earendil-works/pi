@@ -394,7 +394,10 @@ class Running {
 	}
 }
 
-/** What the person reads of a flow that failed with `error`: its own words, else that the sign-in failed. */
+/**
+ * What the person reads of a flow that failed with `error`: its own words (the form says pi-ai's in the person's words,
+ * `pi-ai-texts.ts`), else that the sign-in failed.
+ */
 function failedMessage(error: unknown): MessageData {
 	const why = error instanceof Error ? error.message.trim() : "";
 	return why === "" ? messages.message("failed") : messages.message("failedWith", why);

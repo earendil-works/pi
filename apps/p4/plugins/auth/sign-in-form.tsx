@@ -4,11 +4,14 @@
 // another device), and shows what the flow sends in the order it sends it, its steps numbered as they come: an address to open
 // (a row opening it in a new tab, never navigating the page), a device code (its row with Copy, then the address), a
 // question (a row with its field typed in place: text, a secret masked with Show, a pasted code; a choice as rows),
-// progress and notes (muted lines, with their links). It hands the finished attempt's id on. An ended attempt shows
-// its message with Try again. Leaving the form while the attempt runs cancels it. The credential is never in the page.
+// progress and notes (muted lines, with their links). pi-ai's texts show in the person's words (`pi-ai-texts.ts`),
+// the provider named. It hands the finished attempt's id on. An ended attempt shows its message (a failure's words
+// kept below it as a detail when the form doesn't know them) with Try again, which answers the attempt's choice as the
+// person last answered it (Anthropic's way of signing in), so it goes on where they were. Leaving the form while the
+// attempt runs cancels it. The credential is never in the page.
 
 import { Button, CopyButton, Input, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Context, type MessageData } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckIcon,
@@ -29,6 +32,7 @@ import { type ComponentType, type ReactNode, useCallback, useEffect, useRef, use
 import { type Attempt, type AttemptId, CredentialSignIn, type Notice, type Prompt, type PromptId } from "./contract.ts";
 import type { SignInFormProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { type Failure, failureOf, noteOf, optionOf, questionOf } from "./pi-ai-texts.ts";
 import styles from "./sign-in-form.module.css";
 
 /** The form: see the file's head. */
@@ -59,6 +63,28 @@ export function SignInFormView({ flow, name: providerName, onDone, onUndone, for
 		setMethod(next);
 		if (sign !== undefined) action.run((ctx) => startBy(next, ctx));
 	};
+	// The choice the person last made (its question's text and the option), and the one Try again answers for them.
+	const picked = useRef<Picked | undefined>(undefined);
+	const repeat = useRef<Picked | undefined>(undefined);
+	const asking = mine?.status === "working" ? mine.prompt : null;
+	const answer = (prompt: PromptId, value: string) => {
+		if (asking?.prompt === prompt && asking.type === "select")
+			picked.current = { said: asking.message, option: value };
+		action.run((ctx) => sign!.answer({ prompt, value }, ctx));
+	};
+	// The retried attempt's first question: the choice Try again repeats, if it asks it again; any other ends the repeat.
+	useEffect(() => {
+		const again = repeat.current;
+		if (again === undefined || asking === null) return;
+		repeat.current = undefined;
+		if (
+			asking.type === "select" &&
+			asking.message === again.said &&
+			asking.options.some(({ option }) => option === again.option)
+		) {
+			action.run((ctx) => sign!.answer({ prompt: asking.prompt, value: again.option }, ctx));
+		}
+	}, [asking, sign, action]);
 	// A running attempt is cancelled when the form goes (Cancel, Escape, Back); a finished one stays for the make.
 	const running = useRef<{ readonly attempt: Attempt | undefined; readonly cancel: (id: AttemptId) => void }>(
 		undefined,
@@ -106,7 +132,9 @@ export function SignInFormView({ flow, name: providerName, onDone, onUndone, for
 							key={id}
 							name={text(label)}
 							onChoose={() => {
-								if (id !== chosen) start(id);
+								if (id === chosen) return;
+								repeat.current = undefined;
+								start(id);
 							}}
 						/>
 					))}
@@ -115,14 +143,34 @@ export function SignInFormView({ flow, name: providerName, onDone, onUndone, for
 			{mine === undefined || mine.method !== chosen ? null : (
 				<AttemptSteps
 					attempt={mine}
-					onAnswer={(prompt, value) => action.run((ctx) => sign!.answer({ prompt, value }, ctx))}
-					onRetry={() => start(mine.method)}
+					onAnswer={answer}
+					onRetry={() => {
+						repeat.current = picked.current;
+						start(mine.method);
+					}}
 					providerName={providerName}
 				/>
 			)}
 			<ErrorLine text={action.error} />
 		</div>
 	);
+}
+
+/** A choice the person made: its question's text as the flow asked it, and the option. */
+type Picked = { readonly said: string; readonly option: string };
+
+/** What the person reads for `said` from the flow: its words as `known` says them, else as the flow said it. */
+function useSaid(): (said: string, known: MessageData | undefined) => string {
+	const text = useMessageText();
+	return (said, known) => (known === undefined ? said : text(known));
+}
+
+/** Why an attempt ended, as the person reads it: a flow's failure in their words (`failedWith` carries its text). */
+function endingOf(message: MessageData, providerName: string): Failure {
+	const why = message.params[0];
+	return message.namespace === messages.namespace && message.key === "failedWith" && typeof why === "string"
+		? failureOf(why, providerName)
+		: { message, detail: undefined };
 }
 
 /** A step's number in a row's icon column, one component per number (made once, kept). */
@@ -158,7 +206,6 @@ function AttemptSteps({
 	readonly onRetry: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const text = useMessageText();
 	const asking = attempt.status === "working" ? attempt.prompt : null;
 	// Each notice's first number, in the order they came.
 	let next = 1;
@@ -180,12 +227,18 @@ function AttemptSteps({
 						repeated={(note) => asking !== null && repeats(note, asking.message)}
 					/>
 				))}
-				{asking === null ? null : <PromptRows key={asking.prompt} n={next} onAnswer={onAnswer} prompt={asking} />}
+				{asking === null ? null : (
+					<PromptRows
+						key={asking.prompt}
+						n={next}
+						onAnswer={onAnswer}
+						prompt={asking}
+						providerName={providerName}
+					/>
+				)}
 				{attempt.status === "ended" ? (
 					<>
-						<li className={styles.note}>
-							<ErrorLine text={text(attempt.message)} />
-						</li>
+						<EndingRows ending={endingOf(attempt.message, providerName)} />
 						<ActionRow data={{ "data-providers-retry": "" }} label={t("tryAgain")} onChoose={onRetry} />
 					</>
 				) : null}
@@ -196,6 +249,21 @@ function AttemptSteps({
 			) : null}
 			{attempt.status === "done" ? <RowNote data={{ "data-providers-done": "" }}>{t("done")}</RowNote> : null}
 		</div>
+	);
+}
+
+/** Why the attempt ended, in the failure line, and the flow's own words under it as a muted detail when kept. */
+function EndingRows({ ending }: { readonly ending: Failure }) {
+	const text = useMessageText();
+	return (
+		<li className={styles.note}>
+			<ErrorLine text={text(ending.message)} />
+			{ending.detail === undefined ? null : (
+				<p className={styles.detail} data-providers-detail="">
+					{ending.detail}
+				</p>
+			)}
+		</li>
 	);
 }
 
@@ -235,11 +303,13 @@ function NoticeRows({
 	readonly repeated: (note: string) => boolean;
 }) {
 	const { t } = useMessages(messages);
+	const said = useSaid();
+	const note = (text: string) => said(text, noteOf(text, providerName));
 	switch (notice.type) {
 		case "info":
 			return repeated(notice.message) ? null : (
 				<NoteRow>
-					{notice.message}
+					{note(notice.message)}
 					{notice.links?.map(({ url, label }) => (
 						<a className={styles.link} href={url} key={url} rel="noopener" target="_blank">
 							{label ?? url}
@@ -257,7 +327,7 @@ function NoticeRows({
 						url={notice.url}
 					/>
 					{notice.instructions === undefined || repeated(notice.instructions) ? null : (
-						<NoteRow>{notice.instructions}</NoteRow>
+						<NoteRow>{note(notice.instructions)}</NoteRow>
 					)}
 				</>
 			);
@@ -282,7 +352,7 @@ function NoticeRows({
 				</>
 			);
 		case "progress":
-			return <NoteRow>{notice.message}</NoteRow>;
+			return <NoteRow>{note(notice.message)}</NoteRow>;
 	}
 }
 
@@ -326,13 +396,17 @@ function StepLink({
 function PromptRows({
 	prompt,
 	n,
+	providerName,
 	onAnswer,
 }: {
 	readonly prompt: Prompt;
 	readonly n: number;
+	readonly providerName: string;
 	readonly onAnswer: (prompt: PromptId, value: string) => void;
 }) {
 	const { t } = useMessages(messages);
+	const said = useSaid();
+	const question = said(prompt.message, questionOf(prompt.message, providerName));
 	const narrow = useNarrowViewport();
 	const [value, setValue] = useState("");
 	const [shown, setShown] = useState(false);
@@ -340,12 +414,12 @@ function PromptRows({
 	if (prompt.type === "select")
 		return (
 			<>
-				<NoteRow>{prompt.message}</NoteRow>
+				<NoteRow>{question}</NoteRow>
 				{prompt.options.map(({ option, label, description }) => (
 					<ValueRow
 						data={{ "data-providers-option": option }}
 						key={option}
-						label={label}
+						label={said(label, optionOf(label, providerName))}
 						onChoose={() => onAnswer(prompt.prompt, option)}
 						value={description}
 					/>
@@ -368,10 +442,10 @@ function PromptRows({
 					if (ready) onAnswer(prompt.prompt, value);
 				}}
 			>
-				<Text className={styles.promptMessage}>{prompt.message}</Text>
+				<Text className={styles.promptMessage}>{question}</Text>
 				<div className={styles.field}>
 					<Input
-						aria-label={prompt.message}
+						aria-label={question}
 						autoComplete="off"
 						autoFocus
 						data-providers-prompt={prompt.type}

@@ -122,3 +122,13 @@
 .stepLabel {
 	overflow-wrap: anywhere;
 }
+
+/* A failure's detail under its line: the flow's own words, muted, wrapping (an address or a server's answer). */
+.detail {
+	margin: 0;
+	padding-block-end: var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}

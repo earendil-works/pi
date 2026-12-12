@@ -5,7 +5,9 @@
 // new tab, never navigating the page); switching to the API key replaces the attempt; the key is masked with a show
 // toggle; the finished attempt makes the thing; its Settings part shows its provider, "Signed in", its models and, for
 // its maker (Manage), Sign in again; a login whose key follows an environment variable says so in its status, by the
-// variable's name, and that its changes aren't picked up while the server doesn't follow it. Skipped without
+// variable's name, and that its changes aren't picked up while the server doesn't follow it; pi-ai's texts in the
+// person's words (Anthropic's way of signing in asked plainly, a code from an older sign-in said with what to do, Try
+// again going on with the way the person picked: `pi-ai-texts.ts`). Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -161,7 +163,7 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-providers-prompt="text"]`);
 			assert.deepEqual(
 				await w.page.browser.evaluate(
-					`(() => { const form = document.querySelector("[data-providers-prompt]").closest("form"); return [/blank/.test(form.textContent), form.querySelector("[data-providers-submit]").disabled]; })()`,
+					`(() => { const form = document.querySelector("[data-providers-prompt]").closest("form"); return [/Leave it empty for github\\.com/.test(form.textContent), form.querySelector("[data-providers-submit]").disabled]; })()`,
 				),
 				[true, false],
 			);
@@ -169,4 +171,54 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
+});
+
+describe("pi-ai's sign-in texts in the person's words", { skip: BROWSER_SKIP }, () => {
+	for (const look of LOOKS) {
+		it(`asks Anthropic's way of signing in plainly, says a code from an older sign-in, and Try again goes on where it was (${look.viewport.width}px, ${look.colorScheme})`, async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], ...look });
+			const b = w.page.browser;
+			try {
+				await w.probe("add");
+				await w.shows("[data-things-make-choices]");
+				await b.type("[data-things-add-query]", "anthropic");
+				await w.shows(`[data-things-make="${KIND}"]`);
+				await b.click(`[data-things-make="${KIND}"]`);
+				// pi-ai's own choice ("Select Anthropic login method:", "Browser login (default)", "Copy code login
+				// (headless)") in plain words.
+				await w.shows(`[data-providers-option="copy_code"]`);
+				const form = `[data-providers-sign-in="${KIND}"]`;
+				assert.match(await b.text(form), /How do you want to sign in\?/);
+				assert.doesNotMatch(await b.text(form), /Select Anthropic login method|headless/);
+				assert.match(await b.text(`[data-providers-option="browser"]`), /^Sign in with your browser/);
+				assert.match(await b.text(`[data-providers-option="copy_code"]`), /^Paste a code instead/);
+				await b.click(`[data-providers-option="copy_code"]`);
+				await w.shows(`[data-providers-prompt="manual_code"]`);
+				const question = "Paste the code Anthropic shows after you sign in.";
+				assert.match(await b.text(form), /Sign in there, then copy the code Anthropic shows\./);
+				assert.match(await b.text(`[data-providers-question="manual_code"]`), new RegExp(question));
+				assert.equal(
+					await b.evaluate(`document.querySelector("[data-providers-prompt]").getAttribute("aria-label")`),
+					question,
+				);
+				// A code whose state is not this sign-in's: pi-ai's "OAuth state mismatch", said with what to do.
+				await b.type("[data-providers-prompt]", "abc#not-this-sign-in");
+				await b.click("[data-providers-submit]");
+				await w.shows("[data-providers-retry]");
+				assert.equal(
+					await b.text(`${form} [data-error-line]`),
+					"That code belongs to an older sign-in. Open Anthropic again and paste the new code.",
+				);
+				assert.equal(await b.evaluate(`document.querySelector("[data-providers-detail]")`), null);
+				// Try again answers pi-ai's choice as the person did: straight to the new address and the code's question.
+				await b.click("[data-providers-retry]");
+				await w.shows(`[data-providers-attempt="working"] [data-providers-prompt="manual_code"]`);
+				await w.shows(`[data-providers-attempt="working"] [data-providers-open]`);
+				assert.equal(await b.evaluate(`document.querySelector("[data-providers-option]")`), null);
+				assert.deepEqual(b.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
 });
