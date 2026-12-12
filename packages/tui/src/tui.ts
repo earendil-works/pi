@@ -369,8 +369,9 @@ type OverlayFocusRestorePolicy = "clear" | "preserve";
 export interface ChildLines {
 	readonly width: number;
 	readonly children: readonly Component[];
-	readonly parts: readonly (readonly string[])[];
-	readonly lines: string[];
+	/** Each child's lines. An unchanged child's entry takes the array it returned last, see renderChildLines. */
+	readonly parts: (readonly string[])[];
+	readonly lines: readonly string[];
 }
 
 function sameLines(a: readonly string[], b: readonly string[]): boolean {
@@ -389,27 +390,48 @@ function sameLines(a: readonly string[], b: readonly string[]): boolean {
  * then keep array identity, so every ancestor container skips its copy too. Without this, each
  * frame of a long fullscreen transcript copied every rendered line once per nesting level.
  * Callers must treat the returned lines as read-only, like any component's cached render output.
+ *
+ * Every child is rendered once per call, in order. An unchanged container allocates nothing: most
+ * containers of a long transcript are unchanged in a frame. A child that returns a new array with
+ * the same lines replaces its entry in `previous.parts`, so the next frame compares it by identity
+ * instead of line by line.
  */
 export function renderChildLines(
 	children: readonly Component[],
 	width: number,
 	previous: ChildLines | undefined,
 ): ChildLines {
-	const parts = children.map((child) => child.render(width));
-	if (
-		previous?.width === width &&
-		previous.children.length === children.length &&
-		children.every(
-			(child, index) => child === previous.children[index] && sameLines(parts[index]!, previous.parts[index]!),
-		)
-	) {
-		return previous;
+	const count = children.length;
+	const reusable = previous?.width === width && previous.children.length === count ? previous : undefined;
+	// Collected from the first changed child on; before it, reusable.parts holds this frame's arrays.
+	let parts: (readonly string[])[] | undefined = reusable ? undefined : [];
+	for (let index = 0; index < count; index++) {
+		const child = children[index]!;
+		const part = child.render(width);
+		if (parts) {
+			parts.push(part);
+			continue;
+		}
+		if (child === reusable!.children[index]) {
+			const previousPart = reusable!.parts[index]!;
+			if (part === previousPart) continue;
+			if (sameLines(part, previousPart)) {
+				reusable!.parts[index] = part;
+				continue;
+			}
+		}
+		parts = reusable!.parts.slice(0, index);
+		parts.push(part);
 	}
-	const lines: string[] = [];
+	if (!parts) return reusable!;
+	let total = 0;
+	for (const part of parts) total += part.length;
+	const lines: string[] = new Array(total);
+	let at = 0;
 	for (const part of parts) {
-		for (const line of part) lines.push(line);
+		for (let index = 0; index < part.length; index++) lines[at++] = part[index]!;
 	}
-	return { width, children: [...children], parts, lines };
+	return { width, children: children.slice(), parts, lines };
 }
 
 /** Dispatch a mouse event to the child of a vertical child layout that covers its row. */

@@ -18,11 +18,13 @@ export class Spacer implements Component {
 		// No cached state to invalidate currently
 	}
 
-	render(_width: number): string[] {
-		const result: string[] = [];
-		for (let i = 0; i < this.lines; i++) {
-			result.push("");
-		}
-		return result;
+	private cached: readonly string[] = [];
+
+	render(_width: number): readonly string[] {
+		// As many rows as the loop this replaced pushed: none for zero, negative or NaN, rounded up otherwise.
+		const count = this.lines > 0 ? Math.ceil(this.lines) : 0;
+		// One array across frames, so the parent sees an unchanged child by identity.
+		if (this.cached.length !== count) this.cached = new Array<string>(count).fill("");
+		return this.cached;
 	}
 }

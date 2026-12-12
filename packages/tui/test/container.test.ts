@@ -70,6 +70,51 @@ describe("container output reuse", () => {
 		assert.notStrictEqual(box.render(20), first);
 	});
 
+	it("compares a child by identity again after it returned new equal lines", () => {
+		const lines = ["same"];
+		let current = lines;
+		const child = { render: () => current, invalidate: () => {} };
+		const container = new Container();
+		container.addChild(child);
+		container.addChild(new Text("tail", 0, 0));
+		const first = container.render(20);
+
+		// A new array with equal lines, e.g. after invalidate(): the output stays, and the entry takes the new array.
+		current = ["same"];
+		assert.strictEqual(container.render(20), first);
+		const comparisons = countComparisons(current, () => container.render(20));
+		assert.strictEqual(comparisons, 0);
+	});
+
+	it("builds changed output from this frame's child lines", () => {
+		const head = new Text("head", 0, 0);
+		const tail = new Text("tail", 0, 0);
+		const container = new Container();
+		container.addChild(head);
+		container.addChild(tail);
+		container.render(20);
+
+		tail.setText("changed");
+		assert.deepStrictEqual(
+			container.render(20).map((line) => line.trimEnd()),
+			["head", "changed"],
+		);
+		head.setText("first\nsecond");
+		assert.deepStrictEqual(
+			container.render(20).map((line) => line.trimEnd()),
+			["first", "second", "changed"],
+		);
+	});
+
+	it("renders a spacer's row count like before and keeps its array", () => {
+		const rows = (lines: number) => new Spacer(lines).render(10).length;
+		assert.deepStrictEqual([rows(0), rows(-1), rows(Number.NaN), rows(1.5), rows(2)], [0, 0, 0, 2, 2]);
+		const spacer = new Spacer(2);
+		assert.strictEqual(spacer.render(10), spacer.render(20));
+		spacer.setLines(3);
+		assert.strictEqual(spacer.render(10).length, 3);
+	});
+
 	it("dispatches mouse events by the rendered child heights", () => {
 		const hits: string[] = [];
 		const target = (name: string, lines: number) => ({
@@ -89,3 +134,17 @@ describe("container output reuse", () => {
 		assert.deepStrictEqual(hits, ["second", "first"]);
 	});
 });
+
+/** Count element reads of `lines` while `run` runs; zero means it was only compared by identity. */
+function countComparisons(lines: string[], run: () => void): number {
+	let reads = 0;
+	const original = lines[0];
+	Object.defineProperty(lines, 0, {
+		get: () => {
+			reads++;
+			return original;
+		},
+	});
+	run();
+	return reads;
+}
