@@ -25,6 +25,7 @@
 - Fixed `Editor` and `Input` undo history growing without bound: each undo step holds a full copy of the text, so typing into a large prompt kept adding copies. The history now keeps the last 1,000 steps. Typing 3,000 words into a 180 KB prompt holds about 200 MB instead of 580 MB ([#13059](https://github.com/earendil-works/pi/pull/13059))
 - Fixed long transcripts doing work for unchanged components on every frame: a container whose children did not change allocates nothing, a child that returns new but equal lines is compared by identity again from the next frame, and `Spacer` returns the same array. A streaming frame of a 4,500-entry session takes about 12 ms instead of 20, and peak memory while streaming drops from about 1 GB to 500-700 MB ([#13060](https://github.com/earendil-works/pi/pull/13060))
 - Fixed every `Box` building a background sample string on every frame: on a long transcript with thousands of tool rows this was about 12% of all allocation while a message streamed ([#13061](https://github.com/earendil-works/pi/pull/13061))
+- Fixed nested containers copying all their lines at every level: a plain `Container` inside another is joined once, by the outermost one. In fullscreen, a streaming frame of a long transcript copies the transcript once instead of twice ([#13064](https://github.com/earendil-works/pi/pull/13064))
 
 ## [1.10.0] - 2026-12-11
 
