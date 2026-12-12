@@ -310,21 +310,15 @@ struct WindowMachine: Equatable {
 		return [.giveAgain, .reload(origin: page.origin, route: route ?? "/")]
 	}
 
-	/// The fallback, keeping a page's navigation under way and its retry for Show anyway (none from a sign-in step).
+	/// The fallback, keeping a loading page's navigation under way and its retry for Show anyway (none from a sign-in
+	/// step; a page shown is never recovered, so never comes here).
 	private mutating func fallback(_ origin: URL, _ reason: WindowState.Reason, document: Bool) -> [WindowState.Effect]
 	{
 		var fallback = WindowState.Fallback(origin: origin, reason: reason, document: document)
-		switch state {
-		case .loading(let loading):
+		if case .loading(let loading) = state {
 			fallback.navigating = loading.navigation != nil
 			fallback.retry = loading.retry
 			fallback.signedOutMeanwhile = document && loading.navigation?.signedOutMeanwhile == true
-		case .shown(let shown):
-			fallback.navigating = shown.navigating
-			fallback.retry = shown.retry
-			fallback.signedOutMeanwhile = document && shown.signedOutMeanwhile
-		default:
-			break
 		}
 		state = .fallback(fallback)
 		return []
@@ -374,12 +368,8 @@ struct WindowMachine: Equatable {
 			// Followed under the cover for Show anyway; unsettled, another navigation is under way. A retry owed is
 			// asked at a settled end, as on a page: Show anyway then finds none owed with nothing left to ask it.
 			fallback.navigating = !settled
-			var effects: [WindowState.Effect] = []
-			if settled, fallback.retry == .owed {
-				fallback.retry = .asking
-				effects = [.hello]
-			}
 			state = .fallback(fallback)
+			let effects = settled ? owedHello() : []
 			// A `signedOut` kept meanwhile: its document is there and has no sign-in, so Sign in is the offer.
 			if settled, fallback.signedOutMeanwhile { state = .signedOut(origin: fallback.origin) }
 			return effects
@@ -426,52 +416,30 @@ struct WindowMachine: Equatable {
 	}
 
 	/// A failed script (D1): aborted by a navigation, owed to its end; else one fresh `hello`; its failure ends it.
+	///
+	/// That one failing too leaves a shown page shown and asking, asking no more until a commit or a later `hello` that
+	/// ran (the pointer given again with the fresh `hello` would fail too and ask again without end); a covered page
+	/// gets the fallback, its retry ended; under the fallback already, the retry ends as a covered page's would (else
+	/// Show anyway restored it asking).
 	private mutating func scriptFailed() -> [WindowState.Effect] {
+		guard let retry = state.retry else { return [] }
+		if state.isNavigating {
+			state = state.retry(retry, becomes: .owed)
+			return []
+		}
+		if retry != .asking {
+			state = state.retry(retry, becomes: .asking)
+			return [.hello]
+		}
 		switch state {
-		case .loading(var loading):
-			if loading.navigation != nil {
-				loading.retry = .owed
-			} else if loading.retry != .asking {
-				loading.retry = .asking
-				state = .loading(loading)
-				return [.hello]
-			} else {
-				// The retry ends with it: after Show anyway, the next failure is owed its one fresh `hello` (Opus and
-				// Astra, review round 41: as the reference).
-				loading.retry = .clear
-				state = .loading(loading)
-				return fallback(loading.origin, .notReady, document: loading.document)
-			}
-			state = .loading(loading)
+		case .shown:
 			return []
-		case .shown(var shown):
-			if shown.navigating {
-				shown.retry = .owed
-			} else if shown.retry != .asking {
-				shown.retry = .asking
-				state = .shown(shown)
-				return [.hello]
-			}
-			// Its fresh `hello` failed too: a shown page stays shown, still asking, and asks no more until a commit or
-			// a later `hello` that ran (the pointer given again with the fresh `hello` would fail too and ask again
-			// without end: Astra, review round 38).
-			state = .shown(shown)
-			return []
-		case .fallback(var fallback):
-			// Under the cover the page goes on; where a covered page would get the fallback, the retry ends (Astra,
-			// review round 44: else Show anyway restored it asking).
-			if fallback.navigating {
-				fallback.retry = .owed
-			} else if fallback.retry != .asking {
-				fallback.retry = .asking
-				state = .fallback(fallback)
-				return [.hello]
-			} else {
-				fallback.retry = .clear
-			}
-			state = .fallback(fallback)
-			return []
+		case .loading(let loading):
+			// After Show anyway, the next failure is owed its one fresh `hello`, as the reference's.
+			state = state.retry(.asking, becomes: .clear)
+			return fallback(loading.origin, .notReady, document: loading.document)
 		default:
+			state = state.retry(.asking, becomes: .clear)
 			return []
 		}
 	}
@@ -869,12 +837,23 @@ enum WindowState: Equatable {
 		return loading.cutOff && loading.navigation == nil
 	}
 
-	/// The retry of a page loading or shown.
+	/// The retry of a page loading, shown or under the fallback.
 	fileprivate var retry: Retry? {
 		switch self {
 		case .loading(let loading): loading.retry
 		case .shown(let shown): shown.retry
+		case .fallback(let fallback): fallback.retry
 		default: nil
+		}
+	}
+
+	/// Whether a navigation away from the page's document is under way, also under the fallback.
+	fileprivate var isNavigating: Bool {
+		switch self {
+		case .loading(let loading): loading.navigation != nil
+		case .shown(let shown): shown.navigating
+		case .fallback(let fallback): fallback.navigating
+		default: false
 		}
 	}
 
