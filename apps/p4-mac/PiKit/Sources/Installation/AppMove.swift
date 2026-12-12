@@ -1,8 +1,8 @@
-// The move to Applications at launch (owner, 2026-12-05, ERNDL-1198): the app's own step, before its Pi's first
-// start, since where the app runs is the app's, whichever Pis it shows. Run from a read-only volume (its mounted disk
-// image, or a path macOS translocated it to), the app asks the person; Move copies it to Applications
-// (AppLocation.swift), has the moved app start once this one quit, and quits; Not Now, or a move that failed (said in
-// an alert), stays where the app is. One value, the move's phase, says where it is; while the app moves, the windows'
+// The move to Applications at launch (owner, 2026-12-05, ERNDL-1198): the app's own step, before its Pi's first start,
+// since where the app runs is the app's, whichever Pis it shows. Run from a read-only volume (its mounted disk image,
+// or a path macOS translocated it to), the app asks the person; Move copies it to Applications (AppLocation.swift), has
+// the moved app start once this one quit (Relaunch.swift), and quits; Not Now, or a move that failed (said in an
+// alert), stays where the app is. One value, the move's phase, says where it is; while the app moves, the windows'
 // covers say so. Once the app stays, what the launch does next is the app delegate's (PiAppDelegate.swift).
 
 import AppKit
@@ -116,8 +116,16 @@ public final class AppMove {
 	@concurrent private static func move(
 		_ bundle: URL, into folder: @Sendable () throws -> URL
 	) async throws -> (moved: URL, diskImage: URL?) {
-		let moved = try await AppLocation.move(bundle, into: try folder())
+		let moved = try await AppLocation.move(bundle, into: try folder(), isRunning: isRunning)
 		return (moved, AppLocation.diskImage(of: bundle))
+	}
+
+	/// Whether an app runs from `app`.
+	///
+	/// It reads `NSWorkspace.runningApplications` off the main thread, which the SDK documents as thread-safe.
+	nonisolated private static func isRunning(_ app: URL) -> Bool {
+		let path = app.standardizedFileURL.path
+		return NSWorkspace.shared.runningApplications.contains { $0.bundleURL?.standardizedFileURL.path == path }
 	}
 }
 
@@ -165,6 +173,6 @@ extension AppMove.Actions {
 			alert.informativeText = failure.detail
 			alert.runModal()
 		},
-		relaunch: { app, diskImage in try await AppLocation.relaunch(app, ejecting: diskImage) },
+		relaunch: { app, diskImage in try await Relaunch.arrange(app, ejecting: diskImage) },
 		quit: { NSApp.terminate(nil) })
 }

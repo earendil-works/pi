@@ -7,14 +7,12 @@
 // The move copies the bundle with `ditto` (25 to 27 s out of the mounted DMG, measured 2026-12-09) into a staging name
 // beside the destination, takes the quarantine off every file of the copy (it would have macOS translocate the copy
 // again: the person did not move it in the Finder; `ditto --noqtn` keeps it, measured on macOS 27.2), then renames it
-// into place: no half-copied app is ever there. A copy of this app already there (the same bundle id) goes to the
-// Trash first, unless it runs; any other app there is never touched, and stops the move: p2's `Pi.app`
-// (`com.earendil.pi`) has this app's name. Both are asked again once the copy is ready (the copy takes half a minute,
-// in which the person may open or replace what is there). Then the moved app is
-// started once this one quit, and the disk image is ejected; a translocated original stays where it is (finding it
-// needs a private Security call).
+// into place: no half-copied app is ever there. A copy of this app already there (the same bundle id) goes to the Trash
+// first, unless it runs; any other app there is never touched, and stops the move: p2's `Pi.app` (`com.earendil.pi`)
+// has this app's name. Both are asked again once the copy is ready (the copy takes half a minute, in which the person
+// may open or replace what is there). Then the moved app is started once this one quit, and the disk image is ejected
+// (Relaunch.swift); a translocated original stays where it is (finding it needs a private Security call).
 
-import AppKit
 import Darwin
 import Foundation
 
@@ -87,11 +85,12 @@ enum AppLocation {
 	/// copy of itself already there (if any) to the Trash, then the rename.
 	///
 	/// Only a copy of itself is replaced, an app of the same bundle id, and not while it runs (`isRunning` says whether
-	/// an app at a path runs; the default reads `NSWorkspace.runningApplications` off the main thread, which the SDK
-	/// documents as thread-safe); anything else there stops the move, untouched (`otherApp`). Off the caller's actor
-	/// (`@concurrent`): the walk that takes the quarantine off, the trash and the rename block their thread.
+	/// an app runs from a path); anything else there stops the move, untouched (`otherApp`). `trash` puts what is at a
+	/// path in the Trash. Off the caller's actor (`@concurrent`): the walk that takes the quarantine off, the trash and
+	/// the rename block their thread.
 	@concurrent static func move(
-		_ bundle: URL, into folder: URL, isRunning: (URL) -> Bool = AppLocation.isRunning
+		_ bundle: URL, into folder: URL, isRunning: (URL) -> Bool,
+		trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
 	) async throws -> URL {
 		let destination = folder.appending(path: bundle.lastPathComponent, directoryHint: .isDirectory)
 		let own = bundleID(of: bundle)
@@ -117,7 +116,7 @@ enum AppLocation {
 		do {
 			try unquarantine(staging)
 			// Asked again: the copy took half a minute, in which the person may have opened or replaced what is there.
-			if try replaceable() { try FileManager.default.trashItem(at: destination, resultingItemURL: nil) }
+			if try replaceable() { try trash(destination) }
 			try FileManager.default.moveItem(at: staging, to: destination)
 		} catch {
 			try? FileManager.default.removeItem(at: staging)
@@ -150,32 +149,5 @@ enum AppLocation {
 				throw AppMoveError.quarantineKept("\(path): \(error.reason)")
 			}
 		}
-	}
-
-	/// Whether an app runs from `app`.
-	static func isRunning(_ app: URL) -> Bool {
-		let path = app.standardizedFileURL.path
-		return NSWorkspace.shared.runningApplications.contains { $0.bundleURL?.standardizedFileURL.path == path }
-	}
-
-	/// Starts the app at `app` once this process (`pid`) ended, then ejects `diskImage`, if any: a shell in a session
-	/// of its own, so the app's end does not end it (launchd ends what is left in an app's process group).
-	///
-	/// Off the caller's actor (`@concurrent`): the spawn is a system call the main actor need not wait for.
-	///
-	/// - Returns: The shell's pid.
-	@discardableResult @concurrent static func relaunch(
-		_ app: URL, ejecting diskImage: URL?, after pid: pid_t = getpid()
-	) async throws -> pid_t {
-		// At most a minute's wait for the app's end: a pid taken again by another process ends it too.
-		let script = """
-			n=0; while kill -0 "$1" 2>/dev/null && [ "$n" -lt 300 ]; do sleep 0.2; n=$((n + 1)); done
-			/usr/bin/open "$2"
-			[ -z "$3" ] || /usr/bin/hdiutil detach -quiet "$3"
-			"""
-		return try ChildProcess.spawn(
-			"/bin/sh",
-			["-c", script, "sh", String(pid), app.standardizedFileURL.path, diskImage?.standardizedFileURL.path ?? ""],
-			leading: .session)
 	}
 }

@@ -181,14 +181,15 @@ The packaged app starts the Pi it shows when none runs (ERNDL-1198, part A), as 
 (`LocalPiState.swift`, run by `LocalPi.swift`) beside the window's, which it leaves as it is: that table is shared with
 the Windows app, and a start is the Pi's, which all its windows share.
 
-- **Where the app runs** is the app's own step at launch, before the start (`AppMove.swift`, `AppLocation.swift`). From
-  a read-only volume (its mounted disk image, or a path macOS translocated it to) it first offers to move itself to
-  Applications (`/Applications`, else `~/Applications`) and relaunch from there (owner, 2026-12-05): from the DMG the
-  runtime is copied across volumes, file by file with every hash checked, where from Applications it is one APFS clone
-  (the figures: `AppLocation.swift`). The move copies the app with `ditto`, takes the quarantine off every file (else
-  macOS translocates it again), renames it into place (a copy of itself there, the same bundle id, goes to the
-  Trash unless it runs; any other app there, as p2's `Pi.app`, is left as it is and stops the move; both asked again
-  once the copy is ready), starts it once this one quit and ejects the disk image. Not Now, or a move that failed or
+- **Where the app runs** is the app's own step at launch, before the start (`AppMove.swift`, `AppLocation.swift`,
+  `Relaunch.swift`). From a read-only volume (its mounted disk image, or a path macOS translocated it to) it first
+  offers to move itself to Applications (`/Applications`, else `~/Applications`) and relaunch from there (owner,
+  2026-12-05): from the DMG the runtime is copied across volumes, file by file with every hash checked, where from
+  Applications it is one APFS clone (the figures: `AppLocation.swift`). The move copies the app with `ditto`, takes the
+  quarantine off every file (else macOS translocates it again), renames it into place (a copy of itself there, the
+  same bundle id, goes to the Trash unless it runs; any other app there, as p2's `Pi.app`, is left as it is and stops
+  the move; both asked again once the copy is ready), starts it once this one quit and ejects the disk image; an app
+  still running a minute after it was to quit is neither relaunched nor ejected. Not Now, or a move that failed or
   stopped, goes on with the start from where the app is; so does a moved app that could not be set to start from
   Applications, which the alert says apart.
 - **When.** At launch, and when the person asks (the cover's Start Pi or Try Again); never by itself later (owner,
@@ -363,10 +364,10 @@ extended attribute holding a code signature makes no delta at all (only Mach-O f
   `scripts/`). The files that need no UI (`SafeAreas.swift`, `WindowState.swift`, `HostBridgeWire.swift`,
   `BridgeOutbox.swift`, `PagePointer.swift`, `ChildProcess.swift`, `CommandChannel.swift`, `LocalSocket.swift`,
   `LocalPiState.swift`, `LoginEnvironment.swift`, `PiChoice.swift`, `PiDataStore.swift`, `Quarantine.swift`,
-  `Runtime.swift`, `UpdateMachine.swift`, `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or Sparkle and stay nonisolated, a rule
-  reviews hold. The window's states (`WindowState.swift`) are ERNDL-1474's "The window's states" with ERNDL-1185's
-  recovery, shared with the Windows app and checked against the traces of
-  `apps/p4/plugins/host-bridge/spec/reference-window.ts`; the bridge's wire format is
+  `Runtime.swift`, `AppLocation.swift`, `Relaunch.swift`, `UpdateMachine.swift`, `Logger+Pi.swift`) import no AppKit,
+  WebKit, SwiftUI or Sparkle and stay nonisolated, a rule reviews hold. The window's states (`WindowState.swift`) are
+  ERNDL-1474's "The window's states" with ERNDL-1185's recovery, shared with the Windows app and checked against the
+  traces of `apps/p4/plugins/host-bridge/spec/reference-window.ts`; the bridge's wire format is
   `apps/p4/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its shared stand-in page and conformance cases
   from `apps/p4/plugins/host-bridge/spec/fixture/`. Each file says what it is for in its first comment.
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
