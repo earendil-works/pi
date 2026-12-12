@@ -224,6 +224,7 @@ export const catalog = {
 		removeFromGroup: (group: string) => `Aus ${group} entfernen`,
 		removeMemberNote: (name: string, group: string) =>
 			`Entfernt ${name} aus ${group}; die Person behält ihre Rechte an anderen Orten.`,
+		memberNoPage: "Die Seite dieser Person öffnet sich an einem Ort, den du mit ihr teilst.",
 		usedIn: "Verwendet in",
 		roleInPlace: (place: string) => `Rolle in ${place}`,
 		noRole: "Keine Rolle",
