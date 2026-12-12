@@ -5,6 +5,7 @@
 
 import { type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import { useHeld, useLive, useThings, useWatch } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { SessionDefaultsKind } from "./contract.ts";
 
 /**
@@ -19,5 +20,6 @@ export function useNearestDefaults(workspace: WorkspaceId) {
 	);
 	const defaults = useWatch(ref === undefined ? undefined : withTicks(ref, "read")?.defaults);
 	const known = listed.kind !== "loading" && (row === undefined || defaults !== undefined);
-	return { row, defaults, known };
+	// One answer while its parts stay (each one object per change).
+	return useMemo(() => ({ row, defaults, known }), [row, defaults, known]);
 }

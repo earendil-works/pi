@@ -5,10 +5,10 @@
 // `view` where it shows such things, and `error` (a refused read or move) as it shows errors. Hook only, in the base's
 // page code (`/v1/web`); the components are the tokens'.
 
-import type { P4Principal } from "@earendil-works/p4/v1";
+import type { Host, P4Principal } from "@earendil-works/p4/v1";
 import { useHost, useRegistry } from "@earendil-works/p4/v1/web";
-import { createElement, type ReactNode, useState } from "react";
-import { MoveDialog, MovedNotice, useAction } from "./contract.web.ts";
+import { createElement, type ReactNode, useCallback, useMemo, useState } from "react";
+import { type Action, MoveDialog, MovedNotice, useAction } from "./contract.web.ts";
 import { MoveOptions } from "./move-options.ts";
 import { type MoveTarget, moveFrom, readMove, takesNothing } from "./move-read.ts";
 
@@ -31,44 +31,57 @@ export function useMoveDrop(): MoveDrop {
 	const options = useRegistry(MoveOptions) ?? NO_OPTIONS;
 	const action = useAction();
 	const [shown, setShown] = useState<Shown | undefined>(undefined);
-	const drop = (args: MoveDropArgs) =>
-		action.run(async (ctx) => {
-			const read = await readMove(host, options, args, ctx);
-			if (!takesNothing(read.report) || read.offers.some((offer) => offer.byDefault)) {
-				setShown({ kind: "dialog", move: args });
-				return;
-			}
-			await moveFrom(host, args, ctx);
-			setShown({ kind: "notice", move: args });
-		});
-	const close = () => setShown(undefined);
-	const view =
-		shown === undefined
-			? null
-			: shown.kind === "dialog"
-				? createElement(MoveDialog, {
-						moving: "workspace",
-						kind: shown.move.kind,
-						onClose: close,
-						parent: shown.move.parent,
-						to: shown.move.to,
-						workspace: shown.move.workspace,
-					})
-				: createElement(MovedNotice, {
-						onDone: close,
-						// Back where it was: from its new parent to its old one, under the same checks.
-						onUndo: () =>
-							action.run((ctx) =>
-								moveFrom(
-									host,
-									{ parent: shown.move.to, workspace: shown.move.workspace, to: shown.move.parent },
-									ctx,
-								),
+	const { run, error } = action;
+	// `drop` and `view` change only with what they read: a row or a memo keyed on them holds while nothing changed.
+	const drop = useCallback(
+		(args: MoveDropArgs) =>
+			run(async (ctx) => {
+				const read = await readMove(host, options, args, ctx);
+				if (!takesNothing(read.report) || read.offers.some((offer) => offer.byDefault)) {
+					setShown({ kind: "dialog", move: args });
+					return;
+				}
+				await moveFrom(host, args, ctx);
+				setShown({ kind: "notice", move: args });
+			}),
+		[run, host, options],
+	);
+	const view = useMemo(() => shownView(shown, host, run, () => setShown(undefined)), [shown, host, run]);
+	return useMemo(() => ({ drop, view, error }), [drop, view, error]);
+}
+
+/** What a drop shows after it (`shown`): the dialog, the notice with its Undo (`run`), or nothing. */
+function shownView(
+	shown: Shown | undefined,
+	host: Host<P4Principal>,
+	run: Action["run"],
+	close: () => void,
+): ReactNode {
+	return shown === undefined
+		? null
+		: shown.kind === "dialog"
+			? createElement(MoveDialog, {
+					moving: "workspace",
+					kind: shown.move.kind,
+					onClose: close,
+					parent: shown.move.parent,
+					to: shown.move.to,
+					workspace: shown.move.workspace,
+				})
+			: createElement(MovedNotice, {
+					onDone: close,
+					// Back where it was: from its new parent to its old one, under the same checks.
+					onUndo: () =>
+						run((ctx) =>
+							moveFrom(
+								host,
+								{ parent: shown.move.to, workspace: shown.move.workspace, to: shown.move.parent },
+								ctx,
 							),
-						name: shown.move.name,
-						toName: shown.move.toName,
-					});
-	return { drop, view, error: action.error };
+						),
+					name: shown.move.name,
+					toName: shown.move.toName,
+				});
 }
 
 const NO_OPTIONS: readonly never[] = [];

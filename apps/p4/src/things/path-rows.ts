@@ -6,7 +6,9 @@
 
 import type { GroupId, PathRow, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Target } from "@earendil-works/p4/v1/web";
+import { answerCache } from "./answer-cache.ts";
 import { useLocate } from "./lists-page.ts";
+import type { LocateAnswer } from "./locate.ts";
 
 /**
  * A target's path rows: loading, denied (no list would show it to this reader), or the rows from Pi down to its
@@ -20,14 +22,18 @@ export type PathRows =
 /** The path rows of `target` (none: nothing held, loading). */
 export function usePathRows(target: Target | undefined): PathRows {
 	const located = useLocate(target === undefined ? undefined : locateOf(target));
-	if (located.kind !== "ready") return located;
+	return located.kind === "ready" ? rowsOf(located) : located;
+}
+
+/** A target located as its path rows: one answer per `Locate` answer, shared by every reader. */
+const rowsOf = answerCache((located: Extract<LocateAnswer, { readonly kind: "ready" }>): PathRows => {
 	switch (located.placement) {
 		case "workspace":
 			return { kind: "ready", rows: located.path, end: undefined };
 		default:
 			return { kind: "ready", rows: located.path, end: located.row.name };
 	}
-}
+});
 
 /** Whether `rows` are exactly the workspaces `path` names, id by id: an address names its target's real path. */
 export function isPathOf(rows: readonly PathRow[], path: readonly string[]): boolean {

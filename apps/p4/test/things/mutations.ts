@@ -11,6 +11,9 @@ const KEYED = "test/things/keyed-make.test.ts";
 /** The children, inert ancestors and paths to presence held through `Workspace` (ERNDL-1410). */
 const WORKSPACE_OBJECT = "test/things/workspace-object.test.ts";
 
+/** The page hooks' identity: each the same answer while nothing changed, the next one when something did. */
+const IDENTITY = "test/hook-identity.test.ts";
+
 /** The page hooks' browser tests (ERNDL-1271, moved there from ERNDL-1244): run with `P4_BROWSER_TESTS=1`. */
 const HOOKS = {
 	page: "test/things/thing-page.test.ts",
@@ -549,6 +552,14 @@ const APPS: readonly Mutation[] = [
 		replace: "workspace === under",
 		tests: ["test/things/locate.test.ts"],
 	},
+	{
+		rule: "a whole list answers one object per value it tells (ERNDL-1732, in a browser)",
+		file: "src/things/lists-page.ts",
+		find: "return wholeOf(list) as WholeHold<R>;",
+		replace: 'return { kind: "ready", rows: list.rows } as WholeHold<R>;',
+		tests: [IDENTITY],
+		fails: "the hooks keep their identity while nothing changed",
+	},
 ];
 
 /** The moved-in page hooks' rules, each undone (ERNDL-1271). */
@@ -581,7 +592,7 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: a hold stays ready while it loads again after it was live",
 		file: "src/things/thing-page.ts",
-		find: 'if (live !== undefined) return { kind: "ready", ref, state };',
+		find: 'if (granted !== undefined) return { kind: "ready", ref, state };',
 		replace: "",
 		tests: [HOOKS.page],
 		fails: "the view stayed up while it loaded again",
@@ -1441,8 +1452,8 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "a target gone while shown goes up to the nearest place left (in a browser)",
 		file: "src/things/page-view.ts",
-		find: "return up ?? decide(route, rows, real, follows, apps, app, pick);",
-		replace: "return decide(route, rows, real, follows, apps, app, pick);",
+		find: "() => up ?? decide(route, rows, real, follows, apps, app, pick),",
+		replace: "() => decide(route, rows, real, follows, apps, app, pick),",
 		tests: ["plugins/coding/test/back-stack.test.ts"],
 	},
 	{
@@ -1520,8 +1531,8 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "a make form keeps what it first read of the thing it overrides once it can't read it any more",
 		file: "src/things/overridden-start.ts",
-		find: "return { start, source: held.kind };",
-		replace: "return { start: value, source: held.kind };",
+		find: "return useMemo(() => ({ start, source }), [start, source]);",
+		replace: "return useMemo(() => ({ start: value, source }), [value, source]);",
 		tests: ["plugins/tools/test/web.test.ts", "plugins/sessions/test/defaults-form.test.ts"],
 	},
 	{
@@ -5343,7 +5354,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the picker's agents append the next page at more (in a browser)",
 		file: "src/things/lists-page.ts",
-		find: "rows: appended(shown.rows, page.rows)",
+		find: "rows: appended(pages.rows, page.rows)",
 		replace: "rows: page.rows",
 		tests: ["plugins/things/test/lists-page.test.ts"],
 	},

@@ -8,7 +8,7 @@
 // make form that overrides (coding tools, session defaults, AGENTS.md files).
 
 import { type ThingId, type TickName, type WithTicks, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { AnyKind, IdOf } from "./kind.ts";
 import { useThing } from "./thing-page.ts";
 
@@ -43,5 +43,7 @@ export function useOverriddenStart<K extends AnyKind, T>(
 	const [start, setStart] = useState<T>();
 	if (start === undefined && value !== undefined) setStart(value);
 	else if (start === undefined && held.kind === "denied") setStart(first);
-	return { start, source: held.kind };
+	const source = held.kind;
+	// One answer while the start and the hold's state stay.
+	return useMemo(() => ({ start, source }), [start, source]);
 }

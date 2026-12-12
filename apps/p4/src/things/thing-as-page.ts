@@ -11,6 +11,7 @@
 import { BACKGROUND_CONTEXT, type PluginError, reportError, type WorkspaceId } from "@earendil-works/p4/v1";
 import { useHeld, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo } from "react";
+import { answerCache } from "./answer-cache.ts";
 import { type Advertised, advertisedKinds, INTERFACE_MISMATCH, INTERFACE_VERSION, pageBinding } from "./binding.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
@@ -54,11 +55,24 @@ export function useThingAs<I extends ThingInterface>(
 	}, [choice, page, Interface]);
 	if (located.kind === "denied") return DENIED;
 	if (choice === undefined) return LOADING;
-	if (choice.kind === "refused") return { kind: "unavailable", error: choice.error };
+	if (choice.kind === "refused") return unavailableOf(choice);
 	if (hold.kind !== "ready") return hold;
 	// The bound version implements `Interface` exactly (its identity), so its reference has the interface's members.
-	return { kind: "ready", ref: hold.ref as unknown as InterfaceRef<I> };
+	return readyOf(hold) as InterfaceHold<I>;
 }
+
+/** A refused binding as the hook answers it: one answer per refusal. */
+const unavailableOf = answerCache(
+	(choice: { readonly error: PluginError }) => ({ kind: "unavailable", error: choice.error }) as const,
+);
+
+/** A ready hold as the interface's: one answer per hold answer (a new one per state and grant). */
+const readyOf = answerCache(
+	(hold: { readonly ref: unknown }): InterfaceHold<ThingInterface> => ({
+		kind: "ready",
+		ref: hold.ref as InterfaceRef<ThingInterface>,
+	}),
+);
 
 /** Every kind's data the server advertises (`ThingKindsView`), held while the component is mounted. */
 export function useKindsView(): Advertised | undefined {

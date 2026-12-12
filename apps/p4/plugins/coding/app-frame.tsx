@@ -5,7 +5,7 @@ import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
 import { MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
 import { AppSwitcher, ChromeMenu, type ChromeVariant } from "@earendil-works/p4/v1/web/chrome";
 import { useStoredGrid } from "@earendil-works/p4/v1/web/layout";
-import { type CSSProperties, createContext, type ReactNode, useContext, useEffect, useRef } from "react";
+import { type CSSProperties, createContext, type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { codingPlugin } from "./plugin.ts";
@@ -46,6 +46,10 @@ export function AppFrame({
 	useEffect(() => {
 		if (!narrow && drawerOpen) sheet.close();
 	}, [narrow, drawerOpen, sheet]);
+	// One opener per form: `open` is one function for the sheet's life, so the main area's readers render only when the
+	// form changes.
+	const { open: openSheet } = sheet;
+	const openRail = useMemo(() => (narrow ? () => openSheet("rail") : undefined), [narrow, openSheet]);
 	const swipe = useRailSwipe({ enabled: narrow, open: drawerOpen, onOpen: () => sheet.open("rail") });
 	// Opening the drawer (☰ or a swipe) takes the focus from the main area, as p2 does: a field there keeping it (the
 	// composer) leaves a phone's text caret handle floating over the drawer. Closing it gives the focus nothing back.
@@ -67,7 +71,7 @@ export function AppFrame({
 					foot={foot(collapsed ? "compact" : "default")}
 				/>
 			)}
-			<RailOpener.Provider value={narrow ? () => sheet.open("rail") : undefined}>
+			<RailOpener.Provider value={openRail}>
 				<StatusesInMain.Provider value={narrow || collapsed}>
 					<main className={styles.main} data-narrow={narrow ? "" : undefined} ref={swipe.main}>
 						{children}

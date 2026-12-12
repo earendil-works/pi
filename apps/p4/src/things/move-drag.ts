@@ -10,7 +10,7 @@
 
 import type { KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import { useHeld, useWatch } from "@earendil-works/p4/v1/web";
-import { type PointerEvent, useCallback, useRef, useState } from "react";
+import { type PointerEvent, useCallback, useMemo, useRef, useState } from "react";
 import { ThingKindsView } from "./kinds-view.ts";
 import { mayGo } from "./move-read.ts";
 
@@ -74,65 +74,72 @@ export function useWorkspaceDrag(onDrop: (item: DraggedWorkspace, target: Worksp
 			kinds !== undefined && mayGo(kinds, item, target) && !target.path.includes(item.workspace),
 		[kinds],
 	);
-	const start = (item: DraggedWorkspace, event: PointerEvent<HTMLElement>) => {
-		if (event.button !== 0 || event.pointerType === "touch") return;
-		const { pointerId, clientX, clientY } = event;
-		let moving = false;
-		let at: WorkspaceDropTarget | undefined;
-		let hover: ReturnType<typeof setTimeout> | undefined;
-		const targetAt = (x: number, y: number) => {
-			const element = document.elementFromPoint(x, y)?.closest("[data-things-drop-target]");
-			const target = targets.current.get(element?.getAttribute("data-things-drop-target") ?? "");
-			return target !== undefined && allowed(item, target) ? target : undefined;
-		};
-		const move = (next: globalThis.PointerEvent) => {
-			if (next.pointerId !== pointerId) return;
-			if (!moving && Math.hypot(next.clientX - clientX, next.clientY - clientY) < DRAG_START) return;
-			if (!moving) {
-				moving = true;
-				setDragging(item);
-			}
-			const target = targetAt(next.clientX, next.clientY);
-			if (target?.workspace === at?.workspace) return;
-			at = target;
-			setOver(target?.workspace);
-			clearTimeout(hover);
-			if (target?.onHover !== undefined) hover = setTimeout(target.onHover, HOVER_MS);
-		};
-		const stop = (drop: boolean) => {
-			removeEventListener("pointermove", move, true);
-			removeEventListener("pointerup", up, true);
-			removeEventListener("pointercancel", cancel, true);
-			removeEventListener("keydown", key, true);
-			clearTimeout(hover);
-			setDragging(undefined);
-			setOver(undefined);
-			if (!moving) return;
-			// The release that ends a drag is no click on what it ends over.
-			addEventListener("click", swallow, { capture: true, once: true });
-			if (drop && at !== undefined) dropped.current(item, at);
-		};
-		const up = (next: globalThis.PointerEvent) => {
-			if (next.pointerId !== pointerId) return;
-			// Where it is released, hit-tested now: one coalesced move may have carried it there from the source.
-			if (moving) at = targetAt(next.clientX, next.clientY);
-			stop(true);
-		};
-		const cancel = (next: globalThis.PointerEvent) => {
-			if (next.pointerId === pointerId) stop(false);
-		};
-		const key = (next: KeyboardEvent) => {
-			if (next.key === "Escape") stop(false);
-		};
-		addEventListener("pointermove", move, true);
-		addEventListener("pointerup", up, true);
-		addEventListener("pointercancel", cancel, true);
-		addEventListener("keydown", key, true);
-	};
-	return {
-		dragging,
-		source: (item) => ({ onPointerDown: (event) => start(item, event) }),
-		target: (target) => {
+	// `start`, `source` and `target` change only with what they read, so rows memoized on the drag hold while nothing
+	// changed; a row that renders gets a new `ref`, which registers its new target object.
+	const start = useCallback(
+		(item: DraggedWorkspace, event: PointerEvent<HTMLElement>) => {
+			if (event.button !== 0 || event.pointerType === "touch") return;
+			const { pointerId, clientX, clientY } = event;
+			let moving = false;
+			let at: WorkspaceDropTarget | undefined;
+			let hover: ReturnType<typeof setTimeout> | undefined;
+			const targetAt = (x: number, y: number) => {
+				const element = document.elementFromPoint(x, y)?.closest("[data-things-drop-target]");
+				const target = targets.current.get(element?.getAttribute("data-things-drop-target") ?? "");
+				return target !== undefined && allowed(item, target) ? target : undefined;
+			};
+			const move = (next: globalThis.PointerEvent) => {
+				if (next.pointerId !== pointerId) return;
+				if (!moving && Math.hypot(next.clientX - clientX, next.clientY - clientY) < DRAG_START) return;
+				if (!moving) {
+					moving = true;
+					setDragging(item);
+				}
+				const target = targetAt(next.clientX, next.clientY);
+				if (target?.workspace === at?.workspace) return;
+				at = target;
+				setOver(target?.workspace);
+				clearTimeout(hover);
+				if (target?.onHover !== undefined) hover = setTimeout(target.onHover, HOVER_MS);
+			};
+			const stop = (drop: boolean) => {
+				removeEventListener("pointermove", move, true);
+				removeEventListener("pointerup", up, true);
+				removeEventListener("pointercancel", cancel, true);
+				removeEventListener("keydown", key, true);
+				clearTimeout(hover);
+				setDragging(undefined);
+				setOver(undefined);
+				if (!moving) return;
+				// The release that ends a drag is no click on what it ends over.
+				addEventListener("click", swallow, { capture: true, once: true });
+				if (drop && at !== undefined) dropped.current(item, at);
+			};
+			const up = (next: globalThis.PointerEvent) => {
+				if (next.pointerId !== pointerId) return;
+				// Where it is released, hit-tested now: one coalesced move may have carried it there from the source.
+				if (moving) at = targetAt(next.clientX, next.clientY);
+				stop(true);
+			};
+			const cancel = (next: globalThis.PointerEvent) => {
+				if (next.pointerId === pointerId) stop(false);
+			};
+			const key = (next: KeyboardEvent) => {
+				if (next.key === "Escape") stop(false);
+			};
+			addEventListener("pointermove", move, true);
+			addEventListener("pointerup", up, true);
+			addEventListener("pointercancel", cancel, true);
+			addEventListener("keydown", key, true);
+		},
+		[allowed],
+	);
+	const source = useCallback(
+		(item: DraggedWorkspace): DragProps => ({ onPointerDown: (event) => start(item, event) }),
+		[start],
+	);
+	const target = useCallback(
+		(target: WorkspaceDropTarget): DragProps => {
 			const ref = (element: HTMLElement | null) => {
 				if (element !== null) targets.current.set(target.workspace, target);
 				else if (targets.current.get(target.workspace) === target) targets.current.delete(target.workspace);
@@ -145,7 +152,9 @@ export function useWorkspaceDrag(onDrop: (item: DraggedWorkspace, target: Worksp
 				ref,
 			};
 		},
-	};
+		[dragging, over, allowed],
+	);
+	return useMemo(() => ({ dragging, source, target }), [dragging, source, target]);
 }
 
 /** Stops the click a drag's release would make. */

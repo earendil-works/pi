@@ -30,7 +30,7 @@ import {
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { SessionMark } from "@earendil-works/p4/v1/web/sessions";
-import { type ReactNode, useEffect, useMemo } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo } from "react";
 import { AppFrame } from "./app-frame.tsx";
 import { type CodingRoute, MAIN, SETTINGS } from "./app-route.ts";
 import styles from "./coding.module.css";
@@ -96,12 +96,14 @@ function Frame({
 		}),
 		[shown, route],
 	);
+	// One opener while the route stays: its readers render only when it changed.
+	const openStart = useCallback((place: WorkspaceId) => route.go({ kind: "start", place }), [route]);
 	return (
 		// One rail per root: another root starts it afresh.
 		<RailProvider choice={choice} focus={focus} key={railRoot} path={path} root={railRoot}>
 			<SessionMarks.Provider value={Mark}>
 				<SettingsRoute.Provider value={settings}>
-					<StartOpener.Provider value={(place) => route.go({ kind: "start", place })}>
+					<StartOpener.Provider value={openStart}>
 						<AppFrame
 							foot={(variant) => <RailFoot choice={choice} settingsOf={settingsOf} variant={variant} />}
 							rail={<Rail />}

@@ -1573,6 +1573,29 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.writer(cards, (probe) => probe.busy({ on: false }, context));
 			});
 
+			it("a card's Result gets one call object while its call is unchanged, its row drawn again", async () => {
+				const same = await w.session("Same call");
+				await w.writer(same, async (probe) => {
+					await probe.call({ tool: "probe_tool", what: "the sky", result: "blue" }, context);
+					await probe.stream({ text: "Looked.", deltas: 1 }, context);
+				});
+				await w.show(same);
+				await w.shows("[data-probe-result]");
+				const results = "Object.values(window.probeResults)[0]";
+				const before = await read<number>(w, `${results}.renders`);
+				// The conversation busy and idle again: the result's row draws again, its call as it was.
+				await w.writer(same, (probe) => probe.busy({ on: true }, context));
+				await w.page.browser.wait(`${results}.renders > ${before}`);
+				const busy = await read<number>(w, `${results}.renders`);
+				await w.writer(same, (probe) => probe.busy({ on: false }, context));
+				await w.page.browser.wait(`${results}.renders > ${busy}`);
+				assert.equal(
+					await read<number>(w, `${results}.calls.size`),
+					1,
+					"a card's Result keeps its call while the call is unchanged",
+				);
+			});
+
 			it("a call's result shows outside its run's line: after the turn's answer, or in place right after the call", async () => {
 				const results = await w.session("Results");
 				await w.writer(results, async (probe) => {

@@ -3,8 +3,9 @@
 // `ThingPart` with `part=`: its kind's registered view as its holder draws it, the kind from `Locate`), `thing`
 // (`useThing` of the bell `t` in `w`), `workspace` (`useWorkspace(w)`), `names` (`useNames`), `agent` (`n` components
 // naming session `s` with `useAgentName`, and with `watch` that session's `useWorkspace` beside them), `action`
-// (`useAction` on the bell), `texts` (`useMessageText` and `useErrorText`) and `events` (`useEvents` on the bell's
-// `rang`: a listener that can re-render and unmount, and a control that stays). With `lazy` the hook mounts only on a
+// (`useAction` on the bell), `texts` (`useMessageText` and `useErrorText`), `events` (`useEvents` on the bell's
+// `rang`: a listener that can re-render and unmount, and a control that stays), and the identity probes `identity`,
+// `loops` and `fresh` (`identity.tsx`, with the bell `t` in `w`). With `lazy` the hook mounts only on a
 // click (`[data-mount]`), so a test can hold back the page's link frames first. What a test counts is kept in
 // `globalThis.hooksProbe`. Test code: plain elements.
 
@@ -47,6 +48,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { BellKind, messages, PARTIAL } from "./contract.ts";
+import { FreshProbe, IdentityProbe, LoopsProbe } from "./identity.tsx";
 import { hooksProbePlugin } from "./plugin.ts";
 
 /** What the probe counts for a test to read (`globalThis.hooksProbe`). */
@@ -130,6 +132,12 @@ function Probe({ query }: { readonly query: URLSearchParams }) {
 			return <TextsProbe />;
 		case "events":
 			return <Held workspace={w} thing={t} render={(ref) => <EventsProbe bell={ref} />} />;
+		case "identity":
+			return <IdentityProbe w={w} t={t} />;
+		case "loops":
+			return <LoopsProbe w={w} t={t} />;
+		case "fresh":
+			return <FreshProbe w={w} t={t} />;
 		default:
 			return null;
 	}

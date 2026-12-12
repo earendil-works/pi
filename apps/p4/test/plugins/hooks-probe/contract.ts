@@ -1,7 +1,8 @@
 // The hooks probe's kind and texts (`test/plugins/hooks-probe/`): a bell, whose Hear tick gives its event `rang` and
 // its state `rings` (the rings its caller's binding counted), and whose Pull tick gives `ring` (one more ring, the
 // event fired; refused with a message of the probe's own when asked to). The texts' first catalog is English; the web
-// facet adds a partial `de-AT` and `de` (`PARTIAL`), for the language's chain. Data only: every facet imports it.
+// facet adds a partial `de-AT` and `de` (`PARTIAL`), for the language's chain; and the probe's preference `Flag`. Data
+// only: every facet imports it.
 
 import { bool, editor, int, method, obj, opt, participant, type Translation } from "@earendil-works/p4/v1";
 import { hooksProbePlugin } from "./plugin.ts";
@@ -52,3 +53,6 @@ export const BellKind = hooksProbePlugin.thing("bell", {
 	},
 	input: obj({}),
 });
+
+/** A preference of the probe's own, for `usePreference` (the identity probe). */
+export const Flag = hooksProbePlugin.preference<boolean>("flag", { version: 1, schema: bool(), default: false });

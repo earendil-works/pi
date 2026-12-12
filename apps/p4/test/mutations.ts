@@ -7,6 +7,14 @@ import { type Mutation, mutate } from "./mutate.ts";
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "useSheet answers a new object when its own sheets open or close (ERNDL-1732, in a browser)",
+		file: "src/api/v1/web/sheet.ts",
+		find: "[open, close, keys, owner]",
+		replace: "[open, close, owner]",
+		tests: ["test/hook-fresh.test.ts"],
+		fails: "a memo keyed on useSheet reads its sheet open",
+	},
+	{
 		rule: "the language follower reads the person's saved preference",
 		file: "plugins/chrome/server.ts",
 		find: "([current]) => readPreferenceValue(Language, current)",

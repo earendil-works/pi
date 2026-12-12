@@ -555,6 +555,16 @@ held.line(partyKey({ kind: "person", person: ann.person }));
 await ctx.get(Workspace, { workspace: ids.workspace("w1") });
 ```
 
+On the page, a hook of your own that answers an object literal made in render gives a new object every render: a
+memo or an effect keyed on it runs every render, and a value derived from it and set into a parent's state by an
+effect loops. p4's own hooks keep their identity while nothing changed; build on them and memoize what you compose
+([page.md](page.md), "Identity").
+
+```tsx
+return { notebooks, empty }; // wrong: a new object every render
+return useMemo(() => ({ notebooks, empty }), [notebooks, empty]); // right
+```
+
 ## 10. Reference code
 
 Under `apps/p4/plugins/`.

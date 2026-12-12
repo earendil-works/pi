@@ -7,6 +7,7 @@
 import { type SessionId, withTicks } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import { useWatch } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { useSessionAgent } from "./session-agent.ts";
 
 /** Where a conversation works (see the file's head). */
@@ -33,18 +34,21 @@ export function useConversationLocation(
 	const own = useWatch(read?.location);
 	// The main conversation: a switch of the session's tree moves it.
 	const main = useWatch(read?.main) ?? undefined;
-	if (settings === undefined || conversations === undefined || own === undefined || main === undefined)
-		return undefined;
-	const key = conversation ?? main;
-	// A row's location: absent, none of its own; `null`, nowhere (a set choice).
-	const ownOf = (of: ConversationKey) => settings.rows.find((row) => row.conversation === of)?.location;
-	const mainOwn = ownOf(main);
-	const sessions = mainOwn === undefined ? own : mainOwn;
-	const keyOwn = key === main ? undefined : ownOf(key);
-	const shown = conversations.rows.find((row) => row.conversation === key);
-	return {
-		key,
-		chosen: keyOwn === undefined ? sessions : keyOwn,
-		running: shown?.run.kind === "busy" ? (shown.location ?? undefined) : undefined,
-	};
+	// One answer while what it is read from stays (each the hold's own value per change).
+	return useMemo(() => {
+		if (settings === undefined || conversations === undefined || own === undefined || main === undefined)
+			return undefined;
+		const key = conversation ?? main;
+		// A row's location: absent, none of its own; `null`, nowhere (a set choice).
+		const ownOf = (of: ConversationKey) => settings.rows.find((row) => row.conversation === of)?.location;
+		const mainOwn = ownOf(main);
+		const sessions = mainOwn === undefined ? own : mainOwn;
+		const keyOwn = key === main ? undefined : ownOf(key);
+		const shown = conversations.rows.find((row) => row.conversation === key);
+		return {
+			key,
+			chosen: keyOwn === undefined ? sessions : keyOwn,
+			running: shown?.run.kind === "busy" ? (shown.location ?? undefined) : undefined,
+		};
+	}, [settings, conversations, own, main, conversation]);
 }

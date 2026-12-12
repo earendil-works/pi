@@ -11,7 +11,7 @@ import {
 	type Preference,
 } from "@earendil-works/p4/v1";
 import { useHeld, useLive, useWatch } from "@earendil-works/p4/v1/web";
-import { type ComponentType, useLayoutEffect, useMemo, useRef } from "react";
+import { type ComponentType, useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { MyPreferences, readPreferenceValue } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { preferencesPlugin } from "./plugin.ts";
@@ -50,16 +50,21 @@ export function usePreference<T extends JsonValue>(
 	useLayoutEffect(() => {
 		if (value !== undefined) last.current = { held, value };
 	}, [held, value]);
-	return [
+	const shown =
 		value !== undefined
 			? value
 			: last.current?.held === held && last.current !== undefined
 				? last.current.value
-				: preference.default,
-		async (next, ctx) => {
+				: preference.default;
+	// One setter per reference and preference, one pair while both stay: a memo or an effect keyed on them runs again
+	// only when the value or the reference changed.
+	const set = useCallback(
+		async (next: T, ctx: Context) => {
 			if (ref === undefined)
 				throw invalid("args", "preferences: not connected", { message: messages.message("saveFailed") });
 			await ref.set({ version: preference.version, value: next }, ctx);
 		},
-	];
+		[ref, preference],
+	);
+	return useMemo(() => [shown, set] as const, [shown, set]);
 }

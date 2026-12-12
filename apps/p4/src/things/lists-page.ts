@@ -17,6 +17,7 @@ import {
 	type KindName,
 	type ParamsOf,
 	type PersonId,
+	type Reference,
 	reportError,
 	type ThingId,
 	type WorkspaceId,
@@ -24,6 +25,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { useScreenId, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useState } from "react";
+import { answerCache } from "./answer-cache.ts";
 import { NO_KIND } from "./contract.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { AnyKind } from "./kind.ts";
@@ -290,12 +292,25 @@ type WholeContract =
 function useWhole<R, C extends WholeContract = WholeContract>(Type: C, params: ParamsOf<C>): WholeHold<R> {
 	const hold = useThingHold<WholeContract>(Type, params, LIST);
 	const list = useWatch(hold.kind === "ready" ? hold.ref.list : undefined);
-	if (hold.kind === "refused") return { kind: "failed", error: hold.error };
+	if (hold.kind === "refused") return failedOf(hold);
 	if (hold.kind === "denied") return DENIED;
 	if (hold.kind !== "ready" || list === undefined) return LOADING;
 	// Each caller names `Type`'s own row as `R` (`lists.ts`); the union of the list objects can't carry which.
-	return { kind: "ready", rows: list.rows as unknown as readonly R[] };
+	return wholeOf(list) as WholeHold<R>;
 }
+
+/** A whole list's value ready: one answer per value the list tells, shared by every reader. */
+const wholeOf = answerCache(
+	(list: { readonly rows: readonly unknown[] }): WholeHold<unknown> => ({
+		kind: "ready",
+		rows: list.rows,
+	}),
+);
+
+/** A refusal (a hold's, a `more`'s) as a list answers it: one answer per refusal. */
+const failedOf = answerCache(
+	(refusal: { readonly error: unknown }) => ({ kind: "failed", error: refusal.error }) as const,
+);
 
 /** The paged list objects with a list member and `more`, given by no tick. */
 type PagedContract = typeof ArchivedList | typeof SelectionList;
@@ -319,15 +334,31 @@ function usePagedHold<R>(hold: HoldAnswer<PagedContract>, list: PagedValue | und
 		// Never cancelled: a page asked is the list's next whatever the page does meanwhile; its value is told.
 		ref.more(BACKGROUND_CONTEXT).catch((error: unknown) => setRefused({ list, error }));
 	}, [ref, list, empty]);
-	if (hold.kind === "refused") return { kind: "failed", error: hold.error };
+	if (hold.kind === "refused") return failedOf(hold);
 	if (hold.kind === "denied") return DENIED;
 	if (ref === undefined || list === undefined) return LOADING;
-	if (refused?.list === list) return { kind: "failed", error: refused.error };
+	if (refused?.list === list) return failedOf(refused);
 	if (empty) return LOADING;
 	// Each caller names `Type`'s own row as `R` (`lists.ts`); the union of the list objects can't carry which.
-	const rows = list.rows as unknown as readonly R[];
-	return { kind: "ready", rows, moreAfter: list.moreAfter, more: (ctx) => ref.more(ctx) };
+	return pagedOf(list, moreOf(ref)) as PagedHold<R>;
 }
+
+/** A paged list's value ready with its reference's `more`: one answer per value, shared by every reader. */
+const pagedOf = answerCache(
+	(list: PagedValue, more: (context: Context) => Promise<null>): PagedHold<unknown> => ({
+		kind: "ready",
+		rows: list.rows,
+		moreAfter: list.moreAfter,
+		more,
+	}),
+);
+
+/** A paged list reference's `more`: one function per reference. */
+const moreOf = answerCache(
+	(ref: Reference<PagedContract>) =>
+		(context: Context): Promise<null> =>
+			ref.more(context),
+);
 
 /** The agents' pages read so far for one query: their rows (each key once) and where the next page reads on. */
 type AgentPages = { readonly query: string; readonly rows: readonly PickerRow[]; readonly next: AgentsAfter | null };
@@ -355,24 +386,35 @@ function useAgentPages(hold: HoldAnswer<typeof AgentsPicker>, query: string): Pa
 		);
 		return () => abort.abort();
 	}, [ref, state, query]);
-	if (hold.kind === "refused") return { kind: "failed", error: hold.error };
+	if (hold.kind === "refused") return failedOf(hold);
 	if (hold.kind === "denied") return DENIED;
 	if (ref === undefined || pages === undefined) return LOADING;
-	const shown = pages;
-	return {
+	return agentPagesOf(pages, ref, setPages);
+}
+
+/**
+ * The agents' pages read for a query as the picker answers them: one answer per pages read (a new query's, a page
+ * more), its `more` reading the next page into them through `setPages`.
+ */
+const agentPagesOf = answerCache(
+	(
+		pages: AgentPages,
+		ref: Reference<typeof AgentsPicker>,
+		setPages: (update: (now: AgentPages | undefined) => AgentPages | undefined) => void,
+	): PagedHold<PickerRow> => ({
 		kind: "ready",
-		rows: shown.rows,
-		moreAfter: shown.next !== null,
+		rows: pages.rows,
+		moreAfter: pages.next !== null,
 		more: async (ctx) => {
-			if (shown.next === null) return null;
-			const page = await ref.agents({ query: shown.query, after: shown.next }, ctx);
+			if (pages.next === null) return null;
+			const page = await ref.agents({ query: pages.query, after: pages.next }, ctx);
 			setPages((now) =>
-				now === shown ? { ...shown, rows: appended(shown.rows, page.rows), next: page.next } : now,
+				now === pages ? { ...pages, rows: appended(pages.rows, page.rows), next: page.next } : now,
 			);
 			return null;
 		},
-	};
-}
+	}),
+);
 
 /** `rows` with `more` after them, a key already shown dropped. */
 function appended(rows: readonly PickerRow[], more: readonly PickerRow[]): PickerRow[] {

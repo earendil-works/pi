@@ -232,14 +232,10 @@ function CallStep({ call }: { readonly call: CallRef }) {
 	// A call known only by its result has no arguments its tool's card could read: the generic words.
 	const card = call.kind === "call" ? cards?.get(call.name)?.value.card : undefined;
 	const status = callStatus(call, slot, busy);
-	return (
-		<CallItem
-			id={call.toolCall}
-			card={card}
-			call={cardCallOf(call, status, session)}
-			tool={toolCallOf(call, slot, nested, status, session)}
-		/>
-	);
+	// One call object each while its fields stay: the card's own memos and effects keyed on it run only when it changed.
+	const cardCall = useMemo(() => cardCallOf(call, status, session), [call, status, session]);
+	const tool = useMemo(() => toolCallOf(call, slot, nested, status, session), [call, slot, nested, status, session]);
+	return <CallItem id={call.toolCall} card={card} call={cardCall} tool={tool} />;
 }
 
 /** A call of the streaming answer, its arguments still streaming: running, its input from its arguments so far. */
@@ -251,15 +247,20 @@ function StreamingCallStep({ step }: { readonly step: Extract<StreamingStep, { k
 		answer?.timestamp === step.at
 			? answer.content.find((each) => each.type === "toolCall" && each.id === step.toolCall)
 			: undefined;
-	if (part?.type !== "toolCall") return null;
-	const call: CardCall = {
-		name: part.name,
-		args: { kind: "object", value: part.arguments },
-		status: "pending",
-		session,
-	};
-	const tool: ToolCall = { ...call, toolCall: step.toolCall, output: "", images: [], diagnostics: [] };
-	return <CallItem id={step.toolCall} card={cards?.get(step.name)?.value.card} call={call} tool={tool} />;
+	// One call object each per streamed part: the card's own memos and effects keyed on it run only when it changed.
+	const calls = useMemo(() => {
+		if (part?.type !== "toolCall") return undefined;
+		const call: CardCall = {
+			name: part.name,
+			args: { kind: "object", value: part.arguments },
+			status: "pending",
+			session,
+		};
+		const tool: ToolCall = { ...call, toolCall: step.toolCall, output: "", images: [], diagnostics: [] };
+		return { call, tool };
+	}, [part, session, step.toolCall]);
+	if (calls === undefined) return null;
+	return <CallItem id={step.toolCall} card={cards?.get(step.name)?.value.card} call={calls.call} tool={calls.tool} />;
 }
 
 /** A call's step: its words and description, opening to its input and its output. */

@@ -37,7 +37,7 @@ import {
 	useRoute,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { type AppPick, appNamed, pickApp, pickHomeApp } from "./app-order.ts";
 import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
 import { DefaultApp } from "./default-app.ts";
@@ -143,12 +143,16 @@ function useDecided(): Decided {
 	const gone = route.kind === "target" && rows.kind === "denied" && wasShownAt(route.target, route.path);
 	const up = useWayUp(gone ? route : undefined);
 	// A Settings face asks which app the path picks: one that declares a Settings piece shows it.
-	const app: AppPick =
-		route.kind === "home"
-			? pickHomeApp(route.app?.app, installDefault, apps)
-			: route.kind === "target" && real
-				? pickApp(route.face.kind === "settings" ? NONE : route.face, rows.rows, apps)
-				: LOADING;
+	const pathRows = rows.kind === "ready" ? rows.rows : undefined;
+	const app = useMemo(
+		(): AppPick =>
+			route.kind === "home"
+				? pickHomeApp(route.app?.app, installDefault, apps)
+				: route.kind === "target" && real && pathRows !== undefined
+					? pickApp(route.face.kind === "settings" ? NONE : route.face, pathRows, apps)
+					: LOADING,
+		[route, installDefault, apps, real, pathRows],
+	);
 	// The order is asked only where no app draws (or for the Settings face, gated on the same facts as a view).
 	const ordered = route.kind === "target" && real && (route.face.kind === "settings" || app.kind === "none");
 	const asked = route.kind === "target" && route.face.kind === "view" ? route.face.view : undefined;
@@ -162,7 +166,12 @@ function useDecided(): Decided {
 		target?.kind === "workspace" && route.kind === "target" && appNamed(route.face) === undefined && !rejected;
 	useHeld(Workspace, own ? { workspace: target.workspace } : undefined);
 	useHoldAskedView(rejected ? undefined : target, asked, pick);
-	return up ?? decide(route, rows, real, follows, apps, app, pick);
+	// One decision while what it is made of stays (each of them one object per change): the page a reader keys a memo,
+	// an effect or a `memo` on changes only when the page does.
+	return useMemo(
+		() => up ?? decide(route, rows, real, follows, apps, app, pick),
+		[up, route, rows, real, follows, apps, app, pick],
+	);
 }
 
 /**

@@ -1,0 +1,390 @@
+// The hooks probe's identity probes (`test/hook-identity.test.ts`): `identity` calls every page hook p4 exports that
+// answers something, each by its fixture (`FIXTURES`, by the hook's name) with inputs that stay the same, and compares
+// each answer at every commit with the last commit's (`Object.is`): a bump re-renders it with nothing else changed, so a
+// hook answering a new object then is counted (`changed`), and a render the bumps didn't cause is counted apart
+// (`foreign`: something did change). `loops` is the pattern a stable answer keeps from looping: a child memoizes a
+// value on a hook's answer and an effect reflects it into its parent's state; a bump re-renders every parent once, and
+// the test counts the reflections. `fresh` shows the other side: a role changed on the bell, a sheet opened and a
+// thing made each give their hook's next answer, so a memo keyed on it reads the change. Counts in
+// `globalThis.hooksProbe.identity`, `.loops` and `.fresh`. Test code: plain elements.
+
+import { type IdOf, type SessionId, type ThingId, Workspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import {
+	PageConnection,
+	PageView,
+	useAction,
+	useAgentName,
+	useAgentsPicker,
+	useAllGroups,
+	useAllInviteLinks,
+	useAllPeople,
+	useArchived,
+	useComponent,
+	useDialog,
+	useDrawingApp,
+	useErrorText,
+	useHeld,
+	useHeldAll,
+	useHeldOutcome,
+	useHold,
+	useHost,
+	useHostedRoute,
+	useHostedView,
+	useInviteLinks,
+	useKindGrouping,
+	useKindHeading,
+	useKindIcon,
+	useLinkHref,
+	useLive,
+	useLocate,
+	useMakeIn,
+	useManagedThings,
+	useMe,
+	useMessages,
+	useMessageText,
+	useMove,
+	useMoveDrop,
+	useNames,
+	useNarrowViewport,
+	useOpensWith,
+	useOpenThing,
+	useOpenWorkspace,
+	useOverriddenStart,
+	usePageView,
+	usePathRows,
+	usePeople,
+	usePerson,
+	usePicker,
+	usePlaceAt,
+	usePopup,
+	useRefState,
+	useRegistry,
+	useRolePlaces,
+	useRoute,
+	useScreenId,
+	useSheet,
+	useThing,
+	useThingFaces,
+	useThingHold,
+	useThings,
+	useViewChoices,
+	useViewHost,
+	useViewOrder,
+	useWatch,
+	useWorkspace,
+	useWorkspaceDrag,
+	useWorkspaceIf,
+} from "@earendil-works/p4/v1/web";
+import { useMachines } from "@earendil-works/p4/v1/web/environments";
+import { useStoredGrid } from "@earendil-works/p4/v1/web/layout";
+import { usePreference } from "@earendil-works/p4/v1/web/preferences";
+import { useModelNotice, useSessionModels } from "@earendil-works/p4/v1/web/providers";
+import {
+	useConversationLocation,
+	useMainConversation,
+	useNearestDefaults,
+	useSessionAgent,
+} from "@earendil-works/p4/v1/web/sessions";
+import { useOpenConversation, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { BellKind, Flag, messages } from "./contract.ts";
+
+/** What the identity probes count, for a test to read. */
+const counts = {
+	identity: {
+		/** Whether commits are counted (`arm` starts a round afresh). */
+		armed: false,
+		/** Commits counted since `arm`. */
+		renders: 0,
+		/** Of those, the ones no bump caused. */
+		foreign: 0,
+		/** Commits whose answer was a new object, by hook. */
+		changed: {} as Record<string, number>,
+		/** Each answer's `kind` now, where it has one, by hook. */
+		kinds: {} as Record<string, string>,
+		/** The hooks with a fixture. */
+		names: [] as string[],
+	},
+	loops: {
+		/** Renders per parent. */
+		renders: {} as Record<string, number>,
+		/** Reflections per child: its effect setting the parent's state. */
+		reflected: {} as Record<string, number>,
+		/** The last bump each child's passive effects ran for. */
+		flushed: {} as Record<string, number>,
+	},
+};
+
+/** Starts a counted round of the identity probe. */
+function arm(): void {
+	counts.identity.armed = true;
+	counts.identity.renders = 0;
+	counts.identity.foreign = 0;
+	counts.identity.changed = {};
+}
+
+Object.assign(globalThis, { identityCounts: counts, armIdentity: arm });
+
+/** What a fixture gets: the probe's ids (from the address) and the values it keeps for the hooks' inputs. */
+type Inputs = {
+	readonly w: WorkspaceId;
+	readonly t: ThingId;
+	readonly session: SessionId;
+	readonly target: { readonly kind: "workspace"; readonly workspace: WorkspaceId };
+	readonly moved: {
+		readonly moving: "thing";
+		readonly from: WorkspaceId;
+		readonly thing: ThingId;
+		readonly name: string;
+	};
+	readonly held: readonly { readonly workspace: WorkspaceId }[];
+};
+
+/** A hook's answer with inputs that stay the same. */
+type Fixture = (inputs: Inputs) => unknown;
+
+const onDrop = () => {};
+
+const onPiece = () => {};
+
+const onClose = () => {};
+
+const NO_PIECE: readonly string[] = [];
+
+const GRID = { parse: (value: unknown) => (typeof value === "number" ? value : undefined), initial: 0 };
+
+/** No value read: what `useOverriddenStart` reads from the thing (its start is then the first values, `FIRST`). */
+const useNoValue = (): number | undefined => undefined;
+
+const FIRST = 0;
+
+/** Each exported hook that answers something, by name, called with inputs that stay the same. */
+const FIXTURES: Readonly<Record<string, Fixture>> = {
+	useAction: () => useAction(),
+	useAgentName: ({ session }) => useAgentName(session),
+	useAgentsPicker: ({ w }) => useAgentsPicker(w, { query: "" }),
+	useAllGroups: () => useAllGroups(),
+	useAllInviteLinks: () => useAllInviteLinks(),
+	useAllPeople: () => useAllPeople(),
+	useArchived: ({ w }) => useArchived(w),
+	useComponent: () => useComponent(PageView),
+	useConversationLocation: ({ session }) => useConversationLocation(session, undefined),
+	useDialog: () => useDialog(onClose),
+	useDrawingApp: () => useDrawingApp(),
+	useErrorText: () => useErrorText(),
+	useHeld: ({ w }) => useHeld(Workspace, { workspace: w }),
+	useHeldAll: ({ held }) => useHeldAll(Workspace, held),
+	useHeldOutcome: ({ w }) => useHeldOutcome(Workspace, { workspace: w }),
+	useHold: ({ w }) => useHold(Workspace, { workspace: w }),
+	useHost: () => useHost(),
+	useHostedRoute: () => useHostedRoute(undefined, NO_PIECE, onPiece),
+	useHostedView: () => useHostedView(),
+	useInviteLinks: ({ w }) => useInviteLinks(w),
+	useKindGrouping: () => useKindGrouping(),
+	useKindHeading: () => useKindHeading(),
+	useKindIcon: () => useKindIcon(),
+	useLinkHref: () => useLinkHref(),
+	useLive: ({ w }) => useLive(useHeld(Workspace, { workspace: w })),
+	useLocate: ({ w, t }) => useLocate({ workspace: w, thing: t }),
+	useMachines: ({ w }) => useMachines(w),
+	useMainConversation: ({ session }) => useMainConversation(session),
+	useMakeIn: () => useMakeIn(),
+	useManagedThings: ({ w }) => useManagedThings(w),
+	useMe: () => useMe(),
+	useMessageText: () => useMessageText(),
+	useMessages: () => useMessages(messages),
+	useModelNotice: () => useModelNotice(undefined, undefined),
+	useMove: ({ moved }) => useMove(moved),
+	useMoveDrop: () => useMoveDrop(),
+	useNames: () => useNames(),
+	useNarrowViewport: () => useNarrowViewport(),
+	useNearestDefaults: ({ w }) => useNearestDefaults(w),
+	useOpenConversation: () => useOpenConversation(),
+	useOpenThing: () => useOpenThing(),
+	useOpenWorkspace: () => useOpenWorkspace(),
+	useOpensWith: ({ w }) => useOpensWith(w),
+	useOverriddenStart: ({ w, t }) => useOverriddenStart(BellKind, w, t, useNoValue, FIRST),
+	usePageView: () => usePageView(),
+	usePathRows: ({ target }) => usePathRows(target),
+	usePeople: ({ w }) => usePeople(w),
+	usePerson: () => {
+		const me = useMe();
+		return usePerson(me?.kind === "person" ? me.person : undefined);
+	},
+	usePicker: ({ w }) => usePicker(w, { purpose: "people" }),
+	usePlaceAt: () => usePlaceAt(),
+	usePopup: () => usePopup(),
+	usePreference: () => usePreference(Flag),
+	useRefState: ({ w }) => useRefState(useHeld(Workspace, { workspace: w })),
+	useRegistry: () => useRegistry(PageConnection),
+	useRolePlaces: ({ w }) => useRolePlaces(w, {}),
+	useRoute: () => useRoute(),
+	useScreenId: () => useScreenId(),
+	useSessionAgent: ({ session }) => useSessionAgent(session),
+	useSessionModels: ({ w }) => useSessionModels(w, "new"),
+	useSessionSide: () => useSessionSide(),
+	useSheet: () => useSheet(),
+	useStoredGrid: () => useStoredGrid("p4-test-hooks-probe.identity", GRID),
+	useThing: ({ w, t }) => useThing(BellKind, w, t as IdOf<typeof BellKind>),
+	useThingFaces: () => useThingFaces(),
+	useThingHold: ({ w }) => useThingHold(Workspace, { workspace: w }),
+	useThings: ({ w }) => useThings(w),
+	useViewChoices: ({ target }) => useViewChoices(target, "page"),
+	useViewHost: () => useViewHost(),
+	useViewOrder: ({ target }) => useViewOrder(target, { where: "page" }),
+	useWatch: ({ w }) => useWatch(useHeld(Workspace, { workspace: w })?.info),
+	useWorkspace: ({ w }) => useWorkspace(w),
+	useWorkspaceDrag: () => useWorkspaceDrag(onDrop),
+	useWorkspaceIf: ({ w }) => useWorkspaceIf(w),
+};
+
+counts.identity.names = Object.keys(FIXTURES);
+
+/** The inputs the fixtures get, the same objects in every render. */
+function useInputs(w: WorkspaceId, t: ThingId): Inputs {
+	return useMemo(
+		() => ({
+			w,
+			t,
+			// A workspace that is no session: the session hooks answer their loading state, as they do on any page.
+			session: w as string as SessionId,
+			target: { kind: "workspace", workspace: w },
+			moved: { moving: "thing", from: w, thing: t, name: "Bell" },
+			held: [{ workspace: w }],
+		}),
+		[w, t],
+	);
+}
+
+/** Every fixture's answer, compared at each commit with the last one's (see the file's head). */
+export function IdentityProbe({ w, t }: { readonly w: WorkspaceId; readonly t: ThingId }) {
+	const [bumps, setBumps] = useState(0);
+	const inputs = useInputs(w, t);
+	// The fixtures run in a fixed order in every render: each a hook call at the same place.
+	const answers = Object.entries(FIXTURES).map(([name, fixture]) => [name, fixture(inputs)] as const);
+	useLayoutEffect(() => {
+		const seen = counts.identity;
+		for (const [name, answer] of answers) {
+			if (typeof answer === "object" && answer !== null && "kind" in answer) seen.kinds[name] = String(answer.kind);
+		}
+		const last = previous;
+		previous = { bumps, answers: new Map(answers) };
+		if (!seen.armed || last === undefined) return;
+		seen.renders += 1;
+		if (last.bumps === bumps) seen.foreign += 1;
+		for (const [name, answer] of answers) {
+			if (!Object.is(last.answers.get(name), answer)) seen.changed[name] = (seen.changed[name] ?? 0) + 1;
+		}
+	});
+	return (
+		<section data-identity="">
+			<button type="button" data-identity-bump="" onClick={() => setBumps(bumps + 1)}>
+				bump {bumps}
+			</button>
+		</section>
+	);
+}
+
+/** The last commit's bump and answers. */
+let previous: { readonly bumps: number; readonly answers: ReadonlyMap<string, unknown> } | undefined;
+
+/** The hooks the loop pattern runs over (the audit's worst, and a page's own answers). */
+const LOOPED = [
+	"useWorkspace",
+	"useThing",
+	"useThings",
+	"useArchived",
+	"useSheet",
+	"usePreference",
+	"usePageView",
+	"useAction",
+] as const;
+
+/** One parent per looped hook, each re-rendered by a bump. */
+export function LoopsProbe({ w, t }: { readonly w: WorkspaceId; readonly t: ThingId }) {
+	const [bumps, setBumps] = useState(0);
+	const inputs = useInputs(w, t);
+	return (
+		<section data-loops={bumps}>
+			<button type="button" data-loops-bump="" onClick={() => setBumps(bumps + 1)}>
+				bump
+			</button>
+			{LOOPED.map((name) => (
+				<LoopParent key={name} name={name} inputs={inputs} bumps={bumps} />
+			))}
+		</section>
+	);
+}
+
+/** A parent keeping what its child reflects up, its renders counted. */
+function LoopParent(props: { readonly name: string; readonly inputs: Inputs; readonly bumps: number }) {
+	const [, setDerived] = useState<unknown>(undefined);
+	counts.loops.renders[props.name] = (counts.loops.renders[props.name] ?? 0) + 1;
+	return <LoopChild {...props} reflect={setDerived} />;
+}
+
+/** The pattern: a value memoized on the hook's answer, reflected into the parent's state by an effect. */
+function LoopChild({
+	name,
+	inputs,
+	bumps,
+	reflect,
+}: {
+	readonly name: string;
+	readonly inputs: Inputs;
+	readonly bumps: number;
+	readonly reflect: (value: unknown) => void;
+}) {
+	const answer = FIXTURES[name]!(inputs);
+	const derived = useMemo(() => ({ answer }), [answer]);
+	useEffect(() => {
+		counts.loops.reflected[name] = (counts.loops.reflected[name] ?? 0) + 1;
+		reflect(derived);
+	}, [derived, reflect, name]);
+	// Runs after the reflection of the same commit: the bump's passive effects ran.
+	useEffect(() => {
+		counts.loops.flushed[name] = bumps;
+	});
+	return null;
+}
+
+/** The answers each fresh hook gave, kept to count them. */
+const answers = { thing: new Set<unknown>(), sheet: new Set<unknown>(), things: new Set<unknown>() };
+
+/** `useThing` of the bell, `useSheet` and `useThings`, each with a memo keyed on its answer beside a fresh read. */
+export function FreshProbe({ w, t }: { readonly w: WorkspaceId; readonly t: ThingId }) {
+	const held = useThing(BellKind, w, t as IdOf<typeof BellKind>);
+	const ref = held.kind === "ready" ? held.ref : undefined;
+	const hearMemo = useMemo(
+		() => withTicks(held.kind === "ready" ? held.ref : undefined, "hear") !== undefined,
+		[held],
+	);
+	const sheet = useSheet();
+	const openMemo = useMemo(() => sheet.isOpen("fresh"), [sheet]);
+	const listed = useThings(w);
+	const rowsMemo = useMemo(
+		() => (listed.kind === "ready" ? listed.rows.map(({ thing }) => thing).join(" ") : ""),
+		[listed],
+	);
+	answers.thing.add(held);
+	answers.sheet.add(sheet);
+	answers.things.add(listed);
+	return (
+		<section
+			data-fresh=""
+			data-hear-now={String(withTicks(ref, "hear") !== undefined)}
+			data-hear-memo={String(hearMemo)}
+			data-thing-answers={answers.thing.size}
+			// The sheet's own entry in the history, read at render: whether it is open, not through the hook.
+			data-open-now={String(history.state?.p4sheet !== undefined)}
+			data-open-memo={String(openMemo)}
+			data-sheet-answers={answers.sheet.size}
+			data-rows-memo={rowsMemo}
+			data-things-answers={answers.things.size}
+		>
+			<button type="button" data-fresh-open="" onClick={() => sheet.open("fresh")}>
+				open
+			</button>
+		</section>
+	);
+}

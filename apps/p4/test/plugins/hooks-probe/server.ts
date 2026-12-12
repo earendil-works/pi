@@ -1,11 +1,14 @@
-// The hooks probe's server facet: the bell. Each caller's binding counts its own rings; `ring` counts one more, fires
-// `rang` with the count and answers it, or refuses with the probe's `tooLoud` message when asked to.
+// The hooks probe's server facet: the bell, and the probe's preference (`Flag`). Each caller's binding counts its own
+// rings; `ring` counts one more, fires `rang` with the count and answers it, or refuses with the probe's `tooLoud`
+// message when asked to.
 
 import { defineFacet, invalid } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { BellKind, messages } from "./contract.ts";
+import { Preferences } from "@earendil-works/p4/v1/server/preferences";
+import { BellKind, Flag, messages } from "./contract.ts";
 
-export default defineFacet((host) => {
+export default defineFacet((host, facet) => {
+	facet.contribute(Preferences, [Flag]);
 	thingServer(host, BellKind, {
 		implement: ({ self }) => {
 			const count = self.writable(0);

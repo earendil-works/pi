@@ -4,6 +4,7 @@
 // Each re-renders at the frames that change its own call's slot.
 
 import { useRegistry } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { callStatus, toolCallOf } from "../cards.ts";
 import { ToolCards } from "../contract.web.ts";
 import type { CallRef } from "../rows.ts";
@@ -28,7 +29,8 @@ function Result({ call, inline }: { readonly call: CallRef; readonly inline: boo
 	const nested = useLiveSlice(`nested:${call.toolCall}`);
 	const busy = useLiveSlice("busy");
 	const Card = useRegistry(ToolCards)?.get(call.name)?.value.card.Result;
-	if (Card === undefined) return null;
 	const status = callStatus(call, slot, busy);
-	return <Card call={toolCallOf(call, slot, nested, status, session)} inline={inline} />;
+	// One call object while its fields stay: the card's own memos and effects keyed on it run only when it changed.
+	const tool = useMemo(() => toolCallOf(call, slot, nested, status, session), [call, slot, nested, status, session]);
+	return Card === undefined ? null : <Card call={tool} inline={inline} />;
 }

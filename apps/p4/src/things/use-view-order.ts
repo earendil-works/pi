@@ -8,7 +8,7 @@
 
 import type { Contract, KindName, MessageData, TableItem, ThingId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import { type Follow, type Target, useRegistry, useViewHost, useWatch } from "@earendil-works/p4/v1/web";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
 import { locateOf } from "./path-rows.ts";
@@ -17,10 +17,12 @@ import {
 	type InterfaceViewSet,
 	InterfaceViews,
 	type OwnView,
+	type ThingHold,
 	type ThingPage,
 	ThingPages,
 	thingHoldOf,
 	useThingHold,
+	type WorkspacePage,
 	WorkspacePages,
 } from "./thing-page.ts";
 import {
@@ -40,10 +42,11 @@ import {
 	type HostedEntry,
 	type PersonEntry,
 	PersonViews,
+	type RegisteredWorkspaceViews,
 	type WorkspaceEntry,
 	WorkspaceViews,
 } from "./views.ts";
-import { Workspace } from "./workspace.ts";
+import { Workspace, type WorkspaceInfo } from "./workspace.ts";
 
 /** A view the order picked for a target, by what it shows: a workspace's, a thing's, a person's, a group's. */
 export type Shown =
@@ -74,6 +77,13 @@ export type ViewChoice =
 /** Which view `target` opens in `where`, `asked` (the address's or a tab's view) where it is offered (see the head). */
 export function useViewOrder(target: Target | undefined, options: ViewAsked): ViewPick {
 	const facts = useFacts(target, options.asked);
+	const { where } = options;
+	// One pick per facts and place: a memo or an effect keyed on it runs again only when what decides it changed.
+	return useMemo(() => pickOf(facts, where), [facts, where]);
+}
+
+/** The order's pick from `facts` in `where`. */
+function pickOf(facts: Facts, where: Where): ViewPick {
 	switch (facts.kind) {
 		case "loading":
 		case "denied":
@@ -81,7 +91,7 @@ export function useViewOrder(target: Target | undefined, options: ViewAsked): Vi
 		case "bare":
 			return facts.manages ? SETTINGS : DENIED;
 		case "workspace": {
-			const ordered = orderWorkspace(facts.facts, options.where);
+			const ordered = orderWorkspace(facts.facts, where);
 			return ordered.kind === "view"
 				? { kind: "view", shown: { kind: "workspace", entry: ordered.entry } }
 				: ordered;
@@ -105,10 +115,15 @@ export function useViewOrder(target: Target | undefined, options: ViewAsked): Vi
  * The view choices of `target` in `where` (Opens with's list): the views it offers, each once (a workspace: its kind's own, the all-workspace
  * views offered on its kind, those offered on every kind; a thing: its kind's, its interface's; a person or group:
  * theirs), then Settings for a workspace or a thing (a bare row's only choice, for one who manages it there: Move,
- * Hide or Share); `undefined` while loading or denied.
+ * Hide or Share); `undefined` while loading or denied. One list per facts and place.
  */
 export function useViewChoices(target: Target | undefined, where: Where): readonly ViewChoice[] | undefined {
 	const facts = useFacts(target, undefined);
+	return useMemo(() => choicesOf(facts, where), [facts, where]);
+}
+
+/** The view choices from `facts` in `where`. */
+function choicesOf(facts: Facts, where: Where): readonly ViewChoice[] | undefined {
 	switch (facts.kind) {
 		case "loading":
 		case "denied":
@@ -150,7 +165,9 @@ const SETTINGS = { kind: "settings" } as const;
 
 /**
  * The facts of `owner` (none: loading, nothing held): every hook is called for every target (a target's kind may
- * change between renders), each holding only what it needs.
+ * change between renders), each holding only what it needs. One object while what they are made of stays: the target
+ * counts by its kind (its ids reach them through the holds), so an inline target named again each render changes
+ * nothing.
  */
 function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 	const located = useLocate(owner === undefined || owner.kind === "workspace" ? undefined : locateOf(owner));
@@ -165,8 +182,35 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 	const shared = useRegistry(InterfaceViews);
 	const persons = useRegistry(PersonViews);
 	const groups = useRegistry(GroupViews);
-	if (owner === undefined) return LOADING;
-	switch (owner.kind) {
+	const kind = owner?.kind;
+	return useMemo(
+		() => factsOf(kind, asked, located, hold, info, { workspacePages, wide, thingPages, shared, persons, groups }),
+		[kind, asked, located, hold, info, workspacePages, wide, thingPages, shared, persons, groups],
+	);
+}
+
+/** The registries the order reads (each `undefined` while it loads). */
+type OrderRegistries = {
+	readonly workspacePages: ReadonlyMap<string, TableItem<WorkspacePage>> | undefined;
+	readonly wide: RegisteredWorkspaceViews | undefined;
+	readonly thingPages: ReadonlyMap<string, TableItem<ThingPage>> | undefined;
+	readonly shared: ReadonlyMap<string, readonly TableItem<InterfaceViewSet>[]> | undefined;
+	readonly persons: ReadonlyMap<string, TableItem<PersonEntry>> | undefined;
+	readonly groups: ReadonlyMap<string, TableItem<GroupEntry>> | undefined;
+};
+
+/** The facts of a target of kind `kind` from what `useFacts` gathered. */
+function factsOf(
+	kind: Target["kind"] | undefined,
+	asked: string | undefined,
+	located: ReturnType<typeof useLocate>,
+	hold: ThingHold<typeof Workspace>,
+	info: WorkspaceInfo | undefined,
+	{ workspacePages, wide, thingPages, shared, persons, groups }: OrderRegistries,
+): Facts {
+	switch (kind) {
+		case undefined:
+			return LOADING;
 		case "workspace": {
 			// An inert target (on the reader's path, not present there) shows no view: as denied.
 			if (hold.kind === "denied" || info?.present === false) return DENIED;
@@ -239,19 +283,22 @@ export function useOpenThing(): (workspace: WorkspaceId, thing: ThingId, row: Th
 	const host = useViewHost();
 	const thingPages = useRegistry(ThingPages);
 	const shared = useRegistry(InterfaceViews);
-	return (workspace, thing, row) => {
-		const target: Target = { kind: "thing", workspace, thing };
-		if (row.letIn === false) {
-			host.openTarget(target, SETTINGS);
-			return;
-		}
-		if (thingPages === undefined || shared === undefined) {
-			host.openTarget(target);
-			return;
-		}
-		const ordered = orderThing(thingFactsOf(row, undefined, thingPages, shared));
-		host.openTarget(target, ordered.kind === "view" ? { kind: "view", view: ordered.entry.view } : SETTINGS);
-	};
+	return useCallback(
+		(workspace: WorkspaceId, thing: ThingId, row: ThingRowFacts) => {
+			const target: Target = { kind: "thing", workspace, thing };
+			if (row.letIn === false) {
+				host.openTarget(target, SETTINGS);
+				return;
+			}
+			if (thingPages === undefined || shared === undefined) {
+				host.openTarget(target);
+				return;
+			}
+			const ordered = orderThing(thingFactsOf(row, undefined, thingPages, shared));
+			host.openTarget(target, ordered.kind === "view" ? { kind: "view", view: ordered.entry.view } : SETTINGS);
+		},
+		[host, thingPages, shared],
+	);
 }
 
 /**

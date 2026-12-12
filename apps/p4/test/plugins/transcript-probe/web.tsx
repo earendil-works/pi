@@ -1,7 +1,8 @@
 // The probe's page: the page's one slot showing a session's conversation (`?session=<id>&conversation=<key>`): the
 // transcript above the composer, its `onShown` reports kept for the test (`window.transcriptShown`), an answer's Quote
 // quoting into the composer; a card for the probe's tool (its result after the turn's answer, or in place for a call of
-// `what` "in place") and a renderer for its entry kind. With `controlled`, the composer alone with a send the test
+// `what` "in place"; its renders and the `call` objects it got counted in `window.probeResults`) and a renderer for its
+// entry kind. With `controlled`, the composer alone with a send the test
 // answers (`window.answerSend[text](refused)`; how each went, `window.sentAs[text]`), and with `lateCheck` a `check`
 // that never answers (`window.stuckChecks` counts its asks) until the test calls `window.giveCheck()`, which gives one
 // that does (a mention of the subject id `secret` unavailable), and with `noSession` writing where no session is (a
@@ -19,6 +20,7 @@ import {
 	SenderLine,
 	SessionComposer,
 	type SessionComposerHandle,
+	type ToolCall,
 	Transcript,
 	toolCard,
 } from "@earendil-works/p4/v1/web/transcript";
@@ -38,6 +40,8 @@ declare global {
 		giveCheck: () => void;
 		/** With `controlled` and `lateCheck`: how often the `check` that never answers was asked. */
 		stuckChecks: number;
+		/** The probe card's `Result` renders, by call, and the `call` objects each got. */
+		probeResults: Record<string, { renders: number; calls: Set<unknown> }>;
 	}
 }
 
@@ -60,10 +64,20 @@ export default defineFacet((_host, self) => {
 		summary: (count) => ({ message: messages.message("probes", count), count }),
 		// A call of `what` "in place" shows its result right after it; any other after its turn's answer.
 		hasResult: (call) => (call.args.kind === "object" && call.args.value.what === "in place" ? "inline" : "after"),
-		Result: ({ call }) => <p data-probe-result="">{`${call.status}: ${call.output}`}</p>,
+		Result: ProbeResult,
 	});
 	entryRenderer(self, ProbeNote, ({ entry }) => <p data-probe-note="">{`${entry.data.from}: ${entry.data.text}`}</p>);
 });
+
+/** The probe card's result: the call's status and output; its renders and the `call` objects it got kept by call. */
+function ProbeResult({ call }: { readonly call: ToolCall }) {
+	window.probeResults ??= {};
+	const seen = window.probeResults[call.toolCall] ?? { renders: 0, calls: new Set() };
+	window.probeResults[call.toolCall] = seen;
+	seen.renders += 1;
+	seen.calls.add(call);
+	return <p data-probe-result="">{`${call.status}: ${call.output}`}</p>;
+}
 
 /**
  * The page: the conversation the address names, or the `other` session's main one after the switch; the transcript

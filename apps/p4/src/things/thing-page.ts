@@ -36,6 +36,7 @@ import {
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement, type ReactNode, useCallback } from "react";
+import { answerCache } from "./answer-cache.ts";
 import { collect } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
 import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
@@ -371,23 +372,38 @@ export function useThingHold<C extends Contract>(
 	// objects, whose references have `granted`; for a generic `C` TypeScript can't resolve `Reference<C>` to see it
 	// (a concrete contract's reference needs no cast).
 	const live = useLive(ref as LiveRef | undefined);
-	if (outcome.kind === "refused") return { kind: "refused", error: outcome.error };
+	// The refusal is the outcome's own object: one per refusal.
+	if (outcome.kind === "refused") return outcome;
 	if (ref === undefined || state === undefined) return LOADING;
-	if (live !== undefined) return { kind: "ready", ref, state };
-	switch (state.kind) {
-		case "loading":
-			return LOADING;
-		case "failed":
-			// A transient failure retries and one waiting is woken: both still load. A denial or a broken object does
-			// not.
-			if (state.cause.kind === "transient" || state.cause.kind === "waiting") return LOADING;
-			return { kind: "denied", error: state.cause.error };
-		case "ended":
-			return { kind: "denied", error: state.error };
-		case "live":
-			return { kind: "ready", ref, state };
-	}
+	// The reference is one object across grant changes, its grant a new set per change: the answer is new with it, so
+	// a reader's memo keyed on the answer derives its ticks again.
+	return holdAnswerOf(ref, state, live?.granted) as HoldAnswer<C>;
 }
+
+/**
+ * Where held `ref` stands, `granted` its grant while it is live (see `HoldAnswer`): one answer per reference, state
+ * and grant, shared by every reader.
+ */
+const holdAnswerOf = answerCache(
+	(held: object, state: RefState, granted: ReadonlySet<string> | undefined): HoldAnswer<Contract> => {
+		// The caller's reference, of its own `C` (`useThingHold` answers it as `HoldAnswer<C>`).
+		const ref = held as Reference<Contract>;
+		if (granted !== undefined) return { kind: "ready", ref, state };
+		switch (state.kind) {
+			case "loading":
+				return LOADING;
+			case "failed":
+				// A transient failure retries and one waiting is woken: both still load. A denial or a broken object
+				// does not.
+				if (state.cause.kind === "transient" || state.cause.kind === "waiting") return LOADING;
+				return { kind: "denied", error: state.cause.error };
+			case "ended":
+				return { kind: "denied", error: state.error };
+			case "live":
+				return { kind: "ready", ref, state };
+		}
+	},
+);
 
 /**
  * `View` of kind `Kind`, holding the thing it shows with the followed members it names (`follow`): nothing while it
