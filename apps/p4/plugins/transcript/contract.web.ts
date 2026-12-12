@@ -351,7 +351,10 @@ export type ToolCall = CardCall & {
 	readonly toolCall: string;
 	/** Its slot sleeps: a hook's `sleep`, a durable wait. */
 	readonly parked?: true;
-	/** Running output, then the result's text. */
+	/**
+	 * Running output, then the result's text: the tool's own, without the diagnostics Durable appends for the model
+	 * (they are `diagnostics`).
+	 */
 	readonly output: string;
 	/** Live `details()`, then the result's. */
 	readonly details?: JsonValue;

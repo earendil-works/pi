@@ -1,8 +1,8 @@
 // The coding tools' cards' words (`coding-words.ts`): bash's "Ran" and "Searched" (and their present tense, a command's
-// first line), its description (a failure's first line, else its last output line, Durable's diagnostics left out), its
-// exit code and input; read's, write's and edit's verbs over the file's name, their descriptions (a failure's first
-// line, else a read's image or lines, else the path) and inputs (none, the content in its language, the edits as a diff); and
-// each tool's summary.
+// first line), its description (a failure's first line, else its last output line; without output, Durable's error),
+// its exit code and input; read's, write's and edit's verbs over the file's name, their descriptions (a failure's first
+// line, a missing or refused file or a folder in their words, else a read's image or lines, else the path) and inputs
+// (none, the content in its language, the edits as a diff); and each tool's summary.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -25,9 +25,14 @@ function call(name: string, args: JsonObject, output = "", status: CallStatus = 
 	};
 }
 
-/** Durable's text for a command that exited with `code`: its output, then the diagnostic. */
-function exited(output: string, code: number): string {
-	return `${output}\n\n<harness>\n[error] Command exited with code ${code}\n</harness>`;
+/** A failed call of `name` with `args`: its own `output` and Durable's error `diagnostic` (`code`, `message`). */
+function failedCall(name: string, args: JsonObject, output: string, code: string, message: string): ToolCall {
+	return { ...call(name, args, output, "error"), diagnostics: [{ severity: "error", code, message }] };
+}
+
+/** bash's call of `command` that exited with `code` after its `output`. */
+function exited(command: string, output: string, code: number): ToolCall {
+	return failedCall("bash", { command }, output, "exit_code", `Command exited with code ${code}`);
 }
 
 describe("bash's card", () => {
@@ -47,28 +52,19 @@ describe("bash's card", () => {
 		assert.deepEqual([searching.kind, searching.verb.key], ["search", "cardSearching"]);
 	});
 
-	it("describes a success by its last line, a failure by its first, without Durable's diagnostics", () => {
+	it("describes a success by its last line, a failure by its first, else by Durable's error", () => {
 		assert.equal(bashWords.description!(call("bash", { command: "ls" }, "a\nb\n\n")), "b");
-		const failed = call("bash", { command: "npm test" }, exited("Error: boom\nat x", 1), "error");
-		assert.equal(bashWords.description!(failed), "Error: boom");
+		assert.equal(bashWords.description!(exited("npm test", "Error: boom\nat x", 1)), "Error: boom");
 		// No output of its own: Durable's error says what went wrong.
-		const silent = {
-			...call("bash", { command: "false" }, exited("", 1), "error"),
-			diagnostics: [{ severity: "error", code: "exit_code", message: "Command exited with code 1" }] as const,
-		};
-		assert.equal(bashWords.description!(silent), "Command exited with code 1");
+		assert.equal(bashWords.description!(exited("false", "", 1)), "Command exited with code 1");
 		assert.equal(bashWords.description!(call("bash", { command: "true" })), undefined);
 	});
 
-	it("names a nonzero exit's code, from Durable's diagnostic or its text; nothing for another failure", () => {
-		const failure = bashWords.failure!(call("bash", { command: "x" }, exited("no", 2), "error"));
+	it("names a nonzero exit's code from Durable's diagnostic; nothing for another failure", () => {
+		const failure = bashWords.failure!(exited("x", "no", 2));
 		assert.deepEqual([failure?.key, failure?.params], ["exitCode", [2]]);
-		const diagnosed = {
-			...call("bash", { command: "x" }, "no", "error"),
-			diagnostics: [{ severity: "error", code: "exit_code", message: "Command exited with code 3" }] as const,
-		};
-		assert.deepEqual(bashWords.failure!(diagnosed)?.params, [3]);
-		assert.equal(bashWords.failure!(call("bash", { command: "x" }, "Command timed out", "error")), undefined);
+		const timedOut = failedCall("bash", { command: "x" }, "", "tool_error", "Command timed out after 5 seconds");
+		assert.equal(bashWords.failure!(timedOut), undefined);
 	});
 
 	it("shows the command in bash, and counts commands", () => {
@@ -100,8 +96,23 @@ describe("read's card", () => {
 			images: [{ type: "image", mimeType: "image/png", ref: picture, width: 1, height: 1 }],
 		};
 		assert.equal((readWords.description!(image) as { key: string }).key, "readImage");
-		const failed = call("read", { path: "a.ts" }, "ENOENT: no such file\nmore", "error");
-		assert.equal(readWords.description!(failed), "ENOENT: no such file");
+		const failed = failedCall("read", { path: "a.ts" }, "", "tool_error", "Offset 40 is beyond end of file\nmore");
+		assert.equal(readWords.description!(failed), "Offset 40 is beyond end of file");
+	});
+
+	it("says a missing file, a refused one and a folder in its words, with the path the call named", () => {
+		const said = (message: string) => {
+			const line = readWords.description!(
+				failedCall("read", { path: "server/secrets.json" }, "", "tool_error", message),
+			);
+			return typeof line === "string" ? line : [line?.key, line?.params];
+		};
+		const missing = ["noSuchFile", ["server/secrets.json"]];
+		assert.deepEqual(said("ENOENT: no such file or directory, open '/home/kim/server/secrets.json'"), missing);
+		assert.deepEqual(said("No such file or directory (os error 2)"), missing);
+		assert.deepEqual(said("EACCES: permission denied, open '/x'"), ["noPermission", ["server/secrets.json"]]);
+		assert.deepEqual(said("EISDIR: illegal operation on a directory, read"), ["isFolder", ["server/secrets.json"]]);
+		assert.equal(said("Read failed"), "Read failed");
 	});
 
 	it("shows no input, and counts files", () => {
@@ -138,10 +149,10 @@ describe("edit's card", () => {
 		assert.deepEqual([label.verb.key, label.object], ["cardEdited", "a.ts"]);
 		assert.equal(editWords.running!({ ...edited, status: "running" }).verb.key, "cardEditing");
 		assert.equal(editWords.description!(edited), "src/a.ts");
-		assert.equal(
-			editWords.description!({ ...edited, status: "error", output: "Could not find x" }),
-			"Could not find x",
-		);
+		const unmatched = failedCall("edit", { path: "src/a.ts", edits: [] }, "", "tool_error", "Could not find x");
+		assert.equal(editWords.description!(unmatched), "Could not find x");
+		const missing = failedCall("edit", { path: "src/a.ts", edits: [] }, "", "tool_error", "ENOENT: no such file");
+		assert.equal((editWords.description!(missing) as { key: string }).key, "noSuchFile");
 		assert.equal(editWords.summary!(2).message.key, "editedFiles");
 	});
 

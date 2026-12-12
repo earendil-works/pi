@@ -2,9 +2,10 @@
 // tense and what it acted on ("Ran npm test", "Searched rg theme.css", "Read build.mjs", "Wrote build.mjs", "Edited
 // build.mjs": a file by its name), in the present while it runs ("Running npm test", a command's first line only); its
 // step's description (a failure's first line, else a command's last output line, a read's lines or image, a file's
-// path); a failed command's exit code; a run's summary per tool ("Ran 2 commands"); and its step's
-// input in the steps view: a command in bash, a written file's content in its language, an edit as a diff, nothing for
-// a read. The file tools' result is `coding-cards.tsx`'s, joined in the web facet.
+// path, a file tool's known failure in its words: "No such file: server/secrets.json"); a failed command's exit code; a
+// run's summary per tool ("Ran 2 commands"); and its step's input in the steps view: a command in bash, a written
+// file's content in its language, an edit as a diff, nothing for a read. The file tools' result is
+// `coding-cards.tsx`'s, joined in the web facet.
 
 import type { MessageData } from "@earendil-works/p4/v1";
 import type { CardCall, Label, ToolCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
@@ -18,11 +19,9 @@ export const bashWords: CodingWords = {
 	describe: (call) => ({ label: commandLabel(commandOf(call), "cardRan", "cardSearched") }),
 	running: (call) => commandLabel(firstLine(commandOf(call)) ?? "", "cardRunning", "cardSearching"),
 	// A failure's first line says what went wrong; a success's last line is its result.
-	description: (call) => failureLine(call) ?? lastLine(ownOutput(call)),
+	description: (call) => failureLine(call) ?? lastLine(call.output),
 	failure: (call) => {
-		// Durable's diagnostic where the call has it, else its words at the end of the result's text.
-		const exited = call.diagnostics.find((each) => each.code === "exit_code")?.message ?? call.output;
-		const code = EXITED.exec(exited)?.[1];
+		const code = EXITED.exec(call.diagnostics.find((each) => each.code === "exit_code")?.message ?? "")?.[1];
 		return code === undefined ? undefined : messages.message("exitCode", Number(code));
 	},
 	summary: (count) => ({ message: messages.message("ranCommands", count), count }),
@@ -34,7 +33,7 @@ export const readWords: CodingWords = {
 	describe: (call) => ({ label: fileLabel(call, "read", "cardRead") }),
 	running: (call) => fileLabel(call, "read", "cardReading"),
 	description: (call) =>
-		failureLine(call) ?? (call.images.length > 0 ? messages.message("readImage") : (linesOf(call) ?? pathOf(call))),
+		fileFailure(call) ?? (call.images.length > 0 ? messages.message("readImage") : (linesOf(call) ?? pathOf(call))),
 	summary: (count) => ({ message: messages.message("readFiles", count), count }),
 	// Its path is its description, what it read its output.
 	input: () => null,
@@ -44,7 +43,7 @@ export const readWords: CodingWords = {
 export const writeWords: CodingWords = {
 	describe: (call) => ({ label: fileLabel(call, "edit", "cardWrote") }),
 	running: (call) => fileLabel(call, "edit", "cardWriting"),
-	description: (call) => failureLine(call) ?? pathOf(call),
+	description: (call) => fileFailure(call) ?? pathOf(call),
 	summary: (count) => ({ message: messages.message("wroteFiles", count), count }),
 	input: (call) => {
 		const content = stringArg(call, "content");
@@ -58,7 +57,7 @@ export const writeWords: CodingWords = {
 export const editWords: CodingWords = {
 	describe: (call) => ({ label: fileLabel(call, "edit", "cardEdited") }),
 	running: (call) => fileLabel(call, "edit", "cardEditing"),
-	description: (call) => failureLine(call) ?? pathOf(call),
+	description: (call) => fileFailure(call) ?? pathOf(call),
 	summary: (count) => ({ message: messages.message("editedFiles", count), count }),
 	input: (call) => {
 		const edits = editsOf(call);
@@ -80,21 +79,35 @@ function commandLabel(
 		: { kind: "command", verb: messages.message(verb), object: command };
 }
 
-/** Durable's bash's words for a nonzero exit, in the diagnostics its result's text ends with. */
+/** Durable's bash's words for a nonzero exit, its `exit_code` diagnostic's. */
 const EXITED = /Command exited with code (\d+)/;
 
-/** The diagnostics Durable appends to a result's text (`<harness>…</harness>`): not the tool's own output. */
-const HARNESS = /\n?<harness>\n[\s\S]*?\n<\/harness>\s*$/;
-
-/** A call's own output: its text without the diagnostics Durable appends. */
-function ownOutput(call: ToolCall): string {
-	return call.output.replace(HARNESS, "");
-}
-
-/** A failed call's first line of its own output (else of Durable's diagnostics): what went wrong. */
+/** A failed call's first line of its own output (else of Durable's error diagnostic): what went wrong. */
 function failureLine(call: ToolCall): string | undefined {
 	if (call.status !== "error" && call.status !== "interrupted") return undefined;
-	return firstLine(ownOutput(call)) ?? call.diagnostics.findLast((each) => each.severity === "error")?.message;
+	return (
+		firstLine(call.output) ?? firstLine(call.diagnostics.findLast((each) => each.severity === "error")?.message ?? "")
+	);
+}
+
+/**
+ * Errors a file tool fails with, as the environment words them: Node's codes on This device (`ENOENT: no such file or
+ * directory, open '…'`), the system's words through pi-env's daemon. Each said in the card's own words, with the path
+ * the call named.
+ */
+const FILE_ERRORS: readonly { readonly match: RegExp; readonly key: "noSuchFile" | "noPermission" | "isFolder" }[] = [
+	{ match: /\bENOENT\b|no such file or directory/i, key: "noSuchFile" },
+	{ match: /\bE(ACCES|PERM)\b|permission denied|operation not permitted/i, key: "noPermission" },
+	{ match: /\bEISDIR\b|is a directory/i, key: "isFolder" },
+];
+
+/** A failed file tool's line: a known error in the card's words with the call's path, else its first line. */
+function fileFailure(call: ToolCall): MessageData | string | undefined {
+	const line = failureLine(call);
+	const path = pathOf(call);
+	if (line === undefined || path === undefined) return line;
+	const known = FILE_ERRORS.find((each) => each.match.test(line));
+	return known === undefined ? line : messages.message(known.key, path);
 }
 
 /** A file tool's label: `verb` with the file's name (its path's last part). */

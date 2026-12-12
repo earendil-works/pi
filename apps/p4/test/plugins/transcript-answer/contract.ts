@@ -58,8 +58,10 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 		step: method(obj({ text: str(), tool: str() })),
 		/**
 		 * Appends a call of tool `tool` with the argument `what` (and `path`, if given), or with `args` (an object's JSON)
-		 * instead, and its result `result` (failed with `isError`, with `details`, a value's JSON, when given), to the
-		 * main conversation.
+		 * instead, and its result `result` (no text part when empty; failed with `isError`, with `details`, a value's
+		 * JSON, when given), to the main conversation; with `image`, a PNG's base64 after the text; with `diagnostics`
+		 * (Durable's list, as JSON), their rendered block after both, as Durable's `appendToolResult` writes it; with
+		 * `durationMs`, the time the call took.
 		 */
 		call: method(
 			obj({
@@ -70,6 +72,9 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 				args: opt(str()),
 				isError: opt(bool()),
 				details: opt(str()),
+				image: opt(str()),
+				diagnostics: opt(str()),
+				durationMs: opt(int({ min: 0 })),
 			}),
 		),
 		/**

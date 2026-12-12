@@ -1,12 +1,13 @@
 // One tool call's card, in an opened activity: the card its tool's plugin gives (`toolCard`), else the generic card
-// (its words `cardWords`' generic ones, its detail the arguments and the result, `CallResult`, which a card's own
-// detail may show too), also for a missing plugin. Its fields live from the call's slot while it runs, settled from
-// its result; it re-renders at the frames that change its own slot.
+// (its words `cardWords`' generic ones, its detail the arguments and the result, `CallResult`: what the call gave back
+// without Durable's diagnostics, a failure's error marked as one; a card's own detail may show it too), also for a
+// missing plugin. Its fields live from the call's slot while it runs, settled from its result; it re-renders at the
+// frames that change its own slot.
 
 import { Text } from "@earendil-works/elanor-react";
 import { useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
-import { callLabel, callStatus, cardWords, toolCallOf } from "../cards.ts";
+import { callFailed, callLabel, callStatus, cardWords, shownOutput, toolCallOf } from "../cards.ts";
 import { type CallStatus, type ToolCall, type ToolCard, ToolCards } from "../contract.web.ts";
 import { messages } from "../messages.ts";
 import type { CallRef } from "../rows.ts";
@@ -75,12 +76,19 @@ function GenericDetail({ call }: { readonly call: ToolCall }) {
 	);
 }
 
-/** A call's result as the generic detail shows it: its output (none while empty) and its images. */
+/**
+ * A call's result as the generic detail shows it: what it gave back (`shownOutput`, none while empty), marked as an
+ * error when it failed, and its images.
+ */
 export function CallResult({ call }: { readonly call: ToolCall }) {
 	const { t } = useMessages(messages);
+	const output = shownOutput(call);
+	const failed = callFailed(call.status);
 	return (
 		<>
-			{call.output === "" ? null : <CodeSection label={t("output")} code={{ code: call.output }} />}
+			{output === "" ? null : (
+				<CodeSection label={failed ? t("error") : t("output")} code={{ code: output }} error={failed} />
+			)}
 			<Images images={call.images} />
 		</>
 	);

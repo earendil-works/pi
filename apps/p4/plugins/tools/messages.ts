@@ -1,6 +1,7 @@
 // The tools plugin's texts people see (decision 65): the coding tools' title, their ticks' labels (as Share's preview
 // and the management listing show them), their Settings part's switches and the coding tools' cards' words (their
-// verbs, their runs' summaries, a read's lines, a command's exit code). Imported by the kind and the web facet.
+// verbs, their runs' summaries, a read's lines, a command's exit code, a file tool's failure). Imported by the kind and
+// the web facet.
 
 import { toolsPlugin } from "./plugin.ts";
 
@@ -45,5 +46,9 @@ export const messages = toolsPlugin.messages({
 		readFrom: (from: number) => `From line ${from}`,
 		// A command that failed: its exit code.
 		exitCode: (code: number) => `exit ${code}`,
+		// A file tool that failed, with the path it named.
+		noSuchFile: (path: string) => `No such file: ${path}`,
+		noPermission: (path: string) => `No permission: ${path}`,
+		isFolder: (path: string) => `A folder, not a file: ${path}`,
 	},
 });

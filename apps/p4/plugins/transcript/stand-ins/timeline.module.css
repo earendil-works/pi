@@ -137,6 +137,19 @@
 	transform: rotate(180deg);
 }
 
+/* At the end of the title's line, before the chevron: never cut; on the title's line box, its words quieter. */
+.end {
+	flex: none;
+	align-self: flex-start;
+	font: var(--semantic-typography-ui-primary);
+	color: var(--semantic-color-text-secondary);
+	white-space: nowrap;
+}
+
+.end > * {
+	font: var(--semantic-typography-ui-secondary);
+}
+
 .title {
 	min-inline-size: 0;
 	overflow: hidden;

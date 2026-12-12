@@ -1,7 +1,8 @@
 // A call as its card sees it (`cards.ts`): its status from its result (its last diagnostic: interrupted, cancelled; its
 // error flag), else from its live slot (sleeping and waiting as parked), else pending while the run goes on and
-// interrupted after; its fields live from the slot (output, details, nested calls), then settled from the result (text,
-// images, a script's listed calls); the activity row's words from the cards' summaries and the generic words (also for
+// interrupted after; its fields live from the slot (output, details, nested calls), then settled from the result (text
+// without the diagnostics Durable appends, images, a script's listed calls); what it gave back as shown (a failure
+// without output by its errors' words); the activity row's words from the cards' summaries and the generic words (also for
 // a call known only by its result); where a call's result shows: nowhere without a `Result`, after the answer by
 // default, else as its card's `hasResult` says, given the call as it ended (pending while it runs).
 
@@ -9,8 +10,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
-import { activityWords, callStatus, resultPlacement, toolCallOf } from "../cards.ts";
-import type { ToolCall, ToolCard, ToolCardEntry } from "../contract.web.ts";
+import { activityWords, callStatus, resultPlacement, shownOutput, toolCallOf } from "../cards.ts";
+import type { CallStatus, ToolCall, ToolCard, ToolCardEntry, ToolDiagnostic } from "../contract.web.ts";
 import type { CallRef } from "../rows.ts";
 
 const result = (content: object[], isError = false, diagnostics: object[] = [], details?: object) =>
@@ -129,6 +130,89 @@ describe("a call's fields", () => {
 		);
 		assert.deepEqual(ordinary.details, { calls: 3 });
 		assert.equal(ordinary.calls, undefined);
+	});
+
+	it("its output is the tool's own: the diagnostics Durable appends for the model are its diagnostics only", () => {
+		const image = { type: "image", mimeType: "image/png", ref: { kind: "entry", entry: 9, message: 0, part: 0 } };
+		const note = { severity: "info", code: "image", message: "Read image file [image/png]." };
+		const read = toolCallOf(
+			call(
+				result(
+					[image, { type: "text", text: "<harness>\n[info] Read image file [image/png].\n</harness>" }],
+					false,
+					[note],
+				),
+			),
+			undefined,
+			undefined,
+			"done",
+			ids.session("s1"),
+		);
+		assert.equal(read.output, "", "no text of its own");
+		assert.deepEqual(read.images, [image]);
+		assert.deepEqual(read.diagnostics, [note]);
+		const exit = { severity: "error", code: "exit_code", message: "Command exited with code 2" };
+		const failed = toolCallOf(
+			call(
+				result(
+					[
+						{ type: "text", text: "ls: no such dir\n" },
+						{ type: "text", text: "<harness>\n[error] Command exited with code 2\n</harness>" },
+					],
+					true,
+					[exit],
+				),
+			),
+			undefined,
+			undefined,
+			"error",
+			ids.session("s1"),
+		);
+		assert.equal(failed.output, "ls: no such dir\n");
+		// A result without diagnostics keeps every text.
+		const plain = toolCallOf(
+			call(
+				result([
+					{ type: "text", text: "a" },
+					{ type: "text", text: "b" },
+				]),
+			),
+			undefined,
+			undefined,
+			"done",
+			ids.session("s1"),
+		);
+		assert.equal(plain.output, "a\nb");
+	});
+});
+
+describe("what a call gave back, as shown", () => {
+	const shown = (output: string, status: CallStatus, diagnostics: ToolDiagnostic[] = []): string =>
+		shownOutput({
+			name: "read",
+			args: { kind: "object", value: {} },
+			status,
+			session: ids.session("s1"),
+			toolCall: "c1",
+			output,
+			images: [],
+			diagnostics,
+		});
+
+	it("its own output, trimmed at its end; a failure without output by its errors' words, never its notes", () => {
+		assert.equal(shown("a\nb\n\n", "done"), "a\nb");
+		assert.equal(shown("partial\n", "error"), "partial");
+		const notes: ToolDiagnostic[] = [
+			{ severity: "info", code: "image", message: "Read image file [image/png]." },
+			{ severity: "warn", code: "truncated", message: "Output truncated" },
+			{ severity: "error", code: "tool_error", message: "ENOENT: no such file or directory, open '/a'" },
+		];
+		assert.equal(shown("", "error", notes), "ENOENT: no such file or directory, open '/a'");
+		assert.equal(
+			shown("", "interrupted", [{ severity: "error", code: "interrupted", message: "Cut by a restart" }]),
+			"Cut by a restart",
+		);
+		assert.equal(shown("", "done", notes), "", "a call that didn't fail shows no notes");
 	});
 });
 

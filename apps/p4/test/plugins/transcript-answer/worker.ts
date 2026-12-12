@@ -110,11 +110,18 @@ export default defineFacet((host) => {
 					);
 					return null;
 				},
-				call: async ({ tool, what, result, path, args, isError, details }, ctx) => {
+				call: async ({ tool, what, result, path, args, isError, details, image, diagnostics, durationMs }, ctx) => {
 					const id = `call-${Date.now()}-${++written}`;
-					// The test's own arguments and details, as JSON text: an object and a value by construction.
+					// The test's own arguments, details and diagnostics, as JSON text: an object, a value and a list by
+					// construction.
 					const given = args === undefined ? undefined : (JSON.parse(args) as JsonObject);
 					const kept = details === undefined ? undefined : (JSON.parse(details) as JsonValue);
+					const noted = diagnostics === undefined ? [] : (JSON.parse(diagnostics) as Diagnostic[]);
+					const content = [
+						...(result === "" ? [] : [{ type: "text" as const, text: result }]),
+						...(image === undefined ? [] : [{ type: "image" as const, data: image, mimeType: "image/png" }]),
+						...(noted.length === 0 ? [] : [{ type: "text" as const, text: rendered(noted) }]),
+					];
 					await (await open(ctx)).durable.commit(async (tx) => {
 						await tx.appendEntry(AssistantEntry, ROOT, {
 							model: [
@@ -143,13 +150,14 @@ export default defineFacet((host) => {
 									role: "toolResult",
 									toolCallId: id,
 									toolName: tool,
-									content: [{ type: "text", text: result }],
+									content,
 									...(kept === undefined ? {} : { details: kept }),
 									isError: isError ?? false,
+									...(durationMs === undefined ? {} : { durationMs }),
 									timestamp: Date.now(),
 								},
 							],
-							data: { diagnostics: [] },
+							data: { diagnostics: noted },
 						});
 					}, ctx);
 					return null;
@@ -250,4 +258,12 @@ const OPEN = "pi__things__workspace__open";
 function inputEntry(author: InputAuthor, text: string) {
 	const draft = inputDraft(author, text, []);
 	return { ...draft.entry, model: [{ role: "user" as const, content: [...draft.content], timestamp: Date.now() }] };
+}
+
+/** A diagnostic of a tool's result (Durable's `ToolDiagnostic`). */
+type Diagnostic = { readonly severity: "info" | "warn" | "error"; readonly message: string; readonly code?: string };
+
+/** Durable's rendering of a result's diagnostics, the text part it appends to the result's content. */
+function rendered(diagnostics: readonly Diagnostic[]): string {
+	return `<harness>\n${diagnostics.map((each) => `[${each.severity}] ${each.message}`).join("\n")}\n</harness>`;
 }

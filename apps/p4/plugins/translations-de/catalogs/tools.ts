@@ -39,5 +39,8 @@ export const catalog = {
 		readLines: (from: number, to: number) => `Zeilen ${from}–${to}`,
 		readFrom: (from: number) => `Ab Zeile ${from}`,
 		exitCode: (code: number) => `Exit-Code ${code}`,
+		noSuchFile: (path: string) => `Datei nicht gefunden: ${path}`,
+		noPermission: (path: string) => `Keine Berechtigung: ${path}`,
+		isFolder: (path: string) => `Ein Ordner, keine Datei: ${path}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

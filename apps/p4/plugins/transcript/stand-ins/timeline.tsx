@@ -1,8 +1,8 @@
 // STAND-IN for Elanor's Timeline (the steps view of Max's Ticker spec; replaced by Elanor's component once it has one):
 // steps in order, each with its icon on the left on a line joining the icons; a step is its title on the icon's line
-// and a quieter description below it, each one line cut short with an ellipsis; pressed, the step opens (several may be
-// open) to labelled sections lined up with its title. The button is the step's words, not its icon. On Base UI's
-// accordion, as p3's `src/ui/timeline` builds it.
+// (with what stays at its end, never cut) and a quieter description below it, each one line cut short with an ellipsis;
+// pressed, the step opens (several may be open) to labelled sections lined up with its title. The button is the step's
+// words, not its icon. On Base UI's accordion, as p3's `src/ui/timeline` builds it.
 
 import { Accordion } from "@base-ui/react/accordion";
 import { ExpandMoreIcon } from "@earendil-works/p4/v1/web";
@@ -24,14 +24,16 @@ export function Item({ status, className, ...props }: Accordion.Item.Props & { r
 
 /**
  * The step's line: its `icon` outside the button, on the line joining the steps; the button opens and closes the step
- * and holds a `Title`, a `Description` and a chevron at its end that turns as the step opens.
+ * and holds a `Title`, a `Description`, what stays at the end of the title's line, never cut (`end`: how it ended, the
+ * time it took), and a chevron at its end that turns as the step opens.
  */
 export function Trigger({
 	icon,
+	end,
 	className,
 	children,
 	...props
-}: Accordion.Trigger.Props & { readonly icon: ReactNode }) {
+}: Accordion.Trigger.Props & { readonly icon: ReactNode; readonly end?: ReactNode }) {
 	return (
 		<Accordion.Header className={styles.header}>
 			<span className={styles.icon} aria-hidden="true">
@@ -39,6 +41,7 @@ export function Trigger({
 			</span>
 			<Accordion.Trigger {...props} className={join(styles.trigger, className)}>
 				<span className={styles.words}>{children}</span>
+				{end === undefined ? null : <span className={styles.end}>{end}</span>}
 				<ExpandMoreIcon className={styles.chevron} aria-hidden="true" />
 			</Accordion.Trigger>
 		</Accordion.Header>

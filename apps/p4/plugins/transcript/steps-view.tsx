@@ -26,7 +26,15 @@ import {
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CallIcon, CallWords, NoteIcon, NoteWords, ThoughtIcon, ThoughtWords } from "./call-words.tsx";
-import { callStatus, cardCallOf, resultPlacement, standaloneTools, toolCallOf } from "./cards.ts";
+import {
+	callFailed,
+	callStatus,
+	cardCallOf,
+	resultPlacement,
+	shownOutput,
+	standaloneTools,
+	toolCallOf,
+} from "./cards.ts";
 import { answerOf, entryTime } from "./content.ts";
 import type { CallStatus, CardCall, SidePartProps, StepCode, StepsSpot, ToolCall, ToolCard } from "./contract.web.ts";
 import { ToolCards } from "./contract.web.ts";
@@ -37,6 +45,7 @@ import { messages } from "./messages.ts";
 import { Reveals } from "./reveals.ts";
 import { RowCache } from "./row-cache.ts";
 import { Images } from "./rows/images.tsx";
+import rowStyles from "./rows/rows.module.css";
 import { CallCache, type CallRef, committedRows, goingIndex, type Row, type Step, stepId } from "./rows.ts";
 import { ShownTracker } from "./shown.ts";
 import * as Timeline from "./stand-ins/timeline.tsx";
@@ -271,7 +280,8 @@ function CallItem(props: {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const { id, card, call, tool } = props;
-	const failed = call.status === "error" || call.status === "interrupted";
+	const failed = callFailed(call.status);
+	const failure = call.status === "error" ? card?.failure?.(tool) : undefined;
 	const input = stepInput(card, tool);
 	const output = stepOutput(card, tool);
 	// Its card's, else why it failed, else its input's first line when that is the tool's own (arguments as JSON say
@@ -286,7 +296,10 @@ function CallItem(props: {
 	const { Detail } = card ?? {};
 	return (
 		<Timeline.Item value={id} data-step={id} data-transcript-step={call.name} status={timelineStatus(call.status)}>
-			<Timeline.Trigger icon={<CallIcon card={card} call={call} />}>
+			<Timeline.Trigger
+				icon={<CallIcon card={card} call={call} />}
+				end={failure === undefined ? undefined : <StepEnd failure={text(failure)} />}
+			>
 				<Timeline.Title>
 					<CallWords card={card} call={call} />
 				</Timeline.Title>
@@ -319,6 +332,16 @@ function CallItem(props: {
 				)}
 			</Timeline.Panel>
 		</Timeline.Item>
+	);
+}
+
+/** What stays at the end of a call's title line: how it failed (its card's word, "exit 1"). */
+function StepEnd({ failure }: { readonly failure: string }) {
+	return (
+		<span className={styles.failure} data-step-failure="">
+			<span className={rowStyles.hidden}>, </span>
+			{failure}
+		</span>
 	);
 }
 
@@ -376,10 +399,10 @@ function stepInput(card: ToolCard | undefined, tool: ToolCall): StepCode | null 
 		: { code: JSON.stringify(tool.args.value, null, 2), language: "json" };
 }
 
-/** A call's output: its card's, else its text output (none while it has none). */
+/** A call's output: its card's, else what it gave back (`shownOutput`; none while it has nothing). */
 function stepOutput(card: ToolCard | undefined, tool: ToolCall): StepCode | null {
 	if (card?.output !== undefined) return card.output(tool);
-	const text = tool.output.trimEnd();
+	const text = shownOutput(tool);
 	return text === "" ? null : { code: text };
 }
 
