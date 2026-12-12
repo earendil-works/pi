@@ -375,7 +375,8 @@ describe("the p4 command", { concurrency: true }, () => {
 		const running = await p4("--port", "0");
 		assert.equal(running.code, 0, running.out);
 		const port = Number(/port (\d+)\. Open \S+$/m.exec(running.out)?.[1]);
-		assert.equal((await p4("--pi", "two")).code, 0);
+		const two = await p4("--pi", "two");
+		assert.equal(two.code, 0, two.out);
 		// The server keeps its port a moment after it answers that it runs; stopped, the list reads it from there.
 		const kept = await eventually(
 			async () =>
@@ -395,11 +396,79 @@ describe("the p4 command", { concurrency: true }, () => {
 				{ name: "two", state: "stopped", port: kept.port, dataDir: piDirsIn(home, "two").data },
 			],
 		});
-		const text = (await p4("list")).out.trim().split("\n");
-		assert.deepEqual(
-			text.map((line) => line.split(/\s+/)[0]),
-			listed.pis.map((pi) => pi.name),
+		const width = Math.max(String(port).length, String(kept.port).length);
+		assert.equal(
+			(await p4("list")).out,
+			[
+				`default  running  ${String(port).padEnd(width)}  ${piDirsIn(home).data}`,
+				`two      stopped  ${String(kept.port).padEnd(width)}  ${piDirsIn(home, "two").data}`,
+				"",
+			].join("\n"),
 		);
+	});
+
+	it("gives a Pi's data directory as its real path once it resolved it, else as built", async (t) => {
+		const { home, p4 } = await homeOf(t);
+		// The Pis' data folder, a link to a folder elsewhere: "two" resolves, "loose" (not private) fails before.
+		const folder = pisDirsIn(home).data;
+		const real = join(home, "real");
+		await mkdir(join(real, "two"), { recursive: true, mode: 0o700 });
+		await mkdir(join(real, "loose"), { mode: 0o700 });
+		await chmod(join(real, "loose"), 0o755);
+		await mkdir(dirname(folder), { recursive: true, mode: 0o700 });
+		await symlink(real, folder);
+		const config = piDirsIn(home, "two").config;
+		await mkdir(config, { recursive: true, mode: 0o700 });
+		await writeFile(join(config, "pi.json"), JSON.stringify({ port: 51234 }));
+		const json = await p4("list", "--json");
+		assert.equal(json.code, 0, json.out);
+		const listed = JSON.parse(json.out) as { pis: { name: string; dataDir: string }[] };
+		assert.deepEqual(
+			listed.pis.map(({ name, dataDir }) => [name, dataDir]),
+			[
+				["loose", join(folder, "loose")],
+				["two", join(real, "two")],
+			],
+		);
+	});
+
+	// An empty list reads as every Pi gone: only a missing folder is no Pi.
+	it("fails the list when it cannot read the Pis' folder, never saying there is no Pi", async (t) => {
+		const { home, p4 } = await homeOf(t);
+		const folder = pisDirsIn(home).data;
+		await mkdir(folder, { recursive: true, mode: 0o700 });
+		await chmod(folder, 0o300);
+		try {
+			for (const args of [["list", "--json"], ["list"]]) {
+				const failed = await p4(...args);
+				assert.equal(failed.code, 1, failed.out);
+				assert.match(failed.out, /^p4: cannot list the Pis in .*EACCES/m);
+				assert.doesNotMatch(failed.out, /"pis"|no Pi yet/);
+			}
+		} finally {
+			await chmod(folder, 0o700);
+		}
+	});
+
+	// A host's JSON parser (Swift's JSONDecoder) refuses a lone surrogate, and with it the whole list.
+	it("gives a diagnostic cut inside a character as well-formed JSON", async (t) => {
+		const { p4, dataDir } = await homeOf(t);
+		await mkdir(dataDir, { recursive: true, mode: 0o700 });
+		// An answer p4 does not understand, quoted in its error cut at 200 UTF-16 units: between the emoji's halves.
+		const head = '{"kind":"odd","text":"';
+		const answer = { kind: "odd", text: `${"a".repeat(199 - head.length)}\u{1F600} and more` };
+		assert.equal(JSON.stringify(answer).charCodeAt(199), 0xd83d);
+		const odd = await takeSocket(serverSocket(dataDir), context, async () => answer);
+		t.after(() => (odd.kind === "taken" ? odd.socket.release() : undefined));
+		const json = await p4("list", "--json");
+		assert.equal(json.code, 0, json.out);
+		assert.doesNotMatch(json.out, /\\ud83d/i);
+		const error = `p4: ${serverSocket(dataDir)} answered ${JSON.stringify(answer).slice(0, 199)}\ufffd`;
+		assert.deepEqual(JSON.parse(json.out), {
+			v: 1,
+			pis: [{ name: "default", state: "unknown", port: null, dataDir, error }],
+		});
+		assert.equal((await p4("list")).out, `default  unknown  -  ${error}\n`);
 	});
 
 	it("lists a Pi it could not ask as unknown with its error, in JSON as in text", async (t) => {

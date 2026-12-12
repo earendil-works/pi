@@ -101,10 +101,16 @@ export function pisDirsOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, hom
 	};
 }
 
-/** The Pis of this machine: every directory with a Pi's name in the Pis' data folder, by name, with its directories. */
+/**
+ * The Pis of this machine: every directory with a Pi's name in the Pis' data folder, by name, with its directories.
+ * No folder is no Pi; a folder p4 cannot read fails, never taken for no Pi.
+ */
 export async function pis(): Promise<{ readonly name: string; readonly dirs: PiDirs }[]> {
 	const root = pisDirsOn(process.platform, process.env, homedir()).data;
-	const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+	const entries = await readdir(root, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+		if (error.code === "ENOENT") return [];
+		throw new Error(`p4: cannot list the Pis in ${root}: ${error.message}`);
+	});
 	return entries
 		.filter((entry) => entry.isDirectory() && isPiName(entry.name))
 		.map((entry) => ({ name: entry.name, dirs: dirsOf({ pi: entry.name }) }))
