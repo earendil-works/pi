@@ -2,12 +2,11 @@
 // its label with a copy button at the row's end, clear of the code, then the code with its long lines wrapped; a
 // failure's error marked in the negative colour, so it stands out among the steps. Longer code shows its first lines,
 // faded out, and "Show more" opens the rest in place: nothing scrolls sideways, and nothing scrolls inside the pane
-// that scrolls the steps (a wheel caught in a block). A diff's added and removed lines are marked in the positive and
-// negative colours.
+// that scrolls the steps (a wheel caught in a block).
 
 import { Button, CodeSnippet, CopyButton } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { StepCode } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./step-code.module.css";
@@ -54,7 +53,7 @@ function CutCode({ code }: { readonly code: StepCode }) {
 		<>
 			<div ref={box} className={styles.box} data-step-code={open ? "open" : cut ? "cut" : "whole"}>
 				<CodeSnippet ref={snippet} data-language={code.language}>
-					{code.language === "diff" ? <DiffLines diff={code.code} /> : code.code}
+					{code.code}
 				</CodeSnippet>
 			</div>
 			{cut ? (
@@ -70,23 +69,4 @@ function CutCode({ code }: { readonly code: StepCode }) {
 			) : null}
 		</>
 	);
-}
-
-/** A diff's lines, each marked as added (`+`), removed (`-`), a hunk's head (`@@`) or context. */
-function DiffLines({ diff }: { readonly diff: string }) {
-	const lines = useMemo(() => diff.split("\n"), [diff]);
-	return lines.map((line, index) => (
-		// biome-ignore lint/suspicious/noArrayIndexKey: a diff's lines never move.
-		<span key={index} className={styles.diffLine} data-diff={diffKind(line)}>
-			{index === lines.length - 1 ? line : `${line}\n`}
-		</span>
-	));
-}
-
-/** How a diff's line changed the file, by its first character. */
-function diffKind(line: string): "add" | "remove" | "hunk" | "same" {
-	if (line.startsWith("@@")) return "hunk";
-	if (line.startsWith("+")) return "add";
-	if (line.startsWith("-")) return "remove";
-	return "same";
 }

@@ -6,7 +6,7 @@ import { Ticker } from "@earendil-works/elanor-react";
 import { ChevronRightIcon, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { CallIcon, CallWords, Extra } from "../call-words.tsx";
-import { callStatus, cardCallOf, toolCallOf } from "../cards.ts";
+import { callFailed, callStatus, cardCallOf, toolCallOf } from "../cards.ts";
 import { StepsPane, ToolCards, useSessionSide } from "../contract.web.ts";
 import { messages } from "../messages.ts";
 import type { CallRef } from "../rows.ts";
@@ -28,7 +28,7 @@ export function StepRow({ call }: { readonly call: CallRef }) {
 	const status = callStatus(call, slot, busy);
 	const cardCall = useMemo(() => cardCallOf(call, status, session), [call, status, session]);
 	const running = status === "pending" || status === "running";
-	const failed = status === "error" || status === "interrupted";
+	const failed = callFailed(status);
 	const failure = status === "error" ? card?.failure?.(toolCallOf(call, slot, nested, status, session)) : undefined;
 	const [showing] = useShownRun(session);
 	// The steps view names the run by the step pressed; it finds the run holding it.

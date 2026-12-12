@@ -1,68 +1,114 @@
-// The bytes of one grid's pictures (a message's, a call result's) as blob URLs, by image reference: each asked of the
-// feed once while the grid is drawn, also those the grid counts on its last cell instead of showing (the viewer steps
-// through them), with its size (the reference's, else read from the decoded picture: the viewer lays a picture out
-// before it loads). `close` cancels what is still loading and releases every URL: the grid leaves.
+// The bytes of a transcript's pictures (a message's, a call result's) as blob URLs, by image reference, one store per
+// transcript and per steps view: each picture asked of the feed once while something holds it, with its size (the
+// reference's, else read from the decoded picture: the viewer lays a picture out before it loads). A grid holds its
+// pictures while it is drawn, also those it counts on its last cell (the viewer steps through them); the viewer holds
+// the gallery it shows while it is open, so a grid the list unmounts meanwhile takes no picture from it. A picture no
+// one holds is let go after the holds of the current task (a grid drawn again releases and holds in one commit): its
+// load cancelled, its URL released. `close` lets every picture go: the transcript leaves.
 
 import { BACKGROUND_CONTEXT, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import type { ImageReference } from "@earendil-works/p4/v1/sessions";
 import type { FeedRef } from "./conversation-model.ts";
 
-/** A loaded picture: its URL and its size in px. */
-export type LoadedPicture = { readonly src: string; readonly width: number; readonly height: number };
+/** A picture as the store has it: loading, loaded with its URL and size, or failed. */
+export type PictureState =
+	| { readonly kind: "loading" }
+	| { readonly kind: "loaded"; readonly src: string; readonly width: number; readonly height: number }
+	| { readonly kind: "failed" };
 
-/** The loaded pictures, by reference: a new map at each load, so a render reads it as one value. */
-export type LoadedPictures = ReadonlyMap<ImageReference, LoadedPicture>;
+/** One picture's entry: its state, its holders, the abort of its load. */
+type Entry = { state: PictureState; holds: number; readonly abort: AbortController };
 
-/** One grid's pictures' URLs. */
+/** A transcript's pictures' URLs. */
 export class PictureUrls {
 	readonly #feed: Pick<FeedRef, "image">;
-	readonly #abort = new AbortController();
-	readonly #asked = new Set<ImageReference>();
+	readonly #entries = new Map<ImageReference, Entry>();
 	readonly #listeners = new Set<() => void>();
-	#loaded: LoadedPictures = new Map();
+	readonly #states = new WeakMap<readonly ImageReference[], readonly PictureState[]>();
+	#gallery: (() => void) | undefined;
 
 	constructor(feed: Pick<FeedRef, "image">) {
 		this.#feed = feed;
 	}
 
-	/** The pictures loaded so far. */
-	readonly loaded = (): LoadedPictures => this.#loaded;
+	/**
+	 * The states of `images`, in order: the same array while none of them changed (a grid's snapshot, so it renders
+	 * again only for its own pictures).
+	 */
+	readonly statesOf = (images: readonly ImageReference[]): readonly PictureState[] => {
+		const cached = this.#states.get(images);
+		if (cached?.every((state, index) => state === this.state(images[index]!))) return cached;
+		const states = images.map((image) => this.state(image));
+		this.#states.set(images, states);
+		return states;
+	};
 
-	/** Calls `listener` at each picture loaded; answers the undo. */
+	/** Calls `listener` at each change of a picture's state; answers the undo. */
 	readonly subscribe = (listener: () => void): (() => void) => {
 		this.#listeners.add(listener);
 		return () => this.#listeners.delete(listener);
 	};
 
-	/** Loads each of `images` not asked for yet. */
-	want(images: readonly ImageReference[]): void {
-		for (const image of images) {
-			if (this.#asked.has(image)) continue;
-			this.#asked.add(image);
-			this.#load(image).catch((error: unknown) => {
-				if (!this.#abort.signal.aborted) reportError("transcript: an image's bytes", error, BACKGROUND_CONTEXT);
-			});
-		}
+	/** `image`'s state now (loading while nothing asked for it yet). */
+	state(image: ImageReference): PictureState {
+		return this.#entries.get(image)?.state ?? LOADING;
 	}
 
-	/** Cancels what still loads and releases every URL. */
+	/** Holds `images`, loading each not held yet; answers the release. */
+	hold(images: readonly ImageReference[]): () => void {
+		for (const image of images) {
+			const entry = this.#entries.get(image);
+			if (entry !== undefined) {
+				entry.holds++;
+				continue;
+			}
+			const made: Entry = { state: LOADING, holds: 1, abort: new AbortController() };
+			this.#entries.set(image, made);
+			this.#load(image, made).catch((error: unknown) => {
+				if (made.abort.signal.aborted) return;
+				made.state = FAILED;
+				this.#changed();
+				reportError("transcript: an image's bytes", error, BACKGROUND_CONTEXT);
+			});
+		}
+		let released = false;
+		return () => {
+			if (released) return;
+			released = true;
+			for (const image of images) {
+				const entry = this.#entries.get(image);
+				if (entry !== undefined) entry.holds--;
+			}
+			// After the task: a grid drawn again releases and holds again in one commit.
+			queueMicrotask(() => this.#sweep(images));
+		};
+	}
+
+	/** Holds `images` as the open viewer's gallery, letting the previous one go; none: the viewer closed. */
+	showing(images: readonly ImageReference[] | undefined): void {
+		const before = this.#gallery;
+		this.#gallery = images === undefined ? undefined : this.hold(images);
+		before?.();
+	}
+
+	/** Lets every picture go. */
 	close(): void {
-		this.#abort.abort();
-		for (const picture of this.#loaded.values()) URL.revokeObjectURL(picture.src);
-		this.#loaded = new Map();
+		for (const entry of this.#entries.values()) drop(entry);
+		this.#entries.clear();
 		this.#listeners.clear();
 	}
 
-	async #load(image: ImageReference): Promise<void> {
-		const signal = this.#abort.signal;
+	async #load(image: ImageReference, entry: Entry): Promise<void> {
+		const signal = entry.abort.signal;
 		const bytes = await this.#feed.image(image.ref, withAbortSignal(signal, BACKGROUND_CONTEXT));
 		if (signal.aborted) return;
 		const src = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: image.mimeType }));
-		const size =
-			image.width !== null && image.height !== null ? { width: image.width, height: image.height } : undefined;
-		let measured: { width: number; height: number };
+		let size: { width: number; height: number };
 		try {
-			measured = size ?? (await measure(src));
+			size =
+				image.width !== null && image.height !== null
+					? { width: image.width, height: image.height }
+					: await measure(src);
 		} catch (error) {
 			URL.revokeObjectURL(src);
 			throw error;
@@ -71,9 +117,35 @@ export class PictureUrls {
 			URL.revokeObjectURL(src);
 			return;
 		}
-		this.#loaded = new Map(this.#loaded).set(image, { src, ...measured });
+		entry.state = { kind: "loaded", src, ...size };
+		this.#changed();
+	}
+
+	/** Lets go each of `images` no one holds any more. */
+	#sweep(images: readonly ImageReference[]): void {
+		for (const image of images) {
+			const entry = this.#entries.get(image);
+			if (entry === undefined || entry.holds > 0) continue;
+			drop(entry);
+			this.#entries.delete(image);
+		}
+	}
+
+	#changed(): void {
 		for (const listener of this.#listeners) listener();
 	}
+}
+
+/** Nothing loaded yet. */
+const LOADING: PictureState = { kind: "loading" };
+
+/** The picture's bytes could not be had. */
+const FAILED: PictureState = { kind: "failed" };
+
+/** Cancels an entry's load and releases its URL. */
+function drop(entry: Entry): void {
+	entry.abort.abort();
+	if (entry.state.kind === "loaded") URL.revokeObjectURL(entry.state.src);
 }
 
 /** A picture's size as its decoded bytes have it. */

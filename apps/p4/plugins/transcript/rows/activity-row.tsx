@@ -32,7 +32,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { CallIcon, CallWords, Extra, NoteIcon, NoteWords, ThoughtIcon, ThoughtWords } from "../call-words.tsx";
-import { activityWords, callStatus, cardCallOf } from "../cards.ts";
+import { activityWords, callFailed, callStatus, cardCallOf } from "../cards.ts";
 import { answerOf, entryTime, thoughtWords } from "../content.ts";
 import {
 	type CallStatus,
@@ -105,7 +105,7 @@ export function ActivityRow(props: {
 			</Ticker.Item>,
 		);
 	if (!going) {
-		const failed = statuses.filter(failedStatus).length;
+		const failed = statuses.filter(callFailed).length;
 		// Thinking is named only when it is all the run did: nearly every model thinks before it acts (the spec's).
 		const words =
 			calls.length === 0
@@ -201,7 +201,7 @@ function stepItems(
 			<Ticker.Item
 				key={step.call.toolCall}
 				value={step.call.toolCall}
-				semantic={failedStatus(status) ? "negative" : "neutral"}
+				semantic={callFailed(status) ? "negative" : "neutral"}
 			>
 				<CallParts card={cardOf(cards, step.call)} call={step.call} status={status} session={session} />
 			</Ticker.Item>,
@@ -248,11 +248,6 @@ function streamingItem(
 			)}
 		</Ticker.Item>
 	);
-}
-
-/** Whether a call's status is a failure: an error, or cut by a restart. */
-function failedStatus(status: CallStatus): boolean {
-	return status === "error" || status === "interrupted";
 }
 
 const NO_STATUSES: readonly CallStatus[] = [];

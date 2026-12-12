@@ -8,7 +8,7 @@
 // (`KnownMentionsContext`), and their paths through the path reader it renders once (`ConversationPathReader`,
 // `PathMentionsContext`). Without Read it says so; while the feed loads, a skeleton.
 
-import { Message, Prose, SkeletonText, Text } from "@earendil-works/elanor-react";
+import { ImageViewer, type ImageViewerItem, Message, Prose, SkeletonText, Text } from "@earendil-works/elanor-react";
 import { type Context, type SessionId, type TableItem, withTicks } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
@@ -49,7 +49,8 @@ import { ChipsProvider } from "./mention-chip.tsx";
 import { messages } from "./messages.ts";
 import { PathMentions, PathMentionsContext } from "./path-mentions.ts";
 import { ConversationPathReader } from "./path-reader.tsx";
-import { PictureViewer, pictureViewerHandle } from "./picture-viewer.tsx";
+import { PictureUrls } from "./picture-urls.ts";
+import { PictureViewer } from "./picture-viewer.tsx";
 import { openedTexts, Reveals } from "./reveals.ts";
 import { RowCache } from "./row-cache.ts";
 import { RowView } from "./rows/row-view.tsx";
@@ -239,10 +240,27 @@ function Conversation(props: HeldProps) {
 	const picking = props.onPickModel !== undefined;
 	const pickModel = useMemo(() => (picking ? () => onPickModel.current?.() : undefined), [picking]);
 	useEffect(() => () => shown.close(), [shown]);
-	const [pictures] = useState(pictureViewerHandle);
+	const [pictures] = useState(() => ImageViewer.createHandle<ImageViewerItem>());
+	const pictureUrls = useMemo(() => new PictureUrls(model.feed), [model.feed]);
+	useEffect(() => () => pictureUrls.close(), [pictureUrls]);
+	// The viewer's focus on close when its picture's row left the list: the transcript's scroller.
+	const scroller = useRef<HTMLElement | null>(null);
+	const finalFocus = useCallback(() => scroller.current, []);
 	const shared = useMemo<TranscriptShared>(
-		() => ({ model, session, conversation, shown, reveals, waiting, quote, pickModel, withdraw, pictures }),
-		[model, session, conversation, shown, reveals, waiting, quote, pickModel, withdraw, pictures],
+		() => ({
+			model,
+			session,
+			conversation,
+			shown,
+			reveals,
+			waiting,
+			quote,
+			pickModel,
+			withdraw,
+			pictures,
+			pictureUrls,
+		}),
+		[model, session, conversation, shown, reveals, waiting, quote, pickModel, withdraw, pictures, pictureUrls],
 	);
 	const senders = useSenders(session);
 	const mentions = useKnownMentions(session, conversation, items);
@@ -267,7 +285,7 @@ function Conversation(props: HeldProps) {
 					<PathMentionsContext value={paths}>
 						<ChipsProvider>
 							<ConversationPathReader paths={paths} where={mentions.where} />
-							<PictureViewer handle={pictures} />
+							<PictureViewer handle={pictures} urls={pictureUrls} finalFocus={finalFocus} />
 							{/* A named region (a labelled `section`), never a live region (`role="log"`): Elanor's Ticker and
 					    Marker announce a run's line and a marker themselves, and inside a live region they would be read
 					    twice. */}
@@ -286,6 +304,7 @@ function Conversation(props: HeldProps) {
 									onEarlier={onEarlier}
 									toEndLabel={t("toEnd")}
 									scrollerRef={(element) => {
+										scroller.current = element;
 										shown.root(element);
 										if (element !== null) estimator.resize(element.clientWidth);
 									}}

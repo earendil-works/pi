@@ -231,7 +231,10 @@ for (const { name, viewport, phone } of LOOKS) {
 				const item = (id: string | undefined) => `[data-transcript-steps] [data-step="${id}"]`;
 				// A tool without a card: its name and first short argument; a failure described by its first line.
 				assert.match(await page.browser.text(`${item(passed)} button`), /^lookup npm test$/);
-				assert.match(await page.browser.text(`${item(failed)} button`), /^lookup npm run lint\s*lint: 3 problems$/);
+				assert.match(
+					await page.browser.text(`${item(failed)} button`),
+					/^lookup npm run lint\s*lint: 3 problems, Failed$/,
+				);
 				assert.equal(
 					await page.browser.evaluate(`document.querySelector('${item(failed)}').dataset.status`),
 					"failed",

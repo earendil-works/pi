@@ -197,7 +197,6 @@ export const messages = transcriptPlugin.messages({
 		pictureCount: (index: number, count: number) => `${formatNumber(index)} of ${formatNumber(count)}`,
 		pictureActions: "Actions",
 		pictureDownload: "Download",
-		pictureDownloadFailed: "The download failed.",
 		pictureClose: "Close",
 		picturePrevious: "Previous image",
 		pictureNext: "Next image",
