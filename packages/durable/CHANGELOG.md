@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed the `read`, `edit` and `write` tools dropping a leading `@` from paths, so `@types/global.d.ts` resolved to `types/global.d.ts` ([#12758](https://github.com/earendil-works/pi/issues/12758))
+
 ## [1.10.0] - 2026-12-11
 
 ### Added

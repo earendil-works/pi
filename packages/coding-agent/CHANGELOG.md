@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `@` file completion in the editor inserts selected files and folders as plain paths, without the `@` ([#12758](https://github.com/earendil-works/pi/issues/12758))
+
+### Fixed
+
+- Fixed file tools dropping a leading `@` from paths: `read` of `@types/global.d.ts` failed on `types/global.d.ts`, and `write` created a new `types/` directory. Tools now use the path as given; custom tools no longer need to strip a leading `@` ([#12758](https://github.com/earendil-works/pi/issues/12758))
+
 ## [1.10.0] - 2026-12-11
 
 ### New Features
