@@ -10,7 +10,6 @@ import {
 	defineSignal,
 	defineTool,
 	type Harness,
-	LiveDoc,
 	type NestedToolCall,
 	type SignalResult,
 	type Storage,
@@ -29,7 +28,7 @@ import {
 	createCodemodeExtension,
 	createCodemodeTool,
 } from "../src/codemode/codemode.ts";
-import { allEntries, type ChatSetup, chatSetup, openChat } from "./chat-support.ts";
+import { allEntries, chatSetup, openChat } from "./chat-support.ts";
 import { addHooks } from "./harness-support.ts";
 import { context } from "./session-support.ts";
 import { aborted, type Deferred, deferred } from "./task-support.ts";
@@ -351,10 +350,4 @@ export async function scriptResult(harness: Harness): Promise<{ text: string; is
 	};
 }
 
-/** The nested slots of the root conversation, by task ID. */
-export async function nestedSlots(harness: Harness): Promise<Map<TaskId, string>> {
-	const slots = (await harness.snapshot(LiveDoc, 1 as never, context))?.nestedTools ?? [];
-	return new Map(slots.map((slot) => [slot.taskId, slot.status]));
-}
-
-export { type ChatSetup, context, type Context };
+export { context };
