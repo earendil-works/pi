@@ -57,7 +57,7 @@ export {
 export { useDialog } from "./dialog.ts";
 export { compareNames, matchesWords } from "./fold.ts";
 export type { MakeProps, MakeState } from "./hooks.ts";
-export { useHostedRoute } from "./hosted-route.ts";
+export { PageCurrent, useHostedRoute } from "./hosted-route.ts";
 export { InHostedView, useHostedView } from "./hosted-view-scope.ts";
 export {
 	type ListFrom,

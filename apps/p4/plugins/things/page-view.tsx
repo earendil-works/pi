@@ -6,7 +6,8 @@
 // push is a new entry (`navigate`); a replace corrects the current entry (`redirect`) only while the page is the one
 // decided for the address (`current`): one only still drawn while the next address loads never rewrites the next
 // address's entry, whatever level of its piece asks (a hosted view's correction comes up through its host's `replace`);
-// its own address corrects itself when it is drawn for it again. A target the page's view host found denied comes as
+// its own address corrects itself when it is drawn for it again: every hosted route below asks again once the page
+// turns current (`PageCurrent`), with no remount. A target the page's view host found denied comes as
 // `denied` too (`usePageView` binds the host to what shows). It draws the page as given: the frame keeps the page shown
 // last while the next address loads (`useDrawnPage`), so an app stays the same component (its frame and its state
 // kept: a move inside an app doesn't blank or rebuild it).
@@ -17,6 +18,7 @@ import {
 	homePath,
 	navigate,
 	type OnPiece,
+	PageCurrent,
 	type PageShown,
 	redirect,
 	Settings,
@@ -33,6 +35,16 @@ import { NotAvailable, NoView } from "./not-available.tsx";
  * the page decided for the address now (see the file's head).
  */
 export function PageViewPart({ page, current = true }: { readonly page: PageShown; readonly current?: boolean }) {
+	// Every hosted route below asks a correction it owes again once the page turns current (`PageCurrent`).
+	return (
+		<PageCurrent current={current}>
+			<Drawn current={current} page={page} />
+		</PageCurrent>
+	);
+}
+
+/** What `page` draws (see the file's head). */
+function Drawn({ page, current }: { readonly page: PageShown; readonly current: boolean }) {
 	switch (page.kind) {
 		case "loading":
 		case "me":

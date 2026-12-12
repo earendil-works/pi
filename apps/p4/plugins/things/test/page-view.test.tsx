@@ -1,7 +1,8 @@
 // The page host's rendering (`page-view.tsx`) on page stand-ins: a piece correction (the app's route reading none of
 // its piece, so its start replaces it) changes the address only from the page decided for it (`current`); a page only
-// still drawn while the next address loads (`current={false}`) leaves the address as it is, whatever asks. In a
-// browser, the kept page while a real move waits: `test/drawn-page.test.ts`.
+// still drawn while the next address loads (`current={false}`) leaves the address as it is, whatever asks, and asks
+// again once it turns current, still mounted (`PageCurrent`). In a browser, the kept page while a real move waits:
+// `test/drawn-page.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -10,7 +11,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { appView, FolderIcon, PageView, usePageView } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 const pi = ids.workspace("pi");
 
@@ -43,19 +44,19 @@ function Frame({ current }: { readonly current: boolean }) {
 	return (
 		<>
 			<PageView current={current} page={usePageView()} />
-			<Settled />
+			<Settled current={current} />
 		</>
 	);
 }
 
-/** Marks the document once its effect ran: a sibling after the page, so the page's own effects ran before it. */
-function Settled() {
-	const done = useRef(false);
+/**
+ * Marks the document with `current` once its effect ran with the app drawn: a sibling after the page, so the page's own
+ * effects of that commit ran before it.
+ */
+function Settled({ current }: { readonly current: boolean }) {
 	useEffect(() => {
-		if (!done.current && document.querySelector("[data-piece-app]") !== null) {
-			done.current = true;
-			document.documentElement.dataset.settled = "";
-		}
+		if (document.querySelector("[data-piece-app]") !== null)
+			document.documentElement.dataset.settled = String(current);
 	});
 	return null;
 }
@@ -93,10 +94,31 @@ describe("a piece's correction", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("asks the correction again once the page still drawn turns current, the app kept mounted", async () => {
+		page = await opened();
+		page.render(<Frame current={false} />);
+		await waitFor(() => assert.equal(document.documentElement.dataset.settled, "false"));
+		const drawn = document.querySelector("[data-piece-app]");
+		assert.deepEqual(
+			page.log.moves.filter((move) => move.to !== START),
+			[],
+			"none while only still drawn",
+		);
+		page.render(<Frame current={true} />);
+		await waitFor(() => assert.equal(document.documentElement.dataset.settled, "true"));
+		assert.deepEqual(
+			page.log.moves.filter((move) => move.to !== START),
+			[{ kind: "replace", to: `/w/${pi}?app=${APP}` }],
+			"the start, in place, once current",
+		);
+		assert.equal(document.querySelector("[data-piece-app]"), drawn, "the same app, mounted");
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("leaves the address alone from a page only still drawn", async () => {
 		page = await opened();
 		page.render(<Frame current={false} />);
-		await waitFor(() => assert.ok(document.documentElement.dataset.settled !== undefined));
+		await waitFor(() => assert.equal(document.documentElement.dataset.settled, "false"));
 		assert.deepEqual(
 			page.log.moves.filter((move) => move.to !== START),
 			[],

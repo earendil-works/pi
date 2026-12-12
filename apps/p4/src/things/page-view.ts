@@ -131,7 +131,8 @@ export function PageHostBinding() {
 }
 
 /**
- * What the page still draws for `page`, the page decided now (keeping its identity while that doesn't change): the one
+ * What the page still draws for `page`, the page decided now (keeping its identity while that doesn't change; the answer
+ * is `page` itself exactly when `page` draws, so `drawn === page` tells a page only still drawn): the one
  * rule (`drawnPage`) the page's frame (for its bar and its `PageView`) and the page's view host's binding follow, each
  * from its own last answer, so what draws, what links name and what opens move from agree.
  */

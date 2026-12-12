@@ -5,8 +5,10 @@
 // app registered meanwhile names its app in the kept page's links and opens alike; one whose plugin is removed is drawn
 // and bound no more; one whose plugin is reloaded draws its new registration, never the old, and never corrects the
 // next page's address for a piece or a bar it changed, at any level of its piece (a view it hosts too); its own address
-// is corrected once drawn for it again, on Back; its tiles keep its path; a refused open ends the app bound; a move
-// inside one app keeps `useAppLinks`' identity. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// is corrected once drawn for it again, on Back, also with the app still mounted (Back before the next page is decided,
+// or C readable again after it was denied in place: `PageCurrent`); its pushes go as ever; its tiles keep its path; a
+// refused open ends the app bound; a move inside one app keeps `useAppLinks`' identity. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
@@ -68,7 +70,8 @@ function Other({ path }) {
 
 /**
  * The app `other.app` as a user plugin for its reloads: `version` on its root (`data-other`), drawing the page's top bar
- * itself where `own`, a piece of one segment where `route` (none of its own without), and a link to A (`[data-go]`).
+ * itself where `own`, a piece of one segment where `route` (none of its own without), a link to A (`[data-go]`) and a
+ * button pushing its piece `new` (`[data-push]`).
  */
 function reloadable(version: string, own: boolean, route: boolean): string {
 	return `import { defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
@@ -83,12 +86,17 @@ export default defineFacet((_host, self) => {
 		${route ? "route: { parse: (piece) => ({ value: piece[0], inner: piece.slice(1) }), format: (value) => (value ? [value] : []) }," : ""}
 	});
 });
-function Other({ path }) {
+function Other({ path, route }) {
 	const linkTo = useAppLinks();
 	const href = useLinkHref();
 	const a = path[1];
 	const to = linkTo({ target: { kind: "workspace", workspace: a.workspace }, path: path.slice(0, 2).map((row) => row.workspace), opensWith: a.opensWith });
-	return <div data-other="${version}">{to === undefined ? null : <a data-go="" href={href(to)}>A</a>}</div>;
+	return (
+		<div data-other="${version}">
+			<button data-push="" onClick={() => route.go("new")} type="button">change</button>
+			{to === undefined ? null : <a data-go="" href={href(to)}>A</a>}
+		</div>
+	);
 }`;
 }
 
@@ -394,5 +402,162 @@ for (const [form, viewport] of [
 				{ plugins: WATCHED, viewport, chrome: true },
 			);
 		});
+	});
+}
+
+/** The test plugins for what a kept page owes its own address: the monitor, the page's kind, an opener of ids. */
+const OWED = ["test/plugins/drawing-monitor", "test/plugins/page-reader", "test/plugins/page-opener"];
+
+for (const [form, viewport] of [
+	["desktop", DESKTOP],
+	["phone", PHONE],
+] as const) {
+	describe(`what a page only still drawn owes its own address (${form})`, { skip: BROWSER_SKIP }, () => {
+		// Back to C before A's page is decided: C turns current again with the same app mounted, and corrects the piece
+		// its reload made unreadable then ("outer": the app's own; "inner": the view it hosts), no remount needed; a push
+		// from C while it is only still drawn goes as ever ("push").
+		for (const change of ["outer", "inner", "push"] as const) {
+			it(`corrects its piece once current again, Back before the next page is decided (${change})`, async () => {
+				await paging(
+					"anna",
+					async (page, { pi, A, C }) => {
+						const file = join(page.server.userRoot, "other.web.tsx");
+						const load = async (version: string) => {
+							await writeFile(
+								file,
+								change === "inner"
+									? hosting(version, version === "1" ? "items" : "wide")
+									: reloadable(version, false, version === "1" || change === "push"),
+							);
+							await page.server.apply(context);
+						};
+						await mkdir(page.server.userRoot, { recursive: true });
+						await load("1");
+						const start = pathTo(
+							[pi, A, C],
+							`${change === "inner" ? "/-/details/p1" : "/-/details"}?app=other.app`,
+						);
+						const destination = pathTo([pi, A], "?app=p4-test-app.app");
+						const corrected = pathTo([pi, A, C], `${change === "inner" ? "/-/details" : ""}?app=other.app`);
+						await recordFrames(page);
+						await page.open(start);
+						await page.browser.wait(
+							`document.documentElement.dataset.pageReader === "app" && document.querySelector('[data-other="1"] [data-go]') !== null`,
+						);
+						if (change === "inner")
+							await page.browser.wait(`document.querySelector("[data-items]")?.dataset.focused === "p1"`);
+						await gateFrames(page, LOCATE);
+						await page.browser.click("[data-go]");
+						await at(page, destination);
+						await gatedFrames(page);
+						await page.browser.wait(`document.documentElement.dataset.pageReader === "loading"`);
+						if (change === "push") {
+							// A click in C, only still drawn: its push goes.
+							await page.browser.click("[data-push]");
+							await at(page, pathTo([pi, A, C], "/-/new?app=other.app"));
+							await releaseFrames(page);
+							return;
+						}
+						await load("2");
+						await page.browser.wait(
+							`document.documentElement.dataset.registrations === "2" && document.querySelector('[data-other="2"]${change === "inner" ? " [data-wide]" : ""}') !== null`,
+						);
+						await page.browser.evaluate(PAINTED);
+						assert.equal(
+							await page.browser.evaluate("location.pathname + location.search"),
+							destination,
+							"the kept app's reload doesn't correct the next page's address",
+						);
+						await page.browser.evaluate(`void (window.drawn = document.querySelector('[data-other="2"]'))`);
+						// Back while A still waits: C is the address's again, its app the same.
+						await page.browser.back();
+						await page.browser.wait(`location.pathname.startsWith(${JSON.stringify(pathTo([pi, A, C]))})`);
+						await releaseFrames(page);
+						await page.browser.wait(
+							`document.documentElement.dataset.pageReader === "app" && document.documentElement.dataset.drawing === "other.app" && document.querySelector('[data-other="2"]') !== null`,
+						);
+						await at(page, corrected);
+						assert.equal(
+							await page.browser.evaluate(`document.querySelector('[data-other="2"]') === window.drawn`),
+							true,
+							"the same app, still mounted",
+						);
+						await page.browser.forward();
+						await at(page, destination);
+					},
+					{ plugins: OWED, viewport, chrome: true },
+				);
+			});
+		}
+
+		// The piece made unreadable while C draws but isn't current ("unreadable": C denied in place, the app staying;
+		// "refused": an open refused on C's screen) or while it is ("current"): corrected once C is current.
+		for (const change of ["unreadable", "refused", "current"] as const) {
+			it(`corrects its piece once current, the app reloaded while C was ${change}`, async () => {
+				const who = change === "unreadable" ? "kim" : "anna";
+				await paging(
+					who,
+					async (page, { pi, A, C, person, secret }, writes) => {
+						const file = join(page.server.userRoot, "other.web.tsx");
+						const load = async (version: string) => {
+							await writeFile(file, reloadable(version, false, version === "1"));
+							await page.server.apply(context);
+						};
+						await mkdir(page.server.userRoot, { recursive: true });
+						await load("1");
+						const start = pathTo([pi, A, C], "/-/details?app=other.app");
+						const destination = pathTo([pi, A], "?app=p4-test-app.app");
+						const corrected = pathTo([pi, A, C], "?app=other.app");
+						const showing = `document.documentElement.dataset.pageReader === "app" && document.documentElement.dataset.drawing === "other.app"`;
+						const address = "location.pathname + location.search";
+						const party = { kind: "person" as const, person: person[who] };
+						await page.open(start);
+						await page.browser.wait(
+							`${showing} && document.querySelector('[data-other="1"] [data-go]') !== null`,
+						);
+						await at(page, start);
+						if (change === "unreadable") {
+							// Kim is in C alone: C turns unreadable with no readable place above it, the app staying on it.
+							await writes.role(party, "none", { workspace: C });
+							await page.browser.wait(`document.documentElement.dataset.pageReader === "denied"`);
+							await page.browser.evaluate(PAINTED);
+							assert.equal(await page.browser.evaluate(address), start, "unreadable in place");
+							assert.equal(await mark(page, "drawing"), "other.app");
+						} else if (change === "refused") {
+							await page.browser.click("[data-go]");
+							await at(page, destination);
+							await page.browser.wait(`document.querySelector("[data-app]") !== null`);
+							await page.browser.back();
+							await at(page, start);
+							await page.browser.wait(
+								`${showing} && document.querySelector('[data-other="1"] [data-go]') !== null && document.documentElement.dataset.pageOpener !== undefined`,
+							);
+							await page.browser.evaluate(
+								`void window.dispatchEvent(new CustomEvent("page-opener.open", { detail: ${JSON.stringify(secret)} }))`,
+							);
+							await page.browser.wait(
+								`document.documentElement.dataset.pageReader === "denied" && document.documentElement.dataset.drawing === "none" && document.querySelector("[data-things-not-available]") !== null`,
+							);
+						}
+						await load("2");
+						await page.browser.wait(`document.documentElement.dataset.registrations === "2"`);
+						await page.browser.evaluate(PAINTED);
+						if (change === "unreadable") {
+							assert.equal(await page.browser.evaluate(address), start, "an unreadable page corrects nothing");
+							await writes.role(party, "editor", { workspace: C });
+						} else if (change === "refused") {
+							assert.equal(await page.browser.evaluate(address), start, "a refusal leaves the address alone");
+							await page.browser.forward();
+							await at(page, destination);
+							await page.browser.wait(`document.querySelector("[data-app]") !== null`);
+							await page.browser.back();
+						}
+						await page.browser.wait(`${showing} && document.querySelector('[data-other="2"]') !== null`);
+						await at(page, corrected);
+					},
+					{ plugins: OWED, viewport, chrome: true },
+				);
+			});
+		}
 	});
 }

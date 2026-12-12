@@ -167,6 +167,7 @@ export {
 	NotAvailable,
 	type OverriddenStart,
 	type PageContent,
+	PageCurrent,
 	type PagedHold,
 	type PageHoldEntry,
 	PageHolds,

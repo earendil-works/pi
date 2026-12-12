@@ -1479,6 +1479,14 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: ["test/things/page-view.test.ts"],
 	},
 	{
+		rule: "a hosted route asks a malformed piece's correction again once its page turns current",
+		file: "src/things/hosted-route.ts",
+		find: 'if (became && still !== undefined) latest.current(still, "replace");',
+		replace: "",
+		tests: ["plugins/things/test/page-view.test.tsx"],
+		fails: "the start, in place, once current",
+	},
+	{
 		rule: "a page only still drawn never corrects the next address's entry, at any level of its piece",
 		file: "plugins/things/page-view.tsx",
 		find: "else if (current) redirect(path);",

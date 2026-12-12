@@ -407,6 +407,7 @@ describe("the entry points", () => {
 				"MovedNotice",
 				"NotAvailable",
 				"PageConnection",
+				"PageCurrent",
 				"PageHolds",
 				"PageRoot",
 				"PageView",
