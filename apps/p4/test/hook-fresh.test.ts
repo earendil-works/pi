@@ -1,7 +1,9 @@
 // A real change gives a page hook its next answer (page.md, "Identity"), so a memo keyed on the answer reads the
 // change, on the hooks probe's `fresh` probe (`test/plugins/hooks-probe/identity.tsx`): a role changed on a held thing
 // (its reference stays one object, the hold's answer is new), a sheet opened (`useSheet`'s object), a thing made in a
-// list (`useThings`' answer). That they keep their identity while nothing changed: `hook-identity.test.ts`.
+// list (`useThings`' answer); and what a hook's stable answer must not hide: a sheet's `ended` after Back reads the
+// sheets as they are then, page.md's grant recipe for raw references reads a tick lost while held, a preference written
+// comes back. That they keep their identity while nothing changed: `hook-identity.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -51,5 +53,46 @@ describe("a page hook's next answer", { skip: BROWSER_SKIP }, () => {
 		await w.shows(`[data-fresh][data-rows-memo~="${made}"]`);
 		const after = Number(await w.value<string>(`document.querySelector("[data-fresh]").dataset.thingsAnswers`));
 		assert.ok(after > before, "a row added gives useThings a new answer");
+	});
+
+	// Astra, round 1 (must 1): `isOpen` read the keys of the render that made the object, so an `ended` after Back read
+	// a sheet closed with it as open.
+	it("a sheet's ended, after Back closed the stack, reads the other sheets closed", async () => {
+		await w.probe("fresh", { w: w.team, t: bell });
+		await w.page.browser.click("[data-fresh-outer]");
+		await w.shows(`[data-fresh][data-outer="true"]`);
+		await w.page.browser.click("[data-fresh-inner]");
+		await w.shows(`[data-fresh][data-inner="true"]`);
+		await w.page.browser.back();
+		await w.shows(`[data-fresh][data-outer="false"][data-inner="false"]`);
+		await w.shows("body[data-outer-at-end]");
+		assert.equal(
+			await w.value<string>("document.body.dataset.outerAtEnd"),
+			"false",
+			"isOpen in ended reads the outer sheet closed",
+		);
+	});
+
+	// Astra, round 1 (must 2): a raw reference keeps its identity across a grant change; page.md's recipe (useLive, a memo
+	// keyed on the live reference and its grant, useHeldAll's references each in a child with useLive) reads the loss.
+	it("page.md's grant recipe for raw references reads a tick lost while held", async () => {
+		await w.probe("fresh", { w: w.team, t: bell });
+		await w.shows(`[data-grants][data-grant-now="true"][data-grant-memo="true"] [data-grant-all-memo="true"]`);
+		await w.role(bell, "viewer");
+		await w.shows(`[data-grants][data-grant-now="false"]`);
+		const read = await w.value<{ memo: string; all: string }>(
+			`({ memo: document.querySelector("[data-grants]").dataset.grantMemo, all: document.querySelector("[data-grant-all-memo]").dataset.grantAllMemo })`,
+		);
+		assert.deepEqual(read, { memo: "false", all: "false" }, "the recipe's memos read the lost tick");
+	});
+
+	// Astra, round 1: a preference written by its holder comes back to it, each way.
+	it("a preference written reaches its holder, each way", async () => {
+		await w.probe("fresh", { w: w.team, t: bell });
+		await w.shows(`[data-fresh][data-flag="false"]`);
+		await w.page.browser.click("[data-fresh-flag]");
+		await w.shows(`[data-fresh][data-flag="true"]`);
+		await w.page.browser.click("[data-fresh-flag]");
+		await w.shows(`[data-fresh][data-flag="false"]`);
 	});
 });

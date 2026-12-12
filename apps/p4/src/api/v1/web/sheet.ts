@@ -40,7 +40,8 @@ export type Sheet = {
 /**
  * One component's sheets on the page's coordinator; they close when the component unmounts. `open` and `close` are one
  * function each for the component's life; the object is new only when this component's open sheets change (another
- * component's don't change it), so a memo keyed on it reads `isOpen` again exactly then.
+ * component's don't change it), so a memo keyed on it reads `isOpen` again exactly then. `isOpen` asks the coordinator
+ * at the call: an `ended` callback or an async handler reads the sheets as they are then, not as at the render.
  */
 export function useSheet(): Sheet {
 	const owner = useId();
@@ -59,10 +60,10 @@ export function useSheet(): Sheet {
 		[sheets, owner],
 	);
 	const close = useCallback(() => sheets.close(owner), [sheets, owner]);
-	return useMemo(
-		() => ({ open, close, isOpen: (id: string) => keys.includes(`${owner}:${id}`) }),
-		[open, close, keys, owner],
-	);
+	const isOpen = useCallback((id: string) => sheets.isOpen(`${owner}:${id}`), [sheets, owner]);
+	// `keys` only marks a change of this component's sheets: a new object then, though every member stays.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `keys` is the change the object stands for.
+	return useMemo(() => ({ open, close, isOpen }), [open, close, isOpen, keys]);
 }
 
 /** No sheet open. */

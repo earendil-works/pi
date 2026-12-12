@@ -203,12 +203,31 @@ function stepItems(
 				value={step.call.toolCall}
 				semantic={failedStatus(status) ? "negative" : "neutral"}
 			>
-				<CallIcon card={cardOf(cards, step.call)} call={cardCallOf(step.call, status, session)} />
-				<CallWords card={cardOf(cards, step.call)} call={cardCallOf(step.call, status, session)} />
+				<CallParts card={cardOf(cards, step.call)} call={step.call} status={status} session={session} />
 			</Ticker.Item>,
 		);
 	}
 	return items;
+}
+
+/**
+ * A committed call's icon and words, both from one call object while the call and its status stay: its card's
+ * `describe` and `running` get the same object for one unchanged step.
+ */
+function CallParts(props: {
+	readonly card: ToolCard | undefined;
+	readonly call: CallRef;
+	readonly status: CallStatus;
+	readonly session: SessionId;
+}) {
+	const { card, call, status, session } = props;
+	const input = useMemo(() => cardCallOf(call, status, session), [call, status, session]);
+	return (
+		<>
+			<CallIcon card={card} call={input} />
+			<CallWords card={card} call={input} />
+		</>
+	);
 }
 
 /** A streaming step's item, valued as its committed item will be. */

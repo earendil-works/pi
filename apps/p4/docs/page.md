@@ -204,12 +204,33 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 ```
 
   Fix it in the hook (above), never by comparing in the effect.
-- **The exceptions.** `useHeld`, `useHeldOutcome`, `useHeldAll`, `useHold`, `useLive`, `usePerson` and
-  `useSessionAgent` answer the reference itself (or an outcome or an array of references, one per reference), one
-  object across grant changes (Chord's references): what you derive from its ticks (`withTicks`) keys on the
-  hold's answer (`useThing`, `useWorkspace`, `useThingHold`: a new answer when the grant changes) or reads
-  `ref.granted` beside the reference. Chord's `usePageState` answers a new pair per render, each member stable:
-  destructure it and key on the members.
+- **The exceptions: references.** `useHeld`, `useHold`, `useLive`, `usePerson` and `useSessionAgent` answer the
+  reference itself, `useHeldOutcome` one outcome per reference and `useHeldAll` one array per set of references: each
+  the same object across grant changes (a Chord reference is one object for its life). They hold references; they are
+  no snapshot of the grant. A component reading a reference's ticks reads it through `useLive`, which renders it again
+  when the grant changes, and keys a memo on the live reference and its grant; `useHeldAll`'s references each go to a
+  keyed child of their own that does the same. Reading `ref.granted` beside a reference not read through `useLive`
+  subscribes to nothing: no render comes when it changes. The things layer's answers (`useThingHold`, `useThing`,
+  `useWorkspace`) are new when the grant changes: they are deps as they are.
+
+```tsx
+// wrong: the same object after Hear was taken away, so the memo keeps offering it
+const ref = useHeld(BellKind.contract, params);
+const hears = useMemo(() => withTicks(ref, "hear") !== undefined, [ref, ref?.granted]); // granted: no subscription
+// right: useLive renders again at a grant change; the memo is keyed on the grant too
+const live = useLive(useHeld(BellKind.contract, params));
+const granted = live?.granted;
+const hears = useMemo(() => granted !== undefined && withTicks(live, "hear") !== undefined, [live, granted]);
+// right, several: a keyed child per reference reads its own through useLive
+const refs = useHeldAll(BellKind.contract, paramsList);
+return refs.map((ref, at) => <Bell key={keys[at]} held={ref} />); // in Bell: useLive(held), as above
+// right, simplest: the things layer's answer is new with the grant
+const held = useThing(BellKind, workspace, bell);
+const hears = useMemo(() => held.kind === "ready" && withTicks(held.ref, "hear") !== undefined, [held]);
+```
+
+- **The exception: a pair.** Chord's `usePageState` answers a new pair per render, each member stable: destructure it
+  and key on the members.
 - Every exported hook has a fixture in `test/plugins/hooks-probe/identity.tsx` (or an exemption naming why, in
   `test/hook-identity.test.ts`): a new hook without one fails that test.
 

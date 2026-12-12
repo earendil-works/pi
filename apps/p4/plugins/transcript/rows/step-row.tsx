@@ -4,6 +4,7 @@
 
 import { Ticker } from "@earendil-works/elanor-react";
 import { ChevronRightIcon, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { CallIcon, CallWords, Extra } from "../call-words.tsx";
 import { callStatus, cardCallOf, toolCallOf } from "../cards.ts";
 import { StepsPane, ToolCards, useSessionSide } from "../contract.web.ts";
@@ -25,7 +26,7 @@ export function StepRow({ call }: { readonly call: CallRef }) {
 	// A call known only by its result has no arguments its tool's card could read: the generic words.
 	const card = call.kind === "call" ? cards?.get(call.name)?.value.card : undefined;
 	const status = callStatus(call, slot, busy);
-	const cardCall = cardCallOf(call, status, session);
+	const cardCall = useMemo(() => cardCallOf(call, status, session), [call, status, session]);
 	const running = status === "pending" || status === "running";
 	const failed = status === "error" || status === "interrupted";
 	const failure = status === "error" ? card?.failure?.(toolCallOf(call, slot, nested, status, session)) : undefined;

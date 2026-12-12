@@ -6,10 +6,20 @@
 // (`foreign`: something did change). `loops` is the pattern a stable answer keeps from looping: a child memoizes a
 // value on a hook's answer and an effect reflects it into its parent's state; a bump re-renders every parent once, and
 // the test counts the reflections. `fresh` shows the other side: a role changed on the bell, a sheet opened and a
-// thing made each give their hook's next answer, so a memo keyed on it reads the change. Counts in
-// `globalThis.hooksProbe.identity`, `.loops` and `.fresh`. Test code: plain elements.
+// thing made each give their hook's next answer, so a memo keyed on it reads the change; with page.md's grant recipe
+// for raw references (`Grants`), a sheet's `ended` reading the sheets as they are then, and a preference written. Counts
+// in `globalThis.identityCounts`. Test code: plain elements.
 
-import { type IdOf, type SessionId, type ThingId, Workspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT,
+	type IdOf,
+	type Reference,
+	type SessionId,
+	type ThingId,
+	Workspace,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import {
 	PageConnection,
 	PageView,
@@ -384,6 +394,7 @@ export function FreshProbe({ w, t }: { readonly w: WorkspaceId; readonly t: Thin
 	);
 	const sheet = useSheet();
 	const openMemo = useMemo(() => sheet.isOpen("fresh"), [sheet]);
+	const [flag, setFlag] = usePreference(Flag);
 	const listed = useThings(w);
 	const rowsMemo = useMemo(
 		() => (listed.kind === "ready" ? listed.rows.map(({ thing }) => thing).join(" ") : ""),
@@ -404,10 +415,71 @@ export function FreshProbe({ w, t }: { readonly w: WorkspaceId; readonly t: Thin
 			data-sheet-answers={answers.sheet.size}
 			data-rows-memo={rowsMemo}
 			data-things-answers={answers.things.size}
+			data-outer={String(sheet.isOpen("outer"))}
+			data-inner={String(sheet.isOpen("inner"))}
+			data-flag={String(flag)}
 		>
 			<button type="button" data-fresh-open="" onClick={() => sheet.open("fresh")}>
 				open
 			</button>
+			<button type="button" data-fresh-outer="" onClick={() => sheet.open("outer")}>
+				outer
+			</button>
+			{/* Its `ended` reads the outer sheet as the coordinator has it then, kept on the body. */}
+			<button
+				type="button"
+				data-fresh-inner=""
+				onClick={() =>
+					sheet.open("inner", {
+						ended: () => {
+							document.body.dataset.outerAtEnd = String(sheet.isOpen("outer"));
+						},
+					})
+				}
+			>
+				inner
+			</button>
+			<button type="button" data-fresh-flag="" onClick={() => void setFlag(!flag, BACKGROUND_CONTEXT)}>
+				flag
+			</button>
+			<Grants w={w} t={t} />
 		</section>
 	);
+}
+
+/** The bell's params in `w`: the same object while `w` and `t` stay. */
+function useBellParams(w: WorkspaceId, t: ThingId) {
+	return useMemo(() => ({ workspace: w, thing: t as IdOf<typeof BellKind> }), [w, t]);
+}
+
+/**
+ * page.md's grant recipe, as written there: a raw reference read through `useLive` (`data-grant-now`), a memo keyed on
+ * the live reference and its grant (`data-grant-memo`), and `useHeldAll`'s references each in a keyed child of its own
+ * that reads it through `useLive` (`data-grant-all-memo`).
+ */
+function Grants({ w, t }: { readonly w: WorkspaceId; readonly t: ThingId }) {
+	const params = useBellParams(w, t);
+	const live = useLive(useHeld(BellKind.contract, params));
+	const granted = live?.granted;
+	const hears = useMemo(() => granted !== undefined && withTicks(live, "hear") !== undefined, [live, granted]);
+	const all = useHeldAll(
+		BellKind.contract,
+		useMemo(() => [params], [params]),
+	);
+	return (
+		<p data-grants="" data-grant-now={String(withTicks(live, "hear") !== undefined)} data-grant-memo={String(hears)}>
+			{all.map((ref, at) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: one child per params, in their order.
+				<HeldHears key={at} held={ref} />
+			))}
+		</p>
+	);
+}
+
+/** One of `useHeldAll`'s references, read through `useLive`: its memo keyed on the live reference and its grant. */
+function HeldHears({ held }: { readonly held: Reference<typeof BellKind.contract> | undefined }) {
+	const live = useLive(held);
+	const granted = live?.granted;
+	const hears = useMemo(() => granted !== undefined && withTicks(live, "hear") !== undefined, [live, granted]);
+	return <span data-grant-all-memo={String(hears)} />;
 }

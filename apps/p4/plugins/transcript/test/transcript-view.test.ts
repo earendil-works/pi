@@ -1596,6 +1596,29 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 			});
 
+			// Astra, round 1 (should): the activity line built a call for its icon and another for its words, so a card's
+			// `describe` got two objects for one unchanged step.
+			it("a card's describe gets one call object for an unchanged step of the activity line", async () => {
+				const described = await w.session("Described");
+				await w.writer(described, (probe) =>
+					probe.slot({ tool: "probe_tool", what: "the sky", status: "running", output: "first" }, context),
+				);
+				await w.show(described);
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript-activity] [data-current]")?.textContent.includes("the sky")`,
+				);
+				const calls = await read<{ readonly total: number; readonly distinct: number }>(
+					w,
+					`(() => {
+						const sky = (window.describeCalls ?? []).filter((call) => call.args.value.what === "the sky");
+						return { total: sky.length, distinct: new Set(sky).size };
+					})()`,
+				);
+				assert.ok(calls.total >= 2, "the icon and the words both read the call");
+				assert.equal(calls.distinct, 1, "describe gets one call object for the step");
+				await w.writer(described, (probe) => probe.busy({ on: false }, context));
+			});
+
 			it("a call's result shows outside its run's line: after the turn's answer, or in place right after the call", async () => {
 				const results = await w.session("Results");
 				await w.writer(results, async (probe) => {
