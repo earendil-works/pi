@@ -94,10 +94,10 @@ export type MakeRequest<O extends "thing" | "workspace" = "thing" | "workspace">
 	readonly by: Source;
 	readonly caller?: Caller;
 	/**
-	 * A thing's id derived from its key (`keyed-make.ts`), whose claim and wait keep any other make of it away; none: a
-	 * new one.
+	 * A thing make's only (`ThingsStore.make`): the id derived from its key (`keyed-make.ts`), whose claim and wait keep
+	 * any other make of it away; none: a new one.
 	 */
-	readonly id?: ThingId;
+	readonly thing?: ThingId;
 };
 
 /** The kind a make is of, as the make path resolves it: a thing kind's data or a workspace kind's, and its plugin. */
@@ -142,7 +142,7 @@ export async function make<O extends "thing" | "workspace">(
 	// uninstall replaces the contribution; another plugin's reload leaves it, as `one.ts` keys).
 	const target = targetOf(store, request);
 	checkInput(target.info.input, request.input, request.kind);
-	const thing = request.id ?? newId(target);
+	const thing = request.thing ?? newId(target);
 	const own: Part = {
 		make: { thing, workspace: request.workspace, kind: request.kind },
 		hooks: store.hooks().get(request.kind)?.value,

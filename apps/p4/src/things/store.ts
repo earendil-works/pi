@@ -527,7 +527,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			make: ({ key, ...args }, ctx) =>
 				key === undefined
 					? make(makeStore, { ...args, makes: "thing" }, ctx)
-					: keyed.make(args.kind, key, (id) => make(makeStore, { ...args, makes: "thing", id }, ctx), ctx),
+					: keyed.make(args.kind, key, (thing) => make(makeStore, { ...args, makes: "thing", thing }, ctx), ctx),
 			makeWorkspace: (args, ctx) => make(makeStore, { ...args, makes: "workspace" }, ctx),
 			remove: ({ caller, ...args }, ctx) =>
 				write(

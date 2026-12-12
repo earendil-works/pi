@@ -5819,6 +5819,15 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a keyed make waits while the earlier thing's retirement runs",
 	},
 	{
+		rule: "a keyed make decides live and archived by its first read",
+		file: "src/things/keyed-make.ts",
+		find: '\t\t\tcase "archived":\n\t\t\t\tthrow',
+		replace:
+			'\t\t\tcase "archived":\n\t\t\t\tawait this.#settled(thing, ctx);\n\t\t\t\tif ((await this.#store.standing(thing, ctx)) === "none") return (await makeAt(thing), thing);\n\t\t\t\tthrow',
+		tests: [KEYED],
+		fails: "a keyed make never makes while the earlier thing's retirement runs",
+	},
+	{
 		rule: "one keyed make of an id at a time",
 		file: "src/things/keyed-make.ts",
 		find: "\t\tawait this.#claim(thing, ctx);\n\t\ttry {\n\t\t\treturn await this.#make(thing, makeAt, ctx);\n\t\t} finally {\n\t\t\tthis.#release(thing);\n\t\t}\n",
