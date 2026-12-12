@@ -1,6 +1,6 @@
 // A machine's terminals in its Settings (the part every machine kind's Settings part ends with, `MachineSettingsParts`):
 // this Pi's kept terminals on the machine as `MachineTerminals { workspace, machine }` lists them, in two groups. In
-// sessions: each with its session (opening it while it is a workspace). Not in a session: terminals that outlived
+// sessions: each with its session (opening it while it is a workspace the reader sees). Not in a session: terminals that outlived
 // their session (archived or removed while the machine was away, or their row lost), found here so none runs unseen.
 // Each row: its number and name, then where it opened and since when, or how it ended; Kill unless read only, asking
 // first. Nothing for a person the object doesn't admit (no Use on the machine), or while it loads.
@@ -141,23 +141,24 @@ function KeptRow({
 }
 
 /**
- * A kept terminal's session: while it is a workspace, a button opening it in the app drawing the page
+ * A kept terminal's session: while it is a workspace the reader sees, a button opening it in the app drawing the page
  * (`useOpenAppLink`: its path looked up at the click, so the list reads nothing while it renders; no link, as the
- * session is known by id alone), else its name (or that it can't be seen).
+ * session is known by id alone), else its name: that it can't be seen (no open to offer: it would be refused), or that
+ * it is archived.
  */
 function SessionName({ owner }: { readonly owner: Extract<KeptOwnerRow, { readonly kind: "session" }> }) {
 	const { t } = useMessages(messages);
 	const open = useOpenAppLink();
-	const name = owner.name === "" ? t("keptHiddenSession") : owner.name;
-	if (!owner.live) return <>{t("keptArchived", name)}</>;
+	if (owner.name === "") return <>{owner.live ? t("keptHiddenSession") : t("keptArchived", t("keptHiddenSession"))}</>;
+	if (!owner.live) return <>{t("keptArchived", owner.name)}</>;
 	return (
-		<button
-			className={styles.session}
+		<Button
 			data-terminals-kept-session={owner.session}
+			density="compact"
+			hierarchy="tertiary"
 			onClick={() => open({ kind: "workspace", workspace: owner.session })}
-			type="button"
 		>
-			{name}
-		</button>
+			{owner.name}
+		</Button>
 	);
 }
