@@ -3,6 +3,7 @@
 
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 import WebKit
 
@@ -226,21 +227,25 @@ import WebKit
 
 /// A server on 127.0.0.1 that records each request's head and body and answers with `answer`, until `close`; one
 /// thread per connection (WebKit opens connections it sends nothing on: preconnects), and an empty one is not recorded.
-private final class RecordingServer: @unchecked Sendable {
+private final class RecordingServer: Sendable {
 	let port: Int
-	private let lock = NSLock()
-	private var received: [String] = []
-	private var serving = true
+	private let state = Mutex(State())
 	private let stopped = DispatchSemaphore(value: 0)
 
+	/// What its threads and the test share.
+	private struct State {
+		var received: [String] = []
+		var serving = true
+	}
+
 	/// The requests so far, each its head and body.
-	var requests: [String] { lock.withLock { received } }
+	var requests: [String] { state.withLock { $0.received } }
 
 	init(_ answer: @escaping @Sendable (String) -> String) throws {
 		let fd: Int32
 		(fd, port) = try TestPi.listening()
 		Thread.detachNewThread { [self] in
-			while lock.withLock({ serving }) {
+			while state.withLock({ $0.serving }) {
 				var listening = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
 				guard poll(&listening, 1, 20) > 0 else { continue }
 				let client = accept(fd, nil, nil)
@@ -253,7 +258,7 @@ private final class RecordingServer: @unchecked Sendable {
 					defer { Darwin.close(client) }
 					let text = Self.request(from: client)
 					guard !text.isEmpty else { return }
-					lock.withLock { received.append(text) }
+					state.withLock { $0.received.append(text) }
 					let response = Array(answer(text).utf8)
 					_ = response.withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
 				}
@@ -285,7 +290,7 @@ private final class RecordingServer: @unchecked Sendable {
 
 	/// Stops serving and closes the socket.
 	func close() {
-		lock.withLock { serving = false }
+		state.withLock { $0.serving = false }
 		// A wait that blocks a thread has a deadline of its own (README, "How the tests are written").
 		if stopped.wait(timeout: .now() + 10) == .timedOut { Issue.record("the recording server did not stop") }
 	}
