@@ -148,8 +148,7 @@ describe("where a move or a link from an app goes", () => {
 	const robot = { kind: "thing", workspace: ids.workspace("lab"), thing: ids.thing("robot") } as const;
 	const opensBoard = { kind: "app", app: BOARD.app } as const;
 
-	// One rule for moves and links (Mario, 2026-12-12): "clicking on a workspace/thing with open in just opens that
-	// shit in its app"; only workspaces open with an app.
+	// One rule for moves and links; only workspaces open with an app.
 	it("a workspace whose own Opens with names a registered app opens in that app", () => {
 		assert.deepEqual(appOfLink(opened(CODING), lab, opensBoard, APPS), opened(BOARD));
 	});

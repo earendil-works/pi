@@ -2775,8 +2775,8 @@ builds it.
        registered app; an app's root is the top of the run naming it that reaches the target (a view or an
        unregistered app passes, another registered app ends it), the same for `?app=` or `?pick=` where the path picks
        that app, else none.
-     - **Where a move inside an app goes** (Mario, 2026-12-08: "r1 for anchored apps ... let's just build it like
-       that"; then "yeah fix 1550": the pick lives in the address): an app you pick from the switcher stays until you
+     - **Where a move inside an app goes** (superseded by 262: one rule for moves and links) (Mario, 2026-12-08: "r1
+       for anchored apps ... let's just build it like that"; then "yeah fix 1550": the pick lives in the address): an app you pick from the switcher stays until you
        pick another; an app a place opens with hands over to the app the target's path picks through Opens with, else
        stays (`appOfMove`, built on the pick, so an unregistered app passes alike everywhere). The switcher and the
        tiles name a pick with `?pick=<app>`, and every move keeps it; any other app is named by `?app=`. Your pick is
@@ -3289,3 +3289,30 @@ builds it.
        a group's page wherever `Locate` opens it.
      - **Nothing stored changes:** `Locate`'s answer gains the placement; the contracts move (`Locate` 3, `Person` 2,
        the things store's 12).
+
+## App links and one rule for moves (ERNDL-1736, 2026-12-12)
+
+262. DECIDED (Mario, on [ERNDL-1736 App links: a target's address in the app drawing the page, adopted by the built-in
+     apps](https://linear.app/earendil/issue/ERNDL-1736)): **one rule for moves and links; a link never reads while it
+     renders.** Supersedes 231's move rule.
+     - **The rule** (`appOfLink`): a move or a link to a workspace whose own Opens with names a registered app opens in
+       that app; anything else (a workspace without one, a thing, a person, a group, a Settings face) stays in the app
+       drawing the page, which shows it as it chooses. `openTarget`, an app's links and the coding rail's rows follow
+       it; `appOfMove` (the app a target's path inherits) is gone. So an app named by the switcher's `?app=` lasts until
+       a move reaches a workspace opening with another app. Rejected: two rules (links by the place's own Opens with,
+       moves by the inherited one): inside an app drawn by `?app=` (Herd) a mention opening a session left for the
+       coding app while the app's links stayed. The cost: from the coding app a move to a place below a game lab no
+       longer lands in the lab; the lab itself does.
+     - **Only workspaces open with an app:** a thing never does; the app drawing the page shows it as it chooses, not
+       bound to the thing's registered views.
+     - **The rail's "Open in <App>" below a place opening with another app goes:** a session below a game lab is reached
+       in the lab by opening the lab. Rejected: a public "path's app" helper for it (one more name for one menu item),
+       a walk of its own in the rail (the base's rule twice). "Open in Coding" on a row whose tap leaves the coding app
+       stays.
+     - **No reads at render** (Mario: a broken page must not bombard the server): nothing below the page bounds the
+       holds it makes (references in use are never capped; the server admits every hold), so a link that read per row
+       would be a server object per row. A list's links come from the rows its caller holds (`useAppLinks`, once per
+       list, reading nothing); a target known by id alone opens at the click (`useOpenAppLink`, one `Locate`; the page
+       host's pending open joins a repeat of the same target, for `openTarget` too). Rejected: a hook per target holding
+       its `Locate` (one per rendered row), a link filled on hover (no case needs it yet).
+     - **Names** (Mario): `appOfLink`, `AppLinkTo`, `useAppLinks`, `useOpenAppLink`; "app link" in names.md.

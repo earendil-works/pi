@@ -4358,6 +4358,7 @@ plugin's in its web contract, the same token in every copy of it), the implement
 | `useStoredGrid(key, { parse, initial })`, `startPaneDrag(drop, title, event)`, `closePanes(tree, closed, focused)` | the pane grid's helpers (section 21): a host's grid for the signed-in person on this device; a drag from outside any layout (a tree node) that a layout with `onExternalDrop` takes; closing panes, with where the focus goes |
 | `useHostedRoute(shape, piece, onPiece)`, `useViewHost()` (a `ViewHost`: `openTarget(target, face?)`, `face` a `Face`: none, `{ kind: "view", view }`, `{ kind: "app", app }` or `{ kind: "settings" }`), `ViewHostProvider` | routes and view hosts (section 21): a component's typed route over a piece; ask the nearest view host to show another target (with no provider above, the page's host: it navigates to the target's full path, looked up when the target is off the shown path, in the app the move goes to: a workspace in the app its own Opens with names, else, as a thing, a person, a group or a Settings face, in the app drawing the page, `appOfLink`); a view host providing its own (not Chord React's `useHost`/`HostProvider`, which `/v1/web` re-exports and which mean a Chord host) |
 | `useDrawingApp()` | the app drawing the page (`?app=`, or an Opens with on the path naming it, as the page host picked it; `undefined` where none draws): what `Recommended` entries naming an app are read against |
+| `useAppLinks()`, `useOpenAppLink()` | an app's links (section 21, "An app's links"): `useAppLinks()`, once per list, answers `linkTo({ target, path, opensWith, piece? })`, a link's address in the app drawing the page from the rows the caller holds (it reads nothing; `undefined` while not known: no link); `useOpenAppLink()` answers `(target, piece?)`, the page's `openTarget` for a target known by id alone, one `Locate` at the person's action |
 | `overrideStateOf(rows, kind, makes, may)`, `onePerPlaceStateOf(rows, kind, makes, may)` | the one rule set of an `override` kind and of a `onePerPlace` kind at a place (pure, over its management listing, nearest last): the one in effect (a row the reader is let in on, not hidden there), here or from above, what Override here starts from (`overrides`: the one in effect above, never a hidden one), the ones from above disabled there (Enable), Override here, Use the inherited one again and what applies `after`; the one here, the ones from above in path order, the hidden ones, Add one here, Remove, Hide. A place's Settings reads them |
 | `useKindIcon()`, `useDialog(onClose)` | a kind's icon (its page entry's); a dialog's sheet open from its mount, `onClose` once it ended |
 | `RailModel`, `RowMenu`, `MenuItem`, `RailDialog`, `RowLook`, `OpensInApp`, `LevelModel`, `LevelThings` (types) | the coding app's rail model's types (section 20): what a replacement view gets as its `model` prop; the models and their fixtures stay the coding plugin's (a coding rule or text edit reloads with it) |
@@ -5002,7 +5003,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   itself. Every row opens something: a workspace's link is its full path naming the app (`targetPath`; the base follows it: one push,
   no `Locate`), a thing let in its view in the app, a thing only managed its Settings face in the app (`~settings`). A
   row's menu (right click or ⋯ on a desktop; on a phone ⋯ only, no long press, as the row's `RowSheet`): "Open in
-  <App>" where it applies (below); for a place New in W…, Settings, Rename (in place: the sheet's head on a phone, a
+  Coding" where it applies (below); for a place New in W…, Settings, Rename (in place: the sheet's head on a phone, a
   rename-only `RowSheet` on a desktop), Copy link, Share…, Move…, Archive; for a thing Settings, Rename, Move… (never
   for a thing the reader isn't let in on), Disable here or Enable here (a thing from above; on an `override` kind Disable here disables
   every one of that kind from above, section 14); then the row kind's `CodingRailRows` actions and every
@@ -5035,12 +5036,11 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   with, or one naming an app no plugin registers, passes; Back returns to the coding app. A place row whose own
   `Workspace` is held, or about to be, with its Opens with not in yet has no link until it is: one given before would
   name the wrong app. This is the rule of every app's links and moves (`appOfLink`, section 21, "Where a move inside
-  an app goes"), a session counted as
-  having none of its own (the tree never holds a session's `Workspace`); a typed address naming no app is drawn by the
-  path's app. The row's menu offers a one-shot view
-  in the coding app only where it does something the tap doesn't: "Open in Coding" on a row whose tap leaves the
-  coding app, naming it with `?app=` once (a push). A session below the lab is reached in Game lab by opening the lab;
-  its row's menu offers no "Open in Game lab" (Mario, 2026-12-12, with the one rule of moves and links).
+  an app goes"), a session counted as having none of its own (the tree never holds a session's `Workspace`); a typed
+  address naming no app is drawn by the path's app. The row's menu offers a view in the coding app only where the tap
+  leaves it: "Open in Coding" on a row whose tap leaves the coding app (`?app=`, a push). A session below the lab is
+  reached in Game lab by opening the lab: under the one rule nothing else opens a place in the app its path inherits,
+  so its row's menu offers no "Open in Game lab".
 - **Making in the app** is "+ New" (`AddThing` with `opens`, section 18): a pick opens the kind's own make step in the
   add sheet (the project's `ProjectMake`: name in place, its Folder row (`LocationPicker`: the machine and the folder),
   model, Private); a session's pick opens the start screen at the place instead (`MakeElsewhere`, the coding app's
@@ -5693,7 +5693,7 @@ rail's game lab row opens Game lab.
 below the page bounds them (one reference per object per page is shared, but the references in use are never capped,
 and the server admits every hold a page makes). A link in a list takes its address from the rows the caller already
 holds (a level's path and children, a space it holds, a Selection row's parent path where held): no read at all. A
-target known by id alone (a tool card's session, a kept terminal's) resolves at the person's action: one `Locate` per
+target known by id alone (a toast's session, a kept terminal's) resolves at the person's action: one `Locate` per
 click, never one per rendered row:
 
 ```ts
@@ -5715,7 +5715,10 @@ const open = useOpenAppLink();                      // a kept terminal's session
 `useAppLinks` answers the address (for `navigate` and Copy link; an `<a>` takes `useLinkHref()` of it), none while the
 apps (for a link without a piece) or a workspace's own Opens with aren't in. A row that doesn't carry its place's own
 Opens with (`ChildRow`, a Selection row) passes `null` for a session, as the coding rail does: a session's own Opens
-with is not held there. `useOpenAppLink` is the page's view host's: the path from the shown path where the target's
+with is not held there. `useOpenAppLink` is the page's `openTarget` for an app's link: always the page's view host
+(never a `ViewHostProvider`'s), with the drawing app's piece if given; code asking a face (a view, Settings) or its
+host's own handling (an app's panes) calls `useViewHost().openTarget` (a tool card, a notification). It takes the path
+from the shown path where the target's
 workspace is on it (no read), else one `Locate` for the call, released once answered; one open pending per page,
 shared with `openTarget` (a newer one of another target drops it, one of the same target joins it, so repeated clicks
 make one read). An id-only target therefore has no `href` (no new tab, no Copy link): a list that needs them holds its
@@ -5723,7 +5726,10 @@ rows.
 
 **While the next address loads** (its path rows, what draws it), the app the page showed last stays drawn as it was, the
 same component, so an app's frame and what it holds (the coding app's rail) survive a move inside the app; nothing of
-the next address shows before it is decided, and an app whose plugin went is not kept. **A target an app shows that
+the next address shows before it is decided, and an app whose plugin went is not kept. What the page's host moves and
+links from stays that app and its path too (its links name it, `openTarget` opens from its path), the screen moving
+at once (a pending open dropped, a refusal ended); and the app's subtree gets its own choice in the same render it
+draws, so its first links name it. **A target an app shows that
 turns unreadable at the address the app drew it at** (target, path, app and piece: deleted, archived, access lost while
 shown) stays drawn by that app while **the page goes up to the nearest place the reader still sees**: its own
 workspace for a thing, person or group, the parent for a workspace, else Pi, the address's `?app=` kept, in place (no

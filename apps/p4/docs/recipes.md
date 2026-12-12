@@ -756,7 +756,8 @@ See: target [§8 "A workspace kind"](target-api.md#a-workspace-kind).
 ### I want an app
 
 An app draws the whole main area for a path and a focus, its own way. It draws wherever a place on the address's path
-opens with it (Opens with, holding below) or the address names it (`?app=`, for that page only: the switcher's pick);
+opens with it (Opens with, holding below) or the address names it (`?app=`: the switcher's pick, lasting until a move
+reaches a workspace whose own Opens with names another registered app);
 a workspace kind whose workspaces should open in it answers `opensWith` from its `making`. It gets how the address names
 it (`choice`: its links, `useAppLinks()` once per list over the rows it holds, and its moves stay in it, but for a
 workspace whose own Opens with names another app; a target known by id alone opens at the click, `useOpenAppLink()`),
@@ -815,7 +816,7 @@ export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
   if (root === null) return focus === null ? <Text>{t("noHub")}</Text> : <AppCannotShow app={HubApp} target={focus} />;
   return (
     <Stack direction="row" gap="medium">
-      <Teams root={root} />
+      <Teams root={root} path={path} />
       <Main root={root} path={path} focus={focus} route={route} />
     </Stack>
   );
@@ -853,6 +854,9 @@ function Focused({ target, route }: { readonly target: Target; readonly route: V
   other apps).
 - Which app draws; `openTarget` inside it: [`apps.md`](apps.md), [`page.md`](page.md).
 - A guest of one team gets the app, the hub an inert path row; the rail opens present rows.
+- The rail's teams are app links (`useAppLinks()` once, each team's path the hub's path and its id, from the level the
+  app holds): they read nothing while they render, and they stay in the hub app (a team's own Opens with isn't in the
+  level's rows: `opensWith: null`). A target known by id alone opens at the click with `useOpenAppLink()` instead.
 
 Test it from the switcher: [`testing.md`](testing.md) "UI tests" ("An app from the switcher"),
 `plugins/chrome/test/workspace-switcher.test.ts`.

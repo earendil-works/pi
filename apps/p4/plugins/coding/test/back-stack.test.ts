@@ -3,7 +3,7 @@
 // every visible step is one history entry, Back undoes exactly the last one, a sheet closes on Back, a replace adds
 // none, and no two entries in a row show the same screen. The cases: + New → a place of a kind opening with another app
 // → Make opens it there in one step, Back returns to the coding app with the sheet closed, its row opens it there again
-// and its ⋯ "Open in Coding" shows it in the coding app once; a row of the screen shown makes no entry; a thing's or a
+// and its ⋯ "Open in Coding" shows it in the coding app; a row of the screen shown makes no entry; a thing's or a
 // place's `/settings` address shows in the coding app in place; a thing from above's "Edit where it lives" opens its
 // Settings in the coding app at its place in one step; deleting the place one is on goes up to its parent in place,
 // Back returning to where one was before (also when that was the parent: no second entry of it); a place archived or
@@ -161,7 +161,7 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await index(w), before + 1);
 				await browser.back();
 				await at(w, start);
-				// Its ⋯ "Open in Coding" shows it in the coding app once; the next move goes where moves go.
+				// Its ⋯ "Open in Coding" shows it in the coding app (a push); Back returns.
 				await menu(w, viewport, made, "pi.coding.open-in");
 				await at(w, w.at([w.pi, made]));
 				await browser.wait(shows("[data-coding-app]"));

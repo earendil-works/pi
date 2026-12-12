@@ -556,7 +556,7 @@ describe("a place opening with another app in the rail", { skip: BROWSER_SKIP },
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
 			// A session below it stays in the coding app (only the place's own Opens with leaves), without the icon, and its
-			// ⋯ offers no "Open in" (Mario, 2026-12-12: the place's app is reached through the place).
+			// ⋯ offers no "Open in": the place's app is reached through the place.
 			await browser.click(`[data-coding-fold='${w.p3}']`);
 			await browser.wait(shows(`[data-coding-row='${below}']`));
 			assert.equal(

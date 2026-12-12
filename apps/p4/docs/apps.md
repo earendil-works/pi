@@ -72,7 +72,7 @@ First match (`pickApp`):
 ```text
 /w/<pi>/<project>/<deploy-fix>?app=pi.coding.app                        the coding app on Deploy fix
 /w/<pi>/<project>/<deploy-fix>/-/~settings?app=pi.coding.app             the app's piece: Deploy fix's Settings face
-/w/<pi>/<project>/<deploy-fix>?app=acme.board.app                       Board, from the switcher there (until the next move)
+/w/<pi>/<project>/<deploy-fix>?app=acme.board.app                       Board, from the switcher there
 /w/<pi>/<project>/<deploy-fix>?view=pi.transcript.session                the session's own view, no app
 /w/<pi>/<project>/<deploy-fix>/settings                                  the Settings face: replaced by the coding app's above
 ```
@@ -105,15 +105,20 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   your links. Only the switcher and the tiles name an app whatever the target says.
 - **Links come from the rows you hold; a target known by id alone opens at the click.** Take `useAppLinks()` once per
   list and give each row's link `linkTo({ target, path, opensWith, piece? })` from what you hold (a level's path and
-  children, a space's rows): it reads nothing. A row known by id alone (a toast's session, a tool card's thing) gets a
-  button calling `useOpenAppLink()(target)`: one `Locate` at the click. Why: a link that read while it renders would
+  children, a space's rows): it reads nothing. A row known by id alone (a toast's session, a kept terminal's session)
+  gets a button calling `useOpenAppLink()(target)`: one `Locate` at the click. That is the page's `openTarget` for an
+  app's link: always the page's host (never a `ViewHostProvider`'s), with your piece if you give one; code asking a
+  face (a view, Settings) or its host's own handling (an app's panes) calls `useViewHost().openTarget`. Why: a link that read while it renders would
   hold one object per row, and nothing below the page bounds the holds a page makes, so a naive or broken list would
   flood the server (target §21, "An app's links").
 
   ```tsx
   const linkTo = useAppLinks();            // once per list; the same function while the drawing app and the apps stay
   const href = useLinkHref();
-  rows.map((row) => <a href={href(linkTo({ target: row.target, path: row.path, opensWith: row.opensWith }) ?? "")}>…</a>);
+  rows.map((row) => {
+    const to = linkTo({ target: row.target, path: row.path, opensWith: row.opensWith });
+    return to === undefined ? <span>{row.name}</span> : <a href={href(to)}>{row.name}</a>; // no link until it's known
+  });
   const open = useOpenAppLink();           // a session known by id alone
   <button onClick={() => open({ kind: "workspace", workspace: session })}>{name}</button>;
   ```

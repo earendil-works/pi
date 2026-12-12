@@ -381,8 +381,10 @@ const sheet = useSheet();
 /w/<pi>/<…>/<ws>[/t/<thing> | /p/<person> | /g/<group>][/settings][/-/<piece>][?app=<app> | ?view=<view>]
 ```
 
-`?app=` names the app drawing the main area (target §21): a place opens in its own app, a thing or a Settings face in
-the app you're in ("Where a move inside an app goes"); the switcher's and the tiles' `?app=` lasts until the next move.
+`?app=` names the app drawing the main area (target §21): a workspace whose own Opens with names an app opens in that
+app; anything else (another workspace, a thing, a Settings face) stays in the app you're in ("Where a move inside an
+app goes"); the switcher's and the tiles' `?app=` lasts until a move reaches a workspace whose own Opens with names
+another registered app.
 
 - **The path is every workspace id from Pi down**; any other path is "Not available". Never `/w/<id>` for anything below Pi (`/w/<pi>` is Pi's own path).
 - Code holding only ids (a tool card, a notification) calls `useViewHost().openTarget(target, face?)`: it looks up the
@@ -392,7 +394,9 @@ the app you're in ("Where a move inside an app goes"); the switcher's and the ti
   address from the rows the caller holds: `useAppLinks()` once per list, `linkTo({ target, path, opensWith, piece? })`
   per row (the drawing app kept, a workspace's own app taken, a piece kept in the drawing app). A target known by id
   alone opens at the person's action: a button calling `useOpenAppLink()(target)`, one `Locate` per click (clicks on one
-  target while it waits share it). Why: a hold per rendered row is one server object per row, and nothing bounds them
+  target while it waits share it). That is the page's `openTarget` for an app's link: always the page's host (never a
+  `ViewHostProvider`'s), with the drawing app's piece if given; code asking a face (a view, Settings) or its host's own
+  handling (an app's panes) calls `useViewHost().openTarget`. Why: a hold per rendered row is one server object per row, and nothing bounds them
   (one reference per object per page is shared, but references in use are never capped, and the server admits every
   hold): a naive or broken list would flood the server. An id-only target so has no `href` (no new tab, no Copy link):
   a list that needs them holds its rows.
@@ -452,7 +456,8 @@ navigate(path); // right, from inside the open sheet
 ```tsx
 const located = usePathRows({ kind: "workspace", workspace: session }); // wrong, in each row: a Locate per row
 const linkTo = useAppLinks(); // right: from the rows held, once per list
-<a href={href(linkTo({ target, path: [...space.path, session], opensWith: null }) ?? "")}>
+const to = linkTo({ target, path: [...space.path, session], opensWith: null });
+to === undefined ? <span>{name}</span> : <a href={href(to)}>{name}</a>; // no link until it's known
 const open = useOpenAppLink(); // right, an id alone: one read at the click
 <button onClick={() => open({ kind: "workspace", workspace: session })}>
 ```

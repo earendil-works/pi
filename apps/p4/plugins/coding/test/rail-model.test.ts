@@ -298,9 +298,8 @@ describe("the rail model's links under Opens with", () => {
 		assert.equal(menu.opensIn(row)?.app, APPS.board);
 	});
 
-	// Mario: "it just needs to be intuitive": a one-shot view only where it does something the tap doesn't. Its "Open in
-	// <App>" for a row whose tap stays though its path's app is another went with the one rule of moves and links
-	// (Mario, 2026-12-12): a session is reached in its place's app by opening the place.
+	// "Open in Coding" only where it does something the tap doesn't. Under the one rule of moves and links a session is
+	// reached in its place's app by opening the place, so a row below it offers no "Open in" that app.
 	it("Open in Coding on a row whose tap leaves the app; none below it, nor where the tap goes there", () => {
 		const fixture = railFixtures.tree();
 		const model = railModelOf(fixture.inputs);

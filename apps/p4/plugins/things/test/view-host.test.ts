@@ -347,8 +347,8 @@ describe("openTarget in a Settings face", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("openTarget inside an app", { skip: BROWSER_SKIP }, () => {
-	// One rule for moves and links (Mario, 2026-12-12): "clicking on a workspace/thing with open in just opens that shit
-	// in its app"; anything else stays in the app drawing the page, also one the switcher named.
+	// One rule for moves and links: a workspace whose own Opens with names an app opens in it; anything else stays in the
+	// app drawing the page, also one the switcher named.
 	it("hands over to the app the place's own Opens with names, else stays; a view asked only where the move leaves the app", async () => {
 		await paging("anna", async (page, { pi, A, C, N, M, O, person }, writes) => {
 			// Below N (opening with the nested app) a workspace opening with the test app: the move goes there.
