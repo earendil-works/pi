@@ -239,6 +239,7 @@ export const SITES: readonly Site[] = [
 		said: 'OpenAI Codex token exchange failed (400): {"access_token":"tok-SECRET"}',
 		kind: "failure",
 		key: "notCompleted",
+		with: [[`${A}openai-codex.ts`, 'return readTokenResponse(response, "exchange");']],
 	},
 	{
 		file: `${A}openai-codex.ts`,
@@ -246,6 +247,7 @@ export const SITES: readonly Site[] = [
 		said: 'OpenAI Codex token exchange response missing fields: {"access_token":"tok-SECRET","refresh_token":"tok-SECRET"}',
 		kind: "failure",
 		key: "notUnderstood",
+		with: [[`${A}openai-codex.ts`, 'return readTokenResponse(response, "exchange");']],
 	},
 	{
 		file: `${A}openai-codex.ts`,
@@ -542,9 +544,11 @@ export const SITES: readonly Site[] = [
 	{
 		file: `${A}kimi-coding.ts`,
 		source: "throw new Error(`Kimi Code token ${operation} response missing fields: ${JSON.stringify(json)}`);",
-		said: 'Kimi Code token exchange response missing fields: {"access_token":"tok-SECRET"}',
+		// The device poll's parse of the token endpoint's answer, the one a sign-in makes.
+		said: 'Kimi Code token poll response missing fields: {"access_token":"tok-SECRET","refresh_token":"tok-SECRET"}',
 		kind: "failure",
 		key: "notUnderstood",
+		with: [[`${A}kimi-coding.ts`, 'return { status: "complete", value: parseTokenResponse(json, "poll") };']],
 	},
 	{
 		file: `${A}kimi-coding.ts`,
@@ -966,9 +970,12 @@ export const SITES: readonly Site[] = [
 	},
 ];
 
-/** Texts that come from Node, not pi-ai's source: what the form says for each. */
-export const NODE_TEXTS: readonly Pick<Site, "said" | "kind" | "key">[] = [
+/** Texts that come from elsewhere than pi-ai's source (Node; the providers' adapter): what the form says for each. */
+export const OUTSIDE_TEXTS: readonly Pick<Site, "said" | "kind" | "key">[] = [
+	// Node's own text for a request that reached no server.
 	{ said: "fetch failed", kind: "failure", key: "unreachable" },
+	// The providers' adapter's for a pi-ai failure no rule takes, with the status it held (`signInFailure`).
+	{ said: "HTTP 418", kind: "failure", key: "failed" },
 ];
 
 /** pi-ai's OAuth flows the built-in model providers sign in with, and the helpers they share: every failure they throw. */
@@ -1057,4 +1064,99 @@ export const UNREACHED: readonly (readonly [file: string, source: string, why: s
 	],
 	[`${A}callback-server.ts`, '"OAuth callback server did not bind to TCP"', "a TCP listen always has a port"],
 	[`${A}callback-server.ts`, '"OAuth callback server closed"', "only once the flow is done with its callback server"],
+];
+
+/**
+ * Failures those files make from no literal (a value thrown on, a text from elsewhere), each as the scan shows it, with
+ * where its text comes from: a site's or an `UNREACHED` entry's literal, or a failure outside pi-ai's source (a
+ * request's, a parser's), which the providers' adapter says in general words (`signInFailure`).
+ */
+export const DYNAMIC: readonly (readonly [file: string, made: string, why: string])[] = [
+	[
+		`${A}openai-codex.ts`,
+		"throw error",
+		"a request's own failure (Node's `fetch failed`, a parser's), which the adapter says in general words",
+	],
+	[
+		`${A}openai-chatgpt.ts`,
+		"throw error",
+		"the callback server's listen failing other than on a taken port, which the adapter says in general words",
+	],
+	[`${A}openai-chatgpt.ts`, "throw error", "a failure of the flow's own, thrown on (its sites above)"],
+	[`${A}github-copilot.ts`, "throw error", "a cancel, which ends the attempt as cancelled whatever its text"],
+	[`${A}github-copilot.ts`, "throw error", "a cancel, which ends the attempt as cancelled whatever its text"],
+	[`${A}kimi-coding.ts`, "new Error(String(error))", "a refresh, never a sign-in"],
+	[
+		`${A}kimi-coding.ts`,
+		'{ status: "failed", message: error instanceof Error ? error.message : String(error) }',
+		"the token poll's answer failing to parse: its site above (`token ${operation} response missing fields`, the poll's)",
+	],
+	[
+		`${A}kimi-coding.ts`,
+		'throw lastError ?? new Error("Kimi Code token refresh failed")',
+		"a refresh, never a sign-in",
+	],
+	[`${A}meta.ts`, "throw e", "a failure of the flow's own, thrown on (its sites above)"],
+	[
+		`${A}xai.ts`,
+		"throw error",
+		"a request's own failure (Node's `fetch failed`, a parser's), which the adapter says in general words",
+	],
+	[
+		`${A}xai.ts`,
+		'{ status: "failed", message: requestFailure("device token polling", response).message }',
+		"`requestFailure`'s text, its site above",
+	],
+	[`${A}xai.ts`, 'throw requestFailure("device authorization", response)', "`requestFailure`'s text, its site above"],
+	[`${A}xai.ts`, 'throw requestFailure("token refresh", response)', "a refresh, never a sign-in"],
+	[
+		`${A}radius.ts`,
+		"throw error",
+		"a request's own failure (Node's `fetch failed`, a parser's), which the adapter says in general words",
+	],
+	[
+		`${A}radius.ts`,
+		"throw error",
+		"a request's own failure (Node's `fetch failed`, a parser's), which the adapter says in general words",
+	],
+	[
+		`${A}radius.ts`,
+		"throw error",
+		"the token poll's request failing or a response error of another code: a request's own failure, or its site above",
+	],
+	[`${A}radius.ts`, "throw error", "a response error of another code than the poll's known ones: its site above"],
+	[
+		`${A}openrouter.ts`,
+		"throw error",
+		"a request's own failure (Node's `fetch failed`, a parser's), which the adapter says in general words",
+	],
+	[
+		`${A}callback-server.ts`,
+		"new Error(String(error))",
+		"a value thrown that is no Error, which the adapter says in general words",
+	],
+	[
+		`${A}callback-server.ts`,
+		"new Error(String(error))",
+		"a value thrown that is no Error, which the adapter says in general words",
+	],
+	[
+		`${A}callback-server.ts`,
+		"throw manualError",
+		"the pasted answer's prompt failing: a cancel, or the flow's own failure",
+	],
+	[
+		`${A}callback-server.ts`,
+		"throw manualError",
+		"the pasted answer's prompt failing: a cancel, or the flow's own failure",
+	],
+	[`${A}device-code.ts`, "new Error(cancelMessage)", "`CANCEL_MESSAGE`, its site above"],
+	[`${A}device-code.ts`, "new Error(cancelMessage)", "`CANCEL_MESSAGE`, its site above"],
+	[`${A}device-code.ts`, "new Error(CANCEL_MESSAGE)", "`CANCEL_MESSAGE`, its site above"],
+	[`${A}device-code.ts`, "new Error(result.message)", "a poll's `failed` message, its sites above"],
+	[
+		`${A}device-code.ts`,
+		"new Error(slowDownResponses > 0 ? SLOW_DOWN_TIMEOUT_MESSAGE : TIMEOUT_MESSAGE)",
+		"the two `…_MESSAGE` constants, their sites above",
+	],
 ];

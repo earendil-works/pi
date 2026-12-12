@@ -1884,8 +1884,10 @@ order wins a flow, so a plugin adds its own or stands in for a built-in kind's (
 `test/plugins/flows-probe`). A flow that throws ends the attempt with its error's text as the person's message
 ("The sign-in failed." when it has none). The model providers' flows are pi-ai's, whose texts are written for a
 terminal: the form says each of them in the person's words (`plugins/auth/pi-ai-texts.ts`, every failure pi-ai's OAuth
-flows throw pinned to a rule by its test), and of a failure the server passes on only pi-ai's words and a status or an
-OAuth error code, never a body a provider's server answered (a token endpoint's may hold tokens).
+flows make pinned to a rule by its test), and of a failure the server passes on only pi-ai's words and a status or an
+OAuth error code, never a body a provider's server answered (a token endpoint's may hold tokens). A flow running pi-ai's
+login ends a failed one with `signInFailure(error)` (`/v1/server/auth`): a failure no rule takes (a request's, a
+parser's, a text of pi-ai's no rule has yet) becomes "The sign-in failed." with at most its HTTP status, never its text.
 
 `saveSignInCredential` (`/v1/server/auth`) takes a finished attempt and writes a candidate credential through Secrets.
 The consumer must first authorize the destination. For Connect before Make, keep the attempt ID and call the helper

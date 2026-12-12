@@ -1,12 +1,15 @@
 // The sign-in flows (`credential-flows.ts`): one entry per flow, the first by plugin name keeping a name another plugin
 // contributes too (reported); a model provider kind's flow offers OAuth first, then its API key, each labelled with the
 // provider's own text (the built-in list's, pinned to pi-ai by `kinds.test.ts`), loads its provider only when a
-// sign-in runs, and starts no login for a sign-in cancelled while its provider loaded.
+// sign-in runs, and starts no login for a sign-in cancelled while its provider loaded; a login that fails ends with
+// pi-ai's failure only as far as Auth's table passes it, any other in general words with at most its status (Copilot's
+// real login on GitHub's stubbed answers).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, type Provider } from "@earendil-works/p4/v1";
 import type { FlowName } from "@earendil-works/p4/v1/auth";
+import { loadProvider } from "@earendil-works/p4/v1/server";
 import { type CredentialFlow, CredentialFlows } from "@earendil-works/p4/v1/server/auth";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { modelProviderFlow } from "../credential-flows.ts";
@@ -122,5 +125,66 @@ describe("a model provider kind's flow", () => {
 		release.resolve();
 		for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
 		assert.equal(logins, 0);
+	});
+});
+
+describe("a model provider kind's failed login", () => {
+	const interaction = { signal: new AbortController().signal, prompt: async () => "", notify: () => {} };
+
+	/** The text the flow of a provider whose OAuth login throws `thrown` ends its sign-in with. */
+	async function failing(thrown: unknown, load?: () => Promise<Provider>): Promise<string> {
+		const provider: Provider = {
+			...fauxProvider({ provider: "test" }).provider,
+			auth: {
+				oauth: {
+					name: "Test",
+					login: async () => {
+						throw thrown;
+					},
+					refresh: async (credential) => credential,
+					toAuth: async (credential) => ({ apiKey: credential.access }),
+				},
+			},
+		};
+		const flow = modelProviderFlow(
+			own.flow("test.failing"),
+			{ oauth: "Sign in with Test" },
+			load ?? (async () => provider),
+		);
+		s = await providersServer();
+		try {
+			await s.host.root((ctx) => flow.run(interaction, { method: "oauth", thing: null }, ctx), context);
+		} catch (error) {
+			return (error as Error).message;
+		}
+		assert.fail("the login succeeded");
+	}
+
+	it("ends with pi-ai's failure as far as Auth's table passes it", async () => {
+		assert.equal(
+			await failing(new Error('OpenAI Codex token exchange failed (400): {"access_token":"tok-SECRET"}')),
+			"OpenAI Codex token exchange failed (400)",
+		);
+	});
+
+	it("ends a failure no rule takes in general words, keeping only its status (Astra)", async () => {
+		assert.equal(
+			await failing(new Error('Upstream failed: status=418; body={"access_token":"tok-SECRET"}')),
+			"HTTP 418",
+		);
+		assert.equal(await failing(new Error("Unexpected end of JSON input")), "");
+		assert.equal(await failing("a thrown text"), "");
+	});
+
+	it("ends Copilot's real login on an empty answer from GitHub in general words (Astra: Unexpected end of JSON input)", async () => {
+		const real = globalThis.fetch;
+		globalThis.fetch = async () => new Response("", { status: 200 });
+		try {
+			const copilot = await loadProvider("github-copilot");
+			assert.ok(copilot !== undefined);
+			assert.equal(await failing(undefined, async () => copilot), "");
+		} finally {
+			globalThis.fetch = real;
+		}
 	});
 });

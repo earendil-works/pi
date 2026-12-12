@@ -137,6 +137,13 @@ export const CredentialSignIns = authPlugin.local("credential-sign-ins", {
 	},
 });
 
+/**
+ * The error a flow running pi-ai's login ends with when that login failed (the model providers' flows): pi-ai's
+ * failure as far as Auth's table passes it, any other in general words with at most its HTTP status, never a provider's
+ * answer (`pi-ai-texts.ts`).
+ */
+export { signInFailure } from "./pi-ai-texts.ts";
+
 /** The person and flow to claim, and its authorized destination. An unbound attempt was started without a Thing. */
 export type SignInDestination = {
 	readonly person: PersonId;

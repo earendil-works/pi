@@ -4,8 +4,11 @@
 // table lists is another flow's own, written for the person (the MCP server's), and shows as the flow said it. A
 // failure's text may carry what a provider's server answered (a token endpoint's body among it): the server passes on
 // only the part its entry matches (`publicText`) before the attempt reaches a page. The entries are pi-ai's texts whole,
-// or patterns anchored on pi-ai's own words, never on what a server sent; `test/pi-ai-sites.ts` pins each to the
-// expression in pi-ai's source that makes it, and every failure pi-ai's OAuth flows can throw to an entry.
+// or patterns anchored on pi-ai's own words (one exception: Copilot's failures start with GitHub's status line,
+// `503 Service Unavailable`, of which only the status is kept), whose match never runs past a status or an OAuth error
+// code into what a server sent after them; `test/pi-ai-sites.ts` pins each to the expression in pi-ai's source that makes it, and every failure
+// pi-ai's OAuth flows can make to an entry or a reason no sign-in meets it. A failure no entry has (a request's, a
+// parser's) is said in general words by the providers' adapter (`signInFailure`), never as its text.
 
 import type { MessageData } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
@@ -140,8 +143,8 @@ export const NOTES: readonly NoteRule[] = [
 
 /**
  * How pi-ai's flows fail (an error's message), first match wins: Copilot's denied and expired device codes before its
- * other device-flow failures. Each pattern starts at pi-ai's own words, so what a server answered (the tail) never
- * decides the rule.
+ * other device-flow failures. Each pattern starts at pi-ai's own words (but Copilot's, at GitHub's status line), so
+ * what a server answered (the tail) never decides the rule.
  */
 export const FAILURES: readonly FailureRule[] = [
 	{
@@ -268,8 +271,9 @@ export const FAILURES: readonly FailureRule[] = [
 			/^Could not load Radius OAuth config from \S+: \d{3}(?= |$)/,
 			/^xAI OAuth device (authorization|token polling) failed \(HTTP \d+\)/,
 			/^Device flow failed: [a-z_]+(?=: |$)/,
-			// GitHub's answers, as Copilot's requests throw them: the status and its text, then the body.
-			/^\d{3} [A-Za-z ]*(?=: |$)/,
+			// GitHub's answers, as Copilot's requests throw them: the status, its reason phrase (GitHub's: only the status
+			// is kept), then the body.
+			/^\d{3}(?=(?: [A-Za-z' -]*)?: |$)/,
 		],
 		as: (provider) => messages.message("notCompleted", provider),
 		detail: "shown",
@@ -292,7 +296,9 @@ export const FAILURES: readonly FailureRule[] = [
 			/^Invalid OpenAI Codex device auth token response(?=: |$)/,
 			/^Invalid Kimi Code device authorization response(?=: |$)/,
 			/^Invalid Meta device authorization response(?=: |$)/,
-			/^(OpenAI Codex|Kimi Code) token exchange response missing fields(?=: |$)/,
+			// The operation is the sign-in's: Codex's code exchange, Kimi's device poll.
+			/^OpenAI Codex token exchange response missing fields(?=: |$)/,
+			/^Kimi Code token poll response missing fields(?=: |$)/,
 			/^Token exchange returned invalid JSON\./,
 			/^Invalid xAI OAuth response field: [a-z_]+$/,
 			/^xAI OAuth returned invalid JSON \(HTTP \d+\)$/,
@@ -324,6 +330,13 @@ export const FAILURES: readonly FailureRule[] = [
 	{
 		said: ["fetch failed"],
 		as: (provider) => messages.message("unreachable", provider),
+		detail: "shown",
+		retry: "choose",
+	},
+	// The providers' adapter's for a pi-ai failure no rule takes, with the status it held (`signInFailure`).
+	{
+		said: [/^HTTP [1-5]\d\d$/],
+		as: () => messages.message("failed"),
 		detail: "shown",
 		retry: "choose",
 	},
@@ -379,6 +392,24 @@ export function failureOf(said: string, provider: string, pasted: Pasted): Failu
 export function publicText(said: string): string {
 	return failureEntryOf(said)?.kept ?? said;
 }
+
+/**
+ * The error a flow that ran pi-ai's login ends with when the login failed with `error`: a failure a rule takes, as its
+ * entry matches it; any other (a text of pi-ai's no rule has yet, a request's or a parser's from below pi-ai) with no
+ * text of its own, only the status it held (`HTTP 418`) or none at all, so the person reads "The sign-in failed." and
+ * what a provider's server answered never reaches a page. A flow of its own words (the MCP server's) doesn't use it.
+ */
+export function signInFailure(error: unknown): Error {
+	// A thrown value: an `Error` of pi-ai's, a request's, or anything a dependency throws.
+	const said = error instanceof Error ? error.message.trim() : "";
+	const known = failureEntryOf(said);
+	if (known !== undefined) return new Error(known.kept);
+	const status = STATUS.exec(said)?.[1];
+	return new Error(status === undefined ? "" : `HTTP ${status}`);
+}
+
+/** Where pi-ai's texts hold an HTTP status: first (Copilot's), `status=` or `status ` or `(HTTP …)` or `(…)` after it. */
+const STATUS = /(?:^|\bstatus[= ]|\(HTTP |\(status |\()([1-5]\d\d)\b/;
 
 /** The failure rule that has `said`, and the part of it its entry matches (a whole text, or a pattern's match). */
 function failureEntryOf(said: string): { readonly rule: FailureRule; readonly kept: string } | undefined {

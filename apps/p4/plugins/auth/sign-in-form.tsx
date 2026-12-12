@@ -173,14 +173,14 @@ type Picked = { readonly attempt: AttemptId; readonly said: string; readonly opt
  * another flow's as it said them; a note `undefined` where it only repeats the step above it.
  */
 function useSaid(providerName: string) {
-	const text = useMessageText();
-	const said = (flows: string, known: MessageData | undefined) => (known === undefined ? flows : text(known));
+	const render = useMessageText();
+	const said = (text: string, known: MessageData | undefined) => (known === undefined ? text : render(known));
 	return {
-		question: (flows: string) => said(flows, questionOf(flows, providerName)),
-		option: (flows: string) => said(flows, optionOf(flows)),
-		note: (flows: string) => {
-			const known = noteOf(flows, providerName);
-			return known === "hidden" ? undefined : said(flows, known);
+		question: (text: string) => said(text, questionOf(text, providerName)),
+		option: (text: string) => said(text, optionOf(text)),
+		note: (text: string) => {
+			const known = noteOf(text, providerName);
+			return known === "hidden" ? undefined : said(text, known);
 		},
 	};
 }

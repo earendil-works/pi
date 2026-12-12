@@ -27,8 +27,9 @@ import {
 	publicText,
 	QUESTIONS,
 	questionOf,
+	signInFailure,
 } from "../pi-ai-texts.ts";
-import { FLOW_FILES, NODE_TEXTS, SITES, type Site, UNREACHED } from "./pi-ai-sites.ts";
+import { DYNAMIC, FLOW_FILES, OUTSIDE_TEXTS, SITES, type Site, UNREACHED } from "./pi-ai-sites.ts";
 
 const PROVIDER = "Anthropic";
 
@@ -66,8 +67,8 @@ describe("pi-ai's texts, site by site", () => {
 		});
 	}
 
-	for (const text of NODE_TEXTS) {
-		it(`say Node's "${text.said}" as ${text.key}`, () => {
+	for (const text of OUTSIDE_TEXTS) {
+		it(`say "${text.said}", from outside pi-ai's source, as ${text.key}`, () => {
 			assert.equal(keyOf(text.kind, text.said, "address"), text.key);
 		});
 	}
@@ -162,8 +163,52 @@ describe("a failure's text leaving the server", () => {
 		);
 	});
 
+	it("keeps Kimi's sign-in poll's serialized answer on the server (Astra: the poll, not the exchange)", () => {
+		const said = "Kimi Code token poll response missing fields: {}";
+		assert.equal(publicText(said), "Kimi Code token poll response missing fields");
+		assert.equal(failureOf(publicText(said), "Kimi For Coding", "address")?.message.key, "notUnderstood");
+	});
+
+	it("keeps GitHub's status whatever its reason phrase, never what follows (Astra: a teapot)", () => {
+		const said = "418 I'm a teapot: {}";
+		assert.equal(publicText(said), "418");
+		assert.equal(failureOf(publicText(said), "GitHub Copilot", "address")?.message.key, "notCompleted");
+	});
+
 	it("passes on a failure no table lists as it is (another flow's own words)", () => {
 		assert.equal(publicText("The server refused the sign-in."), "The server refused the sign-in.");
+	});
+});
+
+describe("a pi-ai login's failure, as its flow ends with it", () => {
+	it("is pi-ai's text as far as a rule passes it", () => {
+		assert.equal(signInFailure(new Error("Missing authorization code")).message, "Missing authorization code");
+		assert.equal(
+			signInFailure(new Error(`Meta API key mint failed with status 500: ${SECRET}`)).message,
+			"Meta API key mint failed with status 500",
+		);
+	});
+
+	it("is general words with at most the status a text no rule takes held, never its text (Astra)", () => {
+		for (const [said, sent] of [
+			[`418 I'm a teapot ${SECRET}`, "HTTP 418"],
+			[`Something failed. status=502; body=${SECRET}`, "HTTP 502"],
+			[`Something failed (HTTP 503): ${SECRET}`, "HTTP 503"],
+			[`Something failed (status 400): ${SECRET}`, "HTTP 400"],
+			["Unexpected end of JSON input", ""],
+			[`Token ${SECRET} is 12345 long`, ""],
+		] as const) {
+			assert.equal(signInFailure(new Error(said)).message, sent, said);
+		}
+		assert.equal(signInFailure("not an Error").message, "");
+	});
+
+	it("says a status alone as a failed sign-in, the status its detail", () => {
+		assert.deepEqual(failureOf("HTTP 418", PROVIDER, "address"), {
+			message: { namespace: "pi.auth", key: "failed", params: [] },
+			detail: "HTTP 418",
+			retry: "choose",
+		});
 	});
 });
 
@@ -242,7 +287,7 @@ describe("Copilot's device flow, driven", () => {
 		);
 		const failure = failureOf(publicText(said), "GitHub Copilot", "address");
 		assert.equal(failure?.message.key, "notCompleted");
-		assert.equal(failure?.detail, "503 Service Unavailable");
+		assert.equal(failure?.detail, "503");
 	});
 });
 
@@ -291,7 +336,7 @@ describe("the sites, pinned to pi-ai's source", () => {
 	});
 
 	it("make every text and pattern the tables list at some site", () => {
-		const texts = [...SITES, ...NODE_TEXTS].map((site) => site.said);
+		const texts = [...SITES, ...OUTSIDE_TEXTS].map((site) => site.said);
 		const unmade = [QUESTIONS, OPTIONS, NOTES, FAILURES].flatMap((rules) =>
 			rules.flatMap((rule) =>
 				rule.said.filter((known) =>
@@ -303,69 +348,122 @@ describe("the sites, pinned to pi-ai's source", () => {
 	});
 
 	it("take every failure pi-ai's OAuth flows throw: a site of it, or named as one no sign-in reaches", () => {
-		const taken = (file: string) =>
-			new Set([
-				...SITES.filter((site) => site.file === file && site.kind === "failure").map((site) =>
-					lastLiteral(site.source),
-				),
-				...UNREACHED.filter(([at]) => at === file).map(([, source]) => lastLiteral(source)),
-			]);
-		const untaken = FLOW_FILES.flatMap((file) => {
-			const mine = taken(file);
-			return failureLiterals(SOURCES.get(file)!)
-				.filter((literal) => !mine.has(literal))
-				.map((literal) => `${file}: ${literal}`);
-		});
-		assert.deepEqual(untaken, []);
+		assert.deepEqual(untaken(SOURCES), []);
 	});
 
-	it("fail when a flow throws a failure no site takes", () => {
-		const added = `${SOURCES.get("auth/oauth/anthropic.ts")!}\nthrow new Error("Anthropic is out of tea");\n`;
-		assert.deepEqual(
-			failureLiterals(added).filter((literal) => literal.includes("tea")),
-			[patternOf("Anthropic is out of tea")],
+	it("fail when a flow throws a failure no site takes (a new literal)", () => {
+		const added = new Map(SOURCES);
+		added.set(
+			"auth/oauth/anthropic.ts",
+			`${SOURCES.get("auth/oauth/anthropic.ts")!}\nthrow new Error("Anthropic is out of tea");\n`,
 		);
+		assert.deepEqual(untaken(added), [`auth/oauth/anthropic.ts: ${patternOf("Anthropic is out of tea")}`]);
+	});
+
+	it("fail when a flow throws a failure whose text no literal gives, unless it is named with why (Astra: a reason in a variable)", () => {
+		const added = new Map(SOURCES);
+		const source = SOURCES.get("auth/oauth/anthropic.ts")!;
+		const at = source.indexOf("\tconst parsed = parseAuthorizationInput(input);");
+		assert.ok(at > 0);
+		added.set(
+			"auth/oauth/anthropic.ts",
+			`${source.slice(0, at)}\tconst reason = "Please enter a code.";\n\tif (!input.trim()) throw new Error(reason);\n${source.slice(at)}`,
+		);
+		assert.deepEqual(untaken(added), ["auth/oauth/anthropic.ts: new Error(reason)"]);
 	});
 });
 
 /**
- * The failures `source` throws, each its literal as a pattern: an `Error`'s text, a device poll's `failed` message, a
- * Radius response error's words, a poller's `…_MESSAGE` constant (an `Error` of no literal, a message read from
- * elsewhere, has none).
+ * The failures `sources`' OAuth flows make that nothing takes: a literal no site or `UNREACHED` entry gives (as its
+ * pattern), or a failure made from no literal (a thrown value, a text from elsewhere) `DYNAMIC` doesn't name.
  */
-function failureLiterals(source: string): string[] {
-	const found: string[] = [];
-	for (const match of source.matchAll(/new Error\(|readOAuthResponseError\(response, /g)) {
-		const literal = lastTopLiteral(source, match.index + match[0].length);
-		if (literal !== undefined) found.push(literal);
-	}
-	for (const match of source.matchAll(/status: "failed",\s*message: |const [A-Z_]+_MESSAGE =\s*/g)) {
-		const at = match.index + match[0].length;
-		const c = source[at];
-		if (c === '"' || c === "'") found.push(quoted(source, at)[0]);
-		else if (c === "`") found.push(template(source, at)[0]);
+function untaken(sources: ReadonlyMap<string, string>): string[] {
+	return FLOW_FILES.flatMap((file) => {
+		const literals = new Set([
+			...SITES.filter((site) => site.file === file && site.kind === "failure").map((site) =>
+				lastLiteral(site.source),
+			),
+			...UNREACHED.filter(([at]) => at === file).map(([, source]) => lastLiteral(source)),
+		]);
+		// Each named failure takes one site: a second one of the same expression needs its own entry.
+		const named = DYNAMIC.filter(([at]) => at === file).map(([, made]) => made);
+		return thrown(sources.get(file)!)
+			.filter((made) => {
+				if (made.kind === "literal") return !literals.has(made.literal);
+				const at = named.indexOf(made.made);
+				if (at >= 0) named.splice(at, 1);
+				return at < 0;
+			})
+			.map((made) => `${file}: ${made.kind === "literal" ? made.literal : made.made}`);
+	});
+}
+
+/** A failure a flow makes: from one literal (as its pattern), or from anything else (the expression, as written). */
+type Thrown =
+	| { readonly kind: "literal"; readonly literal: string }
+	| { readonly kind: "dynamic"; readonly made: string };
+
+/**
+ * Every failure `source` makes, at every syntax that makes one: an `Error`'s text, a Radius response error's words, a
+ * device poll's `failed` message, a poller's `…_MESSAGE` constant, and a `throw` of anything but a new `Error` or a
+ * Radius response error (each one literal, or the expression as written, whitespace folded).
+ */
+function thrown(source: string): Thrown[] {
+	const found: Thrown[] = [];
+	const made = (start: number, stops: string, shown: (expression: string) => string) => {
+		// A call's arguments may end with a comma.
+		const expression = expressionAt(source, start, stops).trim().replace(/,$/, "");
+		const literal = wholeLiteral(expression);
+		found.push(
+			literal === undefined
+				? { kind: "dynamic", made: shown(expression.replace(/\s+/g, " ")) }
+				: { kind: "literal", literal },
+		);
+	};
+	for (const match of source.matchAll(/\bnew Error\(/g))
+		made(match.index + match[0].length, ")", (e) => `new Error(${e})`);
+	for (const match of source.matchAll(/\breadOAuthResponseError\(response, /g))
+		made(match.index + match[0].length, ")", (e) => `readOAuthResponseError(response, ${e})`);
+	for (const match of source.matchAll(/status: "failed",\s*message: /g))
+		made(match.index + match[0].length, ",}", (e) => `{ status: "failed", message: ${e} }`);
+	for (const match of source.matchAll(/const [A-Z_]+_MESSAGE =\s*/g))
+		made(match.index + match[0].length, ";", (e) => e);
+	for (const match of source.matchAll(/\bthrow (?!new Error\(|await readOAuthResponseError\()/g)) {
+		const expression = expressionAt(source, match.index + match[0].length, ";")
+			.trim()
+			.replace(/\s+/g, " ");
+		found.push({ kind: "dynamic", made: `throw ${expression}` });
 	}
 	return found;
 }
 
-/** The last literal among a call's arguments from `at` (just past its `(`) to its `)`, as a pattern. */
-function lastTopLiteral(source: string, at: number): string | undefined {
-	let depth = 1;
+/** The expression from `at` up to the first of `stops` outside brackets and literals, or its enclosing bracket's end. */
+function expressionAt(source: string, at: number, stops: string): string {
+	let depth = 0;
 	let i = at;
-	let last: string | undefined;
-	while (depth > 0) {
+	while (i < source.length) {
 		const c = source[i]!;
 		if (c === '"' || c === "'" || c === "`") {
-			const [pattern, end] = c === "`" ? template(source, i) : quoted(source, i);
-			if (depth === 1) last = pattern;
-			i = end;
-		} else {
-			if (c === "(") depth++;
-			if (c === ")") depth--;
-			i++;
+			i = (c === "`" ? template(source, i) : quoted(source, i))[1];
+			continue;
 		}
+		if (depth === 0 && stops.includes(c)) break;
+		if ("([{".includes(c)) depth++;
+		if (")]}".includes(c)) {
+			if (depth === 0) break;
+			depth--;
+		}
+		i++;
 	}
-	return last;
+	return source.slice(at, i);
+}
+
+/** `expression` as the pattern of its texts when it is one literal and nothing else, else `undefined`. */
+function wholeLiteral(expression: string): string | undefined {
+	const c = expression[0];
+	if (c !== '"' && c !== "'" && c !== "`") return undefined;
+	const [pattern, end] = c === "`" ? template(expression, 0) : quoted(expression, 0);
+	return end === expression.length ? pattern : undefined;
 }
 
 /**
