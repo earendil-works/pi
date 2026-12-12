@@ -150,6 +150,86 @@ describe("container output reuse", () => {
 		assert.ok(box.render(10)[0]!.startsWith("<green>"));
 	});
 
+	it("joins nested plain containers once, at the outermost container", () => {
+		const message = new Text("message", 0, 0);
+		const chat = new Container();
+		chat.addChild(message);
+		const joins = countJoins(chat);
+		const document = new Container();
+		document.addChild(new Text("header", 0, 0));
+		document.addChild(chat);
+
+		assert.deepStrictEqual(
+			document.render(20).map((line) => line.trimEnd()),
+			["header", "message"],
+		);
+		message.setText("changed");
+		assert.deepStrictEqual(
+			document.render(20).map((line) => line.trimEnd()),
+			["header", "changed"],
+		);
+		// The inner container never built a joined array of its own.
+		assert.strictEqual(joins(), 0);
+		// Rendering it directly still works.
+		assert.deepStrictEqual(
+			chat.render(20).map((line) => line.trimEnd()),
+			["changed"],
+		);
+	});
+
+	it("keeps the outer lines while a nested container is unchanged", () => {
+		const chat = new Container();
+		chat.addChild(new Text("message", 0, 0));
+		const document = new Container();
+		document.addChild(chat);
+		document.addChild(new Spacer(1));
+		const first = document.render(20);
+		assert.strictEqual(document.render(20), first);
+		chat.addChild(new Text("next", 0, 0));
+		assert.deepStrictEqual(
+			document.render(20).map((line) => line.trimEnd()),
+			["message", "next", ""],
+		);
+	});
+
+	it("does not take apart a container subclass with its own render", () => {
+		class Prefixed extends Container {
+			override render(width: number): readonly string[] {
+				return super.render(width).map((line) => `> ${line}`);
+			}
+		}
+		const quoted = new Prefixed();
+		quoted.addChild(new Text("quoted", 0, 0));
+		const outer = new Container();
+		outer.addChild(quoted);
+		assert.deepStrictEqual(
+			outer.render(20).map((line) => line.trimEnd()),
+			["> quoted"],
+		);
+	});
+
+	it("dispatches mouse events into nested plain containers", () => {
+		const hits: string[] = [];
+		const target = (name: string) => ({
+			render: () => [name],
+			invalidate: () => {},
+			handleMouse: () => {
+				hits.push(name);
+				return { handled: true };
+			},
+		});
+		const inner = new Container();
+		inner.addChild(target("a"));
+		inner.addChild(target("b"));
+		const outer = new Container();
+		outer.addChild(target("top"));
+		outer.addChild(inner);
+		outer.render(20);
+		outer.handleMouse(wheelAt(2, 20, 3));
+		outer.handleMouse(wheelAt(0, 20, 3));
+		assert.deepStrictEqual(hits, ["b", "top"]);
+	});
+
 	it("dispatches mouse events by the rendered child heights", () => {
 		const hits: string[] = [];
 		const target = (name: string, lines: number) => ({
@@ -182,4 +262,23 @@ function countComparisons(lines: string[], run: () => void): number {
 	});
 	run();
 	return reads;
+}
+
+/** Count reads of a container's joined lines that build an array, by watching ChildLines.lines on its child lines. */
+function countJoins(container: Container): () => number {
+	let joins = 0;
+	const original = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(container.renderChildren(1)), "lines")!;
+	const render = container.renderChildren.bind(container);
+	container.renderChildren = (width: number) => {
+		const childLines = render(width);
+		Object.defineProperty(childLines, "lines", {
+			configurable: true,
+			get() {
+				joins++;
+				return original.get!.call(this);
+			},
+		});
+		return childLines;
+	};
+	return () => joins;
 }

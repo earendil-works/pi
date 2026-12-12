@@ -365,13 +365,60 @@ type ActiveOverlayFocusRestoreState = EligibleOverlayFocusRestoreState | Blocked
 type OverlayFocusRestoreState = { status: "inactive" } | ActiveOverlayFocusRestoreState;
 type OverlayFocusRestorePolicy = "clear" | "preserve";
 
-/** Concatenated child output of a container, kept across frames. */
-export interface ChildLines {
+/**
+ * One child's output in a container's {@link ChildLines}: the lines a component rendered, or the child lines of a
+ * nested plain container, which are not joined on their own.
+ */
+type ChildEntry = { kind: "lines"; lines: readonly string[] } | { kind: "nested"; childLines: ChildLines };
+
+/**
+ * Child output of a container, kept across frames. The lines are joined on first read: a plain container nested in
+ * another is read through its parent, so only the outermost one joins, once, instead of every level copying all lines.
+ */
+export class ChildLines {
 	readonly width: number;
 	readonly children: readonly Component[];
-	/** Each child's lines. An unchanged child's entry takes the array it returned last, see renderChildLines. */
-	readonly parts: (readonly string[])[];
-	readonly lines: readonly string[];
+	/** Each child's output. An unchanged child's entry takes the array it returned last, see renderChildLines. */
+	readonly entries: ChildEntry[];
+	/** Number of lines. */
+	readonly height: number;
+	private joined: readonly string[] | undefined;
+
+	constructor(width: number, children: readonly Component[], entries: ChildEntry[]) {
+		this.width = width;
+		this.children = children;
+		this.entries = entries;
+		let height = 0;
+		for (const entry of entries) height += entryHeight(entry);
+		this.height = height;
+	}
+
+	/** The children's lines, joined on first read and kept. */
+	get lines(): readonly string[] {
+		if (!this.joined) {
+			const lines: string[] = new Array(this.height);
+			appendEntries(this.entries, lines, 0);
+			this.joined = lines;
+		}
+		return this.joined;
+	}
+}
+
+function entryHeight(entry: ChildEntry): number {
+	return entry.kind === "lines" ? entry.lines.length : entry.childLines.height;
+}
+
+/** Copy the lines of `entries` into `into` from `at` on, through nested containers; returns the next index. */
+function appendEntries(entries: readonly ChildEntry[], into: string[], at: number): number {
+	for (const entry of entries) {
+		if (entry.kind === "nested") {
+			at = appendEntries(entry.childLines.entries, into, at);
+			continue;
+		}
+		const part = entry.lines;
+		for (let index = 0; index < part.length; index++) into[at++] = part[index]!;
+	}
+	return at;
 }
 
 function sameLines(a: readonly string[], b: readonly string[]): boolean {
@@ -384,7 +431,15 @@ function sameLines(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
- * Render children and concatenate their lines.
+ * A container whose render() is Container's own. Its output is exactly its children's lines, so a parent can take
+ * them without joining them at this level. Subclasses that render differently are read through render().
+ */
+function isPlainContainer(component: Component): component is Container {
+	return component instanceof Container && component.render === Container.prototype.render;
+}
+
+/**
+ * Render children and keep their output.
  *
  * Returns `previous` unchanged when the children and their lines are unchanged. Unchanged subtrees
  * then keep array identity, so every ancestor container skips its copy too. Without this, each
@@ -393,8 +448,9 @@ function sameLines(a: readonly string[], b: readonly string[]): boolean {
  *
  * Every child is rendered once per call, in order. An unchanged container allocates nothing: most
  * containers of a long transcript are unchanged in a frame. A child that returns a new array with
- * the same lines replaces its entry in `previous.parts`, so the next frame compares it by identity
- * instead of line by line.
+ * the same lines replaces its entry in `previous.entries`, so the next frame compares it by identity
+ * instead of line by line. A nested plain container is kept as its own child lines, unchanged while
+ * it returns the same ones.
  */
 export function renderChildLines(
 	children: readonly Component[],
@@ -403,35 +459,47 @@ export function renderChildLines(
 ): ChildLines {
 	const count = children.length;
 	const reusable = previous?.width === width && previous.children.length === count ? previous : undefined;
-	// Collected from the first changed child on; before it, reusable.parts holds this frame's arrays.
-	let parts: (readonly string[])[] | undefined = reusable ? undefined : [];
+	// Collected from the first changed child on; before it, reusable.entries holds this frame's output.
+	let entries: ChildEntry[] | undefined = reusable ? undefined : [];
 	for (let index = 0; index < count; index++) {
 		const child = children[index]!;
-		const part = child.render(width);
-		if (parts) {
-			parts.push(part);
+		const entry = renderEntry(
+			child,
+			width,
+			reusable?.children[index] === child ? reusable.entries[index] : undefined,
+		);
+		if (entries) {
+			entries.push(entry);
 			continue;
 		}
-		if (child === reusable!.children[index]) {
-			const previousPart = reusable!.parts[index]!;
-			if (part === previousPart) continue;
-			if (sameLines(part, previousPart)) {
-				reusable!.parts[index] = part;
-				continue;
-			}
+		const previousEntry = reusable!.entries[index]!;
+		if (entry === previousEntry) continue;
+		if (
+			child === reusable!.children[index] &&
+			entry.kind === "lines" &&
+			previousEntry.kind === "lines" &&
+			sameLines(entry.lines, previousEntry.lines)
+		) {
+			reusable!.entries[index] = entry;
+			continue;
 		}
-		parts = reusable!.parts.slice(0, index);
-		parts.push(part);
+		entries = reusable!.entries.slice(0, index);
+		entries.push(entry);
 	}
-	if (!parts) return reusable!;
-	let total = 0;
-	for (const part of parts) total += part.length;
-	const lines: string[] = new Array(total);
-	let at = 0;
-	for (const part of parts) {
-		for (let index = 0; index < part.length; index++) lines[at++] = part[index]!;
+	if (!entries) return reusable!;
+	return new ChildLines(width, children.slice(), entries);
+}
+
+/** Render one child into an entry, returning `previous` when its output is the same object as then. */
+function renderEntry(child: Component, width: number, previous: ChildEntry | undefined): ChildEntry {
+	if (isPlainContainer(child)) {
+		const childLines = child.renderChildren(width);
+		return previous?.kind === "nested" && previous.childLines === childLines
+			? previous
+			: { kind: "nested", childLines };
 	}
-	return { width, children: children.slice(), parts, lines };
+	const lines = child.render(width);
+	return previous?.kind === "lines" && previous.lines === lines ? previous : { kind: "lines", lines };
 }
 
 /** Dispatch a mouse event to the child of a vertical child layout that covers its row. */
@@ -441,7 +509,7 @@ export function dispatchMouseToChildLines(
 ): TuiMouseDispatchResult | undefined {
 	let childY = 0;
 	for (let index = 0; index < layout.children.length; index++) {
-		const childHeight = layout.parts[index]!.length;
+		const childHeight = entryHeight(layout.entries[index]!);
 		if (event.y >= childY && event.y < childY + childHeight) {
 			return dispatchMouseEvent(layout.children[index]!, { ...event, y: event.y - childY, height: childHeight });
 		}
@@ -490,8 +558,16 @@ export class Container implements Component {
 	}
 
 	render(width: number): readonly string[] {
+		return this.renderChildren(width).lines;
+	}
+
+	/**
+	 * Render the children and keep their output without joining it. A parent container calls this instead of render()
+	 * on a nested plain container, so the lines are joined once, by the outermost container.
+	 */
+	renderChildren(width: number): ChildLines {
 		this.childLines = renderChildLines(this.children, width, this.childLines);
-		return this.childLines.lines;
+		return this.childLines;
 	}
 }
 
