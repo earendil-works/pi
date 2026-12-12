@@ -20,7 +20,7 @@ import { thingIdFor } from "@earendil-works/p4/v1/server";
 import { person, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";
-import { McpSync } from "../mcp-sync.ts";
+import { MCP_KEY, McpSync } from "../mcp-sync.ts";
 import { radiusPlugin } from "../plugin.ts";
 import { type RadiusWorld, radiusWorld } from "./radius-world.ts";
 
@@ -136,7 +136,7 @@ describe("Radius's MCP server kept in Pi", () => {
 		await setTools(true);
 		const [again] = await serversUntil((now) => now.length === 1);
 		assert.equal(again?.thing, first?.thing, "made again under the same id");
-		assert.equal(first?.thing, thingIdFor(w.pi, McpServerKind, "mcp"), "its id derives from its key");
+		assert.equal(first?.thing, thingIdFor(w.pi, McpServerKind, MCP_KEY), "its id derives from its key");
 	});
 
 	it("stays deleted once deleted by hand, and the switch reads off", async () => {

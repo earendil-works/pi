@@ -57,16 +57,18 @@ attempts and the last error). `makes.ts` computes offers from each kind's `make`
 kind's seeded thing in Pi through the same path.
 
 **Keyed makes** (`keyed-make.ts`): server code keeping a thing that mirrors something outside p4 (the Radius plugin's
-model provider, a Radius machine) passes `key` to `makeThing`; the id derives from it (`thingIdFor`: a UUIDv5 of Pi's id,
-the kind's name and the key), so a thing deleted and made again comes back under the same id and every stored choice
+model provider, a Radius machine) passes `key` to `makeThing`; the id derives from it (`thingIdFor`: a UUIDv5 of Pi's
+id, the kind's name and the key), so a thing deleted and made again comes back under the same id and every stored choice
 naming it works again. The three jobs above are keyed by the thing's id and Chord joins a start to an unsettled run of
-the same key, so a keyed make runs one at a time per id and waits until no `making`, `made` or `retire` run keyed by the
-id is unsettled (counted, `keyed-waits`); then a live thing of the id is answered (nothing made), an archived one refuses
-(`keptArchived`), none is made. Only `Things.make` takes a key. Grants and placement go with a delete as for any thing;
-rows other plugins keep by the id (a session's model choice, a person's Recent folders on a machine) attach to the thing
-made again, which is the point. Known issue: a run blocked after its `finish` failed five times keeps its key, but
-`running` lists it without one, so the wait doesn't see it and a later start keyed by the id joins it. A `deleted` hook
-must never await a keyed make of its own thing: the make waits for that retirement.
+the same key, so a keyed make runs one at a time per id: a live thing of the id is answered (nothing made), an archived
+one refuses (`keptArchived`), and with none the make waits until no `making`, `made` or `retire` run keyed by the id is
+unsettled (counted, `keyed-waits`), then makes it. Only `Things.make` takes a key. Grants and placement go with a delete
+as for any thing; rows other plugins keep by the id (a session's model choice, a person's Recent folders on a machine)
+attach to the thing made again, which is the point. Known issue: a blocked run (its `finish` failed five times, or of a
+version the code doesn't take) keeps its key, but `running` lists it without one, so the wait doesn't see it and a later
+start keyed by the id joins it. A `deleted` hook must never await a keyed make of its own thing: the make waits for that
+retirement. A key is the kind's: a plugin making another plugin's kind qualifies its key with its own name
+(`<plugin>Plugin.id(...)`).
 
 **Archive and removal.** An archive (`archive.ts`) stamps one `archivedAt` on every live row of a subtree in one commit.
 The caches keep only rows with `archivedAt` 0, so the subtree leaves the World in that commit: every hold at or below it
@@ -206,7 +208,7 @@ adapter). Use the counters to pin a plugin's own cost and to see whether a cost 
 | `world-lists` / `world-patches` | computed lists asked again whole / patched by key |
 | `world-group-asks`, `world-paths`, `world-archived`, `archived-seeks` | group views asked, presence paths built, archive lists read, their seeks |
 | `world-aged` | rows re-checked as their time window ended |
-| `keyed-waits` | keyed makes that waited for runs keyed by their id (`keyed-make.ts`) |
+| `keyed-waits` | rounds keyed makes waited for runs keyed by their id (`keyed-make.ts`) |
 | `picker-reads` | person, group and session lines a picker read |
 | `world-apply` (histogram) | the World's time inside each commit |
 

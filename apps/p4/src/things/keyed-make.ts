@@ -10,16 +10,20 @@
 // joins a start to an unsettled run of the same key. Reused at once, an id breaks both ways: the earlier thing's
 // retirement (its kind's `deleted`, the records' cleanups) clears what the new thing's `making` wrote, and a delete of
 // the new thing joins that retirement and loses its own. So a keyed make (`KeyedMakes.make`) runs one at a time per id
-// (a second one waits, then finds the first one's thing) and, unless the id's thing stands, waits until no run keyed by
-// the id is unsettled before anything of the make runs; cancelled with its `ctx`. Then the id's row on disk decides: a
-// live thing is answered and nothing is made (keeping a thing is safe to repeat), an archived one refuses (restore it),
-// none is made. A thing whose workspace a removal cut stands until the removal's sweep reaches it.
+// (a second one waits, then finds the first one's thing), and the id's row on disk decides: a live thing is answered
+// and nothing is made (keeping a thing is safe to repeat), an archived one refuses (restore it), and with none the make
+// waits until no run keyed by the id is unsettled before anything of it runs; cancelled with its `ctx`. A thing whose
+// workspace a removal cut stands until the removal's sweep reaches it.
+//
+// A key is the kind's, not the caller's plugin's: a plugin making a kind another plugin owns (the Radius plugin's MCP
+// server, the mcp plugin's kind) qualifies its key with its own name (`<plugin>Plugin.id(...)`), so no other maker of
+// the kind takes its thing.
 //
 // Never await a keyed make of a thing inside its own kind's `deleted`: the make waits for that retirement, which waits
-// for the hook (the Radius plugin's `gone` starts its pass without awaiting it). Known gap: a run whose `finish` failed
-// five times (Chord's `blocked`) keeps its key, but `running` lists it without one, so the wait doesn't see it, and a
-// later start of its job keyed by the id joins it. The store's `finish`es only start a run or do nothing, so it is left
-// as it is.
+// for the hook (the Radius plugin's `gone` starts its pass without awaiting it). Known gap: a blocked run (its `finish`
+// failed five times, or it is of a version the code doesn't take) keeps its key, but `running` lists it without one, so
+// the wait doesn't see it, and a later start of its job keyed by the id joins it. Left as it is (decided): both are
+// rare, and Chord reports each.
 
 import { createHash } from "node:crypto";
 import {
@@ -36,8 +40,13 @@ import {
 import { messages } from "./messages.ts";
 import { thingsPlugin } from "./plugin.ts";
 
-/** A job's unsettled run as a keyed make reads it (`running`'s entries): its phase and key (none on a blocked run). */
-export type KeyedRun = { readonly phase: "running" | "finishing" | "blocked"; readonly key?: string };
+/**
+ * A job's unsettled run as a keyed make reads it: an entry of `running` (`RunningEntry`) narrowed to its phase and key,
+ * so the three jobs' entries, each of its own args and state, are read as one type. A blocked run shows no key.
+ */
+export type KeyedRun =
+	| { readonly phase: "running" | "finishing"; readonly key?: string }
+	| { readonly phase: "blocked" };
 
 /** Where a keyed make finds its id's thing on disk: none, a live one, or one an archive took. */
 export type Standing = "none" | "live" | "archived";
@@ -51,13 +60,16 @@ export type KeyedStore = {
 	standing(thing: ThingId, ctx: Ctx<P4Principal>): Promise<Standing>;
 };
 
-/** Counted each time a keyed make waits for runs keyed by its id: what a test (and an operator) sees of the wait. */
+/**
+ * Counted each round a keyed make waits for runs keyed by its id (one more after a run's `finish` started another):
+ * what a test (and an operator) sees of the wait.
+ */
 export const KEYED_WAITS = thingsPlugin.id("keyed-waits");
 
 /** The keyed makes of one store object (the file's head). */
 export class KeyedMakes {
 	readonly #store: KeyedStore;
-	/** The keyed makes under way, by id: each settles once its make and every one before it did. */
+	/** The keyed make under way per id, settled when it ends: a second one waits for it, then looks again. */
 	readonly #claims = new Map<ThingId, Promise<void>>();
 
 	constructor(store: KeyedStore) {
@@ -65,40 +77,38 @@ export class KeyedMakes {
 	}
 
 	/**
-	 * Makes the thing of kind `kind` kept under `key` through `made` (the make path, given the derived id), one keyed
+	 * Makes the thing of kind `kind` kept under `key` through `makeAt` (the make path, given the derived id), one keyed
 	 * make of an id at a time; answers its id, a live one's without making anything (the file's head).
 	 */
 	async make(
 		kind: KindName,
 		key: string,
-		made: (thing: ThingId) => Promise<unknown>,
+		makeAt: (thing: ThingId) => Promise<unknown>,
 		ctx: Ctx<P4Principal>,
 	): Promise<ThingId> {
 		const thing = derivedId(this.#store.pi(), kind, key);
-		const before = this.#claims.get(thing);
+		// Each waiter looks again once the claim it waited for ended: the first to resume takes the next one (nothing
+		// awaits between the look and the take), and one that gives up leaves nothing behind.
+		for (let held = this.#claims.get(thing); held !== undefined; held = this.#claims.get(thing)) {
+			await Promise.race([held, untilAborted(ctx)]);
+			ctx.abortSignal?.throwIfAborted();
+		}
 		const mine = Promise.withResolvers<void>();
-		const claim = before === undefined ? mine.promise : before.then(() => mine.promise);
-		this.#claims.set(thing, claim);
-		// Forgotten once it and every claim before it settled: a make that gave up waiting still holds the next one back.
-		void claim.then(() => {
-			if (this.#claims.get(thing) === claim) this.#claims.delete(thing);
-		});
+		this.#claims.set(thing, mine.promise);
 		try {
-			if (before !== undefined) {
-				await Promise.race([before, untilAborted(ctx)]);
-				ctx.abortSignal?.throwIfAborted();
-			}
-			return await this.#make(thing, made, ctx);
+			return await this.#make(thing, makeAt, ctx);
 		} finally {
+			this.#claims.delete(thing);
 			mine.resolve();
 		}
 	}
 
-	/** `make`'s work under the id's claim: the thing that stands, else made once no run keyed by it is unsettled. */
-	async #make(thing: ThingId, made: (thing: ThingId) => Promise<unknown>, ctx: Ctx<P4Principal>): Promise<ThingId> {
-		// A live thing is answered at once: its own `made` may still be running (keyed by the id), and need not end first.
-		if ((await this.#store.standing(thing, ctx)) === "live") return thing;
-		await this.#settled(thing, ctx);
+	/**
+	 * `make`'s work under the id's claim. Live and archived are decided by the first read: a removal's sweep may take an
+	 * archived row (and start its retirement) at any time, and only a keyed make under the claim writes the id's row.
+	 * None: made once no run keyed by the id is unsettled, with no second read (no row of the id can appear meanwhile).
+	 */
+	async #make(thing: ThingId, makeAt: (thing: ThingId) => Promise<unknown>, ctx: Ctx<P4Principal>): Promise<ThingId> {
 		switch (await this.#store.standing(thing, ctx)) {
 			case "live":
 				return thing;
@@ -107,7 +117,8 @@ export class KeyedMakes {
 					message: messages.message("keptArchived"),
 				});
 			case "none":
-				await made(thing);
+				await this.#settled(thing, ctx);
+				await makeAt(thing);
 				return thing;
 		}
 	}

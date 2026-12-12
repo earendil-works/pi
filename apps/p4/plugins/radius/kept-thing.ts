@@ -25,8 +25,8 @@ import { Things } from "@earendil-works/p4/v1/server";
 import { RadiusAccess } from "./contract.server.ts";
 
 /**
- * Where the plugin's thing is: none, being made (its make claims the thing), made (its thing), or being deleted by the
- * plugin (its thing).
+ * Where the plugin's thing is: none, being made (claimed once its make answers; a crash meanwhile makes it again, and a
+ * keyed make answers the one that stands), made (its thing), or being deleted by the plugin (its thing).
  */
 const Place = union([
 	obj({ kind: lit("none") }),
@@ -53,17 +53,16 @@ const NONE: Place = { kind: "none" };
 /** The plugin's thing being made. */
 const MAKING: Place = { kind: "making" };
 
-/** What keeping one thing gives its object: the switch, turning it, and what the thing's make and deletion tell. */
+/** What keeping one thing gives its object: the switch, turning it, and what the thing's deletion tells. */
 export type Keeping = {
 	readonly on: Watchable<boolean>;
 	setOn(on: boolean, ctx: Ctx<P4Principal>): Promise<null>;
-	made(thing: ThingId, ctx: Ctx<P4Principal>): Promise<null>;
 	gone(thing: ThingId, ctx: Ctx<P4Principal>): Promise<null>;
 };
 
 /**
  * Keeps one thing in `self`'s object (see the file's head): its switch and place in `kept` (the object's document of
- * `Kept`), a thing made by `make` (in Pi, its id when the make answers it; else its kind's making tells `made`), `what`
+ * `Kept`), a thing made by `make` (in Pi under its key, the id the make answers; `undefined`: none made now), `what`
  * naming it in reports.
  */
 export function keepOne(
@@ -83,22 +82,21 @@ export function keepOne(
 			if (change.place !== undefined) draft.place = change.place;
 		}, ctx);
 
-	/** Claims the thing `make` made, unless a make by hand meanwhile is no `making`. */
-	const made = async (thing: ThingId, ctx: Ctx<P4Principal>) => {
-		if (kept.value.place.kind === "making") await write({ place: { kind: "made", thing } }, ctx);
-		return null;
-	};
-
-	/** Makes the plugin's thing; a failed make leaves none, for the next pass. */
+	/**
+	 * Makes the plugin's thing and claims the one its make answers (none made: none); a failed make leaves none, for the
+	 * next pass.
+	 */
 	const makeOne = async (ctx: Ctx<P4Principal>) => {
 		await write({ place: MAKING }, ctx);
+		let thing: ThingId | undefined;
 		try {
-			const thing = await make(ctx);
-			if (thing !== undefined) await made(thing, ctx);
+			thing = await make(ctx);
 		} catch (error) {
 			if (kept.value.place.kind === "making") await write({ place: NONE }, ctx);
 			throw error;
 		}
+		// Deleted right after its make: its `gone` found the place `making`, and the next pass's check tells it.
+		await write({ place: thing === undefined ? NONE : { kind: "made", thing } }, ctx);
 	};
 
 	/**
@@ -149,7 +147,6 @@ export function keepOne(
 			await pass(ctx);
 			return null;
 		},
-		made,
 		gone: async (thing, ctx) => {
 			const { on, place } = kept.value;
 			if (place.kind === "made" && place.thing === thing) {

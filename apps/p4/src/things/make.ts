@@ -22,8 +22,7 @@
 // requirements (`requires.ts`). When a `making` throws or the commit is refused, every part whose `making` started has
 // its kind's `deleted` run as the lifecycle's `pi.things.retire` job (started under the store's own context, so a
 // cancelled call still clears what it prepared); a part whose `making` never started clears nothing, and no `made`
-// runs. A thing made with a `key` (server code keeping it) gets the id derived from it instead of a new one, its make
-// one at a time per id and after the id's earlier runs settled (`keyed-make.ts`).
+// runs. A thing server code keeps with a key comes with its derived id instead of a new one (`keyed-make.ts`).
 
 import {
 	type Ctx,
@@ -48,7 +47,6 @@ import type { KindHook } from "./contract.server.ts";
 import type { Caller, Source } from "./contract.ts";
 import { pluginOfName } from "./contract.ts";
 import type { MakingAnswer, RegisteredHooks, WorkspaceMakingAnswer, WorkspaceThing } from "./hooks.ts";
-import type { KeyedMakes } from "./keyed-make.ts";
 import type { KindInfo } from "./kind.ts";
 import { type MakeRefusal, mayMake } from "./makes.ts";
 import { messages } from "./messages.ts";
@@ -79,7 +77,6 @@ export type MakeStore = {
 	readonly asServer: AsServer;
 	readonly tree: TreeWrites;
 	readonly pending: PendingMakesRun;
-	readonly keyed: KeyedMakes;
 };
 
 /**
@@ -96,8 +93,11 @@ export type MakeRequest<O extends "thing" | "workspace" = "thing" | "workspace">
 	readonly input: unknown;
 	readonly by: Source;
 	readonly caller?: Caller;
-	/** A thing's only, from server code (`Things.make`): the key its id derives from (`keyed-make.ts`). */
-	readonly key?: string;
+	/**
+	 * A thing's id derived from its key (`keyed-make.ts`), whose claim and wait keep any other make of it away; none: a
+	 * new one.
+	 */
+	readonly id?: ThingId;
 };
 
 /** The kind a make is of, as the make path resolves it: a thing kind's data or a workspace kind's, and its plugin. */
@@ -137,30 +137,12 @@ export async function make<O extends "thing" | "workspace">(
 		structure: (reads, made, target) => refusalOf(store, reads, made, target),
 	},
 ): Promise<MadeId<O>> {
-	if (request.key === undefined) return await makeAs(store, request, undefined, ctx, write);
-	const thing = await store.keyed.make(request.kind, request.key, (id) => makeAs(store, request, id, ctx, write), ctx);
-	// Only a thing's make takes a key (`ThingsStore.make`).
-	return thing as MadeId<O>;
-}
-
-/**
- * `make`'s work: the make of `request` under id `id` (a keyed make's, derived; `undefined`: a new one), written by
- * `write`.
- */
-async function makeAs<O extends "thing" | "workspace">(
-	store: MakeStore,
-	request: MakeRequest<O>,
-	id: ThingId | undefined,
-	ctx: Ctx<P4Principal>,
-	write: MakeWrite,
-): Promise<MadeId<O>> {
 	// The kind as its plugin registered it, read before the first wait: its data (`target`) and its hooks contribution,
 	// the registration the make keeps to (a kind's data and hooks come from one contributor, so a reload or an
 	// uninstall replaces the contribution; another plugin's reload leaves it, as `one.ts` keys).
 	const target = targetOf(store, request);
 	checkInput(target.info.input, request.input, request.kind);
-	// A keyed make's id has no row and no unsettled run while its claim holds (`keyed-make.ts`): no other make makes it.
-	const thing = id ?? newId(target);
+	const thing = request.id ?? newId(target);
 	const own: Part = {
 		make: { thing, workspace: request.workspace, kind: request.kind },
 		hooks: store.hooks().get(request.kind)?.value,

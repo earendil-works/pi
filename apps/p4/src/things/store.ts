@@ -472,7 +472,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			asServer: (fn, context) => runtime.value.host.root(fn, context),
 			tree,
 			pending: pendingRun,
-			keyed,
 		};
 		const seeding = new OneSeeding({
 			kinds: () => kinds.value,
@@ -525,7 +524,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		});
 		return {
 			...q,
-			make: (args, ctx) => make(makeStore, { ...args, makes: "thing" }, ctx),
+			make: ({ key, ...args }, ctx) =>
+				key === undefined
+					? make(makeStore, { ...args, makes: "thing" }, ctx)
+					: keyed.make(args.kind, key, (id) => make(makeStore, { ...args, makes: "thing", id }, ctx), ctx),
 			makeWorkspace: (args, ctx) => make(makeStore, { ...args, makes: "workspace" }, ctx),
 			remove: ({ caller, ...args }, ctx) =>
 				write(

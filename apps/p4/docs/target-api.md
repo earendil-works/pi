@@ -1713,8 +1713,8 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   of the system pi-env detects on the host (`piEnvDaemons().for(system)`); its worker entry makes the worker's own
   connection from `SshTargets { workspace, machine }`, admitted for the session's agent with Work there, and replaces it
   when the target changed (an address, a route, a master, or its revision, raised by each change of trust or sign-in).
-- **The Radius machine** (`pi.radius.machine`, the Radius plugin; version 1, ERNDL-1560, ERNDL-721): a machine
-  running `pi-env agent`, enrolled with the Radius this Pi is signed in to (`RadiusAccess`, `/v1/server/radius`) and reached
+- **The Radius machine** (`pi.radius.machine`, the Radius plugin; version 1, ERNDL-1560, ERNDL-721): a machine running
+  `pi-env agent`, enrolled with the Radius this Pi is signed in to (`RadiusAccess`, `/v1/server/radius`) and reached
   through it. It has no make: the plugin's sync makes them. While the Pi is signed in and the sync is on (the Radius
   thing's switch, on until an owner turns it off), the server lists the owner's machines at Radius (at the sign-in,
   about once a minute, right after an enrollment or a removal) and makes one in Pi for each machine new at Radius (by
@@ -4117,24 +4117,24 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
 - **Agents never get the stored value:** a worker cannot hold `Secrets`. Provider server code resolves the credential
   only to construct request-scoped authorization; no stored credential, token, ciphertext or key reaches a
   page, worker store, tool result, prompt, transcript or model context.
-- **The Pi's Radius sign-in** (the Radius plugin, ERNDL-721): one per Pi, the owner's, held by the Radius thing
-  seeded in Pi (`pi.radius.account`, fixed there; Manage an Admin's, signing in and out an owner's). A device code at
-  Radius's OAuth (`pi-gateway`, `gateway offline_access`); the credential is that thing's secret, read only to refresh
-  (one refresh at a time, the rotated one saved through the server's host), removed at sign-out. Server code uses it
-  through `RadiusAccess` (`/v1/server/radius`, section 19); the commands `radius-status`, `radius-login`, `radius-logout` are
+- **The Pi's Radius sign-in** (the Radius plugin, ERNDL-721): one per Pi, the owner's, held by the Radius thing seeded
+  in Pi (`pi.radius.account`, fixed there; Manage an Admin's, signing in and out an owner's). A device code at Radius's
+  OAuth (`pi-gateway`, `gateway offline_access`); the credential is that thing's secret, read only to refresh (one
+  refresh at a time, the rotated one saved through the server's host), removed at sign-out. Server code uses it through
+  `RadiusAccess` (`/v1/server/radius`, section 19); the commands `radius-status`, `radius-login`, `radius-logout` are
   `ServerCommands`. While the Pi is signed in and the Radius thing's switch "Add Radius models to Pi" is on (it is until
   an owner turns it off), the plugin keeps exactly one Radius model provider (`pi.radius.model-provider`) in Pi, made by
-  the owner and named "Radius": at a sign-in, when the switch is turned on, and at the start when it is missing. Turned
-  off, the plugin deletes the one it made; deleted by hand, the switch turns off and it isn't made again; signed out, it
-  stays. It is made with the key `models` (section 4, "Things kept by server code keep their id"): on again, it comes
-  back under the same id, and every model choice naming it works again. A provider an owner made by hand is left
-  alone. The same way, while its second switch "Add Radius tools to
-  Pi" is on (it is until an owner turns it off), the plugin keeps exactly one MCP server in Pi (the mcp plugin's kind),
-  named "radius", made by the plugin at the gateway's `/mcp` with the key `mcp`, signed in through the plugin's sign-in source
-  (`McpSignInSources`, `/v1/server/mcp`: the Pi's Radius sign-in, its token fresh at each request, for that address only;
-  only the source's maker makes such a server, and nobody changes its address or signs it in otherwise). Agents get
-  its tools as any MCP server's (`mcp__radius__<tool>`), through Use where it lives: Pi, so every session there by
-  default; its Share narrows it.
+  the owner and named "Radius models": at a sign-in, when the switch is turned on, and at the start when it is missing.
+  Turned off, the plugin deletes the one it made; deleted by hand, the switch turns off and it isn't made again; signed
+  out, it stays. It is made with the key `models` (section 4, "Things kept by server code keep their id"): on again, it
+  comes back under the same id, and every model choice naming it works again. A provider an owner made by hand is left
+  alone. The same way, while its second switch "Add Radius tools to Pi" is on (it is until an owner turns it off), the
+  plugin keeps exactly one MCP server in Pi (the mcp plugin's kind), named "radius", made by the plugin at the gateway's
+  `/mcp` with the key `pi.radius.mcp` (the kind is the mcp plugin's, so the key names the plugin), signed in through the
+  plugin's sign-in source (`McpSignInSources`, `/v1/server/mcp`: the Pi's Radius sign-in, its token fresh at each
+  request, for that address only; only the source's maker makes such a server, and nobody changes its address or signs
+  it in otherwise). Agents get its tools as any MCP server's (`mcp__radius__<tool>`), through Use where it lives: Pi, so
+  every session there by default; its Share narrows it.
 - **This Pi through Radius** (the Radius plugin, `remote.ts`, ERNDL-721): the Radius thing's switch "Register this Pi
   with Radius" (`remote`, `setRemote`; off until an owner turns it on: it opens the Pi to the owner's Radius account)
   keeps, while the Pi is signed in, one host link to Radius's relay (`wss://<gateway>/v1/servers/<server id>/connect`,

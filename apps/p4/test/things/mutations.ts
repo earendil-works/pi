@@ -5813,7 +5813,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a keyed make waits while the earlier thing's retirement runs",
 		file: "src/things/keyed-make.ts",
-		find: "\t\tawait this.#settled(thing, ctx);\n",
+		find: "\t\t\t\tawait this.#settled(thing, ctx);\n",
 		replace: "",
 		tests: [KEYED],
 		fails: "a keyed make waits while the earlier thing's retirement runs",
@@ -5821,8 +5821,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "one keyed make of an id at a time",
 		file: "src/things/keyed-make.ts",
-		find: "const before = this.#claims.get(thing);",
-		replace: "const before = undefined as Promise<void> | undefined;",
+		find: "for (let held = this.#claims.get(thing); held !== undefined; held = this.#claims.get(thing)) {",
+		replace: "for (let held: Promise<void> | undefined; held !== undefined; ) {",
 		tests: [KEYED],
 		fails: "two keyed makes at once make one thing",
 	},

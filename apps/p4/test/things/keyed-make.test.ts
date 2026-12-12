@@ -211,6 +211,40 @@ describe("a keyed make", () => {
 		assert.deepEqual(KEPT.events, ["making 1", "deleted", "making 3"]);
 	});
 
+	it("never makes while the sweep of a removed archive retires the earlier thing", async () => {
+		// The sweep runs in the background after the removal's commit; the make starts a few turns into it, at another
+		// point each round, so one round lands between the sweep's commit and the make's read (a reviewer's reproduction).
+		for (let round = 0; round < 40; round++) {
+			const key = `swept-${round}`;
+			const make = (workspace: WorkspaceId) =>
+				store.make({ kind: Kept.name, workspace, name: "Kept", input: { n: round }, by: BY, key }, context);
+			const area = await store.makeWorkspace(
+				{ kind: TestArea.name, workspace: pi, name: "A", input: {}, by: BY },
+				context,
+			);
+			await make(area);
+			await store.setArchived({ parent: pi, workspace: area, archived: true }, context);
+			const gate = Promise.withResolvers<void>();
+			KEPT.gate = gate.promise;
+			KEPT.events.length = 0;
+			await store.removeWorkspace({ workspace: area }, context);
+			for (let turn = 0; turn < round; turn++) await Promise.resolve();
+			const again = make(pi).then(
+				() => "made",
+				() => "refused",
+			);
+			await new Promise((resolve) => setImmediate(resolve));
+			await new Promise((resolve) => setImmediate(resolve));
+			assert.deepEqual(KEPT.events, [], "a keyed make never makes while the earlier thing's retirement runs");
+			gate.resolve();
+			await again;
+			await eventually(
+				() => w.runs("pi.things.retire"),
+				(runs) => runs === 0,
+			);
+		}
+	});
+
 	it("refuses while an archived thing holds its id", async () => {
 		const first = await keep(1);
 		const area = await store.makeWorkspace(
