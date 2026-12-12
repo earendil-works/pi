@@ -1,0 +1,629 @@
+// Code mode parks while its script waits on nothing but parked nested calls (spec §7.6, "Parking"; #12026): the VM
+// stops, no outcome is written, and the call waits on its nested calls' tasks with policy `any`; a wake replays the
+// script from its journal and reattaches the calls by key. Restarts: codemode-park-restart.test.ts; deadlines:
+// codemode-park-deadline.test.ts.
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
+import {
+	type Harness,
+	LiveDoc,
+	MemoryStorage,
+	type TaskId,
+	ToolTask,
+	type ToolTaskInput,
+} from "@earendil-works/pi-durable";
+import { describe, expect, it } from "vitest";
+import { CodemodeJournalDoc, CodemodeRunDoc, CodemodeStoreDoc } from "../src/codemode/codemode.ts";
+import { CLASSIFY_TOOL } from "../src/codemode/models.ts";
+import {
+	Answer,
+	answer,
+	context,
+	DONE,
+	Go,
+	hasResult,
+	journalIds,
+	nestedByLabel,
+	openPark,
+	type ParkChat,
+	parkChat,
+	parkedCall,
+	script,
+	scriptResult,
+	scriptTask,
+	statusOf,
+	untilParked,
+} from "./codemode-park-support.ts";
+import { flush } from "./session-support.ts";
+import { deferred, eventually } from "./task-support.ts";
+
+async function start(chat: ParkChat, code: string) {
+	chat.setup.faux.setResponses([script(code), DONE]);
+	const opened = await openPark(chat, new MemoryStorage());
+	const submission = await opened.root.submit({ type: "input", content: "go" }, context);
+	return { ...opened, submission };
+}
+
+/** The labelled nested call's task. */
+async function child(harness: Harness, name: string, label: string): Promise<TaskId> {
+	let id: TaskId | undefined;
+	await eventually(async () => {
+		id = (await nestedByLabel(harness)).get(`${name}:${label}`);
+		return id !== undefined;
+	});
+	return id!;
+}
+
+/** Wait until the labelled nested call's task has `status`. */
+async function untilStatus(harness: Harness, name: string, label: string, status: string): Promise<TaskId> {
+	const id = await child(harness, name, label);
+	await eventually(async () => (await statusOf(harness, id)) === status);
+	return id;
+}
+
+/** Wait until the code mode call runs (an invocation) and the Session is active: no park. */
+async function running(harness: Harness): Promise<void> {
+	await eventually(async () => (await statusOf(harness, await scriptTask(harness))) === "running");
+	expect(harness.wake().active).toBe(true);
+	expect(await parkedCall(harness)).toBeUndefined();
+}
+
+describe("the park", () => {
+	it("stops the VM without an outcome, waits on the gated call, and an answer resumes the script by replay", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(
+			chat,
+			`const before = await tools.fast({ label: "p" }); return [before, await tools.gated({ label: "a" })];`,
+		);
+		const on = await untilParked(harness, 1);
+		const task = await scriptTask(harness);
+		const gated = await child(harness, "gated", "a");
+		expect(on).toEqual([gated]);
+		expect(await statusOf(harness, gated)).toBe("sleeping");
+		expect(harness.wake()).toEqual({ active: false });
+		expect(await hasResult(harness, task)).toBe(false);
+		expect(await journalIds(harness, task)).toEqual([1]);
+		// The slot shows the call parked; the nested call's slot stays.
+		const live = await harness.snapshot(LiveDoc, 1 as never, context);
+		expect(live?.tools?.[0]?.status).toBe("waiting");
+		expect(live?.nestedTools?.map((slot) => [slot.name, slot.status])).toEqual([
+			["fast", "done"],
+			["gated", "sleeping"],
+		]);
+		expect(chat.counters).toMatchObject({ vmStarts: 1, vmEnds: 1, watches: 1, passes: ["a:park"] });
+		expect(Object.fromEntries(chat.counters.effects)).toEqual({ p: 1 });
+
+		expect(await answer(harness, "a")).toBe("delivered");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect(await scriptResult(harness)).toEqual({ text: '["fast p","gated a"]', isError: false });
+		expect(chat.counters).toMatchObject({ vmStarts: 2, vmEnds: 2, passes: ["a:park", "a:allow"] });
+		expect(Object.fromEntries(chat.counters.effects)).toEqual({ p: 1, a: 1 });
+		await harness.close(context);
+	});
+
+	it("lists every call in the result's details after a park, with the whole span of the parked one", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(
+			chat,
+			`await tools.fast({ label: "p" }); await tools.gated({ label: "a" }); return "ok";`,
+		);
+		await untilParked(harness, 1);
+		chat.clock.now += 60_000;
+		await answer(harness, "a");
+		await submission.wait(context);
+		const root = (await harness.conversation(1 as never, context))!;
+		const page = await root.entries({}, 100, undefined, context);
+		const result = page.items.find((entry) => entry.model?.[0]?.role === "toolResult")!.model![0]!;
+		const details = (result as { details?: { calls: { name: string; status: string; durationMs?: number }[] } })
+			.details!;
+		expect(details.calls.map(({ name, status }) => [name, status])).toEqual([
+			["fast", "ok"],
+			["gated", "ok"],
+		]);
+		expect(details.calls[1]!.durationMs).toBeGreaterThanOrEqual(60_000);
+		await harness.close(context);
+	});
+});
+
+describe("no park", () => {
+	it("for a script without calls, a fast script, and many fast calls: one VM, no replay, one watch at most", async () => {
+		for (const [code, expected] of [
+			["return 1", "1"],
+			[
+				`let n = 0; for (let i = 0; i < 20; i++) n += (await tools.fast({ label: "s" + i })).length;
+				const all = await Promise.all(Array.from({ length: 20 }, (_, i) => tools.fast({ label: "p" + i })));
+				return n + all.length;`,
+				String(20 * "fast s0".length + 10 * 1 + 20),
+			],
+		] as const) {
+			const chat = parkChat();
+			const { harness, submission } = await start(chat, code);
+			expect((await submission.wait(context)).status).toBe("done");
+			expect((await scriptResult(harness)).text).toBe(expected);
+			expect(chat.counters.vmStarts).toBe(1);
+			expect(chat.counters.vmEnds).toBe(1);
+			expect(chat.counters.watches).toBe(code === "return 1" ? 0 : 1);
+			// One status read per call admitted (the call is not parked) and a few per status change at most: never a
+			// read of every call.
+			expect(chat.counters.taskReads).toBeLessThanOrEqual(code === "return 1" ? 0 : 3 * 40);
+			await harness.close(context);
+		}
+	});
+
+	it("for a script that returns while a gated call it never awaited is outstanding: the call is aborted", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(
+			chat,
+			`tools.gated({ label: "a" }); await tools.slow({ label: "s" }); return "left";`,
+		);
+		await untilStatus(harness, "gated", "a", "sleeping");
+		chat.release("s");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect((await scriptResult(harness)).text).toBe("left");
+		const gated = chat.counters.gated.get("a")!;
+		expect((await harness.getTask(gated, context))?.state).toMatchObject({ outcome: { status: "aborted" } });
+		expect(Object.fromEntries(chat.counters.effects)).toEqual({ s: 1 });
+		expect(chat.counters.vmStarts).toBe(1);
+		await harness.close(context);
+	});
+
+	it("for a script that waits on a promise nothing resolves: it fails as stalled", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(chat, `await new Promise(() => {}); return 1;`);
+		expect((await submission.wait(context)).status).toBe("done");
+		expect((await scriptResult(harness)).isError).toBe(true);
+		expect(chat.counters).toMatchObject({ vmStarts: 1, watches: 0, taskReads: 0 });
+		await harness.close(context);
+	});
+
+	it("while a call runs beside a parked one, then parks once only parked calls are left", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(
+			chat,
+			`return await Promise.all([tools.gated({ label: "a" }), tools.slow({ label: "s" }), tools.fast({ label: "f" })]);`,
+		);
+		await untilStatus(harness, "gated", "a", "sleeping");
+		await untilStatus(harness, "slow", "s", "running");
+		await running(harness);
+		chat.release("s");
+		const on = await untilParked(harness, 1);
+		expect(on).toEqual([await child(harness, "gated", "a")]);
+		expect(chat.counters.vmStarts).toBe(1);
+		await answer(harness, "a");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect((await scriptResult(harness)).text).toBe('["gated a","slow s","fast f"]');
+		expect(chat.counters.vmStarts).toBe(2);
+		expect(Object.fromEntries(chat.counters.effects)).toEqual({ a: 1, s: 1, f: 1 });
+		await harness.close(context);
+	});
+
+	it("while a global is answered, then parks; the global is journaled, not run again", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(
+			chat,
+			`const a = tools.gated({ label: "a" }); const g = await hold(); return [g, await a];`,
+		);
+		await untilStatus(harness, "gated", "a", "sleeping");
+		await running(harness);
+		// Armed only once the script could park: the global kept it from that until now.
+		expect(chat.counters.watches).toBe(0);
+		chat.unhold("held");
+		await untilParked(harness, 1);
+		// The gated call parked before the watch existed: the first check read it.
+		expect(chat.counters.watches).toBe(1);
+		await answer(harness, "a");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect((await scriptResult(harness)).text).toBe('["held","gated a"]');
+		await harness.close(context);
+	});
+
+	it("while a model call waits for its slot: four gated model calls parked, a fifth waiting, keep the script running", async () => {
+		const chat = parkChat({ models: true });
+		chat.gatedNames.add(CLASSIFY_TOOL);
+		const { harness, root, submission } = await start(
+			chat,
+			`return await Promise.all(Array.from({ length: 5 }, (_, i) => models.classify({ id: i }, {})));`,
+		);
+		await eventually(async () => {
+			const slots = (await harness.snapshot(LiveDoc, root.id, context))?.nestedTools ?? [];
+			return slots.filter((slot) => slot.status === "sleeping").length === 4;
+		});
+		await running(harness);
+		await root.abort(context);
+		expect((await submission.wait(context)).status).toBe("unanswered");
+		expect(chat.counters.vmStarts).toBe(1);
+		await harness.close(context);
+	});
+
+	it("while a nested call streams output: its output commits read no task", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(
+			chat,
+			`const a = tools.gated({ label: "a" }); return [await tools.slow({ label: "s" }), await a];`,
+		);
+		const slow = await untilStatus(harness, "slow", "s", "running");
+		await running(harness);
+		const reads = chat.counters.taskReads;
+		// Progress of the slow call: 50 output commits to `pi.live`.
+		for (let index = 0; index < 50; index++) {
+			await harness.commit(async (tx) => {
+				const live = await tx.doc(LiveDoc, 1 as never);
+				const slot = live.nestedTools!.find((candidate) => candidate.taskId === slow)!;
+				slot.output = `${slot.output ?? ""}line ${index}\n`;
+			}, context);
+		}
+		for (let turn = 0; turn < 5; turn++) await flush();
+		expect(chat.counters.taskReads).toBe(reads);
+		await running(harness);
+		chat.release("s");
+		await untilParked(harness, 1);
+		await answer(harness, "a");
+		expect((await submission.wait(context)).status).toBe("done");
+		await harness.close(context);
+	});
+});
+
+describe("timing of the park", () => {
+	it("parks when the gated call parked before its handle reached code mode", async () => {
+		const chat = parkChat();
+		const parked = deferred();
+		chat.hooks.beforeHandle = async (name) => {
+			if (name === "gated") await parked.promise;
+		};
+		const { harness, submission } = await start(chat, `return await tools.gated({ label: "a" });`);
+		await untilStatus(harness, "gated", "a", "sleeping");
+		parked.resolve();
+		await untilParked(harness, 1);
+		await answer(harness, "a");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect((await scriptResult(harness)).text).toBe("gated a");
+		await harness.close(context);
+	});
+
+	it("parks on a call that ended between its read and the wait: the wait ends at once and the replay delivers it", async () => {
+		const chat = parkChat();
+		// Code mode gets the call's result only once its first VM ended: the call ends under the park's feet.
+		chat.hooks.beforeResult = () => eventually(() => chat.counters.vmEnds >= 1);
+		const { harness, submission } = await start(chat, `return await tools.gated({ label: "a" });`);
+		let answered = false;
+		chat.hooks.afterTaskRead = async (id, status) => {
+			if (answered || status !== "sleeping") return;
+			answered = true;
+			// The answer lands and the call ends while code mode still holds the read that said it was parked.
+			await harness.signal(id, Answer, "ok", { allow: true }, context);
+			await eventually(async () => (await statusOf(harness, id)) === "terminal");
+		};
+		expect((await submission.wait(context)).status).toBe("done");
+		expect((await scriptResult(harness)).text).toBe("gated a");
+		expect(chat.counters.vmStarts).toBe(2);
+		expect(Object.fromEntries(chat.counters.effects)).toEqual({ a: 1 });
+		await harness.close(context);
+	});
+
+	it("parks two scripts of one round each on its own calls, and wakes only the one whose call ended", async () => {
+		const chat = parkChat();
+		chat.setup.faux.setResponses([
+			fauxAssistantMessage(
+				[
+					fauxToolCall("codemode", { code: `return await tools.gated({ label: "x" });` }, { id: "s1" }),
+					fauxToolCall("codemode", { code: `return await tools.gated({ label: "y" });` }, { id: "s2" }),
+				],
+				{ stopReason: "toolUse" },
+			),
+			DONE,
+		]);
+		const { harness, root } = await openPark(chat, new MemoryStorage());
+		const submission = await root.submit({ type: "input", content: "go" }, context);
+		const scripts = async () =>
+			(await harness.commit((tx) => tx.scanTasks({ kind: ToolTask.definition.name }, 100), context)).items.filter(
+				(task) => (task.input as ToolTaskInput).kind === "model",
+			);
+		await eventually(async () => {
+			const found = await scripts();
+			return found.length === 2 && found.every((task) => task.state.status === "waiting") && !harness.wake().active;
+		});
+		const [s1, s2] = await scripts();
+		const x = await child(harness, "gated", "x");
+		const y = await child(harness, "gated", "y");
+		expect(s1!.state).toMatchObject({ on: [x], policy: "any" });
+		expect(s2!.state).toMatchObject({ on: [y], policy: "any" });
+		expect(chat.counters.vmStarts).toBe(2);
+		await answer(harness, "y");
+		await eventually(async () => (await statusOf(harness, s2!.id)) === "terminal");
+		expect(await statusOf(harness, s1!.id)).toBe("waiting");
+		expect(chat.counters.vmStarts).toBe(3);
+		await answer(harness, "x");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect(chat.counters.vmStarts).toBe(4);
+		await harness.close(context);
+	});
+});
+
+describe("scripts with several calls", () => {
+	const ORDERED = (join: string) =>
+		`const order = []; const calls = ["a", "b"].map((label) => tools.gated({ label }).then((value) => { order.push(label); return value; }));
+		const result = await Promise.${join}(calls); return { result, order };`;
+
+	it("Promise.all answered B then A: a park after B, callbacks B then A, results A then B", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(chat, ORDERED("all"));
+		const [a, b] = [await child(harness, "gated", "a"), await child(harness, "gated", "b")];
+		expect(await untilParked(harness, 2)).toEqual([a, b]);
+		await answer(harness, "b");
+		await eventually(async () => (await statusOf(harness, b)) === "terminal");
+		// Woken, replayed, B delivered: parked again on A alone.
+		expect(await untilParked(harness, 1)).toEqual([a]);
+		expect(await journalIds(harness, await scriptTask(harness))).toEqual([2]);
+		expect(chat.counters.vmStarts).toBe(2);
+		await answer(harness, "a");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect(JSON.parse((await scriptResult(harness)).text)).toEqual({
+			result: ["gated a", "gated b"],
+			order: ["b", "a"],
+		});
+		expect(chat.counters.vmStarts).toBe(3);
+		expect(Object.fromEntries(chat.counters.effects)).toEqual({ a: 1, b: 1 });
+		expect(chat.counters.passes).toEqual(["a:park", "b:park", "b:allow", "a:allow"]);
+		await harness.close(context);
+	});
+
+	it("Promise.race won by B: the script ends, A is aborted without running, and A's late answer is closed", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(chat, ORDERED("race"));
+		await untilParked(harness, 2);
+		const a = await child(harness, "gated", "a");
+		await answer(harness, "b");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect(JSON.parse((await scriptResult(harness)).text)).toEqual({ result: "gated b", order: ["b"] });
+		expect((await harness.getTask(a, context))?.state).toMatchObject({ outcome: { status: "aborted" } });
+		expect(Object.fromEntries(chat.counters.effects)).toEqual({ b: 1 });
+		expect(chat.counters.withdrawn).toEqual(["a"]);
+		expect(await answer(harness, "a")).toBe("closed");
+		await harness.close(context);
+	});
+
+	it("Promise.race whose script goes on to await the loser keeps it, and parks on it again", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(
+			chat,
+			`const calls = ["a", "b"].map((label) => tools.gated({ label }));
+			const first = await Promise.race(calls); return [first, await calls[0]];`,
+		);
+		const a = await child(harness, "gated", "a");
+		await untilParked(harness, 2);
+		await answer(harness, "b");
+		expect(await untilParked(harness, 1)).toEqual([a]);
+		await answer(harness, "a");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect(JSON.parse((await scriptResult(harness)).text)).toEqual(["gated b", "gated a"]);
+		await harness.close(context);
+	});
+
+	it("Promise.allSettled with one denied: both settle, the denied one never runs", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(
+			chat,
+			`const settled = await Promise.allSettled(["a", "b"].map((label) => tools.gated({ label })));
+			return settled.map((s) => s.status === "fulfilled" ? s.value : "rejected: " + s.reason.message);`,
+		);
+		await untilParked(harness, 2);
+		await answer(harness, "a", false);
+		await untilParked(harness, 1);
+		await answer(harness, "b");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect(JSON.parse((await scriptResult(harness)).text)).toEqual([
+			"rejected: Tool call blocked: denied",
+			"gated b",
+		]);
+		expect(Object.fromEntries(chat.counters.effects)).toEqual({ b: 1 });
+		await harness.close(context);
+	});
+
+	it("Promise.all whose first answer is a denial: the script fails at once and the other call is aborted", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(chat, ORDERED("all"));
+		await untilParked(harness, 2);
+		const b = await child(harness, "gated", "b");
+		await answer(harness, "a", false);
+		expect((await submission.wait(context)).status).toBe("done");
+		const result = await scriptResult(harness);
+		expect(result.isError).toBe(true);
+		expect(result.text).toContain("denied");
+		expect((await harness.getTask(b, context))?.state).toMatchObject({ outcome: { status: "aborted" } });
+		expect(chat.counters.effects.size).toBe(0);
+		await harness.close(context);
+	});
+
+	it("a callback that starts a third gated call: it parks on the first and the third", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(
+			chat,
+			`const a = tools.gated({ label: "a" });
+			const b = tools.gated({ label: "b" }).then(async (value) => [value, await tools.gated({ label: "c" })]);
+			return await Promise.all([a, b]);`,
+		);
+		await untilParked(harness, 2);
+		const a = await child(harness, "gated", "a");
+		await answer(harness, "b");
+		const c = await child(harness, "gated", "c");
+		expect(await untilParked(harness, 2)).toEqual([a, c]);
+		await answer(harness, "c");
+		expect(await untilParked(harness, 1)).toEqual([a]);
+		await answer(harness, "a");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect(JSON.parse((await scriptResult(harness)).text)).toEqual(["gated a", ["gated b", "gated c"]]);
+		expect(chat.counters.vmStarts).toBe(4);
+		await harness.close(context);
+	});
+
+	it("a nested call that awaits its own gated call keeps the script running; one that parks on it lets it park", async () => {
+		for (const tool of ["nesting", "parking"] as const) {
+			const chat = parkChat();
+			const { harness, submission } = await start(chat, `return await tools.${tool}({ label: "g" });`);
+			const outer = await child(harness, tool, "g");
+			const inner = await untilStatus(harness, "gated", "g", "sleeping");
+			if (tool === "nesting") {
+				expect(await statusOf(harness, outer)).toBe("running");
+				await running(harness);
+			} else {
+				expect(await untilParked(harness, 1)).toEqual([outer]);
+				expect(await statusOf(harness, outer)).toBe("waiting");
+			}
+			await harness.signal(inner, Answer, "ok", { allow: true }, context);
+			expect((await submission.wait(context)).status).toBe("done");
+			expect((await scriptResult(harness)).text).toBe(`${tool} gated g`);
+			expect(chat.counters.vmStarts).toBe(tool === "nesting" ? 1 : 2);
+			await harness.close(context);
+		}
+	});
+
+	it("parks on a call that parks in execute() (a sleep), and a nested call parked at its gates alike", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(
+			chat,
+			`return await Promise.all([tools.parker({ label: "p" }), tools.gated({ label: "a" })]);`,
+		);
+		await untilParked(harness, 2);
+		const parker = await child(harness, "parker", "p");
+		expect(await statusOf(harness, parker)).toBe("sleeping");
+		await harness.signal(parker, Go, "go", { text: "went" }, context);
+		await untilParked(harness, 1);
+		await answer(harness, "a");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect(JSON.parse((await scriptResult(harness)).text)).toEqual(["parker went", "gated a"]);
+		await harness.close(context);
+	});
+});
+
+describe("calls that ended while no VM ran", () => {
+	/** Hold every attempt after the first until `both` resolves, so both calls end before the replay. */
+	async function bothEndedFirst(chat: ParkChat, deliver: (harness: Harness, a: TaskId, b: TaskId) => Promise<void>) {
+		let attempts = 0;
+		const both = deferred();
+		chat.hooks.beforeAttempt = async () => {
+			if (++attempts > 1) await both.promise;
+		};
+		const { harness, submission } = await start(
+			chat,
+			`const order = []; const calls = ["a", "b"].map((label) => tools.gated({ label }).then((value) => { order.push(label); return value; }));
+			return { first: await Promise.race(calls), all: await Promise.all(calls), order };`,
+		);
+		await untilParked(harness, 2);
+		const [a, b] = [await child(harness, "gated", "a"), await child(harness, "gated", "b")];
+		await deliver(harness, a, b);
+		await eventually(
+			async () => (await statusOf(harness, a)) === "terminal" && (await statusOf(harness, b)) === "terminal",
+		);
+		both.resolve();
+		expect((await submission.wait(context)).status).toBe("done");
+		const result = JSON.parse((await scriptResult(harness)).text) as { first: string; order: string[] };
+		return { harness, result };
+	}
+
+	it("are delivered in the order they ended, B before A, in one batch", async () => {
+		const chat = parkChat();
+		const { harness, result } = await bothEndedFirst(chat, async (harness, a, b) => {
+			await harness.signal(b, Answer, "ok", { allow: true }, context);
+			await eventually(async () => (await statusOf(harness, b)) === "terminal");
+			chat.clock.now += 1;
+			await harness.signal(a, Answer, "ok", { allow: true }, context);
+		});
+		expect(result).toMatchObject({ first: "gated b", order: ["b", "a"] });
+		expect(chat.counters.vmStarts).toBe(2);
+		await harness.close(context);
+	});
+
+	it("that ended at the same time, B answered first, are delivered in call order", async () => {
+		const chat = parkChat();
+		const { harness, result } = await bothEndedFirst(chat, async (harness, a, b) => {
+			// The clock stands still: both end at the same time.
+			await harness.signal(b, Answer, "ok", { allow: true }, context);
+			await eventually(async () => (await statusOf(harness, b)) === "terminal");
+			await harness.signal(a, Answer, "ok", { allow: true }, context);
+		});
+		expect(result).toMatchObject({ first: "gated a", order: ["a", "b"] });
+		await harness.close(context);
+	});
+});
+
+describe("replay after a wake", () => {
+	it("keeps the script's clock, randomness, globals, and store, and publishes store() writes once, on success", async () => {
+		const chat = parkChat();
+		const storage = new MemoryStorage();
+		chat.setup.faux.setResponses([script(`store("pre", 7); return 0;`), DONE]);
+		const { harness, root } = await openPark(chat, storage);
+		await (await root.submit({ type: "input", content: "first" }, context)).wait(context);
+		chat.setup.faux.setResponses([
+			script(
+				`const t0 = Date.now(); const r0 = Math.random(); store("x", r0);
+				// A global's arguments are compared on replay: another clock, seed, or load() would diverge.
+				await note({ t0, r0, pre: load("pre") });
+				const a = await tools.gated({ label: "a" });
+				store("y", a);
+				return { same: load("x") === r0, t1: Date.now() > t0 };`,
+			),
+			DONE,
+		]);
+		const submission = await root.submit({ type: "input", content: "second" }, context);
+		await untilParked(harness, 1);
+		expect((await harness.snapshot(CodemodeStoreDoc, root.id, context))?.values).toEqual({ pre: 7 });
+		chat.clock.now += 5_000;
+		await answer(harness, "a");
+		expect((await submission.wait(context)).status).toBe("done");
+		const entries = await root.entries({}, 100, undefined, context);
+		const last = entries.items.find((entry) => entry.model?.[0]?.role === "toolResult")!.model![0]!;
+		expect(JSON.stringify(last)).toContain('{\\"same\\":true,\\"t1\\":true}');
+		expect(chat.notes).toHaveLength(1);
+		expect((await harness.snapshot(CodemodeStoreDoc, root.id, context))?.values).toMatchObject({
+			pre: 7,
+			y: "gated a",
+		});
+		await harness.close(context);
+	});
+
+	it("ends with the divergence error, admitting no call, when the journal no longer matches the script", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(
+			chat,
+			`await tools.fast({ label: "p" }); await tools.gated({ label: "a" }); return await tools.fast({ label: "q" });`,
+		);
+		await untilParked(harness, 1);
+		const task = await scriptTask(harness);
+		await harness.commit(async (tx) => {
+			(await tx.doc(CodemodeJournalDoc, task)).entries[0]!.issuedAfter = 5;
+		}, context);
+		const nested = (await nestedByLabel(harness)).size;
+		await answer(harness, "a");
+		expect((await submission.wait(context)).status).toBe("done");
+		const result = await scriptResult(harness);
+		expect(result.isError).toBe(true);
+		expect(result.text).toContain("took a different path");
+		expect((await nestedByLabel(harness)).size).toBe(nested);
+		expect(chat.counters.effects.get("q")).toBeUndefined();
+		await harness.close(context);
+	});
+
+	it("ends without a VM when the code mode version changed while it was parked, and with one when the sandbox did", async () => {
+		for (const change of ["version", "fingerprint"] as const) {
+			const chat = parkChat();
+			const { harness, submission } = await start(
+				chat,
+				`await tools.gated({ label: "a" }); return await tools.fast({ label: "q" });`,
+			);
+			await untilParked(harness, 1);
+			const task = await scriptTask(harness);
+			await harness.commit(async (tx) => {
+				const run = await tx.doc(CodemodeRunDoc, task);
+				if (change === "version") run.start!.version = 1;
+				else run.start!.fingerprint = "another sandbox";
+			}, context);
+			await answer(harness, "a");
+			expect((await submission.wait(context)).status).toBe("done");
+			const result = await scriptResult(harness);
+			expect(result.isError).toBe(true);
+			expect(result.text).toContain("cannot resume");
+			expect(chat.counters.vmStarts).toBe(change === "version" ? 1 : 2);
+			expect(chat.counters.effects.get("q")).toBeUndefined();
+			await harness.close(context);
+		}
+	});
+});
