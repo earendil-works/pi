@@ -3,7 +3,7 @@
 // calls, and the effects that completed must be the same whatever the cut; a stored wait starts no VM on open.
 
 import type { JsonValue } from "@earendil-works/chord/json";
-import type { DocumentId, Seq, StorageWrite, TaskRecord } from "@earendil-works/pi-durable";
+import type { DocumentId, Seq, StorageWrite, SubmissionId, TaskRecord } from "@earendil-works/pi-durable";
 import { type Harness, type TaskId, ToolTask, type ToolTaskInput } from "@earendil-works/pi-durable";
 import { describe, expect, it } from "vitest";
 import type { SessionImpl } from "../src/session/session.ts";
@@ -12,7 +12,6 @@ import {
 	context,
 	DONE,
 	openPark,
-	type ParkChat,
 	parkChat,
 	parkedCall,
 	script,
@@ -124,9 +123,9 @@ const TRANSITIONS: readonly Transition[] = [
 ];
 
 /** Drive the script to its end: answer each gated call once the code mode call is parked on it. */
-async function drive(_chat: ParkChat, harness: Harness, storage: CuttingStorage, submission: number): Promise<boolean> {
+async function drive(harness: Harness, submission: SubmissionId): Promise<boolean> {
 	for (;;) {
-		const record = await harness.submission(submission as never, context).catch(() => undefined);
+		const record = await harness.submission(submission, context).catch(() => undefined);
 		if (record === undefined) return false;
 		const status = (await record.status(context).catch(() => undefined))?.status;
 		if (status === undefined) return false;
@@ -158,7 +157,7 @@ async function runCut(transition: Transition, when: "before" | "after") {
 	let opened = await openPark(chat, storage);
 	storage.cut = { matches: transition.matches, count: transition.count ?? 1, when, harness: opened.harness };
 	const submission = (await opened.root.submit({ type: "input", content: "go" }, context)).id;
-	const finished = await drive(chat, opened.harness, storage, submission);
+	const finished = await drive(opened.harness, submission);
 	expect(storage.cutDone, `${transition.name}: the cut never came`).toBe(true);
 	expect(finished).toBe(false);
 	await opened.harness.closed.catch(() => {});
@@ -172,7 +171,7 @@ async function runCut(transition: Transition, when: "before" | "after") {
 		if (children.every((child) => child?.state.status === "sleeping"))
 			expect(chat.counters.vmStarts, `${transition.name} ${when}: a VM on open`).toBe(startsBefore);
 	}
-	expect(await drive(chat, opened.harness, storage, submission)).toBe(true);
+	expect(await drive(opened.harness, submission)).toBe(true);
 	expect(await scriptResult(opened.harness), `${transition.name} ${when}`).toEqual({
 		text: '["fast p","gated a","gated b"]',
 		isError: false,
@@ -220,12 +219,12 @@ describe("a parked script after several deaths, a close, and an unsafe call cut 
 			// The first such commit of this process: an earlier one was the last process's.
 			storage.cutDone = false;
 			storage.cut = { matches: transition(name).matches, count: 1, when, harness: opened.harness };
-			expect(await drive(chat, opened.harness, storage, submission)).toBe(false);
+			expect(await drive(opened.harness, submission)).toBe(false);
 			expect(storage.cutDone, name).toBe(true);
 			await opened.harness.closed.catch(() => {});
 			opened = await openPark(chat, storage.reopen());
 		}
-		expect(await drive(chat, opened.harness, storage, submission)).toBe(true);
+		expect(await drive(opened.harness, submission)).toBe(true);
 		expect(await scriptResult(opened.harness)).toEqual({ text: '["fast p","gated a","gated b"]', isError: false });
 		expect((await madeCalls(opened.harness)).sort()).toEqual(["fast:p", "gated:a", "gated:b"]);
 		expect(Object.fromEntries(chat.counters.effects)).toEqual({ p: 1, a: 1, b: 1 });
@@ -247,7 +246,7 @@ describe("a parked script after several deaths, a close, and an unsafe call cut 
 		const task = await opened.harness.getTask(await scriptTask(opened.harness), context);
 		expect(task?.state.status).toBe("waiting");
 		expect(task?.restarts).toBeUndefined();
-		expect(await drive(chat, opened.harness, storage, submission)).toBe(true);
+		expect(await drive(opened.harness, submission)).toBe(true);
 		expect(chat.counters.vmStarts).toBe(3);
 		await opened.harness.close(context);
 	});
@@ -270,10 +269,10 @@ describe("a parked script after several deaths, a close, and an unsafe call cut 
 			harness: opened.harness,
 		};
 		const submission = (await opened.root.submit({ type: "input", content: "go" }, context)).id;
-		expect(await drive(chat, opened.harness, storage, submission)).toBe(false);
+		expect(await drive(opened.harness, submission)).toBe(false);
 		await opened.harness.closed.catch(() => {});
 		opened = await openPark(chat, storage.reopen());
-		expect(await drive(chat, opened.harness, storage, submission)).toBe(true);
+		expect(await drive(opened.harness, submission)).toBe(true);
 		expect((await scriptResult(opened.harness)).text).toMatch(/^rejected: .*interrupted/);
 		expect(chat.counters.effects.get("c")).toBe(1);
 		await opened.harness.close(context);
