@@ -5143,7 +5143,8 @@ denial").
   retry alike, at once: new code replaces the call's; also while its sealed attempt still drains, its successor
   parked or waiting for that drain, so a call that would still have answered then answers `released`; a call a
   readmission spares on a restart's draining old attempt drains with it and ends at its seal; letting a call still
-  in its drain run to that drain's end is a backlog question for the owner, for a narrow window), and a denial
+  in its drain run to that drain's end is a backlog question for the owner, for a narrow window: done the same day,
+  below), and a denial
   shown (`#disallow`,
   which every denial passes: a rebuild's, a parked successor's, one met in a successor's admission parking, a failed
   object's that follows its admission). A failure of the successor (its factory, a live failure) retires none of
@@ -5166,8 +5167,9 @@ denial").
   refuses it).
 - **Not covered, stated:** a denial still rejects a committed call `forbidden/revoked`, here and over a link (the
   provider rejects the denied hold's calls), as the owner's rule of 2026-11-15 says ("every call made before its
-  caller learnt of the denial"); changing it is a question for the owner. A commit made for a call on another host
-  does not mark it: the call chain stops at the link.
+  caller learnt of the denial"); changing it is a question for the owner (answered the same day: "A call that
+  committed answers through a denial", below). A commit made for a call on another host does not mark it: the call
+  chain stops at the link.
 - **Rejected:** letting every call of a readmitted attempt run on (a call that did not commit would go on to write
   elsewhere after its caller was told `unavailable`); marking before the commit's fence (a refused commit would count);
   one attempt-wide signal with committed calls unlinked from it later (a call's nested contexts captured the signal
@@ -5279,3 +5281,29 @@ never started, and p4's apply showed the server step as plainly stopped while th
   object's start is a contained fate's event, and consumers filtering `object_failed`, p2's terminal worker among
   them, would miss it); `registry_failed` or `activation_failed` for the others (none fits a woken request, and their
   meanings would stretch).
+
+## A call that committed answers through a denial (ERNDL-1721, 2026-12-11; the owner approved it)
+
+Refines "A call that committed answers through a change of its admission" above, and the owner's rule of 2026-11-15
+("every call made before its caller learnt of the denial is `forbidden/revoked`").
+
+- **Problem:** a manager's `removeGroup` of the group that gave them Share commits the removal, which denies their own
+  hold of the workspace; the call answered `forbidden/revoked` for a removal that went through.
+- **Rule:** a call that committed answers with its result whatever the change of its admission, a denial included.
+  A call that did not commit is rejected as before: `forbidden/revoked` for a denial, wherever it was. A denial no
+  longer ends the calls an earlier readmission spared: they committed.
+- **How:** a denial seals the attempt as another value does (`Attempt.sealReadmitted` with the `forbidden/revoked`
+  error), and the object keeps the sealed attempt while answers are owed. Over a link a denied hold's unbind leaves a
+  committed served call to its instance (`Provider.unboundByFailure`, which now takes every failure of the object);
+  only a removal of its type and a link's end still reject every call (`Provider.unbound`). The consumer rejects only
+  the calls still waiting for a slot, which never ran. Same host and link answer alike.
+- **A reload waits for a spared call's drain** (the backlog question of the entry above, done with the owner's yes
+  to this item): a reload's commit retires the spared calls (`Attempt.retire`) instead of ending them; each ends
+  `released` once its sealed attempt's drain is over (`closeTimeout`), at once when it is (a restart's successor is
+  live only after it), so a call that finishes within the drain answers with its result. The reload itself waits for
+  no drain: the retirement is a step at the sealed attempt's own drain end, which waits only for its handlers
+  (ERNDL-1725's rule that no ending waits on a successor holds). The object's end still ends them at once.
+- **Not changed:** a route's own admission denial (`RelayedHold.withheld`) still rejects its relayed calls: the relay
+  cannot see whether the call committed upstream. A host's revocation of a principal ends its objects
+  `forbidden/revoked` as before (not an admission change). (Design §6 "A call that committed answers", "What a denial
+  keeps", the watch table; §22.)

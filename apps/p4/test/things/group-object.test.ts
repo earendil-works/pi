@@ -450,29 +450,24 @@ describe("a group renamed and removed by its manager", () => {
 		});
 	});
 
-	// Held for Mario: the removal ends the Workspace hold that gave Share through the group itself, so the call that
-	// committed answers with a denial (Chord letting a committed call answer through a denial, ERNDL-1721, or the
-	// removal moving to another object). Astra, review round 1, item 1.
-	it(
-		"a removal answers its caller when Share came only from the group it removes (Astra)",
-		{ skip: "held for Mario: ERNDL-1721 or another object for removeGroup" },
-		async () => {
-			const at = await plain(pi, "Place");
-			const kids = await store.makeWorkspaceGroup({ workspace: at, name: "Kids" }, context);
-			const ann = await person("Ann");
-			await store.setRole({ workspace: at, party: groupParty(kids), role: "admin", source: BY, by: BY }, context);
-			await store.addToGroup({ group: kids, person: ann.person, source: BY }, context);
-			const [answer] = await Promise.allSettled([
-				w.host.root(
-					async (ctx) => (await ctx.get(Workspace, { workspace: at })).removeGroup!({ group: kids }, ctx),
-					context,
-					{ principal: ann },
-				),
-			]);
-			assert.equal((await store.groups.one.page({ group: kids }, 1, context)).items.length, 0, "the group is gone");
-			assert.equal(answer.status, "fulfilled", String(answer.status === "rejected" && answer.reason));
-		},
-	);
+	// The removal denies the Workspace hold that gave its caller Share through the group itself: the call committed, so
+	// it answers with its result through that denial (Chord, design §6 "A call that committed answers").
+	it("a removal answers its caller when Share came only from the group it removes (Astra)", async () => {
+		const at = await plain(pi, "Place");
+		const kids = await store.makeWorkspaceGroup({ workspace: at, name: "Kids" }, context);
+		const ann = await person("Ann");
+		await store.setRole({ workspace: at, party: groupParty(kids), role: "admin", source: BY, by: BY }, context);
+		await store.addToGroup({ group: kids, person: ann.person, source: BY }, context);
+		const [answer] = await Promise.allSettled([
+			w.host.root(
+				async (ctx) => (await ctx.get(Workspace, { workspace: at })).removeGroup!({ group: kids }, ctx),
+				context,
+				{ principal: ann },
+			),
+		]);
+		assert.equal((await store.groups.one.page({ group: kids }, 1, context)).items.length, 0, "the group is gone");
+		assert.equal(answer.status, "fulfilled", String(answer.status === "rejected" && answer.reason));
+	});
 
 	it("a people-managed group is removed by an owner through any workspace", async () => {
 		const owner = await store.machineOwner({}, context);

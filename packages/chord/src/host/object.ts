@@ -319,8 +319,8 @@ type ObjectExtras = {
 	/** Its holders' demand of its followed members (ERNDL-1242), made by the first holder with some. */
 	demand: MemberDemand | undefined;
 	/**
-	 * Its sealed attempts whose calls a readmission spared (they committed) and whose answers have not settled: its end,
-	 * a reload and a denial end those calls as they end the ones on its current attempt (`#endSpared`).
+	 * Its sealed attempts whose calls a readmission spared (they committed) and whose answers have not settled: its end
+	 * ends those calls as it ends the ones on its current attempt (`#endSpared`), a reload once their drain is over.
 	 */
 	spared: Set<Attempt> | undefined;
 	/** The holds reloads keep for its next attempt until it took its own (`#handOver`); made by the first. */
@@ -1182,11 +1182,10 @@ export class ChordObject implements Target {
 
 	/**
 	 * Seals the object's attempt `attempt` at once, with no drain, and admits afresh: its running calls are rejected
-	 * (`#sealAdmission`: a call that committed answers on through anything but a denial), nothing of it is
-	 * published from here on (its holders stop following it in this flush, keeping their last values, with one failure
-	 * for a denial, which the object shows at once), and it is torn down in the background. A new attempt admits,
-	 * one microtask later, and a call that crossed the seal waits for it at the gate. A lingering object without
-	 * holders ends instead.
+	 * (`#sealAdmission`: a call that committed answers on, a denial included), nothing of it is published from here on
+	 * (its holders stop following it in this flush, keeping their last values, with one failure for a denial, which the
+	 * object shows at once), and it is torn down in the background. A new attempt admits, one microtask later, and a call
+	 * that crossed the seal waits for it at the gate. A lingering object without holders ends instead.
 	 */
 	#rebuild(attempt: Attempt, denial: ChordError | undefined): void {
 		if (this.#lingering !== undefined) {
@@ -1238,18 +1237,18 @@ export class ChordObject implements Target {
 	}
 
 	/**
-	 * Seals `attempt` for a change of its admission. A denial (`denial`, its `forbidden` error) rejects every running call
-	 * `forbidden/revoked`, as a provider rejects the denied hold's calls over a link. Another value or no decision
-	 * rejects `unavailable` only the calls that did not commit: one whose write passed the seal fence answers with its
-	 * result, and the new admission holds from the next call on. The attempt stays with the object while such answers
-	 * are owed, so a later terminal seal (`#endSpared`) still reaches them.
+	 * Seals `attempt` for a change of its admission: it rejects only the calls that did not commit, `forbidden/revoked`
+	 * for a denial (`denial`, its `forbidden` error), `unavailable` for another value or no decision, as a provider
+	 * rejects the hold's calls over a link. One whose write passed the seal fence answers with its result, whatever the
+	 * change, and the new admission holds from the next call on. The attempt stays with the object while such answers
+	 * are owed, so a later terminal transition (`#endSpared`) still reaches them.
 	 */
 	#sealAdmission(attempt: Attempt, denial: ChordError | undefined): void {
-		if (denial !== undefined) {
-			attempt.seal(revoked(this.label, denial));
-			return;
-		}
-		attempt.sealReadmitted(stackless({ code: "unavailable", message: `${this.label}: its admission changed` }));
+		attempt.sealReadmitted(
+			denial === undefined
+				? stackless({ code: "unavailable", message: `${this.label}: its admission changed` })
+				: revoked(this.label, denial),
+		);
 		if (!attempt.answering) return;
 		const more = this.#more();
 		more.spared ??= new Set();
@@ -1257,8 +1256,9 @@ export class ChordObject implements Target {
 	}
 
 	/**
-	 * A terminal transition (its end, new code by a reload, a denial shown) reaches the calls a readmission spared on its
-	 * earlier attempts: those still unanswered end with `error`, as the ones on its current attempt do.
+	 * Its end reaches the calls a readmission spared on its earlier attempts: those still unanswered end with `error`, as
+	 * the ones on its current attempt do. A reload retires them instead (`Attempt.retire`): they end once their
+	 * attempt's drain is over.
 	 */
 	#endSpared(error: ChordError): void {
 		const spared = this.#extras?.spared;
@@ -1283,7 +1283,7 @@ export class ChordObject implements Target {
 		else if (state.kind === "failed") this.#state = { kind: "failed", failure: shown };
 		else return;
 		this.#lastFailure = denial;
-		this.#disallow(denial);
+		this.#disallow();
 	}
 
 	/**
@@ -1298,12 +1298,11 @@ export class ChordObject implements Target {
 	}
 
 	/**
-	 * An admitted object is denied (`denial`, its `forbidden` error), the one place every denial it shows passes (a
-	 * rebuild's, a parked successor's, a failed object's): presence lists its holders no more, until its next allow
-	 * (§19), and the calls a readmission spared end `forbidden/revoked`, as the current attempt's did.
+	 * An admitted object is denied, the one place every denial it shows passes (a rebuild's, a parked successor's, a
+	 * failed object's): presence lists its holders no more, until its next allow (§19). The calls a readmission spared
+	 * answer on: they committed.
 	 */
-	#disallow(denial: ChordError): void {
-		if (this.#extras?.spared !== undefined) this.#endSpared(revoked(this.label, denial));
+	#disallow(): void {
 		this.#granted = NO_GRANTS;
 		// A holder of a version its provider no longer binds or refuses a member waits for one that serves it: the denial
 		// is no answer for it (F3, G1). Its last holders gone, it ends as at their release, once the caller told the rest.
@@ -1341,7 +1340,7 @@ export class ChordObject implements Target {
 				this.#lastFailure = shown.cause.error;
 				// A restart's successor parked on a failure: the old attempt's kept contributions leave (F-c).
 				this.#dropKept();
-				if (shown.cause.kind === "denied") this.#disallow(shown.cause.error);
+				if (shown.cause.kind === "denied") this.#disallow();
 			}
 			this.#notify();
 		}
@@ -1425,11 +1424,13 @@ export class ChordObject implements Target {
 		// Its members per version stay: the previous version's are mapped once the new attempt goes live.
 		this.served = served;
 		this.#reloadDemand();
-		// New code replaces the code the calls a readmission spared run on: they end now, also while their sealed
-		// attempt still drains (its successor parked or waiting for that drain), so a call that would still have
-		// answered then answers `released`: a narrow window. A call a readmission spares on a restart's old attempt
-		// later drains with it and ends at its seal (`#endOld`).
-		if (this.#extras?.spared !== undefined) this.#endSpared(this.#reloaded());
+		// New code replaces the code the calls a readmission spared run on: each ends once its sealed attempt's drain is
+		// over (at once when it is), so one that finishes within it still answers. A call a readmission spares on a
+		// restart's old attempt later drains with it and ends at its seal (`#endOld`).
+		if (this.#extras?.spared !== undefined) {
+			const reloaded = this.#reloaded();
+			for (const attempt of this.#extras.spared) attempt.retire(reloaded);
+		}
 		const start = this.#takeFate(requests, this.#attempts);
 		if (start.kind !== "ended") start.attempt.startedByReload();
 		return start;

@@ -1178,7 +1178,7 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({ title,
   | an equal value (canonical JSON) | nothing | | |
   | a source is loading: its provider restarts, a link is down | **keeps its last decision** | go on | unchanged |
   | another allowed value | sealed, a new attempt admits | rejected `unavailable`; one that committed answers with its result | `loading`, then `bound` |
-  | `deny` | sealed, the new attempt parks denied | rejected `forbidden/revoked`, also one that committed | `failed { denied }`, in that flush |
+  | `deny` | sealed, the new attempt parks denied | rejected `forbidden/revoked`; one that committed answers with its result | `failed { denied }`, in that flush |
   | a source failed or ended; reading the decision throws | sealed, the new attempt parks on the source | as for another value | `failed { waiting }` |
 
   No drain on a seal: callers of the calls that did not commit are rejected at once and the sealed attempt publishes
@@ -1197,25 +1197,23 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({ title,
     even when its step check then refuses it: the call answers with that refusal, as it would without the seal. A
     commit of a call it made on this host counts as its own: the call chain carries it up (`CallNode.commit`, through
     `DocumentsOwner.committed`); one made for it on another host does not (the chain stops at the link).
-  - **Spared:** another value or no decision does not cut a committed call: its caller gets what its handler
-    returns, and the new admission holds from the next call on. Its ctx stays unaborted, so the calls it waits on
-    answer; its own object's transactions after the seal are refused `released`, as on any sealed attempt; the
-    teardown's drain waits for it (so the next attempt's factory waits for it too, up to `closeTimeout`), and its
-    caller can still cancel it past that drain. Over a link nothing more is needed: the hold goes `loading` and keeps
-    its calls in flight, each answered by the instance it runs on.
-  - **Until its answer settles, three transitions end it**, as they end the current attempt's calls; the exception
-    is that readmission's alone, and the object keeps the sealed attempt until then. The object's end (`released` on
-    its host; over a link a removal of its type answers the call `unavailable` "… is not served here", §21).
-    A reload's commit (`released`, at once: new code replaces the call's; also while its sealed attempt still drains,
-    its successor parked or waiting for that drain, so a call that would still have answered then answers
-    `released`; a call a readmission spares on a restart's draining old attempt drains with it and ends at its
-    seal). A denial shown, whichever path shows it (the rebuild's, a parked successor's, its admission parking's
-    included, or a failed object's that follows its admission: `forbidden/revoked`). A failure of the successor (its
-    factory, a live failure) retires nothing of the call's code: the call answers, also over a link, where the
-    provider's unbind for a failure that is no denial leaves a committed call to its instance (`unboundByFailure`: a
-    served call is a node of the call chain, so a commit under it marks it).
-  - **A denial** still rejects a committed call `forbidden/revoked`, here and through the provider over a link
-    (decisions.md, "every call made before a denial is `forbidden/revoked`").
+  - **Spared:** no change of its admission cuts a committed call, a denial included (decisions.md, "A call that
+    committed answers through a denial"): its caller gets what its handler returns, and the new admission holds from
+    the next call on; a call that did not commit is rejected, `forbidden/revoked` for a denial, `unavailable`
+    otherwise. Its ctx stays unaborted, so the calls it waits on answer; its own object's transactions after the seal
+    are refused `released`, as on any sealed attempt; the teardown's drain waits for it (so the next attempt's factory
+    waits for it too, up to `closeTimeout`), and its caller can still cancel it past that drain. Over a link the
+    same: another value shows `loading`, which keeps the hold's calls in flight, each answered by the instance it runs
+    on; a failure, a denial included, unbinds the hold, and the provider leaves a committed call to its instance
+    (`unboundByFailure`: a served call is a node of the call chain, so a commit under it marks it).
+  - **Until its answer settles, two transitions end it**, as they end the current attempt's calls; the exception is
+    that readmission's alone, and the object keeps the sealed attempt until then. The object's end (`released` on its
+    host; over a link a removal of its type answers the call `unavailable` "… is not served here", §21), at once. A
+    reload's commit (`released`): new code replaces the call's, and the call ends once its sealed attempt's drain is
+    over, at once when it is (a restart's successor goes live only after it), so one that finishes within the drain
+    still answers; the reload waits for no drain (an ending never waits on a successor). A call a readmission spares on
+    a restart's draining old attempt drains with it and ends at its seal. A denial (whichever path shows it) and a
+    failure of the successor (its factory, a live failure) end nothing of it: the call answers.
   - **A limit:** a spared call that waits on its own object (calls it, `ctx.get`s it and waits for it live, or waits
     on an object that needs it) waits for the successor, which waits for this drain: it stalls until `closeTimeout`
     and then fails `released`. After a write that may change its own access, a handler answers without waiting on its
@@ -1227,7 +1225,8 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({ title,
   replaced "a denial keeps no value"). Access withdrawn is a failure like any other for the denied object's
   references: their sync reads keep the last state (member values, `ref.granted` and its given members, the last
   grant), a watch gets one `failed` call and stays open, a derive over a member computes on its last value, and calls
-  reject (`forbidden`, `forbidden/revoked` for those in flight). Over a link the consumer keeps its replicas, unbound.
+  reject (`forbidden`, `forbidden/revoked` for those in flight, except one that committed: it answers with its result,
+  "A call that committed answers"). Over a link the consumer keeps its replicas, unbound.
   The next allow binds again: fresh values (a watch's next value whole) and the new grant. Nothing new arrives while
   denied (the provider released the hold); what arrived is out anyway. A UI hides what `ref.state` says is denied.
 - **A failed admitted object follows its admission** (code review 1): an object whose factory broke, or that failed
@@ -4145,8 +4144,9 @@ validation, no clone of snapshots or ops.
   its references' last values (§7, "A reference that goes away"), unbound until a later `bound`. **Every call made
   before its caller learnt of the denial is answered `forbidden/revoked`** (owner, 2026-11-15): in flight, still waiting
   for a call-window slot (at the consumer, or at a relay for its upstream window), or crossing the `failed` on the wire;
-  whether it had got a slot is congestion, not access. A call first made after the denial meets the denied reference and
-  gets its plain `forbidden`. `PROTOCOL_VERSION` stays 1.
+  whether it had got a slot is congestion, not access. The one exception is a call that committed (owner, 2026-12-11):
+  it answers with its result, here as on its host (§6, "A call that committed answers"). A call first made after the
+  denial meets the denied reference and gets its plain `forbidden`. `PROTOCOL_VERSION` stays 1.
 - **Checks by layer:** the codec's structural decode, the `MESSAGE` envelope (skipped on trusted links), the bound
   version (ids, indexes, order), then the owners (`checkParams`, `checkArgs`, Delta's decoder).
 - **Unknown ids are ignored on both sides (Q1):** they are normal races (a `result` crossing an `abort`, a `call`
@@ -4273,8 +4273,8 @@ validation, no clone of snapshots or ops.
   instance's values). A version the instance does not accept gives no member: the reference waits unbound with its
   last values.
 - **A `failed` on a bound hold unbinds it** (slice 7b, model §5): the consumer applies it as a start-over plus the
-  failure (its calls waiting for a slot reject with it; the provider rejects its calls in flight once, except, for a
-  failure that is no denial, a call that committed: its instance answers it, §6 "A call that committed answers"); the
+  failure (its calls waiting for a slot reject with it; the provider rejects its calls in flight once, except a call
+  that committed, a denial included: its instance answers it, §6 "A call that committed answers"); the
   provider detaches the hold's sources, drops its unsent pending ops and a queued `bound`, and keeps the ack slots of
   `bound` and `state` messages already sent until their `ack` or the link's loss. A reload sends it when the object's
   type is removed (`not_served`), its version is no longer accepted (`version`), or a restart's successor parks on a

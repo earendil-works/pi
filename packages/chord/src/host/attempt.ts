@@ -606,6 +606,10 @@ type AttemptExtras = {
 	 * (`sealReadmitted`), and a later seal the ones that change spared. Made by the first.
 	 */
 	calls: Map<CallContext, AbortController> | undefined;
+	/** New code replaced the code its spared calls run on (`retire`): they end with this once its drain is over. */
+	retired: ChordError | undefined;
+	/** Its drain at its end is over with spared calls still owing answers: a later `retire` ends them at once. */
+	drained: boolean | undefined;
 };
 
 /**
@@ -1768,11 +1772,11 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	}
 
 	/**
-	 * Seals it for a change of its admission to another allowed value or to no decision (`error`, `unavailable`): as
-	 * `seal`, but a call that committed (a commit under it passed the seal fence) is not cut. Its write stands, so it
-	 * answers with what its handler returns, under its caller's signal; its own transactions are refused from here on,
-	 * as any on a sealed attempt, and the drain at its end waits for it. The exception is this seal's alone: a later
-	 * one (`seal` again: its object's end, a reload, a denial) ends such a call while its answer has not settled.
+	 * Seals it for a change of its admission (`error`: `unavailable`, `forbidden/revoked` for a denial): as `seal`, but a
+	 * call that committed (a commit under it passed the seal fence) is not cut. Its write stands, so it answers with
+	 * what its handler returns, under its caller's signal; its own transactions are refused from here on, as any on a
+	 * sealed attempt, and the drain at its end waits for it. The exception is this seal's alone: a later one (`seal`
+	 * again: its object's end, a reload) ends such a call while its answer has not settled.
 	 */
 	sealReadmitted(error: ChordError): void {
 		this.#seal(error, "restart", UNCOMMITTED);
@@ -1790,6 +1794,25 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		const { documents } = this.#object;
 		documents.fence(this.#token);
 		for (const job of this.#extras?.jobs?.values() ?? NO_ITEMS) job.seal(error, runs);
+	}
+
+	/**
+	 * New code replaced the code its spared calls run on (`error`, a reload's): they end once its drain is over, so a
+	 * call that finishes within the drain still answers with its result; at once when the drain is over already. The
+	 * drain waits for its handlers only, never for a successor.
+	 */
+	retire(error: ChordError): void {
+		const more = this.#more();
+		if (more.drained === true) this.seal(error);
+		else more.retired ??= error;
+	}
+
+	/** Its drain at its end is over: spared calls that outlived it end now if a reload retired them, else at `retire`. */
+	#drainOver(): void {
+		const more = this.#extras;
+		if (more?.calls === undefined || more.calls.size === 0) return;
+		more.drained = true;
+		if (more.retired !== undefined) this.seal(more.retired);
 	}
 
 	/** Whether admitted calls of its have answers still to settle (a sealed one's: spared by a readmission). */
@@ -1833,6 +1856,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	async close(reason: NativeCloseReason): Promise<CloseFailed[]> {
 		const { host, label } = this.#object;
 		if ((await this.#drained()) === "timeout") host.report({ kind: "drain_timeout", object: label });
+		this.#drainOver();
 		// The close writer: the persisted runs the seal stopped, and the held state changes (slice 6b §4.2).
 		for (const job of this.#extras?.jobs?.values() ?? NO_ITEMS) await job.writeAtClose(this.#context);
 		// Work stuck past the drain keeps running, but no longer counts as a call or holds its `ctx.get` references.
@@ -2573,6 +2597,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			caches: undefined,
 			commits: undefined,
 			calls: undefined,
+			retired: undefined,
+			drained: undefined,
 		};
 		return this.#extras;
 	}

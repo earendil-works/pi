@@ -54,8 +54,8 @@ type RunningCall = ServedCall | RelayedCall;
 /**
  * A call on a hold served here: whether its result carries byte segments, the abort of its handler's context, and
  * that context itself, which is its node of the call chain (no allocation per call, as a method's ctx): a commit under
- * the call marks it (`committed`), so an unbind for a failure that withdraws no access leaves it to answer from the
- * instance it runs on (`unboundByFailure`).
+ * the call marks it (`committed`), so an unbind for its object's failure, a denial included, leaves it to answer
+ * from the instance it runs on (`unboundByFailure`).
  */
 class ServedCall implements CallNode, Context {
 	readonly kind = "served";
@@ -585,9 +585,9 @@ export class ProviderSide implements EventSender {
 	}
 
 	/**
-	 * A served hold left its object's binding with `error` (a failure, a removal or a version no longer bound; slice 7b
+	 * A served hold left its object's binding with `error` (its type removed or its version no longer bound; slice 7b
 	 * §6, model §5): as `unbind`, and its calls in flight rejected with `error` (each slot freed once). A hold unbinding
-	 * with `loading` keeps them (`unbind` alone).
+	 * with `loading` keeps them (`unbind` alone); one unbinding with its object's failure, `unboundByFailure`.
 	 */
 	unbound(hold: Hold, error: ChordError): void {
 		this.unbind(hold);
@@ -595,10 +595,10 @@ export class ProviderSide implements EventSender {
 	}
 
 	/**
-	 * A served hold left its object's binding with a failure that withdraws no access (a live failure): as `unbound`,
-	 * except that a call that committed is left to answer from the instance it runs on, as a caller on this host's is
-	 * (§6, "A call that committed answers"): one a readmission spared on an earlier instance answers with its result,
-	 * one on the failing instance with that instance's failure. A denial, a removal and a link's end reject them all.
+	 * A served hold left its object's binding with its object's failure (a live failure, a denial: `forbidden/revoked`):
+	 * as `unbound`, except that a call that committed is left to answer from the instance it runs on, as a caller on
+	 * this host's is (§6, "A call that committed answers"): one a readmission spared answers with its result, one on a
+	 * failing instance with that instance's failure. A removal and a link's end reject them all.
 	 */
 	unboundByFailure(hold: Hold, error: ChordError): void {
 		this.unbind(hold);
