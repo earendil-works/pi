@@ -5,10 +5,12 @@
 ### Added
 
 - `AutocompleteItem.trigger`: leading characters of an item's `value` that only opened the completion. `Editor` removes them from the text when the item is applied, and puts them back in the lines it passes to the provider while the cursor stays in the inserted token, so completion continues there. `CombinedAutocompleteProvider` sets it on `@` file items ([#12758](https://github.com/earendil-works/pi/issues/12758))
+- Added `MarkdownTheme.resolveLink` to map link hrefs to URLs a terminal can open, and `MarkdownTheme.showLinkUrls` to print link targets next to clickable links
 
 ### Changed
 
 - `@` file completion inserts selected files and directories as plain paths, without the `@`: models copied the `@` into tool paths. After a directory, the search continues inside it while the cursor stays in that path. An `@` that is part of the name stays (`@types/global.d.ts`). A path that would read as a command at the start of a prompt is written as a path: `./!date`, `"/export"` ([#12758](https://github.com/earendil-works/pi/issues/12758))
+- Markdown links whose href is not an http, https, mailto or file URL (or not resolved by `resolveLink`) now render as plain text followed by the target instead of as a dead clickable link
 
 ### Fixed
 

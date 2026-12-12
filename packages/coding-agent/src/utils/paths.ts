@@ -1,7 +1,7 @@
-import { realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve as nodeResolvePath, posix, relative, sep, win32 } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnProcessSync } from "./child-process.ts";
 
 const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
@@ -159,6 +159,16 @@ export function getCwdRelativePath(filePath: string, cwd: string): string | unde
 export function formatPathRelativeToCwdOrAbsolute(filePath: string, cwd: string): string {
 	const absolutePath = resolvePath(filePath, cwd);
 	return (getCwdRelativePath(absolutePath, cwd) ?? absolutePath).split(sep).join("/");
+}
+
+/** URL a terminal can open for a Markdown link href, resolving file paths against cwd; undefined when it points nowhere. */
+export function resolveLinkUrl(href: string, cwd: string): string | undefined {
+	if (/^(https?|mailto|file):/i.test(href)) return href;
+	// Agents link files with a line suffix (`a.ts:12`, `a.ts#L12`) that terminals cannot open.
+	const filePath = href.replace(/(:\d+(:\d+)?|#L\d+(-L?\d+)?)$/, "");
+	if (!filePath) return undefined;
+	const absolutePath = resolvePath(filePath, cwd);
+	return existsSync(absolutePath) ? pathToFileURL(absolutePath).href : undefined;
 }
 
 export function markPathIgnoredByCloudSync(path: string): void {
