@@ -372,8 +372,9 @@ type OverlayFocusRestorePolicy = "clear" | "preserve";
 type ChildEntry = { kind: "lines"; lines: readonly string[] } | { kind: "nested"; childLines: ChildLines };
 
 /**
- * Child output of a container, kept across frames. The lines are joined on first read: a plain container nested in
- * another is read through its parent, so only the outermost one joins, once, instead of every level copying all lines.
+ * Child output of a container, kept across frames. The lines are joined only when asked for (joinLines()): a plain
+ * container nested in another is read through its parent, so only the outermost one joins, once, instead of every
+ * level copying all lines.
  */
 export class ChildLines {
 	readonly width: number;
@@ -393,8 +394,8 @@ export class ChildLines {
 		this.height = height;
 	}
 
-	/** The children's lines, joined on first read and kept. */
-	get lines(): readonly string[] {
+	/** The children's lines as one array. The first call copies every line, through nested containers; later calls return the same array. */
+	joinLines(): readonly string[] {
 		if (!this.joined) {
 			const lines: string[] = new Array(this.height);
 			appendEntries(this.entries, lines, 0);
@@ -558,7 +559,7 @@ export class Container implements Component {
 	}
 
 	render(width: number): readonly string[] {
-		return this.renderChildren(width).lines;
+		return this.renderChildren(width).joinLines();
 	}
 
 	/**

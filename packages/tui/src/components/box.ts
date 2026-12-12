@@ -100,7 +100,7 @@ export class Box implements Component {
 		// Keep the child lines unpadded: unchanged children keep their line array, so the cache check
 		// below is one identity comparison. Padding here would create new strings every frame.
 		this.childLines = renderChildLines(this.children, contentWidth, this.childLines);
-		const childLines = this.childLines.lines;
+		const childLines = this.childLines.joinLines();
 
 		if (childLines.length === 0) {
 			return [];

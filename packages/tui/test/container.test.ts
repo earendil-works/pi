@@ -264,20 +264,17 @@ function countComparisons(lines: string[], run: () => void): number {
 	return reads;
 }
 
-/** Count reads of a container's joined lines that build an array, by watching ChildLines.lines on its child lines. */
+/** Count joins of a container's child lines, by wrapping joinLines() on the child lines it returns. */
 function countJoins(container: Container): () => number {
 	let joins = 0;
-	const original = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(container.renderChildren(1)), "lines")!;
 	const render = container.renderChildren.bind(container);
 	container.renderChildren = (width: number) => {
 		const childLines = render(width);
-		Object.defineProperty(childLines, "lines", {
-			configurable: true,
-			get() {
-				joins++;
-				return original.get!.call(this);
-			},
-		});
+		const join = childLines.joinLines.bind(childLines);
+		childLines.joinLines = () => {
+			joins++;
+			return join();
+		};
 		return childLines;
 	};
 	return () => joins;
