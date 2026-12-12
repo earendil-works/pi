@@ -1,9 +1,11 @@
 // `HeldSocket`, a socket the test holds as a p4 server holds its command channel, bound in a fresh private folder or in
-// one the test gives, through a link to it: CommandChannelTests, LocalPiTests and the stand-in Pi (TestPi.swift) answer
-// the app through it. And `temporaryDirectory()`, the fresh private folder under `/tmp` it and the tests make.
+// one the test gives, through a link to it: CommandChannelTests, LocalSocketTests, LocalPiTests and the stand-in Pi
+// (TestPi.swift) answer the app through it. And `temporaryDirectory()`, the fresh private folder under `/tmp` it and
+// the tests make.
 
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 
 /// A fresh private directory under `/tmp`: socket paths must stay short (103 bytes on macOS).
@@ -16,24 +18,27 @@ func temporaryDirectory() throws -> URL {
 /// A socket the test holds at `<directory>/server.sock`, as a p4 server: it reads one line per connection and writes
 /// what `answer` gives for it (nothing, keeping the connection open, for `nil`).
 ///
-/// Each answer goes out in two writes, so the client reads it across chunks. `directory` is a fresh one under `/tmp`,
-/// or one the test made, then bound through a link to it whose socket path `sockaddr_un` holds. A request read at the
-/// moment of a stop is dropped, as a killed holder drops it.
-final class HeldSocket: @unchecked Sendable {
+/// `directory` is a fresh one under `/tmp`, or one the test made, then bound through a link to it whose socket path
+/// `sockaddr_un` holds. A request read at the moment of a stop is dropped, as a killed holder drops it.
+final class HeldSocket: Sendable {
 	let directory: URL
-	private let lock = NSLock()
-	private var received: [String] = []
-	/// The connections it left unanswered (a descriptor closed once only: its number is reused at once).
-	private var open: [Int32] = []
-	private var listening = true
-	/// The connection the listener serves (reads its request, writes its answer), which a stop shuts down to end a
-	/// blocked read or write: registered until it is closed or left unanswered, under the lock, so a stop never shuts
-	/// down a descriptor number already reused.
-	private var serving: Int32?
+	private let state = Mutex(State())
 	private let stopped = DispatchSemaphore(value: 0)
 
+	/// What the listener and the test share.
+	private struct State {
+		var received: [String] = []
+		/// The connections it left unanswered (a descriptor closed once only: its number is reused at once).
+		var open: [Int32] = []
+		var listening = true
+		/// The connection the listener serves (reads its request, writes its answer), which a stop shuts down to end a
+		/// blocked read or write: registered until it is closed or left unanswered, under the lock, so a stop never
+		/// shuts down a descriptor number already reused.
+		var serving: Int32?
+	}
+
 	/// The request lines it read, in order.
-	var requests: [String] { lock.withLock { received } }
+	var requests: [String] { state.withLock { $0.received } }
 
 	/// Answers `status` to a status request and `command` to anything else.
 	convenience init(status: String?, command: String?, in directory: URL? = nil, boundThrough link: URL? = nil) throws
@@ -59,15 +64,15 @@ final class HeldSocket: @unchecked Sendable {
 		Thread.detachNewThread { [self] in
 			// Only this thread closes the listening socket, once it stopped accepting: closed from another thread, its
 			// number could be reused by another test's socket before this thread's next accept.
-			while lock.withLock({ listening }) {
+			while state.withLock({ $0.listening }) {
 				var entry = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
 				guard poll(&entry, 1, 20) > 0 else { continue }
 				let client = accept(fd, nil, nil)
 				guard client >= 0 else { continue }
 				guard
-					lock.withLock({ () -> Bool in
-						if listening { serving = client }
-						return listening
+					state.withLock({ state -> Bool in
+						if state.listening { state.serving = client }
+						return state.listening
 					})
 				else {
 					Darwin.close(client)
@@ -78,33 +83,37 @@ final class HeldSocket: @unchecked Sendable {
 				setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
 				var line = Data()
 				var byte: UInt8 = 0
-				while read(client, &byte, 1) == 1, byte != UInt8(ascii: "\n") { line.append(byte) }
-				// A stop shut the connection down: the request read is dropped.
+				var whole = false
+				while read(client, &byte, 1) == 1 {
+					whole = byte == UInt8(ascii: "\n")
+					if whole { break }
+					line.append(byte)
+				}
+				// A stop shut the connection down: the request read is dropped. A client that closed before its line
+				// ended sent no request.
 				guard
-					lock.withLock({ () -> Bool in
-						if !listening {
-							serving = nil
+					state.withLock({ state -> Bool in
+						if !state.listening || !whole {
+							state.serving = nil
 							Darwin.close(client)
 						}
-						return listening
+						return state.listening
 					})
 				else { break }
+				guard whole else { continue }
 				let request = String(decoding: line, as: UTF8.self)
-				lock.withLock { received.append(request) }
+				state.withLock { $0.received.append(request) }
 				guard let text = answer(request) else {
-					lock.withLock {
-						open.append(client)
-						serving = nil
+					state.withLock { state in
+						state.open.append(client)
+						state.serving = nil
 					}
 					continue
 				}
 				let bytes = Array((text + "\n").utf8)
-				let half = bytes.count / 2
-				_ = write(client, bytes, half)
-				usleep(20_000)
-				_ = bytes[half...].withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
-				lock.withLock {
-					serving = nil
+				_ = write(client, bytes, bytes.count)
+				state.withLock { state in
+					state.serving = nil
 					Darwin.close(client)
 				}
 			}
@@ -129,7 +138,9 @@ final class HeldSocket: @unchecked Sendable {
 				bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
 			}
 		}
-		guard bound == 0, listen(fd, 8) == 0 else {
+		// The longest queue Darwin gives (`SOMAXCONN`, 128; Node asks p4's server 511, which the kernel caps): a
+		// connection past a full queue is refused at once.
+		guard bound == 0, listen(fd, SOMAXCONN) == 0 else {
 			let code = POSIXErrorCode(rawValue: errno) ?? .EIO
 			Darwin.close(fd)
 			throw POSIXError(code)
@@ -141,21 +152,22 @@ final class HeldSocket: @unchecked Sendable {
 	/// down (its client sends no line, or reads no answer).
 	func stopListening() {
 		guard
-			lock.withLock({ () -> Bool in
-				defer { listening = false }
-				if let serving { shutdown(serving, SHUT_RDWR) }
-				return listening
+			state.withLock({ state -> Bool in
+				defer { state.listening = false }
+				if let serving = state.serving { shutdown(serving, SHUT_RDWR) }
+				return state.listening
 			})
 		else { return }
 		// A wait that blocks a thread has a deadline of its own (README, "How the tests are written").
 		if stopped.wait(timeout: .now() + 10) == .timedOut { Issue.record("the held socket's listener did not stop") }
 	}
 
-	/// Stops, closes every connection and removes the directory.
+	/// Stops, closes every connection and removes the directory; again, it does nothing.
 	func close() {
 		stopListening()
-		lock.withLock {
-			for fd in open { Darwin.close(fd) }
+		state.withLock { state in
+			for fd in state.open { Darwin.close(fd) }
+			state.open = []
 		}
 		try? FileManager.default.removeItem(at: directory)
 	}

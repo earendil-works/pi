@@ -329,7 +329,7 @@ extended attribute holding a code signature makes no delta at all (only Mach-O f
 ## Known limits
 
 - The app reaches a Pi whose socket path (`<data directory>/server.sock`) is at most 252 bytes, the longest a socket
-  address on macOS holds (`CommandChannel.swift`); p4 binds a longer one through a short link, which the app does not
+  address on macOS holds (`LocalSocket.swift`); p4 binds a longer one through a short link, which the app does not
   use (`packages/env/docs/paths.md`, "Short links for long socket paths"), and waits for that Pi as for none. A Pi in
   `/Users/<user>/Library/Application Support/Pi/Pis/<name>` stays within it while `<user>` and `<name>` take 197
   bytes or fewer together.
@@ -361,9 +361,9 @@ extended attribute holding a code signature makes no delta at all (only Mach-O f
   with `PiAppDelegate.swift`, the loggers (`Logger+Pi.swift`) and what the app's parts observe (`Observers.swift`) at
   the root. The tests mirror the areas, plus `Support/` (helpers several test files share) and `Scripts/` (tests of
   `scripts/`). The files that need no UI (`SafeAreas.swift`, `WindowState.swift`, `HostBridgeWire.swift`,
-  `BridgeOutbox.swift`, `PagePointer.swift`, `ChildProcess.swift`, `CommandChannel.swift`, `LocalPiState.swift`,
-  `LoginEnvironment.swift`, `PiChoice.swift`, `PiDataStore.swift`, `Quarantine.swift`, `Runtime.swift`,
-  `UpdateMachine.swift`, `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or Sparkle and stay nonisolated, a rule
+  `BridgeOutbox.swift`, `PagePointer.swift`, `ChildProcess.swift`, `CommandChannel.swift`, `LocalSocket.swift`,
+  `LocalPiState.swift`, `LoginEnvironment.swift`, `PiChoice.swift`, `PiDataStore.swift`, `Quarantine.swift`,
+  `Runtime.swift`, `UpdateMachine.swift`, `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or Sparkle and stay nonisolated, a rule
   reviews hold. The window's states (`WindowState.swift`) are ERNDL-1474's "The window's states" with ERNDL-1185's
   recovery, shared with the Windows app and checked against the traces of
   `apps/p4/plugins/host-bridge/spec/reference-window.ts`; the bridge's wire format is
