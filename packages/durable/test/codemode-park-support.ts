@@ -90,6 +90,7 @@ export type Counters = {
  * A chat with code mode (with its deadline task, as `createCodemodeExtension()` installs it, unless `extension` is
  * false: the tool alone) and these tools, each counting its body's runs in `effects` by label:
  * - `gated` (replay-safe): a gate parks it until `Answer` under `ok` allows or denies it; returns `gated <label>`;
+ * - `charge` (not replay-safe): returns `charge <label>` at once, a paid effect a test may gate (`gatedNames`);
  * - `fast`: returns `fast <label>` at once;
  * - `slow`: returns `slow <label>` once `slows.get(label)` resolves (`release(label)`);
  * - `parker` (replay-safe): parks in `execute()` on `Go` under `go`, returns `parker <text>`;
@@ -170,6 +171,10 @@ export function parkChat(options: { readonly extension?: boolean; readonly model
 		tool("gated", "safe", async ({ label = "" }) => {
 			effect(label);
 			return text(`gated ${label}`);
+		}),
+		tool("charge", "unsafe", async ({ label = "" }) => {
+			effect(label);
+			return text(`charge ${label}`);
 		}),
 		tool("fast", "unsafe", async ({ label = "" }) => {
 			effect(label);
