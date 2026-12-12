@@ -318,6 +318,7 @@ function CallItem(props: {
 					card={card}
 					tool={tool}
 					input={input}
+					output={output}
 					part={Detail === undefined ? OUTPUT_PART : { kind: "own", node: <Detail call={tool} /> }}
 				/>
 				<StepNotes diagnostics={tool.diagnostics} />

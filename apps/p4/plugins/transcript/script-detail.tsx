@@ -11,7 +11,7 @@ import { Text } from "@earendil-works/elanor-react";
 import { useMessages, useRegistry } from "@earendil-works/p4/v1/web";
 import { memo, useMemo } from "react";
 import { CallImages, type CallPart, CallParts, DescriptionWords, OUTPUT_PART, StepEnd } from "./call-parts.tsx";
-import { stepInput, timelineStatus } from "./call-step.ts";
+import { stepInput, stepOutput, timelineStatus } from "./call-step.ts";
 import { CallIcon, CallWords, useFailureWord } from "./call-words.tsx";
 import { nestedToolCall } from "./cards.ts";
 import { scriptOutput } from "./codemode-card.ts";
@@ -100,6 +100,7 @@ const NestedStep = memo(function NestedStep(props: { readonly call: NestedCall; 
 					card={card}
 					tool={tool}
 					input={CallInput === undefined ? stepInput(card, tool) : null}
+					output={stepOutput(card, tool)}
 					part={part}
 				/>
 			</Timeline.Panel>

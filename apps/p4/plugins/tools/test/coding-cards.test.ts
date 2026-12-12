@@ -178,7 +178,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 				const panel = await page.browser.evaluate<string>(
 					`document.querySelector(${JSON.stringify(`${step(0)} [role="region"]`)}).innerText.trim()`,
 				);
-				assert.ok(!panel.includes("No output."), `the picture is the output: ${panel}`);
+				assert.equal(panel, "Image", "the picture is the output: nothing after it");
 				assert.equal(await page.browser.evaluate(HARNESS_SHOWN), false);
 				await page.browser.settled("[data-transcript-steps]");
 				await page.browser.screenshot(join(SHOTS, `coding-cards-image-${width}.png`));

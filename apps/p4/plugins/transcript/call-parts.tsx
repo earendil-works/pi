@@ -7,7 +7,7 @@ import { Text } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
 import { useMessages, useMessageText } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
-import { outputShown, type StepPart, type StepPlace, stepLines, stepOutput, timelineStatus } from "./call-step.ts";
+import { outputShown, type StepPart, type StepPlace, stepLines, timelineStatus } from "./call-step.ts";
 import type { StepCode, ToolCall, ToolCard } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { Images } from "./rows/images.tsx";
@@ -25,21 +25,21 @@ export type CallPart =
 export const OUTPUT_PART: CallPart = { kind: "none" };
 
 /**
- * A call's opened parts, where it shows (`place`): `input`, then `part` in place of its output, else its images and its
- * output (its error when it failed; none for a result that is an image); then its status line and its note as
- * `stepLines`' table says.
+ * A call's opened parts, where it shows (`place`): `input`, then `part` in place of its output, else its images and
+ * `output` (`stepOutput`'s: its error when it failed; none for a result that is an image); then its status line and its
+ * note as `stepLines`' table says.
  */
 export function CallParts(props: {
 	readonly place: StepPlace;
 	readonly card: ToolCard | undefined;
 	readonly tool: ToolCall;
 	readonly input: StepCode | null;
+	readonly output: StepCode | null;
 	readonly part: CallPart;
 }) {
-	const { place, card, tool, input, part } = props;
+	const { place, card, tool, input, output, part } = props;
 	const { t } = useMessages(messages);
 	const failed = timelineStatus(tool.status) === "failed";
-	const output = stepOutput(card, tool);
 	const lines = stepLines(place, tool.status, part.kind, outputShown(card, tool, output));
 	return (
 		<>

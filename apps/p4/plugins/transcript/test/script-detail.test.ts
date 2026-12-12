@@ -145,6 +145,9 @@ function shownCalls(w: CodingWorld): Promise<ShownCalls> {
 /** Opens the script's call `index` (0-based) and answers its opened text once shown. */
 async function openCall(w: CodingWorld, index: number): Promise<string> {
 	const item = `${STEP} [data-transcript-nested]:nth-child(${index + 1})`;
+	// Its line drawn for good (the script's step done opening), so the click lands on it: the button only, as a running
+	// call's icon beside it breathes and never settles.
+	await w.page.browser.settled(`${item} button`);
 	await w.page.browser.click(`${item} button`);
 	await w.page.browser.wait(`document.querySelector('${item} [role="region"]')?.checkVisibility() === true`);
 	return w.page.browser.evaluate<string>(`document.querySelector('${item} [role="region"]').textContent`);
@@ -260,6 +263,7 @@ describe("code mode's step in the steps view", { skip: BROWSER_SKIP }, () => {
 			await openScript(w);
 			const item = `${STEP} [data-transcript-nested]`;
 			const opened = `document.querySelector('${item} [role="region"]')?.textContent`;
+			await w.page.browser.settled(`${item} button`);
 			await w.page.browser.click(`${item} button`);
 			await w.page.browser.wait(`${opened}?.includes("streamed bytes") === true`);
 			await read("end");
