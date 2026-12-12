@@ -153,6 +153,7 @@
 - Fixed the TUI rendering without colors under GNU screen when an inherited `COLORTERM` advertised truecolor; pi now uses 256 colors there unless `PI_TRUE_COLOR=1` or `terminal.trueColor` opts in ([#10618](https://github.com/earendil-works/pi/issues/10618))
 - Fixed quoted lists losing the quote color after the bullet, and HTML and LaTeX blocks inside quotes not using the quote color ([#12663](https://github.com/earendil-works/pi/issues/12663))
 - Fixed `@` file autocomplete passing queries that start with `-` to `fd` as options, so `@-test` showed nothing and `@-u` listed ignored files ([#12719](https://github.com/earendil-works/pi/issues/12719), [#12720](https://github.com/earendil-works/pi/pull/12720) by [@acmerfight](https://github.com/acmerfight))
+- Fixed a `/reload` or session resume reordering the system prompt's tool list when an extension registers a tool late (for example in `session_start` after an await), so the next request missed the prompt cache; tools the transcript already declares now keep their declared order ([#12547](https://github.com/earendil-works/pi/issues/12547))
 
 ## [1.7.0] - 2026-11-27
 

@@ -1710,11 +1710,23 @@ export class AgentSession {
 	 *
 	 * The active tools are a set: tools that stay active keep their current order and newly active
 	 * ones are appended, so reordering the same names does not change the prompt (#11495).
+	 * Tools the transcript already declares keep their declared order (#12547).
 	 */
 	private _applyToolLoadout(toolNames: string[]): AgentTool[] {
 		const requested = new Set(toolNames);
 		const kept = this.getActiveToolNames().filter((name) => requested.has(name));
-		const tools = [...new Set([...kept, ...requested])].flatMap((name) => {
+		// Tools the transcript already declares keep their declared order, so a reload or resume
+		// that registers them in another order renders the same prompt sections.
+		const declaredNames = getCurrentTools(this.agent.state.messages).map((tool) => tool.name);
+		const rank = (name: string) => {
+			const index = declaredNames.indexOf(name);
+			return index < 0 ? declaredNames.length : index;
+		};
+		const ordered = [...new Set([...kept, ...requested])]
+			.map((name, index) => [name, index] as const)
+			.sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1])
+			.map(([name]) => name);
+		const tools = ordered.flatMap((name) => {
 			const tool = this._toolRegistry.get(name);
 			return tool && this._getToolExposure(name) !== "hidden" && this._isActivatable(name) ? [tool] : [];
 		});
