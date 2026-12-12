@@ -168,6 +168,17 @@ describe("InteractiveThemeController", () => {
 		expect(unsubscribeTerminalColorScheme).toHaveBeenCalledOnce();
 	});
 
+	it("invalidates after previewing a theme that fails to load", () => {
+		const { ui } = createUi();
+		const controller = createController(ui, () => SettingsManager.inMemory({ theme: "dark" }));
+		vi.mocked(ui.invalidate).mockClear();
+
+		// The failed load installs the system theme, so cached colors are stale either way.
+		controller.preview("no-such-theme");
+		expect(ui.invalidate).toHaveBeenCalledOnce();
+		expect(ui.requestRender).toHaveBeenCalled();
+	});
+
 	it("lets an explicit selection replace the initial theme", async () => {
 		const { ui } = createUi();
 		const firstManager = SettingsManager.inMemory({ theme: "dark" });
