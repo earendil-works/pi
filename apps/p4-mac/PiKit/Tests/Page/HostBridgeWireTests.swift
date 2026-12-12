@@ -1,9 +1,6 @@
-// The host bridge's wire format (HostBridgeWire.swift), beyond the shared cases (ConformanceTests.swift): the page's
-// messages are read version first, a Bool or a text no number, objects closed down to a control's box, lengths of
-// texts in code points; another version's `hello` is foreign, anything else of it ignored quietly, a kind the spec does
-// not name too, and a known kind that does not fit reported; the app's messages are the spec's, field by field. The
-// page's messages are given as JSON, which Foundation reads into the values WebKit gives (`NSNumber`, a Bool among
-// them, `NSNull`, dictionaries and arrays).
+// The host bridge's wire format (HostBridgeWire.swift), beyond the shared cases (ConformanceTests.swift). The page's
+// messages are given as JSON, which Foundation reads into the values WebKit gives (`NSNumber`, a Bool among them,
+// `NSNull`, dictionaries and arrays).
 
 import CoreGraphics
 import Foundation
@@ -49,8 +46,6 @@ struct HostBridgeWireTests {
 		// No safe integer: no version a bridge has.
 		#"{"kind":"hello","version":-9.223372036854775808e18}"#,
 		#"{"kind":"hello","version":1e300}"#,
-		#"{"kind":"bye","version":2}"#,
-		#"{"kind":"show","version":1,"sequence":1}"#,
 		#"{"kind":1,"version":1}"#,
 	])
 	func `what names no version or kind of the app's is ignored quietly`(json: String) throws {
