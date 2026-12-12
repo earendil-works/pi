@@ -17,6 +17,7 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import type { Paged } from "../src/api/v1/testing/frames.ts";
+import { HELD_LINGER_CAP } from "../src/api/v1/web/held.ts";
 
 export {
 	gatedFrames,
@@ -177,4 +178,15 @@ export async function press(w: { readonly page: Paged }, selector: string): Prom
 	})()`);
 	await w.page.browser.evaluate("delete window.__pressed");
 	await w.page.browser.click(selector);
+}
+
+/**
+ * Floods `page`'s held references through `test/plugins/held-flood` (loaded with the page): `HELD_LINGER_CAP`
+ * workspaces held and given back at once, so the cap lets go of every reference that lingered before them. The page's
+ * `data-held-flood` counts the floods done.
+ */
+export async function floodHeld(page: Paged): Promise<void> {
+	await page.browser.evaluate(
+		`void window.dispatchEvent(new CustomEvent("held-flood.run", { detail: ${HELD_LINGER_CAP} }))`,
+	);
 }

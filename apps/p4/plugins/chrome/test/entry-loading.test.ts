@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
-import { gateFrames, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
+import { floodHeld, gateFrames, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { at, chromePage } from "./chrome-page.ts";
 import { drawn, go, MAIN, PLUGINS, scroll, tall } from "./tall-page.ts";
 
@@ -25,7 +25,7 @@ describe("the main area's position while a page loads", { skip: BROWSER_SKIP }, 
 				await drawn(browser, C);
 				// The cap lets go of what A's page held: Back has to load it again.
 				await browser.wait(`document.documentElement.dataset.heldFlood === "0"`);
-				await browser.evaluate(`void window.dispatchEvent(new Event("held-flood.run"))`);
+				await floodHeld(page);
 				await browser.wait(`document.documentElement.dataset.heldFlood === "1"`);
 				await gateFrames(page, "");
 				await browser.back();
@@ -52,7 +52,7 @@ describe("the main area's position while a page loads", { skip: BROWSER_SKIP }, 
 				await go(page, tall([pi, A, C]));
 				await drawn(browser, C);
 				await browser.wait(`document.documentElement.dataset.heldFlood === "0"`);
-				await browser.evaluate(`void window.dispatchEvent(new Event("held-flood.run"))`);
+				await floodHeld(page);
 				await browser.wait(`document.documentElement.dataset.heldFlood === "1"`);
 				await gateFrames(page, "");
 				await browser.back();

@@ -9,7 +9,9 @@
 // reached from no other host's start nor `/v1`, and it and `shared/` import no other host's folder or entry point. An
 // import counts by a relative path and by the base's own package name (resolved through its exports), types included. A
 // plugin's test imports its own plugin's files, `/v1*` (`/v1/testing` included) and the shared helpers under `test/`; a
-// test under `test/` (the base's, and those helpers) imports no plugin's file.
+// test under `test/` (the base's, and those helpers) imports no plugin's file. A test plugin (`test/plugins/<name>/`,
+// bundled as a plugin is) reaches nothing the base's entry points reach by path, through a shared helper neither: it
+// would bundle a second instance of a module every plugin shares through `/v1*`.
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -164,6 +166,22 @@ function reachable(roots: readonly string[]): Set<string> {
 
 /** The base's static graph: every file its production code reaches. */
 const BASE_GRAPH = reachable(PRODUCTION);
+
+/** What the base's entry points reach: one instance per host, which every plugin shares through `/v1*`. */
+const SHARED = reachable(ENTRIES);
+
+/** Every file `roots` reach by relative path (what a bundle of them takes in), the roots included. */
+function reachableByPath(roots: readonly string[]): Set<string> {
+	const reached = new Set<string>();
+	const queue = [...roots];
+	for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+		if (reached.has(file)) continue;
+		reached.add(file);
+		for (const target of relativeTargets(file))
+			if (/\.tsx?$/.test(target) && !reached.has(target)) queue.push(target);
+	}
+	return reached;
+}
 
 /**
  * The base's files only `/v1/testing` reaches (its helpers, which run built-in plugins' code in a test's process): what
@@ -329,6 +347,25 @@ describe("p4's public API", () => {
 			[],
 			"an import past a test's own plugin: use /v1*, /v1/testing or a shared test/ helper",
 		);
+	});
+
+	it("a test plugin bundles no file the base's entry points share: it takes them through /v1*", () => {
+		// A plugin is bundled with what it imports by path (through a shared test/ helper too): a module `/v1*` shares
+		// would be a second instance in it, state and all (a page host no page binds).
+		const folders = readdirSync(join(APP, "test/plugins"), { withFileTypes: true }).filter((entry) =>
+			entry.isDirectory(),
+		);
+		// Each import into the shared code, where the bundle steps into it.
+		const copies = folders.flatMap(({ name }) =>
+			[...reachableByPath(sources(`test/plugins/${name}`))]
+				.filter((file) => !SHARED.has(file))
+				.flatMap((file) =>
+					relativeTargets(file)
+						.filter((target) => SHARED.has(target))
+						.map((target) => `${file} -> ${target}`),
+				),
+		);
+		assert.deepEqual(copies, [], "a test plugin's import of the base's shared code: take it from /v1*");
 	});
 
 	it("package.json maps the four contract patterns, and no plugin's folder takes a facet's name", () => {
