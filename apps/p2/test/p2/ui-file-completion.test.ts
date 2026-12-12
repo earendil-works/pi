@@ -111,6 +111,18 @@ describe("web composer file completion", { skip: !browserTests }, () => {
 		await clear();
 	});
 
+	// pi #12758: Enter before the refreshed list arrives applies the item to the token as it is now.
+	it("applies an item of a list shown for a shorter token to the whole token", async () => {
+		await browser.call("Input.insertText", { text: "see @sr" });
+		await browser.wait(`document.querySelector('.file-completion .selected')?.textContent.startsWith('src/')`);
+		await enter(browser);
+		await browser.wait(`document.querySelector('.file-completion')?.textContent.includes('parser.ts')`);
+		await browser.call("Input.insertText", { text: "pa" });
+		await enter(browser);
+		await browser.wait(`${composerText}==='see src/parser.ts '`);
+		await clear();
+	});
+
 	it("never completes @pi as a file; out-of-scope prefixes show the hint", async () => {
 		await browser.call("Input.insertText", { text: "ask @pi" });
 		await new Promise((resolve) => setTimeout(resolve, 400));

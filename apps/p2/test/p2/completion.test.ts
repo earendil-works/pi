@@ -18,7 +18,7 @@ import {
 	extractPathPrefix,
 	outOfScope,
 	pathItems,
-	removeTrigger,
+	removeTriggers,
 	withRemovedTrigger,
 } from "../../src/runtime/completion.ts";
 import { FileIndex } from "../../src/runtime/file-index.ts";
@@ -74,7 +74,7 @@ test("prefix extraction, quoting and insertion follow pi-tui", () => {
 test("an applied item loses its trigger, and completion continues in its token until the token changes", () => {
 	const item = { value: "@src/", label: "src/", trigger: "@" };
 	const applied = applyFileCompletion("see @sr", 7, item, "@sr");
-	const removed = removeTrigger(applied.line, applied.cursorCol, 4, item);
+	const removed = removeTriggers(applied.line, applied.cursorCol, 4, item, undefined);
 	assert.deepEqual(removed, {
 		text: "see src/",
 		cursor: 8,
@@ -86,9 +86,24 @@ test("an applied item loses its trigger, and completion continues in its token u
 		removed: removed.removed,
 	});
 	// An `@` that is part of the name stays: `@ty` inserts `@@types/`, the text keeps `@types/`.
-	assert.equal(removeTrigger("@@types/", 8, 0, { value: "@@types/", label: "@types/", trigger: "@" }).text, "@types/");
+	assert.equal(
+		removeTriggers("@@types/", 8, 0, { value: "@@types/", label: "@types/", trigger: "@" }, undefined).text,
+		"@types/",
+	);
 	// An item without a trigger (chat mode's `@pi`) keeps its text.
-	assert.equal(removeTrigger("ask @pi ", 8, 4, { value: "@pi", label: "@pi" }).text, "ask @pi ");
+	assert.equal(removeTriggers("ask @pi ", 8, 4, { value: "@pi", label: "@pi" }, undefined).text, "ask @pi ");
+	// An item that replaced only part of the token (`ma` in `@src/=ma`): the `@` the view put back goes too.
+	const view = withRemovedTrigger("see src/=ma", 11, removed.removed);
+	const partial = applyFileCompletion(view.text, view.cursor, { value: "main.ts", label: "main.ts" }, "ma");
+	assert.equal(
+		removeTriggers(partial.line, partial.cursorCol, 10, { value: "main.ts", label: "main.ts" }, view.removed).text,
+		"see src/=main.ts",
+	);
+	// Without its `@`, a path starting a message must not read as a shell command.
+	assert.deepEqual(
+		atItems([{ path: "!date", dir: false }], { isQuotedPrefix: false }).map((entry) => entry.value),
+		["@./!date"],
+	);
 	// The token changed (an edit before it, the path shortened, the caret left, a separator): forgotten.
 	for (const [text, cursor] of [
 		["Isee src/ma", 11],

@@ -104,10 +104,13 @@ export function buildCompletionValue(
 	path: string,
 	options: { isDirectory: boolean; isAtPrefix: boolean; isQuotedPrefix: boolean },
 ): string {
-	const needsQuotes = options.isQuotedPrefix || separator.test(path);
 	const prefix = options.isAtPrefix ? "@" : "";
-	if (!needsQuotes) return `${prefix}${path}`;
-	return `${prefix}"${path}"`;
+	// Without its `@` (the editor removes the trigger), a path starting a message must not read as a shell command
+	// (`!cmd` in the TUI): pi-tui writes `!date` as `./!date`. Completion is cwd-relative, so no `/` paths come here.
+	const text = options.isAtPrefix && path.startsWith("!") ? `./${path}` : path;
+	const needsQuotes = options.isQuotedPrefix || separator.test(text);
+	if (!needsQuotes) return `${prefix}${text}`;
+	return `${prefix}"${text}"`;
 }
 
 /** The `@` token before the cursor (`@src/ma`, `@"my file`), or null. */
@@ -239,29 +242,39 @@ export function withRemovedTrigger(
 }
 
 /**
- * After `item` was inserted at `start` (`applyFileCompletion`): removes its `trigger` from the text and returns where it
- * was, so completion continues in the inserted token (`withRemovedTrigger`).
+ * After `applyFileCompletion` replaced the token at `start` of the text `withRemovedTrigger` gave (pi-tui Editor's
+ * `insertCompletion`): removes the trigger that view put back (`shown`) when it is still before `start` (the item
+ * replaced less than the whole token), and the item's own `trigger`, returning where the latter was so completion
+ * continues in the inserted token.
  */
-export function removeTrigger(
+export function removeTriggers(
 	text: string,
 	cursor: number,
 	start: number,
 	item: CompletionItem,
+	shown: RemovedTrigger | undefined,
 ): { text: string; cursor: number; removed: RemovedTrigger | undefined } {
+	let at = start;
+	if (shown && shown.at < at) {
+		text = text.slice(0, shown.at) + text.slice(shown.at + shown.trigger.length);
+		at -= shown.trigger.length;
+		cursor -= shown.trigger.length;
+	}
 	const trigger = item.trigger;
-	if (!trigger || !text.startsWith(trigger, start) || cursor < start + trigger.length) {
+	if (!trigger || !item.value.startsWith(trigger) || !text.startsWith(trigger, at) || cursor < at + trigger.length) {
 		return { text, cursor, removed: undefined };
 	}
-	const before = text.slice(0, start);
+	text = text.slice(0, at) + text.slice(at + trigger.length);
+	cursor -= trigger.length;
 	return {
-		text: before + text.slice(start + trigger.length),
-		cursor: cursor - trigger.length,
+		text,
+		cursor,
 		// Without the space after a file, so a backspace back into it continues the completion.
 		removed: {
 			trigger,
-			at: start,
-			before,
-			inserted: text.slice(start + trigger.length, Math.min(cursor, start + item.value.length)),
+			at,
+			before: text.slice(0, at),
+			inserted: text.slice(at, Math.min(cursor, at + item.value.length - trigger.length)),
 		},
 	};
 }

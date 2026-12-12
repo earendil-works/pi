@@ -130,20 +130,30 @@ function parsePathPrefix(prefix: string): { rawPrefix: string; isAtPrefix: boole
 // trigger, so the Editor keeps it out of the text.
 const AT_TRIGGER = "@";
 
+// A file directly under `/` (`/export`): the only absolute path a slash command could take for its name.
+const singleSegmentAbsolutePathRegex = /^\/[^/]+$/;
+
 function buildCompletionValue(
 	path: string,
 	options: { isDirectory: boolean; isAtPrefix: boolean; isQuotedPrefix: boolean },
 ): string {
-	const needsQuotes = options.isQuotedPrefix || autocompleteSeparatorRegex.test(path);
 	const prefix = options.isAtPrefix ? "@" : "";
+	// Without its `@` (the Editor removes the trigger), a path that starts a prompt must not read as a command: `!date`
+	// would run a shell command and `/export` a slash command. Written as `./!date` and `"/export"`, the text itself says
+	// it is a path, so nothing has to remember where it came from.
+	const text = options.isAtPrefix && path.startsWith("!") ? `./${path}` : path;
+	const needsQuotes =
+		options.isQuotedPrefix ||
+		autocompleteSeparatorRegex.test(text) ||
+		(options.isAtPrefix && singleSegmentAbsolutePathRegex.test(text));
 
 	if (!needsQuotes) {
-		return `${prefix}${path}`;
+		return `${prefix}${text}`;
 	}
 
 	const openQuote = `${prefix}"`;
 	const closeQuote = '"';
-	return `${openQuote}${path}${closeQuote}`;
+	return `${openQuote}${text}${closeQuote}`;
 }
 
 // Use fd to walk directory tree (fast, respects .gitignore)

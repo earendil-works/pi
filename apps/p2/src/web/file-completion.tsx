@@ -19,7 +19,7 @@ import {
 	pathCompletion,
 	pathItems,
 	type RemovedTrigger,
-	removeTrigger,
+	removeTriggers,
 	shouldTriggerFileCompletion,
 	withRemovedTrigger,
 } from "../runtime/completion.ts";
@@ -33,7 +33,12 @@ const WALKING_MS = 250;
 /** The FileIndex reference (it leases the workspace watch) outlives a blur this long. */
 const RELEASE_MS = 30_000;
 
-type Popover = { items: CompletionItem[]; prefix: string; selected: number; hint?: string };
+/**
+ * The open list: its items for the token `prefix`, which starts at `start` of the text completion saw (with a removed
+ * trigger back in place), after the text `before`. An item applies to that token as it is when chosen.
+ */
+type Popover = Token & { items: CompletionItem[]; selected: number; hint?: string };
+type Token = { prefix: string; start: number; before: string };
 export type FileCompletion = {
 	popover: Popover | undefined;
 	/** Handles the key when completion owns it (call first); true means "consumed". */
@@ -88,6 +93,10 @@ export function useFileCompletion(
 		const view = withRemovedTrigger(element.value, element.selectionStart, removed.current);
 		removed.current = view.removed;
 		const before = view.text.slice(0, view.cursor);
+		const token = (prefix: string): Token => {
+			const start = view.cursor - prefix.length;
+			return { prefix, start, before: view.text.slice(0, start) };
+		};
 		const at = extractAtPrefix(before);
 		const id = ++request.current;
 		clearTimeout(timer.current);
@@ -99,12 +108,12 @@ export function useFileCompletion(
 			}
 			const mention: CompletionItem[] = mentionItems(rawPrefix, options.mention);
 			if (outOfScope(rawPrefix)) {
-				setPopover({ items: mention, prefix: at, selected: 0, hint: "Completion covers the session directory" });
+				setPopover({ items: mention, ...token(at), selected: 0, hint: "Completion covers the session directory" });
 				return true;
 			}
 			timer.current = setTimeout(() => {
 				if (!live) {
-					setPopover(mention.length ? { items: mention, prefix: at, selected: 0 } : undefined);
+					setPopover(mention.length ? { items: mention, ...token(at), selected: 0 } : undefined);
 					return;
 				}
 				void live
@@ -122,7 +131,7 @@ export function useFileCompletion(
 							items.length || hint
 								? {
 										items,
-										prefix: at,
+										...token(at),
 										selected:
 											previous?.prefix === at
 												? Math.max(0, Math.min(previous.selected, items.length - 1))
@@ -146,7 +155,7 @@ export function useFileCompletion(
 		const prefix = extractPathPrefix(before, true) ?? "";
 		const { rawPrefix, isAtPrefix, isQuotedPrefix } = parsePathPrefix(prefix);
 		if (outOfScope(rawPrefix)) {
-			setPopover({ items: [], prefix, selected: 0, hint: "Completion covers the session directory" });
+			setPopover({ items: [], ...token(prefix), selected: 0, hint: "Completion covers the session directory" });
 			return true;
 		}
 		if (!live) return false;
@@ -156,30 +165,40 @@ export function useFileCompletion(
 				if (id !== request.current) return;
 				const items = pathItems(listed.entries, rawPrefix, { isAtPrefix, isQuotedPrefix });
 				// pi: a single match is applied at once.
-				if (items.length === 1) apply(items[0]!, prefix);
-				else setPopover(items.length ? { items, prefix, selected: 0 } : undefined);
+				if (items.length === 1) apply(items[0]!, token(prefix));
+				else setPopover(items.length ? { items, ...token(prefix), selected: 0 } : undefined);
 			})
 			.catch(() => {});
 		return true;
 	};
 
-	const apply = (item: CompletionItem, prefix: string): void => {
+	/**
+	 * Applies `item` to the token the list was computed for, as it is now: the text may have changed since (a key typed
+	 * before the refreshed list arrived). Nothing is applied when the caret left the token.
+	 */
+	const apply = (item: CompletionItem, token: Token): void => {
 		const element = textarea.current;
 		if (!element) return;
-		const { text: value, cursor } = withRemovedTrigger(element.value, element.selectionStart, removed.current);
-		const lineStart = value.lastIndexOf("\n", cursor - 1) + 1;
-		const lineEnd = value.indexOf("\n", cursor);
-		const end = lineEnd === -1 ? value.length : lineEnd;
-		const result = applyFileCompletion(value.slice(lineStart, end), cursor - lineStart, item, prefix);
-		const applied = removeTrigger(
-			value.slice(0, lineStart) + result.line + value.slice(end),
+		// An answer still pending for the old token must not reopen the list over the applied text.
+		request.current++;
+		clearTimeout(timer.current);
+		setPopover(undefined);
+		const view = withRemovedTrigger(element.value, element.selectionStart, removed.current);
+		const lineStart = view.text.lastIndexOf("\n", view.cursor - 1) + 1;
+		if (token.start < lineStart || view.cursor < token.start || !view.text.startsWith(token.before)) return;
+		const lineEnd = view.text.indexOf("\n", view.cursor);
+		const end = lineEnd === -1 ? view.text.length : lineEnd;
+		const prefix = view.text.slice(token.start, view.cursor);
+		const result = applyFileCompletion(view.text.slice(lineStart, end), view.cursor - lineStart, item, prefix);
+		const applied = removeTriggers(
+			view.text.slice(0, lineStart) + result.line + view.text.slice(end),
 			lineStart + result.cursorCol,
-			cursor - prefix.length,
+			token.start,
 			item,
+			view.removed,
 		);
 		removed.current = applied.removed;
 		setDraft(applied.text);
-		setPopover(undefined);
 		const caret = applied.cursor;
 		requestAnimationFrame(() => {
 			element.setSelectionRange(caret, caret);
@@ -204,7 +223,7 @@ export function useFileCompletion(
 			}
 			if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey && count) {
 				event.preventDefault();
-				apply(popover.items[popover.selected]!, popover.prefix);
+				apply(popover.items[popover.selected]!, popover);
 				return true;
 			}
 			if (event.key === "Escape") {
@@ -248,7 +267,7 @@ export function useFileCompletion(
 		},
 		choose: (selected) => {
 			const item = popover?.items[selected];
-			if (item && popover) apply(item, popover.prefix);
+			if (item && popover) apply(item, popover);
 		},
 	};
 }
