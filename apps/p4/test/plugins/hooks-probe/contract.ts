@@ -1,10 +1,11 @@
 // The hooks probe's kind and texts (`test/plugins/hooks-probe/`): a bell, whose Hear tick gives its event `rang` and
 // its state `rings` (the rings its caller's binding counted), and whose Pull tick gives `ring` (one more ring, the
 // event fired; refused with a message of the probe's own when asked to). The texts' first catalog is English; the web
-// facet adds a partial `de-AT` and `de` (`PARTIAL`), for the language's chain; and the probe's preference `Flag`. Data
-// only: every facet imports it.
+// facet adds a partial `de-AT` and `de` (`PARTIAL`), for the language's chain; and the probe's preference `Flag` and
+// Selection `Places`. Data only: every facet imports it.
 
 import { bool, editor, int, method, obj, opt, participant, type Translation } from "@earendil-works/p4/v1";
+import { Place } from "../../../src/api/v1/testing/places/contract.ts";
 import { hooksProbePlugin } from "./plugin.ts";
 
 /** The probe's texts, in English. */
@@ -56,3 +57,13 @@ export const BellKind = hooksProbePlugin.thing("bell", {
 
 /** A preference of the probe's own, for `usePreference` (the identity probe). */
 export const Flag = hooksProbePlugin.preference<boolean>("flag", { version: 1, schema: bool(), default: false });
+
+/**
+ * The places right in a workspace, by name: a Selection of the probe's own, for `useSelection` (the identity probe). Of
+ * a workspace kind: a Selection of thing kinds is its owners' alone.
+ */
+export const Places = hooksProbePlugin.selection("places", {
+	kinds: [Place],
+	depth: "here",
+	sort: [{ by: "name", dir: "asc" }],
+});

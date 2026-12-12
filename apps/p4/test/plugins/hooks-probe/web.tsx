@@ -5,7 +5,7 @@
 // naming session `s` with `useAgentName`, and with `watch` that session's `useWorkspace` beside them), `action`
 // (`useAction` on the bell), `texts` (`useMessageText` and `useErrorText`), `events` (`useEvents` on the bell's
 // `rang`: a listener that can re-render and unmount, and a control that stays), and the identity probes `identity`,
-// `loops` and `fresh` (`identity.tsx`, with the bell `t` in `w`). With `lazy` the hook mounts only on a
+// `loops` and `fresh` (`identity.tsx`, with the bell `t` in `w`; `identity` with the session `s` and the box `b` too). With `lazy` the hook mounts only on a
 // click (`[data-mount]`), so a test can hold back the page's link frames first. What a test counts is kept in
 // `globalThis.hooksProbe`. Test code: plain elements.
 
@@ -133,7 +133,7 @@ function Probe({ query }: { readonly query: URLSearchParams }) {
 		case "events":
 			return <Held workspace={w} thing={t} render={(ref) => <EventsProbe bell={ref} />} />;
 		case "identity":
-			return <IdentityProbe w={w} t={t} />;
+			return <IdentityProbe w={w} t={t} s={query.get("s")} b={query.get("b")} />;
 		case "loops":
 			return <LoopsProbe w={w} t={t} />;
 		case "fresh":

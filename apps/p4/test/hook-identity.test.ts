@@ -1,15 +1,18 @@
 // The page hooks keep their identity while nothing changed (page.md, "Identity"), on the hooks probe's identity probes
 // (`test/plugins/hooks-probe/identity.tsx`): every hook `/v1/web` and the built-in page contracts export
 // (`test/web-hooks.ts`) has a fixture there or an exemption here naming why; each fixture's answer is the same object
-// over five re-renders that change nothing, on a target page, an app page, with a list's rows ready and with holds
-// denied; and the pattern that loops on an unstable answer (a value memoized on it, reflected into a parent's state by
+// over five re-renders that change nothing, on a target page, an app page, with a list's rows ready (a Selection's and
+// a thing held as an interface too), with holds denied, and for the machine's owner with the pickers, the "all" lists
+// and a session's hooks ready; and the pattern that loops on an unstable answer (a value memoized on it, reflected into a parent's state by
 // an effect) reflects nothing on a re-render. A real change giving the next answer: `hook-fresh.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import type { ThingId } from "@earendil-works/p4/v1";
+import { type SessionId, sessionOf, type ThingId } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import { closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
+import { BY } from "./things/kind-server.ts";
 import { exportedHooks } from "./web-hooks.ts";
 
 /** The exported hooks with no fixture, and why. */
@@ -19,9 +22,13 @@ const EXEMPT: Readonly<Record<string, string>> = {
 	useMakeState: "answers nothing",
 	useMentionSearch: "answers nothing",
 	usePageState: "Chord's: a new pair per render, each member stable (page.md, Identity, the exceptions)",
-	useSelection: "needs a registered Selection; it answers through usePagedHold, as useArchived does",
-	useThingAs: "needs a kind implementing an interface; its ready answer is one per useThingHold answer",
 };
+
+/** The probe with a kind implementing an interface: the box, for `useThingAs`. */
+const THING_AS = "test/plugins/thing-as-probe";
+
+/** The box's kind (`thing-as-probe`'s `Box`). */
+const BOX = ids.kind("p4-test-thing-as-probe.box");
 
 /** The identity probe's counts (`identityCounts.identity`). */
 type IdentityCounts = {
@@ -80,25 +87,35 @@ function assertSame(counts: IdentityCounts): void {
 	);
 }
 
+/** Makes a box (a thing implementing the gauge) in Team, as server code. */
+function box(w: HooksWorld): Promise<ThingId> {
+	return w.store(async (s, ctx) =>
+		ids.thing(await s.make({ kind: BOX, name: "Box", workspace: w.team, input: {}, by: BY }, ctx)),
+	);
+}
+
 describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 	let w: HooksWorld;
 	let bell: ThingId;
+	let b: ThingId;
 
 	beforeEach(async () => {
-		w = await hooksWorld();
+		w = await hooksWorld({ plugins: [THING_AS] });
 		// Editor on the bell: Hear and Pull, so `useThing` holds it ready.
 		bell = ids.thing(await w.bell({ role: "editor" }));
+		b = await box(w);
 	});
 
 	afterEach(() => closeChecked(w));
 
 	it("every exported hook answering something has a fixture, every other an exemption", async () => {
-		await w.probe("identity", { w: w.team, t: bell });
+		await w.probe("identity", { w: w.team, t: bell, b });
 		await w.shows("[data-identity-bump]");
 		const fixtures = new Set(await w.value<string[]>("identityCounts.identity.names"));
-		const missing = exportedHooks().filter((name) => !fixtures.has(name) && EXEMPT[name] === undefined);
+		const exported = exportedHooks();
+		const missing = exported.filter((name) => !fixtures.has(name) && EXEMPT[name] === undefined);
 		assert.deepEqual(missing, [], "every exported hook has a fixture or an exemption");
-		const stale = [...fixtures, ...Object.keys(EXEMPT)].filter((name) => !exportedHooks().includes(name));
+		const stale = [...fixtures, ...Object.keys(EXEMPT)].filter((name) => !exported.includes(name));
 		assert.deepEqual(stale, [], "no fixture or exemption names a hook no longer exported");
 	});
 
@@ -106,7 +123,7 @@ describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 		const counts = await identityAt(
 			w,
 			`/w/${w.pi}/${w.team}/t/${bell}`,
-			{ view: "p4-test-hooks-probe.bell", w: w.team, t: bell },
+			{ view: "p4-test-hooks-probe.bell", w: w.team, t: bell, b },
 			{ usePageView: "target", useThing: "ready", useThings: "ready", useWorkspace: "ready", useMe: "person" },
 		);
 		assertSame(counts);
@@ -116,7 +133,7 @@ describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 		const counts = await identityAt(
 			w,
 			`/w/${w.pi}/${w.team}`,
-			{ app: "pi.coding.app", w: w.team, t: bell },
+			{ app: "pi.coding.app", w: w.team, t: bell, b },
 			{ usePageView: "app", useThing: "ready", useThings: "ready", useWorkspace: "ready", useMe: "person" },
 		);
 		assertSame(counts);
@@ -126,8 +143,16 @@ describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 		const counts = await identityAt(
 			w,
 			`/w/${w.team}`,
-			{ w: w.team, t: bell },
-			{ useThings: "ready", usePeople: "ready", useArchived: "ready", useManagedThings: "ready", useMe: "person" },
+			{ w: w.team, t: bell, b },
+			{
+				useThings: "ready",
+				usePeople: "ready",
+				useArchived: "ready",
+				useManagedThings: "ready",
+				useSelection: "ready",
+				useThingAs: "ready",
+				useMe: "person",
+			},
 		);
 		assertSame(counts);
 	});
@@ -136,7 +161,7 @@ describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 		const counts = await identityAt(
 			w,
 			`/w/${w.team}`,
-			{ w: w.secret, t: bell },
+			{ w: w.secret, t: bell, b },
 			{ useWorkspace: "denied", useThings: "denied", useThing: "denied", useMe: "person" },
 		);
 		assertSame(counts);
@@ -165,5 +190,50 @@ describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 			if (looping.length === 0) break;
 		}
 		assert.deepEqual(looping, [], "a re-render reflects nothing: each parent renders once");
+	});
+});
+
+describe("the page hooks' identity, the owner's", { skip: BROWSER_SKIP }, () => {
+	let w: HooksWorld;
+	let bell: ThingId;
+	let b: ThingId;
+	let session: SessionId;
+
+	beforeEach(async () => {
+		// The machine's owner: every picker and the "all" lists answer, the agents picker reads its pages.
+		w = await hooksWorld({ plugins: [THING_AS], owner: true });
+		bell = ids.thing(await w.bell());
+		b = await box(w);
+		session = sessionOf(
+			await w.store((s, ctx) =>
+				s.makeWorkspace({ kind: SessionWorkspace.name, workspace: w.team, name: "Deploy", input: {}, by: BY }, ctx),
+			),
+		);
+	});
+
+	afterEach(() => closeChecked(w));
+
+	it("keep their identity with the pickers, the all lists and a session ready", async () => {
+		const counts = await identityAt(
+			w,
+			`/w/${w.team}`,
+			{ w: w.team, t: bell, b, s: session },
+			{
+				useAgentsPicker: "ready",
+				usePicker: "ready",
+				useInviteLinks: "ready",
+				useAllPeople: "ready",
+				useAllGroups: "ready",
+				useAllInviteLinks: "ready",
+				useRolePlaces: "ready",
+				useSelection: "ready",
+				useThingAs: "ready",
+				useSessionAgent: "defined",
+				useMainConversation: "defined",
+				useConversationLocation: "defined",
+				useMe: "person",
+			},
+		);
+		assertSame(counts);
 	});
 });

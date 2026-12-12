@@ -1,8 +1,9 @@
 // The page hooks' browser tests' world (`thing-page.test.ts`, `names.test.ts`, `texts.test.ts`, `contract.web.test.ts`,
-// `test/web.test.ts`, the notes rows in `plugins/notes/test/notes-view.test.ts`): a test server with the hooks probe
-// (`test/plugins/hooks-probe/`), the chrome left out; a workspace Team right below Pi where the page's person, Anna, is
-// an Editor, and Secret beside it, where she has no role; the things the cases make there are the real store's, which the
-// World serves (`Locate` for `ThingPart`: where Anna sees a thing, its kind). It records every frame the page's links
+// `test/web.test.ts`, `hook-identity.test.ts`, `hook-fresh.test.ts`, the notes rows in
+// `plugins/notes/test/notes-view.test.ts`): a test server with the hooks probe (`test/plugins/hooks-probe/`), the chrome
+// left out; a workspace Team right below Pi where Anna is an Editor, and Secret beside it, where she has no role; the
+// page signed in as Anna, or as the machine's owner (`owner`); the things the cases make there are the real store's,
+// which the World serves (`Locate` for `ThingPart`: where Anna sees a thing, its kind). It records every frame the page's links
 // send, from the first document on, with `page-world.ts`'s recorder, whose gate holds back the frames from the first
 // one naming a text until the test lets them go (`gate`, `release`): a hold so held stays loading on the page for as
 // long as the test needs, with no timing of its own. With `scheduleLongTimers` the page's long
@@ -26,6 +27,7 @@ import {
 	ids,
 	type OpenedPage,
 	openPage,
+	owner,
 	Place,
 	TEST_PLACES,
 	type TestThings,
@@ -126,18 +128,23 @@ export function takeMessageReports(w: HooksWorld, count: number): void {
 	for (const line of logged) assert.match(line, /^chord page: Object \{ kind: messages, report: Object \}$/);
 }
 
-/** A world whose page is signed in as Anna, with the plugins `plugins` and the built-ins `leaveOut` left out too. */
+/**
+ * A world whose page is signed in as Anna (with `owner`, as the machine's owner), with the plugins `plugins` and the
+ * built-ins `leaveOut` left out too.
+ */
 export async function hooksWorld(
 	options: {
 		readonly plugins?: readonly string[];
 		readonly leaveOut?: readonly string[];
 		readonly viewport?: Viewport;
 		readonly colorScheme?: "light" | "dark";
+		readonly owner?: true;
 	} = {},
 ): Promise<HooksWorld> {
 	let pi = "";
 	let team = "";
 	let secret = "";
+	let annaId: PersonId | undefined;
 	const page = await openPage(
 		{
 			plugins: ["test/plugins/hooks-probe", TEST_PLACES, ...(options.plugins ?? [])],
@@ -162,6 +169,7 @@ export async function hooksWorld(
 					team = await make("Team");
 					secret = await make("Secret");
 					const id = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
+					annaId = id;
 					await store.setRole(
 						{
 							workspace: ids.workspace(team),
@@ -172,13 +180,15 @@ export async function hooksWorld(
 						},
 						ctx,
 					);
-					return { kind: "person", person: id, name: "Anna" } as const;
+					return options.owner === true
+						? owner(server, ctx)
+						: ({ kind: "person", person: id, name: "Anna" } as const);
 				}, ctx),
 		},
 		context,
 	);
 	await recordFrames(page);
-	const anna = page.as.person;
+	const anna = annaId!;
 	const store: HooksWorld["store"] = (write) =>
 		page.server.host.root(async (ctx) => write(await thingsStore(page.server.host, ctx), ctx), context);
 	const role: HooksWorld["role"] = async (thing, role) => {
