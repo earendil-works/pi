@@ -1722,7 +1722,9 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   unless it was renamed in Pi since. Signed out, or with the sync off, nothing in Pi changes; a sign-in to another
   organization leaves the first one's. A thing deleted by hand isn't made again until an owner adds it back from the
   Radius thing's Settings, which list the machines with their state and where each is in Pi, and offer "Add a machine"
-  (a one-time code with the `sh` and PowerShell install commands). Edit gives `machine` (its Radius id) and `problem`
+  (a one-time code with the `sh` and PowerShell install commands). A machine's thing is made with its Radius server id
+  as its key (section 4, "Things kept by server code keep their id"): made again (back in the listing, added back), it
+  has the same id, and sessions working on it keep their location. Edit gives `machine` (its Radius id) and `problem`
   (each channel's last outcome, whatever the keeper's status: in plain words, a status or fixed reason as details, never
   Radius's body). The owners' `RadiusMachines` lists their machines (kind `env`), enrolls one and removes one at Radius
   (with the sync on, its thing goes too); deleting the thing leaves the machine enrolled. Every channel
@@ -4124,9 +4126,11 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   an owner turns it off), the plugin keeps exactly one Radius model provider (`pi.radius.model-provider`) in Pi, made by
   the owner and named "Radius": at a sign-in, when the switch is turned on, and at the start when it is missing. Turned
   off, the plugin deletes the one it made; deleted by hand, the switch turns off and it isn't made again; signed out, it
-  stays. A provider an owner made by hand is left alone. The same way, while its second switch "Add Radius tools to
+  stays. It is made with the key `models` (section 4, "Things kept by server code keep their id"): on again, it comes
+  back under the same id, and every model choice naming it works again. A provider an owner made by hand is left
+  alone. The same way, while its second switch "Add Radius tools to
   Pi" is on (it is until an owner turns it off), the plugin keeps exactly one MCP server in Pi (the mcp plugin's kind),
-  named "radius", made by the plugin at the gateway's `/mcp`, signed in through the plugin's sign-in source
+  named "radius", made by the plugin at the gateway's `/mcp` with the key `mcp`, signed in through the plugin's sign-in source
   (`McpSignInSources`, `/v1/server/mcp`: the Pi's Radius sign-in, its token fresh at each request, for that address only;
   only the source's maker makes such a server, and nobody changes its address or signs it in otherwise). Agents get
   its tools as any MCP server's (`mcp__radius__<tool>`), through Use where it lives: Pi, so every session there by

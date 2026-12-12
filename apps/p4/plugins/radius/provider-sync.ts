@@ -1,6 +1,7 @@
 // The Radius model provider the plugin keeps in Pi (`ProviderSync`, server code of this plugin only; how it is kept:
-// `kept-thing.ts`): named "Radius models", made by the owner; its kind's making claims it (`made`), its deletion tells
-// `gone`.
+// `kept-thing.ts`): named "Radius models", made by the owner under the key `models`, so it comes back under the same id
+// when it is made again and every model choice naming it works again; its kind's making claims it (`made`), its
+// deletion tells `gone`.
 
 import { bool, type FacetHost, method, obj, type P4Principal } from "@earendil-works/p4/v1";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
@@ -36,6 +37,9 @@ const Provided = radiusPlugin.document("provider", {
 /** What the plugin names its provider. */
 const NAME = "Radius models";
 
+/** The key the plugin's provider is made under: its id derives from it (`thingIdFor`). */
+const KEY = "models";
+
 /** Serves `ProviderSync` on `host`. */
 export function serveProviderSync(host: FacetHost<P4Principal>): void {
 	host.serve(ProviderSync, (_params, self) => {
@@ -43,9 +47,9 @@ export function serveProviderSync(host: FacetHost<P4Principal>): void {
 		const keeping = keepOne(self, self.document(Provided), "model provider", async (ctx) => {
 			const workspace = await things.pi({}, ctx);
 			const by = { kind: "person", person: await things.owner({}, ctx) } as const;
-			await makeThing(things, RadiusModelProvider, { workspace, name: NAME, input: {}, by }, ctx);
-			// Its kind's making claimed it (`made`).
-			return undefined;
+			const made = { workspace, name: NAME, input: {}, by, key: KEY };
+			// Its kind's making claimed it (`made`); one that stood already is claimed here.
+			return (await makeThing(things, RadiusModelProvider, made, ctx)).thing;
 		});
 		return {
 			on: keeping.on,

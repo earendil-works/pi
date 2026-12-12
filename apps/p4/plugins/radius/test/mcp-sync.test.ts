@@ -1,6 +1,7 @@
 // Radius's MCP server the plugin keeps in Pi (`mcp-sync.ts`), on a real server against a stand-in Radius, signed in
 // through the real plugin: one is made at sign-in with the switch on (named "radius", by the plugin, at the gateway's
-// `/mcp`, signed in through the plugin's source), none with it off; turning it off deletes it and on makes it again;
+// `/mcp`, signed in through the plugin's source), none with it off; turning it off deletes it and on makes it again
+// under the same id;
 // deleted by hand it stays deleted and the switch reads off; signed out it stays; nobody else makes a server with the
 // source, nor changes its address; the switch is an owner's.
 
@@ -15,6 +16,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { type McpServerId, McpServerKind } from "@earendil-works/p4/v1/mcp";
+import { thingIdFor } from "@earendil-works/p4/v1/server";
 import { person, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";
@@ -126,14 +128,15 @@ describe("Radius's MCP server kept in Pi", () => {
 		assert.deepEqual(await servers(), [], "none with the switch off");
 	});
 
-	it("is deleted when the switch is turned off, and made again when it is turned on", async () => {
+	it("is deleted when the switch is turned off, and made again under the same id when it is turned on", async () => {
 		await w.signIn();
 		const [first] = await serversUntil((now) => now.length === 1);
 		await setTools(false);
 		assert.deepEqual(await servers(), [], "deleted when turned off");
 		await setTools(true);
 		const [again] = await serversUntil((now) => now.length === 1);
-		assert.notEqual(again?.thing, first?.thing, "made again");
+		assert.equal(again?.thing, first?.thing, "made again under the same id");
+		assert.equal(first?.thing, thingIdFor(w.pi, McpServerKind, "mcp"), "its id derives from its key");
 	});
 
 	it("stays deleted once deleted by hand, and the switch reads off", async () => {

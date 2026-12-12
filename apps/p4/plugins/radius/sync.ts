@@ -6,8 +6,9 @@
 // Radius unless it was renamed in Pi since. What it knows of each machine is kept, by Radius server id: the
 // organization it was listed in (a sign-in to another one touches none of the first one's), its name at Radius as last
 // synced (what tells a rename in Pi), and where it is in Pi: made (its thing), going (its thing being deleted), or
-// deleted by hand (made again only when an owner adds it back). Signed out, or with the sync off, nothing in Pi
-// changes. Passes and adds run one after another.
+// deleted by hand (made again only when an owner adds it back). A machine's thing is made under its Radius server id as
+// the key, so one made again (back in the listing, added back) has the same id and sessions working on it keep their
+// location. Signed out, or with the sync off, nothing in Pi changes. Passes and adds run one after another.
 
 import {
 	bool,
@@ -304,12 +305,20 @@ class MachineSync {
 		}
 	}
 
-	/** Makes a Radius machine of `input` in Pi, named as Radius names it, by the machine's owner (Admin of it). */
+	/**
+	 * Makes a Radius machine of `input` in Pi, named as Radius names it, by the machine's owner (Admin of it), under its
+	 * Radius server id as the key.
+	 */
 	async #makeInPi(input: Static<typeof RadiusMachineInput>, context: Ctx<P4Principal>): Promise<void> {
 		const { things } = this.#parts;
 		const pi = await things.pi({}, context);
 		const by = { kind: "person", person: await things.owner({}, context) } as const;
-		await makeThing(things, RadiusMachine, { workspace: pi, name: input.name, input, by }, context);
+		await makeThing(
+			things,
+			RadiusMachine,
+			{ workspace: pi, name: input.name, input, by, key: input.server },
+			context,
+		);
 	}
 
 	/** Follows machine `server`'s rename at Radius to `name`: its thing's too, unless it was renamed in Pi since. */

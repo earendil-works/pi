@@ -1,11 +1,13 @@
 // The Radius model provider the plugin keeps in Pi (`provider-sync.ts`), on a real server against a stand-in Radius,
 // signed in through the real plugin: one is made at sign-in with the switch on (named "Radius models", by the owner), none
-// with it off; turning it off deletes it and on makes it again; deleted by hand it stays deleted and the switch reads
-// off; signed out it stays; a provider an owner made by hand is left alone; the switch is an owner's.
+// with it off; turning it off deletes it and on makes it again under the same id (`thingIdFor`'s), and an owner's hold
+// on it, denied meanwhile, works again by itself; deleted by hand it stays deleted and the switch reads off; signed out
+// it stays; a provider an owner made by hand is left alone; the switch is an owner's.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, sourceKey, type ThingId, until, withTicks } from "@earendil-works/p4/v1";
+import { thingIdFor } from "@earendil-works/p4/v1/server";
 import { person, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";
@@ -86,15 +88,29 @@ describe("the Radius model provider kept in Pi", () => {
 		assert.deepEqual(await providers(), [], "none with the switch off");
 	});
 
-	it("is deleted when the switch is turned off, and made again when it is turned on", async () => {
+	it("is deleted when the switch is turned off, and made again under the same id when it is turned on", async () => {
 		await w.signIn();
 		const [first] = await providersUntil((now) => now.length === 1);
-		await setModels(false);
-		assert.deepEqual(await providers(), [], "deleted when turned off");
-		assert.equal(await w.managing(async (account) => account.models.value), false);
-		await setModels(true);
-		const [again] = await providersUntil((now) => now.length === 1);
-		assert.notEqual(again?.thing, first?.thing, "made again");
+		assert.equal(first?.thing, thingIdFor(w.pi, RadiusModelProvider, "models"), "its id derives from its key");
+		await w.t.host.root(
+			async (ctx) => {
+				const held = await ctx.get(RadiusModelProvider.contract, { workspace: w.pi, thing: first!.thing });
+				await setModels(false);
+				assert.deepEqual(await providers(), [], "deleted when turned off");
+				assert.equal(await w.managing(async (account) => account.models.value), false);
+				await until(
+					held.state,
+					(state) => state.kind === "failed" && state.cause.kind === "denied",
+					within("the owner's hold denied", ctx),
+				);
+				await setModels(true);
+				const [again] = await providersUntil((now) => now.length === 1);
+				assert.equal(again?.thing, first?.thing, "made again under the same id");
+				await until(held.state, (state) => state.kind === "live", within("the owner's hold works again", ctx));
+			},
+			context,
+			{ principal: w.owner },
+		);
 	});
 
 	it("stays deleted once deleted by hand, and the switch reads off", async () => {

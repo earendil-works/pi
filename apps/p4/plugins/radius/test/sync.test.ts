@@ -1,10 +1,10 @@
 // The sync of the owner's machines at Radius into Pi (`sync.ts`), on a real server against a stand-in Radius, signed in
-// through the real plugin: a machine Radius lists is made in Pi once signed in (named as Radius names it, by the owner);
-// one removed at Radius goes; a rename at Radius follows unless the thing was renamed in Pi since; signed out, or with
-// the sync off, nothing in Pi changes (the things made stay); a machine deleted by hand isn't made again until an owner
-// adds it back; an enrollment syncs at once; a sign-in to another organization deletes none of the first one's; the
-// switch and adding back are an owner's, the machines Manage's only; and what the sync knows survives a reload of the
-// plugin.
+// through the real plugin: a machine Radius lists is made in Pi once signed in (named as Radius names it, by the
+// owner); one removed at Radius goes, and made again once listed again has the same id; a rename at Radius follows
+// unless the thing was renamed in Pi since; signed out, or with the sync off, nothing in Pi changes (the things made
+// stay); a machine deleted by hand isn't made again until an owner adds it back, under the same id; an enrollment syncs
+// at once; a sign-in to another organization deletes none of the first one's; the switch and adding back are an
+// owner's, the machines Manage's only; and what the sync knows survives a reload of the plugin.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -16,11 +16,12 @@ import {
 	Workspace,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { ServerCommands } from "@earendil-works/p4/v1/server";
+import { ServerCommands, thingIdFor } from "@earendil-works/p4/v1/server";
 import { ids, owner as machineOwner, person, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
+import { eventually } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";
-import type { MachineListing } from "../contract.ts";
+import { type MachineListing, RadiusMachine } from "../contract.ts";
 import { RadiusMachines } from "../own.ts";
 import { signInRadius } from "./oauth-stand-in.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
@@ -83,6 +84,19 @@ describe("the sync of the owner's machines into Pi", () => {
 		await w.sync();
 		assert.deepEqual(await names(), [], "the thing went with the machine");
 		await assertGone(thing);
+	});
+
+	it("makes a machine back in Radius's listing again under the same id", async () => {
+		const box = w.radius.add("Build box");
+		await w.signIn();
+		const thing = await w.machineOf(box);
+		assert.equal(thing, thingIdFor(w.pi, RadiusMachine, box), "its id derives from its Radius server id");
+		const [listed] = w.radius.machines.splice(0, 1);
+		await w.sync();
+		await assertGone(thing);
+		w.radius.machines.push(listed!);
+		// Made again by the first pass after its deletion's word reached the sync (its `deleted` forgets it).
+		assert.equal(await eventually(() => w.machineOf(box)), thing, "made again under the same id");
 	});
 
 	it("follows a rename at Radius, unless the thing was renamed in Pi since", async () => {
@@ -154,6 +168,7 @@ describe("the sync of the owner's machines into Pi", () => {
 		assert.deepEqual(await names(), [], "a machine deleted by hand stays deleted");
 		await w.managing((account, ctx) => account.addMachine({ server: box }, ctx));
 		assert.deepEqual(await names(), [["Build box", box]], "added back");
+		assert.equal((await w.inPi())[0]?.thing, thing, "added back under the same id");
 		assert.equal(await inPiOf(box), "made");
 		await assert.rejects(
 			w.managing((account, ctx) => account.addMachine({ server: "00000000-0000-4000-8000-000000000000" }, ctx)),
