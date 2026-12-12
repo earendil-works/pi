@@ -5,8 +5,8 @@
 // per grouping), sections (by `order`, ties in plugin order), the things switch, folds, looks, links and their `href` under
 // the link base (a place whose own Opens with names another registered app links there with its icon; everything
 // below it, sessions and things, stays in the coding app; a view Opens with and an unregistered app give the coding
-// app; a thing the reader only manages opens its Settings face in the app; the one-shot "Open in <App>" items only
-// where they differ from the tap), the menu table row by row (each item offered and not by its tick, Hide on every
+// app; a thing the reader only manages opens its Settings face in the app; the one-shot "Open in Coding" only where the
+// tap leaves the coding app), the menu table row by row (each item offered and not by its tick, Hide on every
 // thing from above, override kinds' too, Show on a hidden one, nothing on an inert row, the root's own items, the
 // plugins' items by order and `appliesTo`), `newIn` and `settingsOf`, and its caches letting go of what the frame lets
 // go of (GC).
@@ -298,8 +298,10 @@ describe("the rail model's links under Opens with", () => {
 		assert.equal(menu.opensIn(row)?.app, APPS.board);
 	});
 
-	// Mario: "it just needs to be intuitive": one-shot views only where they do something the tap doesn't.
-	it("Open in Coding on a row whose tap leaves the app; Open in Board below it; none where the tap goes there", async () => {
+	// Mario: "it just needs to be intuitive": a one-shot view only where it does something the tap doesn't. Its "Open in
+	// <App>" for a row whose tap stays though its path's app is another went with the one rule of moves and links
+	// (Mario, 2026-12-12): a session is reached in its place's app by opening the place.
+	it("Open in Coding on a row whose tap leaves the app; none below it, nor where the tap goes there", () => {
 		const fixture = railFixtures.tree();
 		const model = railModelOf(fixture.inputs);
 		const openIn = (row: RailRow) => {
@@ -317,13 +319,7 @@ describe("the rail model's links under Opens with", () => {
 		const menu = opened.menu(session);
 		assert.equal(menu.kind, "ready");
 		const below = menu.kind === "ready" ? menu.items.find((item) => item.id === "pi.coding.open-in") : undefined;
-		assert.ok(below !== undefined);
-		if (below?.kind !== "run") return;
-		await below.run(undefined as never);
-		assert.deepEqual(fixture.calls.at(-1), {
-			act: "navigate",
-			arg: `/w/${RAIL.pi}/${RAIL.experiments}/ws-board-work?app=${APPS.board}`,
-		});
+		assert.equal(below, undefined);
 	});
 
 	it("a thing the reader only manages opens its Settings face; one let in opens in the app", () => {

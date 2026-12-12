@@ -426,13 +426,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/rail-view.test.ts`],
 	},
 	{
-		rule: "4b a folded session on a row's path is passed, not awaited",
-		file: `${C}/rail-model.ts`,
-		find: "if (at > rootIndex && sessionsOf(inputs.levels.get(row.path[at - 1]!)).has(workspace)) continue;",
-		replace: "",
-		tests: [`${C}/test/rail-view.test.ts`, `${C}/test/rail-model.test.ts`],
-	},
-	{
 		rule: "ERNDL-1592 a level lists its sessions, newest first, before its places",
 		file: `${C}/rail-model.ts`,
 		find: ".sort((a, b) => touchedAt(b) - touchedAt(a));",
@@ -457,15 +450,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b no link while a held level on the way isn't known",
 		file: `${C}/rail-model.ts`,
-		find: "\t// Held, its `info` not in yet: its Opens with may name another app.\n\tif (held.opensWith === undefined) return UNKNOWN;",
-		replace: "",
+		find: "return held.opensWith === undefined ? UNKNOWN : held.opensWith;",
+		replace: "return held.opensWith ?? null;",
 		tests: MODEL,
 	},
 	{
-		rule: "4b no link while the tree is about to hold a level on the way",
+		rule: "4b no link while the tree is about to hold the row's own level",
 		file: `${C}/rail-model.ts`,
-		find: "if (treeHolds(row.path, at, rootIndex, inputs)) return UNKNOWN;",
-		replace: "",
+		find: "if (held === undefined) return treeHolds(row.path, row.path.length - 1, rootIndex, inputs) ? UNKNOWN : null;",
+		replace: "if (held === undefined) return null;",
 		tests: MODEL,
 	},
 	{
@@ -483,24 +476,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/rail-data.test.ts`],
 	},
 	{
-		rule: "ERNDL-1550 a row's link names the app a move from the coding app goes to (appOfMove over its levels)",
-		file: `${C}/rail-model.ts`,
-		find: "rows.push({ workspace, opensWith: held.opensWith });",
-		replace: "rows.push({ workspace, opensWith: null });",
-		tests: MODEL,
-	},
-	{
-		rule: "4b the walk stops at the rail's root",
-		file: `${C}/rail-model.ts`,
-		find: "for (let at = rootIndex; at <= own; at++) {",
-		replace: "for (let at = 0; at <= own; at++) {",
-		tests: MODEL,
-	},
-	{
 		rule: "a place row's own Opens with names the app its tap opens",
 		file: `${C}/rail-model.ts`,
-		find: 'return own === undefined ? inputs.choice : { kind: "app", app: own.app };',
-		replace: "return inputs.choice;",
+		find: "return own === UNKNOWN ? UNKNOWN : appOfLink(inputs.choice, targetOf(row), own, inputs.apps);",
+		replace: "return own === UNKNOWN ? UNKNOWN : inputs.choice;",
 		tests: MODEL,
 	},
 	{
@@ -513,7 +492,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session or a thing below a place opening with another app stays in the app drawing the rail",
 		file: `${C}/rail-model.ts`,
-		find: '\tif (row.kind === "thing" || row.workspaceKind === SessionWorkspace.name) return inputs.choice;\n',
+		find: '\tif (row.kind === "thing" || row.workspaceKind === SessionWorkspace.name) return null;\n',
 		replace: "",
 		tests: MODEL,
 	},
@@ -525,10 +504,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: MODEL,
 	},
 	{
-		rule: "Open in <App> only where it differs from the row's tap",
+		rule: "Open in Coding only where the row's tap leaves the coding app",
 		file: `${C}/rail-model.ts`,
-		find: "const openIn = tap.app !== inputs.choice.app ? inputs.choice : pathApp.app !== tap.app ? pathApp : undefined;",
-		replace: "const openIn = pathApp;",
+		find: "const openIn = tap.app !== inputs.choice.app ? inputs.choice : undefined;",
+		replace: "const openIn = inputs.choice;",
 		tests: MODEL,
 	},
 	{

@@ -22,8 +22,8 @@ import { collect, collectedByKey } from "./collect.ts";
 import { thingsPlugin } from "./plugin.ts";
 
 /**
- * What an app gets: how the address names it (`choice`: `?app=`; an app's own links to other places name the app
- * `appOfMove` answers from it), its root on the path (the
+ * What an app gets: how the address names it (`choice`: `?app=`; its moves and links to other places name the app
+ * `appOfLink` answers from it), its root on the path (the
  * highest workspace of the run of path rows naming it in Opens with that reaches down to the address's workspace;
  * `null` with none, as at home or where only the address names it), the path rows from Pi down to the address's
  * workspace, the focus (`null` at home and at the app's start: the path ending at its root with no thing, person or

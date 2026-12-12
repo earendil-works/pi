@@ -68,7 +68,7 @@ export type PageShown =
 			readonly choice: AppChoice;
 			/** The app's root on the path (`null`: no run of rows naming it in Opens with reaches the target). */
 			readonly root: WorkspaceId | null;
-			/** The registered apps it was picked from, among which a move from it picks (`appOfMove`). */
+			/** The registered apps it was picked from, among which a move from it picks (`appOfLink`). */
 			readonly apps: RegisteredApps;
 			/** The address's target, `undefined` at home. */
 			readonly target: Target | undefined;

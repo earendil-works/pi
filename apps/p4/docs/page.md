@@ -238,8 +238,9 @@ const hears = useMemo(() => held.kind === "ready" && withTicks(held.ref, "hear")
 
 A token (`<SessionMark row={…} />`, `<Settings target={…} />`) reads the `Components` registry at each mount. In a
 list, call `useComponent(Token)` once, before any early return, and pass the implementation to the memoized rows
-(footgun below). The same for `useLinkHref()`: once per list, each entry's `href` built from it; memoized rows take
-the function itself, which stays the same while the link base does, so they draw again only when the base changed.
+(footgun below). The same for `useLinkHref()` and `useAppLinks()`: once per list, each entry's `href` built from
+them; memoized rows take the functions themselves, which stay the same while the link base (and the drawing app and the
+apps) do, so they draw again only when those changed.
 
 ## The look: Elanor, tokens, Max's specs
 
@@ -385,11 +386,19 @@ the app you're in ("Where a move inside an app goes"); the switcher's and the ti
 
 - **The path is every workspace id from Pi down**; any other path is "Not available". Never `/w/<id>` for anything below Pi (`/w/<pi>` is Pi's own path).
 - Code holding only ids (a tool card, a notification) calls `useViewHost().openTarget(target, face?)`: it looks up the
-  path, names the app a move from the drawing app goes to (`appOfMove` for a place, the drawing app for a thing), and inside
-  a host (an app's own
-  parts, `ViewHostProvider`) opens it there.
+  path, names the app the move goes to (`appOfLink`: a workspace's own Opens with's app, else the drawing app), and
+  inside a host (an app's own parts, `ViewHostProvider`) opens it there.
+- **An app's links never read while they render** (target-api §21, "An app's links"). A link in a list takes its
+  address from the rows the caller holds: `useAppLinks()` once per list, `linkTo({ target, path, opensWith, piece? })`
+  per row (the drawing app kept, a workspace's own app taken, a piece kept in the drawing app). A target known by id
+  alone opens at the person's action: a button calling `useOpenAppLink()(target)`, one `Locate` per click (clicks on one
+  target while it waits share it). Why: a hold per rendered row is one server object per row, and nothing bounds them
+  (one reference per object per page is shared, but references in use are never capped, and the server admits every
+  hold): a naive or broken list would flood the server. An id-only target so has no `href` (no new tab, no Copy link):
+  a list that needs them holds its rows.
 - Code holding the full path links to `targetPath(path, target, face?, piece?)` or `homePath(piece, app?)`: one push,
-  no lookup; its `href` from `useLinkHref()` (see "Back and history").
+  no lookup; its `href` from `useLinkHref()` (see "Back and history"); an app's link to another target, through
+  `useAppLinks`.
 - **Ids in the address** ([target-api.md](target-api.md) §2, "Names"): view and app ids are full names
   (`pi.transcript.session`), as they are, in a query value (`?view=`, `?app=`) and inside a path segment (a
   piece, a tab key: `~v.pi.transcript.session`): no name holds `/` or `~`. A segment read back is checked against its
@@ -436,6 +445,16 @@ export function SessionView(props: WorkspaceViewProps) { return <SessionContents
 history.pushState(null, "", path); // wrong
 sheet.open("new", { ended: () => navigate(path) }); // wrong: goes back, then pushes
 navigate(path); // right, from inside the open sheet
+```
+
+**An app's link that reads while it renders:** one hold per row.
+
+```tsx
+const located = usePathRows({ kind: "workspace", workspace: session }); // wrong, in each row: a Locate per row
+const linkTo = useAppLinks(); // right: from the rows held, once per list
+<a href={href(linkTo({ target, path: [...space.path, session], opensWith: null }) ?? "")}>
+const open = useOpenAppLink(); // right, an id alone: one read at the click
+<button onClick={() => open({ kind: "workspace", workspace: session })}>
 ```
 
 **An address from an id.**

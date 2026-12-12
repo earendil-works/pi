@@ -1,10 +1,10 @@
 // The page's view host and leaving for a workspace (`view-host.ts`), in a browser on the test app
 // (`test/plugins/test-app/`, its opening probe): `openTarget` of a workspace on the shown path navigates at once, a
 // prefix of the path; one off the path navigates once `Locate` answered, with its full path; inside an app it names the
-// app the move goes to (`appOfMove`: an app named by `?app=`
-// hands over to the app the target's path picks through Opens with, else stays), a view asked named only where the move
-// leaves the app; outside no choice is written and the page host resolves it in place; a newer call drops a pending
-// one, and so do Back (its late answer moves nothing), Back from a sheet over the same screen that asked it, and any
+// app the move goes to (`appOfLink`, the one rule of moves and links: the app a workspace's own Opens with names, else
+// the app drawing the page, also one the switcher named), a view asked named only where the move leaves the app;
+// outside no choice is written and the page host resolves it in place; a newer call drops a pending one (one of the
+// same target joins it: one `Locate`), and so do Back (its late answer moves nothing), Back from a sheet over the same screen that asked it, and any
 // first departure from its entry, even when the page comes back to it; a denied target shows "Not available" in place,
 // with no history move, until the next move to another screen, and Back or Forward to its entry shows the page again;
 // `useOpenWorkspace` keeps no app, and a workspace denied or gone shows "Not available" in place. Skipped without
@@ -97,6 +97,27 @@ describe("the page's view host", { skip: BROWSER_SKIP }, () => {
 			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
 			const { urls } = await page.browser.history();
 			assert.equal(urls.filter((url) => url.includes(N)).length, 0, urls.join());
+		});
+	});
+
+	it("joins a pending call of the same target: one Locate, one move", async () => {
+		await paging("anna", async (page, { pi, A, C, N }) => {
+			await recordFrames(page);
+			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
+			await page.browser.wait(HAS_APP);
+			await gateFrames(page, "pi.things.locate");
+			await opening(page, "open-target", N);
+			await gatedFrames(page);
+			await opening(page, "open-target", N);
+			await opening(page, "open-target", N);
+			// Every frame after the held hold waits behind it: a call that dropped the first and held anew would show.
+			const held = await heldFrames(page);
+			assert.equal(held.filter((frame) => frame.kind === "hold").length, 1, "one Locate for the three calls");
+			assert.equal(held.filter((frame) => frame.kind === "release").length, 0, "none dropped");
+			const entries = (await page.browser.history()).urls.length;
+			await releaseFrames(page);
+			await at(page, pathTo([pi, A, N], "?app=p4-test-app.nested"));
+			assert.equal((await page.browser.history()).urls.length, entries + 1);
 		});
 	});
 
@@ -326,9 +347,9 @@ describe("openTarget in a Settings face", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("openTarget inside an app", { skip: BROWSER_SKIP }, () => {
-	// A place opens in its own app: an app hands over to the app the target's path picks, also one the switcher showed
-	// the place in (no sticky pick).
-	it("hands over to the app the place's path picks, from any app; a view asked only where the move leaves the app", async () => {
+	// One rule for moves and links (Mario, 2026-12-12): "clicking on a workspace/thing with open in just opens that shit
+	// in its app"; anything else stays in the app drawing the page, also one the switcher named.
+	it("hands over to the app the place's own Opens with names, else stays; a view asked only where the move leaves the app", async () => {
 		await paging("anna", async (page, { pi, A, C, N, M, O, person }, writes) => {
 			// Below N (opening with the nested app) a workspace opening with the test app: the move goes there.
 			const deeper = await writes.workspace("Deeper app", ids.workspace(N), ids.kind("p4-test-app.app"));
@@ -347,14 +368,15 @@ describe("openTarget inside an app", { skip: BROWSER_SKIP }, () => {
 			// A, above N, opens with the test app: the nested app hands over to it.
 			await opening(page, "open-target", A);
 			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
-			// The global app, as the switcher shows C in it: the next move hands over to the app O's path picks (A's).
+			// The global app, as the switcher shows C in it: O has no Opens with of its own (A's above it doesn't count), so
+			// the move stays in the global app.
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.global"));
 			await page.browser.wait(HAS_APP);
 			await opening(page, "open-target", O);
-			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
+			await at(page, pathTo([pi, A, O], "?app=p4-test-app.global"));
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.wait(HAS_APP);
-			// The workspace: nothing on its path picks an app, the test app (A's) stays, and can't show it.
+			// The workspace: no Opens with of its own, the test app stays, and can't show it.
 			await opening(page, "open-target", place);
 			await at(page, pathTo([pi, place], "?app=p4-test-app.app"));
 			await page.browser.wait(`document.querySelector("[data-things-app-cannot-show]") !== null`);

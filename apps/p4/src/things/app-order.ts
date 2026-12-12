@@ -6,13 +6,14 @@
 // nothing, a view or an unregistered app pass; a row naming another registered app ends it), so a place below that
 // also names it keeps the root; an app named only by the address, with no such run, has none. An app no plugin
 // registers, in the address or an Opens with, is passed over as if absent; the page host then writes what was picked
-// into the address. A move to a place from a page an app draws (`openTarget`, an app's own links: `appOfMove`) goes to
-// the app the place's path picks through Opens with, else stays in the app; a thing or a Settings face stays in the
-// app (its callers name the drawing app for those). Home: `?app=` naming a registered app, the
-// install's default where registered, the first app by plugin name, else none. Data only.
+// into the address. A move or a link to a target from a page an app draws (`openTarget`, an app's links: `appOfLink`,
+// the link's address `linkAddressOf`) goes to the app a workspace's own Opens with names, else stays in the app (a
+// thing, a person, a group, a Settings face, and a link carrying the drawing app's piece, stay too); with no app
+// drawing, it names none. Home: `?app=` naming a registered app, the install's default where registered, the first app
+// by plugin name, else none. Data and addresses only.
 
-import type { PathRow, WorkspaceId } from "@earendil-works/p4/v1";
-import type { AppChoice, Face } from "@earendil-works/p4/v1/web";
+import type { OpensWith, PathRow, WorkspaceId } from "@earendil-works/p4/v1";
+import { type AppChoice, type Face, type Target, targetPath } from "@earendil-works/p4/v1/web";
 import type { RegisteredApp, RegisteredApps } from "./apps.ts";
 
 /**
@@ -54,12 +55,47 @@ export function appNamed(face: Face): AppChoice | undefined {
 }
 
 /**
- * How the address names the app a move to a place goes to, from a page drawn by the app `from`, the place's rows from
- * Pi being `path`: the app the path picks through Opens with (a place opens in its own app), else `from`.
+ * How the address names the app a move or a link to `target` goes to from a page the app `from` draws: a workspace
+ * whose own Opens with (`own`) names a registered app opens in that app; anything else (a workspace without one, a
+ * thing, a person, a group: only workspaces open with an app) stays in `from`, which shows it as it chooses.
  */
-export function appOfMove(from: AppChoice, path: readonly OpensWithRow[], apps: RegisteredApps): AppChoice {
-	return { kind: "app", app: pathApp(path, apps)?.app.app ?? from.app };
+export function appOfLink(from: AppChoice, target: Target, own: OpensWith, apps: RegisteredApps): AppChoice {
+	if (target.kind !== "workspace") return from;
+	const app = own?.kind === "app" ? apps.byId.get(own.app)?.value : undefined;
+	return app === undefined ? from : { kind: "app", app: app.app };
 }
+
+/**
+ * A link from rows the caller holds: its target, the path from Pi down to `target.workspace`, the workspace's own Opens
+ * with (`null`: none; `undefined`: not in yet, so no link: one given before could name the wrong app; not read for a
+ * thing, a person or a group), and the drawing app's piece, if any.
+ */
+export type AppLinkTo = {
+	readonly target: Target;
+	readonly path: readonly WorkspaceId[];
+	readonly opensWith: OpensWith | undefined;
+	readonly piece?: readonly string[];
+};
+
+/**
+ * The address of the link `to` from a page the app `from` draws (`undefined`: none), among `apps` (`undefined` while
+ * the registry loads): a link carrying a piece stays in `from` (the piece is its own); else the app `appOfLink` names.
+ * With no app drawing, the address names none: the page then resolves it (an app Opens with on the path, the target's
+ * own first, or the view order). `undefined` while the apps, or a workspace's own Opens with, aren't in.
+ */
+export function linkAddressOf(
+	to: AppLinkTo,
+	from: AppChoice | undefined,
+	apps: RegisteredApps | undefined,
+): string | undefined {
+	const { target, path, opensWith, piece = NO_PIECE } = to;
+	if (piece.length > 0) return targetPath(path, target, from ?? NONE, piece);
+	if (from === undefined) return targetPath(path, target, NONE);
+	if (apps === undefined || (target.kind === "workspace" && opensWith === undefined)) return undefined;
+	return targetPath(path, target, appOfLink(from, target, opensWith ?? null, apps));
+}
+
+const NO_PIECE: readonly string[] = [];
 
 /**
  * What draws home: `asked` (`?app=`) where registered, the install's default (`null`: none set; `undefined`

@@ -7,9 +7,10 @@ Apps are page data: the server never reads them. Every app is global; a place pi
 | File (`apps/p4/`) | What it holds |
 | --- | --- |
 | `src/things/apps.ts` | `appView`, `AppProps`, the `Apps` registry (the base's, `/v1/web`) |
-| `src/things/app-order.ts` | `pickApp`, `pickHomeApp`, `appOfMove`: which app draws and where a move goes, pure functions |
+| `src/things/app-order.ts` | `pickApp`, `pickHomeApp`, `appOfLink`, `linkAddressOf`: which app draws and where a move or a link goes, pure functions |
 | `src/things/default-app.ts` | `DefaultApp`: the install's home app, set by an owner |
 | `src/things/page-view.ts` | the page host: resolves the address, writes what draws into it |
+| `src/things/view-host.ts` | `openTarget`, an app's links (`useAppLinks`) and an id-only target opened at the click (`useOpenAppLink`) |
 | `plugins/chrome/switcher.ts` | the app switcher: Home and every listed app |
 | `plugins/things/app-cannot-show.tsx` | `AppCannotShow`: what an app shows for a place it can't show (the base's token, the things plugin's component) |
 | `plugins/coding/` | the app `pi.coding.app`, which Pi opens with (its starter pass) |
@@ -99,11 +100,26 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   `route.go` (a history step) or `route.replace`, and hands `route.inner` to what it hosts. `parse` is a trust
   boundary: what it can't read is `undefined`, and the host falls back to the start. Prefix segments with `~`
   (`~settings`) so they never collide with an id that starts a hosted view's piece.
-- **Navigate by path** ([page.md "The address and openTarget"](page.md#the-address-and-opentarget)). Where a move
-  from your app goes is one rule (`appOfMove`, below, "Where a move goes"): `openTarget` and the crumbs follow it; a
-  link your app builds to another place names `appOfMove(choice, pathRows, apps)` (`choice`: your `AppProps.choice`),
-  and a link inside your app at the same place, or to a thing, names `choice` itself. Only the switcher and the tiles
-  name an app whatever the path says.
+- **Navigate by path** ([page.md "The address and openTarget"](page.md#the-address-and-opentarget)). Where a move or
+  a link from your app goes is one rule (`appOfLink`, below, "Where a move goes"): `openTarget` follows it, and so do
+  your links. Only the switcher and the tiles name an app whatever the target says.
+- **Links come from the rows you hold; a target known by id alone opens at the click.** Take `useAppLinks()` once per
+  list and give each row's link `linkTo({ target, path, opensWith, piece? })` from what you hold (a level's path and
+  children, a space's rows): it reads nothing. A row known by id alone (a toast's session, a tool card's thing) gets a
+  button calling `useOpenAppLink()(target)`: one `Locate` at the click. Why: a link that read while it renders would
+  hold one object per row, and nothing below the page bounds the holds a page makes, so a naive or broken list would
+  flood the server (target §21, "An app's links").
+
+  ```tsx
+  const linkTo = useAppLinks();            // once per list; the same function while the drawing app and the apps stay
+  const href = useLinkHref();
+  rows.map((row) => <a href={href(linkTo({ target: row.target, path: row.path, opensWith: row.opensWith }) ?? "")}>…</a>);
+  const open = useOpenAppLink();           // a session known by id alone
+  <button onClick={() => open({ kind: "workspace", workspace: session })}>{name}</button>;
+  ```
+
+  A link carrying your piece (`piece`) stays in your app; a session in a level passes `opensWith: null` (its own isn't
+  held there), as the coding rail does.
 - **Settings stay in your app.** Declare the piece that shows the focus's Settings face, `appView(self, { ..., route,
   settings: SETTINGS })` (the coding app's `{ kind: "settings" }`, `~settings`), and draw `<Settings target={focus}
   titled="host" />` there. Then `openTarget(target, { kind: "settings" })` inside your app (your ⚙, the Settings face's
@@ -133,22 +149,23 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
 
 Two sentences:
 
-- **A place opens in its own app.** Example: the coding app, which Pi opens with; opening `blog`, which opens with
-  Board, goes to Board (and from Board, opening Pi goes back to the coding app).
-- **A thing or a Settings face opens in the app you're in.** Example: the game lab's Settings, opened in Game lab, stay
-  in Game lab, and so does a thing opened from them.
+- **A place that opens with an app opens in that app; any other place stays in the app you're in.** Example: the
+  coding app, which Pi opens with; opening `blog`, which opens with Board, goes to Board; from Board, opening Pi goes
+  back to the coding app, and opening a session in blog stays in Board.
+- **A thing or a Settings face opens in the app you're in.** Only workspaces open with an app; your app shows a thing
+  as it chooses. Example: the game lab's Settings, opened in Game lab, stay in Game lab, and so does a thing opened
+  from them.
 
-In code: `appOfMove(choice, path, apps)` answers the app a move to a place goes to (the app its path picks through
-Opens with, else yours); a move to a thing names your `choice`. A target that moves under the page keeps its `?app=`
-(nobody moved the page). The coding rail has a rule of its own: only a place whose own Opens with names another app
-leaves it (target §20).
+In code: `appOfLink(choice, target, own, apps)` answers the app a move or a link goes to: the registered app a
+workspace's own Opens with names, else your `choice`. A target that moves under the page keeps its `?app=` (nobody
+moved the page). The coding rail's rows follow the same rule (target §20).
 
 ### The switcher
 
 π (a link Home), then the app drawing the page with ▾, its menu every listed app in plugin order, named by its title,
 the drawing one ✓ (`switcher.ts`, `app-switcher.tsx`). An entry keeps the current path with `?app=` (at home,
-`/?app=<app>`), whatever Opens with says there: a view of this place in that app, until the next move, which goes
-where moves go. It reads only page-wide holds, so it costs a page no wave.
+`/?app=<app>`), whatever Opens with says there: this place in that app; moves from there stay in it until one
+reaches a workspace that opens with another app. It reads only page-wide holds, so it costs a page no wave.
 
 ### The chrome around an app
 

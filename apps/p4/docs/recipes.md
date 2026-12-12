@@ -758,8 +758,9 @@ See: target [§8 "A workspace kind"](target-api.md#a-workspace-kind).
 An app draws the whole main area for a path and a focus, its own way. It draws wherever a place on the address's path
 opens with it (Opens with, holding below) or the address names it (`?app=`, for that page only: the switcher's pick);
 a workspace kind whose workspaces should open in it answers `opensWith` from its `making`. It gets how the address names
-it (`choice`: a link it builds to another place names `appOfMove(choice, rows, apps)`, the place's own app, else this
-one), the path rows
+it (`choice`: its links, `useAppLinks()` once per list over the rows it holds, and its moves stay in it, but for a
+workspace whose own Opens with names another app; a target known by id alone opens at the click, `useOpenAppLink()`),
+the path rows
 from Pi (inert ancestors named), the focus, and its own piece after `-`, decides what the focus shows, and says so where
 it can't show a place (`AppCannotShow`). The hub app's piece is `~settings` or nothing ([a settings screen per
 level](#i-want-a-settings-screen-per-level-in-my-app)).

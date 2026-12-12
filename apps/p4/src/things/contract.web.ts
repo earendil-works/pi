@@ -8,8 +8,9 @@
 // `PickerShell`, `ThingTitle`, `WorkspaceTitle`, `TitleRow`; the settings rows', `row-tokens.ts`), what "+ New"
 // recommends (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options
 // (`move-drop.ts`, `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded
-// (`thing-part.ts`), the views' order (`use-view-order.ts`), which app draws and where a move goes (`pickApp`,
-// `appOfMove`, `app-order.ts`) and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens,
+// (`thing-part.ts`), the views' order (`use-view-order.ts`), which app draws and where a move or a link goes
+// (`pickApp`, `appOfLink`, `app-order.ts`) and whether a component renders inside a hosted view
+// (`hosted-view-scope.ts`). Tokens,
 // data and hooks only, in the base's page code (`/v1/web`); the components behind the tokens are the things plugin's
 // (`plugins/things/web.tsx`), so a live apply of that plugin changes them on every open page.
 
@@ -38,7 +39,14 @@ import { Workspace } from "./workspace.ts";
 /** The things layer's names on the page: its component tokens. */
 const thingsWeb = plugin("pi.things");
 
-export { type AppPick, appOfMove, type OpensWithRow, pickApp, pickHomeApp } from "./app-order.ts";
+export {
+	type AppLinkTo,
+	type AppPick,
+	appOfLink,
+	type OpensWithRow,
+	pickApp,
+	pickHomeApp,
+} from "./app-order.ts";
 export {
 	type AppProps,
 	Apps,

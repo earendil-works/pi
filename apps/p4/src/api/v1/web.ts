@@ -117,10 +117,11 @@ export {
 	type Added,
 	AddThing,
 	AppCannotShow,
+	type AppLinkTo,
 	type AppProps,
 	Apps,
 	type AppView,
-	appOfMove,
+	appOfLink,
 	appView,
 	ChoiceList,
 	ChoiceRow,
@@ -326,7 +327,7 @@ export { KindMake } from "../../things/thing-part.ts";
 export { type Move, type MoveDestination, type MoveRead, useMove } from "../../things/use-move.ts";
 export { useOpensWith } from "../../things/use-opens-with.ts";
 export { useOpenThing } from "../../things/use-view-order.ts";
-export { useDrawingApp, useOpenWorkspace } from "../../things/view-host.ts";
+export { useAppLinks, useDrawingApp, useOpenAppLink, useOpenWorkspace } from "../../things/view-host.ts";
 export { type Follow, type FollowOptions, type HeldOutcome, useHeld, useHeldAll, useHeldOutcome } from "./web/held.ts";
 export { LinkBase, useLinkHref } from "./web/links.ts";
 export { namedContext } from "./web/named.ts";

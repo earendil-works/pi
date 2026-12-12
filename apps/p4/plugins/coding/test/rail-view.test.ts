@@ -10,7 +10,7 @@
 // levels above it as text and no + New; the row menu on right click and ⋯ (desktop) and from its ⋯ as the row's sheet
 // (phone; Back closes it first), its Rename in place (no Save) and Archive; a place opening with another app: its icon
 // labelled, a click on it leaves the coding app for that app in one push, Back returns, a session below it stays in the
-// coding app with its ⋯ offering "Open in" that app, and no link while that place's Opens with is on its way; a place
+// coding app with no "Open in" in its ⋯, and no link while that place's Opens with is on its way; a place
 // opening with Home: its name whole or cut but always shown, Home's small mark after it in its link, a tap on the mark
 // opening Home there, its ⋯ "Open in Coding" showing it in the coding app once; a plugin's section, its rows open and
 // have their menus, the main area's gear opens the Settings face and Back returns; a plugin's thing rows and sessions
@@ -555,8 +555,8 @@ describe("a place opening with another app in the rail", { skip: BROWSER_SKIP },
 			assert.deepEqual(await browser.evaluate("window.navs"), ["push"]);
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
-			// A session below it stays in the coding app (only the place's own Opens with leaves), without the icon; its ⋯
-			// opens it in that app once.
+			// A session below it stays in the coding app (only the place's own Opens with leaves), without the icon, and its
+			// ⋯ offers no "Open in" (Mario, 2026-12-12: the place's app is reached through the place).
 			await browser.click(`[data-coding-fold='${w.p3}']`);
 			await browser.wait(shows(`[data-coding-row='${below}']`));
 			assert.equal(
@@ -570,10 +570,11 @@ describe("a place opening with another app in the rail", { skip: BROWSER_SKIP },
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
 			await browser.click(`[data-coding-row='${below}'] ~ [data-coding-more]`);
-			await browser.click("[data-coding-action='pi.coding.open-in']");
-			await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, w.p3, below], `?app=${board}`))}`);
-			await browser.back();
-			await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
+			await browser.wait(shows("[data-coding-action='pi.coding.rename']"));
+			assert.equal(
+				await browser.evaluate(`document.querySelector("[data-coding-action='pi.coding.open-in']") === null`),
+				true,
+			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

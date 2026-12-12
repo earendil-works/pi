@@ -3,8 +3,10 @@
 // deepest row whose Opens with names a registered app, holding below (an inert row counting), an Opens with naming an
 // unregistered app passed over and a view Opens with never drawing, rooted at the top of the run naming it (a view or
 // an unregistered app passes, another registered app ends it). `?app=`'s root: that run's top where the path picks the
-// same app, else none. Where a move to a place from an app goes (`appOfMove`): the app the target's path picks, from
-// any app (the switcher's view of a place in another app ends at the next move), else the app it moves from.
+// same app, else none. Where a move or a link from an app goes (`appOfLink`): a workspace's own
+// registered Opens with's app, else the drawing app (none of its own, one naming a view or an unregistered app, a
+// thing); its address (`linkAddressOf`): a piece keeps the drawing app, no app drawing names none, no link while the
+// apps or a workspace's own Opens with aren't in.
 // Home: `?app=` where registered, the install's default where registered, the first app, else none;
 // loading while the apps, or (with no registered choice) the install's default, are.
 
@@ -13,8 +15,8 @@ import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
 import "@earendil-works/p4/v1";
 import type { KindName, PathRow } from "@earendil-works/p4/v1";
-import { appOfMove, type RegisteredApp, type RegisteredApps } from "@earendil-works/p4/v1/web";
-import { pickApp, pickHomeApp } from "../../src/things/app-order.ts";
+import { appOfLink, type RegisteredApp, type RegisteredApps } from "@earendil-works/p4/v1/web";
+import { linkAddressOf, pickApp, pickHomeApp } from "../../src/things/app-order.ts";
 
 /** An app with id `id`. */
 function app(id: string): RegisteredApp {
@@ -140,38 +142,71 @@ describe("which app draws a target", () => {
 	});
 });
 
-describe("where a move from an app goes", () => {
-	const S2 = row("s2", SESSION);
-	const BLOG_BOARD = opening(row("blog", TEAM), "acme.board.app");
-	const PI_CODING = opening(row("pi", PI), "pi.coding.app");
-	/** `?app=<app>`: a place's Opens with, the switcher's view, or a move. */
+describe("where a move or a link from an app goes", () => {
 	const opened = (app: RegisteredApp) => ({ kind: "app", app: app.app }) as const;
+	const lab = { kind: "workspace", workspace: ids.workspace("lab") } as const;
+	const robot = { kind: "thing", workspace: ids.workspace("lab"), thing: ids.thing("robot") } as const;
+	const opensBoard = { kind: "app", app: BOARD.app } as const;
 
-	// A place opens in its own app (no sticky pick: Mario, "that pick logic is hard to figure out"); the switcher's view of a place in another app lasts until the
-	// next move.
-	it("Coding through Pi's Opens with, a click on blog (it opens with Board): Board", () => {
-		assert.deepEqual(appOfMove(opened(CODING), [PI_CODING, BLOG_BOARD], APPS), opened(BOARD));
+	// One rule for moves and links (Mario, 2026-12-12): "clicking on a workspace/thing with open in just opens that
+	// shit in its app"; only workspaces open with an app.
+	it("a workspace whose own Opens with names a registered app opens in that app", () => {
+		assert.deepEqual(appOfLink(opened(CODING), lab, opensBoard, APPS), opened(BOARD));
 	});
 
-	it("Board through blog's Opens with, to Pi (it opens with the coding app): Coding, no \"can't show\"", () => {
-		assert.deepEqual(appOfMove(opened(BOARD), [PI_CODING], APPS), opened(CODING));
+	it("a workspace with none of its own stays in the drawing app, whatever its path inherits", () => {
+		assert.deepEqual(appOfLink(opened(BOARD), lab, null, APPS), opened(BOARD));
 	});
 
-	it("Board from the switcher at Family, a move to Pi: Coding (the view in Board ends at the next move)", () => {
-		assert.deepEqual(appOfMove(opened(BOARD), [PI_CODING], APPS), opened(CODING));
+	it("an own Opens with naming a view or an unregistered app passes: the move stays", () => {
+		assert.deepEqual(
+			appOfLink(opened(BOARD), lab, { kind: "view", view: ids.view("pi.notes.notes") }, APPS),
+			opened(BOARD),
+		);
+		assert.deepEqual(appOfLink(opened(BOARD), lab, { kind: "app", app: ids.view("gone.app") }, APPS), opened(BOARD));
 	});
 
-	it("Coding from the switcher at blog/S, its sibling S2 under blog: Board, blog's own app", () => {
-		assert.deepEqual(appOfMove(opened(CODING), [row("pi", PI), BLOG_BOARD, S2], APPS), opened(BOARD));
+	it("a thing stays in the drawing app, which shows it as it chooses", () => {
+		assert.deepEqual(appOfLink(opened(CODING), robot, opensBoard, APPS), opened(CODING));
+	});
+});
+
+describe("an app link's address", () => {
+	const coding = { kind: "app", app: CODING.app } as const;
+	const pi = ids.workspace("pi");
+	const lab = ids.workspace("lab");
+	const path = [pi, lab];
+	const target = { kind: "workspace", workspace: lab } as const;
+	const opensBoard = { kind: "app", app: BOARD.app } as const;
+
+	it("names the app the rule picks, the drawing app or the place's own", () => {
+		assert.equal(linkAddressOf({ target, path, opensWith: null }, coding, APPS), "/w/pi/lab?app=pi.coding.app");
+		assert.equal(
+			linkAddressOf({ target, path, opensWith: opensBoard }, coding, APPS),
+			"/w/pi/lab?app=acme.board.app",
+		);
 	});
 
-	it("an app named by `?app=` stays where nothing on the path picks one (a view and an unregistered app pass)", () => {
-		const path = [
-			row("pi", PI),
-			opening(row("f", TEAM), "pi.notes.notes", "view"),
-			opening(row("g", TEAM), "gone.app"),
-		];
-		assert.deepEqual(appOfMove(opened(CODING), path, APPS), opened(CODING));
+	it("keeps a link carrying a piece in the drawing app, the piece being its own", () => {
+		const to = { target, path, opensWith: opensBoard, piece: ["~settings"] };
+		assert.equal(linkAddressOf(to, coding, APPS), "/w/pi/lab/-/~settings?app=pi.coding.app");
+	});
+
+	it("names no app where none draws: the page picks the path's app, the place's own first", () => {
+		assert.equal(linkAddressOf({ target, path, opensWith: opensBoard }, undefined, undefined), "/w/pi/lab");
+	});
+
+	it("gives no link while the apps or the place's own Opens with aren't in", () => {
+		assert.equal(linkAddressOf({ target, path, opensWith: null }, coding, undefined), undefined);
+		assert.equal(linkAddressOf({ target, path, opensWith: undefined }, coding, APPS), undefined);
+	});
+
+	it("names the drawing app for a thing, its Opens with not needed", () => {
+		const thing = { kind: "thing", workspace: lab, thing: ids.thing("robot") } as const;
+		assert.equal(
+			linkAddressOf({ target: thing, path, opensWith: undefined }, coding, APPS),
+			"/w/pi/lab/t/robot?app=pi.coding.app",
+		);
 	});
 });
 

@@ -5035,13 +5035,12 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   with, or one naming an app no plugin registers, passes; Back returns to the coding app. A place row whose own
   `Workspace` is held, or about to be, with its Opens with not in yet has no link until it is: one given before would
   name the wrong app. This is the rule of every app's links and moves (`appOfLink`, section 21, "Where a move inside
-  an app goes"; [ERNDL-1736 App links](https://linear.app/earendil/issue/ERNDL-1736), planned), a session counted as
+  an app goes"), a session counted as
   having none of its own (the tree never holds a session's `Workspace`); a typed address naming no app is drawn by the
   path's app. The row's menu offers a one-shot view
   in the coding app only where it does something the tap doesn't: "Open in Coding" on a row whose tap leaves the
   coding app, naming it with `?app=` once (a push). A session below the lab is reached in Game lab by opening the lab;
-  its row's menu offers no "Open in Game lab" (Mario, 2026-12-12, with the one rule of moves and links; [ERNDL-1736](https://linear.app/earendil/issue/ERNDL-1736),
-  planned).
+  its row's menu offers no "Open in Game lab" (Mario, 2026-12-12, with the one rule of moves and links).
 - **Making in the app** is "+ New" (`AddThing` with `opens`, section 18): a pick opens the kind's own make step in the
   add sheet (the project's `ProjectMake`: name in place, its Folder row (`LocationPicker`: the machine and the folder),
   model, Private); a session's pick opens the start screen at the place instead (`MakeElsewhere`, the coding app's
@@ -5227,8 +5226,8 @@ Pi                      opens with the coding app; coding tools, Defaults (seede
   registries are its own, used as the app decides. A focus the app has nothing of its own for (a workspace of another
   plugin's kind) is drawn by its own view, hosted.
 - **Navigating inside the app** is `useViewHost().openTarget(target)`: the page's host writes the target's full path
-  from Pi, in the coding app unless a place's own Opens with names another app (`appOfLink`, section 21; [ERNDL-1736](https://linear.app/earendil/issue/ERNDL-1736),
-  planned), in the coding app for a thing or a Settings face, so
+  from Pi, in the coding app unless a place's own Opens with names another app (`appOfLink`, section 21), in the
+  coding app for a thing or a Settings face, so
   Back steps through what was opened, a history entry each. A guest of Deploy fix
   gets the app at `/w/<pi>/<webshop>/<deploy-fix>?app=pi.coding.app` with `root` Pi (inert on her path, its Opens with
   carried), Pi and webshop inert path rows (named), and her session the focus; the app shows her only what she is
@@ -5655,7 +5654,7 @@ Inert rows carry their Opens with, so a guest below Pi gets Pi's app though she 
 app that isn't registered is passed over, as an unregistered `?app=`.
 
 **Where a move inside an app goes** (`appOfLink`, `app-order.ts`; `openTarget` and an app's links alike: one rule,
-Mario's call, [ERNDL-1736](https://linear.app/earendil/issue/ERNDL-1736), planned), in two sentences:
+Mario's call), in two sentences:
 
 - **A place that opens with an app opens in that app; any other place stays in the app you're in.** A move to a
   workspace whose own Opens with names a registered app goes to that app; to any other workspace it stays in the app it
@@ -5682,7 +5681,7 @@ page shows that moves keeps its `?app=` (nobody moved the page).
 export function appOfLink(from: AppChoice, target: Target, own: OpensWith, apps: RegisteredApps): AppChoice;
 ```
 
-**An app's links** ([ERNDL-1736 App links](https://linear.app/earendil/issue/ERNDL-1736), planned): a link an app
+**An app's links** (`view-host.ts`): a link an app
 builds to a target (a row, a toast, a session's name) opens in **the app drawing the page**, except a workspace whose
 **own** Opens with names a registered app, which opens in that app; a link carrying a piece stays in the drawing app
 (the piece is its own); with no app drawing and none of its own, the link names nothing (the page resolves it). The
@@ -5833,12 +5832,11 @@ const host = useViewHost();      // host.openTarget(target, face?): show another
   the things layer's page hold (`PageHostBinding`; every frame renders the page's holds), so a caller anywhere on the
   page gets the same rules; `usePageView()` only reads it (its refusal), however many components ask. One open is
   pending at a time: a newer call drops it (one asking the same target in the same face joins it instead, so repeated
-  clicks make one read; [ERNDL-1736](https://linear.app/earendil/issue/ERNDL-1736), planned), and so do any move to another screen (Back, Forward, a navigation) and the
+  clicks make one read), and so do any move to another screen (Back, Forward, a navigation) and the
   first departure from the history entry it was asked from (Back from a sheet over the same screen, as from the coding
   app's drawer; a return to that entry doesn't revive it), so a late answer never moves the page. Inside an app a place
-  names the app the move goes to (`appOfLink`: the app its own Opens with names, else the drawing app; [ERNDL-1736](https://linear.app/earendil/issue/ERNDL-1736),
-  planned), a thing (a person, a
-  group) the drawing app; a view asked is named where the move leaves the app; a Settings face stays in the drawing app
+  names the app the move goes to (`appOfLink`: the app its own Opens with names, else the drawing app), a thing (a
+  person, a group) the drawing app; a view asked is named where the move leaves the app; a Settings face stays in the drawing app
   where it declares its Settings piece (`appView`'s `settings`), else it is the base's face; elsewhere it names the face
   asked (`Face`: none by default, a view, an app, Settings), and the page resolves no choice in place. A person or
   group, which has no Settings face, opens naming no choice. A thing opened from its row (ERNDL-1476) names its view: an
@@ -5974,7 +5972,7 @@ address, desktop and phone alike:
 - **Links:** a link to an address of the page's own is `<a href={href(path)}>` (`useLinkHref()`, section 18) and nothing
   else, no click handler; an app's link to a target takes its address from `useAppLinks` over the rows it holds, and
   a target known by id alone opens at the click (`useOpenAppLink`): no link reads while it renders ("An app's links",
-  above; [ERNDL-1736](https://linear.app/earendil/issue/ERNDL-1736), planned). The base's page facet has one `click` listener on the document (`followLinks`), which moves
+  above). The base's page facet has one `click` listener on the document (`followLinks`), which moves
   the page in place (`navigate`, a step) at a plain click on a link to an address the page can show: on its own origin
   (the path and query), or under the link base (what follows the base at a segment boundary, the base itself `/`),
   either way an http(s) URL and one local path the router reads (`//host/…`, `/x/<plugin>/…`, `/_p4/…`, `/fonts/…` never

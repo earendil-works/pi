@@ -2,9 +2,9 @@
 // by its title, the home launcher among them (Pi's settings are reached as any place's: its ⚙; the start app is Pi's
 // settings' own; Home itself is the switcher's π). Each entry carries its address, so a link holds its real
 // destination: the current path with `?app=` (with no path, as on a denied or loading page or at home, home with
-// `?app=`), whatever Opens with says on the path: a view of this place in that app, until the next navigation (a move
-// from it goes where moves go, `appOfMove`: a place opens in its own app). The trigger names only an app: the one drawing the
-// page by its title, Home at home with no app, else "Apps" (a page no app draws). `useSwitcherEntries` is the entries
+// `?app=`), whatever Opens with says on the path: this place in that app (a move from it stays in that app unless it
+// reaches a workspace opening with another, `appOfLink`). The trigger names only an app: the one drawing the page by
+// its title, Home at home with no app, else "Apps" (a page no app draws). `useSwitcherEntries` is the entries
 // alone (the app tiles' too). What it reads are page-wide holds (the `Apps` registry): opening it fetches nothing.
 
 import type { PathRow } from "@earendil-works/p4/v1";
