@@ -84,12 +84,12 @@ async function start(request: HttpRequest, ctx: Ctx): Promise<HttpResponse> {
 function page(result: "invalid" | "denied" | "received"): HttpResponse {
 	const message =
 		result === "received"
-			? "The sign-in response reached Pi. Return to Pi’s Settings to finish signing in."
-			: "Pi couldn't complete this sign-in. Return to Pi’s Settings to try again.";
+			? "Pi has the server's answer. Return to Pi’s Settings to finish signing in."
+			: "Pi couldn't finish signing in. Return to Pi’s Settings to try again.";
 	return {
 		kind: "html",
 		status: result === "invalid" ? 400 : 200,
-		body: `<!doctype html><html lang="en"><meta charset="utf-8"><title>MCP sign-in</title><p>${message}</p></html>`,
+		body: `<!doctype html><html lang="en"><meta charset="utf-8"><title>Signing in to an MCP server</title><p>${message}</p></html>`,
 		headers: {
 			"Cache-Control": "no-store",
 			"Referrer-Policy": "no-referrer",

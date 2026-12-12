@@ -16,7 +16,7 @@ export const messages = sshPlugin.messages({
 		aliases: "From ~/.ssh/config",
 		port: "Port",
 		user: "User",
-		signIn: "Sign-in",
+		signIn: "How Pi signs in",
 		signInPassword: "Password",
 		signInManaged: "Pi's key",
 		signInPasted: "Paste a private key",
@@ -71,7 +71,7 @@ export const messages = sshPlugin.messages({
 		scanAgain: "The host changed: test the connection and trust its key before saving.",
 		noMake: "You may not add SSH hosts here.",
 		noEdit: "You may not change this SSH host.",
-		systemOwnerOnly: "Only an owner may use this machine's SSH setup; choose another sign-in.",
+		systemOwnerOnly: "Only an owner may use this machine's SSH setup; choose another way to sign in.",
 		noPasswordHere: "This server can't sign in with a password (Windows' OpenSSH keeps no master connections).",
 		notAgent: "Only a session's agent working on this machine may connect to it.",
 		staleHandle: "This secret is gone (it was used or waited too long). Enter it again.",
@@ -80,12 +80,12 @@ export const messages = sshPlugin.messages({
 		refused: "The host refused the connection: check the port, and that SSH (Remote Login on a Mac) is on there.",
 		timedOut: "The host didn't answer in time: check that it is on and reachable from this machine.",
 		unreachable: "The host can't be reached from this machine: check the network and the host name.",
-		throughProxy: "Reached through a proxy: checked with the sign-in.",
+		throughProxy: "Reached through a proxy: checked by signing in.",
 		hostKeyUnknown: "The host's key isn't trusted yet: test the connection and trust it.",
 		hostKeyChanged:
 			"The host's key changed since it was trusted: test the connection, and trust the new key only if you know why it changed.",
 		signInRefused: (methods: string) =>
-			`The host refused the sign-in: check the user and the password or key. The host offers: ${methods}.`,
+			`Signing in to the host failed: check the user and the password or key. The host offers: ${methods}.`,
 		noDaemon: (system: string) =>
 			`Pi can't run on this host's system (${system}): this Pi has no pi-env daemon for it.`,
 		noAgent:
@@ -93,13 +93,13 @@ export const messages = sshPlugin.messages({
 		connectFailed: "Couldn't connect to the host: the details say what ssh reported.",
 		backgrounded: "ssh went to the background instead of keeping the connection: test again.",
 		needsJump:
-			"This machine's SSH setup reaches the host through a jump host or proxy: only an owner may use that, with this machine's SSH setup as the sign-in.",
+			"This machine's SSH setup reaches the host through a jump host or proxy: only an owner may use that, signing in with this machine's SSH setup.",
 		credentialsAgain: "A new host, port or host key needs the password or key again: enter it with the change.",
 		savedElsewhere:
-			"The saved sign-in is only tested at the saved host and port: save the new address with a new sign-in, or enter one to test.",
+			"The saved password or key is only tested at the saved host and port: save the new address with a new password or key, or enter one to test.",
 		tooManyStaged: "Too many secrets are waiting: make or save first, or wait a few minutes.",
 		refusedBefore:
-			"The host refused this sign-in before: Pi won't try it again until the sign-in or the address changes.",
+			"Signing in to the host this way failed before: Pi won't try it again until the password, the key or the address changes.",
 		details: "Details",
 		duplicateKeyType: "Two trusted keys of one type: trust the keys the host presents now.",
 		testTimedOut: "The test took too long and was stopped: test again.",

@@ -69,7 +69,7 @@ async function addressOf(server: McpServerId, ctx: Ctx<P4Principal>): Promise<st
 	const stored = await (await ctx.get(McpStore, {})).servers.get(server, ctx);
 	if (stored?.transport?.kind !== "http") throw new Refusal("Only an MCP server with a web address signs in.");
 	const { url } = stored.transport;
-	if (!secure(new URL(url))) throw new Refusal("A sign-in needs the server's address to start with https://.");
+	if (!secure(new URL(url))) throw new Refusal("Signing in needs the server's address to start with https://.");
 	return url;
 }
 
@@ -131,14 +131,14 @@ async function signIn(
 						promptForRedirectUrl: prompt,
 						signal: interaction.signal,
 					}));
-			interaction.notify({ type: "progress", message: "Finishing the sign-in…" });
+			interaction.notify({ type: "progress", message: "Finishing signing in…" });
 			await completeMcpSignIn({ ...options, authorization: start, response });
 		}
 	} finally {
 		if ("callback" in target) await target.callback.close();
 	}
 	const state = await store.load();
-	if (state?.tokens === undefined) throw new Refusal("The server's sign-in gave Pi no tokens.");
+	if (state?.tokens === undefined) throw new Refusal("Signing in to the server gave Pi no tokens.");
 	return state;
 }
 
@@ -166,7 +166,7 @@ async function waitForHttps(
 				returns.receive({ origin: pastedUrl.origin, path: pastedUrl.pathname, query: pastedUrl.searchParams }) ===
 					"invalid"
 			) {
-				throw new Refusal("Paste the full return address from this sign-in.");
+				throw new Refusal("Paste the whole return address your browser ended on this time.");
 			}
 			return browser.response;
 		});
@@ -175,7 +175,7 @@ async function waitForHttps(
 			withAbortSignal(signal, BACKGROUND_CONTEXT),
 		);
 		if (signal.aborted) throw new McpSignInCancelledError();
-		if (response === null) throw new Refusal("The server refused the sign-in.");
+		if (response === null) throw new Refusal("The server refused to sign you in.");
 		return response;
 	} finally {
 		browser.close();
@@ -193,11 +193,11 @@ class Refusal extends Error {}
  */
 function failureOf(error: unknown, https: boolean): Error {
 	if (error instanceof McpSignInCancelledError || error instanceof Refusal) return error;
-	if (error instanceof OAuthError) return new Error(`The server's sign-in refused it (${error.code}).`);
+	if (error instanceof OAuthError) return new Error(`Signing in to the server failed (${error.code}).`);
 	return new Error(
 		https
-			? "Pi couldn't complete the server's sign-in. You can try again using a local return address instead."
-			: "Pi couldn't complete the server's sign-in. A pasted address must be the whole address your browser ended on.",
+			? "Pi couldn't finish signing in to the server. You can try again using a local return address instead."
+			: "Pi couldn't finish signing in to the server. A pasted address must be the whole address your browser ended on.",
 	);
 }
 
