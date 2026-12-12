@@ -6,10 +6,12 @@ import type { JsonValue } from "@earendil-works/chord/json";
 import { type AssistantMessage, fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import {
+	type DocumentWatch,
 	defineExtension,
 	defineSignal,
 	defineTool,
 	type Harness,
+	type LiveState,
 	type NestedToolCall,
 	type SignalResult,
 	type Storage,
@@ -55,8 +57,8 @@ export type Counters = {
 	vmEnds: number;
 	/** `pi.live` watches code mode acquired. */
 	watches: number;
-	/** Task reads code mode made (`api.getTask()`): its park checks, and its key checks on a rerun. */
-	taskReads: number;
+	/** Reads of the watched `pi.live` value: one per nested slot status a park check looks up. */
+	slotReads: number;
 	/** Nested calls code mode started or found again by key (`api.executeTool()`). */
 	executeTools: number;
 	/** Runs of a tool's body, by label: the effects a park must never repeat. */
@@ -67,6 +69,8 @@ export type Counters = {
 	gated: Map<string, TaskId>;
 	/** The code mode calls' tasks, one per attempt. */
 	attempts: TaskId[];
+	/** Runs of the `hold()` global: an effect a park must never repeat. */
+	holds: number;
 	/** Results a gated call's `afterTool` saw, by label: the place a mailbox withdraws its request. */
 	withdrawn: string[];
 };
@@ -92,12 +96,13 @@ export function parkChat(options: { readonly extension?: boolean; readonly model
 		vmStarts: 0,
 		vmEnds: 0,
 		watches: 0,
-		taskReads: 0,
+		slotReads: 0,
 		executeTools: 0,
 		effects: new Map(),
 		passes: [],
 		gated: new Map(),
 		attempts: [],
+		holds: 0,
 		withdrawn: [],
 	};
 	const start = sandbox.start.bind(sandbox);
@@ -111,7 +116,14 @@ export function parkChat(options: { readonly extension?: boolean; readonly model
 	const hooks: {
 		beforeAttempt?: () => Promise<void>;
 		beforeHandle?: (name: string) => Promise<void>;
-		afterTaskRead?: (id: TaskId, status: string | undefined) => Promise<void>;
+		/** Synchronous, at each slot status lookup, with the value read. */
+		onSlotsRead?: (live: Readonly<LiveState>) => void;
+		/** In each pass of the gate, before it reads its answer. */
+		beforeGate?: (label: string) => Promise<void>;
+		/** After code mode acquired its `pi.live` watch, before it gets it. */
+		afterWatch?: () => Promise<void>;
+		/** After each document read (`api.snapshot()`), with the family member's key, if any. */
+		afterSnapshot?: (key: string | undefined) => Promise<void>;
 		beforeResult?: (id: TaskId) => Promise<void>;
 	} = {};
 	const counted = (tool: ToolRegistration): ToolRegistration =>
@@ -136,7 +148,13 @@ export function parkChat(options: { readonly extension?: boolean; readonly model
 				return args as JsonValue;
 			},
 		},
-		{ name: "hold", execute: () => held.promise },
+		{
+			name: "hold",
+			execute: () => {
+				counters.holds++;
+				return held.promise;
+			},
+		},
 	];
 	const models = options.models === true;
 	const codemode = createCodemodeExtension({ sandbox, models, globals });
@@ -193,6 +211,7 @@ export function parkChat(options: { readonly extension?: boolean; readonly model
 		beforeTool: async (call, api, hookContext) => {
 			if (!gatedNames.has(call.name)) return undefined;
 			const label = String(call.arguments.label ?? "");
+			await hooks.beforeGate?.(label);
 			const state = await api.readSignal(Answer, "ok", hookContext);
 			const pass = state === undefined ? "park" : state.kind === "value" && state.value.allow ? "allow" : "deny";
 			counters.passes.push(`${label}:${pass}`);
@@ -244,16 +263,30 @@ function instrument(
 ): ToolExecutionApi {
 	return {
 		...api,
-		watchDoc: ((...args: Parameters<ToolExecutionApi["watchDoc"]>) => {
+		watchDoc: (async (...args: Parameters<ToolExecutionApi["watchDoc"]>) => {
 			counters.watches++;
-			return (api.watchDoc as (...a: unknown[]) => unknown)(...args);
+			const watch = (await (api.watchDoc as (...a: unknown[]) => Promise<unknown>)(...args)) as
+				| DocumentWatch<LiveState>
+				| undefined;
+			if (watch === undefined) return undefined;
+			await hooks.afterWatch?.();
+			// Its value counted at each read: code mode reads it once per slot status it looks up.
+			return {
+				get value() {
+					counters.slotReads++;
+					hooks.onSlotsRead?.(watch.value);
+					return watch.value;
+				},
+				start: (listener: Parameters<typeof watch.start>[0]) => watch.start(listener),
+				stop: () => watch.stop(),
+				closed: watch.closed,
+			};
 		}) as ToolExecutionApi["watchDoc"],
-		getTask: async (id, callContext) => {
-			counters.taskReads++;
-			const record = await api.getTask(id, callContext);
-			await hooks.afterTaskRead?.(id, record?.state.status);
-			return record;
-		},
+		snapshot: (async (...args: unknown[]) => {
+			const value = await (api.snapshot as (...a: unknown[]) => Promise<unknown>)(...args);
+			await hooks.afterSnapshot?.(args.length === 4 ? (args[2] as string) : undefined);
+			return value;
+		}) as ToolExecutionApi["snapshot"],
 		executeTool: (async (...args: Parameters<ToolExecutionApi["executeTool"]>) => {
 			counters.executeTools++;
 			const made = (await (api.executeTool as (...a: unknown[]) => Promise<unknown>)(...args)) as NestedToolCall;

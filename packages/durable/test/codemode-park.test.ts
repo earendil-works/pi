@@ -34,6 +34,7 @@ import {
 	statusOf,
 	untilParked,
 } from "./codemode-park-support.ts";
+import { addHooks, addTool, tool } from "./harness-support.ts";
 import { ControlledStorage, flush } from "./session-support.ts";
 import { deferred, eventually } from "./task-support.ts";
 
@@ -145,7 +146,7 @@ describe("no park", () => {
 			expect(chat.counters.watches).toBe(code === "return 1" ? 0 : 1);
 			// One status read per call the script waited on alone (when it was admitted): a call that starts or ends reads
 			// nothing, and 20 parallel calls cost one read, not one per call.
-			expect(chat.counters.taskReads).toBe(code === "return 1" ? 0 : 20 + 1);
+			expect(chat.counters.slotReads).toBe(code === "return 1" ? 0 : 20 + 1);
 			await harness.close(context);
 		}
 	});
@@ -172,7 +173,7 @@ describe("no park", () => {
 		const { harness, submission } = await start(chat, `await new Promise(() => {}); return 1;`);
 		expect((await submission.wait(context)).status).toBe("done");
 		expect((await scriptResult(harness)).isError).toBe(true);
-		expect(chat.counters).toMatchObject({ vmStarts: 1, watches: 0, taskReads: 0 });
+		expect(chat.counters).toMatchObject({ vmStarts: 1, watches: 0, slotReads: 0 });
 		await harness.close(context);
 	});
 
@@ -246,9 +247,9 @@ describe("no park", () => {
 			return slots.filter((slot) => slot.status === "sleeping").length === 10;
 		});
 		await running(harness);
-		// The first full check reads the ten parked calls and the running one; every later check, one per call that
-		// parked, reads the running one alone.
-		expect(chat.counters.taskReads).toBeLessThanOrEqual(11 + 10);
+		// Each call is read until it is seen parked, and each check stops at the first one not parked: the ten parked
+		// calls once each, and the running one once per check.
+		expect(chat.counters.slotReads).toBeLessThanOrEqual(11 + 10);
 		await root.abort(context);
 		expect((await submission.wait(context)).status).toBe("unanswered");
 		await harness.close(context);
@@ -262,7 +263,7 @@ describe("no park", () => {
 		);
 		const slow = await untilStatus(harness, "slow", "s", "running");
 		await running(harness);
-		const reads = chat.counters.taskReads;
+		const reads = chat.counters.slotReads;
 		// Progress of the slow call: 50 output commits to `pi.live`.
 		for (let index = 0; index < 50; index++) {
 			await harness.commit(async (tx) => {
@@ -272,7 +273,7 @@ describe("no park", () => {
 			}, context);
 		}
 		for (let turn = 0; turn < 5; turn++) await flush();
-		expect(chat.counters.taskReads).toBe(reads);
+		expect(chat.counters.slotReads).toBe(reads);
 		await running(harness);
 		chat.release("s");
 		await untilParked(harness, 1);
@@ -299,19 +300,13 @@ describe("timing of the park", () => {
 		await harness.close(context);
 	});
 
-	it("parks on a call that ended between its read and the wait: the wait ends at once and the replay delivers it", async () => {
+	it("parks on a call answered as the park is decided: the wait ends at once and the replay delivers it", async () => {
 		const chat = parkChat();
 		// Code mode gets the call's result only once its first VM ended: the call ends under the park's feet.
 		chat.hooks.beforeResult = () => eventually(() => chat.counters.vmEnds >= 1);
 		const { harness, submission } = await start(chat, `return await tools.gated({ label: "a" });`);
-		let answered = false;
-		chat.hooks.afterTaskRead = async (id, status) => {
-			if (answered || status !== "sleeping") return;
-			answered = true;
-			// The answer lands and the call ends while code mode still holds the read that said it was parked.
-			await harness.signal(id, Answer, "ok", { allow: true }, context);
-			await eventually(async () => (await statusOf(harness, id)) === "terminal");
-		};
+		await eventually(() => chat.counters.vmEnds === 1);
+		await answer(harness, "a");
 		expect((await submission.wait(context)).status).toBe("done");
 		expect((await scriptResult(harness)).text).toBe("gated a");
 		expect(chat.counters.vmStarts).toBe(2);
@@ -753,6 +748,272 @@ describe("parking and the journal", () => {
 		expect(journal?.entries.map((entry) => entry.issuedAfter)).toEqual([2]);
 		await answer(harness, "a");
 		expect((await submission.wait(context)).status).toBe("done");
+		await harness.close(context);
+	});
+});
+
+describe("the park decided at one point (review round 1)", () => {
+	it("a global the script starts while the status watch is acquired keeps it running, and runs once", async () => {
+		const chat = parkChat();
+		const acquired = deferred();
+		const release = deferred();
+		chat.hooks.afterWatch = async () => {
+			acquired.resolve();
+			await release.promise;
+		};
+		const { harness, submission } = await start(
+			chat,
+			`const a = tools.gated({ label: "a" }); await tools.slow({ label: "b" }); return [await hold(), await a];`,
+		);
+		await acquired.promise;
+		// While the watch is on its way: B ends, the script goes on and starts the global, which acts and waits.
+		chat.release("b");
+		await eventually(() => chat.counters.holds === 1);
+		await untilStatus(harness, "gated", "a", "sleeping");
+		release.resolve();
+		for (let turn = 0; turn < 10; turn++) await flush();
+		await running(harness);
+		await answer(harness, "a");
+		chat.unhold("held");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect((await scriptResult(harness)).text).toBe('["held","gated a"]');
+		expect(chat.counters.holds).toBe(1);
+		expect(chat.counters.vmStarts).toBe(1);
+		await harness.close(context);
+	});
+
+	it("a sandbox closed as the park is decided: no park, and the next process resumes the script", async () => {
+		const chat = parkChat();
+		const storage = new ControlledStorage();
+		chat.hooks.onSlotsRead = (live) => {
+			if (live.nestedTools?.[0]?.status !== "sleeping") return;
+			chat.hooks.onSlotsRead = undefined;
+			// Finishes the run at once, as a host's shutdown does.
+			void chat.sandbox.close();
+		};
+		chat.setup.faux.setResponses([script(`return await tools.gated({ label: "a" });`), DONE]);
+		const first = await openPark(chat, storage);
+		const submission = await first.root.submit({ type: "input", content: "go" }, context);
+		await eventually(() => chat.counters.vmEnds === 1);
+		for (let turn = 0; turn < 10; turn++) await flush();
+		// The run ended without the call deciding anything: it stays running until the Harness closes.
+		expect(await statusOf(first.harness, await scriptTask(first.harness))).toBe("running");
+		await first.harness.close(context);
+
+		const next = parkChat();
+		next.setup.faux.setResponses([DONE]);
+		const second = await openPark(next, storage.reopen());
+		await untilParked(second.harness, 1);
+		await answer(second.harness, "a");
+		expect((await (await second.harness.submission(submission.id, context))!.wait(context)).status).toBe("done");
+		expect((await scriptResult(second.harness)).text).toBe("gated a");
+		await second.harness.close(context);
+	});
+});
+
+/** Until the code mode call is parked, whatever else runs (a gate asked again keeps the Session active). */
+async function untilWaiting(harness: Harness): Promise<{ on: readonly TaskId[] }> {
+	let found: { on: readonly TaskId[] } | undefined;
+	await eventually(async () => {
+		found = await parkedCall(harness);
+		return found !== undefined;
+	});
+	return found!;
+}
+
+describe("a gate asked again counts as parked (by its slot)", () => {
+	/** A second gate on `gated`: after the first answer it waits for `hold`, then sleeps on `second` until answered. */
+	function secondGate(chat: ParkChat) {
+		const entered = deferred();
+		const hold = deferred();
+		addHooks(chat.setup.registry, ToolTask, {
+			beforeTool: async (call, api, hookContext) => {
+				if (call.name !== "gated" || (await api.readSignal(Answer, "ok", hookContext)) === undefined)
+					return undefined;
+				if ((await api.readSignal(Answer, "second", hookContext)) !== undefined) return undefined;
+				entered.resolve();
+				await hold.promise;
+				return { sleep: { signals: [Answer.key("second")] } };
+			},
+		});
+		return { entered, hold };
+	}
+
+	it("parks while an answered call's gates run again, and stays parked when a second gate sleeps", async () => {
+		const chat = parkChat();
+		const { entered, hold } = secondGate(chat);
+		const { harness, root, submission } = await start(
+			chat,
+			`return await Promise.all([tools.gated({ label: "a" }), tools.slow({ label: "b" })]);`,
+		);
+		const a = await untilStatus(harness, "gated", "a", "sleeping");
+		await answer(harness, "a");
+		await entered.promise;
+		// A's gates run again (its task runs, its slot still `sleeping`); B ends: the script waits on A alone.
+		chat.release("b");
+		expect(await untilWaiting(harness)).toEqual({ on: [a] });
+		expect((await harness.snapshot(LiveDoc, root.id, context))?.nestedTools?.[0]?.status).toBe("sleeping");
+		hold.resolve();
+		await eventually(async () => (await statusOf(harness, a)) === "sleeping" && !harness.wake().active);
+		expect(await parkedCall(harness)).toEqual({ on: [a] });
+		expect(chat.counters.vmEnds).toBe(chat.counters.vmStarts);
+		await harness.signal(a, Answer, "second", { allow: true }, context);
+		expect((await submission.wait(context)).status).toBe("done");
+		expect(JSON.parse((await scriptResult(harness)).text)).toEqual(["gated a", "slow b"]);
+		await harness.close(context);
+	});
+
+	it("parks while a registry publication asks a parked call's gates again", async () => {
+		const chat = parkChat();
+		const asked = deferred();
+		const hold = deferred();
+		let blocking = false;
+		chat.hooks.beforeGate = async () => {
+			if (!blocking) return;
+			blocking = false;
+			asked.resolve();
+			await hold.promise;
+		};
+		const { harness, submission } = await start(
+			chat,
+			`return await Promise.all([tools.gated({ label: "a" }), tools.slow({ label: "b" })]);`,
+		);
+		const a = await untilStatus(harness, "gated", "a", "sleeping");
+		blocking = true;
+		addTool(chat.setup.registry, tool("unrelated"));
+		await asked.promise;
+		chat.release("b");
+		expect(await untilWaiting(harness)).toEqual({ on: [a] });
+		hold.resolve();
+		await eventually(() => chat.counters.passes.filter((pass) => pass === "a:park").length === 2);
+		await eventually(() => !harness.wake().active);
+		expect(await parkedCall(harness)).toEqual({ on: [a] });
+		await answer(harness, "a");
+		expect((await submission.wait(context)).status).toBe("done");
+		await harness.close(context);
+	});
+
+	it("starts no VM while open asks a parked call's gates again", async () => {
+		const chat = parkChat();
+		const storage = new ControlledStorage();
+		const asked = deferred();
+		const hold = deferred();
+		let blocking = false;
+		chat.hooks.beforeGate = async () => {
+			if (!blocking) return;
+			blocking = false;
+			asked.resolve();
+			await hold.promise;
+		};
+		chat.setup.faux.setResponses([script(`return await tools.gated({ label: "a" });`), DONE]);
+		const first = await openPark(chat, storage);
+		const submission = await first.root.submit({ type: "input", content: "go" }, context);
+		await untilParked(first.harness, 1);
+		await first.harness.close(context);
+		blocking = true;
+		const second = await openPark(chat, storage.reopen());
+		await asked.promise;
+		expect(second.harness.wake().active).toBe(true);
+		expect(await parkedCall(second.harness)).toBeDefined();
+		hold.resolve();
+		await eventually(() => chat.counters.passes.length === 2 && !second.harness.wake().active);
+		expect(chat.counters.vmStarts).toBe(1);
+		await answer(second.harness, "a");
+		expect((await (await second.harness.submission(submission.id, context))!.wait(context)).status).toBe("done");
+		expect(chat.counters.vmStarts).toBe(2);
+		await second.harness.close(context);
+	});
+});
+
+describe("costs and the reattached batch (review round 1)", () => {
+	it("reads which held calls ended at one point: calls that end while the keys are read are one batch", async () => {
+		const chat = parkChat();
+		const { harness, submission } = await start(
+			chat,
+			`const a = tools.gated({ label: "a" }), b = tools.gated({ label: "b" }), x = tools.gated({ label: "x" });
+			const win = Promise.race([a, b]); await x; return await win;`,
+		);
+		const [a, b] = await untilParked(harness, 3);
+		chat.hooks.afterSnapshot = async (key) => {
+			if (key !== "c3") return;
+			chat.hooks.afterSnapshot = undefined;
+			// After the keys were read, before which of them ended is: A ends, then B.
+			chat.clock.now += 1;
+			await answer(harness, "a");
+			await eventually(async () => (await statusOf(harness, a!)) === "terminal");
+			chat.clock.now += 1;
+			await answer(harness, "b");
+			await eventually(async () => (await statusOf(harness, b!)) === "terminal");
+		};
+		await answer(harness, "x");
+		expect((await submission.wait(context)).status).toBe("done");
+		expect((await harness.getTask(a!, context))!.endedAt).toBeLessThan(
+			(await harness.getTask(b!, context))!.endedAt!,
+		);
+		// X, A and B ended before the one read: A is delivered before B and wins.
+		expect((await scriptResult(harness)).text).toBe("gated a");
+		await harness.close(context);
+	});
+
+	it("reads each of 32 calls parking one after another about once, not the parked ones again on every park", async () => {
+		const chat = parkChat();
+		const n = 32;
+		const opens = Array.from({ length: n }, () => deferred());
+		// A gate on `fast` that parks each call once the test lets it, one after another.
+		addHooks(chat.setup.registry, ToolTask, {
+			beforeTool: async (call) => {
+				if (call.name !== "fast") return undefined;
+				await opens[Number(call.arguments.label)]!.promise;
+				return { sleep: { signals: [Answer.key("ok")] } };
+			},
+		});
+		const { harness, root } = await start(
+			chat,
+			`return (await Promise.all(Array.from({ length: ${n} }, (_, i) => tools.fast({ label: String(i) })))).length;`,
+		);
+		const sleeping = async () =>
+			((await harness.snapshot(LiveDoc, root.id, context))?.nestedTools ?? []).filter(
+				(slot) => slot.status === "sleeping",
+			).length;
+		await eventually(
+			async () => ((await harness.snapshot(LiveDoc, root.id, context))?.nestedTools ?? []).length === n,
+		);
+		for (let index = 0; index < n; index++) {
+			opens[index]!.resolve();
+			await eventually(async () => (await sleeping()) === index + 1);
+			for (let turn = 0; turn < 3; turn++) await flush();
+		}
+		await untilParked(harness, n);
+		// Each call read until seen parked, each check stopping at the first not parked, and one last read of all.
+		expect(chat.counters.slotReads).toBeLessThanOrEqual(3 * n);
+		await root.abort(context);
+		await harness.close(context);
+	});
+
+	it("reattaches 32 calls that ended while no VM ran with one key read each, in one batch, in call order", async () => {
+		const chat = parkChat();
+		const n = 32;
+		const release = deferred();
+		chat.hooks.beforeAttempt = async () => {
+			if (chat.counters.attempts.length === 2) await release.promise;
+		};
+		const { harness, submission } = await start(
+			chat,
+			`const order = []; await Promise.all(Array.from({ length: ${n} }, (_, i) => tools.gated({ label: String(i) }).then(() => order.push(i)))); return order;`,
+		);
+		const ids = await untilParked(harness, n);
+		// They all end at the same time, last first: ties go by call order.
+		for (const id of [...ids].reverse()) await harness.signal(id, Answer, "ok", { allow: true }, context);
+		for (const id of ids) await eventually(async () => (await statusOf(harness, id)) === "terminal");
+		let keys = 0;
+		chat.hooks.afterSnapshot = async (key) => {
+			if (key?.startsWith("c") === true) keys++;
+		};
+		release.resolve();
+		expect((await submission.wait(context)).status).toBe("done");
+		expect(JSON.parse((await scriptResult(harness)).text)).toEqual(Array.from({ length: n }, (_, i) => i));
+		expect(keys).toBe(n);
+		expect(chat.counters.vmStarts).toBe(2);
 		await harness.close(context);
 	});
 });
