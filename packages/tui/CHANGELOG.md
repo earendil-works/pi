@@ -13,7 +13,10 @@
 ### Fixed
 
 - Fixed accepting an autocomplete item while its list was stale (a key typed before the refreshed list arrived) replacing the wrong range of text: the item now replaces the token as it is, and the list closes without a change when the cursor left the token ([#12758](https://github.com/earendil-works/pi/issues/12758))
-- Fixed long transcripts pinning a core while a message streams: frames that change content now wait twice the average cost of the last five such frames (at least 16 ms, at most 100 ms), so rendering takes at most about half a core. Scrolling, selection and other view changes still render at the minimum interval. Streaming a 30 KB answer into a 4,500-entry session takes 19 s of CPU instead of 30 s ([#7730](https://github.com/earendil-works/pi/issues/7730), [#9549](https://github.com/earendil-works/pi/issues/9549))
+
+### Fixed
+
+- Fixed long transcripts pinning a core while a message streams: frames that change content now wait twice the average cost of the last five such frames (at least 16 ms, at most 100 ms), so rendering takes at most about half a core. Scrolling, selection and other view changes still render at the minimum interval. Streaming a 30 KB answer into a 4,500-entry session takes 19 s of CPU instead of 30 s ([#7730](https://github.com/earendil-works/pi/issues/7730), [#9549](https://github.com/earendil-works/pi/issues/9549), [#13053](https://github.com/earendil-works/pi/pull/13053) by [@petrroll](https://github.com/petrroll))
 
 ## [1.10.0] - 2026-12-11
 
