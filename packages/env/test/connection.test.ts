@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -24,6 +24,16 @@ function connect(script: string | (() => string), onLog?: (text: string) => void
 /** A script that writes `stderr` and exits with `code` once the write is flushed. */
 function failing(stderr: string, code = 1): string {
 	return `process.stderr.write(${JSON.stringify(stderr)}, () => process.exit(${code}));`;
+}
+
+/** Whether a process with this pid exists (signal 0 only checks, on every platform). */
+function isRunning(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 async function startError(connection: Connection): Promise<Error> {
@@ -228,19 +238,21 @@ describe("Connection close", () => {
 	it("resolves once the daemon's process exited", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "pi-env-close-"));
 		const started = join(directory, "started");
-		const exited = join(directory, "exited");
 		try {
-			// A daemon that never says hello and takes a moment to exit when stopped.
+			// A daemon that never says hello and takes a moment to exit when stopped. Windows has no SIGTERM handlers
+			// (`kill` terminates at once), so there the delay is not exercised, but the process must still be gone.
 			const connection = connect(`
-const { writeFileSync } = require("node:fs");
-process.on("SIGTERM", () => setTimeout(() => { writeFileSync(${JSON.stringify(exited)}, ""); process.exit(0); }, 300));
-writeFileSync(${JSON.stringify(started)}, "");
+const { renameSync, writeFileSync } = require("node:fs");
+process.on("SIGTERM", () => setTimeout(() => process.exit(0), 300));
+writeFileSync(${JSON.stringify(`${started}.tmp`)}, String(process.pid));
+renameSync(${JSON.stringify(`${started}.tmp`)}, ${JSON.stringify(started)});
 setInterval(() => {}, 1000);
 `);
 			const starting = connection.info().catch((error: unknown) => error);
 			while (!existsSync(started)) await new Promise((resolve) => setTimeout(resolve, 10));
+			const pid = Number(readFileSync(started, "utf8"));
 			await connection.close();
-			expect(existsSync(exited)).toBe(true);
+			expect(isRunning(pid)).toBe(false);
 			expect((await starting) instanceof RemoteError).toBe(true);
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
