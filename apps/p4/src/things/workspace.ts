@@ -348,6 +348,7 @@ const WORKSPACE_INFO: Omit<KindInfo, "table"> = {
 	make: undefined,
 	override: false,
 	onePerPlace: false,
+	appliesBelow: false,
 	input: obj({}),
 	seed: undefined,
 	interface: undefined,

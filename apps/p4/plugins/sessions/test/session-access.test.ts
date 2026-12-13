@@ -12,34 +12,50 @@ import {
 	type CallerKey,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	editor,
 	type P4Principal,
 	type Party,
+	type PluginFacet,
+	plugin,
 	type Reference,
 	type SessionId,
 	sessionOf,
 	until,
+	viewer,
 	type Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
+import { callerKey, SessionAccess, thingServer } from "@earendil-works/p4/v1/server";
 import { ids, Place, within } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
-import { BOARD } from "../../../test/things/kinds.ts";
+import { BOARD, Board } from "../../../test/things/kinds.ts";
 import { collected } from "../../../test/until.ts";
-import { SessionDefaultsKind, SessionWorkspace } from "../contract.ts";
-import {
-	onWorkspace as holding,
-	NO_PRESET,
-	type SessionsServer,
-	sessionsServer,
-	workspaceMethods,
-} from "./sessions.ts";
+import { SessionWorkspace } from "../contract.ts";
+import { onWorkspace as holding, type SessionsServer, sessionsServer, workspaceMethods } from "./sessions.ts";
+
+/**
+ * A kind one per place, made by Editors: the only kind a session offers them in "a make that takes the maker's last
+ * Make".
+ */
+const One = plugin("test").thing("one", {
+	version: 1,
+	make: { atLeast: editor },
+	onePerPlace: true,
+	ticks: { read: { label: { namespace: "test", key: "read", params: [] }, atLeast: viewer } },
+});
+
+/** The plugin serving `One`. */
+const ONE_FACET: PluginFacet<P4Principal> = {
+	name: "test-one",
+	facet: defineFacet((host) => thingServer(host, One, { implement: () => ({}) })),
+};
 
 let s: SessionsServer;
 
 beforeEach(async () => {
-	// The board kind beside: a session keeps something for an Editor to make once its defaults thing (one per place)
-	// lives there, so Kim's hold of S keeps its `make` (and its admission) through her own make.
+	// The board kind beside: a session offers its Editors something to make (session defaults never: they shape only
+	// sessions made below their place).
 	s = await sessionsServer(context, [BOARD]);
 });
 
@@ -184,11 +200,8 @@ describe("ERNDL-1503's own case: a group's Editor row on a project", () => {
 				"renameThing",
 				"hideThing",
 			]);
-			const { thing } = await ref.makeThing!(
-				{ kind: SessionDefaultsKind.name, name: "Kim's", input: NO_PRESET },
-				ctx,
-			);
-			await ref.renameThing!({ thing, name: "Kim's defaults" }, ctx);
+			const { thing } = await ref.makeThing!({ kind: Board.name, name: "Kim's", input: {} }, ctx);
+			await ref.renameThing!({ thing, name: "Kim's board" }, ctx);
 			await ref.setName!({ name: "S renamed" }, ctx);
 			await onWorkspace(kim, other, (to, inner) => to.moveThing!({ thing, from: session }, inner));
 			await onWorkspace(kim, other, (to, inner) => to.removeThing!({ thing }, inner));
@@ -219,8 +232,8 @@ describe("ERNDL-1503's own case: a group's Editor row on a project", () => {
 
 describe("a make that takes the maker's last Make", () => {
 	it("answers with its thing; the next call meets the workspace without Make", async () => {
-		// Nothing beside: a session offers its Editors only Session defaults, one per place.
-		const t = await sessionsServer(context);
+		// Only a kind one per place beside: a session offers its Editors that alone (never Session defaults).
+		const t = await sessionsServer(context, [ONE_FACET]);
 		try {
 			const session = await t.session("S");
 			const kim = await t.n.person("Kim", session);
@@ -231,10 +244,7 @@ describe("a make that takes the maker's last Make", () => {
 				async (ref, ctx) => {
 					assert.ok(workspaceMethods(ref).includes("makeThing"));
 					// Her make commits and takes her Make: the call answers with its thing all the same.
-					const { thing } = await ref.makeThing!(
-						{ kind: SessionDefaultsKind.name, name: "Kim's", input: NO_PRESET },
-						ctx,
-					);
+					const { thing } = await ref.makeThing!({ kind: One.name, name: "Kim's", input: {} }, ctx);
 					assert.ok(thing);
 					await until(
 						ref.state,

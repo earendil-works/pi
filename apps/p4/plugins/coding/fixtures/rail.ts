@@ -241,6 +241,7 @@ function kindView(name: KindName, over: Partial<KindView> = {}): KindView {
 		roles: [],
 		override: false,
 		onePerPlace: false,
+		appliesBelow: false,
 		implements: "" as KindName,
 		served: [],
 		...over,

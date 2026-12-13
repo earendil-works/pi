@@ -136,7 +136,8 @@ function add() {
 - **Making:** `makeAsAgents(here, workspace, Kind, { name, input }, ctx)` and `makeWorkspaceAsAgents(...)` (`ctx` the
   tool's `chord` scope) make as the agents through the place's `Workspace`; refusals say only what the agents can see:
   no role there (`noPlace`), the kind's own `make` ("making it needs Admin there (agents)", "people only: ask a
-  person", "s1 is a session, which holds no workspaces"), and for a kind one per place "if one lives there already,
+  person", "s1 is a session, which holds no workspaces", for an `appliesBelow` kind with ": it shapes only workspaces
+  made below its place" after it), and for a kind one per place "if one lives there already,
   change that one (find it with pi__things__workspace__things; api("<kind>") lists its tools)". End every make tool's
   description with `MAKER_NOTE` (the maker is Admin of what it makes), and say where a `workspace` comes from with
   `WORKSPACE_FROM`. `inEffectAt(here, workspace, Kind, ctx)` opens

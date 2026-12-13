@@ -68,6 +68,45 @@ export {
 `;
 }
 
+/**
+ * A kind whose things only shape workspaces made below (`appliesBelow`, session defaults): left out of `makes` where no
+ * workspaces are held, refused at the commit, and no Override here on the page there.
+ */
+const APPLIES_BELOW: readonly Mutation[] = [
+	{
+		rule: "appliesBelow: makes leaves the kind out where no workspaces are held",
+		file: "src/things/makes.ts",
+		find: '\tif (kind.kind === "thing" && kind.appliesBelow && !holdsWorkspaces) return { key: "appliesOnlyBelow" };\n',
+		replace: "",
+		tests: ["test/things/makes.test.ts"],
+		fails: "people in test.session",
+	},
+	{
+		rule: "appliesBelow: the commit refuses one where no workspaces are held, for server code too",
+		file: "src/things/tree.ts",
+		find: "\tif (info.appliesBelow) belowRefusal(workspaceKind, line, info);\n",
+		replace: "",
+		tests: ["test/things/making-rules.test.ts"],
+		fails: "server code's make in a session is refused at the commit",
+	},
+	{
+		rule: "appliesBelow: the row sheet offers Override here only where makes offers the kind",
+		file: "plugins/things/thing-row-sheet.tsx",
+		find: "&& makes !== undefined && mayMake(makes, { name: row.kind });",
+		replace: ";",
+		tests: ["plugins/things/test/thing-row-sheet.test.ts"],
+		fails: "no Override here on the row sheet",
+	},
+	{
+		rule: "appliesBelow: a thing's Settings face offers Override here only where makes offers the kind",
+		file: "plugins/things/thing-settings.tsx",
+		find: "&& !row.hidden && makes !== undefined && mayMake(makes, { name: row.kind });",
+		replace: "&& !row.hidden;",
+		tests: ["plugins/things/test/thing-row-sheet.test.ts"],
+		fails: "no Override here on its Settings face",
+	},
+];
+
 /** Roles in the World (ERNDL-1503 step 2): making's refusals, the management listing, a view's archive, Private sessions. */
 const ROLES_1503: readonly Mutation[] = [
 	{
@@ -5914,6 +5953,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...SERVER_SELECTIONS,
 	...NAMES_1539,
 	...ROLES_1503,
+	...APPLIES_BELOW,
 	...REVIEW_1503,
 	...MAKING_4A,
 	...SHARE,

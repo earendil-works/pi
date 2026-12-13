@@ -39,6 +39,7 @@ export const messages = thingsPlugin.messages({
 		staysPrivate: "This stays Private while its agents have a role outside it.",
 		ownerRow: "The owner's role in Pi comes with being an owner: it can't be changed here.",
 		leafHoldsNoWorkspaces: "This holds no workspaces.",
+		appliesOnlyBelow: "This only applies to workspaces made below it, and this place holds none.",
 		mayNotMake: "You may not make this here.",
 		makePeopleOnly: "Only people make this: ask a person.",
 		makeAgentsNoUse: "Agents can't use this kind, so they don't make it.",

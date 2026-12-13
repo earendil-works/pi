@@ -1,9 +1,9 @@
 // The sessions plugin's tools for the agents (`tools.ts`), run by a real session's agents on a faux model
-// (`testHarness`, whose fixture gives them as the plugin's worker facet does). Session defaults: a make refused for a
-// session's own agents (making them needs Admin there), made by agents Admin of a place, starting from those in effect
-// there with the given fields replacing them (a field left out keeps the value inherited there, not the first one);
-// read and edit by id, an edit refused below Admin with its fix; two edits of one script at once both hold (each
-// changes only its fields, in the store's commit). The session kind's own tools (where the agents work among them):
+// (`testHarness`, whose fixture gives them as the plugin's worker facet does). Session defaults: a make in the session
+// refused (they shape only sessions made below their place, and a session holds none), one at a place refused below
+// Admin, made by agents Admin of a place, starting from those in effect there with the given fields replacing them (a
+// field left out keeps the value inherited there, not the first one); read and edit by id, an edit refused below Admin
+// with its fix; two edits of one script at once both hold (each changes only its fields, in the store's commit). The session kind's own tools (where the agents work among them):
 // `session-tools.test.ts`.
 
 import assert from "node:assert/strict";
@@ -103,13 +103,27 @@ const defaultsAt = (workspace: WorkspaceId, name: string, values: SessionDefault
 	);
 
 describe("session defaults' tools", () => {
-	it("refuse a make for a session's own agents; make one for Admins of a place, from those in effect", async () => {
-		assert.deepEqual(await script("return await tools.pi__sessions__defaults__make({ shared: false });"), {
-			error:
-				`Error: you may not make pi__sessions__defaults in ${h.workspace}: making it needs Admin there (agents); ` +
-				`if one lives there already, change that one (find it with pi__things__workspace__things; ` +
-				`api("pi__sessions__defaults") lists its tools)`,
-		});
+	it("refuse a make in the session and below Admin; make one for Admins of a place, from those in effect", async () => {
+		assert.deepEqual(
+			await script(
+				`return await tools.pi__sessions__defaults__make({ workspace: "${h.workspace}", shared: false });`,
+			),
+			{
+				error:
+					`Error: you may not make pi__sessions__defaults in ${h.workspace}: ${h.workspace} is a session, which ` +
+					"holds no workspaces: it shapes only workspaces made below its place",
+			},
+		);
+		const editor = await place("Editor make", "editor");
+		assert.deepEqual(
+			await script(`return await tools.pi__sessions__defaults__make({ workspace: "${editor}", shared: false });`),
+			{
+				error:
+					`Error: you may not make pi__sessions__defaults in ${editor}: making it needs Admin there (agents); ` +
+					`if one lives there already, change that one (find it with pi__things__workspace__things; ` +
+					`api("pi__sessions__defaults") lists its tools)`,
+			},
+		);
 		const admin = await place("Admin", "admin");
 		const made = (await script(`
 			const { defaults } = await tools.pi__sessions__defaults__make({ workspace: "${admin}", shared: false });

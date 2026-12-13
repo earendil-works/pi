@@ -1,8 +1,9 @@
 // What may be made where (the making spec's section 2 table, ERNDL-1503 step 2's rows; design B1, B2): `makes` offers
 // a kind when the caller's rung there reaches its `make.atLeast` for their party kind and `make.for` covers them; a
 // session's agents only kinds giving agents a tick; never a kind without `make` (only its plugin makes it), a workspace
-// kind in a leaf, an `override` kind with one living here; a make `makes` doesn't offer is refused before anything is
-// written, `forbidden`, its message naming why; a fixed thing stays (`fixedStays`). Each row: kind, caller and rung,
+// kind in a leaf, nor there a kind that only shapes workspaces made below (`appliesBelow`, session defaults: refused at
+// the commit for server code too), an `override` kind with one living here; a make `makes` doesn't offer is refused
+// before anything is written, `forbidden`, its message naming why; a fixed thing stays (`fixedStays`). Each row: kind, caller and rung,
 // in `makes`, and what a make (or a removal) answers. Rows 12, 13 and 25 are step 4's (26, a private project and
 // session: `coding/test/project.test.ts`, `sessions/test/session.test.ts`); a kind installed
 // later (row 14) is `workspace-object.test.ts`'s ("follows a workspace kind registered and removed"); hiding (rows
@@ -71,6 +72,18 @@ const Switches = testNames.thing("switches", {
 	ticks: { read: { label: label("read"), atLeast: "viewer" } },
 });
 
+/**
+ * Session defaults' shape: `override`, made as Switches are, its things only shaping workspaces made below the place
+ * they live in (`appliesBelow`).
+ */
+const Preset = testNames.thing("preset", {
+	version: 1,
+	override: true,
+	appliesBelow: true,
+	make: { atLeast: { people: "editor", agents: "admin" } },
+	ticks: { read: { label: label("read"), atLeast: "viewer" } },
+});
+
 /** The making table's own kinds' plugin. */
 const MAKING: PluginFacet<P4Principal> = {
 	name: "test-making",
@@ -78,6 +91,7 @@ const MAKING: PluginFacet<P4Principal> = {
 		thingServer(host, Thread, { implement: () => ({}) });
 		thingServer(host, Poster, { implement: () => ({}) });
 		thingServer(host, Switches, { implement: () => ({}) });
+		thingServer(host, Preset, { implement: () => ({}) });
 	}),
 };
 
@@ -206,6 +220,27 @@ describe("the making table (step 2's rows)", () => {
 			made: "forbidden leafHoldsNoWorkspaces",
 		});
 		assert.deepEqual(await attempt(kim.principal, p, TestArea.name, false), { offered: true, made: "made" });
+	});
+
+	it("a kind that only shapes workspaces made below: never in a session (people, agents, server code); above it, yes", async () => {
+		await role(p, kim.party, "editor");
+		await role(s, { kind: "agent", session: sessionOf(s) }, "admin");
+		// Their rungs reach its make: the session holding no workspaces is the reason.
+		assert.deepEqual(await attempt(kim.principal, s, Preset.name), {
+			offered: false,
+			made: "forbidden appliesOnlyBelow",
+		});
+		assert.deepEqual(await attempt(AGENTS(), s, Preset.name), { offered: false, made: "forbidden appliesOnlyBelow" });
+		// The commit's own check (the tree's rule), for server code too, which `makes` never asks.
+		await assert.rejects(
+			store.make({ kind: Preset.name, workspace: s, name: "x", input: {}, by: BY }, context),
+			(error: { readonly code?: string; readonly details?: { readonly message?: { readonly key?: string } } }) => {
+				assert.deepEqual([error.code, error.details?.message?.key], ["invalid", "appliesOnlyBelow"]);
+				return true;
+			},
+			"server code's make in a session is refused at the commit",
+		);
+		assert.deepEqual(await attempt(kim.principal, p, Preset.name), { offered: true, made: "made" });
 	});
 
 	it("15: a kind giving agents no tick, never by agents, though their rung reaches its make", async () => {

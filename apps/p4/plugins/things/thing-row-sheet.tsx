@@ -2,11 +2,12 @@
 // Settings first when browsing settings. Open is a separate action for content, also used in a session's Things list.
 // - A thing living here: Open, Rename (its name in place, Rename's tick), Move… and Delete (Move's tick, behind a
 //   question); a fixed thing (This device, the vault) no Move or Delete, its line saying why.
-// - A thing from above: Open, Override here (an override kind: the add sheet on its form, starting from this one),
+// - A thing from above: Open, Override here (an override kind `makes` offers the reader here: the add sheet on its form,
+//   starting from this one; none where it can't be made, as session defaults in a session),
 //   Hide here (Hide's tick: hidden here and below; it stays where it lives; for an override kind none of the kind
 //   from above applies here and below, its note in the kind's words: `thingPage`'s `hiddenLine`).
 
-import type { ManagedRow, WorkspaceId } from "@earendil-works/p4/v1";
+import { type ManagedRow, mayMake, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddThing,
@@ -27,6 +28,7 @@ import {
 	useNames,
 	useOpenThing,
 	useRegistry,
+	useWatch,
 	useWorkspace,
 	VisibilityOffIcon,
 	WorkspacePages,
@@ -65,12 +67,14 @@ export function ThingRowSheet({
 	const rename = ready?.can.rename;
 	const move = ready?.can.move;
 	const hide = ready?.can.hide;
+	const makes = useWatch(ready?.can.present?.makes);
 	const action = useAction(ready);
 	const [open, setOpen] = useState<"move" | "delete" | "override" | undefined>(undefined);
 	const name = names.thing(row.kind, row.name);
 	const kind = names.kind(row.kind);
 	const here = row.from === null;
-	const override = !here && kinds?.[row.kind]?.override === true;
+	const override =
+		!here && kinds?.[row.kind]?.override === true && makes !== undefined && mayMake(makes, { name: row.kind });
 	const fixedLine = useFixedLine(workspace);
 	const text = useMessageText();
 	const hiddenLine = pageOfKind?.hiddenLine === undefined ? t("hiddenOverride") : text(pageOfKind.hiddenLine);

@@ -1,12 +1,15 @@
 // A thing row's sheet on a place's Settings face (`thing-row-sheet.tsx`, target §18, §20) for an `override` kind's
 // thing from above, in a browser on the real store, at 400 and 1300 px: its note says in the kind's words what Disable
 // here means (AGENTS.md files: none read here and below; things-decisions 235); Disable here moves it to Disabled here (1),
-// its switch stored; Enable brings it back; its own Settings face has Override here and the Hide switch. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`; its shots go to `SHOTS`.
+// its switch stored; Enable brings it back; its own Settings face has Override here and the Hide switch. Override here
+// only where `makes` offers the kind: Global's Session defaults in a session (they shape only sessions made below their
+// place) have none, on the row sheet nor on their Settings face; in Team, yes. Skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`; its shots go to `SHOTS`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, pageWorld, SHOTS } from "@earendil-works/p4/v1/testing";
 import { THINGS_PROBE } from "../../../test/page-tools.ts";
 import { eventually } from "../../../test/until.ts";
@@ -48,6 +51,40 @@ describe("an override thing's row sheet from above", { skip: BROWSER_SKIP }, () 
 				await w.probe("settings-thing", { t: files });
 				await w.shows(`[data-things-override]`);
 				await w.shows(`[data-things-hide="${files}"]`);
+				assert.deepEqual(w.page.browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+});
+
+describe("Override here only where the kind can be made", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [
+		{ width: 400, height: 844, phone: true },
+		{ width: 1300, height: 900, phone: false },
+	]) {
+		it(`offers none for Global's Session defaults in a session, and offers it in Team (${viewport.width} px)`, async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
+			try {
+				const defaults = await w.store(
+					async (store, ctx) =>
+						(await store.placesIn(w.pi, ctx)).find(({ kind }) => kind === "pi.sessions.defaults")!.thing,
+				);
+				const session = await w.workspace("S", w.team, SessionWorkspace.name);
+				// Team holds workspaces: Override here on its Settings face.
+				await w.probe("settings-thing", { t: defaults });
+				await w.shows("[data-things-override]");
+				// The session: the row sheet has Hide but no Override here; the Settings face its line, no button.
+				await w.probe("settings", { w: session });
+				await w.page.browser.click(`[data-things-row="${defaults}"]`);
+				await w.shows(`[data-things-thing-sheet="${defaults}"] [data-things-row-hide]`);
+				assert.ok(await w.gone("[data-things-row-override]"), "no Override here on the row sheet");
+				await w.probe("settings-thing", { w: session, t: defaults });
+				await w.shows(`[data-things-hide="${defaults}"]`);
+				await w.shows("[data-things-thing-settings]:not([data-drawing])");
+				assert.ok(await w.gone("[data-things-override]"), "no Override here on its Settings face");
 				assert.deepEqual(w.page.browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {

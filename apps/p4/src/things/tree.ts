@@ -368,7 +368,7 @@ export class TreeWrites {
 		const found = await this.one(tx, made.kind, made.by);
 		if (found !== undefined) return found;
 		// A store write: decided here, over the caches as of its turn.
-		makeRefusal(this.#c, made, this.#kinds.kind(made.kind).value);
+		makeRefusal(this.#c, (kind) => this.#kinds.workspaceKind(kind), made, this.#kinds.kind(made.kind).value);
 		await this.make(tx, { ...made, fixed: true });
 		return made.thing;
 	}
@@ -601,10 +601,31 @@ function oneHere(c: Pick<Reads, "places">, workspace: WorkspaceId, info: KindInf
 	throw invalid("args", `things: one ${info.name} here already`, { message: messages.message("oneHere") });
 }
 
-/** Throws why `thing` may not be made in `workspace` as kind `info` (`TreeWrites.make`'s check): see `make`. */
-export function makeRefusal(c: Reads, { workspace }: Pick<Made, "workspace">, info: KindInfo): void {
-	mustBeLive(c, workspace);
+/**
+ * Throws why `thing` may not be made in `workspace` as kind `info` (`TreeWrites.make`'s check): see `make`; a kind whose
+ * things only shape workspaces made below (`appliesBelow`) only where workspaces are held (`belowRefusal`).
+ */
+export function makeRefusal(
+	c: Reads,
+	workspaceKind: TreeKinds["workspaceKind"],
+	{ workspace }: Pick<Made, "workspace">,
+	info: KindInfo,
+): void {
+	const line = mustBeLive(c, workspace);
+	if (info.appliesBelow) belowRefusal(workspaceKind, line, info);
 	oneHere(c, workspace, info);
+}
+
+/**
+ * Throws unless `line` (a live line) holds workspaces, for a thing of kind `info` that only shapes workspaces made
+ * below it (`appliesBelow`): in a leaf, or a workspace whose kind no plugin registers now (it may have been a leaf),
+ * it would shape nothing.
+ */
+function belowRefusal(workspaceKind: TreeKinds["workspaceKind"], line: CachedLine, info: KindInfo): void {
+	if (workspaceKind(line.kind)?.leaf === false) return;
+	throw invalid("args", `things: ${info.name} only shapes workspaces made below, and ${line.workspace} holds none`, {
+		message: messages.message("appliesOnlyBelow"),
+	});
 }
 
 /**

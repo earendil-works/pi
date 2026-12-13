@@ -367,12 +367,14 @@ export const DefaultsFields = {
  * merged in the store's commit: the page's form and the agents' tool alike; no whole-value setter): a person's at
  * Editor, the agents' only at Admin (a setup agent configures them, a session's own agents, Editor of their session,
  * don't: they change what agents do). A Pi has its one "Session defaults" thing; more are made in workspaces below
- * (Override here), by the same rungs.
+ * (Override here), by the same rungs, never in a session: nothing is made below one (`appliesBelow`).
  */
 export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
+	// Read only when a session is made below the place one lives in: none is made in a session.
+	appliesBelow: true,
 	state: { defaults: SessionDefaults },
 	methods: {
 		// The fields given replace theirs in the store's commit, the others kept: two changes at once both hold.

@@ -20,7 +20,8 @@
 // with its fix, and without a `kind` reads only the places; every kind the agents read is in agent form and every
 // namespace and make tool named is one `api()` shows; the `where` section tells a model offered no tools of no make,
 // follows a move of the session and a rename of its parent, and follows what may be made (a notebook made changes
-// nothing; Admin adds Defaults; the one Defaults made there takes it out); on a cold worker it keeps the line the
+// nothing; Admin adds coding tools, never session defaults, which shape only sessions made below; the one coding tools
+// made there takes it out); on a cold worker it keeps the line the
 // model read last until the session's path has come.
 
 import assert from "node:assert/strict";
@@ -1002,7 +1003,7 @@ describe("the extension in a session", () => {
 		}
 	});
 
-	it("follows what may be made: a notebook made changes nothing, Admin adds Defaults, the one Defaults here takes it out", async () => {
+	it("follows what may be made: a notebook made changes nothing, Admin adds coding tools, the one here takes it out", async () => {
 		await script("return 0;");
 		const before = h.sections().get("where");
 		await script('return await tools.pi__notes__notes__make({ name: "Another" });');
@@ -1010,11 +1011,13 @@ describe("the extension in a session", () => {
 		await store.setRole({ workspace: h.workspace, party: agents(), role: "admin", source: by(), by: by() }, context);
 		try {
 			await script("return 1;");
-			assert.match(h.sections().get("where")!, /pi__sessions__defaults__make/);
-			const made = await script("return await tools.pi__sessions__defaults__make({});");
+			// Session defaults never: they shape only sessions made below their place, and a session holds none.
+			assert.doesNotMatch(h.sections().get("where")!, /pi__sessions__defaults__make/);
+			assert.match(h.sections().get("where")!, /pi__tools__coding__make/);
+			const made = await script("return await tools.pi__tools__coding__make({});");
 			assert.equal(made.isError, false, made.text);
 			await script("return 2;");
-			assert.doesNotMatch(h.sections().get("where")!, /pi__sessions__defaults__make/);
+			assert.doesNotMatch(h.sections().get("where")!, /pi__tools__coding__make/);
 		} finally {
 			await store.setRole(
 				{ workspace: h.workspace, party: agents(), role: "editor", source: by(), by: by() },

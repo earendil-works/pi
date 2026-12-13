@@ -6,8 +6,9 @@
 //   Enter or leaving it saves, Escape cancels), "<kind> · in <place>" or "<kind> · from <place>", and the kind's status
 //   line where it gives one (`thingPage`'s `Status`).
 // - From above: the lines over the part: "From Pi · read only here" with Override here for a shown one of an `override`
-//   kind, and its Hide switch for a Hide holder, any kind ("From Pi · Hide here"; a hidden one turns it back); then
-//   "Edit where it lives ›", opening its Settings face at its place (in the same app), where the reader may see it there.
+//   kind the reader's `makes` offers here, and its Hide switch for a Hide holder, any kind ("From Pi · Hide here"; a
+//   hidden one turns it back); then "Edit where it lives ›", opening its Settings face at its place (in the same app),
+//   where the reader may see it there.
 // - A fixed thing living here: the one 🔒 line saying why it can't be removed or moved, right under the head.
 // - The kind's Settings part (`ThingPart`), read only for a thing from above.
 // - Share (`ShareRows`), where the kind's face shows it: its parties, then Add people and Invite link for a Share
@@ -22,7 +23,14 @@
 // plugin once its hold answers, and Share's list), at most `DRAW_WAIT_MS`, so it never arrives in stages.
 
 import { Button, ButtonLink, Switch, Text } from "@earendil-works/elanor-react";
-import type { Context, ManagedRow, PathRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	type ManagedRow,
+	mayMake,
+	type PathRow,
+	type ThingId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddThing,
@@ -48,6 +56,7 @@ import {
 	usePeople,
 	useRegistry,
 	useThingFaces,
+	useWatch,
 	useWorkspace,
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
@@ -241,10 +250,10 @@ function Status({
 
 /**
  * The lines over a thing from above's part: an override kind's shown one "From Pi · read only here" with Override here
- * (the add sheet on its make form, starting from this one); then, for a Hide holder, its Hide switch: "From Pi · Hide
- * here" ("Hide here" under the override line), any kind (an override kind's hides the kind from above here, a hidden
- * one turns it back); a reader without Hide and no override line "From Pi · read only here"; then "Edit where it lives
- * ›".
+ * where `makes` offers the kind (the add sheet on its make form, starting from this one); then, for a Hide holder, its
+ * Hide switch: "From Pi · Hide here" ("Hide here" under the override line), any kind (an override kind's hides the kind
+ * from above here, a hidden one turns it back); a reader without Hide and no override line "From Pi · read only here";
+ * then "Edit where it lives ›".
  */
 function FromLine({
 	workspace,
@@ -259,6 +268,7 @@ function FromLine({
 	const names = useNames();
 	const held = useWorkspace(workspace, NO_READ);
 	const hide = held.kind === "ready" ? held.held.can.hide : undefined;
+	const makes = useWatch(held.kind === "ready" ? held.held.can.present?.makes : undefined);
 	const kinds = useKindsData(["kinds"])?.kinds;
 	const links = useLinks();
 	const action = useAction();
@@ -266,7 +276,8 @@ function FromLine({
 	const kind = kinds?.[row.kind];
 	if (kind === undefined || row.from === null) return null;
 	const place = placeName(path, row.from, names);
-	const overrideLine = kind.override && !row.hidden;
+	// Override here only where `makes` offers the kind (none in a session for session defaults, `appliesBelow`).
+	const overrideLine = kind.override && !row.hidden && makes !== undefined && mayMake(makes, { name: row.kind });
 	const home = <EditWhereItLives from={row.from} thing={row.thing} />;
 	if (!overrideLine && hide === undefined)
 		return (
