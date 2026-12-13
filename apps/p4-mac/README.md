@@ -216,7 +216,7 @@ the Windows app, and a start is the Pi's, which all its windows share.
   answer gets Start Pi. A start that ended ends the windows' wait for the Pi at once (that wait's second counts no
   more).
 
-`AppTests/StartTests.swift` checks it end to end on the packaged app (the `PackagedApp` test plan, which
+`AppTests/LaunchTests.swift` checks it end to end on the packaged app (the `PackagedApp` test plan, which
 `package-app.sh` runs; it takes the screen, as the UI tests do): launched in a home of its own,
 `/private/tmp/p4app-XXXX` (`CFFIXED_USER_HOME`), on a data directory there, the app copies its runtime into that home,
 starts p4 from the copy and shows the page; the Pi outlives its ⌘Q; the next launch uses it (its log says it attached).

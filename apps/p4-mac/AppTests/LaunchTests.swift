@@ -1,16 +1,18 @@
-// The packaged app starts its own Pi, end to end (ERNDL-1198, part A), launched by XCUIAutomation in a home of its own
-// with no Pi (`Support/PackagedApp.swift`): it copies its runtime there, starts p4 from the copy (the server and its
-// supervisor run the copy's Node) and shows the page; quitting it (⌘Q) leaves the Pi running (Q5b); launched again it
-// uses that Pi as it is: its log says `attached`, never `starting`, and the server is the same. Prints how long the
-// start's steps took. A window off screen (another app in full screen) shows no page, as WebKit draws nothing there:
-// the wait then fails, and a failed test attaches the app's log, the Pi's server log and a screenshot. Run by
+// The packaged app's launches, end to end (ERNDL-1198, part A), driven by XCUIAutomation in a home of its own with no Pi
+// (`Support/PackagedApp.swift`): the first launch copies the runtime there, starts p4 from the copy (the server and its
+// supervisor run the copy's Node) and shows the page; quitting the app (⌘Q) leaves the Pi running (Q5b); the next
+// launch uses that Pi as it is: its log says `attached`, never `starting`, and the server is the same. Prints how long
+// the start's steps took. A window off screen (another app in full screen) shows no page, as WebKit draws nothing
+// there: the wait then fails, and a failed test attaches the app's log, the Pi's server log and a screenshot. Run by
 // scripts/package-app.sh (`xcodebuild test -testPlan PackagedApp`); it takes the screen, as the UI tests do, and
 // refuses to run while another app with its bundle id runs.
+//
+// XCTest, not Swift Testing: Xcode builds a UI testing bundle with `Testing` aliased to `_Testing_Unavailable`.
 
 import XCTest
 
 @MainActor
-final class StartTests: XCTestCase {
+final class LaunchTests: XCTestCase {
 	private var packaged: PackagedApp?
 	private var log: AppLog?
 	/// The instances this test launched, whose log lines a failure attaches.
@@ -35,7 +37,7 @@ final class StartTests: XCTestCase {
 		if let left = packaged?.end() { XCTFail(left) }
 	}
 
-	func testTheAppStartsItsPiWhichOutlivesItsQuitAndServesItsNextLaunch() throws {
+	func testTheFirstLaunchStartsThePiAQuitKeepsItARelaunchAttaches() throws {
 		let packaged = try XCTUnwrap(packaged)
 		let log = try XCTUnwrap(log)
 		let app = packaged.application()
@@ -48,7 +50,7 @@ final class StartTests: XCTestCase {
 		// The server's pid, once it and its supervisor are found running the Node of the copy in the root.
 		let server = try packaged.server()
 		print(
-			"start: the app copied its runtime, started p4 from it (server \(server)) and showed the page "
+			"launch: the app copied its runtime, started p4 from it (server \(server)) and showed the page "
 				+ "\(seconds(firstShown.timeIntervalSince(firstLaunch))) after the launch")
 		printSteps(of: first, log)
 
@@ -65,7 +67,7 @@ final class StartTests: XCTestCase {
 		XCTAssertFalse(log.logged("local Pi: starting", by: second), "the second launch started no Pi")
 		XCTAssertEqual(try packaged.server(), server, "the second launch used the running Pi")
 		print(
-			"start: the second launch used the running Pi, the page shown "
+			"launch: the second launch used the running Pi, the page shown "
 				+ "\(seconds(secondShown.timeIntervalSince(secondLaunch))) after it")
 	}
 
@@ -98,7 +100,7 @@ final class StartTests: XCTestCase {
 		guard times.count == steps.count else { return }
 		let took = { (from: Int, to: Int) in seconds(times[to].timeIntervalSince(times[from])) }
 		print(
-			"start: copy \(took(0, 1)), Node's first run \(took(1, 2)), p4 start \(took(2, 3)); the page from its load "
+			"launch: copy \(took(0, 1)), Node's first run \(took(1, 2)), p4 start \(took(2, 3)); the page from its load "
 				+ "to ready \(took(4, 5))")
 	}
 }
