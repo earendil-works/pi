@@ -200,6 +200,7 @@ export type ChoiceRowProps = {
 	readonly name: ReactNode;
 	readonly end?: ReactNode;
 	readonly onChoose?: () => void;
+	/** The row a link, its `href` under the link base (`useLinks().href`, `useLinkHref()` of a path). */
 	readonly href?: string;
 	readonly current?: boolean;
 	readonly depth?: number;

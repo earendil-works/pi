@@ -15,13 +15,7 @@
 // `onAdded` gets it. The maker is Admin of what they made.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import {
-	type KindName,
-	NAME_MAX,
-	type ThingId,
-	ThingKindsView,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { type KindName, NAME_MAX, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type Action,
 	type Added,
@@ -53,15 +47,15 @@ import {
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
-import { INFO, useWorkspaceInfo } from "./workspace-info.ts";
-import { useKindsData } from "./kinds-data.ts";
 import { type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
 import { ErrorLine } from "./error-line.tsx";
+import { useKindsData } from "./kinds-data.ts";
 import makeStyles from "./make-step.module.css";
 import { OffersHold } from "./offers-hold.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { ChoiceList, ChoiceRow } from "./rows.tsx";
+import { INFO } from "./workspace-info.ts";
 
 /** What the sheet starts on: one kind's make form, and the thing it overrides (Override here). */
 export type AddStart = { readonly kind: KindName; readonly overrides?: ThingId };

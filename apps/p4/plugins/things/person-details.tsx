@@ -8,18 +8,18 @@
 // part. Both hold `Person` only for the person themself or an owner (`useMe`), whom it admits, and draw nothing for
 // anyone else.
 
-import { type Person, type PersonGroup, type PersonId, type Reference, withTicks } from "@earendil-works/p4/v1";
+import type { Person, PersonGroup, PersonId } from "@earendil-works/p4/v1";
 import {
 	GroupIcon,
+	type Held,
 	RowHeading,
 	RowList,
 	RowNote,
 	useAllPeople,
+	useLinks,
 	useMe,
 	useMessages,
 	usePerson,
-	useViewHost,
-	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
@@ -28,20 +28,23 @@ import { type Joined, joinedBy, type PeopleTexts, useManagingWorkspace, usePeopl
 import { PersonActs, PersonRoles, useSignInsByPerson } from "./person-manage.tsx";
 import { TitleInPlace } from "./title-in-place.tsx";
 
-/** The person's hold names their groups: the first answer carries them. */
-const GROUPS = { follow: ["groups"] } as const;
+/** What the person's hold reads: their info and groups (the first answer carries them). */
+const GROUPS = ["info", "groups"] as const;
+
+/** The person as the parts read them. */
+type HeldPerson = Held<typeof Person, typeof GROUPS>;
 
 /** Person `person`'s details, for themself and the owners. */
 export function PersonDetails({ person }: { readonly person: PersonId }) {
-	const ref = usePerson(useAdmitted(person), GROUPS);
-	return ref === undefined ? null : <Details person={ref} />;
+	const hold = usePerson(useAdmitted(person), GROUPS);
+	return hold.kind === "ready" ? <Details person={hold.held} /> : null;
 }
 
 /** Person `person`'s name as the head's title, renamed in place by themself; nothing for anyone else. */
 export function PersonName({ person }: { readonly person: PersonId }) {
 	// The details' hold, the same one: its first answer carries the groups, and nothing more is followed for the name.
-	const ref = usePerson(useAdmitted(person), GROUPS);
-	return ref === undefined ? null : <NamePart person={ref} />;
+	const hold = usePerson(useAdmitted(person), GROUPS);
+	return hold.kind === "ready" ? <NamePart person={hold.held} /> : null;
 }
 
 /** `person` while the reader is them or an owner (whom `Person` admits), else `undefined`: nothing held. */
@@ -51,10 +54,9 @@ function useAdmitted(person: PersonId): PersonId | undefined {
 }
 
 /** The held person's name as the title; for themself (the tick `rename` gives `renamePerson`) renamed in place. */
-function NamePart({ person }: { readonly person: Reference<typeof Person> }) {
-	const info = useWatch(person.info);
-	const rename = withTicks(person, "rename");
-	if (info === undefined) return null;
+function NamePart({ person }: { readonly person: HeldPerson }) {
+	const { info } = person.data;
+	const rename = person.can.rename;
 	return (
 		<TitleInPlace
 			name={info.name}
@@ -64,13 +66,11 @@ function NamePart({ person }: { readonly person: Reference<typeof Person> }) {
 }
 
 /** The groups of the held person `person`. */
-function Details({ person }: { readonly person: Reference<typeof Person> }) {
+function Details({ person }: { readonly person: HeldPerson }) {
 	const { t } = useMessages(page);
 	const texts = usePeopleTexts();
 	const me = useMe();
-	const info = useWatch(person.info);
-	const groups = useWatch(person.groups);
-	if (info === undefined || groups === undefined) return null;
+	const { info, groups } = person.data;
 	const groupsPart = (
 		<>
 			<RowHeading>{t("groups")}</RowHeading>
@@ -123,7 +123,7 @@ function Managed({ id, groups }: { readonly id: PersonId; readonly groups: React
 
 /** One of the person's groups: its name, who manages it and how they came in; it opens the group's page at its home. */
 function GroupRow({ joined, texts }: { readonly joined: Joined<PersonGroup>; readonly texts: PeopleTexts }) {
-	const host = useViewHost();
+	const links = useLinks();
 	const workspace = useManagingWorkspace(joined.row.managedBy);
 	const { group, home } = joined.row;
 	return (
@@ -131,7 +131,7 @@ function GroupRow({ joined, texts }: { readonly joined: Joined<PersonGroup>; rea
 			data={{ "data-things-person-group": group }}
 			Icon={GroupIcon}
 			label={joined.row.name}
-			onChoose={() => host.openTarget({ kind: "group", workspace: home, group })}
+			onChoose={() => links.open({ kind: "group", workspace: home, group })}
 			value={`${texts.manager(joined.row.managedBy, workspace)} · ${texts.sources(joined.sources)}`}
 		/>
 	);

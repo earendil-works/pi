@@ -90,7 +90,7 @@ function Switcher({ page, variant }: { readonly page: PageShown; readonly varian
 								<SwitcherLink
 									current={entry.app.app === drawing}
 									data={{ "data-switcher-app": entry.app.app }}
-									href={href(entry.path)}
+									href={entry.href}
 									icon={<entry.app.Icon />}
 									key={entry.app.app}
 								>

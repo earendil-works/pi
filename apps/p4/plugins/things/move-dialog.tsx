@@ -19,12 +19,9 @@ import {
 	thingsMessages as messages,
 	type P4Principal,
 	PI_WORKSPACE,
-	ThingKindsView,
-	Workspace,
 	type WorkspaceId,
 	type WorkspaceKindView,
 	withAbortSignal,
-	withTicks,
 } from "@earendil-works/p4/v1";
 import {
 	ArrowUpwardIcon,
@@ -41,11 +38,9 @@ import {
 	RowList,
 	RowNote,
 	SheetFrame,
-	thingHoldOf,
 	useAction,
 	useDialog,
 	useErrorText,
-	useHeld,
 	useHost,
 	useKindIcon,
 	useMessages,
@@ -53,16 +48,14 @@ import {
 	useMove,
 	useNames,
 	useNarrowViewport,
-	useThingHold,
-	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useState } from "react";
-import { INFO, useWorkspaceInfo } from "./workspace-info.ts";
-import { useKindsData } from "./kinds-data.ts";
 import { ErrorLine } from "./error-line.tsx";
+import { useKindsData } from "./kinds-data.ts";
 import own from "./move-dialog.module.css";
 import { page } from "./page-messages.ts";
+import { useWorkspaceInfo } from "./workspace-info.ts";
 
 /** Moving a workspace or a thing, in a sheet (see the file's head; the token `MoveDialog`'s). */
 export function MoveDialog(props: MoveDialogProps) {
@@ -80,8 +73,7 @@ function WorkspaceMove({
 }: MoveDialogProps & { readonly moving: "workspace" }) {
 	const { t } = useMessages(page);
 	const { sheet, open } = useDialog(onClose);
-	const held = useWorkspace(workspace);
-	const name = useWatch(held.kind === "ready" ? held.ref.info : undefined)?.name ?? "";
+	const name = useWorkspaceInfo(workspace)?.name ?? "";
 	const [to, setTo] = useState<WorkspaceId | undefined>(start);
 	const [level, setLevel] = useState<WorkspaceId | undefined>(start ?? parent);
 	const mover = useMove(
@@ -181,7 +173,10 @@ function ThingMove({ from, thing, name, to: start, onMoved, onClose }: MoveDialo
 }
 
 /** A hold that lists its workspace's level: `children` comes with its first answer. */
-const LEVEL = { follow: ["children"] } as const;
+const LEVEL = ["info", "children"] as const;
+
+/** A hold reading no member. */
+const NO_READ = [] as const;
 
 /**
  * One level of the destination picker, as rows (the folder picker's look): Up while the level has a parent, the level
@@ -209,10 +204,10 @@ function Level({
 	const icon = useKindIcon();
 	const names = useNames();
 	// No level yet: Pi's.
-	const held = useWorkspace(at ?? PI_WORKSPACE, LEVEL, INFO);
+	const held = useWorkspace(at ?? PI_WORKSPACE, LEVEL);
 	const ready = held.kind === "ready" ? held.held : undefined;
 	const info = ready?.data.info;
-	const children = useWatch(ref?.children);
+	const children = ready?.data.children;
 	const kinds = useKindsData(["workspaceKinds"])?.workspaceKinds;
 	if (info === undefined || children === undefined || kinds === undefined) return null;
 	const rows = [...children.rows].sort(compareNames);
@@ -278,8 +273,8 @@ function Destination({
 	const icon = useKindIcon();
 	const container = kinds[row.kind]?.leaf === false && moving !== row.workspace;
 	const candidate = !container && check({ workspace: row.workspace, kind: row.kind, move: true });
-	const held = thingHoldOf(useThingHold(Workspace, candidate ? { workspace: row.workspace } : undefined));
-	const move = held.kind === "ready" && withTicks(held.ref, "move") !== undefined;
+	const held = useWorkspace(candidate ? row.workspace : undefined, NO_READ);
+	const move = held.kind === "ready" && held.held.can.move !== undefined;
 	return (
 		<ChoiceRow
 			current={chosen}

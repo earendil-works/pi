@@ -9,13 +9,11 @@
 
 import {
 	locatedThing,
-	navigate,
 	type PageShown,
-	redirect,
 	ThingTitle,
 	TitleRow,
-	targetPath,
 	useKindIcon,
+	useLinks,
 	useLocate,
 	useMessages,
 	useNames,
@@ -36,10 +34,11 @@ export function TargetTitle({ page }: { readonly page: Extract<PageShown, { read
 	const offered = choices?.some((choice) => choice.kind === "settings") === true;
 	// Settings alone: the face shows already, and there is nothing to go back to.
 	const only = settings && choices?.length === 1;
-	const ids = page.path.map(({ workspace }) => workspace);
+	const links = useLinks();
 	const toggle = () => {
-		if (settings) redirect(targetPath(ids, page.target, NO_FACE));
-		else navigate(targetPath(ids, page.target, SETTINGS));
+		// The target's workspace is on the shown path: both move with no read.
+		if (settings) links.replace(page.target, DEFAULT);
+		else links.open(page.target, SETTINGS);
 	};
 	return (
 		<div className={styles.row}>
@@ -75,7 +74,7 @@ export function TargetTitle({ page }: { readonly page: Extract<PageShown, { read
 	);
 }
 
-const NO_FACE = { kind: "none" } as const;
+const DEFAULT = { kind: "default" } as const;
 
 const SETTINGS = { kind: "settings" } as const;
 

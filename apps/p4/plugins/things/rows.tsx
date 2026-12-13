@@ -21,7 +21,6 @@ import {
 	type SearchFieldProps,
 	type SwitchRowProps,
 	type TextRowProps,
-	useLinkHref,
 	useNarrowViewport,
 	usePopup,
 	type ValueRowProps,
@@ -406,7 +405,6 @@ export function ChoiceList({ children }: { readonly children: ReactNode }) {
 /** A choice (see the file's head), on the rows' one grid; `data` its test and probe hooks. */
 export function ChoiceRow({ Icon, name, end, onChoose, href, current, depth, disabled, more, data }: ChoiceRowProps) {
 	const narrow = useNarrowViewport();
-	const linkHref = useLinkHref();
 	const shared = {
 		className: styles.row,
 		"data-narrow": narrow ? "" : undefined,
@@ -435,7 +433,7 @@ export function ChoiceRow({ Icon, name, end, onChoose, href, current, depth, dis
 					{content}
 				</button>
 			) : (
-				<a {...shared} href={linkHref(href)} onClick={onChoose}>
+				<a {...shared} href={href} onClick={onChoose}>
 					{content}
 				</a>
 			)}
