@@ -6519,13 +6519,15 @@ export class InteractiveMode {
 		void session.modelRuntime
 			.refresh({ providers: [providerId], signal: controller.signal })
 			.then(async (result) => {
+				// A session replacement retires the runtime and aborts its refresh; that is not a timeout.
+				if (this.session !== session) return;
 				if (result.aborted) {
 					this.showWarning(`${actionLabel}, but its model catalog refresh timed out; using cached models.`);
 				} else if (result.errors.size > 0) {
 					this.showWarning(`${actionLabel}, but its model catalog could not be refreshed; using cached models.`);
 				}
-				// Do not replace a model or session selected while the refresh was running.
-				if (deferSelection && this.session === session && session.model === previousModel) {
+				// Do not replace a model selected while the refresh was running.
+				if (deferSelection && session.model === previousModel) {
 					await finishAuthentication();
 				}
 				this.updateAvailableProviderCount();
@@ -6533,6 +6535,7 @@ export class InteractiveMode {
 				this.ui.requestRender();
 			})
 			.catch((error: unknown) => {
+				if (this.session !== session) return;
 				this.showWarning(
 					`${actionLabel}, but its model catalog could not be refreshed: ${error instanceof Error ? error.message : String(error)}`,
 				);

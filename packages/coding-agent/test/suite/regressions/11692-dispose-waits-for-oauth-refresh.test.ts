@@ -1,18 +1,29 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Model, OAuthCredential, Provider } from "@earendil-works/pi-ai";
-import { afterEach, describe, expect, it } from "vitest";
+import type { Api, Model, OAuthCredential, Provider } from "@earendil-works/pi-ai";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	AgentSessionRuntime,
 	type AgentSessionServices,
 	type CreateAgentSessionRuntimeFactory,
+	createAgentSessionFromServices,
 } from "../../../src/core/agent-session-runtime.ts";
 import { AuthStorage } from "../../../src/core/auth-storage.ts";
 import { ModelRuntime } from "../../../src/core/model-runtime.ts";
+import { SessionManager } from "../../../src/core/session-manager.ts";
+import { InteractiveMode } from "../../../src/modes/interactive/interactive-mode.ts";
 import { createHarness, type Harness } from "../harness.ts";
 
 const providerId = "rotating-oauth";
+
+const completeProviderAuthentication = Reflect.get(InteractiveMode.prototype, "completeProviderAuthentication") as (
+	this: object,
+	providerId: string,
+	providerName: string,
+	authType: "oauth" | "api_key",
+	previousModel: Model<Api> | undefined,
+) => Promise<void>;
 
 function oauthProvider(
 	refresh: (credential: OAuthCredential) => Promise<OAuthCredential>,
@@ -43,8 +54,8 @@ function oauthProvider(
 			},
 		},
 		getModels: () => [model],
-		// Like the built-in catalogs, the model list does not need the credential, but the catalog
-		// refresh still resolves (and so refreshes) an expired one.
+		// A catalog refresh that needs the credential, as for an extension provider, resolves (and so
+		// refreshes) an expired one.
 		refreshModels: async () => {},
 		stream: () => {
 			throw new Error("unused");
@@ -88,83 +99,81 @@ function createRotatingLogin(dir: string) {
 	return { credentials, provider, refreshStarted, respond, refreshCount: () => refreshCount };
 }
 
-async function createModelRuntime(credentials: AuthStorage, provider: Provider): Promise<ModelRuntime> {
-	const modelRuntime = await ModelRuntime.create({ credentials, modelsPath: null, allowModelNetwork: false });
-	modelRuntime.registerNativeProvider(provider);
+type RotatingLogin = ReturnType<typeof createRotatingLogin>;
+
+async function createModelRuntime(login: RotatingLogin): Promise<ModelRuntime> {
+	const modelRuntime = await ModelRuntime.create({
+		credentials: login.credentials,
+		modelsPath: null,
+		allowModelNetwork: false,
+	});
+	modelRuntime.registerNativeProvider(login.provider);
 	return modelRuntime;
 }
 
-function servicesFor(harness: Harness, modelRuntime: ModelRuntime): AgentSessionServices {
-	return {
-		cwd: harness.tempDir,
-		agentDir: harness.tempDir,
-		modelRuntime,
-		settingsManager: harness.settingsManager,
-		resourceLoader: harness.session.resourceLoader,
-		diagnostics: [],
-	};
+async function expectSavedRotation(login: RotatingLogin): Promise<void> {
+	expect(await login.credentials.read(providerId)).toMatchObject({ access: "new-access", refresh: "new-refresh" });
 }
 
-async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
-	let settled = false;
-	void promise.then(
-		() => {
-			settled = true;
-		},
-		() => {
-			settled = true;
-		},
-	);
-	await new Promise((resolve) => setTimeout(resolve, ms));
-	return settled;
+/** Resolves on the next macrotask, after promise chains that are already runnable. */
+function settle(): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 describe("regression #11692: OAuth refresh in flight at shutdown", () => {
-	const harnesses: Harness[] = [];
-	const authDirs: string[] = [];
+	const cleanups: Array<() => void> = [];
 
 	afterEach(() => {
-		while (harnesses.length > 0) {
-			harnesses.pop()?.cleanup();
+		while (cleanups.length > 0) {
+			cleanups.pop()?.();
 		}
-		while (authDirs.length > 0) {
-			rmSync(authDirs.pop() ?? "", { recursive: true, force: true });
-		}
+		vi.restoreAllMocks();
 	});
 
-	function rotatingLogin() {
+	function rotatingLogin(): RotatingLogin {
 		const dir = mkdtempSync(join(tmpdir(), "pi-11692-"));
-		authDirs.push(dir);
+		cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
 		return createRotatingLogin(dir);
 	}
 
-	async function harness(): Promise<Harness> {
-		const created = await createHarness();
-		harnesses.push(created);
-		return created;
-	}
-
-	/** A session runtime whose replacements get the model runtime that `nextModelRuntime` returns. */
+	/**
+	 * A session runtime whose sessions run on their services' model runtime, as in pi. The first
+	 * session gets `modelRuntime`; each replacement gets the one `nextModelRuntime` returns.
+	 */
 	async function createSessionRuntime(modelRuntime: ModelRuntime, nextModelRuntime: () => Promise<ModelRuntime>) {
-		const first = await harness();
-		const factory: CreateAgentSessionRuntimeFactory = async () => {
-			const next = await harness();
-			return {
-				session: next.session,
-				extensionsResult: next.session.resourceLoader.getExtensions(),
-				services: servicesFor(next, await nextModelRuntime()),
-				diagnostics: [],
-			};
+		const harness: Harness = await createHarness();
+		cleanups.push(() => harness.cleanup());
+		const servicesFor = (runtime: ModelRuntime): AgentSessionServices => ({
+			cwd: harness.tempDir,
+			agentDir: harness.tempDir,
+			modelRuntime: runtime,
+			settingsManager: harness.settingsManager,
+			resourceLoader: harness.session.resourceLoader,
+			diagnostics: [],
+		});
+		const factory: CreateAgentSessionRuntimeFactory = async ({ sessionManager, sessionStartEvent }) => {
+			const services = servicesFor(await nextModelRuntime());
+			const created = await createAgentSessionFromServices({
+				services,
+				sessionManager,
+				sessionStartEvent,
+				noTools: "all",
+			});
+			return { ...created, services, diagnostics: [] };
 		};
-		return new AgentSessionRuntime(first.session, servicesFor(first, modelRuntime), factory);
+		const services = servicesFor(modelRuntime);
+		const { session } = await createAgentSessionFromServices({
+			services,
+			sessionManager: SessionManager.inMemory(),
+			noTools: "all",
+		});
+		return new AgentSessionRuntime(session, services, factory);
 	}
 
 	/** Every replacement gets a new model runtime on the same credentials, as in pi itself. */
-	async function createReplacingSessionRuntime(login: ReturnType<typeof createRotatingLogin>) {
-		const modelRuntime = await createModelRuntime(login.credentials, login.provider);
-		const runtime = await createSessionRuntime(modelRuntime, () =>
-			createModelRuntime(login.credentials, login.provider),
-		);
+	async function createReplacingSessionRuntime(login: RotatingLogin) {
+		const modelRuntime = await createModelRuntime(login);
+		const runtime = await createSessionRuntime(modelRuntime, () => createModelRuntime(login));
 		return { runtime, modelRuntime };
 	}
 
@@ -176,37 +185,46 @@ describe("regression #11692: OAuth refresh in flight at shutdown", () => {
 		const catalogRefresh = modelRuntime.refresh({ allowNetwork: true, providers: [providerId] });
 		await login.refreshStarted;
 
-		const disposing = runtime.dispose();
-		expect(await settlesWithin(disposing, 20)).toBe(false);
+		let disposed = false;
+		const disposing = runtime.dispose().then(() => {
+			disposed = true;
+		});
+		await settle();
+		expect(disposed).toBe(false);
 
 		login.respond();
 		await disposing;
-		expect(await login.credentials.read(providerId)).toMatchObject({ access: "new-access", refresh: "new-refresh" });
+		await expectSavedRotation(login);
 		await catalogRefresh;
 	});
 
-	it("dispose waits for a refresh started on a model runtime that a new session replaced", async () => {
+	it("dispose waits for a refresh started on a model runtime that session replacements retired", async () => {
 		const login = rotatingLogin();
 		const { runtime, modelRuntime } = await createReplacingSessionRuntime(login);
 
 		const catalogRefresh = modelRuntime.refresh({ allowNetwork: true, providers: [providerId] });
 		await login.refreshStarted;
 
-		// The replacement does not wait for the old runtime's refresh.
-		expect(await settlesWithin(runtime.newSession(), 200)).toBe(true);
-		expect(runtime.services.modelRuntime).not.toBe(modelRuntime);
+		// The token response is still held back, so these return without waiting for the old refresh.
+		await expect(runtime.newSession()).resolves.toEqual({ cancelled: false });
+		await expect(runtime.newSession()).resolves.toEqual({ cancelled: false });
+		expect(runtime.session.modelRuntime).not.toBe(modelRuntime);
 
-		const disposing = runtime.dispose();
-		expect(await settlesWithin(disposing, 20)).toBe(false);
+		let disposed = false;
+		const disposing = runtime.dispose().then(() => {
+			disposed = true;
+		});
+		await settle();
+		expect(disposed).toBe(false);
 
 		login.respond();
 		await disposing;
-		expect(await login.credentials.read(providerId)).toMatchObject({ access: "new-access", refresh: "new-refresh" });
+		await expectSavedRotation(login);
 		expect(login.refreshCount()).toBe(1);
 		await catalogRefresh;
 	});
 
-	it("a replaced model runtime starts no new OAuth refresh", async () => {
+	it("a retired model runtime starts no new OAuth refresh", async () => {
 		const login = rotatingLogin();
 		const { runtime, modelRuntime } = await createReplacingSessionRuntime(login);
 
@@ -221,10 +239,40 @@ describe("regression #11692: OAuth refresh in flight at shutdown", () => {
 		expect(await login.credentials.read(providerId)).toMatchObject({ refresh: "old-refresh" });
 	});
 
+	it("a refresh waiting for the auth.json lock when its model runtime retires sends no token request", async () => {
+		const login = rotatingLogin();
+		const { runtime, modelRuntime } = await createReplacingSessionRuntime(login);
+		let releaseLock!: () => void;
+		const lockReleased = new Promise<void>((resolve) => {
+			releaseLock = resolve;
+		});
+		let markLockHeld!: () => void;
+		const lockHeld = new Promise<void>((resolve) => {
+			markLockHeld = resolve;
+		});
+		// Another writer (another pi process, a login) holds the lock.
+		const holder = login.credentials.modify(providerId, async () => {
+			markLockHeld();
+			await lockReleased;
+			return undefined;
+		});
+		await lockHeld;
+
+		const auth = expect(modelRuntime.getAuth(providerId)).rejects.toThrow();
+		await runtime.newSession();
+		releaseLock();
+		await holder;
+
+		await auth;
+		await runtime.dispose();
+		expect(login.refreshCount()).toBe(0);
+		expect(await login.credentials.read(providerId)).toMatchObject({ refresh: "old-refresh" });
+	});
+
 	it("a model runtime shared by every session stays usable after a replacement", async () => {
 		const login = rotatingLogin();
-		const modelRuntime = await createModelRuntime(login.credentials, login.provider);
-		// SDK factories may pass the same model runtime to createAgentSessionServices() for every session.
+		const modelRuntime = await createModelRuntime(login);
+		// SDK factories may pass the same model runtime to every session.
 		const runtime = await createSessionRuntime(modelRuntime, async () => modelRuntime);
 
 		await runtime.newSession();
@@ -233,5 +281,37 @@ describe("regression #11692: OAuth refresh in flight at shutdown", () => {
 		login.respond();
 		expect((await auth)?.auth.apiKey).toBe("new-access");
 		await runtime.dispose();
+	});
+
+	it("a login's catalog refresh cut off by a session replacement reports no timeout", async () => {
+		const login = rotatingLogin();
+		const { runtime, modelRuntime } = await createReplacingSessionRuntime(login);
+		// Tests run with PI_OFFLINE; the login's refresh must reach the network phase to refresh the token.
+		const refresh = modelRuntime.refresh.bind(modelRuntime);
+		vi.spyOn(modelRuntime, "refresh").mockImplementation((options) => refresh({ ...options, allowNetwork: true }));
+		const context = {
+			get session() {
+				return runtime.session;
+			},
+			updateAvailableProviderCount: vi.fn(),
+			footer: { invalidate: vi.fn() },
+			updateEditorBorderColor: vi.fn(),
+			showStatus: vi.fn(),
+			showError: vi.fn(),
+			showWarning: vi.fn(),
+			maybeWarnAboutAnthropicSubscriptionAuth: vi.fn(),
+			ui: { requestRender: vi.fn() },
+		};
+
+		// The login's background catalog refresh refreshes the expired token and waits for the response.
+		await completeProviderAuthentication.call(context, providerId, "Rotating", "api_key", undefined);
+		await login.refreshStarted;
+		await runtime.newSession();
+		await settle();
+
+		expect(context.showWarning).not.toHaveBeenCalled();
+		login.respond();
+		await runtime.dispose();
+		await expectSavedRotation(login);
 	});
 });
