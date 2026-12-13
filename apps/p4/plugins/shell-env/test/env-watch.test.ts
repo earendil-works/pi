@@ -14,13 +14,14 @@
 // starts after the first read, each line it prints reads once, its end starts over once, a second end stops; it is
 // stopped with the watch. Close ends the watches, the helper and the timer, and a read under way tells nothing after it.
 // On this machine, a folder's real watch (`fs.watch`) tells an entry's change, a missing folder as missing, and its
-// folder removed as gone (each once the watch is live: on macOS a folder's watch misses what changed before); on
+// folder removed, or made again at its path, as gone (each once the watch is live: on macOS a folder's watch misses what changed before); on
 // macOS a file's own watch tells a change written right after it started, and an editor's replacement by a rename; no
 // file is watched itself elsewhere, nor a folder or a missing file; a folder's stamp is its entries' names (nothing below it read); a pipe's stamp is nothing, never read (a read of one may never end), also one the path became after its
 // check.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { mkdirSync, rmSync } from "node:fs";
 import fs, { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
@@ -771,6 +772,18 @@ describe("a folder's watch on this machine", () => {
 		await writeFile(join(folder, "keys.fish"), "set -gx A 2\n");
 		await writeFile(join(folder, "sub", "deep.fish"), "set -gx A 3\n");
 		assert.equal(await systemWatchDeps().stamp(folder), stamp, "a snippet's content is its own file's stamp");
+	});
+
+	it("tells its folder made again at its path as gone: the watch is on the old one", async () => {
+		const folder = join(root, "conf.d");
+		await mkdir(folder);
+		const { start, events, next } = watched(folder);
+		assert.equal(start.kind, "watching");
+		await live(folder, events);
+		// Removed and made again in one turn: the watch's check finds a folder at the path, another one.
+		rmSync(folder, { recursive: true });
+		mkdirSync(folder);
+		assert.deepEqual(await next((event) => event.kind !== "change"), { kind: "gone" });
 	});
 
 	it("says a missing folder is missing", () => {

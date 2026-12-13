@@ -472,13 +472,15 @@ export function systemWatchDeps(setup: ShellSetup = systemShellSetup()): WatchDe
 }
 
 /**
- * Watches `folder` with `fs.watch`. An event naming the folder itself (or nothing) checks that it is still there: a
- * removed folder's watch says its own name (macOS) or then ends silently (Linux), so it is told as gone. An error is the
- * watch's failure unless the folder went.
+ * Watches `folder` with `fs.watch`. An event naming the folder itself (or nothing) checks that it is still there, the
+ * same folder (its device and inode as at the start): a removed folder's watch says its own name (macOS) or then ends
+ * silently (Linux), and one made again at the path before the check is another folder, the watch still on the old one
+ * (Linux misses every edit then), so both are told as gone. An error is the watch's failure unless the folder went.
  */
 function watchFolder(folder: string, onEvent: (event: FolderEvent) => void): WatchStart {
 	let ended = false;
 	let watcher: FSWatcher;
+	let identity: { readonly dev: number; readonly ino: number };
 	const end = (event: FolderEvent) => {
 		if (ended) return;
 		ended = true;
@@ -488,14 +490,17 @@ function watchFolder(folder: string, onEvent: (event: FolderEvent) => void): Wat
 	/** Tells `event` while the folder is there, else that it went. */
 	const checked = (event: FolderEvent) => {
 		void stat(folder).then(
-			() => {
-				if (event.kind === "failed") end(event);
+			(facts) => {
+				if (facts.dev !== identity.dev || facts.ino !== identity.ino) end({ kind: "gone" });
+				else if (event.kind === "failed") end(event);
 				else if (!ended) onEvent(event);
 			},
 			(error: unknown) => (missing(error) ? end({ kind: "gone" }) : end(event)),
 		);
 	};
 	try {
+		// Before the watch: a folder replaced in between is told as gone at its first event, and traced again.
+		identity = statSync(folder);
 		watcher = watch(folder, { persistent: false }, (_event, name) => {
 			if (ended) return;
 			const entry = name === null ? null : String(name);
