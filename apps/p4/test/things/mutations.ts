@@ -5665,7 +5665,7 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "ERNDL-1476: a person's details hold Person naming their groups (in a browser)",
 		file: "plugins/things/person-details.tsx",
 		// The person page holds the person once for its name and details, with the details' read set.
-		find: 'const hold = usePerson(useAdmitted(person), GROUPS);\n\tconst value = useMemo',
+		find: "const hold = usePerson(useAdmitted(person), GROUPS);\n\tconst value = useMemo",
 		replace: 'const hold = usePerson(useAdmitted(person), ["info"] as const);\n\tconst value = useMemo',
 		tests: ["plugins/things/test/person-view.test.ts"],
 	},
