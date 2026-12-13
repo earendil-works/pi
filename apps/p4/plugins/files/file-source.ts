@@ -158,10 +158,12 @@ async function completed(
 		throw error;
 	}
 	// The folder as the machine spells it (`complete` placed it), never as typed: the chips' paths and keys are its.
-	const items: SourceItem<FileSubject>[] = found.entries.map(({ name, kind }, index) => {
-		const path = filePath(found.folder, name);
+	const items: SourceItem<FileSubject>[] = found.entries.map(({ name, kind, placed }, index) => {
+		const listed = filePath(found.folder, name);
+		// A link's subject is what it leads to, as placed: one file, one key, through a link or not.
+		const path = placed ?? listed;
 		const folder = kind === "directory";
-		const said = stepLabel(path, step.typed, start, homeFolder);
+		const said = stepLabel(listed, step.typed, start, homeFolder);
 		const label = folder ? folderLabel(said) : said;
 		return {
 			key: fileKey({ machine, path }),

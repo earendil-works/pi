@@ -45,6 +45,7 @@ import {
 	FolderListing,
 	type FolderRead,
 } from "../contract.ts";
+import { fileSearch } from "../file-source.ts";
 import { downloadPath, pagePath } from "../own.ts";
 
 /** A test relay framed by a shell, as the Radius plugin's relay is (`test/plugins/relay-probe`). */
@@ -324,6 +325,31 @@ describe("a placed folder", () => {
 		});
 		await refused(files.folder({ path: join(dir, "missing") }, context), "invalid", "notFound");
 		await refused(files.folder({ path: join(dir, "src", "app.ts") }, context), "invalid", "notFolder");
+	});
+});
+
+describe("one file, one chip key", () => {
+	it("through a link: `./linked` offers the folder it leads to, as `./linked/`'s Mention this folder; a file link too", async () => {
+		// Astra A, round 1: a leaf link's chip kept the link's path, a key of its own beside its folder's.
+		const { files } = await filesOf(await someone());
+		await mkdir(join(dir, "real"));
+		await writeFile(join(dir, "a.txt"), "");
+		await symlink(join(dir, "real"), join(dir, "linked"));
+		await symlink(join(dir, "a.txt"), join(dir, "file-link"));
+		const search = fileSearch(
+			files,
+			device,
+			{ kind: "base", working: dir },
+			await realpath(server.home),
+			"Mention this folder",
+		);
+		const leaf = (await search("./linked", context)).find(({ label }) => label === "linked/");
+		const inside = (await search("./linked/", context)).find(({ hint }) => hint === "Mention this folder");
+		assert.deepEqual([leaf?.subject.path, leaf?.continueWith], [join(dir, "real"), "./linked/"]);
+		assert.equal(leaf?.key, inside?.key);
+		const file = (await search("./file-li", context)).find(({ label }) => label === "file-link");
+		assert.equal(file?.subject.path, join(dir, "a.txt"));
+		assert.equal(file?.key, (await search("./a.t", context)).find(({ label }) => label === "a.txt")?.key);
 	});
 });
 

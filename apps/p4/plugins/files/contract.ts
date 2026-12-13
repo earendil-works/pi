@@ -27,6 +27,7 @@ import {
 	oneOf,
 	opt,
 	ordered,
+	PLACED_PATH_PATTERN,
 	Server,
 	type Static,
 	str,
@@ -150,11 +151,18 @@ export type FilesFound = Static<typeof FilesFound>;
 /**
  * What a completion found in a folder: the folder as the machine spells it (placed: what the entries' paths start
  * with), its best entries by name (dotted ones last unless the start typed is dotted, then folders first, then by rank;
- * a link as a file), and whether a bound cut the folder's read (`partial`).
+ * a link as what it leads to, with `placed`: that file or folder as the machine spells it, so a link and its target
+ * are one file), and whether a bound cut the folder's read (`partial`).
  */
 export const FilesCompleted = obj({
 	folder: FolderPath,
-	entries: arr(obj({ name: str(), kind: oneOf("file", "directory") })),
+	entries: arr(
+		obj({
+			name: str(),
+			kind: oneOf("file", "directory"),
+			placed: opt(str({ min: 1, max: 4096, pattern: PLACED_PATH_PATTERN })),
+		}),
+	),
 	partial: bool(),
 });
 

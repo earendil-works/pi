@@ -134,7 +134,7 @@ describe("dotted names in a step", () => {
 
 // Opus and Astra, ERNDL-710 path completion review: links were offered as files, unresolved.
 describe("a link in a step", () => {
-	it("to a folder is offered as a folder; one leading nowhere is not offered", async () => {
+	it("to a folder is offered as a folder, with what it leads to as placed; one leading nowhere is not offered", async () => {
 		await mkdir(join(dir, "real-folder"));
 		await symlink(join(dir, "real-folder"), join(dir, "linked-folder"));
 		await symlink(join(dir, "missing"), join(dir, "dangling"));
@@ -144,12 +144,12 @@ describe("a link in a step", () => {
 		assert.ok(!found.entries.some(({ name }) => name === "dangling"), "no link leading nowhere");
 		assert.deepEqual(
 			found.entries.find(({ name }) => name === "linked-folder"),
-			{ name: "linked-folder", kind: "directory" },
+			{ name: "linked-folder", kind: "directory", placed: join(dir, "real-folder") },
 			"a link to a folder is a folder",
 		);
 		assert.deepEqual(
 			found.entries.find(({ name }) => name === "linked-file"),
-			{ name: "linked-file", kind: "file" },
+			{ name: "linked-file", kind: "file", placed: join(dir, "file.txt") },
 		);
 	});
 });
