@@ -2,8 +2,8 @@
 // `scope` and infers `args` from `parameters`; a declaration without `direct` is a `CodeModeTool` and must declare
 // `structuredOutputSchema` and answer its value on every success (error results and parks may leave it out), one with
 // `direct: true` is a `DirectTool` and need not; neither takes `deferred` or `callers`; a part's tools are checked the
-// same way. The cases are type checks (`npm run check` fails when one breaks); each also runs, so a renamed export fails
-// here too.
+// same way. The cases are type checks (`npm run check` fails when one breaks); each also runs, so a renamed export
+// fails here too.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

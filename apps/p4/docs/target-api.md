@@ -1247,9 +1247,9 @@ session's logins. No `tool_search` is installed.
 
   ```ts
   structuredOutputSchema: obj({ note: NoteId }),
-  execute: async () => answered({ note }),                                 // ok, as is { output, structuredOutput: { note } }
-  execute: async () => ({ output: [{ type: "text", text: "added" }] }),    // fails the check: no value
-  execute: async () => ({ output: [...], isError: true }),                 // ok: an error result
+  execute: async () => answered({ note }),                               // ok, as is { structuredOutput: { note } }
+  execute: async () => ({ output: [{ type: "text", text: "added" }] }),  // fails the check: no value
+  execute: async () => ({ output: [...], isError: true }),               // ok: an error result
   ```
 
   `answered` keeps a literal (a tag: `answered({ kind: "missing" })`); a plain object needs `as const` for one. An

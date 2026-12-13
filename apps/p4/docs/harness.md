@@ -259,9 +259,10 @@ with a note after it.
   schema (`CodeModeReply`): a success without it, or with a value of another shape, fails the type check; an error
   result (`isError: true`) and a park may leave it out. An object answer must be a JSON object, so `obj({})` (a
   change that answers nothing more) and an all-optional `obj` take no text, number or array; each member of a union
-  is held on its own (`union([obj({}), nul()])` takes `null` or an object, `union([arr(row), obj(...)])` either). The types check the
-  value's shape; an extra field compiles and Durable rejects it at run time for a closed `obj`; so does an object type
-  nested in the value, which stays TypeScript's (`obj({ data: obj({}) })` takes `{ data: 42 }`).
+  is held on its own (`union([obj({}), nul()])` takes `null` or an object, `union([arr(row), obj(...)])` either).
+  The types check the value's shape; an extra field compiles and Durable rejects it at run time for a closed `obj`;
+  so does an object type nested in the value, which stays TypeScript's (`obj({ data: obj({}) })` takes
+  `{ data: 42 }`).
   - A literal: `answered` keeps it (`answered({ kind: "missing" })` for a tagged `union`); in a plain object it
     widens to `string`, so write `{ structuredOutput: { kind: "missing" as const } }`.
   - A generic adapter (one function making tools for any schema) builds a `CodeModeTool` itself, its value any JSON,
