@@ -1,8 +1,8 @@
 // Following environment variables of the login shell (`EnvWatch`): it reads the variables it follows
 // (`login-shell-env.ts`) and tells what changed since its last read, waking only on a change, never on a clock. From a
 // shell it watches the startup files the read named, through their folders (`fs.watch` on each file's folder, the
-// link's and its target's for a linked dotfile, events filtered by file name, on macOS each existing file itself too,
-// as a folder's watch there can miss a change: `watchFiles`; a folder that is missing through its nearest existing
+// link's and its target's for a linked dotfile, events filtered by file name; on macOS each existing file itself too,
+// as a folder's watch there can miss a change: `watchFile`; a folder that is missing through its nearest existing
 // parent, for the child that leads to it): any event waits 500 ms for more, then watches again what
 // moved (a link's new target, a folder made or gone) and compares each file's size, time and content hash with the
 // read's, reading again (tracing again) only when one differs, or when a watched folder went. Windows' registry has no
@@ -24,7 +24,7 @@
 import { createHash } from "node:crypto";
 import { constants, type FSWatcher, statSync, watch } from "node:fs";
 import { open, readdir, realpath, stat } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname } from "node:path";
 import { readLoginShell, type ShellRead, type ShellSetup, systemShellSetup } from "./login-shell-env.ts";
 import { type RegistryHandlers, type RegistryWatch, runHelper, startRegistryWatch } from "./registry-watch.ts";
 
@@ -53,19 +53,16 @@ export type WatchTimers = {
 };
 
 /**
- * What a watch uses: reading the variables, watching a folder for the entries `names` (`undefined`: every one; no
- * event after a `gone` or `failed` one), watching
- * Windows' registry (its helper), a path's stamp (a regular file's size, time and content hash; a folder's: its
- * entries' names; `""` when missing or anything else), a path's target (itself when it is no link), its settle timer and its
- * log.
+ * What a watch uses: reading the variables, watching a folder (no event after a `gone` or `failed` one), watching a
+ * file itself where a folder's watch can miss its change (`undefined`: not watched so, the folder's watch alone),
+ * watching Windows' registry (its helper), a path's stamp (a regular file's size, time and content hash; a folder's:
+ * its entries' names; `""` when missing or anything else), a path's target (itself when it is no link), its settle
+ * timer and its log.
  */
 export type WatchDeps = {
 	readonly read: (names: ReadonlySet<string>) => Promise<ShellRead>;
-	readonly watchFolder: (
-		folder: string,
-		names: ReadonlySet<string> | undefined,
-		onEvent: (event: FolderEvent) => void,
-	) => WatchStart;
+	readonly watchFolder: (folder: string, onEvent: (event: FolderEvent) => void) => WatchStart;
+	readonly watchFile: (file: string, onChange: () => void) => FolderWatch | undefined;
 	readonly watchRegistry: (handlers: RegistryHandlers) => RegistryWatch;
 	readonly stamp: (path: string) => Promise<string>;
 	readonly target: (path: string) => Promise<string>;
@@ -95,15 +92,8 @@ export type WatchHandlers = {
 /** How long a watch waits after a file event for more before it compares. */
 export const SETTLE_MS = 500;
 
-/**
- * One folder watched: which entries of it count (`undefined`: every one), those its watch was started for, and its
- * watch.
- */
-type Watched = {
-	readonly names: ReadonlySet<string> | undefined;
-	readonly started: ReadonlySet<string> | undefined;
-	readonly watch: FolderWatch;
-};
+/** One folder watched: which entries of it count (`undefined`: every one) and its watch. */
+type Watched = { readonly names: ReadonlySet<string> | undefined; readonly watch: FolderWatch };
 
 /** What watching a read's files came to: their stamps, or the folder whose watch failed and why. */
 type WatchResult =
@@ -124,6 +114,8 @@ export class EnvWatch {
 	/** The stamps of the paths watched, as of the last read. */
 	#stamps = new Map<string, string>();
 	#folders = new Map<string, Watched>();
+	/** The files watched themselves (`watchFile`), by path: a change of one drops its watch, started again at once. */
+	#files = new Map<string, FolderWatch>();
 	#registry: RegistryWatch | undefined;
 	/** Work asked for and not done yet: a read (which watches again too), or a comparison. */
 	#wantRead = false;
@@ -289,10 +281,12 @@ export class EnvWatch {
 			wanted.set(folder, names);
 		};
 		const paths = new Set<string>();
+		const filePaths = new Set<string>();
 		for (const file of files) {
 			const target = await this.#deps.target(file);
 			for (const path of new Set([file, target])) {
 				paths.add(path);
+				filePaths.add(path);
 				add(dirname(path), basename(path));
 			}
 		}
@@ -308,16 +302,13 @@ export class EnvWatch {
 		const queue = [...wanted.keys()];
 		for (let at = 0; at < queue.length && failed === undefined; at++) {
 			const folder = queue[at]!;
-			const names = wanted.get(folder);
-			const kept = this.#folders.get(folder);
-			// A watch started for fewer entries starts again: on macOS it watches each file it names itself.
-			if (kept !== undefined && covers(kept.started, names)) {
-				watching.set(folder, { names, started: kept.started, watch: kept.watch });
+			const kept = this.#folders.get(folder)?.watch;
+			if (kept !== undefined) {
+				watching.set(folder, { names: wanted.get(folder), watch: kept });
 				continue;
 			}
-			const started = this.#deps.watchFolder(folder, names, (event) => this.#onEvent(folder, event));
-			const copy = names === undefined ? undefined : new Set(names);
-			if (started.kind === "watching") watching.set(folder, { names, started: copy, watch: started.watch });
+			const started = this.#deps.watchFolder(folder, (event) => this.#onEvent(folder, event));
+			if (started.kind === "watching") watching.set(folder, { names: wanted.get(folder), watch: started.watch });
 			else if (started.kind === "failed") failed = { kind: "folder", folder, code: started.code };
 			else if (dirname(folder) !== folder) {
 				if (!wanted.has(dirname(folder))) queue.push(dirname(folder));
@@ -330,7 +321,37 @@ export class EnvWatch {
 		}
 		this.#folders = watching;
 		if (failed !== undefined) return { kind: "failed", reason: failed };
+		this.#watchFiles(filePaths);
 		return { kind: "watching", stamps: await this.#stampAll(paths) };
+	}
+
+	/**
+	 * Watches each of `files` itself where the platform asks (`watchFile`), keeping those it has and closing the rest. A
+	 * change of one closes its watch (an editor's save by rename leaves it on the old file) and settles into a
+	 * comparison, whose watch starts it again.
+	 */
+	#watchFiles(files: ReadonlySet<string>): void {
+		for (const [file, watch] of this.#files) {
+			if (files.has(file)) continue;
+			watch.close();
+			this.#files.delete(file);
+		}
+		for (const file of files) {
+			if (this.#files.has(file)) continue;
+			const watch = this.#deps.watchFile(file, () => {
+				if (this.#ended || this.#files.get(file) !== watch) return;
+				watch?.close();
+				this.#files.delete(file);
+				this.#settleThenCompare();
+			});
+			if (watch !== undefined) this.#files.set(file, watch);
+		}
+	}
+
+	/** Waits the settle time from the last event, then compares. */
+	#settleThenCompare(): void {
+		this.#deps.timers.clearTimeout(this.#settle);
+		this.#settle = this.#deps.timers.setTimeout(() => this.#schedule("compare"), SETTLE_MS);
 	}
 
 	/**
@@ -351,8 +372,7 @@ export class EnvWatch {
 			const names = this.#folders.get(folder)?.names;
 			if (names !== undefined && event.name !== null && !names.has(event.name)) return;
 		}
-		this.#deps.timers.clearTimeout(this.#settle);
-		this.#settle = this.#deps.timers.setTimeout(() => this.#schedule("compare"), SETTLE_MS);
+		this.#settleThenCompare();
 	}
 
 	/** Starts the registry's helper: each line reads again; its end is a failure. */
@@ -393,10 +413,12 @@ export class EnvWatch {
 		this.#handlers.stopped(reason);
 	}
 
-	/** Closes every folder's watch and the registry's helper. */
+	/** Closes every folder's and file's watch and the registry's helper. */
 	#unwatch(): void {
 		for (const { watch } of this.#folders.values()) watch.close();
 		this.#folders = new Map();
+		for (const watch of this.#files.values()) watch.close();
+		this.#files = new Map();
 		this.#registry?.stop();
 		this.#registry = undefined;
 	}
@@ -407,14 +429,6 @@ export class EnvWatch {
 		for (const path of paths) stamps.set(path, await this.#deps.stamp(path));
 		return stamps;
 	}
-}
-
-/** Whether a watch started for the entries `started` serves `wanted` (`undefined`: every entry). */
-function covers(started: ReadonlySet<string> | undefined, wanted: ReadonlySet<string> | undefined): boolean {
-	if (started === undefined) return true;
-	if (wanted === undefined) return false;
-	for (const name of wanted) if (!started.has(name)) return false;
-	return true;
 }
 
 /** Why a watch stopped, as its log line says it: fixed texts, a folder and a code. */
@@ -439,6 +453,7 @@ export function systemWatchDeps(setup: ShellSetup = systemShellSetup()): WatchDe
 	return {
 		read: (names) => readLoginShell(names, setup),
 		watchFolder,
+		watchFile: process.platform === "darwin" ? watchFile : () => undefined,
 		watchRegistry: (handlers) => startRegistryWatch(runHelper, process.env, process.pid, handlers),
 		stamp: stampOf,
 		target: async (path) => {
@@ -459,21 +474,15 @@ export function systemWatchDeps(setup: ShellSetup = systemShellSetup()): WatchDe
 /**
  * Watches `folder` with `fs.watch`. An event naming the folder itself (or nothing) checks that it is still there: a
  * removed folder's watch says its own name (macOS) or then ends silently (Linux), so it is told as gone. An error is the
- * watch's failure unless the folder went. On macOS each file of `names` there is watched too (`watchFiles`).
+ * watch's failure unless the folder went.
  */
-function watchFolder(
-	folder: string,
-	names: ReadonlySet<string> | undefined,
-	onEvent: (event: FolderEvent) => void,
-): WatchStart {
+function watchFolder(folder: string, onEvent: (event: FolderEvent) => void): WatchStart {
 	let ended = false;
 	let watcher: FSWatcher;
-	const files = process.platform === "darwin" ? watchFiles(folder, names, onEvent) : undefined;
 	const end = (event: FolderEvent) => {
 		if (ended) return;
 		ended = true;
 		watcher.close();
-		files?.close();
 		onEvent(event);
 	};
 	/** Tells `event` while the folder is there, else that it went. */
@@ -490,12 +499,10 @@ function watchFolder(
 		watcher = watch(folder, { persistent: false }, (_event, name) => {
 			if (ended) return;
 			const entry = name === null ? null : String(name);
-			if (entry !== null) files?.rewatch(entry);
 			if (entry === null || entry === basename(folder)) checked({ kind: "change", name: entry });
 			else onEvent({ kind: "change", name: entry });
 		});
 	} catch (error) {
-		files?.close();
 		return missing(error) ? { kind: "missing" } : { kind: "failed", code: codeOf(error) };
 	}
 	watcher.on("error", (error) => checked({ kind: "failed", code: codeOf(error) }));
@@ -505,56 +512,40 @@ function watchFolder(
 			close: () => {
 				ended = true;
 				watcher.close();
-				files?.close();
 			},
 		},
 	};
 }
 
 /**
- * On macOS, watches each regular file of `names` in `folder` itself, telling its changes as the folder's. A folder's
- * `fs.watch` there is an FSEvents stream, which libuv starts on another thread after `fs.watch` returned, and stops and
- * starts again (from "now") whenever any watch of the process starts or closes: a change in that gap is lost, so a
- * startup file edited right after a read went unseen. A file's `fs.watch` is a kqueue watch of its open file, in place
- * before the event loop's next turn and never restarted by another watch. A file replaced (an editor's save by
- * rename) or made is watched again at its next event, of either watch.
+ * On macOS, watches file `file` itself, its change told once (its watch is closed and started again by the caller). A
+ * folder's `fs.watch` there is an FSEvents stream, which libuv starts on another thread after `fs.watch` returned, and
+ * stops and starts again (from "now") whenever any watch of the process starts or closes: a change in that gap is lost,
+ * so a startup file edited right after a read went unseen. A file's `fs.watch` is a kqueue watch of its open file, in
+ * place before the event loop's next turn and never restarted by another watch. `undefined` for a file missing or no
+ * regular file (a folder's watch would be FSEvents again): the folder's watch tells it.
  */
-function watchFiles(
-	folder: string,
-	names: ReadonlySet<string> | undefined,
-	onEvent: (event: FolderEvent) => void,
-): { rewatch(name: string): void; close(): void } {
-	const watchers = new Map<string, FSWatcher>();
-	let closed = false;
-	const rewatch = (name: string) => {
-		if (closed || names?.has(name) !== true) return;
-		watchers.get(name)?.close();
-		watchers.delete(name);
-		const path = join(folder, name);
-		try {
-			// A folder's watch would be FSEvents again; a missing file has none until it is made.
-			if (!statSync(path).isFile()) return;
-			const file = watch(path, { persistent: false }, () => {
-				if (closed) return;
-				rewatch(name);
-				onEvent({ kind: "change", name });
-			});
-			// A file removed ends its watch: the folder's tells it.
-			file.on("error", () => file.close());
-			watchers.set(name, file);
-		} catch {
-			// Gone meanwhile, or not watchable: the folder's watch still tells it.
-		}
-	};
-	for (const name of names ?? []) rewatch(name);
-	return {
-		rewatch,
-		close: () => {
-			closed = true;
-			for (const file of watchers.values()) file.close();
-			watchers.clear();
-		},
-	};
+function watchFile(file: string, onChange: () => void): FolderWatch | undefined {
+	try {
+		if (!statSync(file).isFile()) return undefined;
+		let ended = false;
+		const watcher = watch(file, { persistent: false }, () => {
+			if (ended) return;
+			ended = true;
+			watcher.close();
+			onChange();
+		});
+		// A file removed ends its watch: the folder's tells it.
+		watcher.on("error", () => watcher.close());
+		return {
+			close: () => {
+				ended = true;
+				watcher.close();
+			},
+		};
+	} catch {
+		return undefined;
+	}
 }
 
 /** Whether `error` (from the file system) says the path is not there. */

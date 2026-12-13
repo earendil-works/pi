@@ -72,6 +72,7 @@ function standInDeps(): WatchDeps {
 			values: new Map(Object.entries(held).filter(([name]) => names.has(name))),
 		}),
 		watchFolder: () => ({ kind: "watching", watch: { close: () => {} } }),
+		watchFile: () => undefined,
 		watchRegistry: (handlers) => {
 			helpers.push(handlers);
 			return {
