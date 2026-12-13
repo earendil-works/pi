@@ -29,7 +29,7 @@ Pi: while none answers, it waits, and its window says to start one with `p4`. Th
 ```sh
 xcodebuild test -scheme Pi -testPlan UITests             # the UI tests (or ⌘U in Xcode: the scheme Pi's test plan)
 xcodebuild test -scheme Pi -testPlan UITests -only-testing:PiUITests/PiUITests/<test>
-xcodebuild test -scheme Pi -testPlan PackagedApp         # the packaged app's start (build/Pi.app, else TEST_RUNNER_PI_APP=<app>; package-app.sh runs it)
+xcodebuild test -scheme Pi -testPlan PackagedApp -derivedDataPath build/apptests   # the packaged app's start (build/Pi.app, else TEST_RUNNER_PI_APP=<app>; package-app.sh runs it)
 scripts/test-pikit.sh                                    # the package's tests, no Xcode project (windows open briefly, no pointer; in Xcode: the scheme PiKit)
 scripts/test-scripts.sh                                  # the release scripts' tests (scripts/test/)
 shellcheck scripts/*.sh scripts/test/*.sh && shfmt -d scripts   # the scripts' lint and format
@@ -220,9 +220,13 @@ the Windows app, and a start is the Pi's, which all its windows share.
 `package-app.sh` runs; it takes the screen, as the UI tests do): launched in a home of its own, `/tmp/p4app-XXXX`
 (`CFFIXED_USER_HOME`), on a data directory there, the app copies its runtime into that home, starts p4 from the copy and
 shows the page; the Pi outlives its ⌘Q; the next launch uses it (its log says it attached). It prints how long each step
-took. Its teardown ends the app, stops the Pi and removes the home; a run killed mid-test leaves its home, which the
-next run's setUp clears (`AppTests/Support/PackagedApp.swift`). A window off screen (another app in full screen) shows
-no page, as WebKit draws nothing there: the wait fails with the app's log and a screenshot attached.
+took. When the test ends, also when its run is interrupted or killed, a wrapper kills every process of that home (the
+app, the Pi) and removes it (`AppTests/Support/PackagedApp.swift`). It refuses to run while another
+`com.earendil.pi.dev` app runs (a Debug build, another packaged one): the launch would end it or fail. It runs in
+derived data of its own (`build/apptests`), with no Debug products: XCTest points the app's `DYLD_FRAMEWORK_PATH` at
+the products folder, and an ad hoc app without the hardened runtime honours it. A window off screen (another app in
+full screen) shows no page, as WebKit draws nothing there: the wait fails, with the app's log, the Pi's server log and a
+screenshot attached.
 
 ## CI
 

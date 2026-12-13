@@ -1,38 +1,42 @@
-import Darwin
+import AppKit
 import Foundation
 import Synchronization
 import XCTest
 
-/// The packaged app (`build/Pi.app`, else the one `PI_APP` names) in a home of its own, and the Pi it starts there.
+/// The packaged app (`build/Pi.app`, else the one `PI_APP` names) in a home of its own, and the Pi it starts there,
+/// which end with the test runner.
 ///
-/// The home is a short root `/tmp/p4app-XXXX`, as a socket's path has at most 103 bytes. The app is launched with
-/// `CFFIXED_USER_HOME` set to it, so its runtime copy and its WebKit data go there, and with `-PiDataDirectory
-/// <root>/pi`: its `p4 start` runs in the login shell's real `HOME`, and would start the person's own default Pi
-/// without it. The runner holds `<root>/lock` (`flock`) while it lives, and the kernel lets go of it when the runner
-/// ends in any way, SIGKILL included: a root whose lock is free is abandoned, and `removeAbandoned()` ends what runs
-/// there and removes it.
+/// The home is a short root `/private/tmp/p4app-XXXX`, as a socket's path has at most 103 bytes (`/tmp`'s resolved
+/// path, which the processes the app starts run from). The app is launched with `CFFIXED_USER_HOME` set to it, so
+/// its runtime copy and its WebKit data go there, and with `-PiDataDirectory <root>/pi`: its `p4 start` runs in the
+/// login shell's real `HOME`, and would start the person's own default Pi without it. So every process of the test
+/// names the root: the app by that argument, the Pi's Node, its supervisor, workers and a `p4 start` under way by
+/// their executable in the root's runtime copy.
+///
+/// A bash wrapper whose stdin the runner holds ends them: when the runner closes the pipe or ends in any way, SIGKILL
+/// included, the wrapper kills every process that names the root and removes the root.
 @MainActor
 final class PackagedApp {
 	/// The home the app is launched in.
 	let root: URL
-	/// The open `<root>/lock`, which this runner holds locked.
-	private let lock: Int32
+	private let wrapper: Process
+	private let input: Pipe
 
-	private init(root: URL, lock: Int32) {
+	private init(root: URL, wrapper: Process, input: Pipe) {
 		self.root = root
-		self.lock = lock
+		self.wrapper = wrapper
+		self.input = input
 	}
 
 	/// The app under test: `PI_APP` (to xcodebuild: `TEST_RUNNER_PI_APP`), else this checkout's `build/Pi.app`.
 	static let url = URL(
 		filePath: ProcessInfo.processInfo.environment["PI_APP"]
 			?? URL(filePath: #filePath).appending(path: "../../../build/Pi.app").standardized.path,
-		directoryHint: .isDirectory
-	).resolvingSymlinksInPath()
+		directoryHint: .isDirectory)
 
-	/// A new root, locked by this runner.
+	/// A new root (private to this user, as `mkdtemp` makes it), and the wrapper that removes it.
 	static func make() throws -> PackagedApp {
-		var template = Array("/tmp/p4app-XXXX".utf8CString)
+		var template = Array("/private/tmp/p4app-XXXX".utf8CString)
 		guard
 			let path = template.withUnsafeMutableBufferPointer({ mkdtemp($0.baseAddress).map { String(cString: $0) } })
 		else {
@@ -41,33 +45,39 @@ final class PackagedApp {
 			}
 			throw Failure("no root in /tmp: \(String(cString: strerror(errno)))")
 		}
-		let lock = open(path + "/lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-		guard lock >= 0, flock(lock, LOCK_EX) == 0 else {
-			let reason = String(cString: strerror(errno))
-			try? FileManager.default.removeItem(atPath: path)
-			throw Failure("no lock in \(path): \(reason)")
+		let root = URL(filePath: path, directoryHint: .isDirectory)
+		let input = Pipe()
+		let wrapper = Process()
+		wrapper.executableURL = URL(filePath: "/bin/bash")
+		wrapper.arguments = ["-c", wrapperScript, "p4app", root.path]
+		wrapper.standardInput = input
+		do {
+			try wrapper.run()
+		} catch {
+			// No wrapper to remove the root.
+			try? FileManager.default.removeItem(at: root)
+			throw error
 		}
-		return PackagedApp(root: URL(filePath: path, directoryHint: .isDirectory), lock: lock)
+		print("p4app wrapper \(wrapper.processIdentifier) in \(root.path)")
+		return PackagedApp(root: root, wrapper: wrapper, input: input)
 	}
 
-	/// Ends the app and the Pi of every root whose runner is gone, and removes the root; a root another runner holds
-	/// is left as it is.
+	/// The wrapper, run as `bash -c <script> p4app <root>`.
 	///
-	/// A root with no lock file yet is left too: its runner may be between making it and locking it.
-	static func removeAbandoned() async throws {
-		let tmp = URL(filePath: "/tmp", directoryHint: .isDirectory)
-		for name in try FileManager.default.contentsOfDirectory(atPath: tmp.path) where name.hasPrefix("p4app-") {
-			let root = tmp.appending(path: name, directoryHint: .isDirectory)
-			let lock = open(root.appending(path: "lock").path, O_RDWR | O_CLOEXEC)
-			guard lock >= 0 else { continue }
-			guard flock(lock, LOCK_EX | LOCK_NB) == 0 else {
-				close(lock)
-				continue
-			}
-			print("removing the abandoned \(root.path)")
-			try await PackagedApp(root: root, lock: lock).end()
-		}
-	}
+	/// Its own arguments name the root without the trailing slash, so `pkill` never matches the wrapper. It kills
+	/// until no process is left (a supervisor may start a server meanwhile), for 10 s at most; npm leaves read-only
+	/// folders (0555), which are made writable for the removal.
+	private static let wrapperScript = #"""
+		root=$1
+		exec >/dev/null 2>&1
+		cat
+		SECONDS=0
+		while pkill -KILL -f -- "$root/" && [ $SECONDS -lt 10 ]; do
+			sleep 0.1
+		done
+		find "$root" -type d ! -perm -u+w -exec chmod u+w {} +
+		rm -rf "$root"
+		"""#
 
 	/// The app, set to launch in the root on its Pi there.
 	func application() -> XCUIApplication {
@@ -80,94 +90,83 @@ final class PackagedApp {
 	/// The Pi's data directory.
 	private var data: String { root.appending(path: "pi").path }
 
-	/// The app's runtime copy in the root: its one folder in `Pi/Runtime`, named by the payload's key.
-	var copy: URL? {
-		let runtime = root.appending(path: "Library/Application Support/Pi/Runtime", directoryHint: .isDirectory)
-		let keys = (try? FileManager.default.contentsOfDirectory(atPath: runtime.path)) ?? []
-		return keys.first { !$0.hasPrefix(".") }.map { runtime.appending(path: $0, directoryHint: .isDirectory) }
-	}
-
-	/// The one instance of the app running in the root.
+	/// Launches `app` once no other app with its bundle id runs, and returns its instance's pid.
 	///
-	/// - Throws: `Failure` unless there is exactly one.
-	func instance() throws -> pid_t {
+	/// Another one would be ended by the launch when it is at the same path, and else make the launch fail after a
+	/// minute and a half ("does not have a process ID").
+	///
+	/// - Throws: `Failure` naming the others, or unless exactly one instance runs on the root afterwards.
+	func launch(_ app: XCUIApplication) throws -> pid_t {
+		let others = NSRunningApplication.runningApplications(withBundleIdentifier: "com.earendil.pi.dev")
+		guard others.isEmpty else {
+			let named = others.map { "\($0.processIdentifier) \($0.bundleURL?.path ?? "?")" }
+			throw Failure("quit the other com.earendil.pi.dev apps first: \(named.joined(separator: ", "))")
+		}
+		app.launch()
 		let pids = instances()
 		guard pids.count == 1 else { throw Failure("\(pids.count) instances of the app on \(data)") }
 		return pids[0]
 	}
 
-	/// The processes that run the app's executable on the root's data directory: the root is this run's, so no other
-	/// instance has it.
+	/// The processes launched with `-PiDataDirectory <root>/pi`: the root is this run's, so only its app has it.
 	private func instances() -> [pid_t] {
-		let executable = Self.url.appending(path: "Contents/MacOS/Pi").path
 		var pids = [pid_t](repeating: 0, count: 16384)
 		let count = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size)))
 		return pids.prefix(max(count, 0)).filter { pid in
-			guard pid > 0, path(of: pid) == executable, let arguments = arguments(of: pid) else { return false }
+			guard pid > 0, let arguments = arguments(of: pid) else { return false }
 			return zip(arguments, arguments.dropFirst()).contains { $0 == "-PiDataDirectory" && $1 == data }
 		}
 	}
 
-	/// The server pid of the Pi on the root's data directory, once both it and its supervisor run the copy's Node.
+	/// The server pid of the Pi on the root's data directory, once both it and its supervisor run the Node of the
+	/// runtime copy in the root.
 	///
 	/// - Throws: `Failure` when there is no copy, `p4 status` fails or names no supervisor, or one of them runs
 	///   another executable.
 	func server() throws -> pid_t {
-		guard let copy else { throw Failure("no runtime copy in \(root.path)") }
-		let node = copy.appending(path: "node/bin/node").resolvingSymlinksInPath().path
-		let status = p4(["status", "--dir", data], in: copy)
-		guard status.status == 0 else { throw Failure("p4 status: \(status.output)") }
+		let runtime = root.appending(path: "Library/Application Support/Pi/Runtime", directoryHint: .isDirectory)
+		let keys = (try? FileManager.default.contentsOfDirectory(atPath: runtime.path)) ?? []
+		guard let key = keys.first(where: { !$0.hasPrefix(".") }) else {
+			throw Failure("no runtime copy in \(root.path)")
+		}
+		let copy = runtime.appending(path: key, directoryHint: .isDirectory)
+		let node = copy.appending(path: "node/bin/node")
+		let status = Process()
+		status.executableURL = node
+		status.arguments = [
+			copy.appending(path: "p4/node_modules/@earendil-works/p4/dist/p4.js").path, "status", "--dir", data,
+		]
+		status.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+		let pipe = Pipe()
+		status.standardOutput = pipe
+		status.standardError = pipe
+		try status.run()
+		let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+		status.waitUntilExit()
+		guard status.terminationStatus == 0 else { throw Failure("p4 status: \(output)") }
 		var pids: [String: pid_t] = [:]
-		for line in status.output.split(separator: "\n") {
+		for line in output.split(separator: "\n") {
 			let fields = line.split(separator: " ")
 			guard fields.count == 2, ["pid", "supervisor"].contains(fields[0]), let pid = pid_t(fields[1]) else {
 				continue
 			}
-			guard path(of: pid) == node else {
+			guard path(of: pid) == node.path else {
 				throw Failure(
-					"the \(fields[0]) (\(pid)) runs \(path(of: pid) ?? "nothing"), not the copy's Node \(node)")
+					"the \(fields[0]) (\(pid)) runs \(path(of: pid) ?? "nothing"), not the copy's Node \(node.path)")
 			}
 			pids[String(fields[0])] = pid
 		}
-		guard let server = pids["pid"], pids["supervisor"] != nil else { throw Failure("p4 status: \(status.output)") }
+		guard let server = pids["pid"], pids["supervisor"] != nil else { throw Failure("p4 status: \(output)") }
 		return server
 	}
 
-	/// Ends the app's instances in the root and stops its Pi, then removes the root and lets go of its lock.
-	///
-	/// - Throws: `Failure` when the Pi did not stop: the root, which holds the copy it may still run from, is kept.
-	func end() async throws {
-		defer { close(lock) }
-		let instances = instances()
-		for pid in instances { kill(pid, SIGKILL) }
-		// The root goes only once they did: an instance still running could write into it again.
-		let gone = XCTNSPredicateExpectation(
-			predicate: NSPredicate { _, _ in instances.allSatisfy { kill($0, 0) != 0 } }, object: nil)
-		guard await XCTWaiter.fulfillment(of: [gone], timeout: 30) == .completed else {
-			throw Failure("the app's instances \(instances) on \(data) did not end; kept \(root.path)")
-		}
-		if let copy {
-			let stop = p4(["stop", "--dir", data], in: copy)
-			guard stop.status == 0 else { throw Failure("the Pi on \(data) did not stop (\(stop.output)); kept it") }
-		}
-		try FileManager.default.removeItem(at: root)
-	}
+	/// The Pi's server log, if it wrote one.
+	var serverLog: String? { try? String(contentsOf: root.appending(path: "pi/logs/server.log"), encoding: .utf8) }
 
-	/// Runs the copy's p4 with `arguments` in the login session's `HOME` and a bare `PATH`, and waits for it: its exit
-	/// status and what it printed.
-	private func p4(_ arguments: [String], in copy: URL) -> (status: Int32, output: String) {
-		let process = Process()
-		process.executableURL = copy.appending(path: "node/bin/node")
-		process.arguments = [copy.appending(path: "p4/node_modules/@earendil-works/p4/dist/p4.js").path] + arguments
-		process.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
-		let pipe = Pipe()
-		process.standardOutput = pipe
-		process.standardError = pipe
-		guard (try? process.run()) != nil else { return (-1, "p4 did not run") }
-		let output = pipe.fileHandleForReading.readDataToEndOfFile()
-		process.waitUntilExit()
-		let text = String(decoding: output, as: UTF8.self)
-		return (process.terminationStatus, text.trimmingCharacters(in: .whitespacesAndNewlines))
+	/// Ends every process of the root and returns once the wrapper removed it.
+	func end() {
+		try? input.fileHandleForWriting.close()
+		wrapper.waitUntilExit()
 	}
 
 	/// Why the test cannot run the app.
@@ -178,12 +177,12 @@ final class PackagedApp {
 	}
 }
 
-/// The executable `pid` runs, its links resolved; nil for a process that is gone.
+/// The executable `pid` runs; nil for a process that is gone.
 private func path(of pid: pid_t) -> String? {
 	var buffer = [UInt8](repeating: 0, count: 4096)
 	let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
 	guard length > 0 else { return nil }
-	return URL(filePath: String(decoding: buffer.prefix(Int(length)), as: UTF8.self)).resolvingSymlinksInPath().path
+	return String(decoding: buffer.prefix(Int(length)), as: UTF8.self)
 }
 
 /// The arguments `pid` runs with, its executable's path first (`KERN_PROCARGS2`); nil for a process this user may not
@@ -230,12 +229,13 @@ final class AppLog {
 
 	/// When `pid` first logged a message starting with `prefix`, if it did.
 	nonisolated func time(of prefix: String, by pid: pid_t) -> Date? {
-		lines.entries.first { $0.pid == pid && $0.message.hasPrefix(prefix) }?.at
+		lines.lines.first { $0.processID == pid && $0.eventMessage.hasPrefix(prefix) }?.at
 	}
 
-	/// Every line so far, for a failure's report.
-	var text: String {
-		lines.entries.map { "\($0.at) \($0.pid) \($0.message)" }.joined(separator: "\n")
+	/// What the instances `pids` logged, for a failure's report.
+	func text(of pids: Set<pid_t>) -> String {
+		lines.lines.filter { pids.contains($0.processID) }.map { "\($0.timestamp) \($0.processID) \($0.eventMessage)" }
+			.joined(separator: "\n")
 	}
 
 	func stop() {
@@ -245,45 +245,36 @@ final class AppLog {
 
 /// The output of `log stream`, read as it comes.
 private final class Lines: Sendable {
-	struct Entry: Sendable {
-		let pid: pid_t
-		let message: String
-		let at: Date
-	}
-
 	/// One line of `log stream --style ndjson`.
-	private struct Line: Decodable {
+	struct Line: Decodable {
 		let eventMessage: String
 		let processID: pid_t
+		/// `log`'s time, "2026-12-09 22:22:36.980123+0000".
 		let timestamp: String
+
+		var at: Date? { try? Self.time.parse(timestamp) }
+
+		private static let time = Date.ISO8601FormatStyle(dateTimeSeparator: .space, includingFractionalSeconds: true)
 	}
 
-	private let state = Mutex((started: false, buffer: Data(), entries: [Entry]()))
+	private let state = Mutex((buffer: Data(), lines: [Line]()))
 	/// Fulfilled by the first line, the filter `log stream` prints once it started.
 	let streaming = XCTestExpectation(description: "`log stream` started")
 
-	var entries: [Entry] { state.withLock { $0.entries } }
+	init() { streaming.assertForOverFulfill = false }
 
-	/// `log`'s time, "2026-12-09 22:22:36.980123+0000", to the millisecond and as if in UTC: only differences between
-	/// lines are used, and they share the offset.
-	private static let time = Date.ISO8601FormatStyle(
-		dateTimeSeparator: .space, includingFractionalSeconds: true, timeZone: .gmt)
+	var lines: [Line] { state.withLock { $0.lines } }
 
 	func read(_ data: Data) {
-		let starts = state.withLock { state in
-			let starts = !state.started && data.contains(UInt8(ascii: "\n"))
-			state.started = state.started || starts
+		state.withLock { state in
 			state.buffer.append(data)
 			while let end = state.buffer.firstIndex(of: UInt8(ascii: "\n")) {
-				let line = state.buffer[..<end]
+				if let line = try? JSONDecoder().decode(Line.self, from: state.buffer[..<end]) {
+					state.lines.append(line)
+				}
 				state.buffer.removeSubrange(...end)
-				guard let line = try? JSONDecoder().decode(Line.self, from: line),
-					let at = try? Date(String(line.timestamp.prefix(23)) + "Z", strategy: Self.time)
-				else { continue }
-				state.entries.append(Entry(pid: line.processID, message: line.eventMessage, at: at))
 			}
-			return starts
 		}
-		if starts { streaming.fulfill() }
+		if data.contains(UInt8(ascii: "\n")) { streaming.fulfill() }
 	}
 }
