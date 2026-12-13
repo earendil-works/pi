@@ -1,11 +1,11 @@
 // Watching Windows' registry (`registry-watch.ts`) on a stand-in program runner, so no PowerShell starts: the helper is
 // Windows PowerShell with no profile, its script passed encoded, waiting on the server's process (its id in the
-// helper's environment); each line it prints (split across chunks or several in one) is one change, a blank one none;
-// a helper that prints nothing for its deadline is stopped and told as ended (`not ready`), its first line clearing the
+// helper's environment); each line it prints (split across chunks or several in one) is one change, a blank one none; a
+// helper that prints nothing for its deadline is stopped and told as ended (`not ready`), its first line clearing the
 // deadline; its end is told with its code, also when it can't start; after `stop` nothing is told and the program is
-// stopped. The script calls `RegNotifyChangeKeyValue` on both environment keys through `Add-Type`, reads no value and
-// runs nothing on a clock. On this machine, the runner (`runHelper`) hands a program's output on and tells its exit, or
-// the code of why it can't start.
+// stopped. The script calls `RegNotifyChangeKeyValue` on both environment keys through `Add-Type` (a user with none yet
+// waited for on HKEY_CURRENT_USER), reads no value and runs nothing on a clock. On this machine, the runner
+// (`runHelper`) hands a program's output on and tells its exit, or the code of why it can't start.
 
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
@@ -93,12 +93,19 @@ describe("the helper", () => {
 
 	it("waits on both environment keys through RegNotifyChangeKeyValue, reading no value", () => {
 		assert.match(REGISTRY_WATCH_SCRIPT, /Add-Type .*RegNotifyChangeKeyValue/);
-		assert.match(REGISTRY_WATCH_SCRIPT, /CurrentUser\.OpenSubKey\('Environment'\)/);
+		assert.match(REGISTRY_WATCH_SCRIPT, /\$user = \[Microsoft\.Win32\.Registry\]::CurrentUser/);
 		assert.match(
 			REGISTRY_WATCH_SCRIPT,
 			/LocalMachine\.OpenSubKey\('SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'\)/,
 		);
 		assert.doesNotMatch(REGISTRY_WATCH_SCRIPT, /GetValue|Get-ItemProperty|GetEnvironmentVariable/);
+	});
+
+	it("waits for a user with no environment key on HKEY_CURRENT_USER, then on the key once it is made", () => {
+		assert.match(REGISTRY_WATCH_SCRIPT, /\$awaitingUser = \$null -eq \$keys\[0\]/, "no user key: not a failure");
+		assert.match(REGISTRY_WATCH_SCRIPT, /if \(\$awaitingUser\) \{ \$keys\[0\] = \$user \}/, "HKCU itself watched");
+		assert.match(REGISTRY_WATCH_SCRIPT, /\$awaitingUser\) \{ \$filter = 1 \}/, "for a subkey made");
+		assert.equal(REGISTRY_WATCH_SCRIPT.match(/\$user\.OpenSubKey\('Environment'\)/g)?.length, 2, "opened again then");
 		assert.doesNotMatch(REGISTRY_WATCH_SCRIPT, /Start-Sleep|Timer/, "nothing on a clock");
 	});
 });

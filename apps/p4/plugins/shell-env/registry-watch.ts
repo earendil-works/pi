@@ -37,22 +37,29 @@ export const READY_TIMEOUT_MS = 60_000;
 
 /**
  * The helper, reviewed as it stands: it opens both keys for reading, arms a notification on each (filter 4,
- * `REG_NOTIFY_CHANGE_LAST_SET`: a value set or removed; `watchSubtree` false), prints "ready", then waits for either
+ * `REG_NOTIFY_CHANGE_LAST_SET`: a value set or removed; `watchSubtree` false); a user with no `Environment` key yet is
+ * watched on `HKEY_CURRENT_USER` itself for a subkey made (filter 1, `REG_NOTIFY_CHANGE_NAME`), the key opened and
+ * watched once it is there (a change then: read); prints "ready", then waits for either
  * key or the server's process (`PI_SHELL_ENV_PARENT`); a key's change re-arms it and prints "changed", the server's end
  * ends it. A key that can't be opened or armed ends it with an error. It reads no value and prints nothing else.
  */
 export const REGISTRY_WATCH_SCRIPT = `$ErrorActionPreference = 'Stop'
 Add-Type -Namespace PiShellEnv -Name Native -MemberDefinition '[DllImport("advapi32.dll")] public static extern int RegNotifyChangeKeyValue(Microsoft.Win32.SafeHandles.SafeRegistryHandle key, bool watchSubtree, int notifyFilter, Microsoft.Win32.SafeHandles.SafeWaitHandle notifyEvent, bool asynchronous);'
+$user = [Microsoft.Win32.Registry]::CurrentUser
 $keys = @(
-  [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment'),
+  $user.OpenSubKey('Environment'),
   [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment')
 )
+$awaitingUser = $null -eq $keys[0]
+if ($awaitingUser) { $keys[0] = $user }
 $changed = @($keys | ForEach-Object { New-Object System.Threading.AutoResetEvent -ArgumentList $false })
 $server = [System.Diagnostics.Process]::GetProcessById([int]$env:PI_SHELL_ENV_PARENT)
 $serverEnded = New-Object System.Threading.ManualResetEvent -ArgumentList $false
 $serverEnded.SafeWaitHandle = New-Object Microsoft.Win32.SafeHandles.SafeWaitHandle -ArgumentList $server.Handle, $false
 function Arm([int]$at) {
-  if ([PiShellEnv.Native]::RegNotifyChangeKeyValue($keys[$at].Handle, $false, 4, $changed[$at].SafeWaitHandle, $true) -ne 0) { exit 3 }
+  $filter = 4
+  if ($at -eq 0 -and $awaitingUser) { $filter = 1 }
+  if ([PiShellEnv.Native]::RegNotifyChangeKeyValue($keys[$at].Handle, $false, $filter, $changed[$at].SafeWaitHandle, $true) -ne 0) { exit 3 }
 }
 Arm 0
 Arm 1
@@ -60,6 +67,12 @@ Arm 1
 while ($true) {
   $at = [System.Threading.WaitHandle]::WaitAny([System.Threading.WaitHandle[]]@($changed[0], $changed[1], $serverEnded))
   if ($at -eq 2) { exit 0 }
+  if ($at -eq 0 -and $awaitingUser) {
+    $opened = $user.OpenSubKey('Environment')
+    if ($null -eq $opened) { Arm 0; continue }
+    $keys[0] = $opened
+    $awaitingUser = $false
+  }
   Arm $at
   [Console]::Out.WriteLine('changed')
 }
