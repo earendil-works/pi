@@ -1,5 +1,5 @@
 import { win32 } from "node:path";
-import { getPowerShellConfig } from "../../utils/shell.ts";
+import { getPowerShellConfig, getShellEnv } from "../../utils/shell.ts";
 import {
 	type BashOperations,
 	type BashSpawnContext,
@@ -47,10 +47,13 @@ export function createLocalPowerShellOperations(): PowerShellOperations {
 				win32.basename(shellConfig.shell).toLowerCase() === "powershell.exe" && !command.endsWith("`")
 					? WINDOWS_POWERSHELL_EXIT_SUFFIX
 					: "";
+			// pwsh spends ~25 ms of every start on telemetry, and this starts one per command. A value the user or a
+			// spawn hook set is kept.
+			const env = options.env ?? getShellEnv();
 			return createLocalShellOperations("PowerShell", () => shellConfig).exec(
 				`${UTF8_OUTPUT_PREFIX}${command}${suffix}`,
 				cwd,
-				options,
+				{ ...options, env: { ...env, POWERSHELL_TELEMETRY_OPTOUT: env.POWERSHELL_TELEMETRY_OPTOUT ?? "1" } },
 			);
 		},
 	};

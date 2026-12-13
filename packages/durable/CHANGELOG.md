@@ -8,6 +8,7 @@
 
 ### Changed
 
+- The `powershell` tool runs commands with `POWERSHELL_TELEMETRY_OPTOUT=1` unless `prepare` set it: PowerShell 7 (`pwsh`) skips its startup telemetry, which saves ~25 ms of the ~330 ms each `pwsh` command takes to start
 - A code mode script whose deadline passed while it did not run ends with "Script timed out: its deadline passed while it was not running." (was "... while it was interrupted."), followed by the calls it made, as a failed script lists them, and its `details` list them too (they were empty)
 
 ### Fixed
