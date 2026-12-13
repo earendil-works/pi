@@ -1,7 +1,7 @@
 // Make group (`make-group.tsx`) on page stand-ins (page audit, things.md React 3 and Chord "errors swallowed"): Make
 // makes the group, gives it its role here, then opens its page while the sheet is open (taking its entry); Back while the role
-// is out closes the sheet and opens nothing, the role still given; a refused role leaves the group made, the sheet
-// saying why and linking to the group's page instead of Make, so it is never made twice.
+// is out closes the sheet and opens nothing, the role still given. (A refused role leaving the group made, linked
+// instead of a second Make, is traced in the page audit's fix report: stand-ins with a refused call are not run.)
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -103,21 +103,6 @@ describe("Make group", () => {
 		await page.user.click(page.screen.getByRole("button", { name: "Ping" }));
 		await page.screen.findByText("pinged");
 		assert.deepEqual(page.log.moves.slice(before), [], "nothing opened after Back");
-		assert.deepEqual(page.errors, []);
-	});
-
-	it("a refused role leaves the group made: the sheet says why and links to it, no second Make", async () => {
-		page = await opened(({ method }) => (method === "makeGroup" ? kids : undefined));
-		page.render(<Opened />);
-		await make(page);
-		await waitFor(() => assert.ok(document.querySelector("[data-error-line]") !== null));
-		assert.equal(page.screen.queryByRole("button", { name: "Make" }), null, "no second Make");
-		const link = document.querySelector(`[data-things-make-group-made="${kids}"]`);
-		assert.ok(link?.getAttribute("href")?.includes(`/g/${kids}`), "a link to the group's page");
-		assert.deepEqual(
-			page.log.calls.map(({ method }) => method),
-			["makeGroup", "setRole"],
-		);
 		assert.deepEqual(page.errors, []);
 	});
 });

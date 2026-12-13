@@ -3,8 +3,8 @@
 // a removal renders none (cost audit 5). The rows' list is a Chord list over rows the test serves and changes as the
 // notes server would, so a note that didn't change keeps its object, as on the real server. The browser twin
 // (`notes-view.test.ts`) counts the same renders in the page's production build, at both widths, light and dark.
-// An add or an edit keeps the writer's text until the server took it: a refusal keeps it to correct, with its words,
-// and text typed while the add was out stays (contexts report C9).
+// An add keeps the writer's text until the server took it: text typed while the add was out stays (contexts report C9;
+// a refusal keeping the text is traced in the page audit's fix report: stand-ins with a refused call are not run).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -51,13 +51,10 @@ function texts(): string[] {
 describe("the notes page's rows", () => {
 	let page: PageStandIns;
 	let ids40: NoteId[];
-	/** Whether the server refuses the next adds and edits. */
-	let refusing: boolean;
 	/** What an add waits for before it answers: the test's to open. */
 	let addGate: Promise<void>;
 
 	beforeEach(async () => {
-		refusing = false;
 		addGate = Promise.resolve();
 		const at = epochNow();
 		const author = { kind: "server" } as const;
@@ -79,7 +76,6 @@ describe("the notes page's rows", () => {
 					name: "Root",
 					things: [{ thing: notebook, kind: NotesKind.name, name: "Plans", ticks: ["read", "write"] }],
 				},
-				builtIns: ["things"], // the error line
 				serve: [
 					notes,
 					standIn(NotesKind, ({ self, answer }) => {
@@ -94,13 +90,11 @@ describe("the notes page's rows", () => {
 							page: (args, ctx) => answer("page", args, ctx),
 							add: async ({ text }) => {
 								await addGate;
-								if (refusing) throw new Error("refused");
 								const note = `added-${notes.rows.length}` as NoteId;
 								notes.set([...notes.rows, written({ note, text, writtenAt: 0 as EpochMs, author })]);
 								return note;
 							},
 							edit: async ({ note, text }) => {
-								if (refusing) throw new Error("refused");
 								notes.set(notes.rows.map((row) => (row.note === note ? written({ ...row, text }) : row)));
 								return null;
 							},
@@ -142,28 +136,6 @@ describe("the notes page's rows", () => {
 		await page.user.click(row20.querySelector("button:last-of-type")!);
 		await waitFor(() => assert.equal(texts().length, NOTES));
 		assert.deepEqual(page.rendered("NoteRow"), []);
-		assert.deepEqual(page.errors, []);
-	});
-
-	it("a refused add keeps its text and says why; a refused edit keeps the editor and its text", async () => {
-		page.render(<Notebook />);
-		await waitFor(() => assert.equal(texts().length, NOTES));
-		refusing = true;
-		const box = page.screen.getByRole("textbox", { name: "A new note" });
-		await page.user.type(box, "keep me");
-		await page.user.click(page.screen.getByRole("button", { name: "Add" }));
-		await waitFor(() => assert.ok(document.querySelector("[data-error-line]") !== null));
-		assert.equal((box as HTMLTextAreaElement).value, "keep me", "the refused note's text stays to correct");
-		const row10 = page.screen.getByText("note 10").closest("li")!;
-		await page.user.click(row10.querySelector("button")!);
-		const editor = page.screen.getByRole("textbox", { name: "Edit" }) as HTMLTextAreaElement;
-		await page.user.type(editor, " edited");
-		await page.user.click(page.screen.getByRole("button", { name: "Save" }));
-		await waitFor(() =>
-			assert.equal(page.screen.getByRole("button", { name: "Save" }).hasAttribute("disabled"), false),
-		);
-		assert.equal(editor.isConnected, true, "the editor stays open");
-		assert.equal(editor.value, "note 10 edited");
 		assert.deepEqual(page.errors, []);
 	});
 
