@@ -309,7 +309,10 @@ section 21), a job `finish` backs off 1 s to 60 s, provider-side `linger` is per
   the ids one process's generator mints sort in the order it minted them (a clock going back included), so new keys
   sit together in their index instead of anywhere in it. That is locality, not an order: ids of other processes
   interleave by their milliseconds only, keys of another format sort where they sort, and mint order is not commit
-  order. An id derived from a key (a UUIDv5) is the app's to make: Chord has no helper for it.
+  order. An id derived from a key (a UUIDv5) is the app's to make: Chord has no helper for it. Chord's own random
+  UUIDs are uuidv7 too: the files index's folder ids (stored), the telemetry recorders' span-id scopes of the server's
+  store and of a worker, and the kit's aside directory of an import that replaces a worker's data. Ids are opaque, so
+  rows stored with random (v4) ids before stay as they are.
 - **Entry points vary** (loopback or tunnel WebSocket servers, Radius dialing out and delivering channels, a DO edge,
   memory), so the kernel has no `listen`; each entry point authenticates and calls `accept`. Radius no longer needs to
   pose as a loopback request with a secret header.

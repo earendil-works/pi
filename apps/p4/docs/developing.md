@@ -94,9 +94,7 @@ Commit small, by explicit paths (docs/process.md).
    small commit (below).
 
 Changing stored data bumps its version ([data.md](data.md)) here too: the dev Pi's data is the old store the next
-apply or restart opens, so it tries the migration on real rows. `npm run check` fails on a stored definition changed in
-place, against the plugin's `stored.json`; a new version is added to it with `npm run check:stored -- --write` (data.md,
-"The repo check"). To start over with no data (its sessions go with it):
+apply or restart opens, so it tries the migration on real rows. To start over with no data (its sessions go with it):
 `p4dev stop --pi dev`, move its data directory (`p4dev paths --pi dev`'s `data`) aside to `dev.old` beside it, then
 `p4dev start --pi dev`.
 

@@ -118,17 +118,23 @@ describe("whether a Pi is new", () => {
 const isNew = (world: BackupWorld) => asOwner(world, (backup, ctx) => backup.isNew({}, ctx));
 
 describe("the backups in a folder", () => {
-	it("are listed by device, with no name where their store gave none", async () => {
+	it("are listed by device, with no name where their store gave none, each with when it last backed up", async () => {
 		await withBackup(async (world) => {
 			await backedUp(world, "a");
 			await backedUp(world, "b");
 			const found = await asOwner(world, (backup, ctx) => backup.backupsIn(folderChoice(world), ctx));
 			assert.deepEqual(
-				[...found].sort((x, y) => x.device.localeCompare(y.device)),
+				[...found]
+					.sort((x, y) => x.device.localeCompare(y.device))
+					.map(({ device, name, sessions }) => ({ device, name, sessions })),
 				[
-					{ device: "a", name: null },
-					{ device: "b", name: null },
+					{ device: "a", name: null, sessions: 0 },
+					{ device: "b", name: null, sessions: 0 },
 				],
+			);
+			assert.ok(
+				found.every(({ backedUpAt }) => typeof backedUpAt === "number"),
+				"the time of each one's slot",
 			);
 		});
 	});
@@ -239,17 +245,25 @@ describe("a new Pi restored and restarted", () => {
 				async () => JSON.parse(await readFile(bookmark, "utf8").catch(() => "{}")).syncedHead,
 				(head) => head === store.lastSeq,
 			);
+			// The session's own slot at the target too, which its worker uploads.
+			await eventually(
+				() => readdir(join(folder, session, "slots")).catch(() => [] as string[]),
+				(slots) => slots.length > 0,
+			);
 			await old.close(context);
 
 			fresh = await testServer({ plugins: [PROBE] }, context);
 			const target = await folderOn(fresh, folder);
 			await heldByOwner(fresh, async (backup) => {
 				assert.equal(await backup.isNew({}, context), true, "a fresh Pi is new");
+				const found = await backup.backupsIn(target, context);
 				assert.deepEqual(
-					await backup.backupsIn(target, context),
+					found.map(({ device, name }) => ({ device, name })),
 					[{ device, name: hostname().replace(/\.local$/, "") }],
 					"the folder holds the old Pi's backup, named by the machine it ran on",
 				);
+				assert.equal(typeof found[0]?.backedUpAt, "number", "with when it last backed up");
+				assert.equal(found[0]?.sessions, 1, "and its session");
 				await backup.restore({ target, device }, context);
 			});
 			fresh = await fresh.restart(context);

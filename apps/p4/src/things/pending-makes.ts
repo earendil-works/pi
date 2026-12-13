@@ -65,7 +65,7 @@ const MADE_WAITS = thingsPlugin.id("made-waits");
 const MAKE_FIELDS = { thing: ThingOrWorkspaceId, workspace: WorkspaceId, kind: KindName };
 
 /** A make between its first write and its commit: abandoned after a crash, its `finish` cleans up (the file's head). */
-export const MakingJob = thingsPlugin.job("making", {
+const MakingJob = thingsPlugin.job("making", {
 	version: 1,
 	args: obj(MAKE_FIELDS),
 	result: obj({}),
@@ -82,7 +82,7 @@ const MadeAsSchema = union([obj({ of: lit("thing"), input: unknown() }), obj({ o
 export type MadeAs = Static<typeof MadeAsSchema>;
 
 /** A committed make's `made` hooks, rerun after a crash (the file's head). */
-export const MadeJob = thingsPlugin.job("made", {
+const MadeJob = thingsPlugin.job("made", {
 	version: 1,
 	/** What it is of (with a thing's input), who made it, and the chained run's crash. */
 	args: obj({ ...MAKE_FIELDS, made: MadeAsSchema, by: SourceSchema, ...CHAINED }),

@@ -3,8 +3,7 @@
 Every change to stored data bumps its version, with a migration and a test that opens the old store; nothing stored is
 edited in place. Chord refuses a store whose recorded version has another definition: the
 owning object fails `broken`, its data unread. For the things store that stops the Pi, as dropping a column from
-`things.secrets` (its name then) at version 1 did. The repo check holds the rule against the versions each plugin
-commits ("The repo check", below).
+`things.secrets` (its name then) at version 1 did.
 
 ## What is stored, and what versions it
 
@@ -12,9 +11,8 @@ commits ("The repo check", below).
 | --- | --- | --- |
 | a table (`<plugin>Plugin.table`) | `version`; columns, key and indexes are in its fingerprint | `evolveTable(previous, (t) => …)` |
 | a `json(...)` column | its own `version` | `t.json(name, json(schema, { version, migrate }))` in `evolveTable` |
-| a document (`<plugin>Plugin.document`, persisted) | `version`; its schema is in the fingerprint | a higher `version` with `migrate(old, from)` |
+| a document (`<plugin>Plugin.document`) | `version`; its schema is in the fingerprint | a higher `version` with `migrate(old, from)` |
 | a thing value (`<plugin>Plugin.thingValue`) | `version`; its schema is in the fingerprint (a document's) | a higher `version` with `migrate(old, from)` |
-| a persisted job's runs (`<plugin>Plugin.job` with `persist`) | `version`; its args', result's and state's schemas are in the fingerprint | a higher `version` with `accepts` for the runs stored at the older one |
 | pending makes' input | the kind's `version` | `Prev.evolve(…)`, `accepts` for older holders |
 | a contract (`local`, `remote`) | the wire's `version` | `evolve`: nothing stored migrates with it |
 
@@ -45,61 +43,6 @@ Removing a kind (a thing kind or a workspace kind) migrates nothing: its rows ke
 answers them as a kind no plugin registers, the same as when its plugin is uninstalled. Its things stay as unavailable
 rows (target-api §7, "An uninstalled kind"); its workspaces stay readable with everything in them, hold no new
 workspaces and don't move (§8, "The built-in workspace kinds"). A plugin registering the kind again brings it all back.
-
-## The repo check
-
-A definition changed in place compiles, and the plugin's own tests pass: they start from fresh stores. The repo check
-catches it before any Pi with data opens it, comparing Chord's own fingerprints (a table's covers its columns, key
-and indexes, a `json` column's version and schema among them; a document's, thing value's or persisted job's its
-schemas), never a second one:
-
-```text
-shipped   const Rows = marksPlugin.table("rows", { version: 1, columns: { thing, link, url: str() }, key: ["thing", "link"] });
-in place  const Rows = marksPlugin.table("rows", { version: 1, columns: { thing, link, url: str(), title: str() }, key: ["thing", "link"] });
-
-p4 stored    acme-marks: acme.marks.rows (table) version 1 changed in place: column title added. Stores at version 1
-             refuse it: keep version 1 as it shipped and make the change version 2, evolveTable(<the shipped
-             version>, (t) => …) (data.md). If version 1 never shipped, delete its entry in …/stored.json and write
-             it again (p4 stored --write)
-```
-
-Each plugin commits `stored.json` in its folder (a layout B repository's at its top, beside `package.json`): every
-table version (its whole history), persisted document, thing value and persisted job its server and worker code
-declares, with Chord's fingerprint and, for a table, Chord's record of its columns, key and indexes (what the message
-names and a review reads in the diff). `p4 stored [<repository>]` builds the repository's plugins as a Pi does,
-evaluates each server and worker script with its host's own modules, and fails on:
-- a version changed in place, also one a plugin's server and worker code declare differently, or that only one of
-  them declares (a definition in several facets has one history, the same in each);
-- a version dropped: a table's below its history's base, a table version declared apart from the newest version's
-  history (a version 2 declared from scratch beside version 1, also with version 1 evolved's columns), or a newest
-  version below one committed;
-- a version the file lacks;
-- a definition two plugins of the repository declare (in each, naming both: a contract file re-exporting from a module
-  that declares stored data, [plugins.md](plugins.md) §6); a copy into a plugin of another repository, through an npm
-  dependency, it can't see;
-- a script that doesn't build or doesn't evaluate.
-
-`p4 stored --write` checks the file it would write the same way, adds the versions a file lacks and never changes an
-entry, and writes nothing while any plugin's code doesn't build or evaluate; a removed definition's entries stay
-(its stores keep their data, and a later declaration of it must match). p4's own runs in `npm run check` (`npm run
-check:stored`: the base's `src/things/stored.json`, every built-in plugin and recipe, checked together); a third
-party's repository puts `p4 stored .` in its own check.
-
-**Changing an entry** is deliberate, by hand, and shows in the diff: a version that never shipped and changed again
-(delete its entry, then `--write`), or a fresh-data deploy that changes the things store in place, as the roles build
-does: an item that edits a things table in place updates `src/things/stored.json` in the same commit. The base's
-definitions are listed in `src/things/stored.ts` (`BASE_STORED`; `test/things/stored.test.ts` fails on a table,
-persisted document or job the things store records and the list lacks).
-
-**What it doesn't see:**
-- a definition made inside a function (a facet's or a factory's): it reads what a module's top level makes, so stored
-  definitions are made at a module's top level ([plugins.md](plugins.md) §6);
-- a `rows` patch: no fingerprint covers it (a patch that threw is fixed at its version, below);
-- a document's keying (a singleton made keyed at its version): Chord keeps it apart from the document's fingerprint,
-  so a change of it is a new version by the rule alone;
-- a plugin whose repository skips the check. An apply refusing an in-place change is planned ([ERNDL-1751 Stored
-  definitions: refuse an in-place edit at apply](https://linear.app/earendil/issue/ERNDL-1751)); until then Chord's
-  refusal per store holds.
 
 ## A table: `evolveTable`
 
@@ -339,12 +282,6 @@ const Rows = notesPlugin.table("rows", { version: 2, … });
 // right
 const Rows = evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })));
 
-// A contract file re-exporting from a module that declares a table: the table is copied into every importer's
-// bundle, so another plugin declares it too, and once the owner bumps it an importer's old copy declares the older one
-export { nearestDefaults } from "./defaults.ts"; // defaults.ts declares the table
-// right: what others reach lives in a module without stored definitions (sessions' `defaults-store.ts`)
-export { nearestDefaults } from "./defaults-store.ts";
-
 // A shipped step edited: stores that ran the old step and stores that run the new one now differ
 const RowsV2 = evolveTable(RowsV1, (t) => t.rows((row) => ({ dir: newRule(row) })));
 // right: a new version with its own step (unless version 2's patch threw: then fix it at 2, "A patch that threw")
@@ -361,5 +298,3 @@ t.rows((row) => ({ first: row.title.split(" ")[1]?.toUpperCase() ?? "" }))
 - Chord's `store/table-evolve.ts` (the editor), `table-history.ts` (what a store refuses).
 - Chord `design.md` §10 (the bullets "Table versions", "`json(…)` columns", "Eager `rows` migrations"), §27.
 - `packages/chord/src/documents/README.md` (documents and `migrate`).
-- The repo check: `src/stored-check.ts` (`p4 stored`), `src/stored-declarations.ts` (what a script declares),
-  `src/stored-entries.ts` (the file, the conflicts and their messages).

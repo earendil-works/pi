@@ -12,6 +12,7 @@ import {
 	bool,
 	EpochMs,
 	type IdOf,
+	int,
 	lit,
 	method,
 	nul,
@@ -91,11 +92,23 @@ export const TargetChoice = obj({ type: str({ min: 1, max: 100 }), settings: unk
 /** Where backups go, as the owner chose it. */
 export type TargetChoice = Static<typeof TargetChoice>;
 
-/** A Pi's backup at a target: its device, and the name of the machine it ran on (`null` when it gave none). */
-export const PiBackup = obj({ device: str(), name: union([str(), nul()]) });
+/**
+ * A Pi's backup at a target, as its owner tells it from the others: the name of the machine it ran on (`null` when it
+ * gave none), when it last backed up (`null` when the target kept no time for it: slots from before it did), how many
+ * sessions a restore of it takes, and its device, which a restore names.
+ */
+export const PiBackup = obj({
+	device: str(),
+	name: union([str(), nul()]),
+	backedUpAt: union([EpochMs, nul()]),
+	sessions: int({ min: 0 }),
+});
 
 /** A Pi's backup at a target. */
 export type PiBackup = Static<typeof PiBackup>;
+
+/** A Pi's backup at a target as version 1 of the backup thing answered it: its device and its machine's name. */
+const PiBackupV1 = obj({ device: str(), name: union([str(), nul()]) });
 
 /**
  * The chosen target with its id: made when the owner chooses a target, kept while they edit its settings (the same
@@ -108,13 +121,13 @@ export const ChosenTarget = obj({ target: BackupTargetId, type: str(), settings:
 export type ChosenTarget = Static<typeof ChosenTarget>;
 
 /**
- * The backup, the one thing of its kind in Pi (made by the plugin, fixed there: nobody deletes or moves it): the
+ * The backup, version 1: the one thing of its kind in Pi (made by the plugin, fixed there: nobody deletes or moves it): the
  * overview and choices of the Pi's backup. Whether the Pi is backed up (every session and the server's own store: whole
  * or not at all), where backups go (`null` until chosen), the server store's status (`null` until it first reports),
  * and how many sessions are in each state. Manage gives all of it, to people only, at Admin: the owner holds it (their
  * Admin row at Pi) until they give someone Admin on it in Share. The data is the plugin's, Pi-wide, not the thing's.
  */
-export const BackupKind = backupPlugin.thing("backup", {
+const BackupKindV1 = backupPlugin.thing("backup", {
 	version: 1,
 	seed: { name: "Backup", input: {} },
 	input: obj({}),
@@ -136,7 +149,7 @@ export const BackupKind = backupPlugin.thing("backup", {
 		/** Whether this Pi is new: no session anywhere. Only a new Pi is restored. */
 		isNew: method(obj({}), bool()),
 		/** The Pis' backups in the target `choice` (a folder the owner names), by device: what a restore offers. */
-		backupsIn: method(TargetChoice, arr(PiBackup)),
+		backupsIn: method(TargetChoice, arr(PiBackupV1)),
 		/**
 		 * Makes this new Pi device `device`'s Pi from its backup in the target `target`: refused when this Pi is not
 		 * new, when a restore is under way, or when the target holds no backup of that device or does not open.
@@ -152,6 +165,12 @@ export const BackupKind = backupPlugin.thing("backup", {
 		},
 	},
 });
+
+/**
+ * The backup thing (see version 1 above), version 2: `backupsIn` tells each Pi's backup by when it last backed up and
+ * how many sessions it held (`PiBackup`), newest first. Version 1's holders are refused (a page from before reloads).
+ */
+export const BackupKind = BackupKindV1.evolve((e) => e.result("backupsIn", arr(PiBackup)));
 
 /** The backup's id: the one thing of `BackupKind` in Pi. */
 export type BackupId = IdOf<typeof BackupKind>;
