@@ -1,8 +1,8 @@
 // The `Person` object (`person-object.ts`; target §10): a person holds themself with the tick `rename`
 // (`renamePerson`), an owner holds anyone without it (live as the flag is given or taken), everyone else (another
-// member, a session's agent, the server) is denied; a removed person denies every holder, live. Its info follows the person's row (a rename included); its
-// groups come whole, one row per source in the one row shape (an outside group too), each with its home (its managing
-// workspace, else Pi), and follow memberships live.
+// member, a session's agent, the server) is denied; a removed person denies every holder, live. Its info follows the
+// person's row (a rename included); its groups come whole, one row per source in the one row shape (an outside group
+// too), each with its home (its managing workspace, else Pi), and follow memberships live.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

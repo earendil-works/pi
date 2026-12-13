@@ -3477,8 +3477,9 @@ here); `extras` are plugin roles (below). A row at a place holds there and below
 only (its place shows as an inert crumb). One row per party and place or thing. **Private** on a place stops rows from
 above at it; an Admin row from above still passes. **The system writes:** `(Pi, owner, Admin)` with the owner flag
 (locked: only the flag changes it; `AllPeople.setOwner` writes it with the flag and removes it with the flag, section
-10, so an owner's presence everywhere comes and goes with being one), `(W, maker, Admin)` for a workspace's maker, `(T, maker, Admin)` for a thing's
-maker, `(S, agent:S, Editor)` when session S is made.
+10, so an owner's presence everywhere comes and goes with being one; Share and `Locate` show an owner by this row,
+section 14, whatever nearer Admin row of theirs gives the same rung), `(W, maker, Admin)` for a workspace's maker,
+`(T, maker, Admin)` for a thing's maker, `(S, agent:S, Editor)` when session S is made.
 
 ### Who wins
 
@@ -3932,7 +3933,8 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   since removed; or, for a row an invite link wrote, `{ kind: "link", maker }`, the link and the setter who made it),
   under the hidden-names rule. Names under the hidden-names rule: an agent the reader may not name has `name: ""` and
   `unnamed: true`, worded by the page. **The owners are listed for every reader** (things-decisions 219): each is a row
-  with `owner: true` and its locked Admin row at Pi; the page marks it "Owner" and offers no role menu on it. The World
+  with `owner: true` and its locked Admin row at Pi (its `from` and `by` that row's, whatever nearer Admin row of
+  theirs, a maker's or a group's, gives the same rung); the page marks it "Owner" and offers no role menu on it. The World
   computes it from the rows on the place's path (a group is one row), kept live as rows, groups and Private change; a
   person's rename patches by key the rows showing their name, theirs and the ones they set (`by`), in each list (and in
   `Locate`), asking no list again (section 10). A role row asks again only the lists of things whose reader counts as
@@ -4336,7 +4338,7 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   the owner's to any forward, no principal's only to a public one, anything else answered as unknown (404, 1008). The
   relay's upgrade answer names the forward origins' templates (`x-radius-forward-origin`,
   `x-radius-public-forward-origin`, a literal `{forward}`), which p4 fills with a forward's id. The `radius` sign-in provider (`/_p4/sign-in/radius/`, where the shell
-  sends a signed-out frame) signs in the owner's principal as the Pi's owner (`SignInFlow`, identity `radius` and the
+  sends a signed-out frame) signs in the owner's principal as the machine's owner (`SignInFlow`, identity `radius` and the
   principal's id). Turning the switch off, signing out or another account's sign-in closes the link; Radius has no
   way for a Pi to remove its registration (it drops a Pi offline for 30 days).
 - **Backup separation:** ordinary Chord backup carries the things store's records, pending recovery metadata, authenticated
@@ -5263,7 +5265,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   to be made (the start screen, a project's view, Home) and `useSessionModels(workspace, "new")` there is
   empty (its list complete), a notice: for a reader whose `makes` there offers a kind implementing `ModelProviderV1`,
   with Sign in, which opens `AddThing` over those kinds; for anyone else one line, no Sign in ("No model provider yet:
-  the owner of this Pi signs in to one."). It goes once a provider reaches the reader.
+  an owner of this Pi signs in to one."). It goes once a provider reaches the reader.
 - **The session frame:** its header in the window's title bar (`TitleBarTitle`: the session's status mark and name
   from its `info`, beside the name where it runs, `SessionLocation`, section 18, under it on a phone; `TitleBarItem` at
   `"trailing"`: **who else is here**, **Things · N** (on a phone the last chip of the area's strip), the header items

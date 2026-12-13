@@ -1,14 +1,14 @@
 // The pickers (`PickerList`, `AgentsPicker`; `picker.ts`, `access-rules.ts`' offering, the invite groups; target §10,
-// §14): the persons and groups picker is a whole list, live (a presence change anywhere asks it again), filtered by
-// the page's word rule. "people" offers a Manage people or Manage ticks holder the persons and groups present where
-// they see people (a guest none); an owner every person and group (live as the flag is given or taken); a workspace's own groups for a put-in there, also
-// put in nowhere; its check (`offers`, at a put-in's turn) is the same rule, read by key (present at the caller's
-// topmost places, put in where they see people, or come down to one of their places below such a put-in), so a stale
-// pick is refused there. The agents picker offers the session lines' agents a page at a time read now, newest first
-// or by name from what is searched (only those the reader may name match a name), its reads counted, its orders the
-// ordered cache indexes' own. A party's put-ins are read one at a time, the first that offers it ending the walk.
-// A party the picker never offered (no such session's agents, person or group) is refused at its turn.
-// After random commits a fresh search of every open picker equals a fresh `offeredTo` over the same caches.
+// §14): the persons and groups picker is a whole list, live (a presence change anywhere asks it again), filtered by the
+// page's word rule. "people" offers a Manage people or Manage ticks holder the persons and groups present where they
+// see people (a guest none); an owner every person and group (live as the flag is given or taken); a workspace's own
+// groups for a put-in there, also put in nowhere; its check (`offers`, at a put-in's turn) is the same rule, read by
+// key (present at the caller's topmost places, put in where they see people, or come down to one of their places below
+// such a put-in), so a stale pick is refused there. The agents picker offers the session lines' agents a page at a time
+// read now, newest first or by name from what is searched (only those the reader may name match a name), its reads
+// counted, its orders the ordered cache indexes' own. A party's put-ins are read one at a time, the first that offers
+// it ending the walk. A party the picker never offered (no such session's agents, person or group) is refused at its
+// turn. After random commits a fresh search of every open picker equals a fresh `offeredTo` over the same caches.
 // "inviteGroup" offers the groups managed at or above the workspace whose manager check the caller passes (an owner
 // also `people`'s).
 

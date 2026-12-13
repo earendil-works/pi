@@ -1292,7 +1292,7 @@ describe("people", () => {
 ```
 
 - `setRole` takes a party the picker offers the caller (`usePicker`); one no longer offered is refused, so are a group
-  a workspace manages outside its subtree and the owner's own row at Pi. A role on a thing needs Admin on it as seen
+  a workspace manages outside its subtree and an owner's own row at Pi. A role on a thing needs Admin on it as seen
   from here too.
 - Who wins: a party's own nearest row decides over group rows farther up; a nearer group row only raises; its own
   None takes them out here and below; an Admin row from above passes None and Private (target §11).

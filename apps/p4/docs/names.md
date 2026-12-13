@@ -8,9 +8,9 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 
 | Name | Means | Not |
 | --- | --- | --- |
-| Pi | one installation of p4, with one owner | instance |
-| owner | the person who owns the Pi and installs its plugins | admin |
-| person | anyone who signs in, the owner among them | user, guest |
+| Pi | one installation of p4, with its owners | instance |
+| owner | a person with the owner flag: owners have every power on the Pi and install its plugins; the machine's owner (whom the owner link signs in as) is always one | admin |
+| person | anyone who signs in, the owners among them | user, guest |
 | group | persons put together (a family, a team) | role, team |
 | sign-in | one browser or device signed in as someone | session |
 | invite | a link that lets a person join | |
@@ -87,7 +87,7 @@ the page never shows its stored name and never offers to rename it:
   server still takes a `setName` there (Rename gives Opens with too); only agents would read the result.
 - **Agents** read the stored name, "Root", and the `where` section says a session right below it is "in no workspace".
 
-The installation keeps its word: "this Pi" is the server, its owner, its sign-ins and its data ("Back up this Pi").
+The installation keeps its word: "this Pi" is the server, its owners, its sign-ins and its data ("Back up this Pi").
 
 ## Words people read
 
