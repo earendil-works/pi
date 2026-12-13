@@ -44,8 +44,8 @@ const THINGS = 1_000;
 const ROTATING = Array.from({ length: 1_000 }, (_, n) => `thing-${n}`);
 const ROTATING_IN = Array.from({ length: 10 }, (_, n) => `workspace-${n}`);
 
-/** The budget of what counting adds to a call (target §22: about 150 ns), in milliseconds. */
-const ADDED_BUDGET_MS = 150 / 1e6;
+/** The budget of what counting adds to a call (target §22: about 150 ns), in nanoseconds. */
+const ADDED_BUDGET_NS = 150;
 
 const benchNames = plugin("bench");
 
@@ -124,11 +124,11 @@ async function countCost(calls: RunningCalls): Promise<void> {
 	results.opsPerSecond("a no-op call counted, rotating over 1,000 things", opsPerSecond(rotatingRest), {
 		cold: 1e9 / rotatingCold!,
 	});
-	const ms = (a: readonly number[], b: readonly number[]) => a.map((each, i) => (each - b[i]!) / 1e6);
-	results.time("added per call: thing and workspace counted", ms(bothRest, unwrappedRest), {
-		budget: ADDED_BUDGET_MS,
+	const added = (a: readonly number[], b: readonly number[]) => a.map((each, i) => each - b[i]!);
+	results.nanoseconds("added per call: thing and workspace counted", added(bothRest, unwrappedRest), {
+		budget: ADDED_BUDGET_NS,
 	});
-	results.time("added per call: the workspace's entry", ms(bothRest, thingRest));
+	results.nanoseconds("added per call: the workspace's entry", added(bothRest, thingRest));
 	const readings = async (fn: () => Promise<unknown>) => {
 		const values: number[] = [];
 		for (let i = 0; i < READINGS; i++) values.push(await allocatedPerAwaitedCall(fn, CALLS));

@@ -113,11 +113,12 @@ export function thingServer<C extends Contract, I, F = undefined>(
 		serveThingValue(host, owner);
 	}
 	// The process's running calls (`calls.ts`), as this kind's contributor object declares them: once per kind and load,
-	// not once per thing object (a registry read in each object's factory cost about 800 bytes per held object). Sound
+	// not once per thing object (a registry read in each object's factory cost about 780 bytes per held object). Sound
 	// because the contributor reloads with the kind's plugin: a load's thing objects use its own contributor's
-	// reference, which never outlives them; each call reads `.value` as it starts. A thing object's factory runs after
-	// the contributor's: the kind is known (its data) only once the contributor ran.
+	// reference, which never outlives them. Read as each call starts, not when a thing object is made: a call reaches
+	// a live object, long after the contributor, a host-lifetime object started at the load, ran its factory.
 	let counts: NativeWatchable<RunningCalls> | undefined;
+	const runningCalls = () => counts!.value;
 	contribute(host, `${Kind.name}.kind`, (self) => {
 		counts = self.registry(ThingCalls);
 		self.contribute(ThingKinds, registered);
@@ -141,7 +142,6 @@ export function thingServer<C extends Contract, I, F = undefined>(
 		{ granted, caller, name }: Granted<C, ThingAdmitted>,
 		self: Self<P4Principal>,
 	) => {
-		const calls = counts!;
 		// The members as the kind wrote them (any shape Chord accepts), its methods replaced by counted ones, and `name`.
 		const members: Record<string, unknown> = {
 			...implement({ thing: thing as KindId<C, F>, workspace, caller, granted, self }),
@@ -153,10 +153,10 @@ export function thingServer<C extends Contract, I, F = undefined>(
 			// caller no granted tick gives it, a malformed value) is left to Chord's check of the members.
 			if (typeof own === "function")
 				members[method] = (first: unknown, second: unknown) =>
-					calls.value.run(thing, workspace, own as Method, first, second);
+					runningCalls().run(thing, workspace, own as Method, first, second);
 		}
 		// Every replacement gets the object's `name` in its `current`: what tells it whose call it counts as.
-		replaced.objects?.set(members.name as object, { thing, workspace, calls });
+		replaced.objects?.set(members.name as object, { thing, workspace, calls: runningCalls });
 		return members;
 	};
 	// `C` is generic here: Chord's factory and option types cannot be resolved for it; `ThingImplementation` checks the
@@ -165,11 +165,11 @@ export function thingServer<C extends Contract, I, F = undefined>(
 	serve(Kind.contract, factory, { admit: admitThing(Kind.contract), accepts: replaced.accepts });
 }
 
-/** Where an object's calls count: its thing, the workspace it is held in, and the process's running calls. */
+/** Where an object's calls count: its thing, the workspace it is held in, and the process's running calls (read now). */
 type Counted = {
 	readonly thing: ThingId;
 	readonly workspace: WorkspaceId;
-	readonly calls: NativeWatchable<RunningCalls>;
+	readonly calls: () => RunningCalls;
 };
 
 /**
@@ -189,7 +189,7 @@ function countedReplacements(accepts: Readonly<Record<number, VersionMappings>>)
 		(args, ctx, current) => {
 			// Set by the factory for every object of the kind: `current.name` is the object's own watchable.
 			const at = objects.get(current.name)!;
-			return at.calls.value.run(at.thing, at.workspace, (old, context) => call(old, context, current), args, ctx);
+			return at.calls().run(at.thing, at.workspace, (old, context) => call(old, context, current), args, ctx);
 		};
 	const mapped = Object.fromEntries(
 		Object.entries(accepts).map(([version, mappings]) => {

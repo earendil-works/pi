@@ -3110,7 +3110,7 @@ const RUNNING_CALLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1251 every method of a kind's object runs counted",
 		file: "src/things/thing-server.ts",
-		find: "calls.value.run(thing, workspace, own as Method, first, second);",
+		find: "runningCalls().run(thing, workspace, own as Method, first, second);",
 		replace: "(own as Method)(first, second);",
 		tests: ["test/things/thing-server.test.ts"],
 		fails: "every method call is counted under its thing",
@@ -3126,7 +3126,7 @@ const RUNNING_CALLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1251 an older holder's replacement is counted until it settles",
 		file: "src/things/thing-server.ts",
-		find: "return at.calls.value.run(at.thing, at.workspace, (old, context) => call(old, context, current), args, ctx);",
+		find: "return at.calls().run(at.thing, at.workspace, (old, context) => call(old, context, current), args, ctx);",
 		replace: "return call(args, ctx, current);",
 		tests: ["test/things/thing-server.test.ts"],
 		fails: "a replacement is counted from its entry until it settles",

@@ -25,6 +25,7 @@ import {
 	type Reference,
 	type Source,
 	str,
+	type ThingId,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -246,6 +247,38 @@ describe("a kind's object's calls (target §22)", () => {
 			GATE.wait = undefined;
 			onThing!.release();
 		}
+	});
+
+	it("a thing object made and called while its kind's plugin reloads works: 20 reloads, 8 objects each", async () => {
+		const errors: string[] = [];
+		for (let round = 0; round < 20; round++) {
+			const things: ThingId[] = [];
+			for (let i = 0; i < 8; i++)
+				things.push(
+					await store.make(
+						{ kind: Board.name, name: `b${round}-${i}`, workspace: pi, input: {}, by: BY },
+						context,
+					),
+				);
+			const reloaded = w.reload(BOARD_PATH, context);
+			// Each object got a few turns later than the one before, across the reload's own turns.
+			const calls = things.map(async (thing, i) => {
+				for (let turn = 0; turn < i; turn++)
+					await new Promise((resolve) =>
+						round % 2 === 0 ? setImmediate(resolve) : queueMicrotask(() => resolve(null)),
+					);
+				try {
+					const ref = await w.host.get(Board.contract, { workspace: pi, thing }, context);
+					await ref.doWrite!(context);
+					ref.release();
+				} catch (error) {
+					errors.push(`${round}/${i}: ${String(error)}`);
+				}
+			});
+			await Promise.all(calls);
+			await reloaded;
+		}
+		assert.deepEqual(errors, [], "a call on an object made during a reload is counted and answers");
 	});
 
 	it("counts an older holder's replacement from its entry until it settles, as one call of its object", async () => {
