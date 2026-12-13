@@ -1,5 +1,5 @@
 import { win32 } from "node:path";
-import { getPowerShellConfig, getShellEnv } from "../../utils/shell.ts";
+import { cacheShellConfig, getPowerShellConfig, getShellEnv } from "../../utils/shell.ts";
 import {
 	type BashOperations,
 	type BashSpawnContext,
@@ -38,10 +38,12 @@ export type PowerShellToolInput = BashToolInput;
 export interface PowerShellToolOptions
 	extends Pick<BashToolOptions, "operations" | "exposeSessionEnvironment" | "spawnHook"> {}
 
+/** Run commands in local PowerShell, looked up again only when the PowerShell found before is gone. */
 export function createLocalPowerShellOperations(): PowerShellOperations {
+	const resolveShellConfig = cacheShellConfig(getPowerShellConfig);
 	return {
 		exec: async (command, cwd, options) => {
-			const shellConfig = getPowerShellConfig();
+			const shellConfig = resolveShellConfig();
 			// A final backtick would continue the user's last line into the suffix, so leave such commands unchanged.
 			const suffix =
 				win32.basename(shellConfig.shell).toLowerCase() === "powershell.exe" && !command.endsWith("`")

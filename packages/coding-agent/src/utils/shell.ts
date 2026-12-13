@@ -195,6 +195,22 @@ export function getShellConfig(customShellPath?: string): ShellConfig {
 	return { shell: "sh", args: ["-c"] };
 }
 
+/**
+ * On Windows, wrap a shell lookup so it runs again only when the shell it found is gone; elsewhere return it
+ * unchanged. A Windows lookup may start `where.exe` and `git` synchronously (~100 to 250 ms); checking the found
+ * file is one access() call (~50 us), which also accepts Store (MSIX) app execution aliases such as
+ * `WindowsApps\Microsoft.PowerShell_8wekyb3d8bbwe\pwsh.exe`. A failed lookup throws and is not kept.
+ */
+export function cacheShellConfig(resolve: () => ShellConfig): () => ShellConfig {
+	// Unix lookups are already one access() call for /bin/bash; keep them exactly as they are.
+	if (process.platform !== "win32") return resolve;
+	let cached: ShellConfig | undefined;
+	return () => {
+		if (!cached || !shellPathExists(cached.shell)) cached = resolve();
+		return cached;
+	};
+}
+
 export const POWERSHELL_ARGS = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"] as const;
 
 /** Resolve PowerShell on Windows, preferring PowerShell 7 when available. */

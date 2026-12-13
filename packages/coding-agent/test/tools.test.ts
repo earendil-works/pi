@@ -723,6 +723,17 @@ describe("Coding Agent Tools", () => {
 			expect(getShellConfigSpy).toHaveBeenCalledWith("/custom/bash");
 		});
 
+		// On Windows only: there a lookup may start where.exe and git; on Unix it stays an access() call per command.
+		it("should look the shell up once per operations instance on Windows, per command elsewhere", async () => {
+			const getShellConfigSpy = vi
+				.spyOn(shellModule, "getShellConfig")
+				.mockReturnValue({ shell: process.execPath, args: ["-e", ""] });
+			const ops = createLocalBashOperations();
+			await ops.exec("first", testDir, { onData: () => {} });
+			await ops.exec("second", testDir, { onData: () => {} });
+			expect(getShellConfigSpy).toHaveBeenCalledTimes(process.platform === "win32" ? 1 : 2);
+		});
+
 		it("should send commands over stdin when shell resolution requires it", async () => {
 			vi.spyOn(shellModule, "getShellConfig").mockReturnValue({
 				shell: process.execPath,
