@@ -16,7 +16,7 @@
 // and phone alike.
 
 import { Stack, Text } from "@earendil-works/elanor-react";
-import { type SessionId, sessionOf, type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { type SessionId, sessionOf, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ErrorLine,
@@ -34,7 +34,6 @@ import {
 	useMakeState,
 	useMessages,
 	useOverriddenStart,
-	useRefState,
 	useSheet,
 	useWatch,
 	ValueRow,
@@ -90,15 +89,15 @@ function MakeForm({ onState, start }: Props & { readonly start: McpFilesSwitches
 }
 
 /** The Settings part: see the file's head. */
-export function McpFilesSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof McpFilesKind>) {
+export function McpFilesSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof McpFilesKind>) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const action = useAction(held);
 	const session = useSessionHere(workspace, thing);
 	// `undefined` without Read (Edit gives it).
-	const read = withTicks(ref, "read");
+	const read = held.can.read;
 	const machineFile = useWatch(read?.machineFile);
 	const projectFile = useWatch(read?.projectFile);
-	const edit = readOnly ? undefined : withTicks(ref, "edit");
+	const edit = readOnly ? undefined : held.can.edit;
 	if (machineFile === undefined || projectFile === undefined) return null;
 	const set = edit?.set;
 	return (
@@ -131,11 +130,10 @@ function useSessionHere(workspace: WorkspaceId, thing: McpFilesId): SessionId | 
  * the server, so showing the part never starts a worker.
  */
 function SessionServers({ session, thing }: { readonly session: SessionId; readonly thing: McpFilesId }) {
-	const held = useHeld(McpFileStatus, { session });
-	const state = useRefState(held);
-	const status = useWatch(held?.status);
-	if (state?.kind === "failed") return <NotAvailable />;
-	if (status === undefined) return <Line line="filesReading" />;
+	const hold = useHeld(McpFileStatus, { session }, STATUS);
+	if (hold.kind === "unavailable" || hold.kind === "failed") return <NotAvailable />;
+	if (hold.kind === "loading") return <Line line="filesReading" />;
+	const { status } = hold.held.data;
 	if (status === null) return <Line line="filesStopped" />;
 	if (status.kind === "reading") return <Line line="filesReading" />;
 	// A nearer MCP files thing applies to the agents: its servers are not this thing's to show.
@@ -149,6 +147,9 @@ function SessionServers({ session, thing }: { readonly session: SessionId; reado
 		</Stack>
 	);
 }
+
+/** What `SessionServers` reads of the session's report: its status. */
+const STATUS = ["status"] as const;
 
 /** A one-line state. */
 type LineKey = "filesReading" | "filesStopped" | "filesOther" | "filesNone" | "filesNoMachine";

@@ -10,7 +10,7 @@ import { idOf, type SessionId, type ThingListRow, type WorkspaceId } from "@eare
 import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentKind } from "@earendil-works/p4/v1/sessions";
-import { useHeld, useLive, useThings, useWatch, type WholeHold } from "@earendil-works/p4/v1/web";
+import { useThing, useThings, type WholeHold } from "@earendil-works/p4/v1/web";
 import { useConversationLocation, useMainConversation, useNearestDefaults } from "@earendil-works/p4/v1/web/sessions";
 
 /**
@@ -32,18 +32,19 @@ export function useFilesStart(session: SessionId): FilesStart {
 	// only once the row is there.
 	const agents = useThings(session, { kind: AgentKind });
 	const nearest = agents.kind === "ready" ? agents.rows.at(-1) : undefined;
-	const own = nearest?.from === null ? nearest : undefined;
-	const agent = useLive(
-		useHeld(AgentKind.contract, own === undefined ? undefined : { workspace: session, thing: own.thing }),
-	);
-	const held = useWatch(agent?.location);
+	const own = nearest?.from === null ? idOf(AgentKind, nearest) : undefined;
+	const agent = useThing(AgentKind, session, own, LOCATION);
 	const devices = useThings(session, { kind: ThisDevice });
-	// No agent thing of its own the reader sees (the list answered without one): no location.
-	const location = own === undefined ? (agents.kind === "loading" ? undefined : null) : held;
-	if (location === undefined) return LOADING;
+	// No agent thing of its own the reader sees (the list answered without one), or one they can't read: no location.
+	if (own === undefined) return agents.kind === "loading" ? LOADING : homeStart(devices);
+	if (agent.kind === "loading") return LOADING;
+	const location = agent.kind === "ready" ? agent.held.data.location : null;
 	if (location !== null) return { kind: "at", machine: location.machine, folder: location.folder };
 	return homeStart(devices);
 }
+
+/** What the start reads of the session's agent thing. */
+const LOCATION = ["location"] as const;
 
 /** Where Files starts at This device's home as seen from `workspace` (see `homeStart`). */
 export function useHomeStart(workspace: WorkspaceId): FilesStart {

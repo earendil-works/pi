@@ -19,7 +19,6 @@ import {
 	useDialog,
 	useMessages,
 	useNarrowViewport,
-	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
@@ -29,6 +28,7 @@ import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyLabel } from "./party-label.ts";
 import { PartyPicker } from "./party-picker.tsx";
 import type { ShareTicks } from "./share-ticks.ts";
+import { INFO } from "./workspace-info.ts";
 
 /** Add people to `workspace` (or to `thing` there, living at `home`), for Share holder `share`. */
 export function AddPeople({

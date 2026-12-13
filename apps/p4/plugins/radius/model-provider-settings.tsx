@@ -11,11 +11,10 @@ import {
 	RowList,
 	SheetFrame,
 	type ThingSettingsProps,
+	useLinks,
 	useMessages,
 	useSheet,
 	useThings,
-	useViewHost,
-	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
@@ -23,8 +22,11 @@ import { RadiusAccount, type RadiusModelProvider } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./settings.module.css";
 
-/** The Settings face, as a view host takes it. */
+/** The Radius thing's Settings face, where its link goes. */
 const SETTINGS = { kind: "settings" } as const;
+
+/** What the status line and the Settings part read of the provider: its plain `info`. */
+export const PROVIDER_READ = ["info"] as const;
 
 /** The models' list's sheet. */
 const MODELS_SHEET = "models";
@@ -33,10 +35,11 @@ const MODELS_SHEET = "models";
 const SEARCH_FROM = 12;
 
 /** The status line under the provider's name: signed in through the Pi's Radius sign-in, or not signed in. */
-export function RadiusModelProviderStatus({ ref }: ThingSettingsProps<typeof RadiusModelProvider>) {
+export function RadiusModelProviderStatus({
+	held,
+}: ThingSettingsProps<typeof RadiusModelProvider, typeof PROVIDER_READ>) {
 	const { t } = useMessages(messages);
-	const info = useWatch(ref.info);
-	if (info === undefined) return null;
+	const { info } = held.data;
 	const ok = info.status === "signedIn";
 	return (
 		<Text data-radius-model-provider={info.status}>
@@ -47,13 +50,15 @@ export function RadiusModelProviderStatus({ ref }: ThingSettingsProps<typeof Rad
 }
 
 /** The Settings part: see the file's head. */
-export function RadiusModelProviderSettings({ workspace, ref }: ThingSettingsProps<typeof RadiusModelProvider>) {
+export function RadiusModelProviderSettings({
+	workspace,
+	held,
+}: ThingSettingsProps<typeof RadiusModelProvider, typeof PROVIDER_READ>) {
 	const { t } = useMessages(messages);
-	const info = useWatch(ref.info);
+	const { info } = held.data;
 	const accounts = useThings(workspace, { kind: RadiusAccount });
-	const host = useViewHost();
+	const links = useLinks();
 	const sheet = useSheet();
-	if (info === undefined) return null;
 	const account = accounts.kind === "ready" ? accounts.rows[0] : undefined;
 	return (
 		<>
@@ -68,7 +73,7 @@ export function RadiusModelProviderSettings({ workspace, ref }: ThingSettingsPro
 					<ActionRow
 						data={{ "data-radius-open-sign-in": "" }}
 						label={t("modelProviderOpenSignIn")}
-						onChoose={() => host.openTarget({ kind: "thing", workspace, thing: account.thing }, SETTINGS)}
+						href={links.href({ kind: "thing", workspace, thing: account.thing }, SETTINGS)}
 					/>
 				)}
 			</RowList>

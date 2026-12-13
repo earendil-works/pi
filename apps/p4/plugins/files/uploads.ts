@@ -5,10 +5,10 @@
 // and every step after an await checks it, so a cancelled upload never lands. A landing tells its folder to read
 // itself again (`onLanded`); a failure stays until dismissed (Cancel) or tried again (Retry: from the name's check).
 
-import { BACKGROUND_CONTEXT, type Reference, withAbortSignal } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/p4/v1";
 import { useErrorText, useMessages } from "@earendil-works/p4/v1/web";
 import { useCallback, useRef, useState } from "react";
-import type { Files } from "./contract.ts";
+import type { FilesAccess } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import { SendFailed, sendFile } from "./send.ts";
 
@@ -42,7 +42,7 @@ export type Uploads = {
 type Job = { readonly file: File; readonly folder: string; readonly cancelled: AbortController };
 
 /** The uploads of machine `files` (see the file's head); `onLanded(folder)` after each landing in `folder`. */
-export function useUploads(files: Reference<typeof Files>, onLanded: (folder: string) => void): Uploads {
+export function useUploads(files: FilesAccess, onLanded: (folder: string) => void): Uploads {
 	const { t } = useMessages(messages);
 	const errorText = useErrorText();
 	const [uploads, setUploads] = useState<readonly Upload[]>([]);

@@ -4,7 +4,7 @@
 
 import { Field, Input, Stack } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
-import { useHeld, useLive, useMe, useMessages } from "@earendil-works/p4/v1/web";
+import { useHeld, useMe, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useId, useState } from "react";
 import { messages } from "./messages.ts";
 import { SshConfigHosts } from "./own.ts";
@@ -105,7 +105,8 @@ export function AddressFields({
 function useAliases(
 	owner: boolean,
 ): readonly { readonly alias: string; readonly port?: number; readonly user?: string }[] {
-	const hosts = useLive(useHeld(SshConfigHosts, owner ? {} : undefined));
+	const hold = useHeld(SshConfigHosts, owner ? {} : undefined, NO_READ);
+	const hosts = hold.kind === "ready" ? hold.held.plain : undefined;
 	const [aliases, setAliases] = useState<readonly { alias: string; port?: number; user?: string }[]>([]);
 	useEffect(() => {
 		if (hosts === undefined) return;
@@ -123,3 +124,6 @@ function useAliases(
 	}, [hosts]);
 	return aliases;
 }
+
+/** The aliases are asked for, not read. */
+const NO_READ = [] as const;

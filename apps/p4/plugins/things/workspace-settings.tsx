@@ -33,7 +33,6 @@ import {
 	type OpensWith,
 	ThingKindsView,
 	type WorkspaceId,
-	withTicks,
 } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
@@ -63,7 +62,7 @@ import {
 	useHeld,
 	useKindGrouping,
 	useKindIcon,
-	useLive,
+	useLinks,
 	useManagedThings,
 	useMe,
 	useMessages,
@@ -72,10 +71,7 @@ import {
 	useOpenThing,
 	useRegistry,
 	useSheet,
-	useViewHost,
-	useWatch,
 	useWorkspace,
-	useWorkspaceIf,
 	ValueRow,
 	VisibilityOffIcon,
 	type WorkspaceFaceShown,
@@ -93,6 +89,7 @@ import { ShareRows } from "./share-rows.tsx";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";
 import styles from "./thing-settings.module.css";
 import { PlaceName } from "./thing-title.tsx";
+import { INFO, useWorkspaceInfo } from "./workspace-info.ts";
 
 /** Workspace `workspace`'s Settings face, its Manage rows those `manage` names (see the file's head). */
 export function WorkspaceSettings({
@@ -120,11 +117,12 @@ function Face({
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
-	const held = useWorkspace(workspace);
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
+	const held = useWorkspace(workspace, INFO);
+	const ready = held.kind === "ready" ? held.held : undefined;
+	const info = ready?.data.info;
 	const managed = useManagedThings(workspace);
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
+	const kindsView = useHeld(ThingKindsView, {}, KINDS);
+	const kinds = kindsView.kind === "ready" ? kindsView.held.data.kinds : undefined;
 	const pages = useRegistry(WorkspacePages);
 	const me = useMe();
 	const [adding, setAdding] = useState(false);
@@ -151,7 +149,7 @@ function Face({
 							rows={shown.filter((row) => row.from === null)}
 							workspace={workspace}
 						/>
-						{withTicks(ref, "make") === undefined ? null : (
+						{ready?.can.make === undefined ? null : (
 							<ActionRow
 								data={{ "data-things-new-here": "" }}
 								Icon={AddIcon}
@@ -218,10 +216,9 @@ function placesAbove(rows: readonly ManagedRow[]): readonly { from: WorkspaceId;
 function Head({ workspace }: { readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	const parent = useWorkspaceIf(info?.parent);
-	const parentInfo = useWatch(parent.kind === "ready" ? parent.ref.info : undefined);
+	const held = useWorkspace(workspace, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
+	const parentInfo = useWorkspaceInfo(info?.parent);
 	const names = useNames();
 	const Icon = useKindIcon()(info?.kind ?? ("" as KindName));
 	const pages = useRegistry(WorkspacePages);
@@ -257,8 +254,8 @@ function AboveGroup({
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
-	const held = useWorkspace(from);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const held = useWorkspace(from, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	const name = info === undefined ? undefined : names.place(info.kind, info.name);
 	return (
 		<>
@@ -280,8 +277,8 @@ export function HereRowsView({
 	readonly rows: readonly ManagedRow[];
 	readonly tap?: "sheet" | "open";
 }) {
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const held = useWorkspace(workspace, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	const names = useNames();
 	if (info?.present !== true) return null;
 	return <KindGroups place={names.place(info.kind, info.name)} rows={rows} tap={tap} workspace={workspace} />;
@@ -465,12 +462,12 @@ function HiddenHere({ workspace, rows }: { readonly workspace: WorkspaceId; read
 	const { t } = useMessages(page);
 	const names = useNames();
 	const icon = useKindIcon();
-	const held = useWorkspace(workspace);
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
+	const held = useWorkspace(workspace, INFO);
+	const ready = held.kind === "ready" ? held.held : undefined;
+	const info = ready?.data.info;
 	const place = info === undefined ? "" : names.place(info.kind, info.name);
-	const hide = withTicks(ref, "hide");
-	const action = useAction();
+	const hide = ready?.can.hide;
+	const action = useAction(ready);
 	const [open, setOpen] = useState(false);
 	return (
 		<>
@@ -553,11 +550,10 @@ function StartAppRow() {
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const apps = useRegistry(Apps);
-	const held = useHeld(DefaultApp, {});
-	const live = useLive(held);
-	const current = useWatch(held?.app);
-	const setter = live === undefined ? undefined : withTicks(live, "set");
-	const action = useAction();
+	const held = useHeld(DefaultApp, {}, APP);
+	const current = held.kind === "ready" ? held.held.data.app : undefined;
+	const setter = held.kind === "ready" ? held.held.can.set : undefined;
+	const action = useAction(held.kind === "ready" ? held.held : undefined);
 	const sheet = useSheet();
 	const listed = [...(apps?.byId.values() ?? [])].map(({ value }) => value).filter((app) => app.listed);
 	const app = listed.find((each) => each.app === current);
@@ -611,12 +607,11 @@ const START_APP = "start-app";
 function InheritThings({ workspace }: { readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
 	const names = useNames();
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	const parent = useWorkspaceIf(info?.parent);
-	const parentInfo = useWatch(parent.kind === "ready" ? parent.ref.info : undefined);
-	const hide = withTicks(held.kind === "ready" ? held.ref : undefined, "hide");
-	const action = useAction();
+	const held = useWorkspace(workspace, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
+	const parentInfo = useWorkspaceInfo(info?.parent);
+	const hide = held.kind === "ready" ? held.held.can.hide : undefined;
+	const action = useAction(held.kind === "ready" ? held.held : undefined);
 	if (hide === undefined || info?.present !== true || info.parent === null) return null;
 	return (
 		<>
@@ -650,15 +645,14 @@ function Manage({
 	readonly offered: WorkspaceFaceShown["manage"];
 }) {
 	const { t } = useMessages(page);
-	const held = useWorkspace(workspace);
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
-	const parentHeld = useWorkspaceIf(info?.parent);
-	const parentRef = parentHeld.kind === "ready" ? parentHeld.ref : undefined;
-	const rename = withTicks(ref, "rename");
-	const move = withTicks(parentRef, "move");
-	const action = useAction();
-	const host = useViewHost();
+	const held = useWorkspace(workspace, INFO);
+	const ready = held.kind === "ready" ? held.held : undefined;
+	const info = ready?.data.info;
+	const parentHeld = useWorkspace(info?.parent ?? undefined, NO_READ);
+	const rename = ready?.can.rename;
+	const move = parentHeld.kind === "ready" ? parentHeld.held.can.move : undefined;
+	const action = useAction(ready);
+	const links = useLinks();
 	const [open, setOpen] = useState<"move" | "delete" | undefined>(undefined);
 	const target = { kind: "workspace", workspace } as const;
 	const opensWith: OpensWith = info?.opensWith ?? null;
@@ -740,7 +734,7 @@ function Manage({
 						const parent = info.parent;
 						await move.removeWorkspace({ workspace }, ctx);
 						// The place is gone: its Settings show the place above it.
-						if (parent !== null) host.openTarget({ kind: "workspace", workspace: parent });
+						if (parent !== null) links.open({ kind: "workspace", workspace: parent });
 					}}
 					text={t("deletePlaceText")}
 					title={t("deleteTitle", info.name)}
@@ -749,3 +743,12 @@ function Manage({
 		</>
 	);
 }
+
+/** What the face reads of the kinds' data. */
+const KINDS = ["kinds"] as const;
+
+/** What the Start app row reads of the install's default. */
+const APP = ["app"] as const;
+
+/** A hold reading no member. */
+const NO_READ = [] as const;

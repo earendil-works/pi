@@ -1,7 +1,7 @@
 // The base probe's page: the page's one slot filled with what the base's page pieces' browser tests drive, chosen by
 // the address's `?probe=`: `component` (a component token rendered as written, one with no implementation rendering
 // nothing), `sheets` (two components opening sheets with one id, in `SheetFrame`; a sheet's address replaced in place
-// while it is open; two replaces or pushes in a row; the owners unmounted), `host` (`useViewHost` under a provider),
+// while it is open; two replaces or pushes in a row; the owners unmounted), `host` (`useLinks().open` under a view host provider),
 // `held` (two components holding one `Counter` through `useHeld`, unmounted and mounted again), `hosts` (one reader
 // moved from one Chord host to another: each render's host and value kept in `window.heldReads`), `refused` (two
 // readers of one hold the host refuses, its params outside the schema; hidden and one shown again), `viewport` (a
@@ -33,15 +33,12 @@ import {
 	redirect,
 	SheetFrame,
 	useHeld,
-	useHeldOutcome,
 	useLinkHref,
+	useLinks,
 	useNarrowViewport,
 	usePopup,
-	useRefState,
 	useRoute,
 	useSheet,
-	useViewHost,
-	useWatch,
 	type ViewHost,
 	ViewHostProvider,
 } from "@earendil-works/p4/v1/web";
@@ -170,7 +167,7 @@ function SheetOwner({ name }: { readonly name: string }) {
 function HostProbe() {
 	const [recorded, setRecorded] = useState("");
 	const recording: ViewHost = {
-		openTarget: (target, face) => setRecorded(`${target.workspace}:${face?.kind ?? "view"}`),
+		open: (target, to) => setRecorded(`${target.workspace}:${to?.kind ?? "view"}`),
 	};
 	return (
 		<>
@@ -216,12 +213,12 @@ function ViewportReader() {
 
 /** A button asking the nearest view host to open workspace `w2`'s Settings. */
 function OpenButton({ name }: { readonly name: string }) {
-	const host = useViewHost();
+	const links = useLinks();
 	return (
 		<button
 			type="button"
 			data-open-target={name}
-			onClick={() => host.openTarget({ kind: "workspace", workspace: "w2" as WorkspaceId }, { kind: "settings" })}
+			onClick={() => links.open({ kind: "workspace", workspace: "w2" as WorkspaceId }, { kind: "settings" })}
 		>
 			{name}
 		</button>
@@ -244,8 +241,8 @@ function HeldProbe() {
 
 /** `Counter { id: "x" }` through `useHeld`: how many objects the server made. */
 function HeldCounter({ name }: { readonly name: string }) {
-	const ref = useHeld(Counter, { id: "x" });
-	const made = useWatch(ref?.made);
+	const hold = useHeld(Counter, { id: "x" }, MADE);
+	const made = hold.kind === "ready" ? hold.held.data.made : undefined;
 	return <p data-held={name}>{made === undefined ? "" : String(made)}</p>;
 }
 
@@ -283,17 +280,21 @@ function HostsProbe() {
 	);
 }
 
-/** `Who` through `useHeldOutcome` under the nearest host, each render's (host, value) kept. */
+/** What a counter's reader reads. */
+const MADE = ["made"] as const;
+
+/** `Who` through `useHeld` under the nearest host, each render's (host, value) kept. */
 function WhoReader({ host }: { readonly host: string }) {
-	const outcome = useHeldOutcome(Who, {});
-	const ref = outcome.kind === "held" ? outcome.ref : undefined;
-	const live = useRefState(ref)?.kind === "live";
-	const who = ref !== undefined && live ? ref.who.value : "";
+	const hold = useHeld(Who, {}, WHO);
+	const who = hold.kind === "ready" ? hold.held.data.who : "";
 	const kept = globalThis as { heldReads?: [string, string][] };
 	kept.heldReads ??= [];
 	kept.heldReads.push([host, who]);
 	return <span data-who={who} />;
 }
+
+/** What `Who`'s reader reads. */
+const WHO = ["who"] as const;
 
 /** Two readers of one refused hold, then none, then one. */
 function RefusedProbe() {
@@ -314,8 +315,8 @@ function RefusedProbe() {
 
 /** `Counter` with params its schema refuses (`id` a number): the host refuses the hold. */
 function RefusedReader() {
-	const outcome = useHeldOutcome(Counter, { id: 1 } as never);
-	return outcome.kind === "refused" ? <p data-refused /> : null;
+	const hold = useHeld(Counter, { id: 1 } as never, MADE);
+	return hold.kind === "failed" ? <p data-refused /> : null;
 }
 
 /**

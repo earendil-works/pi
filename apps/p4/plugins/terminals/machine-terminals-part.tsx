@@ -5,7 +5,7 @@
 // Each row: its number and name, then where it opened and since when, or how it ended; Kill unless read only, asking
 // first. Nothing for a person the object doesn't admit (no Use on the machine), or while it loads.
 
-import { Button } from "@earendil-works/elanor-react";
+import { Button, Link } from "@earendil-works/elanor-react";
 import { formatTime, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
@@ -13,12 +13,10 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
-	useHeldOutcome,
-	useLive,
+	useHeld,
+	useLinks,
 	useMessages,
 	useNarrowViewport,
-	useOpenAppLink,
-	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import type { MachineSettingsPartProps } from "@earendil-works/p4/v1/web/environments";
@@ -28,17 +26,17 @@ import styles from "./machine-terminals.module.css";
 import { messages } from "./messages.ts";
 import { type KeptOwnerRow, type MachineTerminalRow, MachineTerminals } from "./own.ts";
 
-/** What the part's hold follows: the machine's list, in its first answer. */
-const FOLLOW = ["terminals"] as const;
+/** What the part reads: the machine's list, in its hold's first answer. */
+const READ = ["terminals"] as const;
 
 /** The part (see the file's head). */
 export function MachineTerminalsPart({ workspace, machine, readOnly }: MachineSettingsPartProps) {
 	const { t } = useMessages(messages);
-	const held = useHeldOutcome(MachineTerminals, { workspace, machine }, { follow: FOLLOW });
-	const terminals = useLive(held.kind === "held" ? held.ref : undefined);
-	const rows = useWatch(terminals?.terminals);
+	const hold = useHeld(MachineTerminals, { workspace, machine }, READ);
 	const [asking, setAsking] = useState<MachineTerminalRow>();
-	if (terminals === undefined || rows === undefined) return null;
+	if (hold.kind !== "ready") return null;
+	const rows = hold.held.data.terminals;
+	const { kill: killKept } = hold.held.plain;
 	const kill = readOnly ? undefined : setAsking;
 	const group = (owner: KeptOwnerRow["kind"], heading: string) => {
 		const shown = rows.filter((row) => row.owner.kind === owner);
@@ -68,7 +66,7 @@ export function MachineTerminalsPart({ workspace, machine, readOnly }: MachineSe
 					act={t("killAct")}
 					data={{ "data-terminals-kept-confirm": asking.kept }}
 					onClose={() => setAsking(undefined)}
-					onConfirm={(ctx) => terminals.kill({ kept: asking.kept }, ctx)}
+					onConfirm={(ctx) => killKept({ kept: asking.kept }, ctx)}
 					text={
 						asking.owner.kind === "session" && asking.owner.name !== ""
 							? t("killKeptSession", asking.owner.name)
@@ -141,24 +139,21 @@ function KeptRow({
 }
 
 /**
- * A kept terminal's session: while it is a workspace the reader sees, a button opening it in the app drawing the page
- * (`useOpenAppLink`: its path looked up at the click, so the list reads nothing while it renders; no link, as the
- * session is known by id alone), else its name: that it can't be seen (no open to offer: it would be refused), or that
- * it is archived.
+ * A kept terminal's session: while it is a workspace the reader sees, a link to it in the app drawing the page (its
+ * arrival address, by id: the list reads nothing while it renders), else its name: that it can't be seen (no link to
+ * offer: it would be refused), or that it is archived.
  */
 function SessionName({ owner }: { readonly owner: Extract<KeptOwnerRow, { readonly kind: "session" }> }) {
 	const { t } = useMessages(messages);
-	const open = useOpenAppLink();
+	const links = useLinks();
 	if (owner.name === "") return <>{owner.live ? t("keptHiddenSession") : t("keptArchived", t("keptHiddenSession"))}</>;
 	if (!owner.live) return <>{t("keptArchived", owner.name)}</>;
 	return (
-		<Button
+		<Link
 			data-terminals-kept-session={owner.session}
-			density="compact"
-			hierarchy="tertiary"
-			onClick={() => open({ kind: "workspace", workspace: owner.session })}
+			href={links.href({ kind: "workspace", workspace: owner.session })}
 		>
 			{owner.name}
-		</Button>
+		</Link>
 	);
 }

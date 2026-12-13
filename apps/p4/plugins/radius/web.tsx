@@ -9,9 +9,9 @@ import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { CloudIcon, ComputerIcon, KeyIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
 import { RadiusAccountSettings } from "./account-settings.tsx";
 import { RadiusAccount, RadiusMachine, RadiusModelProvider } from "./contract.ts";
-import { RadiusMachineSettings, RadiusMachineStatus } from "./machine-settings.tsx";
+import { MACHINE_READ, RadiusMachineSettings, RadiusMachineStatus } from "./machine-settings.tsx";
 import { messages } from "./messages.ts";
-import { RadiusModelProviderSettings, RadiusModelProviderStatus } from "./model-provider-settings.tsx";
+import { PROVIDER_READ, RadiusModelProviderSettings, RadiusModelProviderStatus } from "./model-provider-settings.tsx";
 import { radiusPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
@@ -28,7 +28,9 @@ export default defineFacet((_host, self) => {
 		Icon: ComputerIcon,
 		views: [],
 		Settings: RadiusMachineSettings,
+		settingsRead: MACHINE_READ,
 		Status: RadiusMachineStatus,
+		statusRead: MACHINE_READ,
 	});
 	// A model provider: the key every model provider shows, not Radius's cloud.
 	thingPage(self, RadiusModelProvider, {
@@ -36,7 +38,9 @@ export default defineFacet((_host, self) => {
 		Icon: KeyIcon,
 		views: [],
 		Settings: RadiusModelProviderSettings,
+		settingsRead: PROVIDER_READ,
 		Status: RadiusModelProviderStatus,
+		statusRead: PROVIDER_READ,
 	});
 	self.contribute(Translations, messages.translations);
 });

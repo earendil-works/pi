@@ -28,16 +28,15 @@ import {
 	LinkIcon,
 	SheetFrame,
 	useErrorText,
-	useHeldOutcome,
-	useLive,
 	useMessages,
-	useRefState,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { type FileEntry, Files, type FilesCursor } from "./contract.ts";
+import { Unavailable } from "./answer.tsx";
+import type { FileEntry, FilesCursor } from "./contract.ts";
 import type { BrowseProps, PickerProps } from "./contract.web.ts";
 import { Crumbs, shortened } from "./crumbs.tsx";
+import { useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import styles from "./picker.module.css";
 
@@ -115,11 +114,8 @@ function PickerBody({
 	pick,
 }: PickerProps & { readonly pick: Pick }) {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
-	const held = useHeldOutcome(Files, { workspace, machine });
-	const ref = held.kind === "held" ? held.ref : undefined;
-	const state = useRefState(ref);
-	const files = useLive(ref);
+	const hold = useMachineFiles(workspace, machine);
+	const files = hold.kind === "ready" ? hold.held.plain : undefined;
 	// The caller's text: the start when it is a full path (the server checks it again).
 	const [place, setPlace] = useState<Place>(
 		start?.startsWith("/") === true ? { kind: "start", path: start } : { kind: "home" },
@@ -221,15 +217,6 @@ function PickerBody({
 			},
 		);
 	};
-	// The hold's own end: refused, denied (Use withheld: the machine rule's words), or ended (Use withdrawn while open).
-	const stopped =
-		held.kind === "refused"
-			? held.error
-			: state?.kind === "ended"
-				? state.error
-				: state?.kind === "failed" && state.cause.kind !== "transient" && state.cause.kind !== "waiting"
-					? state.cause.error
-					: undefined;
 	const here = place.kind === "at" ? place.folder : undefined;
 	const body = (
 		<Stack
@@ -240,7 +227,16 @@ function PickerBody({
 			data-files-picker-at={shown.kind === "listed" ? shown.folder : ""}
 			gap="xxSmall"
 		>
-			{stopped === undefined ? (
+			{hold.kind === "unavailable" ? (
+				// Use withheld or withdrawn while open: the machine rule's words.
+				<div data-files-denied="">
+					<Unavailable why={hold.why} />
+				</div>
+			) : hold.kind === "failed" ? (
+				<Text className={styles.note} data-files-denied="" role="alert">
+					{hold.error}
+				</Text>
+			) : (
 				<>
 					<Crumbs folder={here} home={home} onGo={go} />
 					<Listing
@@ -256,10 +252,6 @@ function PickerBody({
 						shown={shown}
 					/>
 				</>
-			) : (
-				<Text className={styles.note} data-files-denied="" role="alert">
-					{errorText(stopped)}
-				</Text>
 			)}
 		</Stack>
 	);

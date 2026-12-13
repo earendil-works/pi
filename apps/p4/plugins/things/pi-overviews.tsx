@@ -14,7 +14,6 @@ import {
 	type PiLinkRow,
 	type PiPersonRow,
 	type WorkspaceId,
-	withTicks,
 } from "@earendil-works/p4/v1";
 import type { PersonSignIns } from "@earendil-works/p4/v1/sign-in";
 import {
@@ -30,10 +29,10 @@ import {
 	useAllInviteLinks,
 	useAllPeople,
 	useDialog,
+	useLinks,
 	useMessages,
 	usePlaceAt,
-	useViewHost,
-	useWorkspaceIf,
+	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
@@ -221,7 +220,7 @@ export function AllGroupsRow({ pi }: { readonly pi: WorkspaceId }) {
 /** The groups by name, each with the place that manages it; a row opens the group's page there. */
 function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly onClose: () => void }) {
 	const { t } = useMessages(page);
-	const host = useViewHost();
+	const links = useLinks();
 	const { sheet, open } = useDialog(onClose);
 	const listed = useAllGroups();
 	const placeAt = usePlaceAt();
@@ -245,7 +244,7 @@ function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly on
 						Icon={GroupIcon}
 						key={row.group}
 						label={row.name}
-						onChoose={() => host.openTarget({ kind: "group", workspace: at(row), group: row.group as GroupId })}
+						onChoose={() => links.open({ kind: "group", workspace: at(row), group: row.group as GroupId })}
 						value={manager(row)}
 					/>
 				))}
@@ -342,3 +341,6 @@ function byPlace(
 		}))
 		.sort((a, b) => a.place.localeCompare(b.place));
 }
+
+/** A hold reading no member. */
+const NO_READ = [] as const;

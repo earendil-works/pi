@@ -3,22 +3,20 @@
 // (Radius's MCP server), each an owner's to turn (anyone else reads it), saying what shows in Pi while signed in, and
 // that deleting it there turns the switch off.
 
-import type { Context, Watchable, WithTicks } from "@earendil-works/p4/v1";
+import type { Context, Watchable } from "@earendil-works/p4/v1";
 import { ErrorLine, RowHeading, RowList, SwitchRow, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
-import type { RadiusAccount } from "./contract.ts";
+import type { HeldAccount, Managed } from "./account-settings.tsx";
 import { messages } from "./messages.ts";
 
-/** The Radius thing as Manage gives it. */
-type Managed = WithTicks<typeof RadiusAccount.contract, ["manage"]>;
-
-/** What a switch shows: the reader is an owner (`owner`), and the Radius thing. */
-type SwitchProps = { readonly manage: Managed; readonly owner: boolean };
+/** What a switch shows: the reader is an owner (`owner`), and the Radius thing (held, and as Manage gives it). */
+type SwitchProps = { readonly held: HeldAccount; readonly manage: Managed; readonly owner: boolean };
 
 /** The models' switch: see the file's head. */
-export function AccountModels({ manage, owner }: SwitchProps) {
+export function AccountModels({ held, manage, owner }: SwitchProps) {
 	return (
 		<KeepSwitch
 			heading="models"
+			held={held}
 			hint="modelsHint"
 			label="modelsSwitch"
 			name="models"
@@ -30,10 +28,11 @@ export function AccountModels({ manage, owner }: SwitchProps) {
 }
 
 /** The tools' switch: see the file's head. */
-export function AccountTools({ manage, owner }: SwitchProps) {
+export function AccountTools({ held, manage, owner }: SwitchProps) {
 	return (
 		<KeepSwitch
 			heading="tools"
+			held={held}
 			hint="toolsHint"
 			label="toolsSwitch"
 			name="tools"
@@ -53,6 +52,7 @@ function KeepSwitch({
 	on,
 	set,
 	owner,
+	held,
 }: {
 	readonly name: string;
 	readonly heading: "models" | "tools";
@@ -61,10 +61,11 @@ function KeepSwitch({
 	readonly on: Watchable<boolean>;
 	readonly set: (on: boolean, context: Context) => Promise<unknown>;
 	readonly owner: boolean;
+	readonly held: HeldAccount;
 }) {
 	const { t } = useMessages(messages);
 	const checked = useWatch(on);
-	const action = useAction();
+	const action = useAction(held);
 	if (checked === undefined) return null;
 	return (
 		<>

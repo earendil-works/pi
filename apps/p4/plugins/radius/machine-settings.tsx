@@ -7,7 +7,7 @@
 // (`MachineSettingsExtras`). One column, desktop and phone alike.
 
 import { InlineCode, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, formatTime, withTicks } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, formatTime } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	ConfirmSheet,
@@ -16,7 +16,6 @@ import {
 	RowNote,
 	type ThingSettingsProps,
 	useHeld,
-	useLive,
 	useMe,
 	useMessages,
 	useWatch,
@@ -30,21 +29,28 @@ import { RadiusMachines } from "./own.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
 import styles from "./settings.module.css";
 
+/** What the status line and the Settings part read of the machine: its status, plain. */
+export const MACHINE_READ = ["status"] as const;
+
 /** The status line: see the file's head. */
-export function RadiusMachineStatus({ ref }: ThingSettingsProps<typeof RadiusMachine>) {
+export function RadiusMachineStatus({ held }: ThingSettingsProps<typeof RadiusMachine, typeof MACHINE_READ>) {
 	const { t } = useMessages(messages);
-	const status = useWatch(ref.status);
-	if (status === undefined) return null;
+	const { status } = held.data;
 	return <Text data-radius-machine-status={status}>{status === "ready" ? t("ready") : t("unavailable")}</Text>;
 }
 
 /** The Settings part: see the file's head. */
-export function RadiusMachineSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof RadiusMachine>) {
+export function RadiusMachineSettings({
+	workspace,
+	thing,
+	held,
+	readOnly,
+}: ThingSettingsProps<typeof RadiusMachine, typeof MACHINE_READ>) {
 	const { t } = useMessages(messages);
-	const edit = withTicks(ref, "edit");
+	const edit = held.can.edit;
 	const machine = useWatch(edit?.machine);
 	const problem = useWatch(edit?.problem);
-	const status = useWatch(ref.status);
+	const { status } = held.data;
 	const me = useMe();
 	const owner = me?.kind === "person" && me.owner;
 	const extras = <MachineSettingsExtras machine={thing} readOnly={readOnly} workspace={workspace} />;
@@ -72,7 +78,8 @@ export function RadiusMachineSettings({ workspace, thing, ref, readOnly }: Thing
 /** For an owner: the machine's state at Radius now, and Remove from Radius unless `readOnly`. */
 function AtRadius({ server, readOnly }: { readonly server: string; readonly readOnly: boolean }) {
 	const { t } = useMessages(messages);
-	const radius = useLive(useHeld(RadiusMachines, {}));
+	const hold = useHeld(RadiusMachines, {}, NO_READ);
+	const radius = hold.kind === "ready" ? hold.held.plain : undefined;
 	const [listed, setListed] = useState<ListedMachine | "gone" | undefined>(undefined);
 	const [confirming, setConfirming] = useState(false);
 	const [removed, setRemoved] = useState(false);
@@ -134,3 +141,6 @@ function AtRadius({ server, readOnly }: { readonly server: string; readonly read
 		</>
 	);
 }
+
+/** The owner's machines at Radius are called, not read. */
+const NO_READ = [] as const;

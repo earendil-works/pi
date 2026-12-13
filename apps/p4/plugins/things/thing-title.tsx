@@ -4,9 +4,10 @@
 // Rename on a thing living here the reader is let in on; a place: its own Rename); Enter or leaving it saves a changed
 // name, Escape cancels, a refusal shows under it with the text kept.
 
-import { type ManagedRow, type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
-import { locatedThing, useLocate, useNames, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import type { ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { locatedThing, useLocate, useNames, useWorkspace } from "@earendil-works/p4/v1/web";
 import { TitleInPlace } from "./title-in-place.tsx";
+import { INFO } from "./workspace-info.ts";
 
 /**
  * Thing `thing`'s name as seen from `workspace`, for a host's header that titles its Settings face: plain text in the
@@ -35,12 +36,12 @@ export function PlaceName({
 	/** In a host's header: the header's own type, not a heading of the face's. */
 	readonly inline?: boolean;
 }) {
-	const held = useWorkspace(workspace);
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
+	const held = useWorkspace(workspace, INFO);
+	const ready = held.kind === "ready" ? held.held : undefined;
+	const info = ready?.data.info;
 	const names = useNames();
 	// The root's stored name is no one's to read, so no one renames it here.
-	const rename = info?.parent === null ? undefined : withTicks(ref, "rename");
+	const rename = info?.parent === null ? undefined : ready?.can.rename;
 	if (info === undefined) return null;
 	return (
 		<TitleInPlace
@@ -63,9 +64,9 @@ export function Name({
 	readonly inline?: boolean;
 }) {
 	const names = useNames();
-	const held = useWorkspace(workspace);
+	const held = useWorkspace(workspace, NO_READ);
 	const rename =
-		row.from === null && row.letIn ? withTicks(held.kind === "ready" ? held.ref : undefined, "rename") : undefined;
+		row.from === null && row.letIn ? (held.kind === "ready" ? held.held.can.rename : undefined) : undefined;
 	return (
 		<TitleInPlace
 			inline={inline}
@@ -76,3 +77,6 @@ export function Name({
 		/>
 	);
 }
+
+/** A hold reading no member. */
+const NO_READ = [] as const;

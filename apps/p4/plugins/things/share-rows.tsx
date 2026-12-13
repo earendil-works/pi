@@ -27,16 +27,13 @@ import {
 	RowSheet,
 	SearchField,
 	useAction,
+	useLinks,
 	useLocate,
 	useMe,
 	useMessages,
 	useMessageText,
 	useNames,
 	usePeople,
-	useViewHost,
-	useWatch,
-	useWorkspace,
-	useWorkspaceIf,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement, useMemo, useState } from "react";
@@ -53,6 +50,7 @@ import { hereFirst, inheritedChoice, isHere, shareOrder } from "./share-order.ts
 import styles from "./share-rows.module.css";
 import { type ShareTicks, usePluginRoles, useShareTicks } from "./share-ticks.ts";
 import { WhyLine } from "./share-why.tsx";
+import { useWorkspaceInfo } from "./workspace-info.ts";
 
 /**
  * Thing `thing`'s Share at `workspace`, or the workspace's own without `thing`, as rows (see the file's head): a Share
@@ -276,16 +274,14 @@ function PartySheet({
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const label = usePartyLabel();
-	const host = useViewHost();
+	const links = useLinks();
 	const action = useAction();
 	const from = useFromText(row.from);
 	const names = useNames();
 	// The place above a role comes from, by name ("keeps Global").
-	const above = useWorkspaceIf(row.from);
-	const aboveInfo = useWatch(above.kind === "ready" ? above.ref.info : undefined);
+	const aboveInfo = useWorkspaceInfo(row.from);
 	const aboveName = aboveInfo === undefined ? "" : names.place(aboveInfo.kind, aboveInfo.name);
-	const held = useWorkspace(workspace);
-	const placeInfo = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const placeInfo = useWorkspaceInfo(workspace);
 	const placeName = placeInfo === undefined ? "" : names.place(placeInfo.kind, placeInfo.name);
 	const name = label(row.party, row.name);
 	const offered = row.party.kind === "agent" ? roles.agents : roles.people;
@@ -322,7 +318,7 @@ function PartySheet({
 							<ValueRow
 								data={{ "data-things-party-open": row.partyKey }}
 								label={t("openPage", name)}
-								onChoose={() => host.openTarget(target)}
+								onChoose={() => links.open(target)}
 							/>
 						)}
 						{editable ? (

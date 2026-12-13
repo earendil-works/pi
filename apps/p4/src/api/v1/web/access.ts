@@ -37,7 +37,7 @@ export type PlainAccess<C extends Contract> = Present<Reference<C>>;
 export type Access<C extends Contract, T extends TickName<C>> = Present<WithTicks<C, [T]>>;
 
 /** The state members of `C` by name: what a holder may `read` (any name for code over any contract). */
-export type StateName<C extends Contract> = Contract extends C ? string : StateNameOf<C>;
+export type StateName<C extends Contract> = string extends C["name"] ? string : StateNameOf<C>;
 
 /** The state members of a known contract `C` by name. */
 type StateNameOf<C extends Contract> = {
@@ -48,7 +48,7 @@ type StateNameOf<C extends Contract> = {
 	string;
 
 /** The value of `C`'s state member `M`. */
-export type ValueOf<C extends Contract, M extends StateName<C>> = Contract extends C
+export type ValueOf<C extends Contract, M extends StateName<C>> = string extends C["name"]
 	? unknown
 	: NonNullable<MembersOf<Reference<C>>[M & keyof MembersOf<Reference<C>>]> extends Watchable<infer T>
 		? T
