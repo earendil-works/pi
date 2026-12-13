@@ -1,7 +1,7 @@
 // The app tiles (`app-tiles.tsx`) in a browser: the app switcher's entries as tiles, in its order (every app in plugin
 // order), but for the app drawing the page; each tile names its app and is a link to where the switcher's entry goes
-// (at home the app's home, on a path the path kept with the app, picked: `?app=`; the place's own app `?app=`), a
-// plain click navigating on the page. Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// (at home the app's home; on a target its arrival address with the app picked, `?app=`, landing at its path kept
+// with that app), a plain click navigating on the page. Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -59,9 +59,13 @@ describe("the app tiles", { skip: BROWSER_SKIP }, () => {
 			async (page, { pi, A, N }) => {
 				await page.open(pathTo([pi, A, N], "?app=p4-test-tiles.app"));
 				await tiles(page, "p4-test-app.global p4-test-app.app p4-test-app.nested p4-test-home.launcher");
-				assert.equal(await hrefOf(page, "p4-test-home.launcher"), pathTo([pi, A, N], "?app=p4-test-home.launcher"));
-				assert.equal(await hrefOf(page, "p4-test-app.app"), pathTo([pi, A, N], "?app=p4-test-app.app"));
-				assert.equal(await hrefOf(page, "p4-test-app.nested"), pathTo([pi, A, N], "?app=p4-test-app.nested"));
+				// A target's link is its arrival address by its ids alone, the app picked.
+				assert.equal(await hrefOf(page, "p4-test-home.launcher"), `/at/w/${N}?app=p4-test-home.launcher`);
+				assert.equal(await hrefOf(page, "p4-test-app.app"), `/at/w/${N}?app=p4-test-app.app`);
+				assert.equal(await hrefOf(page, "p4-test-app.nested"), `/at/w/${N}?app=p4-test-app.nested`);
+				// It lands at the path kept, with the app.
+				await page.browser.click(`[data-app-tile="p4-test-home.launcher"]`);
+				await at(page, pathTo([pi, A, N], "?app=p4-test-home.launcher"));
 			},
 			{ plugins: PLUGINS },
 		);
