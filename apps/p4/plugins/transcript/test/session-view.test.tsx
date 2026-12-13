@@ -7,10 +7,16 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { constant, BACKGROUND_CONTEXT as context, type EpochMs, ordered, sessionOf } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { AgentKind, ConversationInfo, ConversationSetting, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import {
+	AgentConversation,
+	AgentKind,
+	ConversationInfo,
+	ConversationSetting,
+	SessionWorkspace,
+} from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInRows } from "@earendil-works/p4/v1/testing/page";
-import { componentOf, type ViewRoute } from "@earendil-works/p4/v1/web";
+import { componentOf, useHeld, type ViewRoute } from "@earendil-works/p4/v1/web";
 import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
 import type { ReactNode } from "react";
@@ -49,9 +55,14 @@ function Around({ children }: { readonly children: ReactNode }) {
 	return children;
 }
 
-/** The transcript's stand-in: the conversation the view shows it. */
-function Shown({ conversation }: TranscriptProps) {
-	return <output data-shown="">{conversation ?? ""}</output>;
+/**
+ * The transcript's stand-in: the conversation the view shows it, and how the feed both hold stands (the same object:
+ * once it settled here, it did for the view too; a session's own host serves it, which a stand-in page has not: it
+ * fails).
+ */
+function Shown({ session: of, conversation }: TranscriptProps) {
+	const feed = useHeld(AgentConversation, conversation === undefined ? undefined : { session: of, conversation }, []);
+	return <output data-shown="">{`${conversation ?? ""} ${feed.kind}`}</output>;
 }
 
 /** What reads A's conversations on the page: the reviewer's last activity. */
@@ -124,8 +135,8 @@ describe("the session's own view", () => {
 			</>,
 		);
 		await waitFor(() => assert.equal(document.querySelector("[data-activity]")?.textContent, "2"));
-		// The view shows A's main conversation: it read `main`.
-		await waitFor(() => assert.equal(document.querySelector("[data-shown]")?.textContent, main));
+		// The view shows A's main conversation (it read `main`), and its feed settled.
+		await waitFor(() => assert.equal(document.querySelector("[data-shown]")?.textContent, `${main} failed`));
 		assert.ok(page.rendered("SessionScreen").length > 0);
 		// The reviewer works on: A's conversations change, its main conversation doesn't.
 		conversations.set([report(main, 1), report(reviewer, 3)]);
