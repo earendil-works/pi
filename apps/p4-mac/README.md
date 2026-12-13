@@ -383,9 +383,9 @@ extended attribute holding a code signature makes no delta at all (only Mach-O f
   `apps/p4/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its shared stand-in page and conformance cases
   from `apps/p4/plugins/host-bridge/spec/fixture/`. Each file says what it is for in its first comment.
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog), the
-  UI tests (`UITests/`) and the packaged app's tests (`AppTests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
-  all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project
-  file.
+  UI tests (`UITests/`) and the packaged app's tests (`AppTests/`). Swift Package Manager alone builds no app bundle
+  and runs no UI tests. Its build settings are all in `Config/*.xcconfig`, its folders are synchronized with the disk,
+  so adding a file never changes the project file.
 - The bundle identifier is `com.earendil.pi.dev`, so it never collides with an installed app (`com.earendil.pi`).
 - **Debug › Full-Screen Bar** switches how the bar with the window buttons behaves over a full-screen window, kept as
   the user default `fullScreenBar`: `transparent` (the default; the page keeps its top bar in the bar's row, the app

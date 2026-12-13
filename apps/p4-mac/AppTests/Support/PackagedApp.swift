@@ -39,6 +39,12 @@ final class PackagedApp {
 
 	/// A new root (private to this user, as `mkdtemp` makes it), and the wrapper that removes it.
 	static func make() throws -> PackagedApp {
+		// `PI_APP` (to xcodebuild: `TEST_RUNNER_PI_APP`), else this checkout's `build/Pi.app`.
+		let url = URL(
+			filePath: ProcessInfo.processInfo.environment["PI_APP"]
+				?? URL(filePath: #filePath).appending(path: "../../../build/Pi.app").standardized.path,
+			directoryHint: .isDirectory)
+		let executable = try realPath(url.appending(path: "Contents/MacOS/Pi"))
 		var template = Array("/private/tmp/p4app-XXXX".utf8CString)
 		guard
 			let path = template.withUnsafeMutableBufferPointer({ mkdtemp($0.baseAddress).map { String(cString: $0) } })
@@ -49,12 +55,6 @@ final class PackagedApp {
 			throw Failure("no root in /tmp: \(String(cString: strerror(errno)))")
 		}
 		let root = URL(filePath: path, directoryHint: .isDirectory)
-		// `PI_APP` (to xcodebuild: `TEST_RUNNER_PI_APP`), else this checkout's `build/Pi.app`.
-		let url = URL(
-			filePath: ProcessInfo.processInfo.environment["PI_APP"]
-				?? URL(filePath: #filePath).appending(path: "../../../build/Pi.app").standardized.path,
-			directoryHint: .isDirectory)
-		let executable = url.appending(path: "Contents/MacOS/Pi").resolvingSymlinksInPath()
 		let input = Pipe()
 		let wrapper = Process()
 		wrapper.executableURL = URL(filePath: "/bin/bash")
@@ -72,7 +72,8 @@ final class PackagedApp {
 	}
 
 	/// The wrapper, run as `bash -c <script> p4app <root> <app's executable>`; exits 1 when a process of the root or
-	/// the root itself is left, 2 when `pgrep` could not tell (the root is kept).
+	/// the root itself is left, 2 when `pgrep` could not tell, 3 when a launch under way never brought its app (the
+	/// root is kept in both: it may still come).
 	///
 	/// It kills until a round finds none (a supervisor may start a server meanwhile), for 10 s at most. While
 	/// `<root>/launching` is there, `app.launch()` was under way: its app may still come, so the wrapper sweeps until it
@@ -101,6 +102,7 @@ final class PackagedApp {
 		1) ;;
 		*) exit 2 ;;
 		esac
+		[ ! -e "$launching" ] || exit 3
 		find "$root" -type d ! -perm -u+w -exec chmod u+w {} +
 		rm -rf "$root"
 		[ ! -e "$root" ]
@@ -126,7 +128,8 @@ final class PackagedApp {
 	/// minute and a half ("does not have a process ID"). `<root>/launching` tells the wrapper while `app.launch()` is
 	/// under way.
 	///
-	/// - Throws: `Failure` naming the others, or unless exactly one instance runs afterwards.
+	/// - Throws: `Failure` naming the others, unless exactly one instance runs afterwards, or when it runs another
+	///   executable than the app under test's.
 	func launch(_ app: XCUIApplication) throws -> pid_t {
 		let id = try XCTUnwrap(Bundle(url: url)?.bundleIdentifier, "no bundle id in \(url.path)")
 		let others = Self.running(id)
@@ -145,7 +148,7 @@ final class PackagedApp {
 		_ = XCTWaiter.wait(for: [found], timeout: 10)
 		let launched = Self.running(id)
 		guard launched.count == 1 else { throw Failure("\(launched.count) instances of \(id) after the launch") }
-		guard launched[0].executableURL?.resolvingSymlinksInPath() == executable else {
+		guard let running = launched[0].executableURL, try realPath(running) == executable else {
 			throw Failure(
 				"the instance of \(id) runs \(launched[0].executableURL?.path ?? "?"), not \(executable.path)")
 		}
@@ -209,6 +212,7 @@ final class PackagedApp {
 		switch wrapper.terminationStatus {
 		case 0: return nil
 		case 2: return "the wrapper could not look for the processes of \(root.path) (pgrep failed): kept it"
+		case 3: return "the app of a launch under way never came within 120 s: kept \(root.path)"
 		default: return "the wrapper left a process of \(root.path) or the root itself"
 		}
 	}
@@ -219,6 +223,17 @@ final class PackagedApp {
 
 		init(_ description: String) { self.description = description }
 	}
+}
+
+/// The real path of `url`, `/private` and all, as Launch Services and `proc_pidpath` give an executable's path.
+///
+/// - Throws: the error of a path that cannot be resolved.
+private func realPath(_ url: URL) throws -> URL {
+	guard let path = Darwin.realpath(url.path, nil) else {
+		throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EINVAL)
+	}
+	defer { free(path) }
+	return URL(filePath: String(cString: path))
 }
 
 /// The executable `pid` runs; nil for a process that is gone.
