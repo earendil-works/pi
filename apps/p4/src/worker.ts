@@ -27,6 +27,15 @@ import { openPrivateStore, privateDirectory } from "./files.ts";
 /** How long a shutdown's closes get before the worker exits anyway. */
 export const FORCED_EXIT_MS = 3000;
 
+/**
+ * How long the server may stay silent before the worker's heartbeat closes its link to it: 5 minutes, not Chord's
+ * 30 s. The link is IPC on the same machine: a server that is gone is seen at once (its `disconnect`), so this close
+ * only fires on a server that lives but stalls (a long GC over a swapped-out heap on a loaded machine), and a worker
+ * that leaves then only costs its session a restart once the server runs again. The server's own heartbeat still
+ * closes the link of a worker that stalls 30 s.
+ */
+export const SERVER_SILENCE_MS = 300_000;
+
 /** The start message. */
 type Start = Extract<ToWorker, { readonly kind: "start" }>;
 
@@ -155,6 +164,7 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 		// Every host keys principals alike (Chord's rule): as the server does.
 		principalKey: callerKey,
 		store,
+		heartbeat: { close: SERVER_SILENCE_MS },
 		onError: (error) => reportError(`p4 worker ${message.session}`, error, context),
 	});
 	host.connect(parent, { principal: SERVER, trusted: true }, context);

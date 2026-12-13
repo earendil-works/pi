@@ -141,9 +141,12 @@ contribute(host, controlPlugin.id("stop"), (self) => {
   worker that loses every link does not restart in a loop (Chord's workers follow the same rule). A link lost before
   `ready` is a failed start; a non-zero exit after the worker's own close is a crash.
 - **The worker** takes its session's `processLock` before it opens its store, so a successor waits for the previous
-  worker's exit. It says `locked`, `ready`, `reloaded` (control messages beside the link's frames on IPC,
-  `src/api/v1/shared/control.ts`). Stopping, it closes its host, then its store, and exits within 3 s (`FORCED_EXIT_MS`,
-  `src/worker.ts`).
+  worker's exit. Its heartbeat closes its link to the server only after 5 minutes of silence (`SERVER_SILENCE_MS`,
+  `src/worker.ts`), not Chord's 30 s: the link is IPC on the same machine, so a server that is gone is seen at once
+  (the channel's `disconnect`), and this close only fires on a server that lives but stalls, where leaving costs the
+  session a restart. The server's heartbeat still closes a stalled worker's link after 30 s. It says `locked`,
+  `ready`, `reloaded` (control messages beside the link's frames on IPC, `src/api/v1/shared/control.ts`). Stopping, it
+  closes its host, then its store, and exits within 3 s (`FORCED_EXIT_MS`, `src/worker.ts`).
 - **Idle:** the runner's worker facet calls `close` after `idleMs` (5 min, `IDLE_MS` in `src/server.ts`; 300 ms under
   `testServer`) with no references, calls, jobs or lingering objects and a `WorkerBusy` sum of 0. `end()` runs the
   `atEnd` steps, then closes; an ending worker takes no reload.
