@@ -63,7 +63,7 @@ export type RailRow =
 	  };
 
 /**
- * A group of the rail, in order: the tree of places, Active, a plugin's own. `Section` draws it from the rail's model
+ * A group of the rail, in order: the tree of places, Active, a plugin's own. `section` draws it from the rail's model
  * (a plugin's section draws rows with `RailRowView`, so they open and have the row menu) and holds what it draws: the
  * rail stays mounted for the app's whole life (a phone's drawer keeps it while closed), so what a section holds stays
  * held and its drawer reopens with nothing sent.
@@ -76,7 +76,7 @@ export type CodingRailSection = {
 	/** Its slot: Active 10, Places 50; ties in plugin order. */
 	readonly order: number;
 	/** Draws the section; `root` is the place the rail is drawn from (an Opens with's place, else Pi). */
-	readonly Section: ComponentType<{ readonly root: WorkspaceId; readonly model: RailModel }>;
+	readonly section: ComponentType<{ readonly root: WorkspaceId; readonly model: RailModel }>;
 };
 
 /**
@@ -94,7 +94,7 @@ export type RailAction = {
 	readonly title: MessageData;
 	readonly order: number;
 	/** Its icon in the menu; left out: none (its row keeps the icon column). */
-	readonly Icon?: ComponentType;
+	readonly icon?: ComponentType;
 	/** Left out: every row. */
 	readonly appliesTo?: (row: RailRow) => boolean;
 	/**
@@ -108,9 +108,9 @@ export type RailAction = {
 export type CodingRailRow = {
 	readonly kind: KindName;
 	/** Its icon; left out: the kind's own (`workspacePage` / `thingPage`). */
-	readonly Icon?: ComponentType<{ readonly row: RailRow }>;
+	readonly icon?: ComponentType<{ readonly row: RailRow }>;
 	/** The row's end: a count, a status, a time. */
-	readonly Line?: ComponentType<{ readonly row: RailRow }>;
+	readonly line?: ComponentType<{ readonly row: RailRow }>;
 	/** Menu items for rows of this kind. */
 	readonly actions?: readonly RailAction[];
 };

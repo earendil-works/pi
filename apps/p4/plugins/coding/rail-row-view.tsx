@@ -41,19 +41,19 @@ export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonl
 	const look = model.look(row);
 	return (
 		<RowLine
-			Line={look.Line}
-			appIcon={opens?.Icon}
+			Line={look.line}
+			appIcon={opens?.icon}
 			appTitle={opens?.title}
 			folds={model.folds(row)}
 			href={model.linkOf(row)}
 			// The look's parts, not the look object (new per call): the line stays memoized.
-			kindIcon={look.icon.kind === "kind" ? look.icon.Icon : undefined}
+			kindIcon={look.icon.kind === "kind" ? look.icon.component : undefined}
 			menus={model.menus}
 			// A place row's "+" waits for its own facts: its room kept meanwhile, so nothing after it moves when it comes.
 			newIn={model.holdsOwn(row) && own === undefined ? "pending" : model.newIn(row, own) ? "offered" : "none"}
 			open={row.kind === "workspace" && opening !== "folded"}
 			row={row}
-			rowIcon={look.icon.kind === "row" ? look.icon.Icon : undefined}
+			rowIcon={look.icon.kind === "row" ? look.icon.component : undefined}
 			selected={selected}
 			toggle={model.toggle}
 		/>
@@ -80,7 +80,7 @@ const RowLine = memo(function RowLine({
 	readonly href: string;
 	readonly rowIcon: ComponentType<{ readonly row: RailRow }> | undefined;
 	readonly kindIcon: ComponentType | undefined;
-	readonly Line: RowLook["Line"];
+	readonly Line: RowLook["line"];
 	readonly appIcon: ComponentType | undefined;
 	readonly appTitle: MessageData | undefined;
 	readonly folds: boolean;

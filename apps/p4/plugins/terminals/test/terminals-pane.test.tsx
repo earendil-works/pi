@@ -1,5 +1,7 @@
-// The Terminals pane's renders on page stand-ins (`terminals-pane.tsx`, `pane-screens.ts`): a screen update renders only
-// the part whose answer it changed, never the pane, the terminal's view or the other rows. Two terminals run, the first
+// The Terminals pane's renders on page stand-ins (`terminals-pane.tsx`, `pane-screens.ts`): a screen update renders the
+// pane's holder (it reads the screens and tells them on) and only the part whose answer it changed, never the pane, the
+// terminal's view or the other rows; and the open follows the screens in its hold, so their first value comes with the
+// list (no follow after it). Two terminals run, the first
 // shown, at a desktop's width (the list); the session's `Terminals` is served by the test, its screens set as the host
 // publishes them (a title, an output time, the machine's reachability). The terminal's view attaches through
 // `Terminals.attach`, which the stand-in never answers: the view stays connecting (no retry tells a state), jsdom draws
@@ -13,7 +15,10 @@ import {
 	constant,
 	BACKGROUND_CONTEXT as context,
 	type EpochMs,
+	type FollowAttach,
 	ordered,
+	type P4Principal,
+	type Self,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -65,18 +70,52 @@ function untilAborted(ctx: Context): Promise<never> {
 	);
 }
 
+/**
+ * `self`'s `follow`, recording each follow of the member as it starts: whether the pane was drawn already (a follow in
+ * the hold starts before its first answer, so before the pane is drawn).
+ */
+function recording(self: Pick<Self<P4Principal>, "follow">, follows: boolean[]): Pick<Self<P4Principal>, "follow"> {
+	const follow = <T,>(attach: FollowAttach<T>) =>
+		self.follow<T>(async (observer, ctx) => {
+			follows.push(document.querySelector("[data-terminals-pane]") !== null);
+			return attach(observer, ctx);
+		});
+	// `StandInValue.watch` calls only this overload of `follow` (an attach alone).
+	return { follow } as Pick<Self<P4Principal>, "follow">;
+}
+
+/** No part rendered. */
+const NOTHING = {
+	SessionTerminals: 0,
+	Pane: 0,
+	TerminalView: 0,
+	TerminalFooter: 0,
+	TerminalList: 0,
+	TerminalListRow: 0,
+} as const;
+
 /** The pane's route, showing the first terminal. */
 const ROUTE: ViewRoute<TerminalId | undefined> = { value: t1, inner: [], go: () => {}, replace: () => {} };
 
 /** The pane's parts whose renders the test counts. */
-const PARTS = ["Pane", "TerminalView", "TerminalFooter", "TerminalList", "TerminalListRow"] as const;
+const PARTS = [
+	"SessionTerminals",
+	"Pane",
+	"TerminalView",
+	"TerminalFooter",
+	"TerminalList",
+	"TerminalListRow",
+] as const;
 
 describe("the Terminals pane's renders", () => {
 	let page: PageStandIns;
 	const screens = standInValue<TerminalScreen[]>([]);
+	/** For each follow of the screens: whether the pane was drawn already (a follow after the hold's first answer). */
+	let follows: boolean[] = [];
 
 	beforeEach(async () => {
 		screens.set([screen(t1, "zsh", 0), screen(t2, "node", 0)]);
+		follows = [];
 		const rows = standInRows("terminals", TerminalOrder, [row(t1, 1), row(t2, 2)]);
 		const served: StandIn = {
 			serve: (host, calls) =>
@@ -84,7 +123,7 @@ describe("the Terminals pane's renders", () => {
 					Terminals,
 					(params, _principal, _admitted, self) => ({
 						terminals: rows.list(self, "terminals").value as never,
-						screens: screens.watch(self) as never,
+						screens: screens.watch(recording(self, follows)) as never,
 						open: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "open", args }, ctx),
 						// Never answered (until the page closes): the view stays connecting, so only screens change.
 						attach: (_args, ctx) => untilAborted(ctx),
@@ -123,36 +162,38 @@ describe("the Terminals pane's renders", () => {
 
 	const item = (terminal: TerminalId) => document.querySelector(`[data-terminals-item="${terminal}"]`);
 
-	it("renders only the row a screen update changes; the pane, the view and the footer never", async () => {
+	it("follows the screens in its hold; an update renders only the part it changes, never the pane or the view", async () => {
 		page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
 		await waitFor(() => assert.ok(document.querySelector("[data-terminals-list]") !== null));
 		await waitFor(() => assert.ok(item(t2) !== null));
 		await quiet();
+		// The screens were followed once, in the hold: before the pane was drawn, no follow after its first answer.
+		assert.deepEqual(follows, [false]);
 		// The other terminal prints: its row gains the marker; nothing else renders.
 		await update(
 			[screen(t1, "zsh", 0), screen(t2, "node", 5)],
 			() => item(t2)?.hasAttribute("data-terminals-unseen") === true,
 		);
-		assert.deepEqual(counts(), { Pane: 0, TerminalView: 0, TerminalFooter: 0, TerminalList: 1, TerminalListRow: 1 });
+		assert.deepEqual(counts(), { ...NOTHING, SessionTerminals: 1, TerminalList: 1, TerminalListRow: 1 });
 		// It prints again, still marked: nothing renders.
 		await update([screen(t1, "zsh", 0), screen(t2, "node", 9)], () => true);
-		assert.deepEqual(counts(), { Pane: 0, TerminalView: 0, TerminalFooter: 0, TerminalList: 0, TerminalListRow: 0 });
+		assert.deepEqual(counts(), { ...NOTHING, SessionTerminals: 1 });
 		// The shown terminal prints 20 times: nothing renders (it is shown, so never marked).
 		for (let output = 1; output <= 20; output++)
 			await update([screen(t1, "zsh", output), screen(t2, "node", 9)], () => true);
-		assert.deepEqual(counts(), { Pane: 0, TerminalView: 0, TerminalFooter: 0, TerminalList: 0, TerminalListRow: 0 });
+		assert.deepEqual(counts(), { ...NOTHING, SessionTerminals: 20 });
 		// The shown terminal's program sets its title: only its row renders, with the new name.
 		await update(
 			[screen(t1, "vim", 20), screen(t2, "node", 9)],
 			() => item(t1)?.textContent?.includes("vim") === true,
 		);
-		assert.deepEqual(counts(), { Pane: 0, TerminalView: 0, TerminalFooter: 0, TerminalList: 1, TerminalListRow: 1 });
+		assert.deepEqual(counts(), { ...NOTHING, SessionTerminals: 1, TerminalList: 1, TerminalListRow: 1 });
 		// Its machine stops answering: only the footer renders, saying so.
 		await update(
 			[screen(t1, "vim", 20, false), screen(t2, "node", 9)],
 			() => document.querySelector("[data-terminals-state]")?.textContent === "The machine can't be reached now.",
 		);
-		assert.deepEqual(counts(), { Pane: 0, TerminalView: 0, TerminalFooter: 1, TerminalList: 0, TerminalListRow: 0 });
+		assert.deepEqual(counts(), { ...NOTHING, SessionTerminals: 1, TerminalFooter: 1 });
 		assert.deepEqual(page.errors, []);
 	});
 });

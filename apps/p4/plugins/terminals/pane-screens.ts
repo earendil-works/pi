@@ -1,21 +1,18 @@
 // The session's terminal screens as the Terminals pane's parts read them, each part only what it shows: a screen update
 // renders only the parts whose answer changed, never the pane. The screens come as one value (`Terminals.screens`: every
-// running terminal's, new at each change of any), so the pane neither reads them in its hold nor renders on them;
-// `PaneScreens` follows the value (from the pane's mount: no screen until its first value) and keeps what the parts read, each answer the same object while it is unchanged: the titles seen (by terminal, kept
-// once seen, so an ended terminal keeps the name it had), the terminals changed since the person last looked
-// (`unseen.ts`), and whether a terminal's machine answers. The pane tells it its rows and the shown terminal
-// (`show`); the parts subscribe through `useTitles`, `useUnseen` and `useReachable`.
+// running terminal's, new at each change of any): the pane's holder reads them (its hold's first answer carries them)
+// and tells each value to `PaneScreens` (`usePaneScreens`), rendering nothing else; the pane doesn't render on them.
+// `PaneScreens` keeps what the parts read, each answer the same object while it is unchanged: the titles seen (by
+// terminal, kept once seen, so an ended terminal keeps the name it had), the terminals changed since the person last
+// looked (`unseen.ts`), and whether a terminal's machine answers. The pane tells it its rows and the shown terminal
+// (`useShownScreens`); the parts subscribe through `useTitles`, `useUnseen` and `useReachable`.
 
-import { type PlainAccess, watchStore } from "@earendil-works/p4/v1/web";
-import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import type { TerminalId } from "./contract.ts";
-import type { TerminalRow, TerminalScreen, Terminals } from "./own.ts";
+import type { TerminalRow, TerminalScreen } from "./own.ts";
 import { type Looked, noteLooked, unseenOf } from "./unseen.ts";
 
-/** The screens' member as the pane holds it. */
-type ScreensMember = PlainAccess<typeof Terminals>["screens"];
-
-/** No screen: before the screens' first value. */
+/** No screen: before the holder told the first value. */
 const NO_SCREENS: readonly TerminalScreen[] = [];
 
 /** No terminal: the answer while none is unseen. */
@@ -23,8 +20,7 @@ const NO_TERMINALS: ReadonlySet<TerminalId> = new Set();
 
 /** What the parts read of the screens (see the file's head). */
 export class PaneScreens {
-	readonly #member: ScreensMember;
-	#screens: readonly TerminalScreen[];
+	#screens: readonly TerminalScreen[] = NO_SCREENS;
 	#rows: readonly TerminalRow[] = [];
 	#shown: TerminalId | undefined;
 	/** The pane's memory of what the person saw: read and written only here (`unseen.ts`). */
@@ -33,21 +29,11 @@ export class PaneScreens {
 	#titles: ReadonlyMap<TerminalId, string> = new Map();
 	readonly #listeners = new Set<() => void>();
 
-	/** Over `member`, with no screen until it is followed (`follow`). */
-	constructor(member: ScreensMember) {
-		this.#member = member;
-		this.#screens = NO_SCREENS;
-	}
-
-	/** Follows the screens until the returned call (the pane's life). */
-	follow(): () => void {
-		const store = watchStore(this.#member);
-		return store.subscribe(() => {
-			const screens = store.snapshot();
-			if (screens === undefined || screens === this.#screens) return;
-			this.#screens = screens;
-			this.#changed();
-		});
+	/** The screens are `screens` now (the holder's read value): the parts' answers follow. */
+	tell(screens: readonly TerminalScreen[]): void {
+		if (screens === this.#screens) return;
+		this.#screens = screens;
+		this.#changed();
 	}
 
 	/** The pane shows `rows`, `shown` among them: the parts' answers follow. */
@@ -107,19 +93,30 @@ function sameSet(before: ReadonlySet<TerminalId>, now: ReadonlySet<TerminalId>):
 }
 
 /**
- * The pane's `PaneScreens` over `member`, one per member, told the rows and the shown terminal at
- * each commit that changed them.
+ * The holder's `PaneScreens`, one for its life, told `screens` (its hold's read value; none while it isn't ready) at
+ * each commit that changed it, before the browser paints: the parts reading an answer that changed render again in
+ * that commit.
  */
-export function usePaneScreens(
-	member: ScreensMember,
+export function usePaneScreens(screens: readonly TerminalScreen[] | undefined): PaneScreens {
+	const [store] = useState(newPaneScreens);
+	useLayoutEffect(() => {
+		if (screens !== undefined) store.tell(screens);
+	}, [store, screens]);
+	return store;
+}
+
+/** A pane's `PaneScreens`, with no screen yet. */
+function newPaneScreens(): PaneScreens {
+	return new PaneScreens();
+}
+
+/** Tells `screens` the rows the pane shows and the shown terminal at each commit that changed them. */
+export function useShownScreens(
+	screens: PaneScreens,
 	rows: readonly TerminalRow[],
 	shown: TerminalId | undefined,
-): PaneScreens {
-	const store = useMemo(() => new PaneScreens(member), [member]);
-	useEffect(() => store.follow(), [store]);
-	// Before the browser paints: the parts reading an answer that changed render again in this commit.
-	useLayoutEffect(() => store.show(rows, shown), [store, rows, shown]);
-	return store;
+): void {
+	useLayoutEffect(() => screens.show(rows, shown), [screens, rows, shown]);
 }
 
 /** Each terminal's title (see `PaneScreens.titles`). */

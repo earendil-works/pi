@@ -94,7 +94,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a project focus draws the project kind's own view",
 		file: `${C}/web.tsx`,
-		find: 'views: [{ view: ProjectView, title: messages.message("projectView"), View: ProjectScreen }],',
+		find: 'views: [{ id: ProjectView, title: messages.message("projectView"), component: ProjectScreen }],',
 		replace: "views: [],",
 		tests: [`${C}/test/project-view.test.ts`],
 	},

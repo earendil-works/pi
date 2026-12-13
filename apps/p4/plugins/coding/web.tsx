@@ -70,8 +70,8 @@ export default defineFacet((host, self) => {
 		// at the drawer's head and its screens' items on a phone; the person at the rail's foot.
 		frame: "own",
 	});
-	self.contribute(CodingRailSections, [{ id: codingPlugin.id("places"), order: 50, Section: PlacesSection }]);
-	self.contribute(CodingRailRows, [{ kind: SessionWorkspace.name, Icon: SessionMarkIcon, Line: SessionTime }]);
+	self.contribute(CodingRailSections, [{ id: codingPlugin.id("places"), order: 50, section: PlacesSection }]);
+	self.contribute(CodingRailRows, [{ kind: SessionWorkspace.name, icon: SessionMarkIcon, line: SessionTime }]);
 	self.contribute(Components, [
 		componentOf(RailView, RailViewImpl),
 		componentOf(RailRowView, RailRowViewImpl),
