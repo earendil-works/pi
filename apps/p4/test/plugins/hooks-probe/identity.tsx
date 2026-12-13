@@ -22,6 +22,7 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	PageConnection,
+	type PageShown,
 	PageView,
 	useAction,
 	useAgentName,
@@ -29,7 +30,6 @@ import {
 	useAllGroups,
 	useAllInviteLinks,
 	useAllPeople,
-	useAppLinks,
 	useArchived,
 	useComponent,
 	useDialog,
@@ -48,6 +48,7 @@ import {
 	useKindHeading,
 	useKindIcon,
 	useLinkHref,
+	useLinks,
 	useLive,
 	useLocate,
 	useMakeIn,
@@ -59,11 +60,10 @@ import {
 	useMoveDrop,
 	useNames,
 	useNarrowViewport,
-	useOpenAppLink,
 	useOpensWith,
 	useOpenThing,
-	useOpenWorkspace,
 	useOverriddenStart,
+	usePageStep,
 	usePageView,
 	usePathRows,
 	usePeople,
@@ -84,7 +84,6 @@ import {
 	useThingHold,
 	useThings,
 	useViewChoices,
-	useViewHost,
 	useViewOrder,
 	useWatch,
 	useWorkspace,
@@ -170,6 +169,18 @@ const onClose = () => {};
 
 const NO_PIECE: readonly string[] = [];
 
+/** A target's page with nothing to show, for `usePageStep` where the page shows neither an app nor a target. */
+const NO_PAGE: Extract<PageShown, { readonly kind: "target" }> = {
+	kind: "target",
+	// A made-up id: the step is never called.
+	target: { kind: "workspace", workspace: "none" as WorkspaceId },
+	path: [],
+	end: undefined,
+	face: { kind: "none" },
+	area: "main",
+	content: { kind: "none" },
+};
+
 const GRID = { parse: (value: unknown) => (typeof value === "number" ? value : undefined), initial: 0 };
 
 /** No value read: what `useOverriddenStart` reads from the thing (its start is then the first values, `FIRST`). */
@@ -185,7 +196,6 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useAllGroups: () => useAllGroups(),
 	useAllInviteLinks: () => useAllInviteLinks(),
 	useAllPeople: () => useAllPeople(),
-	useAppLinks: () => useAppLinks(),
 	useArchived: ({ w }) => useArchived(w),
 	useComponent: () => useComponent(PageView),
 	useConversationLocation: ({ session }) => useConversationLocation(session, undefined),
@@ -204,6 +214,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useKindGrouping: () => useKindGrouping(),
 	useKindHeading: () => useKindHeading(),
 	useKindIcon: () => useKindIcon(),
+	useLinks: () => useLinks(),
 	useLinkHref: () => useLinkHref(),
 	useLive: ({ w }) => useLive(useHeld(Workspace, { workspace: w })),
 	useLocate: ({ w, t }) => useLocate({ workspace: w, thing: t }),
@@ -221,11 +232,13 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useNarrowViewport: () => useNarrowViewport(),
 	useNearestDefaults: ({ w }) => useNearestDefaults(w),
 	useOpenConversation: () => useOpenConversation(),
-	useOpenAppLink: () => useOpenAppLink(),
 	useOpenThing: () => useOpenThing(),
-	useOpenWorkspace: () => useOpenWorkspace(),
 	useOpensWith: ({ w }) => useOpensWith(w),
 	useOverriddenStart: ({ w, t }) => useOverriddenStart(BellKind, w, t, useNoValue, FIRST),
+	usePageStep: () => {
+		const page = usePageView();
+		return usePageStep(page.kind === "app" || page.kind === "target" ? page : NO_PAGE, true);
+	},
 	usePageView: () => usePageView(),
 	usePathRows: ({ target }) => usePathRows(target),
 	usePeople: ({ w }) => usePeople(w),
@@ -254,7 +267,6 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useThingHold: ({ w }) => useThingHold(Workspace, { workspace: w }),
 	useThings: ({ w }) => useThings(w),
 	useViewChoices: ({ target }) => useViewChoices(target, "page"),
-	useViewHost: () => useViewHost(),
 	useViewOrder: ({ target }) => useViewOrder(target, { where: "page" }),
 	useWatch: ({ w }) => useWatch(useHeld(Workspace, { workspace: w })?.info),
 	useWorkspace: ({ w }) => useWorkspace(w),

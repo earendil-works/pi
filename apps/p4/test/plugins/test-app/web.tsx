@@ -13,7 +13,8 @@
 // printing its `AppProps` and hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes;
 // a title bar item and title of its own, shown only while it is the page's top view) for a workspace focus: the
 // app's tab, then the items' focused pane, in one address; each with an opening probe
-// (`openTarget` of an id typed in, naming no choice or the view `p4-test-app.wide`, and `useOpenWorkspace`). The
+// (`useLinks().open` of an id typed in, naming no destination, the view `p4-test-app.wide`, the target's defaults or
+// its Settings face; `useLinks().replace` naming none). The
 // child's own view (with the opening probe too); the all-workspace views `p4-test-app.wide`, `p4-test-app.tabs` (a host
 // of tabs by target: the focused tab's piece from the address, the others' from the stored grid), `p4-test-app.solo`
 // (never nests), `p4-test-app.sheets` (two nested sheets and a pick that finishes them, `useSheet`),
@@ -33,9 +34,8 @@ import {
 	type RouteShape,
 	Settings,
 	type Target,
-	useOpenWorkspace,
+	useLinks,
 	useSheet,
-	useViewHost,
 	type WorkspaceViewProps,
 	workspacePage,
 	workspaceView,
@@ -310,13 +310,13 @@ function SheetProbe() {
 }
 
 /**
- * The opening probe: the workspace id typed in (`data-open-id`) opened through the view host (`data-open-target`), left
- * for (`data-go-to`, `useOpenWorkspace`), or opened in its Settings face (`data-open-settings`), or that of the person
- * typed in beside it (`data-open-person`) as seen there.
+ * The opening probe: the workspace id typed in (`data-open-id`) opened through the view host (`useLinks().open`) naming
+ * no destination (`data-open-target`), the same in place of the current entry (`data-replace-target`), the view
+ * `p4-test-app.wide` (`data-open-view`), its defaults (`data-go-to`), or its Settings face (`data-open-settings`), or
+ * that of the person typed in beside it (`data-open-person`) as seen there.
  */
 function OpenProbe() {
-	const host = useViewHost();
-	const goTo = useOpenWorkspace();
+	const links = useLinks();
 	// The id typed in the page: made here, as the address's are.
 	const typed = (button: HTMLElement) =>
 		(button.parentElement!.querySelector("[data-open-id]") as HTMLInputElement).value as WorkspaceId;
@@ -326,15 +326,22 @@ function OpenProbe() {
 			<button
 				data-open-target=""
 				type="button"
-				onClick={(event) => host.openTarget({ kind: "workspace", workspace: typed(event.currentTarget) })}
+				onClick={(event) => links.open({ kind: "workspace", workspace: typed(event.currentTarget) })}
 			>
 				open
+			</button>
+			<button
+				data-replace-target=""
+				type="button"
+				onClick={(event) => links.replace({ kind: "workspace", workspace: typed(event.currentTarget) })}
+			>
+				replace
 			</button>
 			<button
 				data-open-view=""
 				type="button"
 				onClick={(event) =>
-					host.openTarget(
+					links.open(
 						{ kind: "workspace", workspace: typed(event.currentTarget) },
 						{ kind: "view", view: testAppPlugin.view("wide") },
 					)
@@ -342,7 +349,13 @@ function OpenProbe() {
 			>
 				open wide
 			</button>
-			<button data-go-to="" type="button" onClick={(event) => goTo(typed(event.currentTarget))}>
+			<button
+				data-go-to=""
+				type="button"
+				onClick={(event) =>
+					links.open({ kind: "workspace", workspace: typed(event.currentTarget) }, { kind: "default" })
+				}
+			>
 				go to
 			</button>
 			<input data-open-person="" />
@@ -354,10 +367,9 @@ function OpenProbe() {
 					const person = (
 						event.currentTarget.parentElement!.querySelector("[data-open-person]") as HTMLInputElement
 					).value as PersonId;
-					host.openTarget(
-						person === "" ? { kind: "workspace", workspace } : { kind: "person", workspace, person },
-						{ kind: "settings" },
-					);
+					links.open(person === "" ? { kind: "workspace", workspace } : { kind: "person", workspace, person }, {
+						kind: "settings",
+					});
 				}}
 			>
 				settings
