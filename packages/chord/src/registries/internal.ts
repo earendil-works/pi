@@ -2,4 +2,4 @@
 
 export { type ContributionContent, type Contributor, RegistryContribution } from "./contribution.ts";
 export { checkProvider, type RegistryError, RegistryRecord } from "./record.ts";
-export { RegistryValueSource, type RegistryWaiter } from "./value.ts";
+export { RegistryValueSource, type RegistryWaiter, usable } from "./value.ts";

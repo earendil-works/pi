@@ -37,7 +37,7 @@ import { binaryCodec, type Codec, type Compression, type Link, type PartLimits }
 import { linkLimits, type WireAddress } from "../link/internal.ts";
 import type { Registry, RegistryValue } from "../registries/index.ts";
 import type { RegistryValueSource } from "../registries/internal.ts";
-import { type RegistryContribution, type RegistryError, RegistryRecord } from "../registries/internal.ts";
+import { type RegistryContribution, type RegistryError, RegistryRecord, usable } from "../registries/internal.ts";
 import {
 	type HoldRequest,
 	HostLink,
@@ -439,6 +439,13 @@ export interface Host<P extends Principal = Principal, R extends JsonValue = Jso
 	 * `not_ready` at once.
 	 */
 	registry<C, V>(R: Registry<C, V>, context: Context, options?: GetOptions): Promise<RegistryValue<V>>;
+	/**
+	 * Registry `R`'s composed value as `R`'s version sees it, synchronously, for code outside objects: the value
+	 * `host.registry` would resolve with at this moment when it is usable, else `undefined` (before the publication, also
+	 * before `load`; without a provider; before a first good `compose`; a version not served here; after `close`). It
+	 * waits for nothing: a component's first render reads it.
+	 */
+	usableRegistry<C, V>(R: Registry<C, V>): RegistryValue<V> | undefined;
 	/**
 	 * Runs `fn` with a call context for code outside objects (a Durable tool, a CLI): the host's principal (or
 	 * `options.principal`; an explicit `undefined` runs anonymous), this host's incarnation, `context`'s telemetry and signal, `ctx.get`. When `fn` settles or
@@ -1387,20 +1394,28 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 			await awaitWithContext(this.#publication.promise, waiting.context);
 			this.#assertOpen();
 			const value = this.registryRecord(R.name).value(R.version);
-			// Its values are the composition as `R`'s version has it, `V`.
-			const usable = (): boolean => {
+			const check = (): boolean => {
 				const start = value.start();
-				if (start.kind === "value" || start.last !== undefined) return true;
+				if (usable(start)) return true;
 				last = start.error;
 				return false;
 			};
-			if (!usable()) await untilUsable(value, usable, waiting.context);
+			if (!check()) await untilUsable(value, check, waiting.context);
+			// Its values are the composition as `R`'s version has it, `V`.
 			return value as RegistryValue<V>;
 		} finally {
 			clearTimeout(deadline);
 			this.#routing.signal.removeEventListener("abort", closing);
 			waiting.release();
 		}
+	}
+
+	usableRegistry<C, V>(R: Registry<C, V>): RegistryValue<V> | undefined {
+		// What `registry` would answer now: nothing before its publication's wait ends, nor once the host closed.
+		if (!this.#published || this.#state === "closed") return undefined;
+		const value = this.registryRecord(R.name).value(R.version);
+		// Its values are the composition as `R`'s version has it, `V`.
+		return usable(value.start()) ? (value as RegistryValue<V>) : undefined;
 	}
 
 	exportHostData(address: Address, context: Context): AsyncIterableIterator<ArchivePart> {
