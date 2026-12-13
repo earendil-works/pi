@@ -7,7 +7,8 @@
 // three name the agent thing `agentThing` and its times `<event>At`, and store a busy run's start as `startedAt`;
 // `Agents` version 2 adds the session's stand-in name (`standIn`), which its first message replaces, version 3 the
 // session's main conversation (`main`, `setMain`'s). The location columns' version 2 (`Agents` 4, `Settings` 3,
-// `Conversations` 3) takes a Windows folder too (`LocationV1`: POSIX only). And each person's
+// `Conversations` 3) stores a location without pattern or bounds (`StoredLocationOrNull`: a Windows folder too; the
+// wire's `Location` checks it), where version 1 stored a POSIX folder only (`LocationOrNullV1`). And each person's
 // recent folders, per machine (`Recent`, the picker's Recent), keyed by person, machine and folder. SQL only, nothing
 // cached.
 
@@ -31,13 +32,13 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import { type ConversationKey, LocationV1, ToolsAllowlist } from "@earendil-works/p4/v1/harness";
+import { type ConversationKey, ToolsAllowlist } from "@earendil-works/p4/v1/harness";
 import type { ProviderId } from "@earendil-works/p4/v1/providers";
 import type { EntryId } from "@earendil-works/pi-durable";
 import {
 	AgentThingId,
 	CompactionOrNull,
-	LocationOrNull,
+	type LocationOrNull,
 	ModelChoiceOrNull,
 	ReplySchema,
 	RunState,
@@ -57,13 +58,25 @@ export const NO_PROVIDER = "" as ProviderId;
 /** A conversation's key in a column (a column takes no pattern: `ConversationKey`'s is checked at the wire). */
 const CONVERSATION = str<ConversationKey>();
 
-/** A location or none as the location columns' version 1 stored it: a POSIX folder only (`LocationV1`). */
-const LocationOrNullV1 = union([LocationV1, nul()]);
+/**
+ * A location or none as the location columns' version 1 stored it, frozen: the harness's `Location` then, a POSIX
+ * folder only. The session defaults' version 1 stored it too (`defaults.ts`).
+ */
+export const LocationOrNullV1 = union([
+	obj({
+		machine: str<MachineId>({ min: 1, max: 200 }),
+		folder: str<FolderPath>({ min: 1, max: 4096, pattern: "^/" }),
+	}),
+	nul(),
+]);
 
 /**
- * The location columns' version 2: a folder in either system's spelling (`LocationOrNull`); a version 1 cell is one
- * already, read as it is.
+ * A location or none as the location columns store it from version 2: no pattern or bounds (a column takes none: the
+ * wire's `Location` checks them), so a folder in either system's spelling, and a later rule needs no migration.
  */
+export const StoredLocationOrNull = union([obj({ machine: str<MachineId>(), folder: str<FolderPath>() }), nul()]);
+
+/** The location columns' version 2 over `schema` (one holding `StoredLocationOrNull`); a version 1 cell is one already. */
 function locationColumn<T>(schema: Schema<T>) {
 	// A version 1 cell passed its stricter schema when it was written: a value of this one too.
 	return json(schema, { version: 2, migrate: (old) => old as T });
@@ -126,7 +139,7 @@ export const ROOT_MAIN = "1" as ConversationKey;
 export const AgentsV3 = evolveTable(AgentsV2, (t) => t.add("main", str<ConversationKey>({ default: ROOT_MAIN })));
 
 /** Every agent thing (see `AgentsV1`), version 4: its location in either system's spelling (`locationColumn`). */
-export const Agents = evolveTable(AgentsV3, (t) => t.json("location", locationColumn(LocationOrNull)));
+export const Agents = evolveTable(AgentsV3, (t) => t.json("location", locationColumn(StoredLocationOrNull)));
 
 /** An agent thing's row as stored (see `Agents`). */
 export type AgentLine = RowOf<ColumnsOf<typeof Agents>>;
@@ -184,7 +197,9 @@ export const SettingsV2 = evolveTable(SettingsV1, (t) =>
  * One row per conversation with a choice of its own (see `SettingsV1`), version 3: its location in either system's
  * spelling (`locationColumn`).
  */
-export const Settings = evolveTable(SettingsV2, (t) => t.json("location", locationColumn(choice(LocationOrNull))));
+export const Settings = evolveTable(SettingsV2, (t) =>
+	t.json("location", locationColumn(choice(StoredLocationOrNull))),
+);
 
 /** A conversation's choices as stored (see `Settings`). */
 export type SettingLine = RowOf<ColumnsOf<typeof Settings>>;
@@ -226,7 +241,9 @@ export const ConversationsV2 = evolveTable(ConversationsV1, (t) =>
  * One row per conversation of the session (see `ConversationsV2`), version 3: its location in either system's
  * spelling (`locationColumn`).
  */
-export const Conversations = evolveTable(ConversationsV2, (t) => t.json("location", locationColumn(LocationOrNull)));
+export const Conversations = evolveTable(ConversationsV2, (t) =>
+	t.json("location", locationColumn(StoredLocationOrNull)),
+);
 
 /**
  * A person's recent folders (the picker's Recent): one row per person, machine and folder a session they made or moved

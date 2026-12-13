@@ -2,8 +2,8 @@
 // their number in the session, name, location, opener, opening time, the machine's id of their kept terminal, their
 // program's run and the agents' read cursor; and the agents' keyed calls, so a replayed tool call is done once. Hot
 // details (a screen's title and size, output) never reach it. Server code of this plugin only: it checks no caller
-// (`Terminals` and `TerminalTools` admit and check the machine rule). The terminals' table's version 2 takes a Windows
-// folder in a location too (`LocationV1`: POSIX only).
+// (`Terminals` and `TerminalTools` admit and check the machine rule). The terminals' table's version 2 stores a location
+// without pattern or bounds (a Windows folder too), where version 1 stored a POSIX folder only.
 
 import {
 	and,
@@ -14,6 +14,7 @@ import {
 	eq,
 	evolveTable,
 	type FacetHost,
+	type FolderPath,
 	int,
 	invalid,
 	json,
@@ -32,7 +33,8 @@ import {
 	type Tx,
 	union,
 } from "@earendil-works/p4/v1";
-import { Location, LocationV1 } from "@earendil-works/p4/v1/harness";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { Location } from "@earendil-works/p4/v1/harness";
 import { TerminalId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { CallKey, TerminalName, TerminalRow, TerminalRun } from "./own.ts";
@@ -132,7 +134,14 @@ export const TerminalsV1 = terminalsPlugin.table("terminals", {
 		terminal: TerminalColumn,
 		number: int(),
 		name: str(),
-		location: json(LocationV1, { version: 1 }),
+		// As version 1 stored it, frozen: the harness's `Location` then, a POSIX folder only.
+		location: json(
+			obj({
+				machine: str<MachineId>({ min: 1, max: 200 }),
+				folder: str<FolderPath>({ min: 1, max: 4096, pattern: "^/" }),
+			}),
+			{ version: 1 },
+		),
 		opener: json(Caller, { version: 1 }),
 		openedAt: EpochMs,
 		run: json(TerminalRun, { version: 1 }),
@@ -144,12 +153,18 @@ export const TerminalsV1 = terminalsPlugin.table("terminals", {
 });
 
 /**
- * One row per terminal (see `TerminalsV1`), version 2: its location in either system's spelling; a version 1 cell is
- * one already, read as it is.
+ * One row per terminal (see `TerminalsV1`), version 2: its location stored without pattern or bounds (a column takes
+ * none: the wire's `Location` checks them), so a folder in either system's spelling; a version 1 cell is one already.
  */
 const Terminals = evolveTable(TerminalsV1, (t) =>
-	// A version 1 cell passed its stricter schema when it was written: a value of this one too.
-	t.json("location", json(Location, { version: 2, migrate: (old) => old as Location })),
+	t.json(
+		"location",
+		// A version 1 cell passed its stricter schema when it was written: a value of this one too.
+		json(obj({ machine: str<MachineId>(), folder: str<FolderPath>() }), {
+			version: 2,
+			migrate: (old) => old as Location,
+		}),
+	),
 );
 
 /** One row per keyed call of the agents. Index `by_time`: a session's calls by when they began. */

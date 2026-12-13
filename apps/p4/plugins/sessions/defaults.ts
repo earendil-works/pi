@@ -4,8 +4,8 @@
 // provider) are indexed columns, so a move's report counts the defaults naming a thing without reading every row
 // (`references.ts`). `nearestDefaults` reads the nearest one at or above a workspace, as the server: the session
 // workspace kind's `making` where a session is made (`session.ts`), the coding plugin's project kind for what a
-// project's own Defaults leave out. The table's version 2 takes a Windows folder in its location too (`LocationV1`:
-// POSIX only).
+// project's own Defaults leave out. The table's version 2 stores the location without pattern or bounds
+// (`StoredLocationOrNull`: a Windows folder too), where version 1 stored a POSIX folder only.
 
 import {
 	arr,
@@ -18,21 +18,19 @@ import {
 	inArray,
 	json,
 	method,
-	nul,
 	obj,
 	type P4Principal,
 	queries,
 	query,
+	type Schema,
 	type Static,
 	str,
 	ThingId,
 	ThingsList,
 	type Tx,
-	union,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import { LocationV1 } from "@earendil-works/p4/v1/harness";
 import type { ProviderId } from "@earendil-works/p4/v1/providers";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import {
@@ -45,7 +43,12 @@ import {
 	ViewOrNull,
 } from "./contract.ts";
 import { sessionsPlugin } from "./plugin.ts";
-import { machineOf, providerOf } from "./tables.ts";
+import { LocationOrNullV1, machineOf, providerOf, StoredLocationOrNull } from "./tables.ts";
+
+/** The defaults (`SessionDefaults`) as a cell stores them, with `location` as its location's schema. */
+function storedDefaults<L>(location: Schema<L>) {
+	return obj({ model: ModelChoiceOrNull, location, shared: bool(), opensWith: ViewOrNull });
+}
 
 /**
  * Each defaults thing's values, and the things they name (`machine`, `provider`: `NO_MACHINE`, `NO_PROVIDER` for none;
@@ -55,16 +58,8 @@ export const RowsV1 = sessionsPlugin.table("defaults", {
 	version: 1,
 	columns: {
 		sessionDefaults: SessionDefaultsId,
-		// As version 1 stored them: a POSIX folder only.
-		defaults: json(
-			obj({
-				model: ModelChoiceOrNull,
-				location: union([LocationV1, nul()]),
-				shared: bool(),
-				opensWith: ViewOrNull,
-			}),
-			{ version: 1 },
-		),
+		// As version 1 stored them: `SessionDefaults` then, a POSIX folder only.
+		defaults: json(storedDefaults(LocationOrNullV1), { version: 1 }),
 		machine: str<MachineId>(),
 		provider: str<ProviderId>(),
 	},
@@ -73,14 +68,14 @@ export const RowsV1 = sessionsPlugin.table("defaults", {
 });
 
 /**
- * Each defaults thing's values (see `RowsV1`), version 2: a location in either system's spelling; a version 1 cell is
- * one already, read as it is.
+ * Each defaults thing's values (see `RowsV1`), version 2: the location stored without pattern or bounds
+ * (`StoredLocationOrNull`); a version 1 cell is one already, read as it is.
  */
 const Rows = evolveTable(RowsV1, (t) =>
 	t.json(
 		"defaults",
 		// A version 1 cell passed its stricter schema when it was written: a value of this one too.
-		json(SessionDefaults, { version: 2, migrate: (old) => old as SessionDefaults }),
+		json(storedDefaults(StoredLocationOrNull), { version: 2, migrate: (old) => old as SessionDefaults }),
 	),
 );
 

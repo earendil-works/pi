@@ -70,15 +70,6 @@ export const Location = obj({ machine: str<MachineId>({ min: 1, max: 200 }), fol
 /** Where a conversation works (see `Location`). */
 export type Location = Static<typeof Location>;
 
-/**
- * A location as the stores' first versions recorded it (a POSIX folder only, starting with `/`): the schema of their
- * `json(...)` columns' version 1, kept so an older store opens; nothing writes it any more.
- */
-export const LocationV1 = obj({
-	machine: str<MachineId>({ min: 1, max: 200 }),
-	folder: str<FolderPath>({ min: 1, max: 4096, pattern: "^/" }),
-});
-
 /** The thinking levels, in order (Durable's): what a picker offers. */
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
