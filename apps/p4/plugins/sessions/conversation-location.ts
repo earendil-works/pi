@@ -19,6 +19,9 @@ type ConversationLocation = {
 	readonly running: Location | undefined;
 };
 
+/** What a conversation's location reads of A: the choices, the reports, the session's location, the main one. */
+const LOCATION_READ = ["settings", "conversations", "location", "main"] as const;
+
 /**
  * Where `session`'s conversation `conversation` works, its main one without (see the file's head); `undefined` while
  * A's choices load.
@@ -27,7 +30,7 @@ export function useConversationLocation(
 	session: SessionId,
 	conversation: ConversationKey | undefined,
 ): ConversationLocation | undefined {
-	const agent = useSessionAgent(session);
+	const agent = useSessionAgent(session, LOCATION_READ);
 	const data = agent.kind === "ready" ? agent.held.data : undefined;
 	const settings = data?.settings;
 	const conversations = data?.conversations;
