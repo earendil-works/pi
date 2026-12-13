@@ -18,7 +18,7 @@
 // failed says why. Pi's "This Pi → Plugins" row is a link to it.
 
 import { Button, Heading, InlineCode, Stack, Text } from "@earendil-works/elanor-react";
-import type { ApplyRecord, PluginMarks, PluginPath, RunningHost } from "@earendil-works/p4/v1";
+import { type ApplyRecord, appendedPath, type PluginMarks, type PluginPath, type RunningHost } from "@earendil-works/p4/v1";
 import type { ControlPlugins, FailingPlugin, ListedPlugin, PluginState } from "@earendil-works/p4/v1/control";
 import {
 	ConfirmSheet,
@@ -344,7 +344,7 @@ function PluginSheet({ listed, failing }: { readonly listed: Listed; readonly fa
 			</RowList>
 			<RowHeading>{t("pluginFolder")}</RowHeading>
 			<Text className={styles.root}>
-				<InlineCode>{`${row.root}/${row.plugin}`}</InlineCode>
+				<InlineCode>{appendedPath(row.root, row.plugin)}</InlineCode>
 			</Text>
 			{failed.map(({ host, hostKey, lines }) => (
 				<Stack gap="xSmall" key={hostKey}>

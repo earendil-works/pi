@@ -1855,7 +1855,8 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   Files' `home`, `folder` and `complete` (its answer's `folder`: what the `@` completion's chips and keys are built
   from). Equality is then `===` everywhere (no comparison key). The page and the plugins take a path apart by
   `full-paths.ts`, never `node:path` in a page or worker facet; `npm run check:machine-paths` (part of `npm run
-  check`) holds p4's own code to it (`plugins.md` §7, "Store only placed paths").
+  check`) holds p4's own code to it, reading its tokens, and a plugin's author runs it on their own folders
+  (`plugins.md` §7, "Store only placed paths").
 - **A machine's folders on the page** are the files plugin's: `Files { workspace, machine }` (held by a person with
   Use on the machine there) reaches them, and the folder and file pickers (section 18) browse through it: any folder
   its connection reaches, Pi's own data folder too. Its followed `home` (version 6) is the host's `home`, placed, and `folder({ path })` (version 7) a folder placed

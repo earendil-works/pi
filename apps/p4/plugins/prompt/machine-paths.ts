@@ -72,8 +72,3 @@ async function listedOf(env: ExecutionEnv, entry: Entry, context: Context): Prom
 	if (real === undefined) return { name, path, kind: undefined };
 	return { name, path, kind: present(await env.fileInfo(real, context))?.kind, real };
 }
-
-/** `path`'s parts, by either separator (a Windows machine writes `\`). */
-export function pathParts(path: string): readonly string[] {
-	return path.split(/[\\/]/);
-}

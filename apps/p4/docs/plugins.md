@@ -461,9 +461,13 @@ Requests take a `TypedPath` (or `LocationInput`), rows and answers a `FolderPath
 `placedFolder` mints: never `as FolderPath`, and never `FolderPath` in a request's schema (decoding a request brands a
 path nobody placed, and its strict pattern refuses `c:/work/`). Then compare with `===`. Take a path apart with `/v1`'s `full-paths.ts`
 (`pathParts`, `parentPath`, `lastName`, `pathSegments`), never `split("/")` or `node:path` in a page or worker facet:
-the machine may be Windows under a Linux server. Never `.normalize()` a path. `npm run check:machine-paths` (part of
-`npm run check`) reports a split, a hand-minted `FolderPath` and `node:path` where a page or worker loads it; a line that
-is no machine path says why in a `machine-paths:` comment.
+the machine may be Windows under a Linux server. Never `.normalize()` a path. The machine-paths guard reports a split
+or a template join at a separator of a path-named value, a hand-minted `FolderPath` and `node:path` where a page or
+worker loads it; a line that is no machine path says why in a `machine-paths:` comment. p4's own code runs it in `npm
+run check` (`npm run check:machine-paths`); run it on your plugins from a pi checkout: `node
+apps/p4/scripts/check-machine-paths.ts <your plugin root or plugin folder>`. What else protects you: the brand (only
+`placedFolder` makes a `FolderPath`), the strict pattern of every answer and stored location, and the rule above (no
+`FolderPath` in a request's schema), which no guard sees.
 
 **Reload:** what survives is in tables and documents; writables start over. Reload every facet you touch while in
 use (a list open, a worker running), in a test.

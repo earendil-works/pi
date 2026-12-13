@@ -17,9 +17,9 @@
 // means "nothing there": any other failure fails the look (`machine-paths.ts`). Each path is full, as the agent reads
 // the file.
 
-import type { Context } from "@earendil-works/p4/v1";
+import { type Context, lastName, parentPath } from "@earendil-works/p4/v1";
 import type { ExecutionEnv } from "@earendil-works/p4/v1/server";
-import { answered, entriesOf, fromRoot, pathParts, present, type Where } from "./machine-paths.ts";
+import { answered, entriesOf, fromRoot, present, type Where } from "./machine-paths.ts";
 import type { WatchTarget } from "./project-context.ts";
 import { skillFile } from "./skill-file.ts";
 import type { FoundSkills, Skill, SkillSource, Skipped } from "./skills-list.ts";
@@ -192,10 +192,11 @@ const SKILL_FILE = "SKILL.md";
 
 /** Whether `path` is a `SKILL.md` (not a loose `.md` file). */
 function isSkillFile(path: string): boolean {
-	return pathParts(path).at(-1) === SKILL_FILE;
+	return lastName(path) === SKILL_FILE;
 }
 
 /** The name of the folder holding the file at `path`: a skill's name when its frontmatter gives none. */
 function folderName(path: string): string {
-	return pathParts(path).at(-2) ?? "";
+	// An entry's path is full on its machine: it has a folder.
+	return lastName(parentPath(path)!);
 }

@@ -1,8 +1,11 @@
 // The machine-paths guard (`scripts/check-machine-paths.ts`, `npm run check:machine-paths`) on a tree of its own: it
-// reports `node:path` in a file a page or worker facet loads (an entry, or one it imports), a `"/"` split of a
-// path-named value, and a `FolderPath` minted outside `/v1`; it passes a server facet's `node:path`, a split of a value
-// no path name holds, comments, tests, the rules' own file, and a line whose `machine-paths:` comment says why; and it
-// passes p4's own code.
+// reports `node:path` in a file a page or worker facet loads (an entry, or one it imports; a re-export too), a
+// separator's split of a path-named value (`"/"`, `"\\"`, a regular expression of separators; through `!`, line
+// breaks and more arguments), a template joining one with a separator, and a `FolderPath` minted outside `/v1` (a cast
+// across lines too); it passes a type's import of `node:path`, a server facet's `node:path`, a split of a value no path
+// name holds, comments and strings, a route constant's template, tests, the rules' own file, and a line whose
+// `machine-paths:` comment says why; it checks a plugin root or one plugin named (no `src/`); and it passes p4's own
+// code.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -14,14 +17,20 @@ import { fileURLToPath } from "node:url";
 
 const SCRIPT = fileURLToPath(new URL("../scripts/check-machine-paths.ts", import.meta.url));
 
-/** The guard's report on `root` (its exit code and lines; none for the app itself). */
-function guard(root?: string): { readonly code: number | null; readonly lines: readonly string[] } {
-	const ran = spawnSync(
-		process.execPath,
-		["--disable-warning=ExperimentalWarning", SCRIPT, ...(root === undefined ? [] : [root])],
-		{ encoding: "utf8", timeout: 60_000 },
-	);
+/** The guard's report on the folders `roots` (its exit code and lines; none: the app itself). */
+function guard(...roots: string[]): { readonly code: number | null; readonly lines: readonly string[] } {
+	const ran = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", SCRIPT, ...roots], {
+		encoding: "utf8",
+		timeout: 60_000,
+	});
 	return { code: ran.status, lines: ran.stdout.split("\n").filter((line) => line !== "") };
+}
+
+/** The places of `lines`' findings (`file:line`), the summary left out. */
+function places(lines: readonly string[]): string[] {
+	return lines
+		.filter((line) => !line.startsWith("check:"))
+		.map((line) => line.slice(0, line.indexOf(": ", line.indexOf(":") + 1)));
 }
 
 /** A tree of `files` (path to text) in a temporary root; its root. */
@@ -53,9 +62,7 @@ describe("the machine-paths guard", () => {
 		const { code, lines } = guard(root);
 		assert.equal(code, 1);
 		assert.deepEqual(
-			lines
-				.filter((line) => !line.startsWith("check:"))
-				.map((line) => line.slice(0, line.indexOf(": ", line.indexOf(":") + 1))),
+			places(lines),
 			[
 				"plugins/acme/server.ts:2",
 				"plugins/acme/server.ts:3",
@@ -66,6 +73,66 @@ describe("the machine-paths guard", () => {
 			],
 			"the guard's findings",
 		);
+	});
+
+	it("reads code, not lines: splits across lines, through `!` and with more arguments, joins, casts, re-exports", async (t) => {
+		// Astra B, round 1: each of these passed the line-based guard.
+		const root = await tree({
+			"plugins/acme/server.ts": [
+				"const a = folder",
+				'\t.split("/");',
+				'const b = a.folder!.split("/");',
+				'const c = path.split("/", 2);',
+				'const d = path.lastIndexOf("/", offset);',
+				"const e = path.split(/[\\\\/]/);",
+				'const f = home().endsWith("\\\\");',
+				"const g = `${folder}/${name}`;",
+				"const h = arg as",
+				"\tFolderPath;",
+				"const i = str<FolderPath | \"\">();",
+			].join("\n"),
+			"plugins/acme/worker.ts": 'export { join } from "node:path";\n',
+		});
+		t.after(() => rm(root, { recursive: true, force: true }));
+		const { code, lines } = guard(root);
+		assert.equal(code, 1);
+		assert.deepEqual(places(lines), [
+			"plugins/acme/server.ts:2",
+			"plugins/acme/server.ts:3",
+			"plugins/acme/server.ts:4",
+			"plugins/acme/server.ts:5",
+			"plugins/acme/server.ts:6",
+			"plugins/acme/server.ts:7",
+			"plugins/acme/server.ts:8",
+			"plugins/acme/server.ts:9",
+			"plugins/acme/server.ts:11",
+			"plugins/acme/worker.ts:1",
+		]);
+	});
+
+	it("passes comments, strings, a type's import and a route constant's template", async (t) => {
+		const root = await tree({
+			"plugins/acme/worker.ts": [
+				'// import { join } from "node:path";',
+				'import { type ParsedPath } from "node:path";',
+				'import type { FormatInputPathObject } from "node:path";',
+				"const help = 'Do not use path.split(\"/\")';",
+				"const text = `folder.split(\"/\") as FolderPath`;",
+				"const route = `${DOWNLOAD_PATH}/:workspace`;",
+				"const ratio = width / height; const re = /a/.test(path);",
+			].join("\n"),
+		});
+		t.after(() => rm(root, { recursive: true, force: true }));
+		assert.deepEqual(guard(root), { code: 0, lines: [] });
+	});
+
+	it("checks a plugin root or one plugin named, with no `src/`", async (t) => {
+		const root = await mkdtemp(join(tmpdir(), "p4-machine-paths-"));
+		t.after(() => rm(root, { recursive: true, force: true }));
+		await mkdir(join(root, "acme"));
+		await writeFile(join(root, "acme", "web.tsx"), 'import { join } from "node:path";\nconst n = dir.split("/");\n');
+		assert.deepEqual(places(guard(root).lines), ["acme/web.tsx:2", "acme/web.tsx:1"], "a plugin root");
+		assert.deepEqual(places(guard(join(root, "acme")).lines), ["web.tsx:2", "web.tsx:1"], "one plugin");
 	});
 
 	it("passes a server's node:path, other strings' splits, comments, tests, the rules and a line that says why", async (t) => {
