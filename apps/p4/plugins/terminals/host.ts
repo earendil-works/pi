@@ -34,13 +34,19 @@ import {
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { LocationInput } from "@earendil-works/p4/v1/harness";
-import { callerKey, type RemoteTerminal, SessionAccess, Things } from "@earendil-works/p4/v1/server";
+import {
+	callerKey,
+	type FileError,
+	placedFolder,
+	type RemoteTerminal,
+	SessionAccess,
+	Things,
+} from "@earendil-works/p4/v1/server";
 import {
 	type KeptTerminals,
 	MachineConnections,
 	type MachineHost,
 	type MachineKeep,
-	placedLocation,
 	reachMachine,
 } from "@earendil-works/p4/v1/server/environments";
 import type { TerminalId } from "./contract.ts";
@@ -157,7 +163,7 @@ export class TerminalHost {
 	readonly #screenWatchers = new Map<SessionId, Set<() => void>>();
 	#ghostty: Promise<Ghostty> | undefined;
 	#scope: string | undefined;
-	#ctx: Ctx<P4Principal> | undefined;
+	#ctx: Ctx | undefined;
 	#stopped = false;
 
 	constructor(
@@ -173,7 +179,7 @@ export class TerminalHost {
 	}
 
 	/** Starts under `ctx` (the object's life): reads the stored terminals, reattaches each, and goes live. */
-	async start(ctx: Ctx<P4Principal>): Promise<void> {
+	async start(ctx: Ctx): Promise<void> {
 		this.#ctx = ctx;
 		this.#scope = `${terminalsPlugin.id("kept")}:${await this.#things.pi({}, ctx)}`;
 		const rows: StoredTerminal[] = [];
@@ -271,8 +277,11 @@ export class TerminalHost {
 	async open(opening: Opening): Promise<RunningTerminal> {
 		const ctx = this.#own();
 		const { session, name, opener, cols, rows, scheme } = opening;
-		const terminals = await this.#keptTerminals(session, opening.location, ctx);
-		const location = await placedLocation(session, opening.location, ctx);
+		const at = await this.#terminalHost(session, opening.location.machine, ctx);
+		const { terminals } = at;
+		const placed = await placedFolder(at.env, opening.location.folder, ctx);
+		if (!placed.ok) throw unplaced(opening.location.folder, placed.error);
+		const location = { machine: opening.location.machine, folder: placed.value };
 		const ghostty = await this.#vtModule();
 		// A terminal's id is made here.
 		const terminal = uuidv7() as TerminalId;
@@ -337,7 +346,7 @@ export class TerminalHost {
 	 * goes on); one begun by an earlier host whose effect never finished (a restart of the server or a reload of this
 	 * plugin cut it off) is refused. `effect` runs under the host's own context: its caller giving up doesn't cut it.
 	 */
-	once(session: SessionId, key: string, effect: (ctx: Ctx<P4Principal>) => Promise<CallResult>): Promise<CallResult> {
+	once(session: SessionId, key: string, effect: (ctx: Ctx) => Promise<CallResult>): Promise<CallResult> {
 		let calls = this.#calls.get(session);
 		if (calls === undefined) {
 			calls = new Map();
@@ -370,19 +379,19 @@ export class TerminalHost {
 	}
 
 	/** Renames `running` (`""`: no name). */
-	async rename(running: RunningTerminal, name: string, ctx: Ctx<P4Principal>): Promise<void> {
+	async rename(running: RunningTerminal, name: string, ctx: Ctx): Promise<void> {
 		const { session, terminal } = running.row;
 		await this.#store.rename({ session, terminal, name }, ctx);
 		running.row = { ...running.row, name };
 	}
 
 	/** Machine `machine`'s home folder as the server reaches it from `session`; refused when it can't be reached. */
-	async homeOf(session: SessionId, machine: MachineId, ctx: Ctx<P4Principal>): Promise<FolderPath> {
+	async homeOf(session: SessionId, machine: MachineId, ctx: Ctx): Promise<FolderPath> {
 		return (await this.#reach(session, machine, ctx)).home;
 	}
 
 	/** Moves the agents' read cursor of `running` to `readAt`. */
-	async readTo(running: RunningTerminal, readAt: number, ctx: Ctx<P4Principal>): Promise<void> {
+	async readTo(running: RunningTerminal, readAt: number, ctx: Ctx): Promise<void> {
 		if (readAt <= running.row.readAt) return;
 		running.row = { ...running.row, readAt };
 		const { session, terminal } = running.row;
@@ -435,12 +444,7 @@ export class TerminalHost {
 	 * Give close the kept id before the store write can yield. A restart leaves the program for adoption;
 	 * a close or archive that already removed its row leaves us responsible for closing it.
 	 */
-	async #recordKept(
-		running: RunningTerminal,
-		terminals: KeptTerminals,
-		kept: string,
-		ctx: Ctx<P4Principal>,
-	): Promise<void> {
+	async #recordKept(running: RunningTerminal, terminals: KeptTerminals, kept: string, ctx: Ctx): Promise<void> {
 		const { session, terminal } = running.row;
 		running.row = { ...running.row, kept };
 		if (running.closed) {
@@ -452,7 +456,7 @@ export class TerminalHost {
 	}
 
 	/** Mark closed before yielding to a pending open, then close the holder even if its program has ended. */
-	async #dispose(running: RunningTerminal, ctx: Ctx<P4Principal>): Promise<void> {
+	async #dispose(running: RunningTerminal, ctx: Ctx): Promise<void> {
 		const through = this.#through.get(running.row.terminal);
 		this.#let(running);
 		if (running.row.kept !== "") await this.#kill(running.row, through, ctx);
@@ -483,7 +487,7 @@ export class TerminalHost {
 				// The keeper may have replaced this connection since the last attachment.
 			}
 		}
-		const terminals = await this.#keptTerminals(row.session, row.location, ctx);
+		const { terminals } = await this.#terminalHost(row.session, row.location.machine, ctx);
 		try {
 			await terminals.close(this.#scopeOf(), kept);
 		} catch (error) {
@@ -503,7 +507,7 @@ export class TerminalHost {
 		let remote: RemoteTerminal;
 		const early = new Early(running);
 		try {
-			const terminals = await this.#keptTerminals(session, location, ctx);
+			const { terminals } = await this.#terminalHost(session, location.machine, ctx);
 			const kept = running.row.kept === "" ? await this.#adopt(running, terminals, ctx) : running.row.kept;
 			if (running.closed) return;
 			if (kept === undefined) {
@@ -547,11 +551,7 @@ export class TerminalHost {
 	 * The kept id of `running`, whose program started but whose id was never stored (the server stopped in between):
 	 * the machine's kept terminal tagged with it, recorded now; none when there is none.
 	 */
-	async #adopt(
-		running: RunningTerminal,
-		terminals: KeptTerminals,
-		ctx: Ctx<P4Principal>,
-	): Promise<string | undefined> {
+	async #adopt(running: RunningTerminal, terminals: KeptTerminals, ctx: Ctx): Promise<string | undefined> {
 		const { terminal } = running.row;
 		const found = (await terminals.list(this.#scopeOf())).find(({ tag }) => tagOf(tag)?.terminal === terminal);
 		if (found === undefined) return undefined;
@@ -638,30 +638,34 @@ export class TerminalHost {
 	}
 
 	/** Whether `session` is archived or removed now, as the store's lines say. */
-	async #gone(session: SessionId, ctx: Ctx<P4Principal>): Promise<boolean> {
+	async #gone(session: SessionId, ctx: Ctx): Promise<boolean> {
 		const [line] = await this.#things.archivedOf({ workspaces: [session] }, ctx);
 		return line === undefined || line.archived;
 	}
 
 	/** Closes every terminal of `session` (archived or removed): programs killed, rows deleted. */
-	async #closeSession(session: SessionId, ctx: Ctx<P4Principal>): Promise<void> {
+	async #closeSession(session: SessionId, ctx: Ctx): Promise<void> {
 		for (const running of this.ofSession(session)) await this.#dispose(running, ctx);
 		await this.#store.clear({ session }, ctx);
 	}
 
 	/**
-	 * The kept terminals of `location`'s machine as the server reaches it from `session`; refused when it can't, and on
+	 * Machine `machine` as the server reaches it from `session`, with its kept terminals; refused when it can't, and on
 	 * Windows, where pi-env's daemon has no terminal (its PTY is Unix only) and would answer only `not_supported`.
 	 */
-	async #keptTerminals(session: SessionId, location: LocationInput, ctx: Ctx<P4Principal>): Promise<KeptTerminals> {
-		const at = await this.#reach(session, location.machine, ctx);
-		if (at.platform === "windows") throw noWindowsTerminals(location.machine);
-		if (at.terminals === undefined) throw noKeptTerminals(location.machine);
-		return at.terminals;
+	async #terminalHost(
+		session: SessionId,
+		machine: MachineId,
+		ctx: Ctx,
+	): Promise<MachineHost & { readonly terminals: KeptTerminals }> {
+		const at = await this.#reach(session, machine, ctx);
+		if (at.platform === "windows") throw noWindowsTerminals(machine);
+		if (at.terminals === undefined) throw noKeptTerminals(machine);
+		return { ...at, terminals: at.terminals };
 	}
 
 	/** Machine `machine` as the server reaches it from `session` now; refused when it isn't there or can't be reached. */
-	async #reach(session: SessionId, machine: MachineId, ctx: Ctx<P4Principal>): Promise<MachineHost> {
+	async #reach(session: SessionId, machine: MachineId, ctx: Ctx): Promise<MachineHost> {
 		let at: MachineHost | undefined;
 		try {
 			at = await reachMachine(this.#things, this.#keep.value, session, machine, ctx);
@@ -684,9 +688,9 @@ export class TerminalHost {
 	}
 
 	/** The host's own context, for work its caller can't cut. */
-	#own(): Ctx<P4Principal> {
+	#own(): Ctx {
 		// Set at the start, before any call reaches the host (it is published live only after).
-		return this.#ctx as Ctx<P4Principal>;
+		return this.#ctx as Ctx;
 	}
 
 	#scopeOf(): string {
@@ -779,6 +783,17 @@ export function noKeptTerminals(machine: MachineId) {
 	return invalid("args", `terminals: machine ${machine} can't keep terminals (no pi-env daemon)`, {
 		message: messages.message("noKeptTerminals"),
 	});
+}
+
+/** The refusal of folder `path`, which its machine couldn't place (`error`: what it answered), in words. */
+function unplaced(path: string, error: FileError) {
+	const message =
+		error.code === "not_found"
+			? messages.message("folderMissing", path)
+			: error.code === "not_directory"
+				? messages.message("notAFolder", path)
+				: messages.message("folderUnreadable", path, error.message);
+	return invalid("args", `terminals: the folder ${path} can't be placed: ${error.message}`, { message });
 }
 
 /** The refusal of a Windows machine: pi-env's daemon keeps no terminals there yet. */

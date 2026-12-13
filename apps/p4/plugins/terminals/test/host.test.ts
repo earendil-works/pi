@@ -7,10 +7,10 @@
 // whose kill the machine refuses is refused, the program and its row kept; an archived session's terminals are killed
 // and their rows deleted; a Windows machine is refused a terminal in words, before its daemon is asked (its PTY is
 // Unix only); a terminal opened at a typed folder works and is stored at the folder as the machine spells it, a missing
-// one refused.
+// one or a file refused in words.
 
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
@@ -132,16 +132,14 @@ describe("opening", () => {
 		await as(w, w.owner, (terminals, ctx) => terminals.open({ at, size: { cols: 80, rows: 24 } }, ctx));
 		const [row] = await rowsWhen((rows) => rows.length === 1, "the row");
 		assert.deepEqual(row?.location, { machine: w.device, folder: join(w.dir, "src") });
-		await assert.rejects(
+		// Placed through the machine the host reached for its terminals, refused in the terminals' own words.
+		const openAt = (folder: string) =>
 			as(w, w.owner, (terminals, ctx) =>
-				terminals.open(
-					{ at: { machine: w.device, folder: join(w.dir, "missing") }, size: { cols: 80, rows: 24 } },
-					ctx,
-				),
-			),
-			/can't be placed/,
-			"a missing folder refused",
-		);
+				terminals.open({ at: { machine: w.device, folder }, size: { cols: 80, rows: 24 } }, ctx),
+			);
+		await refused(openAt(join(w.dir, "missing")), "invalid", "folderMissing");
+		await writeFile(join(w.dir, "a.txt"), "");
+		await refused(openAt(join(w.dir, "a.txt")), "invalid", "notAFolder");
 	});
 });
 
