@@ -19,7 +19,7 @@ import { chmod, mkdir, mkdtemp, open, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { type Context, sqliteBackend } from "@earendil-works/p4/v1";
+import { type Context, epochOf, sqliteBackend } from "@earendil-works/p4/v1";
 import {
 	FileSyncStateStore,
 	LOG_START,
@@ -34,17 +34,33 @@ import { backupPlugin } from "./plugin.ts";
 import { bookmarksOf } from "./uploader.ts";
 
 /**
- * The Pis' backups at `remote`, each its device and the name its server store's description gives (the machine it ran
- * on: `server-backup.ts`), `null` without one: what a restore offers to choose from (the onboarding's "which backup?",
- * or `--device`).
+ * The Pis' backups at `remote`, newest first, each as its server store's description tells it (`server-backup.ts`):
+ * the machine it ran on, when it last backed up and how many sessions it held then; a field the description lacks or
+ * holds malformed is `null` (a backup from before it was written), and a backup without a time comes last. What a
+ * restore offers to choose from (the onboarding's "which backup?", or `--device`).
  */
 export async function backupsAt(remote: SessionSyncStore, context: Context): Promise<PiBackup[]> {
 	const stores = await storesAt(remote, context);
-	return devicesIn(stores).map((device) => {
-		// The target's data (a trust boundary): a name only when the description holds one.
-		const name = stores.get(`${SERVER}${device}`)?.meta?.name;
-		return { device, name: typeof name === "string" ? name : null };
+	const backups = devicesIn(stores).map((device) => {
+		// The target's data (a trust boundary): each field only when the description holds it as written.
+		const meta = stores.get(`${SERVER}${device}`)?.meta;
+		const { name, backedUpAt, sessions } = meta ?? {};
+		return {
+			device,
+			name: typeof name === "string" ? name : null,
+			backedUpAt: isWhole(backedUpAt) && backedUpAt <= LAST_TIME ? epochOf(backedUpAt) : null,
+			sessions: isWhole(sessions) ? sessions : null,
+		};
 	});
+	return backups.sort((a, b) => (b.backedUpAt ?? -1) - (a.backedUpAt ?? -1));
+}
+
+/** The latest time a `Date` holds: a description's time past it is none (the card could not show it). */
+const LAST_TIME = 8.64e15;
+
+/** Whether `value` is a whole number, not negative: a time in milliseconds or a count, as a description holds them. */
+function isWhole(value: unknown): value is number {
+	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 /** The stores at a target, each name with the head of its history (`LOG_START`: nothing published) and description. */

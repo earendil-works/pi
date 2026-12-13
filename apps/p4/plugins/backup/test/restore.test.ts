@@ -5,8 +5,9 @@
 //   the two sessions (the deleted one stays gone, the other Pi's is not taken), each with its sync state where its
 //   uploads look, so a new commit goes up in the same history (no copy);
 // - which backup: a folder with two Pis' backups is refused without a device named, naming both, and with a device it
-//   does not hold; `backupsAt` lists both, by the name their store's description gives (a name of another shape is
-//   none); a server store with nothing published (a first backup cut off) is none;
+//   does not hold; `backupsAt` lists each, newest first, by what its store's description gives: the machine's name,
+//   when it last backed up and its sessions (a field missing or of another shape is none, and a backup without a time
+//   comes last); a server store with nothing published (a first backup cut off) is none;
 // - what a restore takes: a session by the slot at its history's head, whatever the listing's order; a failing pull
 //   hands out no more sessions and joins the started ones before the restore rejects;
 // - a data directory that holds anything is refused: a restore writes a new Pi only.
@@ -95,6 +96,32 @@ async function newSession(t: TestServer, name: string): Promise<SessionId> {
 /** Commits row `n` to session `session`'s store, through its worker (started for it). */
 async function write(t: TestServer, session: SessionId, n: number): Promise<void> {
 	await t.host.root(async (ctx) => (await ctx.get(BackupProbe, { session })).write(n, ctx), context);
+}
+
+/** A day, in milliseconds: the descriptions' times. */
+const DAY = 86_400_000;
+
+/** Runs `fn` on a folder holding a published server store for each of `devices` (`server-<device>`). */
+async function withServerStores(
+	devices: readonly string[],
+	fn: (remote: FileSystemSyncRemote) => Promise<void>,
+): Promise<void> {
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-restore-list-")));
+	const writer = await storeWithWriter();
+	try {
+		const folder = join(dir, "backups");
+		await mkdir(folder);
+		const remote = new FileSystemSyncRemote(new NodeExecutionEnv({ cwd: folder }), folder);
+		await writer.add(1);
+		for (const device of devices) {
+			const body = await archived(writer);
+			await remote.putBatch(`server-${device}`, 0, writer.store.lastSeq, device, body, context, { archive: true });
+		}
+		await fn(remote);
+	} finally {
+		await writer.close();
+		await rm(dir, { recursive: true, force: true });
+	}
 }
 
 describe("a Pi restored", () => {
@@ -197,16 +224,6 @@ describe("which backup", () => {
 					archive: true,
 				});
 			}
-			// A Pi's server store names its machine in its description; a name of another shape is none.
-			await remote.putMeta("server-a", { name: "Laptop" }, context);
-			await remote.putMeta("server-b", { name: 7 }, context);
-			assert.deepEqual(
-				(await backupsAt(remote, context)).sort((x, y) => x.device.localeCompare(y.device)),
-				[
-					{ device: "a", name: "Laptop" },
-					{ device: "b", name: null },
-				],
-			);
 			const target = join(dir, "restored");
 			await mkdir(target);
 			const refused = async (device?: string) => {
@@ -223,6 +240,36 @@ describe("which backup", () => {
 			await writer.close();
 			await rm(dir, { recursive: true, force: true });
 		}
+	});
+
+	it("lists each Pi's backup newest first by its description, one without a time last", async () => {
+		await withServerStores(["a", "b", "c"], async (remote) => {
+			// A Pi's server store describes itself (`description.ts`); one from before the time was written names only
+			// its machine.
+			await remote.putMeta("server-a", { name: "Laptop", backedUpAt: 2 * DAY, sessions: 3 }, context);
+			await remote.putMeta("server-b", { name: "Desk" }, context);
+			await remote.putMeta("server-c", { name: "Laptop", backedUpAt: 5 * DAY, sessions: 0 }, context);
+			assert.deepEqual(await backupsAt(remote, context), [
+				{ device: "c", name: "Laptop", backedUpAt: 5 * DAY, sessions: 0 },
+				{ device: "a", name: "Laptop", backedUpAt: 2 * DAY, sessions: 3 },
+				{ device: "b", name: "Desk", backedUpAt: null, sessions: null },
+			]);
+		});
+	});
+
+	it("takes a description's field of another shape, or a time past a date's range, as none", async () => {
+		await withServerStores(["a", "b"], async (remote) => {
+			// The target's data may hold anything.
+			await remote.putMeta("server-a", { name: 7, backedUpAt: "today", sessions: -1 }, context);
+			await remote.putMeta("server-b", { name: "Desk", backedUpAt: Number.MAX_SAFE_INTEGER, sessions: 1 }, context);
+			assert.deepEqual(
+				(await backupsAt(remote, context)).sort((x, y) => x.device.localeCompare(y.device)),
+				[
+					{ device: "a", name: null, backedUpAt: null, sessions: null },
+					{ device: "b", name: "Desk", backedUpAt: null, sessions: 1 },
+				],
+			);
+		});
 	});
 
 	it("is none for a first server backup cut off before its first slot: nothing offered, refused", async () => {

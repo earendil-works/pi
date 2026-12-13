@@ -3,6 +3,7 @@
 import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/backup";
 
+/** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 export const catalog = {
@@ -43,7 +44,9 @@ export const catalog = {
 		restoreFolder: "Ein Ordner",
 		restoreWhose: "Wessen Sicherung?",
 		restoreNone: "Dort liegt keine Sicherung eines Pi.",
-		restoreDevice: (name: string, device: string) => `${name} · ${device}`,
+		restoreBackup: (name: string, at: number, sessions: number) =>
+			`${name} · zuletzt gesichert ${formatTime(at, WHEN)} · ${sessions === 1 ? "1 Sitzung" : `${sessions} Sitzungen`}`,
+		restoreBackupUnknown: (name: string) => `${name} · letzte Sicherung unbekannt`,
 		restoreUnnamed: "Ein Pi",
 		restoreBack: "Zurück",
 		restoreDone: "Dein Pi wird wiederhergestellt… Diese Seite lädt neu, sobald es bereit ist.",

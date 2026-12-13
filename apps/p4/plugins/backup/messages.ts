@@ -4,7 +4,7 @@
 import { formatTime } from "@earendil-works/p4/v1";
 import { backupPlugin } from "./plugin.ts";
 
-/** How `since` shows when a session's state began: one options object, so one formatter per reader's language. */
+/** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** The backup plugin's messages, by key. */
@@ -43,7 +43,9 @@ export const messages = backupPlugin.messages({
 		restoreFolder: "A folder",
 		restoreWhose: "Whose backup?",
 		restoreNone: "There is no Pi's backup there.",
-		restoreDevice: (name: string, device: string) => `${name} · ${device}`,
+		restoreBackup: (name: string, at: number, sessions: number) =>
+			`${name} · last backed up ${formatTime(at, WHEN)} · ${sessions === 1 ? "1 session" : `${sessions} sessions`}`,
+		restoreBackupUnknown: (name: string) => `${name} · last backup not known`,
 		restoreUnnamed: "A Pi",
 		restoreBack: "Back",
 		restoreDone: "Restoring your Pi… This page reloads once it's ready.",

@@ -2,14 +2,15 @@
 // taken only as the request reads it), a slot's upload names the server and the archive in its path and carries the
 // bearer and the protocol header; Radius's conflicts map to Chord's results (a taken slot, another head, an integrity
 // conflict as another head) and an unknown one is an error; reads and description writes carry the protocol too; a
-// missing session lists empty and a missing description is none; a session is deleted with DELETE; a malformed answer
-// fails.
+// missing session lists empty and a missing description is none; the listing's descriptions reach a restore's list
+// (`backupsAt`: when each Pi last backed up, newest first); a session is deleted with DELETE; a malformed answer fails.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { SYNC_PROTOCOL } from "@earendil-works/p4/v1/server";
 import { RadiusSyncRemote } from "../radius-remote.ts";
+import { backupsAt } from "../restore.ts";
 
 const SERVER = "01234567-89ab-4def-8123-456789abcdef";
 const SESSION = "6f1c2b0e-3d4a-4b5c-8d6e-7f8091a2b3c4";
@@ -143,6 +144,23 @@ describe("reading", () => {
 			cursor: "9",
 			more: false,
 		});
+	});
+
+	it("hands each store's description through to a restore's list, its time and count", async () => {
+		const day = 86_400_000;
+		const page = {
+			sessions: [
+				{ id: "server-a", head: 4, meta: { name: "laptop", backedUpAt: 2 * day, sessions: 3 } },
+				{ id: "server-b", head: 9, meta: { name: "laptop", backedUpAt: 5 * day, sessions: 7 } },
+				{ id: SESSION, head: 3, meta: null },
+			],
+			cursor: 9,
+			more: false,
+		};
+		assert.deepEqual(await backupsAt(remote(Response.json(page)), context), [
+			{ device: "b", name: "laptop", backedUpAt: 5 * day, sessions: 7 },
+			{ device: "a", name: "laptop", backedUpAt: 2 * day, sessions: 3 },
+		]);
 	});
 
 	it("deletes a session with DELETE on its path, and fails when Radius refuses", async () => {

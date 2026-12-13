@@ -1,8 +1,8 @@
 // The owner's restore card (`RestoreBackup`), on a new Pi only (`isNew`): where the backup is, a folder on one of the
 // Pi's machines (the settings' `LocationPicker`) or the owner's Radius account (the Pi signed in to it first: the target
-// refuses otherwise, and the card says why); then whose backup, the Pis found there by the machine each ran on and the
-// end of its device id (`backupsIn`: a new id is a UUIDv7, whose start is its time, the same for devices made within the
-// same 65 seconds; its end is random, in an older UUIDv4 too); then
+// refuses otherwise, and the card says why); then whose backup, the Pis found there newest first, each by the machine it
+// ran on, when it last backed up and how many sessions it held (`backupsIn`): what a person tells two Pis of one
+// machine apart by, where a device id would be a random string; then
 // Restore (`restore`): the server stages that Pi and restarts into it; the card waits for the page's connection to go
 // and come back (`PageConnection`: the server restarted, as the restored Pi) and reloads the page into it. Nothing for
 // anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole.
@@ -110,14 +110,16 @@ function RestoreIn({ pi }: { readonly pi: WorkspaceId }) {
 					<>
 						<Text>{t("restoreWhose")}</Text>
 						<Stack align="start" gap="small">
-							{step.backups.map(({ device, name }) => (
+							{step.backups.map(({ device, name, backedUpAt, sessions }) => (
 								<Button
 									data-backup-restore-device={device}
 									disabled={action.pending}
 									key={device}
 									onClick={() => restore(step.target, device)}
 								>
-									{t("restoreDevice", name ?? t("restoreUnnamed"), device.slice(-8))}
+									{backedUpAt === null || sessions === null
+										? t("restoreBackupUnknown", name ?? t("restoreUnnamed"))
+										: t("restoreBackup", name ?? t("restoreUnnamed"), backedUpAt, sessions)}
 								</Button>
 							))}
 							<Button onClick={() => setStep({ kind: "where" })}>{t("restoreBack")}</Button>

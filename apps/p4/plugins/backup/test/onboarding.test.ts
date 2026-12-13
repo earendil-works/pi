@@ -118,7 +118,7 @@ describe("whether a Pi is new", () => {
 const isNew = (world: BackupWorld) => asOwner(world, (backup, ctx) => backup.isNew({}, ctx));
 
 describe("the backups in a folder", () => {
-	it("are listed by device, with no name where their store gave none", async () => {
+	it("are listed by device, with no name, time or sessions where their store gave none", async () => {
 		await withBackup(async (world) => {
 			await backedUp(world, "a");
 			await backedUp(world, "b");
@@ -126,8 +126,8 @@ describe("the backups in a folder", () => {
 			assert.deepEqual(
 				[...found].sort((x, y) => x.device.localeCompare(y.device)),
 				[
-					{ device: "a", name: null },
-					{ device: "b", name: null },
+					{ device: "a", name: null, backedUpAt: null, sessions: null },
+					{ device: "b", name: null, backedUpAt: null, sessions: null },
 				],
 			);
 		});
@@ -245,11 +245,14 @@ describe("a new Pi restored and restarted", () => {
 			const target = await folderOn(fresh, folder);
 			await heldByOwner(fresh, async (backup) => {
 				assert.equal(await backup.isNew({}, context), true, "a fresh Pi is new");
+				const found = await backup.backupsIn(target, context);
 				assert.deepEqual(
-					await backup.backupsIn(target, context),
+					found.map(({ device, name }) => ({ device, name })),
 					[{ device, name: hostname().replace(/\.local$/, "") }],
 					"the folder holds the old Pi's backup, named by the machine it ran on",
 				);
+				// Its time and count: `server-backup.test.ts`.
+				assert.equal(typeof found[0]?.backedUpAt, "number", "with when it last backed up");
 				await backup.restore({ target, device }, context);
 			});
 			fresh = await fresh.restart(context);
