@@ -6,10 +6,11 @@
 // opens with the focus (`~thing/<thing>`, a push) shown where it lives, a second as a tab in that pane, a drag of it to
 // the pane's edge splits it off and the next open goes where it landed; a press on a card in the transcript while a
 // thing is focused focuses the transcript in place (a replace, back to the entry below where that one shows the
-// transcript focused), so the open after it is one push; the agent's open (no focus; its card pressed from the
-// keyboard, as the agent's own open comes with no press) moves no history
-// and keeps the address, its tab active in a pane not focused, inactive with its dot in the focused one until shown;
-// closing the last view gives the transcript the whole area; a reload keeps the layout and the focused view; a session
+// transcript focused), so the open after it is one push; a press
+// waiting behind a traversal composes with the view's replace after it; a press folding onto a deep link's entry below
+// keeps the document; the agent's open (no focus; its card pressed from the keyboard, as the agent's own open comes
+// with no press) moves no history and keeps the address, its tab active in a pane not focused, inactive with its dot in
+// the focused one until shown; closing the last view gives the transcript the whole area; a reload keeps the layout and the focused view; a session
 // met archived drops its stored area; a part the registry doesn't have and `~thing` where no session is focused fall
 // back in place. Shots at 1300 px. Placed by another app (`SessionFrame`, `test/plugins/coding-frame-probe`), at both
 // widths, two frames side by side each open, move and close their own views, the address and the history untouched,
@@ -44,6 +45,7 @@ import {
 	writeCall,
 } from "../../../test/coding-area.ts";
 import { codingWorld } from "../../../test/coding-world.ts";
+import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import { at, historyMoves, recordHistory } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
@@ -51,6 +53,9 @@ import { areaGridKey, TRANSCRIPT } from "../area-grid.ts";
 
 /** The shares of the area's splits, in document order, as the grid writes them. */
 const SHARES = `[...document.querySelectorAll("[data-coding-area] [data-share]")].map((cell) => cell.dataset.share)`;
+
+/** The area's shares as one text, to tell a resize. */
+const SHARES_TEXT = `${SHARES}.join(" ")`;
 
 /** An expression: whether the pane `pane` is the active one of its group (its view drawn). */
 function drawn(pane: string): string {
@@ -230,6 +235,83 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click(`[data-coding-area] [data-pane-tab='${thingPane(notes)}'] [role='tab']`);
 			await page.browser.wait(drawn(thingPane(notes)));
 			await gone(page, `[data-pane-unseen='${thingPane(notes)}']`);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, ERNDL-1734 round 1: a press waiting behind a traversal left the view's own replace in the stored area only,
+	// and its address landed after it, without it. Also across a render in between (a resize from the keyboard), with
+	// the replace from the keyboard (no press of its own to focus Notes again).
+	it("composes a press waiting behind a traversal with the view's own replace after it", async () => {
+		for (const between of [false, true]) {
+			const { w, deployFix } = await areaWorld(DESKTOP);
+			try {
+				const { page } = w;
+				await page.browser.click(`[data-coding-side-toggle='${NOTES}']`);
+				await at(page, address(deployFix, ["~side", NOTES]));
+				await page.browser.wait(`document.querySelector("[data-side-page='start']") !== null`);
+				await settledArea(page);
+				await page.browser.evaluate(TRACK_TRAVERSALS);
+				await page.browser.evaluate(HOLD_TRAVERSALS);
+				// Chat focused in place, folded onto the entry below: its traversal held.
+				await page.browser.click(`[data-coding-area] [data-pane='${TRANSCRIPT}']`);
+				await at(page, address(deployFix));
+				await page.browser.wait(
+					`document.querySelector("[data-coding-area]").dataset.codingArea === "${TRANSCRIPT}"`,
+				);
+				if (between) {
+					// A press in Notes (its focus waits behind the traversal), the area drawn again, then its own replace.
+					await page.browser.click(`[data-coding-area] [data-pane='${sidePane(NOTES)}']`);
+					const shares = await page.browser.evaluate<string>(SHARES_TEXT);
+					await page.browser.evaluate(`document.querySelector("[data-coding-area] [data-pane-divider]").focus()`);
+					for (const type of ["keyDown", "keyUp"])
+						await page.browser.call("Input.dispatchKeyEvent", {
+							type,
+							key: "ArrowRight",
+							code: "ArrowRight",
+							windowsVirtualKeyCode: 39,
+						});
+					await page.browser.wait(`${SHARES_TEXT} !== ${JSON.stringify(shares)}`);
+					await page.browser.evaluate(`document.querySelector("[data-side-replace]").focus()`);
+					await page.browser.enter();
+				} else {
+					// A press in Notes (its focus waits behind the traversal) on its own replace.
+					await page.browser.click("[data-side-replace]");
+				}
+				await page.browser.evaluate("window.releaseTraversals()");
+				await page.browser.evaluate(TRAVERSALS_SETTLED);
+				assert.equal(
+					await page.browser.evaluate("location.pathname + location.search"),
+					address(deployFix, ["~side", NOTES, "start-again"]),
+					"the view's replace after the press",
+				);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		}
+	});
+
+	// Astra, ERNDL-1734 round 1 (it held): a press folding onto a deep link's entry below stays in the document.
+	it("keeps the document when a press in a deep-linked view folds onto the entry below", async () => {
+		const { w, deployFix } = await areaWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await page.browser.wait(`document.querySelector("[data-composer]") !== null`);
+			await page.open(address(deployFix, ["~side", NOTES]));
+			await page.browser.wait(
+				`document.querySelector("[data-side-page='start']") !== null && document.querySelector("[data-composer]") !== null`,
+			);
+			await settledArea(page);
+			await page.browser.evaluate("window.documentMarker = true");
+			await page.browser.evaluate(TRACK_TRAVERSALS);
+			await page.browser.click(`[data-coding-area] [data-pane='${TRANSCRIPT}']`);
+			await page.browser.evaluate(TRAVERSALS_SETTLED);
+			await page.browser.wait(`document.querySelector("[data-composer]") !== null`);
+			await at(page, address(deployFix));
+			assert.equal(await page.browser.evaluate("window.documentMarker"), true, "the same document");
 			noErrors(w);
 		} finally {
 			await w.close();

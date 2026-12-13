@@ -349,6 +349,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no history step",
 	},
 	{
+		rule: "ERNDL-1734: a press inside a view focuses it in place",
+		file: `${C}/area-moves.ts`,
+		find: 'else moveTo(latest.current, view, "replace");',
+		replace: "else show(latest.current, view);",
+		tests: AREA,
+		fails: "the next open",
+	},
+	{
+		rule: "ERNDL-1734: a focus the actions moved the route to stays theirs until the route changes",
+		file: `${C}/area-moves.ts`,
+		find: "focused: moved?.focused ?? focused,",
+		replace: "focused,",
+		tests: AREA,
+		fails: "the view's replace after the press",
+	},
+	{
 		rule: "ERNDL-1314: on a phone a move between two views replaces, so Back lands on Chat",
 		file: `${C}/area-moves.ts`,
 		find: "const between = narrow && focused !== TRANSCRIPT && view !== undefined;",

@@ -6066,7 +6066,7 @@ address, desktop and phone alike:
 | write what draws into an address lacking it (`?app=` or `?view=`), fall back from a malformed piece | no step: replaced |
 | pick an app from the switcher or a tile (`?app=`), or Home | a step; moves from there stay in that app until one reaches a workspace opening with another |
 | navigate to the address shown (a row of the place one is on, a link to the screen under a sheet) | no step: the entry renewed in place (a new screen, as a link to the page shown reloads it in a browser), or an open stack of sheets closes, back to the entry under it |
-| a replace that would give the entry the address of the one below it (a view closed, a page gone up) | the replace, then back to the entry below: no two entries in a row show one screen |
+| a replace that would give the entry the address of the one below it (a view closed, a page gone up, a press focusing a pane) | the replace, then back to the entry below, so Back always moves. The limit: the entry replaced stays ahead, so a later Forward can land once on an entry showing the screen it came from (no two entries in a row show one screen, but for that one) |
 | a target shown at an address turns unreadable (deleted, archived, access lost) | no step: replaced by the nearest place above it the reader sees, its `?app=` kept |
 | open tree nodes, drag, resize, collapse the tree | nothing |
 | open a Settings face in the coding app (`~settings`) | a step |

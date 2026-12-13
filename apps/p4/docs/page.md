@@ -434,8 +434,10 @@ const sheet = useSheet();
   `links.replace`, a press inside a pane focusing it (`PaneLayout`'s `onFocus` with `by: "press"`: the host replaces,
   so a press that opens something is one step). No step:
   a navigation to the address shown (the entry renewed in place, a new screen; an open sheet closes instead). A
-  replace that would repeat the entry below goes back to it, so no two entries in a row show one screen; a place gone
-  while shown is replaced by the nearest place above. Full table: target-api §21 "Back, reload, links".
+  replace that would repeat the entry below goes back to it, so Back always moves; the entry it replaced stays ahead,
+  so a later Forward can land once on an entry showing the screen it left (after a press focusing a pane, a view
+  closed: the limit of no two entries in a row showing one screen); a place gone while shown is replaced by the
+  nearest place above. Full table: target-api §21 "Back, reload, links".
 
 ## The address and links
 

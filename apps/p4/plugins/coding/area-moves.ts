@@ -66,8 +66,8 @@ export type AreaMoves = {
 /** What changes the area, each acting on the area, the focus and the route as they are at the call. */
 export type AreaActions = {
 	/**
-	 * Focuses the view `pane` (the transcript too): by its tab, a bar or a chip as `show` steps, by a press inside it in
-	 * place (a replace).
+	 * Focuses the view `pane` (the transcript too): by its tab, a bar or a chip as an open with the focus does, by a
+	 * press inside it in place (a replace).
 	 */
 	focus(pane: PaneId, how: PaneFocus): void;
 	/** Closes the views `panes`; when the focus moves, the address is replaced (no Back step). */
@@ -108,9 +108,23 @@ export function useAreaMoves(
 	useEffect(() => {
 		if (grid !== stored) setStored(grid);
 	}, [grid, stored, setStored]);
-	// What the actions read: set by each render; the area's changes made before the next render compose.
-	const latest = useRef<Latest>({ grid, focused, route, conversation, setStored, narrow, entries });
-	latest.current = { grid, focused, route, conversation, setStored, narrow, entries };
+	// What the actions read: set by each render; the area's changes made before the next render compose. A focus the
+	// actions moved the route to stays theirs while the route is the one they moved (the route object is the same while
+	// its piece is): its move may wait behind a traversal of the history owner's, and what the person does meanwhile (a
+	// press, then a button's replace in that view) composes with it. Once the route changed (the move made, or the
+	// person's Back dropping it), the route's focus is theirs again.
+	const latest = useRef<Latest>({ grid, focused, moved: undefined, route, conversation, setStored, narrow, entries });
+	const moved = latest.current.moved?.route === route ? latest.current.moved : undefined;
+	latest.current = {
+		grid,
+		focused: moved?.focused ?? focused,
+		moved,
+		route,
+		conversation,
+		setStored,
+		narrow,
+		entries,
+	};
 	const act = useMemo(() => areaActions(latest), []);
 	const side = useMemo<SessionSide>(
 		() => ({
@@ -140,10 +154,12 @@ export function useAreaMoves(
 	);
 }
 
-/** What the actions read, set by each render (`grid` also by each write). */
+/** What the actions read, set by each render (`grid` also by each write, `focused` and `moved` by each move). */
 type Latest = {
 	grid: AreaGrid;
-	readonly focused: PaneId;
+	focused: PaneId;
+	/** The focus the actions last moved the route to, over the route as it was then (see `useAreaMoves`). */
+	moved: { readonly route: ViewRoute<CodingRoute>; readonly focused: PaneId } | undefined;
 	readonly route: ViewRoute<CodingRoute>;
 	/** The conversation the area is bound to (`null`: the main one). */
 	readonly conversation: ConversationKey | null;
@@ -162,33 +178,30 @@ function areaActions(latest: { current: Latest }): AreaActions {
 	};
 	const actions: AreaActions = {
 		focus: (pane, { by }) => {
-			const { grid, focused, route, conversation } = latest.current;
+			const { grid, focused } = latest.current;
 			if (pane === focused) return;
 			const view = pane === TRANSCRIPT ? undefined : grid.views[pane];
 			if (by === "tab") show(latest.current, view);
-			else if (view === undefined) route.replace(transcriptRoute(conversation));
-			else route.replace(routeOfView(view, conversation), view.piece);
+			else moveTo(latest.current, view, "replace");
 		},
 		close: (panes) => {
-			const { grid, focused, route, conversation, narrow } = latest.current;
+			const { grid, focused, narrow } = latest.current;
 			const closed = closeViews(grid, panes, focused);
 			write(() => closed.grid);
 			if (closed.focus === focused) return;
 			// On a phone closing the shown view shows Chat, as Back from any view does.
 			const view = closed.focus === TRANSCRIPT || narrow ? undefined : closed.grid.views[closed.focus];
-			if (view === undefined) route.replace(transcriptRoute(conversation));
-			else route.replace(routeOfView(view, conversation), view.piece);
+			moveTo(latest.current, view, "replace");
 		},
 		arrange: (tree) => write((grid) => arranged(grid, tree)),
 		piece: (pane, piece, how) => {
-			const { grid, focused, route, conversation, narrow } = latest.current;
+			const { grid, focused, narrow } = latest.current;
 			const view = grid.views[pane];
 			if (view === undefined) return;
 			if (pane !== focused) {
 				if (how === "push") show(latest.current, { ...view, piece });
 				else write((now) => withPiece(now, pane, piece));
-			} else if (how === "push" && !narrow) route.go(routeOfView(view, conversation), piece);
-			else route.replace(routeOfView(view, conversation), piece);
+			} else moveTo(latest.current, { ...view, piece }, how === "push" && !narrow ? "push" : "replace");
 		},
 		seen: (pane) => write((grid) => seen(grid, pane)),
 		toggle: (part) => {
@@ -239,13 +252,25 @@ function openIn(latest: { current: Latest }, asked: Asked, options: SideOpenOpti
  * or to the transcript and a replace between two views. Nothing when it is focused already at that piece.
  */
 function show(now: Latest, view: AreaView | undefined): void {
-	const { focused, route, narrow, conversation } = now;
+	const { focused, route, narrow } = now;
 	const pane = view === undefined ? TRANSCRIPT : paneOfView(view);
 	if (pane === focused && (view === undefined || samePiece(view.piece, route.inner))) return;
 	const between = narrow && focused !== TRANSCRIPT && view !== undefined;
-	if (view === undefined) route.go(transcriptRoute(conversation));
-	else if (between) route.replace(routeOfView(view, conversation), view.piece);
-	else route.go(routeOfView(view, conversation), view.piece);
+	moveTo(now, view, between ? "replace" : "push");
+}
+
+/**
+ * Moves the route to `view` (`undefined`: the transcript) at its piece, a push or a replace; its pane is the actions'
+ * focus from now on, until the route changes (`Latest.moved`).
+ */
+function moveTo(now: Latest, view: AreaView | undefined, how: "push" | "replace"): void {
+	const { route, conversation } = now;
+	const focused = view === undefined ? TRANSCRIPT : paneOfView(view);
+	now.moved = { route, focused };
+	now.focused = focused;
+	const value = view === undefined ? transcriptRoute(conversation) : routeOfView(view, conversation);
+	if (how === "push") route.go(value, view?.piece);
+	else route.replace(value, view?.piece);
 }
 
 /** The transcript focused. */
