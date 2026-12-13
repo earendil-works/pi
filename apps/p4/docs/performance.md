@@ -167,9 +167,13 @@ fixture: pin it at two sizes when the rule is "constant".
   renders per row against the frames drawn:
 
 ```ts
-// plugins/transcript/test/transcript-view.test.ts: "a streamed answer renders its own row once per frame at most"
-				const others = Object.entries(renders).filter(([key]) => key !== streamed && before.has(key));
-				assert.deepEqual(others, [], `no committed row rendered: ${JSON.stringify(renders)}`);
+// plugins/transcript/test/transcript-view.test.ts: "a streamed answer renders its own row once per frame at most, and
+// no committed row" (excerpt); a row mounted again meanwhile updates as its parts mount: not a render of a row drawn
+// all along
+				const others = Object.entries(updates).filter(
+					([key]) => key !== streamed && before.has(key) && mounts[key] === undefined,
+				);
+				assert.deepEqual(others, [], `no committed row rendered: ${JSON.stringify(updates)}`);
 				assert.ok(renders[streamed]! <= drawn + 2, `${renders[streamed]} renders in ${drawn} frames`);
 ```
 

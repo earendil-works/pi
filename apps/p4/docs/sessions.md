@@ -137,8 +137,15 @@ ticks: {
 	send: { gives: ["submit", "withdraw"] },
 	stop: { gives: ["abort"] },
 },
-// sessions/agent-conversation.ts
-host.serve(AgentConversation, factory, { admit: admitBySessionAccess(AgentConversation) });
+// sessions/agent-conversation.ts (shortened)
+host.serve(
+	AgentConversation,
+	({ conversation }, _principal, _admitted, self) => {
+		const harness = self.registry(SessionHarness);
+		// … the members (`view`, `entries`, `image`, `submit`, `withdraw`, `abort`), each opening the harness for its call
+	},
+	{ admit: admitBySessionAccess(AgentConversation) },
+);
 ```
 
 ### Reports, the start pass
