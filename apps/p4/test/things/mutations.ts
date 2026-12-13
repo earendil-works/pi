@@ -3844,6 +3844,15 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/notes/test/notes-view.test.ts"],
 	},
 	{
+		// The hook's Node cases, on page stand-ins (`test/action.test.tsx`).
+		rule: "useAction stays pending while any of overlapping calls is out",
+		file: "src/api/v1/web/action.ts",
+		find: "before.owner === owner ? { owner, running: before.running - 1, error: error ?? before.error } : before,",
+		replace: "before.owner === owner ? { owner, running: 0, error: error ?? before.error } : before,",
+		tests: ["test/action.test.tsx"],
+		fails: "the first call is still out",
+	},
+	{
 		rule: "a run cut off by five crashes is started again (never given up)",
 		file: "src/things/jobs.ts",
 		find: 'if (outcome.kind !== "failed" || outcome.error.kind !== "restart_limit") return;',
@@ -5495,10 +5504,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1476: a person's details hold Person naming their groups (in a browser)",
 		file: "plugins/things/person-details.tsx",
-		// The name part holds with the details' read set, so whichever holds first follows both.
-		find: 'const hold = usePerson(useAdmitted(person), GROUPS);\n\treturn hold.kind === "ready" ? <NamePart',
-		replace:
-			'const hold = usePerson(useAdmitted(person), ["info"] as const);\n\treturn hold.kind === "ready" ? <NamePart',
+		// The page holds the person once for its name and details parts (`PersonHeld`, naming their groups): undone, each
+		// part holds on its own, the name reading the info alone, and the groups come in a follow of their own.
+		find: "return shared?.person === person ? shared.hold : undefined;",
+		replace: "return undefined;",
 		tests: ["plugins/things/test/person-view.test.ts"],
 	},
 	{

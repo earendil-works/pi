@@ -13,14 +13,14 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the chip: a failing plugin comes first",
 		file: `${C}/chip-state.ts`,
-		find: 'if (failingPlugins(failures).size > 0) return { kind: "failed" };',
+		find: "if (failingPlugins(failures).size > 0) return FAILED;",
 		replace: "",
 		tests: [`${C}/test/chip-state.test.ts`],
 	},
 	{
 		rule: "the chip: changed base files need a restart",
 		file: `${C}/chip-state.ts`,
-		find: 'if (marks.base.length > 0) return { kind: "restart" };',
+		find: "if (marks.base.length > 0) return RESTART;",
 		replace: "",
 		tests: [`${C}/test/chip-state.test.ts`],
 	},
