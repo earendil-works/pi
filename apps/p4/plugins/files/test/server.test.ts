@@ -345,7 +345,11 @@ describe("one file, one chip key", () => {
 		);
 		const leaf = (await search("./linked", context)).find(({ label }) => label === "linked/");
 		const inside = (await search("./linked/", context)).find(({ hint }) => hint === "Mention this folder");
-		assert.deepEqual([leaf?.subject.path, leaf?.continueWith], [join(dir, "real"), "./linked/"]);
+		assert.deepEqual(
+			[leaf?.subject.path, leaf?.continueWith],
+			[join(dir, "real"), "./linked/"],
+			"a link's chip is what it leads to",
+		);
 		assert.equal(leaf?.key, inside?.key);
 		const file = (await search("./file-li", context)).find(({ label }) => label === "file-link");
 		assert.equal(file?.subject.path, join(dir, "a.txt"));

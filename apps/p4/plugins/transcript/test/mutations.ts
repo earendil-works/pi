@@ -748,6 +748,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/model-choice.stand-ins.test.tsx`],
 		fails: "the second pick went with the first still out",
 	},
+	{
+		rule: "a drive root's file URL is a path",
+		file: "plugins/transcript/answer-mentions.ts",
+		find: "if (isFullPath(bare)) return url || /[\\\\/]./.test(bare) ? bare : undefined;",
+		replace: "if (isFullPath(bare)) return /[\\\\/]./.test(bare) ? bare : undefined;",
+		tests: ["plugins/transcript/test/answer-mentions.test.ts"],
+		fails: "file:///C:/",
+	},
 ];
 
 await mutate(MUTATIONS);

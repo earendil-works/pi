@@ -100,7 +100,11 @@ describe("the path completion's reading of a query", () => {
 	it("never cuts a typed share's root, continues it with one separator, and reads `~/` by home's rules", () => {
 		const [home, start] = ["C:\\home", "C:\\work"];
 		const root = "\\\\server\\share\\";
-		assert.deepEqual(pathStep("\\\\server\\share", home, start), { folder: root, prefix: "", typed: root });
+		assert.deepEqual(
+			pathStep("\\\\server\\share", home, start),
+			{ folder: root, prefix: "", typed: root },
+			"a share's root read whole",
+		);
 		assert.deepEqual(pathStep("\\\\server/share/do", home, start), {
 			folder: root,
 			prefix: "do",

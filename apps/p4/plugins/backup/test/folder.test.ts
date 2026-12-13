@@ -127,7 +127,11 @@ describe("the folder target", () => {
 			await assert.rejects(setTarget(world, choice), /did not open/, "a refused open stores nothing");
 			assert.equal(await targetOf(world), null);
 			await setTarget(world, choice);
-			assert.deepEqual((await targetOf(world))?.settings, { machine: world.machine, path: await realpath(real) });
+			assert.deepEqual(
+				(await targetOf(world))?.settings,
+				{ machine: world.machine, path: await realpath(real) },
+				"stored as the open placed it",
+			);
 			assert.equal(calls, 2, "one placing per attempt");
 		});
 	});

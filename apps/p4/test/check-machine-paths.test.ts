@@ -97,18 +97,22 @@ describe("the machine-paths guard", () => {
 		t.after(() => rm(root, { recursive: true, force: true }));
 		const { code, lines } = guard(root);
 		assert.equal(code, 1);
-		assert.deepEqual(places(lines), [
-			"plugins/acme/server.ts:2",
-			"plugins/acme/server.ts:3",
-			"plugins/acme/server.ts:4",
-			"plugins/acme/server.ts:5",
-			"plugins/acme/server.ts:6",
-			"plugins/acme/server.ts:7",
-			"plugins/acme/server.ts:8",
-			"plugins/acme/server.ts:9",
-			"plugins/acme/server.ts:11",
-			"plugins/acme/worker.ts:1",
-		]);
+		assert.deepEqual(
+			places(lines),
+			[
+				"plugins/acme/server.ts:2",
+				"plugins/acme/server.ts:3",
+				"plugins/acme/server.ts:4",
+				"plugins/acme/server.ts:5",
+				"plugins/acme/server.ts:6",
+				"plugins/acme/server.ts:7",
+				"plugins/acme/server.ts:8",
+				"plugins/acme/server.ts:9",
+				"plugins/acme/server.ts:11",
+				"plugins/acme/worker.ts:1",
+			],
+			"every form found",
+		);
 	});
 
 	it("passes comments, strings, a type's import and a route constant's template", async (t) => {
@@ -125,7 +129,7 @@ describe("the machine-paths guard", () => {
 			].join("\n"),
 		});
 		t.after(() => rm(root, { recursive: true, force: true }));
-		assert.deepEqual(guard(root), { code: 0, lines: [] });
+		assert.deepEqual(guard(root), { code: 0, lines: [] }, "code alone read");
 	});
 
 	it("checks a plugin root or one plugin named, with no `src/`", async (t) => {

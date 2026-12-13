@@ -615,7 +615,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a Defaults make starts from those in effect there, the given fields replacing theirs",
 		file: "plugins/sessions/tools.ts",
-		find: "input: { defaults: { ...from, ...given } }",
+		find: "input: { defaults: { ...from, ...placed } }",
 		replace: "input: { defaults: from }",
 		tests: ["plugins/sessions/test/tools.test.ts"],
 	},
@@ -723,8 +723,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a person's move is their recent folder there",
 		file: `${S}/store.ts`,
-		find: "\t\t\t\t\t\tif (person !== undefined && location !== null) await used(tx, person, location, epochNow());\n\t\t\t\t\t\tif (conversation === undefined)",
-		replace: "\t\t\t\t\t\tif (conversation === undefined)",
+		find: "\t\t\t\t\t\tif (person !== undefined && location !== null) await used(tx, person, location, epochNow());\n",
+		replace: "",
 		tests: STORE,
 		fails: "a person's moves, not an agent's",
 	},
@@ -811,8 +811,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1417: the main agent's move moves the session's default too",
 		file: `${S}/move-work.ts`,
-		find: "if (conversation === configure.main.value) await configure.moveLocation({ location }, context);",
-		replace: "",
+		find: "const andDefault = conversation === configure.main.value ? { andDefault: true } : {};",
+		replace: "const andDefault = {};",
 		tests: [`${S}/test/session-tools.test.ts`],
 		fails: "the default and the main conversation",
 	},
@@ -843,8 +843,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "who is main: a move of the main conversation the agent thing names moves the session's default",
 		file: `${S}/move-work.ts`,
-		find: "if (conversation === configure.main.value)",
-		replace: 'if (conversation === "1")',
+		find: "conversation === configure.main.value ? { andDefault: true }",
+		replace: 'conversation === "1" ? { andDefault: true }',
 		tests: [`${S}/test/move-work.test.ts`],
 		fails: "the session's default moves with the main conversation",
 	},
@@ -956,6 +956,39 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "return location as never;",
 		tests: [`${S}/test/session-tools.test.ts`],
 		fails: "the move answers the placed folder",
+	},
+	{
+		rule: "one move, one placing: the main move is one call",
+		file: `${S}/move-work.ts`,
+		find: "return configure.moveLocation({ conversation, location, ...andDefault }, context);",
+		replace:
+			"if (conversation === configure.main.value) await configure.moveLocation({ location }, context);\n\treturn configure.moveLocation({ conversation, location }, context);",
+		tests: THING,
+		fails: "placed once",
+	},
+	{
+		rule: "one move, one placing: `andDefault` writes the session's default in the same transaction",
+		file: `${S}/store.ts`,
+		find: "if (conversation === undefined || andDefault === true)",
+		replace: "if (conversation === undefined)",
+		tests: THING,
+		fails: "the session's default",
+	},
+	{
+		rule: "the agents' Defaults make places its location before it makes",
+		file: `${S}/tools.ts`,
+		find: "const placed = await withPlacedLocation(given, (location) => placedLocation(harness.value, location, context));",
+		replace: "const placed = given;",
+		tests: [`${S}/test/tools.test.ts`],
+		fails: "can't work on machine",
+	},
+	{
+		rule: "Back drops a location pick still being placed",
+		file: `${S}/location-sheet.tsx`,
+		find: "const back = () => {\n\t\tplacing.current?.();",
+		replace: "const back = () => {",
+		tests: [`${S}/test/session-location.test.tsx`],
+		fails: "only the newest pick, as placed",
 	},
 ];
 

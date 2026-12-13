@@ -362,8 +362,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: the pickers' crumbs start at ~ below the machine's home",
 		file: `${F}/crumbs.tsx`,
-		find: "const inHome = home === undefined || fromHome(folder, home) === undefined ? undefined : pathParts(home);",
-		replace: "const inHome = undefined;",
+		find: "const below = home === undefined ? undefined : pathBelow(home, folder);",
+		replace: "const below = undefined;",
 		tests: ["plugins/sessions/test/location-picker.test.ts"],
 		fails: "the crumbs from ~",
 	},
@@ -610,8 +610,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-710: a link to a folder is offered as a folder",
 		file: `${F}/complete.ts`,
-		find: 'return info.value.kind === "directory" ? "directory" : "file";',
-		replace: 'return "file";',
+		find: 'return { kind: info.value.kind === "directory" ? "directory" : "file", placed',
+		replace: 'return { kind: "file", placed',
 		tests: COMPLETE,
 		fails: "a link to a folder is a folder",
 	},
@@ -694,6 +694,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "<CodeText code={text} language={undefined} />",
 		tests: ["plugins/files/test/text-viewer.test.tsx"],
 		fails: "the file's keywords in the keyword color",
+	},
+	{
+		rule: "a link's chip is the file it leads to: one file, one key",
+		file: `${F}/file-source.ts`,
+		find: "const path = placed ?? listed;",
+		replace: "const path = listed;",
+		tests: SERVER,
+		fails: "a link's chip is what it leads to",
+	},
+	{
+		rule: "an answer's path names the file as the machine answered it",
+		file: `${F}/file-path.ts`,
+		find: "return { machine, path: checked };",
+		replace: "return subject;",
+		tests: [`${F}/test/file-path.test.ts`],
+		fails: "the machine's spelling",
 	},
 ];
 

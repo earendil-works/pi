@@ -229,6 +229,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${B}/test/store.test.ts`],
 		fails: "the pick after the reload is saved",
 	},
+	{
+		rule: "a backup choice stores the settings its one successful open placed",
+		file: `${B}/store.ts`,
+		find: 'return { ...choice, settings: opened.settings as TargetChoice["settings"] };',
+		replace: "return choice;",
+		tests: [`${B}/test/folder.test.ts`],
+		fails: "stored as the open placed it",
+	},
 ];
 
 await mutate(MUTATIONS);

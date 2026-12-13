@@ -59,10 +59,11 @@ describe("a written path", () => {
 			home: async () => "C:\\Users\\anna" as FolderPath,
 			info: async () => ({ name: "A.md", path: "C:\\Work\\A.md", kind: "file", size: 1, modified: 0 }) as FileEntry,
 		};
-		assert.deepEqual(await filePathRead(held, MACHINE, "C:\\Work")("c:/work/a.md"), {
-			machine: MACHINE,
-			path: "C:\\Work\\A.md",
-		});
+		assert.deepEqual(
+			await filePathRead(held, MACHINE, "C:\\Work")("c:/work/a.md"),
+			{ machine: MACHINE, path: "C:\\Work\\A.md" },
+			"the machine's spelling",
+		);
 	});
 
 	it("names a file on a Windows machine by its rules: full, relative, `~/` or `~\\` in home", async () => {
