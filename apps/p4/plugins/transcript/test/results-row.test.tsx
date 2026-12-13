@@ -119,7 +119,7 @@ describe("a turn's results", () => {
 		);
 		const heading = document.querySelector("[data-transcript-results-heading]");
 		assert.equal(heading?.textContent, "Made 2 charts, noted 1 thing", "each tool's summary, in first-call order");
-		assert.equal(heading, document.querySelector("[data-transcript-results]")?.firstElementChild, "above them");
+		assert.ok(heading === document.querySelector("[data-transcript-results]")?.firstElementChild, "above them");
 		assert.deepEqual(shown.errors, []);
 	});
 

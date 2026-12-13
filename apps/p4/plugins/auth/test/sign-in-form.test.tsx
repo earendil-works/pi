@@ -133,8 +133,8 @@ describe("a loopback-only sign-in on a page the browser can't come back to", () 
 			/^2After signing in, your browser shows a page that can't load \(localhost:53692\)\. Copy that page's address and paste it here\./,
 		);
 		assert.equal(step.querySelector("[data-providers-submit]")?.textContent, "Sign in");
-		assert.equal(on.screen.queryByText("Signing in…"), null);
-		assert.equal(document.querySelector("[data-providers-doesnt-work]"), null, "nothing else to open");
+		assert.ok(on.screen.queryByText("Signing in…") === null, "no claim to sign in");
+		assert.ok(document.querySelector("[data-providers-doesnt-work]") === null, "nothing else to open");
 		assert.deepEqual(on.errors, []);
 	});
 
@@ -168,7 +168,7 @@ describe("a sign-in whose return this browser reaches", () => {
 	] as const) {
 		it(`waits for the return in one step, the paste under "Doesn't work?" (${what})`, async () => {
 			const on = await pressed(address, back);
-			assert.equal(document.querySelector(`[data-providers-question]`), null, "no second step");
+			assert.ok(document.querySelector(`[data-providers-question]`) === null, "no second step");
 			await on.screen.findByText("Waiting for you to sign in…");
 			await on.user.click(await on.screen.findByRole("button", { name: "Doesn't work?" }));
 			await on.screen.findByText("Paste the address you ended up on");

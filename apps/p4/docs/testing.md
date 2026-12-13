@@ -317,8 +317,9 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   before it threw, what failed thrown together. A start that fails closes what it opened and throws its own error. A
   case closes its page in `afterEach`.
 - **Waits:** Testing Library's `findBy…` and `waitFor`, with no deadline of their own (the register sets it): the
-  case timeout is the guard. Inside `waitFor` assert on values, never on an element: a failed assertion prints the
-  whole jsdom node, at every poll (`assert.ok(queryByText(…) === null)`, not `assert.equal(node, null)`).
+  case timeout is the guard. Inside `waitFor` as everywhere, assert on text, counts and `=== null`, never with an
+  element as an operand ("Footguns", "An element in a comparing assertion"): `waitFor` polls, so a check that fails
+  once before it passes runs that failure too.
 - **The identity rule's shape** (page.md, "Identity"): render the component, bump it with nothing changed, the
   hook's answer is the same object (`Object.is`); change the source (`behavior.setFacts`, `setTicks`), the answer is a
   new one. The base runs every exported hook's fixture this way on stand-ins: `test/hook-identity-stand-ins.test.tsx`.
@@ -339,7 +340,9 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   visible and on top), `type(selector, text)` (inserts text, no key events), `settled`, `evaluate`, `back`/`history()`;
   it keeps `console`, `errors`. `back` returns before the navigation lands: wait with `at`. A `wait` expression
   that throws counts as "not yet". `wait` takes the expression's value as it is: a promise is truthy, so a check that
-  awaits reads `evaluate` once its state is reached, or polls it with `eventually`.
+  awaits reads `evaluate` once its state is reached, or polls it with `eventually`. Assert on the plain values
+  `evaluate` returns (text, counts, `=== null` computed in the page), never on the `Browser`, the page or the test
+  server ("Footguns", "An element in a comparing assertion").
 - **The service worker is on** in every page test, as in production (`src/web/public/sw.js`, page.md "Installable and
   offline"): each page's browser context and origin are its own, so no test meets another's worker. It keeps the page
   and its code, never data; a page opened again while its server is down starts from it (`page.open` succeeds, the
@@ -445,6 +448,34 @@ const ref = await ctx.get(NotesKind.contract, params, { readyTimeout: 500 });
 // right: the host's default wait; the case timeout is the guard
 const ref = await ctx.get(NotesKind.contract, params);
 ```
+
+**An element in a comparing assertion** takes the machine's memory instead of failing. A failing `assert.equal`,
+`strictEqual`, `deepEqual`, `deepStrictEqual` or one of their `not` forms builds its message, also when you give one:
+Node inspects both operands to depth 1000 (ignoring any `util.inspect.custom`), then diffs the lines with a Myers diff
+that holds about 8 × lines² bytes outside the JS heap, synchronously. An element React rendered carries its fiber as
+an own key (`__reactFiber$…`), and the fiber reaches the whole page (the hosts, the stand-in server, jsdom): about
+400,000 lines, so one failure grows by gigabytes a second, and neither the case timeout nor `--max-old-space-size`
+stops it. It is so for every large object graph (a Chord host, a reference, a page stand-in, an `openPage`'s page or
+server), in a stand-in test and in a browser test's own process alike. Assert on text or on `null`, with
+`assert.ok(x === null, msg)` or a Testing Library query (`findBy…`, `getBy…` throw a short error of their own);
+compare elements by identity the same way (`assert.ok(a === b, msg)`).
+
+```tsx
+// wrong: fine while it passes; the day it fails it never returns
+assert.equal(page.screen.queryByText("Signing in…"), null, "no claim to sign in");
+assert.equal(document.querySelector("[data-piece-app]"), drawn);
+await waitFor(() => assert.equal(page.screen.queryByText("note 1"), null));
+// right
+assert.ok(page.screen.queryByText("Signing in…") === null, "no claim to sign in");
+assert.ok(document.querySelector("[data-piece-app]") === drawn, "the same app, mounted");
+assert.equal(document.querySelector("[data-row]")?.textContent, "note 1");
+```
+
+`test/assert-operands.test.ts` refuses the shapes it can see in every test file: a comparing assertion with a query
+(`getBy…`, `queryBy…`, `findBy…`, `querySelector…`, `closest`, …), an element property (`activeElement`,
+`parentElement`, …), a name bound to one or an array or object holding one as an operand. It reads syntax, not types,
+so an element from another file's helper, a parameter or a property (`page.row`, `event.target`) passes it: the rule
+is yours to keep.
 
 **A click without real input** "works" on a hidden or covered button.
 

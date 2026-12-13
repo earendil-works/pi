@@ -197,7 +197,7 @@ describe("a piece's correction", () => {
 			[{ kind: "replace", to: `/w/${pi}?app=${APP}` }],
 			"the start, in place, once current",
 		);
-		assert.equal(document.querySelector("[data-piece-app]"), drawn, "the same app, mounted");
+		assert.ok(drawn !== null && document.querySelector("[data-piece-app]") === drawn, "the same app, mounted");
 		assert.deepEqual(page.errors, []);
 	});
 

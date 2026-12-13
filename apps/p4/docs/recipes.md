@@ -3091,6 +3091,10 @@ it("counts with Write, shows the count with Read alone, and is gone without a ti
   `components` stands in for other plugins' tokens.
 - Assert `page.log.moves` (each history step with its address), `page.log.calls`, `page.rendered("MyRow")` (renders by
   key) and `page.errors` empty.
+- Assert on text or `null`, never with an element as an operand of `assert.equal`, `deepEqual` and their kin:
+  `assert.ok(page.screen.queryByText("1") === null, "gone")`, `assert.equal(row?.textContent, "1")`. A failing
+  `assert.equal(element, null, "gone")` doesn't fail: Node builds its diff (also with a message given) over the
+  element's React fiber, which reaches the whole page, and takes the machine's memory (testing.md "Footguns").
 - Keep a browser test (`openPage`) for the look at both widths, light and dark, and for layout and the real history.
 
 See: [`testing.md`](testing.md) "The page, stand-ins".

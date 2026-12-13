@@ -191,7 +191,10 @@ describe("a session row's status mark", () => {
 			for (const [id, mark] of expected) assert.deepEqual(markIn(list, id), mark, `${list}: ${id}`);
 		}
 		// Nothing in a mark is interactive (a row may be one button with the mark inside): no focus stop, no button.
-		assert.equal(document.querySelector("[data-marks] [tabindex], [data-marks] button"), null);
+		assert.ok(
+			document.querySelector("[data-marks] [tabindex], [data-marks] button") === null,
+			"no focus stop in a mark",
+		);
 		// The failure's reason as the mark's tooltip under a resting pointer.
 		await page.user.hover(
 			document.querySelector(`[data-rows="selection"] [data-row="${failed}"] [data-session-mark]`)!,

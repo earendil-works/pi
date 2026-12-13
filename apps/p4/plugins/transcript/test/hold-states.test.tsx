@@ -67,7 +67,7 @@ describe("a conversation's hold that failed", () => {
 		};
 		page.render(<TranscriptView session={sessionOf(session)} conversation={conversation} parts={parts} />);
 		await waitFor(() => assert.ok(document.querySelector("[data-transcript-failed] [data-error-line]") !== null));
-		assert.equal(document.querySelector("[data-transcript-denied]"), null);
+		assert.ok(document.querySelector("[data-transcript-denied]") === null, "no denied state");
 	});
 
 	it("the steps view says why, not to press a run", async () => {
