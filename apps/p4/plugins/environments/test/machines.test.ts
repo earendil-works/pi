@@ -70,7 +70,7 @@ function picking<T>(
 ): Promise<T> {
 	return n.host.root(
 		async (ctx) => {
-			const picker = await ctx.get(Machines, { workspace }, { readyTimeout: 500 });
+			const picker = await ctx.get(Machines, { workspace });
 			return fn(picker, ctx);
 		},
 		context,
