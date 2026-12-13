@@ -51,8 +51,7 @@ after(async () => {
 /** Runs `fn` with a server ctx of the test host (aborted by `abort`, if given). */
 function withCtx<R>(fn: (ctx: Ctx<P4Principal>) => Promise<R>, abort?: AbortSignal): Promise<R> {
 	const { context: cancellable, cancel } = withCancel(context);
-	if (abort?.aborted === true) cancel();
-	else abort?.addEventListener("abort", () => cancel(), { once: true });
+	abort?.addEventListener("abort", () => cancel(), { once: true });
 	return w.host.root(fn, cancellable);
 }
 
@@ -284,12 +283,12 @@ describe("untilQuiet", () => {
 	it("starts no run for a job already stopped", async () => {
 		const calls = new RunningCalls();
 		const abort = new AbortController();
-		abort.abort();
 		let runs = 0;
-		const outcome = await withCtx(
-			(ctx) => untilQuiet(calls, "thing", async () => void runs++, ctx),
-			abort.signal,
-		).then(
+		const outcome = await withCtx((ctx) => {
+			// Stopped before its first run.
+			abort.abort();
+			return untilQuiet(calls, "thing", async () => void runs++, ctx);
+		}, abort.signal).then(
 			() => "done",
 			() => "aborted",
 		);
