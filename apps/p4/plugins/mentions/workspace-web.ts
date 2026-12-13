@@ -15,15 +15,7 @@ import {
 	ThingKindsView,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import {
-	FolderIcon,
-	type Names,
-	useHeld,
-	useKindIcon,
-	useNames,
-	useRolePlaces,
-	useWatch,
-} from "@earendil-works/p4/v1/web";
+import { FolderIcon, type Names, useHeld, useKindIcon, useNames, useRolePlaces } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement, useEffect, useMemo } from "react";
 import { WorkspaceMention, type WorkspaceSubject } from "./contract.ts";
 import { mentionType, type SourceItem, type SourceProps } from "./contract.web.ts";
@@ -50,9 +42,13 @@ export type Place = {
 	readonly Icon: ComponentType;
 };
 
+/** What the source reads of the kinds: the workspace kinds. */
+const WORKSPACE_KINDS = ["workspaceKinds"] as const;
+
 /** The workspaces matching the query, once the kinds that hold workspaces are known. */
 function WorkspaceSource(props: SourceProps<WorkspaceSubject>) {
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.workspaceKinds);
+	const view = useHeld(ThingKindsView, {}, WORKSPACE_KINDS);
+	const kinds = view.kind === "ready" ? view.held.data.workspaceKinds : undefined;
 	const holding = useMemo(
 		() => (kinds === undefined ? undefined : Object.values(kinds).filter((kind) => !kind.leaf)),
 		[kinds],

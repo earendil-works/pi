@@ -20,7 +20,7 @@ import {
 	unknown,
 } from "@earendil-works/p4/v1";
 import type { SentMention } from "@earendil-works/p4/v1/harness";
-import type { Face, Target } from "@earendil-works/p4/v1/web";
+import type { Destination, Target } from "@earendil-works/p4/v1/web";
 import type { SessionSide } from "@earendil-works/p4/v1/web/transcript";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { LABEL_MAX, type MentionScope, type MentionType, MentionTypeName, type MentionWhere } from "./contract.ts";
@@ -174,12 +174,13 @@ export const MentionChip = obj({
 export type MentionChip = Static<typeof MentionChip>;
 
 /**
- * Where a click on a mention goes: a target, opened through `useViewHost().openTarget`; or an entry of the session's
- * area, opened by `show` with the area's `useSessionSide()` (`side.open(entry, value)`: the entry's typed token and its
- * value; where a session shows without an area, the chip opens nothing).
+ * Where a click on a mention goes: a target, going to `to` (left out: as a link to it goes; the chip is a link,
+ * `useLinks().href`); or an entry of the session's area, opened by `show` with the area's `useSessionSide()`
+ * (`side.open(entry, value)`: the entry's typed token and its value; where a session shows without an area, the chip
+ * opens nothing).
  */
 export type OpenAt =
-	| { readonly kind: "target"; readonly target: Target; readonly face?: Face }
+	| { readonly kind: "target"; readonly target: Target; readonly to?: Destination }
 	| { readonly kind: "side"; readonly show: (side: SessionSide) => void };
 
 /**

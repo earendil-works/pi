@@ -17,7 +17,6 @@ export const catalog = {
 		newest: "Neueste zuerst",
 		oldest: "Älteste zuerst",
 		order: "Reihenfolge",
-		loading: "Wird geladen…",
 		empty: "Noch keine Notizen.",
 		more: "Weitere Notizen",
 		newNote: "Eine neue Notiz",

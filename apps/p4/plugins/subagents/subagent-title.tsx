@@ -8,14 +8,13 @@
 // Archive; stopping it is its composer's, as for the main one.
 
 import { IconButton } from "@earendil-works/elanor-react";
-import { type SessionId, withTicks } from "@earendil-works/p4/v1";
+import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import {
 	ChevronLeftIcon,
 	ChevronRightIcon,
 	useAction,
 	useMessages,
-	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
@@ -23,6 +22,9 @@ import { ArchiveMenu } from "./agent-list.tsx";
 import { useAgents } from "./agents.ts";
 import { messages } from "./messages.ts";
 import styles from "./subagents.module.css";
+
+/** What the breadcrumb reads of the session's workspace: its name. */
+const INFO = ["info"] as const;
 
 /** Subagent `conversation`'s breadcrumb in session `session` (see the file's head). */
 export function SubagentTitleView({
@@ -35,11 +37,11 @@ export function SubagentTitleView({
 	const { t } = useMessages(messages);
 	const agents = useAgents(session);
 	const open = useOpenConversation();
-	const held = useWorkspace(session);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	const action = useAction();
+	const held = useWorkspace(session, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
+	const action = useAction(agents?.agent);
 	const name = agents?.named.get(conversation)?.name;
-	const archiver = agents === undefined ? undefined : withTicks(agents.agent, "archive");
+	const archiver = agents?.agent.can.archive;
 	// Listed: not archived (an archived one is in A's fold).
 	const archived = agents?.subagents.every(({ row }) => row.conversation !== conversation) ?? false;
 	return (
@@ -76,7 +78,9 @@ export function SubagentTitleView({
 				<ArchiveMenu
 					archived={archived}
 					name={name}
-					onChoose={() => action.run((ctx) => archiver.archiveAgent({ conversation, archived: !archived }, ctx))}
+					onChoose={() =>
+						void action.run((ctx) => archiver.archiveAgent({ conversation, archived: !archived }, ctx))
+					}
 				/>
 			)}
 			{/* A refusal in the heading's own type: no block of its own inside it. */}

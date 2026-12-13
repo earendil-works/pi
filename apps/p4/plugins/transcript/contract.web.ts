@@ -42,7 +42,6 @@ import {
 	type EntryRecord,
 	namedContext,
 	type OnPiece,
-	plugin,
 	type RouteShape,
 	type SidePartToken,
 	useHostedRoute,
@@ -51,12 +50,10 @@ import {
 import type { MentionChip } from "@earendil-works/p4/v1/web/mentions";
 import { type ComponentType, createElement, type ReactNode, type Ref, type RefObject, useContext } from "react";
 import { transcriptPlugin } from "./plugin.ts";
+import { transcriptWeb } from "./web-plugin.ts";
 
 // A session marked read up to the newest answer a view shows (the reader's `ReadAt`; the mark only rises).
 export { markRead } from "./mark-read.ts";
-
-/** The plugin's names on the page: its component tokens. */
-const transcriptWeb = plugin("pi.transcript");
 
 /**
  * What a transcript shows and reports: a session's conversation, and `onShown`, called with the newest answer's time

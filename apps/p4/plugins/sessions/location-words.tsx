@@ -1,11 +1,11 @@
 // A location in plain words (the folder picker's trigger, a read-only row, the choices' recent folders): the machine
 // and the folder, the folder as `~/…` below the machine's home once that home is known (asked once per held `Files`
-// reference: the files plugin's server object, as the person holds it, reaches the machine and answers its home).
+// object: the files plugin's server object, as the person holds it, reaches the machine and answers its home).
 
-import { BACKGROUND_CONTEXT, type FolderPath, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type FolderPath, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
-import { useHeld, useLive, useMessages, useMessageText, useThings } from "@earendil-works/p4/v1/web";
+import { type PlainAccess, useHeld, useMessages, useMessageText, useThings } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { useEffect, useState } from "react";
 import type { LocationPickerProps } from "./contract.web.ts";
@@ -52,18 +52,20 @@ export function shortened(folder: string, home: FolderPath | null): string {
 }
 
 /**
- * Machine `machine`'s home once reached (`Files { workspace, machine }`'s `home`, asked once per live reference);
- * none for none, while it is asked, or when it can't be answered (the words then show full paths).
+ * Machine `machine`'s home once reached (`Files { workspace, machine }`'s `home`, asked once per held object); none
+ * for none, while it is asked, or when it can't be answered (the words then show full paths).
  */
 export function useHome(workspace: WorkspaceId, machine: MachineId | undefined): FolderPath | null {
-	const files = useLive(useHeld(Files, machine === undefined ? undefined : { workspace, machine }));
-	const [known, setKnown] = useState<{ readonly of: Reference<typeof Files>; readonly home: FolderPath }>();
+	const hold = useHeld(Files, machine === undefined ? undefined : { workspace, machine }, NO_READ);
+	// The reference's own method: one function per held object.
+	const ask = hold.kind === "ready" ? hold.held.plain.home : undefined;
+	const [known, setKnown] = useState<{ readonly of: HomeOf; readonly home: FolderPath }>();
 	useEffect(() => {
-		if (files === undefined) return;
+		if (ask === undefined) return;
 		let shown = true;
-		homeOf(files).then(
+		homeOf(ask).then(
 			(home) => {
-				if (shown) setKnown({ of: files, home });
+				if (shown) setKnown({ of: ask, home });
 			},
 			// Unknown stays unknown: the words show the full path.
 			() => {},
@@ -71,19 +73,24 @@ export function useHome(workspace: WorkspaceId, machine: MachineId | undefined):
 		return () => {
 			shown = false;
 		};
-	}, [files]);
-	return known !== undefined && known.of === files ? known.home : null;
+	}, [ask]);
+	return known !== undefined && known.of === ask ? known.home : null;
 }
 
-/** Each reference's `home` answer, shared by every caller on the page (a reference is one per page, `useHeld`). */
-const homes = new WeakMap<Reference<typeof Files>, Promise<FolderPath>>();
+/** A held `Files` object's `home`. */
+type HomeOf = PlainAccess<typeof Files>["home"];
 
-/** `files`' home, asked at its first caller; one that failed is asked again by the next. */
-function homeOf(files: Reference<typeof Files>): Promise<FolderPath> {
-	const asked = homes.get(files);
+const NO_READ = [] as const;
+
+/** Each held object's `home` answer, shared by every caller on the page (an object is held once per page, `useHeld`). */
+const homes = new WeakMap<HomeOf, Promise<FolderPath>>();
+
+/** What `home` answers, asked at its first caller; one that failed is asked again by the next. */
+function homeOf(home: HomeOf): Promise<FolderPath> {
+	const asked = homes.get(home);
 	if (asked !== undefined) return asked;
-	const answer = files.home({}, BACKGROUND_CONTEXT);
-	homes.set(files, answer);
-	answer.catch(() => homes.delete(files));
+	const answer = home({}, BACKGROUND_CONTEXT);
+	homes.set(home, answer);
+	answer.catch(() => homes.delete(home));
 	return answer;
 }

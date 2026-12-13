@@ -7,7 +7,7 @@
 // fold at the bottom, A's `archivedConversations` followed only while it is open, each with Restore. All of it is A's, read on the server: the list never wakes the session's worker.
 
 import { Collapsible, IconButton, Menu } from "@earendil-works/elanor-react";
-import { matchesWords, NO_TIME, type SessionId, withTicks } from "@earendil-works/p4/v1";
+import { matchesWords, NO_TIME, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import {
@@ -49,13 +49,13 @@ export function AgentList({
 }) {
 	const { t } = useMessages(messages);
 	const models = useSessionModels(session, "own");
-	const action = useAction();
-	const archiver = withTicks(agents.agent, "archive");
+	const action = useAction(agents.agent);
+	const archiver = agents.agent.can.archive;
 	// Archives or restores a subagent, refusals on the list's error line; none without the reader's Archive.
 	const archive =
 		archiver &&
 		((conversation: ConversationKey, archived: boolean) =>
-			action.run((ctx) => archiver.archiveAgent({ conversation, archived }, ctx)));
+			void action.run((ctx) => archiver.archiveAgent({ conversation, archived }, ctx)));
 	const [query, setQuery] = useState("");
 	const [archivedOpen, setArchivedOpen] = useState(false);
 	const shown = query === "" ? agents.subagents : agents.subagents.filter(({ name }) => matchesWords(name, query));
@@ -198,8 +198,8 @@ function ArchivedRows({
 	readonly archive: Archive | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const read = withTicks(agents.agent, "read");
-	const archived = useWatch(read?.archivedConversations);
+	// Watched, not read: A follows its archived subagents only while the fold shows them.
+	const archived = useWatch(agents.agent.plain.archivedConversations);
 	if (archived === undefined) return null;
 	if (archived.rows.length === 0) return <p className={styles.empty}>{t("noArchived")}</p>;
 	return (

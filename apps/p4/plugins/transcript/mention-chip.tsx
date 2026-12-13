@@ -1,17 +1,17 @@
 // A mention's chip, wherever one shows (target §18): the composer's prompt and a sent message's words. Its type's own
 // `Chip`, else the generic one (the type's icon and the label, the type's title in the tooltip). A mention whose type
 // this page doesn't have, or whose subject its type's schema refuses (a type changed since it was sent), shows as its
-// words, `@<label>`, and opens nothing. In a sent message a chip with somewhere to go (a target, or an entry of the
-// session view's side pane where the session shows with one) is a button that opens it, named by the said words, what
-// it is and the warning. A mention the agent couldn't read (or, composing, can't) shows the
-// warning look and says so. The chips of one list (a transcript, a composer) share one registry read and one tooltip
-// (`ChipsProvider`): a long transcript mounts no tooltip per chip. A chip's text, as copied and read aloud, is the
-// said text's `@<label>`.
+// words, `@<label>`, and opens nothing. In a sent message a chip with somewhere to go opens it, named by the said
+// words, what it is and the warning: a target is a link to it (`useLinks().href`: copied, opened in a new tab, read
+// nothing until followed), an entry of the session view's side pane (where the session shows with one) a button. A
+// mention the agent couldn't read (or, composing, can't) shows the warning look and says so. The chips of one list (a
+// transcript, a composer) share one registry read and one tooltip (`ChipsProvider`): a long transcript mounts no
+// tooltip per chip. A chip's text, as copied and read aloud, is the said text's `@<label>`.
 
 import { Chip, Tooltip, type TooltipHandle } from "@earendil-works/elanor-react";
 import { checkValue, type JsonValue, type TableItem } from "@earendil-works/p4/v1";
 import type { MentionTypeName, MentionWhere } from "@earendil-works/p4/v1/mentions";
-import { useMessages, useMessageText, useRegistry, useViewHost } from "@earendil-works/p4/v1/web";
+import { useLinks, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import {
 	type ChipProps,
 	type MentionOutcome,
@@ -80,7 +80,7 @@ export function MentionChipView(props: MentionChipViewProps) {
 function Known(
 	props: Omit<MentionChipViewProps, "subject"> & { readonly entry: MentionTypeEntry; readonly subject: JsonValue },
 ) {
-	const host = useViewHost();
+	const links = useLinks();
 	const side = useSessionSide();
 	const { t } = useMessages(messages);
 	const text = useMessageText();
@@ -93,16 +93,25 @@ function Known(
 	if (at === undefined || (at.kind === "side" && side === undefined)) return drawn;
 	const what = text(entry.page.describe?.(subject) ?? entry.page.title);
 	const warning = notRead(outcome, place);
+	const name =
+		warning === undefined ? t("mentionOpens", label, what) : t("mentionOpensWarned", label, what, t(warning));
+	if (at.kind === "target")
+		return (
+			<a
+				aria-label={name}
+				className={styles.open}
+				data-mention-open={entry.type.name}
+				href={links.href(at.target, at.to)}
+			>
+				{drawn}
+			</a>
+		);
 	return (
 		<button
-			aria-label={
-				warning === undefined ? t("mentionOpens", label, what) : t("mentionOpensWarned", label, what, t(warning))
-			}
+			aria-label={name}
 			className={styles.open}
 			data-mention-open={entry.type.name}
-			onClick={() =>
-				at.kind === "target" ? host.openTarget(at.target, at.face) : side !== undefined && at.show(side)
-			}
+			onClick={() => side !== undefined && at.show(side)}
 			type="button"
 		>
 			{drawn}
