@@ -265,13 +265,23 @@ refused by TypeScript where another brand belongs. Each is a type and a schema c
   read back (params, rows, arguments, answers) comes typed through its schema; `idOf(Kind, row)` narrows a mixed row (`{
   thing, kind }`) to `IdOf<typeof Kind>` by its kind, else `undefined` (for a union of kinds, `IdOfEither<A | B>`:
   either kind's id, never both).
-- **New ids are UUIDv7s:** every id the base or a plugin mints (a thing's, a workspace's, a person's, a group's, an
-  invite's, a plugin's own row id such as a note's, a request id) is `uuidv7()`, Chord's time-ordered generator, in
-  `/v1` and the same function in `/v1/server` and `/v1/worker` (where it takes the place of pi-ai's): a new key lands
-  at the end of its table's index, not anywhere in it, and the ids one process makes sort in the order it made them.
-  An id derived from a key is a UUIDv5 (`thingIdFor`, section 4, "Things kept by server code keep their id"). Ids are
-  opaque: the random ones stored before (UUIDv4s) stay as they are, nothing migrates. `randomUUID` stays only where a
-  value must be unguessable (the login shell's marker); `test/minted-ids.test.ts` holds the rule.
+- **New UUID ids are UUIDv7s:** an id the base or a plugin mints as a UUID (a thing's, a workspace's, a person's, a
+  group's, an invite's, a plugin's own row id such as a note's, a request id) is `uuidv7()` from `/v1`, Chord's
+  generator (`/v1/server` and `/v1/worker` export the same function, in place of pi-ai's); one derived from a key is a
+  UUIDv5 (`thingIdFor`, section 4, "Things kept by server code keep their id").
+  - The ids one generator mints sort in the order it minted them, so new keys sit together in their index instead of
+    anywhere in it. That is locality, not an order: older UUIDv4 rows and UUIDv5 keys stay where they sort, ids of
+    different processes (the server, each session's worker, a restarted one) interleave by their milliseconds only,
+    and a mint's order is not its commit's (a make mints its id before its hooks run).
+  - An id of another format keeps it, as what carries it requires: a token's id (a sign-in's id is `newToken(12)`, the
+    first half of its `<signIn>.<secret>` token; a backup copy's id is eight hex digits in a file's name) and a
+    protocol's (a forward's id, `ForwardId`, is a DNS label at Radius).
+  - Ids are opaque: the UUIDv4s stored before stay as they are, and nothing migrates.
+  - `randomUUID` stays where a value must be unguessable, which a UUIDv7 is not (its sequence is a counter): the login
+    shell's marker (`shell-env`). Test code standing in for another service mints that service's ids (the fake Radius
+    relay's channel ids are UUIDv4s, as `remote-protocol.ts` checks them). The page's own ids (history entries' keys,
+    a composer's request ids, chips' ids) are still `randomUUID` until [ERNDL-1744 The page API at its seam with
+    React](https://linear.app/earendil/issue/ERNDL-1744) changes them (planned).
 - Contract params stay generic (`THING_PARAMS = { workspace: WorkspaceId, thing: ThingId }`); the typed entry points
   narrow: `useThing(Kind, workspace, thing: IdOf<typeof Kind>)`, `useThingAs`, `thingAs`, a kind's `implement` and
   hooks (`thing: IdOf<typeof Kind>`).

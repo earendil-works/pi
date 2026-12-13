@@ -24,9 +24,9 @@ A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, 
 `tx.get`, `update`, `delete` or a cache lookup, a condition such as `eq` or `inArray`): a swapped or plain id there
 doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` step.
 
-Ids are opaque too: new ones are UUIDv7s (`uuidv7()`, `/v1`), time-ordered so a table keyed by them gets each new row
-at the end of its index; the random UUIDv4s stored before stay as they are, and nothing migrates (target §2, "Typed
-ids"). Only the format of what is minted changes, never a column or its version.
+Ids are opaque too: a new id format is no stored-data change. New UUID ids are UUIDv7s (`uuidv7()`, `/v1`), whose
+mint order gives new keys locality in their index; the UUIDv4s stored before stay as they are (target §2, "Typed
+ids").
 
 A name is stored data too: a table's or a document's name is its SQL table's, a kind's name is in its things' rows, a
 mark's and a Selection's in theirs, and a plugin's declared name in the rows it made or manages (`madeBy`, `managedBy`).

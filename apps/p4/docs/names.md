@@ -175,8 +175,8 @@ one name from `/v1`, so a value of one where another belongs doesn't compile.
   function, `plugin(...)`'s methods and the address parser);
   everything else reads them typed through its schema. Times come from `epochNow()` (the clock), `epochPlus(at, ms)`
   (a time and a span), `epochOf(ms)` (an outside library's milliseconds, rounded) and `NO_TIME` (no time), all in
-  `/v1`. A new id is `uuidv7()` (`/v1`: time-ordered, so new keys land at the end of their index), one derived from a
-  key a UUIDv5 (`thingIdFor`); never `randomUUID` (target §2, "Typed ids").
+  `/v1`. A new UUID id is `uuidv7()` (`/v1`), one derived from a key a UUIDv5 (`thingIdFor`); a token's or a
+  protocol's id keeps its format; `randomUUID` only for a value that must be unguessable (target §2, "Typed ids").
   Tests make theirs with `ids` (`/v1/testing`, testing.md).
 - Tick names have no brand: Chord's `TickName<C>` where the kind is known.
 
