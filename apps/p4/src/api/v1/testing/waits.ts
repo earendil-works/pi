@@ -27,7 +27,7 @@ if (process.env.NODE_TEST_CONTEXT !== undefined) {
 		test.signal.addEventListener(
 			"abort",
 			() => {
-				const waits = [...(begun.end(test) ?? [])];
+				const waits = begun.end(test);
 				if (waits.length === 0) return;
 				for (const { what, end } of waits) end.abort(new Error(`${what()}: the case ended`));
 				console.error(

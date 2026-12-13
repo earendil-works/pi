@@ -4,15 +4,15 @@
 // description starts at the case's timeout, before any teardown; the browser's waits are read before the teardown
 // leaves or closes the page (the page's address, not `about:blank`), and the waits end, so the file ends by itself.
 // A case names and ends its own waits only, never those of cases running beside it (`concurrency: true`), whether it
-// passed, its teardown failed or it timed out. Each fixture of `test/timed-out/` runs under a `node --test` of its own.
+// passed, its teardown failed or it timed out. Each fixture of `test/timed-out/` runs under a `node --test` of its own,
+// cases that depend on each other within one fixture, so each case here also runs alone (`--test-name-pattern`).
 // The browser's cases are skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
-import { after, before, describe, it } from "node:test";
-import { BROWSER_SKIP, Browser } from "@earendil-works/p4/v1/testing";
-import { eventually } from "./until.ts";
+import { describe, it } from "node:test";
+import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 
 /**
  * Runs the fixture `name` of `test/timed-out/` under `node --test` to its natural end (nothing may keep it alive), killed
@@ -79,58 +79,17 @@ describe("cases side by side", () => {
 		assert.doesNotMatch(output, /"[DF]" did not pass|C passes, its teardown fails: the waits/, output);
 	});
 
-	describe("a case that passed while another waits", { concurrency: true }, () => {
-		const cleaning = Promise.withResolvers<void>();
-		const polling = Promise.withResolvers<void>();
-		let aEnded = false;
-
-		it("A passes, cleaning up while B waits", (t) => {
-			t.after(async () => {
-				cleaning.resolve();
-				await polling.promise;
-			});
-			t.signal.addEventListener(
-				"abort",
-				() => {
-					aEnded = true;
-				},
-				{ once: true },
-			);
-		});
-
-		it("B waits until A ended: its eventually goes on", async () => {
-			await cleaning.promise;
-			await eventually(
-				() => {
-					polling.resolve();
-					return aEnded ? "A ended" : "B";
-				},
-				(value) => value === "A ended",
-			);
-		});
+	it("a case that passed leaves the eventually of one beside it alone", async (t) => {
+		const { passed, output } = await run("beside.ts", t.signal);
+		assert.equal(passed, true, output);
+		assert.match(output, /✔ B waits until A ended: its eventually goes on/, output);
+		assert.doesNotMatch(output, /the waits it began/, output);
 	});
 
-	describe("a case that passed while another waits in the browser", { skip: BROWSER_SKIP, concurrency: true }, () => {
-		let page: Browser;
-		before(async () => {
-			page = await Browser.start();
-		});
-		after(() => page.close());
-		const waiting = Promise.withResolvers<void>();
-		const aEnded = Promise.withResolvers<void>();
-
-		it("A passes while B waits", async (t) => {
-			t.signal.addEventListener("abort", () => aEnded.resolve(), { once: true });
-			await waiting.promise;
-		});
-
-		it("B waits until A ended: its wait goes on, and its page's reload is not held", async () => {
-			const waited = page.wait("globalThis.passed === true");
-			waiting.resolve();
-			await aEnded.promise;
-			await page.reload();
-			await page.evaluate("globalThis.passed = true");
-			await waited;
-		});
+	it("a case that passed leaves the browser wait of one beside it alone", { skip: BROWSER_SKIP }, async (t) => {
+		const { passed, output } = await run("beside-browser.ts", t.signal);
+		assert.equal(passed, true, output);
+		assert.match(output, /✔ B waits until A ended: its wait goes on, and its page's reload is not held/, output);
+		assert.doesNotMatch(output, /stopped waiting in the browser/, output);
 	});
 });

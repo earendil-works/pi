@@ -25,9 +25,9 @@ export class CaseWaits<W> {
 		return test === undefined ? undefined : this.#cases.get(test);
 	}
 
-	/** Forgets `test`'s waits and answers them (`undefined` once forgotten). */
-	end(test: TestContext): Set<W> | undefined {
-		const waits = this.#cases.get(test);
+	/** Forgets `test`'s waits and answers them, in the order begun (none once forgotten). */
+	end(test: TestContext): readonly W[] {
+		const waits = [...(this.#cases.get(test) ?? [])];
 		this.#cases.delete(test);
 		return waits;
 	}

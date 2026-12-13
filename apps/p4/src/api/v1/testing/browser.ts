@@ -71,7 +71,7 @@ if (process.env.NODE_TEST_CONTEXT !== undefined) {
 		test.signal.addEventListener(
 			"abort",
 			() => {
-				const stopped = [...(waits.end(test) ?? [])];
+				const stopped = waits.end(test);
 				if (stopped.length > 0) stopping = Promise.all([stopping, describeStopped(test.name, stopped)]);
 			},
 			{ once: true },
