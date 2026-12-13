@@ -78,7 +78,7 @@ import {
 import { SendersContext, useSenders } from "./senders.ts";
 import { ShownTracker } from "./shown.ts";
 import styles from "./transcript.module.css";
-import { TranscriptContext, type TranscriptShared } from "./transcript-context.ts";
+import { TranscriptContext, type TranscriptShared, useSliceSubscribe } from "./transcript-context.ts";
 
 /** What the page facet gives every transcript: the models of the held feeds, the kept heights, the estimator. */
 export type TranscriptParts = {
@@ -224,18 +224,12 @@ function Conversation(props: HeldProps & { readonly withdraw: TranscriptShared["
 	const last = committed.at(-1)!;
 	const tail = useTail(model.live, keys, last, standalone, detail);
 	useArrivals(model, session, committed, cards);
-	const busy = useSyncExternalStore(
-		(listener) => model.live.subscribe("busy", listener),
-		() => model.live.get("busy"),
-	);
+	const busy = useSyncExternalStore(useSliceSubscribe(model.live, "busy"), () => model.live.get("busy"));
 	// Whether the streaming answer has words: a boolean, so a token renders nothing here.
-	const answering = useSyncExternalStore(
-		(listener) => model.live.subscribe("answer", listener),
-		() => {
-			const answer = model.live.get("answer");
-			return answer !== undefined && streamingParts(answer).text;
-		},
-	);
+	const answering = useSyncExternalStore(useSliceSubscribe(model.live, "answer"), () => {
+		const answer = model.live.get("answer");
+		return answer !== undefined && streamingParts(answer).text;
+	});
 	// That row as the run's line while the agent works: a new object only when one of them changes. At detail 1 words
 	// being written may still be a note of the run: its line goes on.
 	const index = goingIndex(committed);

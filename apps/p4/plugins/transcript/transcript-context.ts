@@ -3,9 +3,10 @@
 // texts' reveals, the waiting lines an answer takes the place of, the host's quote (when it quotes into a composer),
 // its model pick (when it opens its composer's model picker), the feed's `withdraw` (with Send: the reader's own queued
 // messages are taken back through it), the handle of its picture viewer and its pictures' bytes; and the hook a row
-// reads one live slice with (it re-renders at the frames that change that slice alone), or one part of one
-// (`useLiveSelection`: it re-renders only when the part it selects changes), and a call's status (`useCallStatus`: a
-// settled call's is its result's, following nothing live).
+// reads one live slice with (it re-renders at the frames that change that slice alone; its `subscribe` is one function
+// while the store and the key stay, `useSliceSubscribe`), or one part of one (`useLiveSelection`: it re-renders only
+// when the part it selects changes), and a call's status (`useCallStatus`: a settled call's is its result's, following
+// nothing live).
 
 import type { ImageViewerHandle, ImageViewerItem } from "@earendil-works/elanor-react";
 import type { Context, SessionId } from "@earendil-works/p4/v1";
@@ -15,7 +16,7 @@ import { callStatus } from "./cards.ts";
 import type { CallStatus, Quote } from "./contract.web.ts";
 import type { ConversationModel } from "./conversation-model.ts";
 import type { WaitingLines } from "./in-place.ts";
-import type { SliceKey, SliceOf } from "./live-store.ts";
+import type { LiveStore, SliceKey, SliceOf } from "./live-store.ts";
 import type { PictureUrls } from "./picture-urls.ts";
 import type { Reveals } from "./reveals.ts";
 import type { CallRef } from "./rows.ts";
@@ -56,10 +57,7 @@ export function useTranscript(): TranscriptShared {
 /** Live slice `key` of the transcript's conversation, re-rendering at the frames that change it. */
 export function useLiveSlice<K extends SliceKey>(key: K): SliceOf<K> {
 	const { live } = useTranscript().model;
-	return useSyncExternalStore(
-		(listener) => live.subscribe(key, listener),
-		() => live.get(key),
-	);
+	return useSyncExternalStore(useSliceSubscribe(live, key), () => live.get(key));
 }
 
 /**
@@ -69,10 +67,15 @@ export function useLiveSlice<K extends SliceKey>(key: K): SliceOf<K> {
  */
 export function useLiveSelection<K extends SliceKey, T>(key: K, select: (slice: SliceOf<K>) => T): T {
 	const { live } = useTranscript().model;
-	return useSyncExternalStore(
-		(listener) => live.subscribe(key, listener),
-		() => select(live.get(key)),
-	);
+	return useSyncExternalStore(useSliceSubscribe(live, key), () => select(live.get(key)));
+}
+
+/**
+ * The `subscribe` of slice `key` for `useSyncExternalStore`: one function while the store and the key stay (a new one
+ * each render would make React unsubscribe and subscribe again at every render).
+ */
+export function useSliceSubscribe(live: LiveStore, key: SliceKey): (listener: () => void) => () => void {
+	return useCallback((listener: () => void) => live.subscribe(key, listener), [live, key]);
 }
 
 /**

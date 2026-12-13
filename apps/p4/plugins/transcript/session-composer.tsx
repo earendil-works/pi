@@ -52,6 +52,7 @@ import { ConversationFigures } from "./figures.tsx";
 import { messages } from "./messages.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
 import { useTouch } from "./touch.ts";
+import { useSliceSubscribe } from "./transcript-context.ts";
 
 /** A hold reading no member: `Mentions` has none. */
 const NO_READ = [] as const;
@@ -85,10 +86,7 @@ function Wired(
 ) {
 	const { model, feed, sender, session, conversation } = props;
 	useSyncExternalStore(model.subscribe, () => model.state());
-	const busy = useSyncExternalStore(
-		(listener) => model.live.subscribe("busy", listener),
-		() => model.live.get("busy"),
-	);
+	const busy = useSyncExternalStore(useSliceSubscribe(model.live, "busy"), () => model.live.get("busy"));
 	// The session's own agent thing, held once per page with its choices.
 	const hold = useSessionAgent(session, COMPOSER_READ);
 	const agent = hold.kind === "ready" ? hold.held : undefined;
