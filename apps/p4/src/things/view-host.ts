@@ -166,20 +166,6 @@ class PageHost {
 	};
 }
 
-/** Whether `a` and `b` name the same target, field by field. */
-export function sameTarget(a: Target, b: Target): boolean {
-	switch (a.kind) {
-		case "workspace":
-			return b.kind === "workspace" && a.workspace === b.workspace;
-		case "thing":
-			return b.kind === "thing" && a.workspace === b.workspace && a.thing === b.thing;
-		case "person":
-			return b.kind === "person" && a.workspace === b.workspace && a.person === b.person;
-		case "group":
-			return b.kind === "group" && a.workspace === b.workspace && a.group === b.group;
-	}
-}
-
 /** Each Chord host's page host. */
 const hosts = new WeakMap<object, PageHost>();
 

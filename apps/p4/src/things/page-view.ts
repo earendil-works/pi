@@ -49,8 +49,9 @@ import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
 import { DefaultApp } from "./default-app.ts";
 import { isPathOf, usePathRows } from "./path-rows.ts";
 import { showedAt, wasShownAt } from "./shown-targets.ts";
+import { sameTarget } from "./target-key.ts";
 import { type Shown, useAskedThingHold, useViewOrder, type ViewPick } from "./use-view-order.ts";
-import { sameTarget, useBindPageHost } from "./view-host.ts";
+import { useBindPageHost } from "./view-host.ts";
 import { Workspace } from "./workspace.ts";
 
 /**
