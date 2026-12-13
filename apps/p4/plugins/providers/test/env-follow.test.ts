@@ -1,65 +1,29 @@
 // The providers plugin following the variables its logins come from (`env-follow.ts`), on its server with a stand-in
 // API key provider and a stand-in shell environment plugin (`shell-stand-in.ts`): it follows exactly the variables of
 // committed logins (from the commit, whoever made it; one a removal or a sign-in again leaves behind stops); a new
-// value reaches every login following its variable and no other; it follows again when the shell environment plugin
-// reloads; a value that failed for a login (its vault key unreadable once) is tried again; a variable no longer set
-// changes nothing, said once with no value; variables whose watch failed are not followed until a new shell
-// environment object follows them.
+// value reaches every login following its variable and no other, and a login made later with a stale key; a variable
+// followed again never gets a value read before; it follows again when the shell environment plugin reloads, and a
+// reload of this plugin loses no value; a value that failed for a login is tried again after each wait while it is the
+// latest (`handKey`, its waits stand-ins); a variable no longer set changes nothing, said once with no value; variables
+// whose watch failed are not followed until a new shell environment object follows them.
 
 import assert from "node:assert/strict";
-import fs from "node:fs/promises";
-import { syncBuiltinESMExports } from "node:module";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	defineFacet,
-	type Provider,
-	type Reference,
-	until,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type Reference, until } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
-import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
-import { LoginSourceInfo, ModelProviderInput, ModelProviderV1, type ProviderId } from "../contract.ts";
-import { ENV_FOLLOWER } from "../env-follow.ts";
-import { serveBuiltInKind } from "../model-provider.ts";
+import type { ProviderId } from "../contract.ts";
+import { ENV_FOLLOWER, handKey } from "../env-follow.ts";
 import { ModelProviderStore } from "../own.server.ts";
-import { providersPlugin } from "../plugin.ts";
-import { own } from "./own-ids.ts";
-import { holdProviderSignIn, type ProvidersServer, providersServer } from "./server-world.ts";
+import { envWorld, Kind, TEST_ENV } from "./env-world.ts";
+import { holdProviderSignIn, type ProvidersServer } from "./server-world.ts";
 import { type ShellStandIn, shellStandIn } from "./shell-stand-in.ts";
-
-const TEST_ENV = own.providerType("test-env");
-
-const Kind = providersPlugin
-	.thing("test-env", {
-		implements: ModelProviderV1,
-		version: 1,
-		make: { atLeast: "editor", for: "people" },
-		ticks: {},
-		input: ModelProviderInput,
-	})
-	.evolve((e) => e.addState("source", LoginSourceInfo));
-
-/** A provider signing in with an API key only. */
-function apiKeyProvider(): Provider {
-	const faux = fauxProvider({ provider: "test-env", models: [{ id: "small" }] });
-	return {
-		...faux.provider,
-		auth: {
-			apiKey: {
-				name: "Test API key",
-				login: async () => ({ type: "api_key", key: "typed" }),
-				resolve: async ({ credential }) =>
-					credential?.type === "api_key" ? { auth: { apiKey: credential.key } } : undefined,
-			},
-		},
-	};
-}
 
 let s: ProvidersServer;
 let store: Reference<typeof ModelProviderStore>;
 let shell: ShellStandIn;
+/** A login of `key`, following `variable` (none: used as stored); its model provider. */
+let login: (key: string, variable?: string) => Promise<ProviderId>;
 let logged: string[];
 let errors: string[];
 
@@ -71,23 +35,9 @@ beforeEach(async () => {
 	shell = shellStandIn();
 	shell.held.set("A_KEY", "sk-a");
 	shell.held.set("B_KEY", "sk-b");
-	const provider = apiKeyProvider();
-	s = await providersServer(
-		[{ flow: flowOf(Kind), provider }],
-		[
-			shell.plugin,
-			{
-				name: "test-env-kind",
-				facet: defineFacet((host) =>
-					serveBuiltInKind(host, Kind, {
-						providerType: TEST_ENV,
-						name: provider.name,
-						load: async () => provider,
-					}),
-				),
-			},
-		],
-	);
+	const world = await envWorld([shell.plugin]);
+	s = world.s;
+	login = world.login;
 	store = await s.host.get(ModelProviderStore, {}, context);
 });
 
@@ -95,19 +45,6 @@ afterEach(async () => {
 	await s.close();
 	mock.restoreAll();
 });
-
-/** A login of `key`, following `variable` (none: used as stored), made as server code makes one; its model provider. */
-async function login(key: string, variable?: string): Promise<ProviderId> {
-	const provider = await s.thing();
-	const source = variable === undefined ? undefined : ({ kind: "env", variable } as const);
-	const signIn = await holdProviderSignIn(
-		s.host,
-		{ provider, providerType: TEST_ENV, flow: flowOf(Kind), credential: { type: "api_key", key }, source },
-		context,
-	);
-	await store.create(signIn, context);
-	return provider;
-}
 
 /** The API key model provider `provider` authorizes with now. */
 const keyOf = async (provider: ProviderId) => (await store.authorize({ provider }, context)).auth.apiKey;
@@ -167,33 +104,43 @@ describe("a new value", () => {
 		);
 	});
 
-	it("that failed for a login is tried again: the vault's key unreadable once", async () => {
+	it("reaches a login made later with a stale key: the rows following a variable gained one", async () => {
+		const first = await login("sk-a", "A_KEY");
+		await following(["A_KEY"]);
+		await shell.set("A_KEY", "sk-a-2");
+		assert.equal(await keyOf(first), "sk-a-2");
+		// Imported from a card that read the old value before the edit.
+		const second = await login("sk-a", "A_KEY");
+		await eventually(
+			() => keyOf(second),
+			(key) => key === "sk-a-2",
+		);
+	});
+
+	it("is never replayed into a login of a variable followed again: following it again waits for a fresh read", async () => {
+		const first = await login("sk-a", "A_KEY");
+		await following(["A_KEY"]);
+		await shell.set("A_KEY", "sk-a-2");
+		await store.remove({ provider: first }, context);
+		await following([]);
+		// Unset meanwhile, while nobody follows it: the fresh read says so, and the new login keeps its own key.
+		shell.held.delete("A_KEY");
+		const second = await login("sk-own", "A_KEY");
+		await following(["A_KEY"]);
+		assert.equal(await keyOf(second), "sk-own");
+	});
+
+	it("comes again to the follower that replaced this one: a reload of the providers plugin loses no value", async () => {
 		const provider = await login("sk-a", "A_KEY");
 		await following(["A_KEY"]);
-		const open = fs.open;
-		let refused = 0;
-		mock.method(fs, "open", async (...args: Parameters<typeof open>) => {
-			if (refused === 0 && String(args[0]).includes(".secrets-key-")) {
-				refused++;
-				throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
-			}
-			return open(...args);
-		});
-		syncBuiltinESMExports();
-		try {
-			void shell.set("A_KEY", "sk-a-2");
-			await eventually(
-				async () => errors,
-				(lines) => lines.some((line) => line.includes("its key from A_KEY was not replaced")),
-			);
-			await eventually(
-				() => keyOf(provider),
-				(key) => key === "sk-a-2",
-			);
-		} finally {
-			mock.restoreAll();
-			syncBuiltinESMExports();
-		}
+		// Changed while the old follower goes: the new one hears the value as it subscribes.
+		shell.held.set("A_KEY", "sk-a-2");
+		await s.w.reload("pi.providers", context);
+		store = await s.host.get(ModelProviderStore, {}, context);
+		await eventually(
+			() => keyOf(provider),
+			(key) => key === "sk-a-2",
+		);
 	});
 
 	it("of a variable no longer set changes nothing, said once with no value", async () => {
@@ -204,6 +151,51 @@ describe("a new value", () => {
 		assert.equal(await keyOf(provider), "sk-a");
 		assert.equal(logged.filter((line) => line.includes("A_KEY is not set")).length, 1, "said once");
 		assert.equal(logged.join("\n").includes("sk-"), false, "no value logged");
+	});
+});
+
+describe("a value that failed for a login", () => {
+	it("is tried again after each wait while it is the latest, and no more once a try took", async () => {
+		const outcomes = [true, true, false];
+		const waited: number[] = [];
+		const took = await handKey(
+			async () => ({ failed: outcomes.shift() ?? false }),
+			() => true,
+			[10, 20, 30],
+			async (ms) => {
+				waited.push(ms);
+			},
+		);
+		assert.equal(took, true);
+		assert.deepEqual(waited, [10, 20], "two waits: the third try took");
+	});
+
+	it("is tried no more once it is not the latest, nor after the last wait", async () => {
+		let attempts = 0;
+		let latest = true;
+		const tookNot = await handKey(
+			async () => {
+				attempts++;
+				return { failed: true };
+			},
+			() => latest,
+			[10, 20],
+			async () => {
+				latest = false;
+			},
+		);
+		assert.deepEqual([tookNot, attempts], [false, 1], "a newer value replaced it during the wait");
+		attempts = 0;
+		const never = await handKey(
+			async () => {
+				attempts++;
+				return { failed: true };
+			},
+			() => true,
+			[10, 20],
+			async () => {},
+		);
+		assert.deepEqual([never, attempts], [false, 3], "the first try and one after each wait");
 	});
 });
 

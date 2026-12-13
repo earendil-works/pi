@@ -2,7 +2,7 @@
 // results, cooling, an OAuth auth refused outside a refresh asking for a sign-in again, cancellation, interrupted token
 // switches and their recovery on activation, sanitized failures and the serialized credential bound; a login following
 // an environment variable: its key in Secrets as pi-ai's API key and its variable as the row's source
-// (`variables` answering it, live), a new key replacing it at the same token and logged by the variable's name
+// (`rows.following` answering it), a new key replacing it at the same token and logged by the variable's name
 // only, the same key or another variable's changing nothing, a stored key that can't be read (a restored Pi's) replaced
 // by a new secret, a sign-in again with a typed key ending the following; and rows version 1 wrote read as stored.
 
@@ -894,8 +894,14 @@ describe("a login following an environment variable", () => {
 		mock.method(console, "info", (line: string) => logged.push(line));
 	});
 
-	/** The variables the rows follow now. */
-	const variablesNow = () => until(store.variables, () => true, context);
+	/** The variables the rows following one follow now, each once (`rows.following`). */
+	const variablesNow = async () => [
+		...new Set(
+			(await store.rows.following.page({}, 100, context)).items.flatMap(({ source }) =>
+				source.kind === "env" ? [source.variable] : [],
+			),
+		),
+	];
 
 	/** Hands `key` as `variable`'s new value: whether a login took it. */
 	const keyChanged = async (variable: string, key: string) =>

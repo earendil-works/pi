@@ -1,19 +1,21 @@
 // A stand-in for the shell environment plugin in the providers plugin's tests: it serves `ShellEnv` and
-// `ShellVariableFollowers` as that plugin does, over variables the test sets instead of a login shell. Each start of
-// the object (a reload of the plugin) follows nothing and has a new `instance`; a read answers what is set; a follower
-// is told a variable's value when it starts following it and at each `set`, as the plugin tells it after a read; `stop`
-// tells each follower its variables are not followed, as the plugin does when its watch failed twice.
+// `ShellVariableFollowers` as that plugin does, over variables the test sets instead of a login shell. Each registry
+// entry is a subscriber of the names it says, live: one that comes or is replaced (its plugin reloaded) is told it is
+// followed (no names not followed) and the value of each of its names that is set, and so is an entry at each name it
+// adds; `set` tells a variable's value to the entries following it, as the plugin does after a read; `stop` tells each
+// its names are not followed, as the plugin does when its watch failed twice. A reload of the stand-in starts over.
 
-import { randomUUID } from "node:crypto";
 import {
 	type Ctx,
 	defineFacet,
 	keyedEntries,
+	type NativeWatchable,
 	type P4Principal,
 	type PluginFacet,
+	type TableItem,
 	untilAborted,
 } from "@earendil-works/p4/v1";
-import { ShellEnv, ShellVariableFollowers } from "@earendil-works/p4/v1/server/shell-env";
+import { ShellEnv, type ShellVariableFollower, ShellVariableFollowers } from "@earendil-works/p4/v1/server/shell-env";
 
 /** The stand-in: its facet, what is set, what each follower follows, and `set`, a change of the shell's variables. */
 export type ShellStandIn = {
@@ -24,6 +26,12 @@ export type ShellStandIn = {
 	set(name: string, value: string | undefined): Promise<void>;
 	/** Tells each follower its variables are not followed; settles once they took it. */
 	stop(): Promise<void>;
+};
+
+/** One subscriber: its entry and the watch of its names. */
+type Subscriber = {
+	readonly entry: ShellVariableFollower;
+	readonly handle: Awaited<ReturnType<NativeWatchable<readonly string[]>["watch"]>>;
 };
 
 /** A new stand-in, nothing set. */
@@ -41,33 +49,62 @@ export function shellStandIn(): ShellStandIn {
 			// A new object follows nothing, as the plugin's does after a reload.
 			followed.clear();
 			const registry = self.registry(ShellVariableFollowers);
+			const subscribers = new Map<string, Subscriber>();
 			const live = Promise.withResolvers<Ctx<P4Principal>>();
 			self.onLive(async (ctx) => {
 				live.resolve(ctx);
 				await untilAborted(ctx);
 			});
-			const tellOne = async (follower: string, name: string) => {
+			const tellOne = async (subscriber: Subscriber, name: string) => {
 				const ctx = await live.promise;
-				await registry.value.get(follower)?.value.changed(name, held.get(name), ctx);
+				await subscriber.entry.changed(name, held.get(name), ctx).catch(() => {});
 			};
+			/** `follower` follows `names` now: each it adds that is set is told. */
+			const follows = (follower: string, subscriber: Subscriber, names: readonly string[]) => {
+				const before = followed.get(follower) ?? [];
+				followed.set(follower, names);
+				for (const name of names) {
+					if (!before.includes(name) && held.has(name)) void tellOne(subscriber, name);
+				}
+			};
+			const sync = async (table: ReadonlyMap<string, TableItem<ShellVariableFollower>>) => {
+				const ctx = await live.promise;
+				for (const [follower, subscriber] of subscribers) {
+					if (table.get(follower)?.value === subscriber.entry) continue;
+					subscribers.delete(follower);
+					followed.delete(follower);
+					void subscriber.handle.stop();
+				}
+				for (const [follower, { value: entry }] of table) {
+					if (subscribers.has(follower)) continue;
+					const handle = await entry.names.watch(ctx);
+					const subscriber = { entry, handle };
+					subscribers.set(follower, subscriber);
+					followed.delete(follower);
+					void entry.notFollowed([], ctx).catch(() => {});
+					follows(follower, subscriber, handle.value);
+					handle.start(async (call) => {
+						if (call.kind === "value" && subscribers.get(follower) === subscriber) {
+							follows(follower, subscriber, call.value);
+						}
+					});
+				}
+			};
+			self.on(registry, async ({ value }) => sync(value));
 			tell = async (name) => {
-				for (const [follower, names] of followed) if (names.includes(name)) await tellOne(follower, name);
+				for (const [follower, subscriber] of subscribers) {
+					if (followed.get(follower)?.includes(name) === true) await tellOne(subscriber, name);
+				}
 			};
 			stop = async () => {
 				const ctx = await live.promise;
-				for (const [follower, names] of followed) await registry.value.get(follower)?.value.notFollowed(names, ctx);
+				for (const [follower, subscriber] of subscribers) {
+					await subscriber.entry.notFollowed(followed.get(follower) ?? [], ctx);
+				}
 			};
 			return {
-				instance: self.derive([self.writable<string>(randomUUID())], ([id]) => id),
 				read: async ({ names }) =>
 					Object.fromEntries(names.filter((name) => held.has(name)).map((name) => [name, held.get(name)!])),
-				follow: async ({ follower, names }) => {
-					const before = followed.get(follower) ?? [];
-					if (names.length === 0) followed.delete(follower);
-					else followed.set(follower, names);
-					for (const name of names) if (!before.includes(name)) void tellOne(follower, name).catch(() => {});
-					return null;
-				},
 			};
 		});
 	});

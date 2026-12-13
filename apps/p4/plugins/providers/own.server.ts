@@ -89,16 +89,17 @@ export type ProviderSignIn = Static<typeof ProviderSignInInput>;
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
 	// 5: a row's `source`, the variables not followed; 6: `create` and `replace` take a finished sign-in's attempt;
-	// 7: `variables` live, `keyChanged` says what failed.
+	// 7: `keyChanged` says what failed, `rows.following` the rows following a variable.
 	version: 7,
 	params: {},
 	members: {
 		/** The variables whose changes are not picked up now (`setNotFollowed`), in memory only. */
 		notFollowed: arr(str()),
-		/** The environment variables model providers follow, each once, in order: live, as rows come and go. */
-		variables: arr(str()),
-		/** Model provider `provider`'s row, without its Secrets token. */
-		rows: queries(ModelProviderRow, { one: obj({ provider: ProviderId }) }),
+		/**
+		 * Model provider `provider`'s row (`one`), and the rows following an environment variable, by variable then
+		 * provider (`following`, read whole), each without its Secrets token.
+		 */
+		rows: queries(ModelProviderRow, { one: obj({ provider: ProviderId }), following: obj({}) }),
 		/** Selects the maker's finished sign-in for a new model provider. */
 		create: method(ProviderSignInInput),
 		/** Selects a finished sign-in of the same provider type, replacing the old secret and its source. */

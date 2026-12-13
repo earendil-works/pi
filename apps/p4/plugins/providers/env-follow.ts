@@ -1,49 +1,84 @@
-// Following the environment variables model providers' keys come from (`serveEnvFollow`): the providers plugin is the
-// shell environment plugin's follower (`ShellVariableFollowers`, `ShellEnv.follow`) of exactly the variables its rows
-// follow (`ModelProviderStore.variables`, live): a login made from a variable is followed from its commit on, whoever
-// made it; the last login of a variable removed or signed in again stops it. It follows again whenever that set changes
-// and whenever the shell environment object starts anew (`ShellEnv.instance`: a reload of that plugin follows nothing),
-// and then hands each followed variable's last value again, for a login made after it was read. A new value goes to the
-// logins following it (`keyChanged`); one that failed for some login (the vault failed) is tried again a few times,
-// then again at the next change of the followed set; a newer value replaces it. A variable no longer set leaves their
-// keys as they are, said once in the log. Variables whose watch failed are kept in the store (`setNotFollowed`, for the
-// logins' `source`), cleared when a new shell environment object follows them. Values stay in this object's memory and
-// the store, never logged.
+// Following the environment variables model providers' keys come from (`serveEnvFollow`): the providers plugin is a
+// follower of the shell environment plugin (`ShellVariableFollowers`) whose names are exactly the variables of its rows
+// that follow one, read whole and live from the store (`rows.following`): a login made from a variable is followed from
+// its commit on, whoever made it and whatever became of the request; the last login of a variable removed or signed in
+// again stops it. The shell environment plugin follows those names itself, and starts over with this follower when it
+// is replaced (a reload of this plugin: every value already read comes again) or when it starts anew itself.
+//
+// A new value goes to every login following its variable (`keyChanged`, which replaces only a key that differs); so
+// does the last value read, again, whenever the rows following a variable gain one (a login made from a card that read
+// an older value takes the latest). A value that failed for some login (the vault failed) is tried again a few times
+// (`handKey`) while it is still the variable's latest of this following; a variable no longer followed forgets its
+// value and stops its tries, so following it again waits for a fresh read. A variable no longer set leaves their keys
+// as they are, said once in the log. Which variables are not followed now is the store's (`setNotFollowed`, for the
+// logins' `source`), as the shell environment plugin says. Values stay in this object's memory and the store, never
+// logged.
 
 import { type Context, contribute, type FacetHost, type P4Principal, reportError, sleep } from "@earendil-works/p4/v1";
-import { ShellEnv, ShellVariableFollowers } from "@earendil-works/p4/v1/server/shell-env";
+import { ShellVariableFollowers } from "@earendil-works/p4/v1/server/shell-env";
 import { ModelProviderStore } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** The providers plugin as a follower of the login shell's variables. */
-export const ENV_FOLLOWER = providersPlugin.id("env-logins");
+export const ENV_FOLLOWER = providersPlugin.id("env-follow");
 
 /** How long a value that failed for some login waits before each next try. */
-const RETRY_MS = [1_000, 5_000, 30_000] as const;
+export const RETRY_MS = [1_000, 5_000, 30_000] as const;
+
+/**
+ * Hands a key with `attempt` until no login failed it (`failed` false), trying again after each of `waits` (through
+ * `wait`) while `wanted` holds (it is still the latest value to hand); whether the last attempt left none failed.
+ */
+export async function handKey(
+	attempt: () => Promise<{ readonly failed: boolean }>,
+	wanted: () => boolean,
+	waits: readonly number[],
+	wait: (ms: number) => Promise<void>,
+): Promise<boolean> {
+	for (const ms of [0, ...waits]) {
+		if (ms > 0) {
+			await wait(ms);
+			if (!wanted()) return false;
+		}
+		if (!(await attempt()).failed) return true;
+	}
+	return false;
+}
 
 /** Follows the variables the model providers' rows follow, on `host`. */
 export function serveEnvFollow(host: FacetHost<P4Principal>): void {
 	contribute(host, providersPlugin.id("env-follow"), (self) => {
 		const store = self.get(ModelProviderStore, {});
-		const shell = self.get(ShellEnv, {});
-		/** Each followed variable's last value read, while it is set. */
+		// Read whole: a Pi's logins are few.
+		const following = self.list("following", [[store.rows.following, {}]]).value;
+		/** Each followed variable's providers, by variable, as the rows last said. */
+		let providers = new Map<string, ReadonlySet<string>>();
+		/** Each followed variable's last value read, while it is set and followed. */
 		const last = new Map<string, string>();
 		/** The variables said to be no longer set, each said once until it is set again. */
 		const unsetSaid = new Set<string>();
-		/** Hands `key`, `variable`'s value, to its logins; tries again while some failed and it is still the last. */
-		const hand = async (variable: string, key: string, context: Context) => {
-			for (let attempt = 0; ; attempt++) {
-				const { failed } = await store.keyChanged({ variable, key }, context);
-				const wait = RETRY_MS[attempt];
-				if (!failed || wait === undefined) return;
-				await sleep(wait, context);
-				if (last.get(variable) !== key) return;
-			}
-		};
+		/** Hands `key`, `variable`'s value now, to its logins, retrying while it stays the latest. */
+		const hand = (variable: string, key: string, context: Context) =>
+			handKey(
+				() => store.keyChanged({ variable, key }, context),
+				() => last.get(variable) === key,
+				RETRY_MS,
+				(ms) => sleep(ms, context),
+			).catch((error: unknown) => {
+				reportError(`providers: the logins following ${variable} did not take its value`, error, context);
+			});
 		self.contribute(ShellVariableFollowers, [
 			{
 				follower: ENV_FOLLOWER,
+				names: self.derive([following], ([{ rows }]) => [
+					...new Set(rows.flatMap(({ source }) => (source.kind === "env" ? [source.variable] : []))),
+				]),
 				changed: async (variable, value, ctx) => {
+					// A value for a variable no row follows now (its last login just went) is no value to keep.
+					const followed = following.value.rows.some(
+						({ source }) => source.kind === "env" && source.variable === variable,
+					);
+					if (!followed) return;
 					if (value === undefined || value === "") {
 						last.delete(variable);
 						if (!unsetSaid.has(variable)) {
@@ -63,29 +98,28 @@ export function serveEnvFollow(host: FacetHost<P4Principal>): void {
 				},
 			},
 		]);
-		// Both change together only at a start: the set followed, and which shell environment object follows it.
-		const wanted = self.derive([store.variables, shell.instance], ([variables, instance]) => ({
-			variables,
-			instance,
-		}));
-		/** The shell environment object followed with last: a new one follows anew, so nothing is "not followed". */
-		let following: string | undefined;
-		self.on(wanted, async ({ value: { variables, instance } }, ctx) => {
-			if (instance !== following) {
-				following = instance;
-				await store.setNotFollowed({ variables: [] }, ctx);
+		// Every change of the rows following a variable: a variable gone forgets its value (a later one is read
+		// afresh); one that gained a login hands that login the last value read.
+		self.on(following, async ({ value: { rows } }, ctx) => {
+			const now = new Map<string, Set<string>>();
+			for (const { provider, source } of rows) {
+				if (source.kind !== "env") continue;
+				const of = now.get(source.variable) ?? new Set<string>();
+				of.add(provider);
+				now.set(source.variable, of);
 			}
-			try {
-				await shell.follow({ follower: ENV_FOLLOWER, names: variables }, ctx);
-			} catch (error) {
-				// The next change of either source follows again.
-				reportError("providers: the logins' variables could not be followed", error, ctx);
-				return;
+			const before = providers;
+			providers = now;
+			for (const variable of before.keys()) {
+				if (now.has(variable)) continue;
+				last.delete(variable);
+				unsetSaid.delete(variable);
 			}
-			for (const variable of variables) {
+			for (const [variable, of] of now) {
 				const key = last.get(variable);
-				// Not awaited: a retry's wait holds no later change of the set.
-				if (key !== undefined) void hand(variable, key, ctx).catch(() => {});
+				const gained = [...of].some((provider) => before.get(variable)?.has(provider) !== true);
+				// Not awaited: a retry's wait holds no later change of the rows.
+				if (key !== undefined && gained) void hand(variable, key, ctx);
 			}
 		});
 	});
