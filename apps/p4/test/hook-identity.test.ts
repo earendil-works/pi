@@ -227,7 +227,7 @@ describe("the page hooks' identity, the owner's", { skip: BROWSER_SKIP }, () => 
 				useRolePlaces: "ready",
 				useSelection: "ready",
 				useThingAs: "ready",
-				useSessionAgent: "defined",
+				useSessionAgent: "ready",
 				useMainConversation: "defined",
 				useConversationLocation: "defined",
 				useMe: "person",
