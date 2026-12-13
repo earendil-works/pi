@@ -3,8 +3,8 @@
 // with OpenAI's key and Anthropic's subscription). The owner finds rows naming where each key was, none carrying a
 // secret, and no subscription; holding a pick makes the owner's finished sign-in of that provider's flow, whose
 // credential is pi-ai's API key found, a variable's with that variable as its source; once the page says it made the
-// logins, the one made from a variable follows it: a new value in the startup file replaces its key (the log names the
-// variable, never a value); what `find` read is used once, and gone after a restart; anyone but the owner (a person, a
+// logins, the one made from a variable follows it, once the Pi's file vault is seeded: a new value in the startup file
+// replaces its key (the log names the variable, never a value); what `find` read is used once, and gone after a restart; anyone but the owner (a person, a
 // session's agent) is refused.
 
 import assert from "node:assert/strict";
@@ -12,13 +12,14 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal } from "@earendil-works/p4/v1";
+import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal, until } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS } from "@earendil-works/p4/v1/providers";
-import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
+import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { EnvLogins } from "@earendil-works/p4/v1/server/providers";
-import { ids, owner, person, refused, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, owner, person, refused, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { LoginImport } from "../own.ts";
 import { standIn } from "./environment.ts";
@@ -163,6 +164,11 @@ describe("a login made from a variable", () => {
 			assert.ok(held[0]?.kind === "held");
 			return held[0].attempt;
 		});
+		// A login's key goes into the file vault, which the Pi seeds as it starts (later, under load, than this case
+		// gets here): a secret put before it exists is refused.
+		const vault = await t.host.get(OneThing, { kind: FileVaultKind.name }, context);
+		await until(vault.thing, (thing) => thing !== "", within("the file vault", context));
+		vault.release();
 		await t.host.root(async (ctx) => {
 			const things = await ctx.get(Things, {});
 			const by = { kind: "person", person: theOwner.person } as const;
