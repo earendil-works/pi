@@ -178,8 +178,8 @@ function Wired(
 		[checker],
 	);
 	const where = useMemo<MentionWhere>(() => ({ workspace: session, session, conversation }), [session, conversation]);
-	const stopper = feed.can.stop?.abort;
-	const stop = useMemo(() => stopper && ((ctx: Context) => stopper(ctx)), [stopper]);
+	// Stop's `abort`: the reference's own method, one function while Stop stays.
+	const stop = feed.can.stop?.abort;
 	if (restore === undefined) return null;
 	return (
 		<Composer
