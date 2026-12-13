@@ -242,19 +242,17 @@ function Conversation(props: HeldProps & { readonly withdraw: TranscriptShared["
 				: [...committed.slice(0, index), current, ...committed.slice(index + 1), ...tail],
 		[committed, index, line, current, tail],
 	);
-	const onShown = useRef(props.onShown);
-	onShown.current = props.onShown;
-	const shown = useMemo(() => new ShownTracker((at) => onShown.current?.(at)), []);
-	// The host's quote, read when pressed: a new function each render of the host re-renders no row.
-	const onQuote = useRef(props.onQuote);
-	onQuote.current = props.onQuote;
+	// The host's callbacks, read when used (an answer shown, a press): a new function each render of the host re-renders
+	// no row. Written after each commit: a render React drops never reaches them.
+	const host = useRef(props);
+	useLayoutEffect(() => {
+		host.current = props;
+	});
+	const shown = useMemo(() => new ShownTracker((at) => host.current.onShown?.(at)), []);
 	const quoting = props.onQuote !== undefined;
-	const quote = useMemo(() => (quoting ? (q: Quote) => onQuote.current?.(q) : undefined), [quoting]);
-	// The host's model pick, read when pressed, as the quote.
-	const onPickModel = useRef(props.onPickModel);
-	onPickModel.current = props.onPickModel;
+	const quote = useMemo(() => (quoting ? (q: Quote) => host.current.onQuote?.(q) : undefined), [quoting]);
 	const picking = props.onPickModel !== undefined;
-	const pickModel = useMemo(() => (picking ? () => onPickModel.current?.() : undefined), [picking]);
+	const pickModel = useMemo(() => (picking ? () => host.current.onPickModel?.() : undefined), [picking]);
 	useEffect(() => () => shown.close(), [shown]);
 	const [pictures] = useState(() => ImageViewer.createHandle<ImageViewerItem>());
 	const pictureUrls = useMemo(() => new PictureUrls(model.feed), [model.feed]);
@@ -363,7 +361,9 @@ function useArrivals(
 	const me = useMe();
 	const side = useSessionSide();
 	const latest = useRef({ me, side, cards });
-	latest.current = { me, side, cards };
+	useLayoutEffect(() => {
+		latest.current = { me, side, cards };
+	});
 	const arrivals = useMemo(
 		() =>
 			new Arrivals(

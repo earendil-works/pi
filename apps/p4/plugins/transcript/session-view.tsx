@@ -25,7 +25,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { SessionLocation, useMainConversation } from "@earendil-works/p4/v1/web/sessions";
 import { SubagentsBar, SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 	AttachDrop,
 	type OpenConversation,
@@ -119,8 +119,11 @@ function useConversationOpener(
 	route: ViewRoute<ConversationKey | undefined>,
 	main: ConversationKey | undefined,
 ): OpenConversation {
+	// Read when a conversation opens; written after each commit (a render React drops never reaches it).
 	const latest = useRef({ route, main });
-	latest.current = { route, main };
+	useLayoutEffect(() => {
+		latest.current = { route, main };
+	});
 	return useMemo<OpenConversation>(
 		() => (conversation) => {
 			const { route: now, main: mainNow } = latest.current;

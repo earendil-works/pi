@@ -1,7 +1,8 @@
 // The session's own view (`session-view.tsx`, `SessionScreen`) on page stand-ins: it reads only A's `main` of the
 // session's agent thing (`useMainConversation`), so a change of A's `conversations` it doesn't show (a subagent's
-// activity, a run starting) renders it not, while a reader of `conversations` on the same page sees the change. Its
-// rows, composer and bar are their own components' (`transcript-view.test.ts`, `session-view.test.ts` in a browser).
+// activity, a run starting) renders it not, while a reader of `conversations` on the same page sees the change; its
+// conversation opener moves with the route the page shows, never with one of a render React dropped. Its rows,
+// composer and bar are their own components' (`transcript-view.test.ts`, `session-view.test.ts` in a browser).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -19,8 +20,8 @@ import { type PageStandIns, pageStandIns, standIn, standInRows } from "@earendil
 import { componentOf, useHeld, type ViewRoute } from "@earendil-works/p4/v1/web";
 import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
-import type { ReactNode } from "react";
-import { AttachDrop, Transcript, type TranscriptProps } from "../contract.web.ts";
+import { type ReactNode, Suspense, startTransition, use } from "react";
+import { AttachDrop, Transcript, type TranscriptProps, useOpenConversation } from "../contract.web.ts";
 import { SessionScreen } from "../session-view.tsx";
 
 const pi = ids.workspace("pi");
@@ -62,8 +63,21 @@ function Around({ children }: { readonly children: ReactNode }) {
  */
 function Shown({ session: of, conversation }: TranscriptProps) {
 	const feed = useHeld(AgentConversation, conversation === undefined ? undefined : { session: of, conversation }, []);
-	return <output data-shown="">{`${conversation ?? ""} ${feed.kind}`}</output>;
+	const open = useOpenConversation();
+	return (
+		<>
+			<output data-shown="">{`${conversation ?? ""} ${feed.kind}`}</output>
+			<button type="button" data-open-reviewer="" onClick={() => open?.(reviewer)} />
+		</>
+	);
 }
+
+/** A part that never finishes loading: a render that reaches it in a transition is dropped. */
+function Never() {
+	return use(NEVER);
+}
+
+const NEVER = new Promise<never>(() => {});
 
 /** What reads A's conversations on the page: the reviewer's last activity. */
 const CONVERSATIONS = ["conversations"] as const;
@@ -143,5 +157,34 @@ describe("the session's own view", () => {
 		await waitFor(() => assert.equal(document.querySelector("[data-activity]")?.textContent, "3"));
 		assert.deepEqual(page.rendered("SessionScreen"), [], "the view rendered for a change it doesn't show");
 		assert.deepEqual(page.errors, []);
+	});
+
+	it("opens a conversation through the route the page shows, not one of a dropped render", async () => {
+		const went: string[] = [];
+		const route = (name: string): ViewRoute<ConversationKey | undefined> => ({
+			value: undefined,
+			inner: [],
+			go: () => went.push(name),
+			replace: () => {},
+		});
+		const shown = route("shown");
+		page.render(
+			<Suspense fallback={null}>
+				<SessionScreen route={shown} workspace={session} />
+			</Suspense>,
+		);
+		await waitFor(() => assert.equal(document.querySelector("[data-shown]")?.textContent, `${main} failed`));
+		// Another route, in a render that suspends: React keeps the page as it was and never commits it.
+		startTransition(() =>
+			page.render(
+				<Suspense fallback={null}>
+					<SessionScreen route={route("dropped")} workspace={session} />
+					<Never />
+				</Suspense>,
+			),
+		);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		await page.user.click(document.querySelector("[data-open-reviewer]")!);
+		assert.deepEqual(went, ["shown"]);
 	});
 });

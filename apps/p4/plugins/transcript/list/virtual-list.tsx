@@ -94,7 +94,6 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		entered: new Set<HTMLElement>(),
 	});
 	const latest = useRef(props);
-	latest.current = props;
 	// Feature detection: the browser keeps the anchor itself where it has `overflow-anchor` (not Safari).
 	const byHand = useMemo(() => !CSS.supports("overflow-anchor", "auto"), []);
 	const layout = useMemo(
@@ -106,7 +105,12 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		[rows, heights, estimate],
 	);
 	const layoutRef = useRef(layout);
-	layoutRef.current = layout;
+	// What the callbacks below read (a frame's placing, the observer's measuring, a press), written after each commit
+	// before the measuring effect below: a render React drops never reaches them.
+	useLayoutEffect(() => {
+		latest.current = props;
+		layoutRef.current = layout;
+	});
 
 	/** The rows to draw for the scroll position now, and whether earlier entries are wanted. */
 	const place = useCallback(() => {
