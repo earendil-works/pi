@@ -1,5 +1,6 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the tools plugin's rules (ERNDL-1268, ERNDL-1503):
-// the coding tools kind's declaration, its server, its harness part, its Settings part and its make step.
+// the coding tools kind's declaration, its server, its harness part, its Settings part and its make step; a written
+// file's result named as the file (browser: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/tools/test/mutations.ts
 
@@ -270,6 +271,15 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'call.output !== ""',
 		tests: [`${T}/test/coding-words.test.ts`],
 		fails: "a command's own text is never an exit",
+	},
+	{
+		rule: "a written file's chip is named without the tools' `@` spelling",
+		file: `${T}/coding-cards.tsx`,
+		find: 'label={path.replace(/^@/, "")}',
+		replace: "label={path}",
+		// The result after the answer, with the files plugin's chip and File pane, in a browser.
+		tests: ["plugins/files/test/pane.test.ts"],
+		fails: "@@a.txt",
 	},
 ];
 

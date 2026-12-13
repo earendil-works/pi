@@ -202,7 +202,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '[folder, spelled].join("/")',
 		replace: '["", spelled].join("/")',
 		tests: PANE,
-		fails: "data-files-link",
+		fails: "data-mention-open",
 	},
 	{
 		rule: "a download's address is signed in as the calling sign-in",

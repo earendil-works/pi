@@ -204,7 +204,7 @@ The contracts' names now (each described in its section):
 | terminals | `messages`, `TerminalId` |  |  | `TerminalsPane` |
 | things | `messages` |  |  |  |
 | tools | `CODING_TOOLS`, `CodingTool`, `CodingToolsId`, `CodingToolsKind`, `Disabled`, `messages` |  |  |  |
-| transcript | `messages`, `SessionView` |  |  | `ArrivedCall`, `Attach`, `AttachDrop`, `AttachDropProps`, `AttacherProps`, `AttachResult`, `CallStatus`, `CardArgs`, `CardCall`, `Composer`, `ComposerButtonProps`, `ComposerHandle`, `ComposerPart`, `composerPart`, `ComposerParts`, `ComposerProps`, `ComposerSegment`, `entryRenderer`, `EntryRendererEntry`, `EntryRendererProps`, `EntryRenderers`, `Label`, `markRead`, `MessageSender`, `NestedCall`, `OpenConversation`, `OpenConversationProvider`, `Quote`, `SenderLine`, `SenderLineProps`, `SessionComposer`, `SessionComposerHandle`, `SessionComposerProps`, `SessionPart`, `SessionPartProps`, `SessionParts`, `SessionSide`, `SessionSideProvider`, `ShownImage`, `SideOpenOptions`, `SideOpens`, `sidePart`, `SidePartProps`, `SidePlacement`, `TextItem`, `TextSourceProps`, `ToolCall`, `ToolCard`, `toolCard`, `ToolCardEntry`, `ToolCards`, `ToolDiagnostic`, `Transcript`, `TranscriptProps`, `useOpenConversation`, `useSessionSide` |
+| transcript | `messages`, `SessionView` |  |  | `ArrivedCall`, `Attach`, `AttachDrop`, `AttachDropProps`, `AttacherProps`, `AttachResult`, `CallStatus`, `CardArgs`, `CardCall`, `Composer`, `ComposerButtonProps`, `ComposerHandle`, `ComposerPart`, `composerPart`, `ComposerParts`, `ComposerProps`, `ComposerSegment`, `entryRenderer`, `EntryRendererEntry`, `EntryRendererProps`, `EntryRenderers`, `Label`, `markRead`, `MessageSender`, `NestedCall`, `OpenConversation`, `OpenConversationProvider`, `PathChip`, `PathChipProps`, `Quote`, `SenderLine`, `SenderLineProps`, `SessionComposer`, `SessionComposerHandle`, `SessionComposerProps`, `SessionPart`, `SessionPartProps`, `SessionParts`, `SessionSide`, `SessionSideProvider`, `ShownImage`, `SideOpenOptions`, `SideOpens`, `sidePart`, `SidePartProps`, `SidePlacement`, `TextItem`, `TextSourceProps`, `ToolCall`, `ToolCard`, `toolCard`, `ToolCardEntry`, `ToolCards`, `ToolDiagnostic`, `Transcript`, `TranscriptProps`, `useOpenConversation`, `useSessionSide` |
 
 **Host packages.** Besides the API's entry points, a facet imports the packages its kind's process hands it (`KINDS` in
 `apps/p4/src/app.ts`), one instance each; its build leaves them out. Server and worker facets get the API alone. A web
@@ -4756,8 +4756,12 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   in front, at its end from the newest step or the summary, and the line keeps its pressed look while the view shows its
   run. Where a session shows without an area (its own view) the line only turns.
 - **Results** (Max's Transcript spec, "Result"): a call whose card's `hasResult` says `after` shows its `result` after
-  its turn's answer (once the turn is over), the turn's results one below the other; `inline` right after the call, the
-  run's line split around it. A card with a `result` and no `hasResult` is `after`. Never inside the run's line.
+  its turn's answer (once the turn is over), the turn's results one below the other under a quiet heading in their
+  cards' summary words, as a run's line words its calls ("Wrote 2 files"; "Wrote 2 files, made 1 chart"); `inline`
+  right after the call, the run's line split around it, no heading. A card with a `result` and no `hasResult` is
+  `after`. Never inside the run's line. The write tool's result is its file's chip (`PathChip`, below) over the file
+  shown in place when a viewer shows it (`FilePreview`). A script's calls make no results: a settled script's result
+  keeps each call's arguments only cut for display, so its card can't name what the call made.
 - **Code mode's card** (the transcript plugin's): "Ran a script" ("Running a script" while it runs), summary "Ran 2
   scripts", its description why it failed (the first line of code mode's error) for a failed script, else its first
   line when it is a comment; its input the script (JavaScript); its detail the calls under their count and failures
@@ -4911,7 +4915,10 @@ which path an answer wrote names one of its subjects.
   own (`transcript/answer-markdown.tsx`). The block still being written in a streaming answer shows its mentions as
   written until it settles (a mention still being typed at the text's very end shows with the next character: Elanor's
   Markdown holds it back); a part follows the known labels only when its text holds an `@`, and a code span always, so
-  the people list arriving draws no other part again.
+  the people list arriving draws no other part again. `PathChip { path, label? }` (a token of the transcript's) draws
+  a path the same way for what other plugins draw in a transcript (the write tool's result): the chip of what the
+  path reader finds it names, a press opening it as an answer's does; its words (`label`, else the path) as plain text
+  while it is read, where it names nothing and outside a transcript.
 
 ---
 

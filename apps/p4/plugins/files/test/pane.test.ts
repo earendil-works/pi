@@ -1,5 +1,5 @@
 // The Files pane and the File pane in the coding app's session frame (`files-pane.tsx`, `file-pane.tsx`,
-// `file-view.tsx`, the viewers, `spot.ts`, `start.ts`, `file-link.tsx`, `file-preview.tsx`; the world
+// `file-view.tsx`, the viewers, `spot.ts`, `start.ts`, `file-preview.tsx`; the world
 // `files-world.ts`): the Files pane's header toggle opens it at the session's location (the File pane has none); on a
 // desktop a folder expands in place in the tree (no step); a file opens in the File pane (a push), a pane of its own
 // under the Files pane, the file the tree's current row; the next file opens where the first one is; a spot naming a
@@ -8,12 +8,13 @@
 // where the browser has none; an HTML file shows as its page, its styles drawn and its script not run, its source a
 // tab; a folder in the File pane opens in the Files pane; the crumbs go up a step; the pieces are `<machine>/<path…>`,
 // so a reload lands on the file and Back returns; a refused path says so; without a location it starts at This device's
-// home, or says no machine is there; a write tool card's result after the turn's answer: its path opens the file beside
-// the conversation, and a picture it wrote shows in place (a text file doesn't); on a phone the file is a view of its
-// own. Uploads: a file picked or dropped on the tree's free space lands in its folder, a name already there (a dangling
-// link too) asked first; Cancel during the name's check or the upload's address lands nothing. The tree's More, a drop
-// on a folder's row and Retry are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots
-// go to `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// home, or says no machine is there; a write tool card's result after the turn's answer, under the results' heading
+// ("Wrote 2 files"): its file's chip (the answer's, `PathChip`) opens the file beside the conversation (on a phone as a
+// view of its own), Back returning, and a picture it wrote shows in place (a text file doesn't); on a phone the file is
+// a view of its own. Uploads: a file picked or dropped on the tree's free space lands in its folder, a name already
+// there (a dangling link too) asked first; Cancel during the name's check or the upload's address lands nothing. The
+// tree's More, a drop on a folder's row and Retry are `files-tree.test.ts`'s; "Upload here…" on a phone
+// `files-rows.test.ts`'s. Screenshots go to `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -93,6 +94,33 @@ async function framedPage(w: FilesWorld, name: string): Promise<string | undefin
 	};
 	return targetInfos.find((target) => target.type === "iframe" && shows(target.url))?.url;
 }
+
+/**
+ * A turn that wrote two files, `notes.md` (made here: a write's file exists) and `a.txt` in the tool's own spelling
+ * (`@` before a path relative to the location), then answered.
+ */
+async function written(w: FilesWorld): Promise<void> {
+	await writeFile(join(w.dir, "notes.md"), "# Notes");
+	await w.page.server.host.root(async (ctx) => {
+		const answer = await ctx.get(TranscriptAnswer, { session: w.session });
+		await answer.call({ tool: "write", what: "notes", path: "notes.md", result: "Wrote notes.md" }, ctx);
+		await answer.call({ tool: "write", what: "a", path: "@a.txt", result: "Wrote a.txt" }, ctx);
+		await answer.answer({ text: "Done." }, ctx);
+	}, context);
+}
+
+/** The results after the answer once both files' chips show: the heading's words, then each chip's. */
+async function results(w: FilesWorld): Promise<string[]> {
+	await w.page.browser.wait(
+		`document.querySelectorAll('[data-transcript-results] [data-mention-open="pi.files.file"]').length === 2`,
+	);
+	return w.page.browser.evaluate<string[]>(
+		`[...document.querySelectorAll('[data-transcript-results] :is([data-transcript-results-heading], [data-mention-open])')].map((each) => each.textContent)`,
+	);
+}
+
+/** The second written file's chip, `a.txt` (the heading comes first). */
+const SECOND_CHIP = `[data-transcript-results] > :nth-child(3) [data-mention-open="pi.files.file"]`;
 
 /** DevTools' frame tree, as far as `framedPage` reads it. */
 type FrameTree = {
@@ -332,20 +360,20 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("opens a written file beside the conversation from its result after the answer", async () => {
+	it("opens a written file beside the conversation from its chip after the answer, under the results' heading", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {
 			const { page } = w;
-			await page.server.host.root(async (ctx) => {
-				const answer = await ctx.get(TranscriptAnswer, { session: w.session });
-				// A tool's own spelling: `@` before a path relative to the location.
-				await answer.call({ tool: "write", what: "a", path: "@a.txt", result: "Wrote a.txt" }, ctx);
-				await answer.answer({ text: "Done." }, ctx);
-			}, context);
+			await written(w);
 			await page.open(address(w.path));
-			await page.browser.click(`[data-files-link=${JSON.stringify(join(w.dir, "a.txt"))}]`);
+			assert.deepEqual(await results(w), ["Wrote 2 files", "@notes.md", "@a.txt"]);
+			await page.browser.settled("[data-transcript-results]");
+			await page.browser.screenshot(join(SHOTS, "files-results.png"));
+			await page.browser.click(SECOND_CHIP);
 			await at(page, address(w.path, piece(w, join(w.dir, "a.txt"), FILE)));
 			await text(w, "first line");
+			await page.browser.back();
+			await at(page, address(w.path));
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -526,6 +554,26 @@ describe("the Files pane on a phone", { skip: BROWSER_SKIP }, () => {
 			await page.browser.settled("[data-files-file]");
 			await page.browser.screenshot(join(SHOTS, "files-pane-file-phone.png"));
 			// From one view to another is a replace on a phone: Back lands on the conversation.
+			await page.browser.back();
+			await at(page, address(w.path));
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("opens a written file from its chip after the answer as a view of its own, Back landing on the conversation", async () => {
+		const w = await filesWorld(PHONE);
+		try {
+			const { page } = w;
+			await written(w);
+			await page.open(address(w.path));
+			assert.deepEqual(await results(w), ["Wrote 2 files", "@notes.md", "@a.txt"]);
+			await page.browser.settled("[data-transcript-results]");
+			await page.browser.screenshot(join(SHOTS, "files-results-phone.png"));
+			await page.browser.click(SECOND_CHIP);
+			await at(page, address(w.path, piece(w, join(w.dir, "a.txt"), FILE)));
+			await text(w, "first line");
 			await page.browser.back();
 			await at(page, address(w.path));
 			noErrors(w);

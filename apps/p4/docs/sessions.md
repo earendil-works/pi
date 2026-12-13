@@ -197,8 +197,9 @@ row's key, which follows the row before it; the line keeps its pressed look whil
 (`steps-shown.ts`, a page slot the view writes). The view finds the run in the rows it builds as the transcript does,
 from the same model (`ConversationModels`), with the streaming answer's steps while the run goes on
 (`streaming-steps.ts`); a run the loaded entries don't hold shows what to press. What a turn's calls made for the reader
-is a `results` row (each card's `result`, `rows/results-row.tsx`): after the turn's answer once the turn is over, or in
-place right after its call, the run's line split around it, live while the call runs (the line before it goes on
+is a `results` row (each card's `result`, `rows/results-row.tsx`): after the turn's answer once the turn is over, under
+a quiet heading in the cards' summary words ("Wrote 2 files", `activityWords` as a run's line), or in place right
+after its call (no heading), the run's line split around it, live while the call runs (the line before it goes on
 until the call is over, `goingIndex`; target-api §18, "Tool cards").
 The streaming answer's row comes with its first words that show: a code fence's opening line or a table's header row,
 which the Markdown holds back while it is written, adds no empty row (`tailRows`). A code block in the block still

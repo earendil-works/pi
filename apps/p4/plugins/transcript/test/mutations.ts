@@ -4,7 +4,8 @@
 // never ending the reader's move), the end holding only measured room, and rows memoized; a run's line per step, never
 // per token, a compaction's one marker, an answer of only thinking shown; who sent a message (ERNDL-1485); the session
 // view's composer only with Send; a side entry's route of one type from the entry to its host, parsed by its own shape;
-// an opened step's lines (nothing after a card's own part, Waiting whatever draws, pictures counting as output).
+// an opened step's lines (nothing after a card's own part, Waiting whatever draws, pictures counting as output); a
+// turn's results under their heading (none in place), the cards' summaries joined; `PathChip` the path's chip.
 // `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
@@ -648,6 +649,31 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'if (output !== null) return "shown";',
 		tests: [`${T}/test/call-step.test.ts`],
 		fails: "a picture alone is the output",
+	},
+	{
+		rule: "the results after the answer have their heading; one in place has none",
+		file: `${T}/rows/results-row.tsx`,
+		find: "{inline ? null : <Heading calls={calls} />}",
+		replace: "<Heading calls={calls} />",
+		tests: [`${T}/test/results-row.test.tsx`],
+		fails: "no heading in place",
+	},
+	{
+		rule: "the results' heading is their cards' summaries, joined",
+		file: `${T}/rows/results-row.tsx`,
+		find: '(parts) => t("joined", parts),',
+		replace: '(parts) => parts[0] ?? "",',
+		tests: [`${T}/test/results-row.test.tsx`],
+		fails: "each tool's summary",
+	},
+	{
+		rule: "PathChip is the chip of what the path reader found the path names",
+		file: `${T}/answer-chips.tsx`,
+		find: "if (mentions === undefined) return written;",
+		replace: "return written;",
+		tests: [`${T}/test/results-row.test.tsx`],
+		// No chip ever comes: the case waits for it until its timeout.
+		fails: "test timed out",
 	},
 ];
 

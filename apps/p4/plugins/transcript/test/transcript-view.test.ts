@@ -1715,7 +1715,15 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						: row.querySelector("[data-transcript-user]") !== null ? ["message"]
 						: [])`,
 				);
-				assert.deepEqual(rows, ["message", "line", "results: done: two", "line", "answer", "results: done: one"]);
+				// The results after the answer under their heading, the card's summary; the one in place without.
+				assert.deepEqual(rows, [
+					"message",
+					"line",
+					"results: done: two",
+					"line",
+					"answer",
+					"results: Probed oncedone: one",
+				]);
 				assert.equal(
 					await read(w, `document.querySelector("[data-transcript-activity] [data-probe-result]") === null`),
 					true,
