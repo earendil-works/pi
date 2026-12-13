@@ -3,21 +3,30 @@
 // refused (they shape only sessions made below their place, and a session holds none), one at a place refused below
 // Admin, made by agents Admin of a place, starting from those in effect there with the given fields replacing them (a
 // field left out keeps the value inherited there, not the first one); read and edit by id, an edit refused below Admin
-// with its fix; two edits of one script at once both hold (each changes only its fields, in the store's commit). The session kind's own tools (where the agents work among them):
+// with its fix; two edits of one script at once both hold (each changes only its fields, in the store's commit); a
+// make's location placed on its machine first, so a location that can't be placed makes nothing and a retry makes it.
+// The session kind's own tools (where the agents work among them):
 // `session-tools.test.ts`.
 
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	type Party,
 	type Role,
 	sessionOf,
+	until,
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import {
+	ids,
 	owner as machineOwner,
 	Place,
 	TEST_MODEL_PROVIDER,
@@ -28,20 +37,33 @@ import {
 	testHarness,
 	testServer,
 	thingsStore,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
 import { FIRST_DEFAULTS, type SessionDefaults, SessionDefaultsKind } from "../contract.ts";
 
+/** The environments plugin's folder: its worker facet gives the agents This device's environment. */
+const ENVIRONMENTS = fileURLToPath(new URL("../../environments/", import.meta.url));
+
 let t: TestServer;
 let h: TestHarness;
+/** The test's own folder on This device, the session's location in it; This device's id. */
+let folder: string;
+let device: MachineId;
 let store: TestThings;
 let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
 before(async () => {
+	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-sessions-tools-")));
+	await mkdir(join(folder, "work"));
 	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
-	h = await testHarness(t, { plugins: [] }, context);
+	const one = await t.host.get(OneThing, { kind: ThisDevice.name }, context);
+	device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), ThisDevice);
+	one.release();
+	const location = { machine: device, folder: ids.folder(join(folder, "work")) };
+	h = await testHarness(t, { plugins: [ENVIRONMENTS], location }, context);
 	store = await thingsStore(t.host, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 });
@@ -51,6 +73,7 @@ after(async () => {
 		await h?.close(context);
 	} finally {
 		await t?.close(context);
+		await rm(folder, { recursive: true, force: true });
 	}
 });
 
@@ -160,6 +183,27 @@ describe("session defaults' tools", () => {
 			return await tools.pi__sessions__defaults__read({ defaults });
 		`);
 		assert.deepEqual(read, { model: null, location: null, shared: false, opensWith: SETTINGS });
+	});
+
+	it("place a make's location first: one the agents can't place makes nothing, and a retry makes it", async () => {
+		// Astra A, round 1: a make that set its location after left a Defaults made with the inherited location.
+		const workspace = await place("Placed", "admin");
+		const make = (location: object) =>
+			script(`return await tools.pi__sessions__defaults__make({
+				workspace: "${workspace}", shared: false, location: ${JSON.stringify(location)} });`);
+		assert.match(JSON.stringify(await make({ machine: "no-such-machine", folder: "/x" })), /can't work on machine/);
+		assert.match(JSON.stringify(await make({ machine: device, folder: join(folder, "missing") })), /can't be placed/);
+		const real = join(folder, "real");
+		await mkdir(real);
+		await symlink(real, join(folder, "link"), "dir");
+		const made = (await make({ machine: device, folder: `${join(folder, "link")}/./` })) as { defaults: string };
+		const read = await script(`return await tools.pi__sessions__defaults__read({ defaults: "${made.defaults}" });`);
+		assert.deepEqual(read, {
+			model: null,
+			location: { machine: device, folder: real },
+			shared: false,
+			opensWith: null,
+		});
 	});
 
 	it("refuse an edit below Admin with what the agents may do and the fix", async () => {

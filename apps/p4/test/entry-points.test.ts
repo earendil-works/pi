@@ -399,6 +399,7 @@ describe("the entry points", () => {
 			"normalizeMcpInputSchema",
 			"openProcess",
 			"piEnvDaemons",
+			"placedFolder",
 			"sshConnection",
 			"toCodemodeIdentifier",
 			"toMcpModelContent",
