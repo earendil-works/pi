@@ -7,9 +7,10 @@
 // and opens this face), the editor opens by itself, its field focused, once per showing.
 
 import { Field, Stack, Text, TextArea } from "@earendil-works/elanor-react";
-import { type WithTicks, withTicks } from "@earendil-works/p4/v1";
 import {
+	type Access,
 	ErrorLine,
+	type Held,
 	RowList,
 	SheetFrame,
 	TextRow,
@@ -31,10 +32,10 @@ const SAVE_AFTER = 800;
 const EDITOR = "instructions";
 
 /** The Settings part: the text's row, its editor (see the file's head). */
-export function InstructionsSettings({ thing, ref, readOnly }: ThingSettingsProps<typeof InstructionsKind>) {
+export function InstructionsSettings({ held, readOnly }: ThingSettingsProps<typeof InstructionsKind>) {
 	// `undefined` without Read (Edit gives it).
-	const text = useWatch(withTicks(ref, "read")?.text);
-	const edit = readOnly ? undefined : withTicks(ref, "edit");
+	const text = useWatch(held.can.read?.text);
+	const edit = readOnly ? undefined : held.can.edit;
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
 	// Opened by itself once: closed again, it stays closed.
@@ -61,8 +62,7 @@ export function InstructionsSettings({ thing, ref, readOnly }: ThingSettingsProp
 					{edit === undefined ? (
 						<Text className={styles.text}>{text === "" ? t("empty") : text}</Text>
 					) : (
-						// Keyed by the thing: another thing shown in the same place gets a new editor, never this draft.
-						<Editor key={thing} set={edit.set} text={text} />
+						<Editor edit={edit} held={held} text={text} />
 					)}
 				</SheetFrame>
 			) : null}
@@ -70,16 +70,18 @@ export function InstructionsSettings({ thing, ref, readOnly }: ThingSettingsProp
 	);
 }
 
-/** The editor over the live `text`, saving the draft with `set` (see the file's head). */
+/** The editor over the live `text`, saving the draft through `edit` (see the file's head). */
 function Editor({
 	text,
-	set,
+	held,
+	edit,
 }: {
 	readonly text: string;
-	readonly set: WithTicks<typeof InstructionsKind.contract, ["edit"]>["set"];
+	readonly held: Held<typeof InstructionsKind.contract>;
+	readonly edit: Access<typeof InstructionsKind.contract, "edit">;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const action = useAction(held);
 	const [draft, setDraft] = useState(text);
 	// Whether a save has landed since the editor opened ("Saved" while nothing is pending).
 	const [saved, setSaved] = useState(false);
@@ -88,18 +90,24 @@ function Editor({
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const latest = useRef(draft);
 	latest.current = draft;
-	const save = useCallback(() => {
+	const { set } = edit;
+	const { run } = action;
+	const save = useCallback(async () => {
 		clearTimeout(timer.current);
 		const next = latest.current;
 		if (next === stored.current) return;
-		action.run(async (ctx) => {
-			await set({ text: next }, ctx);
-			stored.current = next;
-			setSaved(true);
-		});
-	}, [set, action]);
+		const saving = await run((ctx) => set({ text: next }, ctx));
+		if (saving.kind === "failed") return;
+		stored.current = next;
+		setSaved(true);
+	}, [set, run]);
 	// Leaving (the sheet closed, the page moved on): what was typed since the last save is saved.
-	useEffect(() => save, [save]);
+	useEffect(
+		() => () => {
+			void save();
+		},
+		[save],
+	);
 	return (
 		<Stack gap="xSmall">
 			<Field.Root className={styles.field}>

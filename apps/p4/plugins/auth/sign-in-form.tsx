@@ -28,7 +28,6 @@ import {
 	useMessages,
 	useMessageText,
 	useNarrowViewport,
-	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -42,10 +41,13 @@ import styles from "./sign-in-form.module.css";
 export function SignInFormView({ flow, name: providerName, onDone, onUndone, forThing }: SignInFormProps) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
-	const sign = useHeld(CredentialSignIn, {});
-	const flows = useWatch(sign?.flows);
-	const attempt = useWatch(sign?.attempt);
-	const action = useAction();
+	const hold = useHeld(CredentialSignIn, {}, SIGN_IN);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	// Its calls: one object per grant, so the callbacks and effects over them stay while the attempt changes.
+	const sign = held?.plain;
+	const flows = held?.data.flows;
+	const attempt = held?.data.attempt;
+	const action = useAction(held);
 	const methods = flows
 		?.find((offered) => offered.flow === flow)
 		?.methods.filter(({ method }) => forThing?.methods?.includes(method) ?? true);
@@ -164,6 +166,9 @@ export function SignInFormView({ flow, name: providerName, onDone, onUndone, for
 		</div>
 	);
 }
+
+/** What the form reads of the person's sign-ins: the flows offered and their attempt. */
+const SIGN_IN = ["flows", "attempt"] as const;
 
 /** A choice the person made on this page: the attempt that asked it, its question's text as the flow asked it, the option. */
 type Picked = { readonly attempt: AttemptId; readonly said: string; readonly option: string };
