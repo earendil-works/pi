@@ -136,6 +136,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the detection's ssh exited before the run resolved",
 	},
 	{
+		rule: "ssh-add exiting before it reads its input fails by its exit, not the write to its stdin",
+		file: `${S}/agent.ts`,
+		find: 'if (error.code !== "EPIPE") reject(error);',
+		replace: "throw error;",
+		tests: [`${S}/test/agent.test.ts`],
+		fails: "write EPIPE",
+	},
+	{
 		rule: "a refused sign-in names the methods the host offers",
 		file: `${S}/problems.ts`,
 		find: 'if (denied !== null) return messages.message("signInRefused", denied[1]!.split(",").join(", "));',
