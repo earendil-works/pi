@@ -6,7 +6,7 @@
 
 import { announce, Button, Card, Stack, Text } from "@earendil-works/elanor-react";
 import { useMessages, useRoute } from "@earendil-works/p4/v1/web";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { page } from "./page-messages.ts";
 
 /** How long a notice shows, in ms. */
@@ -29,16 +29,16 @@ export function MovedNotice({
 	const element = useRef<HTMLDivElement>(null);
 	const route = useRoute();
 	const first = useRef(route);
-	const done = useRef(onDone);
-	done.current = onDone;
+	// The latest `onDone` for the timer and the route's change, read when they fire (never written during a render).
+	const done = useEffectEvent(onDone);
 	useEffect(() => {
 		if (element.current !== null) announce(text, element.current);
-		const timer = setTimeout(() => done.current(), SHOWN_MS);
+		const timer = setTimeout(done, SHOWN_MS);
 		return () => clearTimeout(timer);
 	}, [text]);
 	// Any navigation ends it: the place it spoke of is not the page any more.
 	useEffect(() => {
-		if (route !== first.current) done.current();
+		if (route !== first.current) done();
 	}, [route]);
 	return (
 		<Card data-things-moved="" ref={element}>
@@ -49,7 +49,7 @@ export function MovedNotice({
 					hierarchy="secondary"
 					onClick={() => {
 						onUndo();
-						done.current();
+						onDone();
 					}}
 				>
 					{t("moveUndo")}
