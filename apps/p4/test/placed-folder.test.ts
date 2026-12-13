@@ -8,7 +8,7 @@
 // maps no final `ς` to `Σ`), and `ß` and `ẞ` stay two folders.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -83,6 +83,17 @@ describe("a typed path, placed", () => {
 			"a machine's answer that is no full path refused",
 		);
 	});
+
+	it("refuses a folder longer than `FolderPath` takes: a short link may name a long one", async () => {
+		// Astra A, round 1: the mint checked the pattern alone, so a long target was a `FolderPath` its schema refuses.
+		const long = {
+			canonicalPath: async () => ({ ok: true, value: `C:\\${"folder\\".repeat(700)}` }),
+			fileInfo: async () => ({ ok: true, value: { kind: "directory" } }),
+		} as unknown as NodeExecutionEnv;
+		const answer = await placedFolder(long, "C:/link", context);
+		assert.ok(!answer.ok && answer.error.code === "invalid", "refused");
+		assert.match(answer.error.message, /at most 4096/);
+	});
 });
 
 describe("by the system's own rules", () => {
@@ -101,8 +112,11 @@ describe("by the system's own rules", () => {
 	const macos = { skip: !MACOS && "macOS's file systems: a name's case and Unicode form are the disk's" };
 	it("on macOS: a typed NFC name and a typed case place as the disk's", macos, async () => {
 		// Made in NFD, as a Mac keeps a name typed in Finder; typed back in NFC, as a page or a model writes it.
-		const made = await folder("が".normalize("NFD"));
-		assert.equal((await placed(join(root, "が".normalize("NFC")))).normalize("NFC"), made.normalize("NFC"));
+		await folder("が".normalize("NFD"));
+		// The name exactly as the disk keeps it, read from its folder: the placed path must be it, never a normalized one.
+		const onDisk = (await readdir(root)).find((name) => name.normalize("NFC") === "が");
+		assert.ok(onDisk !== undefined);
+		assert.equal(await placed(join(root, "が".normalize("NFC"))), join(root, onDisk));
 		const code = await folder("code");
 		assert.equal(await placed(join(root, "CODE")), code);
 	});
