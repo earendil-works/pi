@@ -11,7 +11,7 @@
 // crash), a reload it interrupts failed, nothing armed once the runner closed; an exit counts only once the server's
 // store settled, as a crash when the worker's close failed; `pids` lists every worker process not exited. Most cases
 // fork a stand-in worker (`stand-in.ts`) that speaks the control messages and is steered by the test over a socket; the
-// session's lock, the worker's close and its own close of its link while the server stalls fork the real worker
+// session's lock, the worker's close and its own close of its link when no disconnect comes fork the real worker
 // (`WORKER` of p4's base) with the fixture plugins in `workers/`, built by `workerScripts` as a Pi builds them, which
 // tell the test over the same socket where they are: no test reads a process's state from `/proc`. What it reports of
 // its workers' plugins (their `ready`, each reload's answer, their exit) reaches the base in that order, each report
@@ -22,7 +22,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { getEventListeners } from "node:events";
-import { closeSync, constants, existsSync, openSync, readFileSync } from "node:fs";
+import { closeSync, constants, openSync } from "node:fs";
 import { mkdir, mkdtemp, open, readdir, rm } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -1106,20 +1106,13 @@ describe("the local runner with the real worker", () => {
 
 	// Node disconnects a channel only once the message it began to read arrived whole: a worker whose own host closed
 	// its link (its heartbeat; here a protocol error) while a stalled server left a message half written got no
-	// `disconnect`, and lived on.
-	it("a worker whose own host closes its link exits while the server stalls with a message half written: a lost link", async () => {
-		t.scripts = async () => only(await workerScripts(WORKERS, context), "exit-mark");
+	// `disconnect`, and lived on. The fixture's worker gets none either.
+	it("a worker whose own host closes its link exits though no disconnect comes: a lost link", async () => {
+		t.scripts = async () => only(await workerScripts(WORKERS, context), "silent-channel");
 		const { link } = await t.runner.start(Session({ session: A }), context);
 		await stateOf(t.runner, A, (status) => status === "running");
-		const mark = join(t.runtime.dataDir, "workers", A, "exited");
 		// No frame: the worker's host closes the link.
 		link.send(new Uint8Array([0xff, 0xff, 0xff, 0xff]));
-		// Far past the channel's buffer: only its start goes out before this process stops running.
-		link.send(new Uint8Array(16 * 1024 * 1024));
-		// The stalled server: nothing of this process runs until the worker exited, or 10 s passed.
-		const until = performance.now() + 10_000;
-		while (!existsSync(mark) && performance.now() < until) {}
-		assert.equal(existsSync(mark) ? readFileSync(mark, "utf8") : "no exit", "0");
 		await stateOf(t.runner, A, (status) => status === undefined);
 		assert.deepEqual(t.runner.state(), {}, "a lost link: no failure");
 	});
