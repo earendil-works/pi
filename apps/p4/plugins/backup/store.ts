@@ -8,6 +8,7 @@ import {
 	and,
 	bool,
 	type Ctx,
+	checkValue,
 	EpochMs,
 	eq,
 	evolveTable,
@@ -349,8 +350,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 }
 
 /**
- * `choice` as it is stored: refused unless it opens now with the target types `types`, its settings as that open
- * answered them (the target opened is closed again).
+ * `choice` as it is stored: refused unless it opens now with the target types `types` and the settings that open
+ * answered fit the type's schema; those settings (the target opened is closed again).
  */
 async function checkedChoice(
 	types: ReadonlyMap<string, TableItem<BackupTargetType>>,
@@ -362,7 +363,15 @@ async function checkedChoice(
 		throw invalid("args", `backup: target ${choice.type} did not open (${opened.kind})`, { message: opened.message });
 	}
 	await opened.target.close(ctx);
-	// The open checked them against the type's schema; their stored form is the open's.
+	// What the open added (an organization, a placed folder) came from outside the ask: the next open checks it against
+	// the type's schema, so a choice it would refuse is never stored over the one in force.
+	const wrong = checkValue(types.get(choice.type)!.value.settings, opened.settings);
+	if (wrong !== undefined) {
+		throw invalid("args", `backup: target ${choice.type} answered settings it can't open with: ${wrong}`, {
+			message: messages.message("badTargetSettings", wrong),
+		});
+	}
+	// Checked against the type's schema just now.
 	return { ...choice, settings: opened.settings as TargetChoice["settings"] };
 }
 
