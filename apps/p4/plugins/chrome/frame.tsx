@@ -85,7 +85,13 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	// first address loads, nothing is known of what draws it: no chrome yet either, so an app keeping a reader in never
 	// shows it for a moment (a later address keeps the page drawn before it, chrome and all, until it is decided).
 	const [said, setSaid] = useState<boolean | undefined>(undefined);
-	const bare = page.kind === "loading" || (page.kind === "app" && page.app.frame === "app" && said !== true);
+	// Whether a page was decided yet: only the first address's load draws no chrome. A later one keeps it, also once
+	// nothing is left to draw meanwhile (the app drawn before was removed), so what the bar holds (an open account
+	// sheet) stays.
+	const [decided, setDecided] = useState(false);
+	if (!decided && page.kind !== "loading") setDecided(true);
+	const bare =
+		(page.kind === "loading" && !decided) || (page.kind === "app" && page.app.frame === "app" && said !== true);
 	const whole = (page.kind === "target" && page.area === "page") || bare;
 	useEntryScroll(main, next.kind === "loading" ? "loading" : whole ? "page" : "main");
 	// Whether the page's view failed (`ViewBoundary`): an app that places the chrome's items itself placed them in that

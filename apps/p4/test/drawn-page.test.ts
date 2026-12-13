@@ -3,7 +3,7 @@
 // plugin's app `other.app` written into the Pi's plugin root and applied while A's page waits for its `Locate`. It
 // follows the live registry, for the chrome's parts too (`useDrawingApp`, through `test/plugins/drawing-monitor`): an
 // app registered meanwhile is the app the kept page's opens go to, its links reading nothing; one whose plugin is removed is drawn
-// and bound no more; one whose plugin is reloaded draws its new registration, never the old, and never corrects the
+// and bound no more, the chrome staying with what it holds (an open account sheet); one whose plugin is reloaded draws its new registration, never the old, and never corrects the
 // next page's address for a piece or a bar it changed, at any level of its piece (a view it hosts too); its own address
 // is corrected once drawn for it again, on Back, also with the app still mounted (Back before the next page is decided,
 // or C readable again after it was denied in place: `PageCurrent`); its pushes go as ever; its tiles keep its target; a
@@ -25,6 +25,7 @@ import {
 	historyMoves,
 	PAINTED,
 	pathTo,
+	press,
 	recordFrames,
 	recordHistory,
 	releaseFrames,
@@ -298,7 +299,9 @@ for (const [form, viewport] of [
 							await page.server.apply(context);
 							await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
 							await page.browser.evaluate(PAINTED);
-							assert.deepEqual(await page.browser.evaluate(bar), ["none", "none"]);
+							// Nothing left to draw, the chrome stays and puts its own items back: "a later address keeps the page
+							// drawn before it, chrome and all" (target §21); only the first address's load draws no chrome.
+							assert.deepEqual(await page.browser.evaluate(bar), ["none", "chrome"]);
 							assert.equal(await mark(page, "drawing"), "none");
 						} else {
 							// Its own items gone either way; "piece": no route of its own any more, so `details` is none of its.
@@ -325,6 +328,47 @@ for (const [form, viewport] of [
 							await page.browser.forward();
 							await at(page, destination);
 						}
+					},
+					{ plugins: ["test/plugins/drawing-monitor"], viewport, chrome: true },
+				);
+			});
+		}
+
+		// The chrome stays while the next address loads after the kept app is removed (target §21: "a later address keeps
+		// the page drawn before it, chrome and all"), so what it holds stays too: the account's sheet, a phone's.
+		if (viewport.phone) {
+			it("keeps the chrome and its open account sheet while the next address loads after the kept app is removed", async () => {
+				await paging(
+					"anna",
+					async (page, { pi, A, C }) => {
+						const file = join(page.server.userRoot, "other.web.tsx");
+						await mkdir(page.server.userRoot, { recursive: true });
+						await writeFile(file, reloadable("1", false, true));
+						await page.server.apply(context);
+						await recordFrames(page);
+						await page.open(pathTo([pi, A, C], "/-/details?app=other.app"));
+						await page.browser.wait(
+							`document.documentElement.dataset.drawing === "other.app" && document.querySelector('[data-other="1"] [data-go]') !== null`,
+						);
+						// A's page waits for its Locate while Other still draws C.
+						await gateFrames(page, LOCATE);
+						await page.browser.click("[data-go]");
+						await at(page, `/at/w/${A}?from=other.app`);
+						await gatedFrames(page);
+						await press({ page }, "[data-account-menu]");
+						await page.browser.wait(`document.querySelector("[data-account-sheet]") !== null`);
+						await rm(file);
+						await page.server.apply(context);
+						await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
+						await page.browser.evaluate(PAINTED);
+						assert.deepEqual(
+							await page.browser.evaluate(
+								`[document.querySelector("[data-title-bar] [data-account-menu]") !== null, document.querySelector("[data-account-sheet]") !== null, history.state?.p4sheet !== undefined]`,
+							),
+							[true, true, true],
+							"the chrome's bar, and the account sheet open in its history entry",
+						);
+						await releaseFrames(page);
 					},
 					{ plugins: ["test/plugins/drawing-monitor"], viewport, chrome: true },
 				);
