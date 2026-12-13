@@ -3214,9 +3214,8 @@ const RUNNING_CALLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1251 the server is denied once the workspace it holds a thing in is gone",
 		file: "src/things/admission.ts",
-		find: "\t\t\t\t\t: DENIED,\n",
-		replace:
-			"\t\t\t\t\t: serverDecision(found, contract, ({ name }) => allow({ granted: all, caller: SERVER, name })),\n",
+		find: "holder ? serverDecision(found, contract, () => allow({ granted: all, caller: SERVER })) : DENIED,",
+		replace: "serverDecision(found, contract, () => allow({ granted: all, caller: SERVER })),",
 		tests: ["test/things/admission.test.ts"],
 		fails: "denied once its workspace is gone",
 	},
@@ -5654,10 +5653,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1476: a person's details hold Person naming their groups (in a browser)",
 		file: "plugins/things/person-details.tsx",
-		// The name part holds with the details' read set, so whichever holds first follows both.
-		find: 'const hold = usePerson(useAdmitted(person), GROUPS);\n\treturn hold.kind === "ready" ? <NamePart',
-		replace:
-			'const hold = usePerson(useAdmitted(person), ["info"] as const);\n\treturn hold.kind === "ready" ? <NamePart',
+		// The person page holds the person once for its name and details, with the details' read set.
+		find: 'const hold = usePerson(useAdmitted(person), GROUPS);\n\tconst value = useMemo',
+		replace: 'const hold = usePerson(useAdmitted(person), ["info"] as const);\n\tconst value = useMemo',
 		tests: ["plugins/things/test/person-view.test.ts"],
 	},
 	{
