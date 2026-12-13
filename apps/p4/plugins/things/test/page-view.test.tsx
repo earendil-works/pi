@@ -17,6 +17,8 @@ import {
 	FolderIcon,
 	navigate,
 	PageView,
+	useDrawingApp,
+	useLinks,
 	usePageView,
 	useRoute,
 } from "@earendil-works/p4/v1/web";
@@ -48,6 +50,48 @@ const pieceWeb = defineFacet((_host, self) => {
 		},
 	});
 });
+
+/** The app drawing the page as the gear app's first render read it (`useDrawingApp`), and its renders' readings. */
+const gearSeen = { drawing: [] as (string | undefined)[] };
+
+/** An app declaring its Settings piece (`~settings`), whose gear opens the place's Settings face from its first render. */
+const gear = plugin("p4-gear-probe");
+const gearMessages = gear.messages({ en: { app: "Gear" } });
+const GEAR = "p4-gear-probe.app";
+const gearWeb = defineFacet((_host, self) => {
+	self.contribute(Translations, gearMessages.translations);
+	appView(self, {
+		app: gear.app("app"),
+		title: gearMessages.message("app"),
+		Icon: FolderIcon,
+		View: GearApp,
+		route: {
+			parse: (piece) =>
+				piece.length === 0
+					? { value: "main", inner: [] }
+					: piece[0] === "~settings"
+						? { value: "settings", inner: piece.slice(1) }
+						: undefined,
+			format: (value) => (value === "settings" ? ["~settings"] : []),
+		},
+		settings: "settings",
+	});
+});
+
+/** The gear app: its gear (`[data-gear]`) opens Pi's Settings face; what it reads of the drawing app, kept. */
+function GearApp({ route }: AppProps<"main" | "settings">) {
+	const links = useLinks();
+	gearSeen.drawing.push(useDrawingApp());
+	return (
+		<button
+			data-gear={route.value}
+			onClick={() => links.open({ kind: "workspace", workspace: pi }, { kind: "settings" })}
+			type="button"
+		>
+			gear
+		</button>
+	);
+}
 
 /** Every `choice` the probe app was rendered with, in order. */
 const choices: unknown[] = [];
@@ -215,6 +259,76 @@ describe("the app's renders", () => {
 		assert.ok(
 			choices.every((choice) => choice === first),
 			"the same choice object for the same app",
+		);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("an open from inside an app", () => {
+	let page: PageStandIns | undefined;
+	afterEach(async () => {
+		await page?.close(context);
+		gearSeen.drawing.length = 0;
+	});
+
+	it("goes to the app's Settings piece, also on its first render", async () => {
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					opensWith: { kind: "app", app: ids.view(GEAR) },
+				},
+				builtIns: ["things"],
+				facets: [{ name: "p4-gear-probe", facet: gearWeb }],
+				// The place's own address, naming no app: the page resolves its Opens with, in place.
+				address: `/w/${pi}`,
+			},
+			context,
+		);
+		page.render(<Bumping />);
+		const button = await page.screen.findByText("gear");
+		// Pressed in the commit it first shows in.
+		fireEvent.click(button);
+		await waitFor(() => assert.ok(document.querySelector('[data-gear="settings"]') !== null));
+		assert.equal(location.pathname + location.search, `/w/${pi}/-/~settings?app=${GEAR}`);
+		assert.deepEqual(
+			gearSeen.drawing.filter((app) => app !== GEAR),
+			[],
+			"the drawing app from the first render",
+		);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("an arrival address", () => {
+	let page: PageStandIns | undefined;
+	afterEach(async () => {
+		await page?.close(context);
+	});
+
+	it("of a thing's Settings face is replaced in place by its full address", async () => {
+		const thing = ids.thing("plans");
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					things: [{ thing, kind: ids.kind("pi.notes.notes"), name: "Plans", ticks: ["read"] }],
+				},
+				builtIns: ["things"],
+				address: `/at/w/${pi}/t/${thing}/settings`,
+			},
+			context,
+		);
+		page.render(<Bumping />);
+		await waitFor(() => assert.equal(location.pathname + location.search, `/w/${pi}/t/${thing}/settings`));
+		assert.deepEqual(
+			page.log.moves.filter((move) => move.kind === "replace").at(-1),
+			{ kind: "replace", to: `/w/${pi}/t/${thing}/settings` },
+			"in place",
 		);
 		assert.deepEqual(page.errors, []);
 	});
