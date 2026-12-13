@@ -44,7 +44,7 @@ import {
 	type ShownEntry,
 } from "./contract.ts";
 import { entryOf, type Listed } from "./files-object.ts";
-import { failureOf, must, placed, reached } from "./places.ts";
+import { failureOf, must, reached, realPathOn } from "./places.ts";
 import { filesPlugin } from "./plugin.ts";
 
 /** A machine's last change made through this Pi: its path, its folder, its number (0, with no path: none yet). */
@@ -192,7 +192,7 @@ export function serveFolderListing(
 async function shown(reach: Reach, path: string, context: Context): Promise<ShownEntry> {
 	try {
 		const at = await reached(reach.things, reach.keep.value, reach.workspace, reach.machine, context);
-		return { kind: "found", entry: entryOf(must(await at.env.fileInfo(await placed(at, path, context), context))) };
+		return { kind: "found", entry: entryOf(must(await at.env.fileInfo(await realPathOn(at, path, context), context))) };
 	} catch (error) {
 		context.abortSignal?.throwIfAborted();
 		return failureOf(error);
@@ -282,7 +282,7 @@ class FolderReader {
 		try {
 			const { things, keep, workspace, machine } = this.#reach;
 			const at = await reached(things, keep.value, workspace, machine, context);
-			const folder = await placed(at, this.#path, context);
+			const folder = await realPathOn(at, this.#path, context);
 			this.folder = folder;
 			const listed = await readFolder(at, folder, context);
 			const rows: FolderEntry[] = [];

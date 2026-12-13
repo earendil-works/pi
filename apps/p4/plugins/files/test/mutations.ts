@@ -354,8 +354,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: Files' home is the machine's home as its host gives it (This device's: the server's `home`)",
 		file: `${F}/files-object.ts`,
-		find: 'return { kind: "found", home: await placedDir(at, at.home, context) };',
-		replace: 'return { kind: "found", home: await placedDir(at, must(await at.env.absolutePath("~", context)), context) };',
+		find: 'return { kind: "found", home: (await reach(context)).home };',
+		replace: 'return { kind: "found", home: must(await (await reach(context)).env.absolutePath("~", context)) };',
 		tests: SERVER,
 		fails: "the home is the server's home",
 	},

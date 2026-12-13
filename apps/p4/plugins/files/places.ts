@@ -48,17 +48,17 @@ export async function reached(
  * Folder `path` on `at` as the machine spells it (`placedFolder`: resolved through links, the on-disk spelling): what
  * an answer names as a folder (`home`, `complete`'s), so the page's chips and keys hold the machine's spelling.
  */
-export async function placedDir(at: MachineHost, path: string, context: Context): Promise<FolderPath> {
+export async function placedFolderOn(at: MachineHost, path: string, context: Context): Promise<FolderPath> {
 	return must(await placedFolder(at.env, path, context));
 }
 
 /** Where full path `path` is on `at`, resolved through links. */
-export async function placed(at: MachineHost, path: string, context: Context): Promise<string> {
+export async function realPathOn(at: MachineHost, path: string, context: Context): Promise<string> {
 	return must(await at.env.canonicalPath(path, context));
 }
 
 /**
- * Where a new entry `name` goes in folder `folder` on `at`: the folder placed as `placed` places it, the entry's full
+ * Where a new entry `name` goes in folder `folder` on `at`: the folder's realpath (`realPathOn`), the entry's full
  * path in it.
  */
 export async function placedIn(
@@ -67,7 +67,7 @@ export async function placedIn(
 	name: string,
 	context: Context,
 ): Promise<{ readonly folder: string; readonly path: string }> {
-	const real = await placed(at, folder, context);
+	const real = await realPathOn(at, folder, context);
 	return { folder: real, path: joined(real, name) };
 }
 
