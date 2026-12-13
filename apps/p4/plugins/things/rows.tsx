@@ -64,6 +64,7 @@ function Item({
 	Icon,
 	children,
 	as,
+	href,
 	onClick,
 	disabled,
 	tone,
@@ -72,7 +73,9 @@ function Item({
 }: {
 	readonly Icon: ComponentType | undefined;
 	readonly children: ReactNode;
-	readonly as: "div" | "button";
+	/** A button, a link (to `href`), or neither. */
+	readonly as: "div" | "button" | "link";
+	readonly href?: string;
 	readonly onClick?: () => void;
 	readonly disabled?: boolean;
 	readonly tone?: "action" | "plain" | "danger";
@@ -104,6 +107,10 @@ function Item({
 				<button {...shared} disabled={disabled} onClick={onClick} type="button">
 					{content}
 				</button>
+			) : as === "link" ? (
+				<a {...shared} href={href} onClick={onClick}>
+					{content}
+				</a>
 			) : (
 				<div {...shared} data-disabled={disabled === true ? "" : undefined}>
 					{content}
@@ -177,15 +184,22 @@ export function CheckRow({ label, checked, onChange, Icon, data }: CheckRowProps
  * A label and its value: with `onChoose` the whole row is its button and ends with ›; with `control`, the caller's
  * control stands at its end in the value's place.
  */
-export function ValueRow({ label, value, control, onChoose, more, Icon, data }: ValueRowProps) {
+export function ValueRow({ label, value, control, onChoose, href, more, Icon, data }: ValueRowProps) {
 	const end = (
 		<span className={styles.end}>
 			{control ?? <span className={styles.value}>{value}</span>}
-			{onChoose === undefined || more !== undefined ? null : <ChevronRightIcon />}
+			{(onChoose === undefined && href === undefined) || more !== undefined ? null : <ChevronRightIcon />}
 		</span>
 	);
 	return (
-		<Item as={onChoose === undefined ? "div" : "button"} data={data} Icon={Icon} more={more} onClick={onChoose}>
+		<Item
+			as={href !== undefined ? "link" : onChoose === undefined ? "div" : "button"}
+			data={data}
+			href={href}
+			Icon={Icon}
+			more={more}
+			onClick={onChoose}
+		>
 			<span className={styles.label}>{label}</span>
 			{end}
 		</Item>
@@ -367,11 +381,12 @@ export function TextRow({ text, empty, onChoose, whole, data }: TextRowProps) {
  * An action: its icon, its label in the link colour (the danger colour with `danger`, the text's with `plain`); the
  * whole row its button.
  */
-export function ActionRow({ label, Icon, onChoose, danger, plain, disabled, data }: ActionRowProps) {
+export function ActionRow({ label, Icon, onChoose, href, danger, plain, disabled, data }: ActionRowProps) {
 	return (
 		<Item
-			as="button"
+			as={href === undefined ? "button" : "link"}
 			data={data}
+			href={href}
 			disabled={disabled}
 			Icon={Icon}
 			onClick={onChoose}

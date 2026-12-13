@@ -78,7 +78,7 @@ export function useKindsView(): Advertised | undefined {
 
 const LOADING = { kind: "loading" } as const;
 
-const UNAVAILABLE = { kind: "unavailable" } as const;
+const UNAVAILABLE = { kind: "unavailable", why: undefined } as const;
 
 /** The registrations a refusal was told for, per interface: each told once per registration of the kind. */
 const told = new WeakMap<ThingPage, Set<string>>();
