@@ -107,10 +107,12 @@ describe("the add sheet makes once", { skip: BROWSER_SKIP }, () => {
 				try {
 					await browser.click("[data-things-make-go]");
 					await gatedFrames(w.page);
+					// The open moves at once to the made workspace's arrival address (its Locate held back): the sheet's entry
+					// taken, Make is gone with it or still held, never pressable again.
 					assert.equal(
-						await browser.evaluate(`document.querySelector("[data-things-make-go]").disabled`),
+						await browser.evaluate(`document.querySelector("[data-things-make-go]")?.disabled ?? true`),
 						true,
-						"held while the made workspace opens",
+						"held or gone while the made workspace opens",
 					);
 					assert.equal(await heldCalls(w), 0, "no second make");
 				} finally {
