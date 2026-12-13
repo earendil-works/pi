@@ -71,10 +71,8 @@ final class LaunchTests: XCTestCase {
 				+ "\(seconds(secondShown.timeIntervalSince(secondLaunch))) after it")
 	}
 
-	/// Waits until the instance `pid` shows the page, and returns when it logged that it did (`window: shown`).
-	///
-	/// p4's page is in the accessibility tree only once the cover went; the log line comes after every other line of
-	/// the start.
+	/// Waits until the instance `pid` shows the page, and returns when it logged that it did (`window: shown`), the
+	/// line after every other line of the start.
 	///
 	/// - Throws: when the line's time does not parse.
 	private func pageShown(
@@ -83,7 +81,7 @@ final class LaunchTests: XCTestCase {
 		let logged = XCTNSPredicateExpectation(
 			predicate: NSPredicate { _, _ in log.logged("window: shown", by: pid) }, object: nil)
 		let shown =
-			app.windows.firstMatch.webViews["Pi"].waitForExistence(timeout: seconds)
+			app.showsPage(within: seconds)
 			&& XCTWaiter.wait(for: [logged], timeout: 10) == .completed
 		XCTAssertTrue(shown, "the page was never shown")
 		return try XCTUnwrap(log.time(of: "window: shown", by: pid), "the time of `window: shown`")

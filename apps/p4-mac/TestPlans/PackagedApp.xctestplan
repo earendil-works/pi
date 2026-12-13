@@ -14,6 +14,9 @@
   },
   "testTargets" : [
     {
+      "skippedTests" : [
+        "MeasureTests"
+      ],
       "target" : {
         "containerPath" : "container:Pi.xcodeproj",
         "identifier" : "D251214AE5225382AF7D707C",

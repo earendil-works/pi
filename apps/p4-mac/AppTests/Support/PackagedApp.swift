@@ -126,6 +126,14 @@ final class PackagedApp {
 		return app
 	}
 
+	/// Gives `app` a new empty home in the root, so its next launch finds none of an earlier one's state (WebKit's
+	/// data, saved windows); its Pi stays the one `application()` named.
+	func moveToNewHome(_ app: XCUIApplication) throws {
+		let home = root.appending(path: "home-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: home, withIntermediateDirectories: false)
+		app.launchEnvironment["CFFIXED_USER_HOME"] = home.path
+	}
+
 	/// The Pi's data directory.
 	private var data: String { root.appending(path: "pi").path }
 
@@ -229,6 +237,13 @@ final class PackagedApp {
 		let description: String
 
 		init(_ description: String) { self.description = description }
+	}
+}
+
+extension XCUIApplication {
+	/// Whether the app shows p4's page within `seconds`: the page is in the accessibility tree only once the cover went.
+	func showsPage(within seconds: TimeInterval) -> Bool {
+		windows.firstMatch.webViews["Pi"].waitForExistence(timeout: seconds)
 	}
 }
 

@@ -30,6 +30,7 @@ Pi: while none answers, it waits, and its window says to start one with `p4`. Th
 xcodebuild test -scheme Pi -testPlan UITests             # the UI tests (or ⌘U in Xcode: the scheme Pi's test plan)
 xcodebuild test -scheme Pi -testPlan UITests -only-testing:PiUITests/PiUITests/<test>
 xcodebuild test -scheme Pi -testPlan PackagedApp -derivedDataPath build/apptests   # the packaged app's start (build/Pi.app, else TEST_RUNNER_PI_APP=<app>; package-app.sh runs it)
+xcodebuild test -scheme Pi -testPlan Measure -derivedDataPath build/apptests       # the packaged app's launch time and memory ("Measure")
 scripts/test-pikit.sh                                    # the package's tests, no Xcode project (windows open briefly, no pointer; in Xcode: the scheme PiKit)
 scripts/test-scripts.sh                                  # the release scripts' tests (scripts/test/)
 shellcheck scripts/*.sh scripts/test/*.sh && shfmt -d scripts   # the scripts' lint and format
@@ -90,7 +91,7 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the Windows app fol
 - No test modes: tests use only what a person or the platform has (user defaults, system settings, put back
   afterwards).
 - Tests read what the page shows through accessibility, and use real input.
-- A stand-in Pi (`TestPi.swift`, `scripts/stand-in-pi.mjs`) acts as a Pi from outside: it answers the command channel
+- A stand-in Pi (`TestPi.swift`) acts as a Pi from outside: it answers the command channel
   and serves the host bridge's shared stand-in page.
 - Measured values are never hardcoded: the bar's height is read from the window.
 - A wait on the test's task (`until`, `Until.swift`) has no deadline of its own: Swift Testing's
@@ -107,19 +108,17 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the Windows app fol
 ## Measure
 
 ```sh
-scripts/measure.sh        # memory and time to the page on screen, 5 launches per page (takes the screen a few minutes)
+xcodebuild test -scheme Pi -testPlan Measure -derivedDataPath build/apptests   # launch time and memory of build/Pi.app (else TEST_RUNNER_PI_APP=<app>)
 ```
 
-It builds the Release app and measures it on the stand-in page from a stand-in Pi (`scripts/stand-in-pi.mjs`, which
-serves the host bridge's shared stand-in page, a top bar and its values: the app's own budget; measurements before
-ERNDL-1474 had a blank page with only the bridge's handshake and are not directly comparable) and on p4's page from this
-checkout, as ERNDL-1084 decided ("How it is measured"): phys_footprint of the app and the WebKit processes it started,
-once settled; the page processes' memory by category; and the time from the process's start to the window's log line
-"window: shown". Each page's first launch is printed apart and counts for no median: the stand-in page's is a cold start
-when the run follows a restart (p4's page comes after it, warm). The Mac should be otherwise idle. A run that succeeded
-removes its two Pis and their data stores in the app's WebKit data; a failed one keeps them for their logs and says
-where. Interrupted (Ctrl-C), it quits the instance it launched, also one being launched, and puts the window's saved
-frames back; `scripts/test-measure-interrupts.sh` checks that without the screen (`scripts/test-scripts.sh` runs it).
+`AppTests/MeasureTests.swift` measures the packaged app as a person runs it, after `scripts/package-app.sh` (or on the
+app `TEST_RUNNER_PI_APP` names), in a home of its own as the `PackagedApp` plan does ("Starting the Pi", below): a
+first launch, not measured, starts the Pi and shows its page; each measured launch then starts in a new empty home and
+attaches to that Pi, until the page is shown. XCTest prints, per metric, the average, the relative standard deviation
+and the values of 5 launches (after one more it discards): `Duration (ApplicationFirstFramePresentationResponsive)`,
+from the launch until the app answers events, and `Memory Physical` and `Memory Peak Physical` of the app's process
+alone (the page's own memory is p4's, measured there). It takes the screen for a few minutes, as the UI tests do; the
+Mac should be otherwise idle. Run by hand, never in CI.
 
 ## Package
 
