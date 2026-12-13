@@ -17,7 +17,13 @@ import {
 	ordered,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, standIn, standInRows } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandInList,
+	standIn,
+	standInRows,
+} from "@earendil-works/p4/v1/testing/page";
 import { useThing, type ViewRoute } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { Note, type NoteId, NotesKind } from "../contract.ts";
@@ -51,11 +57,17 @@ function texts(): string[] {
 describe("the notes page's rows", () => {
 	let page: PageStandIns;
 	let ids40: NoteId[];
-	/** What an add waits for before it answers: the test's to open. */
+	/** What an add, a removal and a page of more notes wait for before they answer: the test's to open. */
 	let addGate: Promise<void>;
+	let removeGate: Promise<void>;
+	let moreGate: Promise<void>;
+	/** The notebook's rows, as the notes server keeps them. */
+	let notes: StandInList<typeof Note>;
 
 	beforeEach(async () => {
 		addGate = Promise.resolve();
+		removeGate = Promise.resolve();
+		moreGate = Promise.resolve();
 		const at = epochNow();
 		const author = { kind: "server" } as const;
 		const first: Note[] = Array.from({ length: NOTES }, (_, n) => ({
@@ -65,7 +77,7 @@ describe("the notes page's rows", () => {
 			author,
 		}));
 		ids40 = first.map(({ note }) => note);
-		const notes = standInRows("notes", NoteOrder, first);
+		notes = standInRows("notes", NoteOrder, first);
 		// The notes server's writes, on the rows the list shows: a note written now goes to the top.
 		const written = (note: Note): Note => ({ ...note, writtenAt: (epochNow() + notes.rows.length) as EpochMs });
 		page = await pageStandIns(
@@ -86,7 +98,10 @@ describe("the notes page's rows", () => {
 								loaded = notes.list(self, "list", { first: 50 });
 								return loaded.value;
 							},
-							more: (ctx) => loaded!.more(ctx),
+							more: async (ctx) => {
+								await moreGate;
+								return loaded!.more(ctx);
+							},
 							page: (args, ctx) => answer("page", args, ctx),
 							add: async ({ text }) => {
 								await addGate;
@@ -99,6 +114,7 @@ describe("the notes page's rows", () => {
 								return null;
 							},
 							remove: async ({ note }) => {
+								await removeGate;
 								notes.set(notes.rows.filter((row) => row.note !== note));
 								return null;
 							},
@@ -161,6 +177,45 @@ describe("the notes page's rows", () => {
 			assert.equal(page.screen.getByRole("button", { name: "Add" }).hasAttribute("disabled"), false),
 		);
 		assert.equal(box.value, "first and more");
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Page audit, round 2 (P1): a double press removed the note, then said "This note is not here any more."
+	it("Delete ignores a second press while its removal is out: a double press removes once", async () => {
+		page.render(<Notebook />);
+		await waitFor(() => assert.equal(texts().length, NOTES));
+		let open = () => {};
+		removeGate = new Promise((resolve) => {
+			open = resolve;
+		});
+		const remove = page.screen.getByText("note 5").closest("li")!.querySelector("button:last-of-type")!;
+		await page.user.dblClick(remove);
+		open();
+		await waitFor(() => assert.equal(texts().length, NOTES - 1));
+		assert.equal(page.log.calls.filter(({ method }) => method === "remove").length, 1);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Page audit, round 2 (P1): a double press on More asked for two pages.
+	it("More is held while its page is out: a double press asks for one page", async () => {
+		notes.set(
+			Array.from({ length: 60 }, (_, n) => ({
+				note: `m${n}` as NoteId,
+				text: `more ${n}`,
+				writtenAt: (epochNow() - n * 1000) as EpochMs,
+				author: { kind: "server" } as const,
+			})),
+		);
+		page.render(<Notebook />);
+		await waitFor(() => assert.equal(texts().length, 50));
+		let open = () => {};
+		moreGate = new Promise((resolve) => {
+			open = resolve;
+		});
+		await page.user.dblClick(page.screen.getByRole("button", { name: "More notes" }));
+		open();
+		await waitFor(() => assert.equal(texts().length, 60));
+		assert.equal(page.log.calls.filter(({ method }) => method === "more").length, 1);
 		assert.deepEqual(page.errors, []);
 	});
 });
