@@ -1,7 +1,7 @@
 // A labelled block of code in a coding tool's step (a command's terminal, an edit's changes, a write's content, an
 // error), with the steps view's look: its label with a copy button at the row's end, the code with its long lines
-// wrapped (nothing scrolls sideways), a failure's error with an edge in the negative colour, a diff's added and removed
-// lines on the positive and negative fills. Longer code is cut to its first lines (`keep: "start"`) or its last
+// wrapped (nothing scrolls sideways), a failure's error on the negative fill, a diff's added and removed lines on the
+// positive and negative fills. Longer code is cut to its first lines (`keep: "start"`) or its last
 // (`keep: "end"`, a command's output, its prompt line above them) until "Show all N lines" opens the rest in place: cut
 // by lines and by the box's height alike (one long line wraps to many), and only the lines the closed box can show are
 // drawn (a 50 KB line or a 2,000-line diff draws no more than fits). Copy copies the code as given.
