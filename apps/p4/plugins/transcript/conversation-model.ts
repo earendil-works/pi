@@ -1,10 +1,11 @@
 // What the page holds of one conversation, shared by every part that shows it (the transcript and the composer hold
-// the same feed through `useHeld`): Durable's `ConversationTranscript`, into which every view value is merged (entries
-// never change once committed, so it only grows, and a merge that adds nothing keeps the previous items), its earlier
-// pages and gaps loaded through the feed's `entries`, the conversation's spend ledger (Durable's `pi.usage`, changed
-// only by the commits that record a response), and the live slices (`LiveStore`). Components subscribe to the items (a
-// commit, a page) and the ledger, or to one live slice; nothing they hear of re-renders the others. One model per held
-// feed, kept by the facet's `ConversationModels` while the feed lives; it follows the view while something subscribes.
+// the same feed through `useHeld`, each with its snapshot of Read): Durable's `ConversationTranscript`, into which
+// every view value is merged (entries never change once committed, so it only grows, and a merge that adds nothing
+// keeps the previous items), its earlier pages and gaps loaded through the feed's `entries`, the conversation's spend
+// ledger (Durable's `pi.usage`, changed only by the commits that record a response), and the live slices
+// (`LiveStore`). Components subscribe to the items (a commit, a page) and the ledger, or to one live slice; nothing
+// they hear of re-renders the others. One model per held feed, kept by the facet's `ConversationModels` while the feed
+// lives; it follows the view while something subscribes.
 
 import { BACKGROUND_CONTEXT, type Context, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import type { EntriesPage, EntriesQuery, ImageRef } from "@earendil-works/p4/v1/sessions";
@@ -19,7 +20,7 @@ import type { UsageLedger } from "./conversation-figures.ts";
 import { LiveStore, type Schedule } from "./live-store.ts";
 import type { Gap } from "./rows.ts";
 
-/** The parts of a feed's reference the model uses (granted Read). */
+/** The parts of a feed the model uses (Read's): its view, one object for the reference's life, and two methods. */
 export type FeedRef = {
 	readonly view: { watch(context: Context): Promise<FeedWatch> };
 	entries(query: EntriesQuery, context: Context): Promise<EntriesPage>;
@@ -196,9 +197,12 @@ function earlierOf(items: readonly TranscriptItem[], held: "more" | "loading"): 
 	return items[0]?.kind === "earlier" ? held : "start";
 }
 
-/** The models of the feeds the page holds, one per feed (weak: a feed let go of takes its model along). */
+/**
+ * The models of the feeds the page holds, one per feed, by its `view` (the reference's own member, one object for its
+ * life, whatever snapshot of it a holder has; weak: a feed let go of takes its model along).
+ */
 export class ConversationModels {
-	readonly #models = new WeakMap<FeedRef, ConversationModel>();
+	readonly #models = new WeakMap<FeedRef["view"], ConversationModel>();
 	readonly #schedule: Schedule;
 
 	constructor(schedule: Schedule) {
@@ -207,10 +211,10 @@ export class ConversationModels {
 
 	/** `feed`'s model. */
 	of(feed: FeedRef): ConversationModel {
-		let model = this.#models.get(feed);
+		let model = this.#models.get(feed.view);
 		if (model === undefined) {
 			model = new ConversationModel(feed, this.#schedule);
-			this.#models.set(feed, model);
+			this.#models.set(feed.view, model);
 		}
 		return model;
 	}

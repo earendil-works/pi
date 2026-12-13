@@ -23,7 +23,7 @@ export function DetailPicker() {
 				disabled={action.pending}
 				{...popup}
 				onValueChange={(next: Detail | null) => {
-					if (next !== null) action.run((ctx) => set(next, ctx));
+					if (next !== null) void action.run((ctx) => set(next, ctx));
 				}}
 			>
 				<Dropdown.Trigger aria-label={t("detail")} data-preference-choice={DetailLevel.name}>

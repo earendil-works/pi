@@ -66,7 +66,8 @@ sessions: ERNDL-726. Archiving the session needs Move on its parent (`archiveWor
 - **Desired and observed stay apart.** `model`, `location`, `settings` (per conversation) are what people and agents
   chose. `conversations` is what the worker reported. A report never writes a choice.
 - **Whole lists:** `conversations` and `settings` are `listOf` members read whole (`self.list` without options),
-  followed only while watched: a hold names them (`follow: ["settings"]`).
+  followed only while watched: a holder names them in its `read` (`useSessionAgent`'s), so its first answer carries
+  them.
 - **One store, keyed by thing** (`store.ts`): A's row, each conversation's choices, each reported conversation. A's
   `making` writes its row; `deleted` stops the worker, then the rows. A person's make (A's `made`, after the commit,
   from the make's own values: a refused make writes none, a retry nothing new) or move also writes their recent folder
@@ -186,7 +187,7 @@ summary) with its step count and the run's time. Its steps are never rows: insid
 the line is a button with a chevron that shows the run in the steps view (`StepsPane`, `steps-view.tsx` on the Timeline
 stand-in, `stand-ins/timeline.tsx`) at the step in front, the run named by its first step (`stepId`), never by its
 row's key, which follows the row before it; the line keeps its pressed look while the view shows its run
-(`steps-shown.ts`, page state the view writes). The view finds the run in the rows it builds as the transcript does,
+(`steps-shown.ts`, a page slot the view writes). The view finds the run in the rows it builds as the transcript does,
 from the same model (`ConversationModels`), with the streaming answer's steps while the run goes on
 (`streaming-steps.ts`); a run the loaded entries don't hold shows what to press. What a turn's calls made for the reader
 is a `results` row (each card's `Result`, `rows/results-row.tsx`): after the turn's answer once the turn is over, or in
@@ -284,8 +285,8 @@ press and a release once there.
   without a × above the field while it is given; `notice` an event with a ×. Files from the browser (pasted, dropped,
   picked with Attach) go in through the first `attach` part (`attachers.tsx`; the files plugin's uploads into the
   session's uploads folder on the conversation's machine): each an upload chip at the caret at once, uploading at once
-  (`uploads.ts`, one store per draft in page state beside it, so an upload goes on while the composer is away and lands
-  into the draft), its mention in place once landed; files over 25 MB left out and failures said above the field
+  (`uploads.ts`: how each goes is data in a page slot per draft beside the draft's, so an upload goes on while the
+  composer is away and lands into the draft), its mention in place once landed; files over 25 MB left out and failures said above the field
   (`upload-notices.tsx`); a send holding a failed upload sends nothing, one holding uploads under way leaves the field
   and goes once they landed. Upload chips are never stored (`draft.ts`), so a page load drops them.
 - `AttachDrop { to, children }`: the conversation's view (transcript and composer) as a drop zone for files, its scrim
@@ -359,12 +360,11 @@ it). It only rises. The session is unread while `answeredAt` is above the mark (
 **Reading it:** the reader's marks ride on the session's row in its parent's children (type-checked):
 
 ```ts
-const own = useLive(useHeld(Workspace, { workspace: session }));
-const parent = useWatch(own?.info)?.parent ?? undefined;
-const above = useLive(
-	useHeld(Workspace, parent === undefined ? undefined : { workspace: parent }, { follow: ["children"] }),
-);
-const row = useWatch(above?.children)?.rows.find((child) => child.workspace === session); // children: a whole list
+const own = useWorkspace(session, ["info"]);
+const parent = own.kind === "ready" ? (own.held.data.info.parent ?? undefined) : undefined;
+const above = useWorkspace(parent, ["children"]); // children: a whole list, in the first answer
+const row =
+	above.kind === "ready" ? above.held.data.children.rows.find((child) => child.workspace === session) : undefined;
 const value = row?.presence.kind === "present" ? row.presence.marks[ReadAt.name] : undefined;
 // no row yet: still loading; then the mark, or "none" (never marked: not unread)
 const mark = row === undefined ? "loading" : typeof value === "number" ? value : "none";
@@ -378,7 +378,8 @@ in `transcript-view.tsx`).
 
 **Writing it:** only what shows a session marks it. The transcript reports the newest answer on screen (`onShown`);
 the host sets `MyMarks.set({ workspace: session, row: session, mark: ReadAt.name, value }, ctx)` once the marks are
-held, and a refusal with message key `markBelow` is done (the transcript's `markRead` does this; it isn't exported).
+held, and a refusal with message key `markBelow` is done (the transcript's `markRead(marks, session, answeredAt,
+ctx)`, `/v1/web/transcript`, does this over the held `MyMarks`: `set` is plain).
 
 ## Rules
 
@@ -386,7 +387,8 @@ held, and a refusal with message key `markBelow` is done (the transcript's `mark
 - A choice goes through A's methods, never into Durable on the worker: the harness overwrites a change made there.
 - A worker object of yours admits with `admitBySessionAccess` and names its ticks like A's; every tick on A includes Read, so
   your `read` must give what every holder reads.
-- A component that shows one session or conversation is keyed by it ([page.md](page.md#memo-and-keys)).
+- A view is keyed by its target by its host; a component inside one that switches among sessions or conversations
+  itself is keyed by the one it shows (the session view's composer, by its conversation).
 - What shows a session marks it read; the transcript never writes the mark.
 
 ## Latency and cost
@@ -404,9 +406,10 @@ held, and a refusal with message key `markBelow` is done (the transcript's `mark
 **Writing the read mark before the marks are held.**
 
 ```ts
-// wrong: throws until MyMarks is held, and the report is lost
-const onShown = (answeredAt: EpochMs) =>
-	void marks!.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx);
+// wrong: a report that comes before MyMarks is held writes nothing, and is lost
+const onShown = (answeredAt: EpochMs) => {
+	if (marks !== undefined) void markRead(marks, session, answeredAt, ctx);
+};
 // right: keep the newest report, write once held (session-view.tsx useMarkRead)
 const onShown = useCallback(
 	(answeredAt: EpochMs) =>
@@ -417,8 +420,8 @@ const onShown = useCallback(
 );
 useEffect(() => {
 	if (marks === undefined || shown?.session !== session) return;
-	run.current((ctx) => markRead(marks, session, shown.answeredAt, ctx));
-}, [marks, shown, session]);
+	void run((ctx) => markRead(marks, session, shown.answeredAt, ctx));
+}, [marks, shown, session, run]);
 ```
 
 **The incarnation from the report.** A restarted or old worker could claim to be current.
@@ -435,11 +438,10 @@ report: (report, ctx) => store.report({ session, incarnation: ctx.incarnation, r
 ```ts
 // wrong
 useThing(AgentKind, session, session);
-// right (transcript/session-composer.tsx): the session's own row, living right here
+// right (sessions/session-agent.ts, useSessionAgent): the session's own row, living right here
 const listed = useThings(session, { kind: AgentKind });
 const nearest = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
-const agent = useLive(useHeld(AgentKind.contract,
-	nearest?.from === null ? { workspace: session, thing: nearest.thing } : undefined, { follow: ["settings"] }));
+const agent = useThing(AgentKind, session, nearest?.from === null ? idOf(AgentKind, nearest) : undefined, ["settings"]);
 ```
 
 ## Reference code
