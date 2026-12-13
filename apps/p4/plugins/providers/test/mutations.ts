@@ -345,7 +345,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a provider joining is left out while its hold loads: the rows shown stay, an open list stays open",
 		file: `${P}/contract.web.ts`,
-		find: "const shown = complete && (settled || answered === of);",
+		find: "const shown = (complete && settled) || answered === of;",
 		replace: "const shown = complete && settled;",
 		tests: [`${P}/test/contract.web.test.tsx`, `${P}/test/model-picker.test.tsx`],
 	},
