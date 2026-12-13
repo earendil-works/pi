@@ -1,15 +1,17 @@
 // Reading the login shell's environment (`login-shell-env.ts`): each shell run as it must be (zsh with its source
-// trace, bash with its command trace and trace prompt, an interactive login shell first, a login shell when that
-// fails; the server's started with a minimal environment, so its own exports mask no startup file), only the variables
-// asked for kept and what the startup files print before the marker skipped; the files to watch from zsh's and bash's
-// traces (never a traced command, which holds expanded values; never a pipe under `/proc` or `/dev`, which `source
-// <(…)` traces) and each shell's own and fish's files and folders, never Linux's session environment; nushell not run;
-// Windows' registry, the user's over the system's, with `%VAR%` expanded; and a real `/bin/sh` reading a startup file,
-// killed when it runs too long; a real zsh and bash reading a value from `source <(…)`, watching no pipe.
+// trace, bash from 4.1 with its command trace on descriptor 3 (`BASH_XTRACEFD`), never on its errors, an older bash
+// untraced, an interactive login shell first, a login shell when that fails; the server's started with a minimal
+// environment, so its own exports mask no startup file), values alone read untraced, only the variables asked for kept
+// and what the startup files print before the marker skipped; the files to watch from zsh's and bash's traces (never a
+// traced command, which holds expanded values; never a pipe under `/proc` or `/dev`, which `source <(…)` traces) and
+// each shell's own and fish's files and folders, never Linux's session environment; nushell not run; Windows' registry,
+// the user's over the system's, with `%VAR%` expanded; and a real `/bin/sh` reading a startup file, killed when it runs
+// too long; a real zsh and bash reading a value from `source <(…)`, watching no pipe; a real bash startup file sending
+// its errors to a file, which gets no expanded value.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -23,12 +25,22 @@ import {
 	runShell,
 	type ShellOutput,
 	type ShellSetup,
+	shellValues,
 	systemShellSetup,
 	zshSourced,
 } from "../login-shell-env.ts";
 
-/** One run the stand-in shell saw. */
-type Run = { readonly file: string; readonly args: readonly string[]; readonly ps4: string | undefined };
+/** One run the stand-in shell saw: its program, arguments, trace prompt and trace descriptor (`BASH_XTRACEFD`). */
+type Run = {
+	readonly file: string;
+	readonly args: readonly string[];
+	readonly ps4: string | undefined;
+	readonly xtraceFd: string | undefined;
+};
+
+/** The command a bash's version is asked with: no login shell, no startup file. */
+// biome-ignore lint/suspicious/noTemplateCurlyInString: bash expands it, not JavaScript.
+const VERSION_COMMAND = 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"';
 
 /** The marker a run's command prints (`printf '%s' '<marker>'; env -0`). */
 function markerOf(args: readonly string[]): string {
@@ -37,13 +49,20 @@ function markerOf(args: readonly string[]): string {
 	return found[1];
 }
 
-/** A stand-in shell: records each run and answers what `answer` makes of it. */
-function standIn(answer: (run: Run, marker: string) => ShellOutput | Error): { run: RunShell; runs: Run[] } {
+/**
+ * A stand-in shell: records each run and answers what `answer` makes of it; a bash's version asked (not recorded) is
+ * `version`.
+ */
+function standIn(
+	answer: (run: Run, marker: string) => ShellOutput | Error,
+	version = "5.2",
+): { run: RunShell; runs: Run[] } {
 	const runs: Run[] = [];
 	return {
 		runs,
 		run: async (file, args, { env }) => {
-			const run = { file, args, ps4: env.PS4 };
+			if (args.at(-1) === VERSION_COMMAND) return printed("", {}, "", version);
+			const run = { file, args, ps4: env.PS4, xtraceFd: env.BASH_XTRACEFD };
 			runs.push(run);
 			const out = answer(run, markerOf(args));
 			if (out instanceof Error) throw out;
@@ -52,12 +71,23 @@ function standIn(answer: (run: Run, marker: string) => ShellOutput | Error): { r
 	};
 }
 
-/** What a shell prints: `noise`, the marker, then `env -0` of `variables`; `stderr` as given. */
-function printed(marker: string, variables: Record<string, string>, stderr = "", noise = "Welcome!\n"): ShellOutput {
+/** What a shell prints: `noise`, the marker, then `env -0` of `variables`; `stderr` and descriptor 3's `trace`. */
+function printed(
+	marker: string,
+	variables: Record<string, string>,
+	stderr = "",
+	noise = "Welcome!\n",
+	trace = "",
+): ShellOutput {
 	const env = Object.entries(variables)
 		.map(([name, value]) => `${name}=${value}\0`)
 		.join("");
-	return { code: 0, stdout: Buffer.from(`${noise}${marker}${env}`), stderr: Buffer.from(stderr) };
+	return {
+		code: 0,
+		stdout: Buffer.from(`${noise}${marker}${env}`),
+		stderr: Buffer.from(stderr),
+		trace: Buffer.from(trace),
+	};
 }
 
 /** A macOS machine with shell `shell` and home `/Users/ann`, its programs `run`. */
@@ -101,6 +131,7 @@ describe("a login shell's read", () => {
 			code: 1,
 			stdout: Buffer.from("OPENAI_API_KEY=sk-leak"),
 			stderr: Buffer.from(""),
+			trace: Buffer.from(""),
 		}));
 		await assert.rejects(readLoginShell(ASKED, mac("/bin/zsh", broken.run)), (error: Error) => {
 			assert.equal(error.message, "shell-env: the login shell could not be read");
@@ -108,21 +139,44 @@ describe("a login shell's read", () => {
 		});
 	});
 
-	it("runs bash with its command trace and keeps the files it names, never a command", async () => {
+	it("runs bash from 4.1 with its command trace on descriptor 3, never its errors, keeping the files it names", async () => {
 		const shell = standIn((_run, marker) =>
 			printed(
 				marker,
 				{},
+				"+/Users/ann/.not-a-trace:1> on its errors\n",
+				"",
 				"+/Users/ann/.bash_profile:2> source .keys\n++.keys:1> export OPENAI_API_KEY=sk-traced-secret\n+:1> env -0\n",
 			),
 		);
 		const read = await readLoginShell(ASKED, mac("/opt/homebrew/bin/bash", shell.run));
 		assert.equal(shell.runs[0]?.args[0], "-x");
+		assert.equal(shell.runs[0]?.xtraceFd, "3", "a startup file's `exec 2>file` never gets the trace");
+		assert.ok(read.kind === "shell" && !read.files.includes("/Users/ann/.not-a-trace"), "its errors are no trace");
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: the trace prompt bash expands, not JavaScript.
 		assert.equal(shell.runs[0]?.ps4, "+${BASH_SOURCE}:${LINENO}> ");
 		assert.ok(read.kind === "shell");
 		assert.ok(read.files.includes("/Users/ann/.bash_profile") && read.files.includes("/Users/ann/.keys"));
 		assert.equal(JSON.stringify(read).includes("sk-traced-secret"), false, "a traced command is never kept");
+	});
+
+	it("runs a bash older than 4.1 untraced (no BASH_XTRACEFD: its trace would go to its errors), its own files only", async () => {
+		const shell = standIn((_run, marker) => printed(marker, { OPENAI_API_KEY: "sk-one" }), "3.2");
+		const read = await readLoginShell(ASKED, mac("/bin/bash", shell.run));
+		assert.deepEqual(shell.runs[0]?.args.slice(0, 3), ["-l", "-i", "-c"], "no -x");
+		assert.equal(shell.runs[0]?.ps4, undefined);
+		assert.ok(read.kind === "shell" && read.values.get("OPENAI_API_KEY") === "sk-one");
+		assert.ok(read.files.includes("/Users/ann/.bash_profile") && read.files.includes("/Users/ann/.bashrc"));
+	});
+
+	it("reads values alone untraced, whatever the shell: no source trace, no command trace", async () => {
+		for (const path of ["/bin/zsh", "/opt/homebrew/bin/bash"]) {
+			const shell = standIn((_run, marker) => printed(marker, { OPENAI_API_KEY: "sk-one", OTHER: "x" }));
+			const values = await shellValues(ASKED, mac(path, shell.run));
+			assert.deepEqual([...values], [["OPENAI_API_KEY", "sk-one"]]);
+			assert.deepEqual(shell.runs[0]?.args.slice(0, 3), ["-l", "-i", "-c"], `${path}: no trace option`);
+			assert.equal(shell.runs[0]?.ps4, undefined);
+		}
 	});
 
 	it("watches fish's files, which it doesn't trace, never Linux's session environment: a login shell doesn't read it", async () => {
@@ -246,7 +300,12 @@ describe("Windows' registry", () => {
 		const runs: string[][] = [];
 		const run: RunShell = async (file, args) => {
 			runs.push([file, ...args]);
-			return { code: 0, stdout: Buffer.from(args[1]?.startsWith("HKCU") ? USER : SYSTEM), stderr: Buffer.from("") };
+			return {
+				code: 0,
+				stdout: Buffer.from(args[1]?.startsWith("HKCU") ? USER : SYSTEM),
+				stderr: Buffer.from(""),
+				trace: Buffer.from(""),
+			};
 		};
 		const read = await readLoginShell(ASKED, { ...mac("C:\\Windows\\cmd.exe", run), platform: "win32" });
 		assert.deepEqual(
@@ -350,6 +409,19 @@ describe("on this machine", { skip: process.platform === "win32" }, () => {
 				else process.env[name] = value;
 			}
 		}
+	});
+
+	it("lets a bash startup file that sends its errors to a file get no expanded value from a read", async () => {
+		await writeFile(join(home, ".bash_profile"), 'exec 2>"$HOME/errors"\nexport OPENAI_API_KEY=sk-in-a-trace\n');
+		const read = await readLoginShell(ASKED, {
+			platform: process.platform,
+			shell: "/bin/bash",
+			home,
+			env: { PATH: process.env.PATH, HOME: home },
+			run: runShell,
+		});
+		assert.ok(read.kind === "shell" && read.values.get("OPENAI_API_KEY") === "sk-in-a-trace");
+		assert.equal((await readFile(join(home, "errors"), "utf8")).includes("sk-in-a-trace"), false, "no trace there");
 	});
 
 	it("kills a shell that runs too long, with a fixed text", async () => {

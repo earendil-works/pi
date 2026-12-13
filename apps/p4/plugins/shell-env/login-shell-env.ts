@@ -1,24 +1,37 @@
-// Reading the environment of the login shell on the server's machine (`readLoginShell`): the values of some variables
-// as a terminal the person opens would have them, and the startup files that made them (what `env-watch.ts` watches).
-// The shell runs as an interactive login shell (`$SHELL -l -i -c`), else as a login shell (`-l -c`), started with a
-// minimal environment (`loginShellEnv`: what a terminal starts its shell with, so a variable exported where the server
-// was started masks no startup file's), its input closed, killed after five seconds; it prints a marker then `env -0`. zsh traces the files it sources (`SOURCE_TRACE`), bash every command with its file (`-x`,
-// `BASH_SOURCE`); fish's files are known. Its output holds every secret of the
-// person's environment, the trace too (bash's shows each command expanded): both are parsed in memory, only the
-// variables asked for kept, and nothing of them is logged, thrown or kept. nushell is not read. Windows has no login
-// shell: the user's and the system's variables come from the registry (`reg query`), the user's first.
+// Reading the environment of the login shell on the server's machine: the values of some variables as a terminal the
+// person opens would have them (`shellValues`), and with them the startup files that made them (`readLoginShell`, what
+// `env-watch.ts` watches). The shell runs as an interactive login shell (`$SHELL -l -i -c`), else as a login shell
+// (`-l -c`), started with a minimal environment (`loginShellEnv`: what a terminal starts its shell with, so a variable
+// exported where the server was started masks no startup file's), its input closed, killed after five seconds; it
+// prints a marker then `env -0`. Only `readLoginShell` traces: zsh names the files it sources (`SOURCE_TRACE`, paths
+// only); bash from 4.1 traces every command with its file (`-x`, `BASH_SOURCE`) to a descriptor of its own
+// (`BASH_XTRACEFD` 3, a pipe only this process reads), never to its standard error, which a startup file may send to a
+// file (`exec 2>…`): the trace shows each command expanded, values included; an older bash (macOS's 3.2 has no
+// `BASH_XTRACEFD`) is not traced, its known startup files watched alone; fish's files are known. Its output and the
+// trace hold every secret of the person's environment: parsed in memory, only the variables asked for kept, and nothing
+// of them is logged, thrown or kept. nushell is not read. Windows has no login shell: the user's and the system's
+// variables come from the registry (`reg query`), the user's first.
 
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { homedir, userInfo } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
-
-/** What a program run printed: its exit code (`null`: killed), its output and its errors. */
-export type ShellOutput = { readonly code: number | null; readonly stdout: Buffer; readonly stderr: Buffer };
+import type { Readable } from "node:stream";
 
 /**
- * Runs program `file` with `args` in `cwd` with environment `env`, its input closed; rejects (with a fixed text) when
- * it can't start, prints too much or runs too long, killed then.
+ * What a program run printed: its exit code (`null`: killed), its output, its errors, and what it wrote to descriptor
+ * 3 (`trace`: bash's command trace, `BASH_XTRACEFD`).
+ */
+export type ShellOutput = {
+	readonly code: number | null;
+	readonly stdout: Buffer;
+	readonly stderr: Buffer;
+	readonly trace: Buffer;
+};
+
+/**
+ * Runs program `file` with `args` in `cwd` with environment `env`, its input closed and descriptor 3 a pipe of its own;
+ * rejects (with a fixed text) when it can't start, prints too much or runs too long, killed then.
  */
 export type RunShell = (
 	file: string,
@@ -50,10 +63,16 @@ export type ShellRead =
 	| { readonly kind: "registry"; readonly values: ReadonlyMap<string, string> }
 	| { readonly kind: "skipped"; readonly shell: string };
 
-/** The values of `names` set in the login shell `setup` describes now (none from a shell that is not read). */
+/**
+ * The values of `names` set in the login shell `setup` describes now (Windows: its registry; none from a shell that is
+ * not read), the shell untraced.
+ */
 export async function shellValues(names: ReadonlySet<string>, setup: ShellSetup): Promise<ReadonlyMap<string, string>> {
-	const read = await readLoginShell(names, setup);
-	return read.kind === "skipped" ? new Map() : read.values;
+	if (setup.platform === "win32") return readRegistry(names, setup);
+	const kind = shellKind(setup.shell);
+	if (kind === "nu") return new Map();
+	const read = await runLoginShell(setup, UNTRACED);
+	return envValues(read.output.stdout, read.marker, names);
 }
 
 /** Reads `names` from the login shell `setup` describes (Windows: its registry), with the files to watch. */
@@ -61,17 +80,74 @@ export async function readLoginShell(names: ReadonlySet<string>, setup: ShellSet
 	if (setup.platform === "win32") return { kind: "registry", values: await readRegistry(names, setup) };
 	const kind = shellKind(setup.shell);
 	if (kind === "nu") return { kind: "skipped", shell: basename(setup.shell) };
+	const trace = await traceOf(kind, setup);
+	const { output, marker } = await runLoginShell(setup, trace);
+	const values = envValues(output.stdout, marker, names);
+	const traced =
+		trace.kind === "zsh"
+			? zshSourced(output.stderr.toString("utf8"))
+			: trace.kind === "bash"
+				? bashSourced(output.trace.toString("utf8"), setup.home)
+				: [];
+	const known = knownFiles(kind, setup);
+	return { kind: "shell", values, files: [...new Set([...traced, ...known.files])], folders: known.folders };
+}
+
+/** How a read traces the files the shell sources: zsh's source trace, bash's command trace, or not at all. */
+type Trace =
+	| { readonly kind: "zsh" | "bash"; readonly args: readonly string[]; readonly env: Readonly<Record<string, string>> }
+	| { readonly kind: "none" };
+
+/** No trace: the shell's values only. */
+const UNTRACED: Trace = { kind: "none" };
+
+/** zsh's trace: each file it sources, named on its standard error (paths only). */
+const ZSH_TRACE: Trace = { kind: "zsh", args: ["-o", "SOURCE_TRACE"], env: { PS4: "+%N:%i> " } };
+
+/** bash's trace: every command with its file, to descriptor 3 (`BASH_XTRACEFD`), never its standard error. */
+const BASH_TRACE: Trace = {
+	kind: "bash",
+	args: ["-x"],
+	// biome-ignore lint/suspicious/noTemplateCurlyInString: bash expands it in each trace line, not JavaScript.
+	env: { PS4: "+${BASH_SOURCE}:${LINENO}> ", BASH_XTRACEFD: "3" },
+};
+
+/** Prints a bash's version, major and minor (`5.2`). */
+// biome-ignore lint/suspicious/noTemplateCurlyInString: bash expands it, not JavaScript.
+const BASH_VERSION_COMMAND = 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"';
+
+/** How shell `kind` of `setup` is traced: zsh's; bash's from 4.1 (`BASH_XTRACEFD`), an older one not; others not. */
+async function traceOf(kind: Exclude<ShellKind, "nu">, setup: ShellSetup): Promise<Trace> {
+	if (kind === "zsh") return ZSH_TRACE;
+	if (kind !== "bash") return UNTRACED;
+	try {
+		// Not a login shell, no startup file read: only the shell's own version.
+		const { stdout } = await setup.run(setup.shell, ["-c", BASH_VERSION_COMMAND], {
+			env: setup.env,
+			cwd: setup.home,
+		});
+		const [major = 0, minor = 0] = stdout.toString("utf8").split(".").map(Number);
+		return major > 4 || (major === 4 && minor >= 1) ? BASH_TRACE : UNTRACED;
+	} catch {
+		return UNTRACED;
+	}
+}
+
+/**
+ * Runs the login shell `setup` describes, traced as `trace` says, printing a marker then `env -0`: as an interactive
+ * login shell, else as a login shell; rejects with a fixed text when neither printed the marker.
+ */
+async function runLoginShell(
+	setup: ShellSetup,
+	trace: Trace,
+): Promise<{ readonly output: ShellOutput; readonly marker: string }> {
 	const marker = `__pi_env_${randomUUID()}__`;
 	const command = `printf '%s' '${marker}'; env -0`;
 	const output =
-		(await shellOutput(setup, kind, ["-l", "-i", "-c", command], marker)) ??
-		(await shellOutput(setup, kind, ["-l", "-c", command], marker));
+		(await shellOutput(setup, trace, ["-l", "-i", "-c", command], marker)) ??
+		(await shellOutput(setup, trace, ["-l", "-c", command], marker));
 	if (output === undefined) throw new Error("shell-env: the login shell could not be read");
-	const values = envValues(output.stdout, marker, names);
-	const traced = kind === "zsh" ? zshSourced(output.stderr.toString("utf8")) : [];
-	if (kind === "bash") traced.push(...bashSourced(output.stderr.toString("utf8"), setup.home));
-	const known = knownFiles(kind, setup);
-	return { kind: "shell", values, files: [...new Set([...traced, ...known.files])], folders: known.folders };
+	return { output, marker };
 }
 
 /**
@@ -124,31 +200,19 @@ function shellKind(shell: string): ShellKind {
 	return name === "nushell" ? "nu" : "other";
 }
 
-/** How each kind of shell traces the files it sources: its extra arguments and the trace prompt it is given. */
-const TRACE: Readonly<
-	Record<Exclude<ShellKind, "nu">, { readonly args: readonly string[]; readonly ps4: string | undefined }>
-> = {
-	zsh: { args: ["-o", "SOURCE_TRACE"], ps4: "+%N:%i> " },
-	// biome-ignore lint/suspicious/noTemplateCurlyInString: bash expands it in each trace line, not JavaScript.
-	bash: { args: ["-x"], ps4: "+${BASH_SOURCE}:${LINENO}> " },
-	fish: { args: [], ps4: undefined },
-	other: { args: [], ps4: undefined },
-};
-
 /**
- * The output of shell `setup.shell` (of kind `kind`, traced as it traces) run with `args`, when it printed `marker`;
- * `undefined` when it failed or ran too long.
+ * The output of shell `setup.shell` run with `args`, traced as `trace` says, when it printed `marker`; `undefined` when
+ * it failed or ran too long.
  */
 async function shellOutput(
 	setup: ShellSetup,
-	kind: Exclude<ShellKind, "nu">,
+	trace: Trace,
 	args: readonly string[],
 	marker: string,
 ): Promise<ShellOutput | undefined> {
-	const { args: trace, ps4 } = TRACE[kind];
 	try {
-		const output = await setup.run(setup.shell, [...trace, ...args], {
-			env: ps4 === undefined ? setup.env : { ...setup.env, PS4: ps4 },
+		const output = await setup.run(setup.shell, trace.kind === "none" ? args : [...trace.args, ...args], {
+			env: trace.kind === "none" ? setup.env : { ...setup.env, ...trace.env },
 			cwd: setup.home,
 		});
 		return output.stdout.includes(marker) ? output : undefined;
@@ -325,7 +389,7 @@ export function registryValues(
 /** How long a shell may run. */
 const READ_TIMEOUT_MS = 5_000;
 
-/** How much a shell may print, output and errors each (bash's trace of a long startup is long). */
+/** How much a shell may print, output, errors and trace each (bash's trace of a long startup is long). */
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
 /**
@@ -338,13 +402,16 @@ export const runShell: RunShell = (file, args, { env, cwd }) =>
 		const child = spawn(file, args, {
 			env,
 			cwd,
-			stdio: ["ignore", "pipe", "pipe"],
+			stdio: ["ignore", "pipe", "pipe", "pipe"],
 			detached: posix,
 			windowsHide: true,
 		});
+		// Output, errors and descriptor 3 (bash's trace, `BASH_XTRACEFD`): readable pipes, as `stdio` asks.
+		const [, stdout, stderr, fd3] = child.stdio as unknown as [null, Readable, Readable, Readable];
 		const out: Buffer[] = [];
 		const err: Buffer[] = [];
-		const sizes = { out: 0, err: 0 };
+		const trace: Buffer[] = [];
+		const sizes = { out: 0, err: 0, trace: 0 };
 		const kill = () => {
 			try {
 				if (posix && child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
@@ -359,19 +426,24 @@ export const runShell: RunShell = (file, args, { env, cwd }) =>
 			reject(new Error(text));
 		};
 		const timer = setTimeout(() => fail("shell-env: the login shell took too long"), READ_TIMEOUT_MS);
-		child.stdout.on("data", (chunk: Buffer) => {
+		stdout.on("data", (chunk: Buffer) => {
 			sizes.out += chunk.length;
 			if (sizes.out > MAX_OUTPUT_BYTES) fail("shell-env: the login shell printed too much");
 			else out.push(chunk);
 		});
-		child.stderr.on("data", (chunk: Buffer) => {
+		stderr.on("data", (chunk: Buffer) => {
 			sizes.err += chunk.length;
 			if (sizes.err > MAX_OUTPUT_BYTES) fail("shell-env: the login shell printed too much");
 			else err.push(chunk);
 		});
+		fd3.on("data", (chunk: Buffer) => {
+			sizes.trace += chunk.length;
+			if (sizes.trace > MAX_OUTPUT_BYTES) fail("shell-env: the login shell printed too much");
+			else trace.push(chunk);
+		});
 		child.on("error", () => fail("shell-env: the login shell could not start"));
 		child.on("close", (code) => {
 			clearTimeout(timer);
-			resolve({ code, stdout: Buffer.concat(out), stderr: Buffer.concat(err) });
+			resolve({ code, stdout: Buffer.concat(out), stderr: Buffer.concat(err), trace: Buffer.concat(trace) });
 		});
 	});

@@ -58,7 +58,7 @@ const run: RunShell = async (_file, args) => {
 	const env = Object.entries(held)
 		.map(([name, value]) => `${name}=${value}\0`)
 		.join("");
-	return { code: 0, stdout: Buffer.from(`${marker}${env}`), stderr: Buffer.from("") };
+	return { code: 0, stdout: Buffer.from(`${marker}${env}`), stderr: Buffer.from(""), trace: Buffer.from("") };
 };
 
 const SETUP: ShellSetup = { platform: "darwin", shell: "/bin/zsh", home: "/Users/ann", env: {}, run };
