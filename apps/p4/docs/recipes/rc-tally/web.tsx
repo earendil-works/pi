@@ -10,8 +10,8 @@ import { ADD_TOOL, TallyKind, TallyNote, TallyView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
 import { TallyRoute } from "./tally-route.ts";
-import { TallySettings } from "./tally-settings.tsx";
-import { TallyScreen } from "./tally-view.tsx";
+import { SETTINGS_READ, TallySettings } from "./tally-settings.tsx";
+import { TALLY_READ, TallyScreen } from "./tally-view.tsx";
 
 export default defineFacet((_host, self) => {
 	pluginTitle(self, { plugin: tallyPlugin.name, title: messages.message("plugin"), Icon: BuildIcon });
@@ -25,9 +25,11 @@ export default defineFacet((_host, self) => {
 				area: "main",
 				View: TallyScreen,
 				route: TallyRoute,
+				read: TALLY_READ,
 			},
 		],
 		Settings: TallySettings,
+		settingsRead: SETTINGS_READ,
 	});
 	// Its things in the composer's "Things here", with the kind's title and icon (the generic chip and source).
 	thingMention(self, TallyKind, { title: messages.message("kindTitle"), Icon: BuildIcon });

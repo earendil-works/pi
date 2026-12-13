@@ -28,6 +28,7 @@ import {
 	sleep,
 	type ThingId,
 	untilAborted,
+	uuidv7,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { ModelsError } from "@earendil-works/p4/v1/server";
@@ -161,7 +162,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 						// A start may lose its caller or its requested flow while waiting its turn or for the old attempt.
 						const flow = checkStart();
 						// A new attempt's id, made here.
-						const running = new Running(crypto.randomUUID() as AttemptId, flow, lifetime.signal);
+						const running = new Running(uuidv7() as AttemptId, flow, lifetime.signal);
 						current = running;
 						const base = { attempt: running.attempt, flow: name, method, thing: thing ?? null };
 						let state: Attempt = { status: "working", ...base, prompt: null, notices: [] };
@@ -250,7 +251,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 					}),
 				hold: async ({ flow, credential, source }) => {
 					// A held credential's attempt id, made here.
-					const id = crypto.randomUUID() as AttemptId;
+					const id = uuidv7() as AttemptId;
 					// Server code hands a flow's credential: JSON.
 					keep(id, {
 						flow,
@@ -436,7 +437,7 @@ function choices(flows: readonly CredentialFlow[]) {
 /** pi-ai's question as the contract carries it: an id, without its signal, absent fields left out. */
 function promptOf(input: AuthPrompt): Prompt {
 	// The question's id, made here.
-	const prompt = crypto.randomUUID() as PromptId;
+	const prompt = uuidv7() as PromptId;
 	if (input.type === "select") {
 		return {
 			prompt,

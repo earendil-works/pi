@@ -36,6 +36,7 @@ import {
 	type ThingId,
 	type ThingOrWorkspaceId,
 	type Tx,
+	uuidv7,
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -252,7 +253,7 @@ export type MadeId<O extends "thing" | "workspace"> = O extends "thing" ? ThingI
 
 /** A new id of `target`'s sort: where a requested thing's or workspace's id is made. */
 function newId(target: MakeTarget): ThingOrWorkspaceId {
-	const id = crypto.randomUUID();
+	const id = uuidv7();
 	return target.kind === "workspace" ? (id as WorkspaceId) : (id as ThingId);
 }
 
@@ -347,7 +348,7 @@ async function prepareThings(
 		if (registered === undefined) throw invalid("args", `things: no kind ${kind.name} for a workspace's thing`);
 		checkInput(registered.value.input, input, kind.name);
 		// A thing the workspace is made with: its id is made here.
-		const thing = crypto.randomUUID() as ThingId;
+		const thing = uuidv7() as ThingId;
 		const part: Part = {
 			make: { thing, workspace, kind: kind.name },
 			hooks: store.hooks().get(kind.name)?.value,

@@ -60,26 +60,27 @@ import styles from "./thing-settings.module.css";
 import { TitleInPlace } from "./title-in-place.tsx";
 import { INFO } from "./workspace-info.ts";
 
-/** What the group's hold reads: its info and its members (the first answer carries them). */
+/** What the group's parts read: its info and its members (the first answer carries them). */
 const GROUP = ["info", "members"] as const;
+
+/** What the group's head reads: its info alone, so a membership change renders only the parts reading members. */
+const HEAD = ["info"] as const;
 
 /** The group as its parts read it. */
 type HeldGroup = Held<typeof Group, typeof GROUP>;
 
-/** Group `group` as seen from `workspace`. */
+/**
+ * Group `group` as seen from `workspace`: its head (reading its info) and its parts (`GroupParts`, reading its members
+ * too), both mounted at once on the page's one reference, so its first hold names the members.
+ */
 export function GroupScreen({ workspace, group }: GroupViewProps) {
-	const { t } = useMessages(page);
 	const texts = usePeopleTexts();
-	const held = useHeld(Group, { group }, GROUP);
+	const held = useHeld(Group, { group }, HEAD);
 	const ready = held.kind === "ready" ? held.held : undefined;
 	const info = ready?.data.info;
 	const change = ready?.can.change;
 	// The page's own answer for the group here (one hold per page): its path names the managing workspace at its home.
 	const located = useLocate({ workspace, group });
-	// Where its manager acts (adds members, invites into it, removes it): the managing workspace, or, for a group the
-	// owners manage, the place it is seen from (their Share is everywhere).
-	const place =
-		info === undefined ? undefined : info.managedBy.kind === "workspace" ? info.managedBy.workspace : workspace;
 	return (
 		<div className={styles.face} data-things-group={group}>
 			{info === undefined ? null : (
@@ -100,17 +101,40 @@ export function GroupScreen({ workspace, group }: GroupViewProps) {
 					</div>
 				</div>
 			)}
-			{held.kind === "unavailable" || held.kind === "failed" ? (
-				<RowNote data={{ "data-things-members-hidden": "" }}>{t("membersHidden")}</RowNote>
-			) : ready === undefined || place === undefined ? null : (
-				<>
-					<Members group={ready} place={place} texts={texts} workspace={workspace} />
-					{change === undefined ? null : <GroupInvites at={place} group={ready} />}
-					<UsedIn group={group} workspace={workspace} />
-					{change === undefined ? null : <DeleteGroup at={place} group={ready} workspace={workspace} />}
-				</>
-			)}
+			<GroupParts group={group} texts={texts} workspace={workspace} />
 		</div>
+	);
+}
+
+/**
+ * The group's members, its invites and its removal (its manager's, where the manager acts: the managing workspace, or,
+ * for a group the owners manage, the place it is seen from, their Share being everywhere), or the line saying its
+ * members are hidden.
+ */
+function GroupParts({
+	group,
+	texts,
+	workspace,
+}: {
+	readonly group: GroupViewProps["group"];
+	readonly texts: PeopleTexts;
+	readonly workspace: WorkspaceId;
+}) {
+	const { t } = useMessages(page);
+	const held = useHeld(Group, { group }, GROUP);
+	if (held.kind === "unavailable" || held.kind === "failed")
+		return <RowNote data={{ "data-things-members-hidden": "" }}>{t("membersHidden")}</RowNote>;
+	if (held.kind !== "ready") return null;
+	const { info } = held.held.data;
+	const change = held.held.can.change;
+	const place = info.managedBy.kind === "workspace" ? info.managedBy.workspace : workspace;
+	return (
+		<>
+			<Members group={held.held} place={place} texts={texts} workspace={workspace} />
+			{change === undefined ? null : <GroupInvites at={place} group={held.held} />}
+			<UsedIn group={group} workspace={workspace} />
+			{change === undefined ? null : <DeleteGroup at={place} group={held.held} workspace={workspace} />}
+		</>
 	);
 }
 

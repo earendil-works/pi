@@ -306,6 +306,11 @@ section 21), a job `finish` backs off 1 s to 60 s, provider-side `linger` is per
 - **Incarnations** are minted by Chord (uuidv7, code copied from pi-ai, no dependency), never passed in, and carried
   in the link handshake (`hello`): the other side sees a restart as a new incarnation of the same identity;
   references to it re-hold.
+- **`uuidv7()`** (the root's export) is the same generator, for apps' own new UUID ids (a row's key, a record's id):
+  the ids one process's generator mints sort in the order it minted them (a clock going back included), so new keys
+  sit together in their index instead of anywhere in it. That is locality, not an order: ids of other processes
+  interleave by their milliseconds only, keys of another format sort where they sort, and mint order is not commit
+  order. An id derived from a key (a UUIDv5) is the app's to make: Chord has no helper for it.
 - **Entry points vary** (loopback or tunnel WebSocket servers, Radius dialing out and delivering channels, a DO edge,
   memory), so the kernel has no `listen`; each entry point authenticates and calls `accept`. Radius no longer needs to
   pose as a loopback request with a secret header.
@@ -1480,6 +1485,9 @@ location are dropped.
   `FollowedName<C>` types them where the contract is known, and a name that is no followed member throws
   `invalid/member`; an ended reference throws its end (it follows nothing any more). A page's held objects take one for
   the names a later holder adds to a reference held with a smaller set.
+- **Which members are followed** (ERNDL-1744): `followedNames(contract)` answers the followed state members of a
+  contract's current version (`listOf`, `whileFollowed`), as `memberNames` answers its members: for code that names
+  the members it reads and follows the followed ones among them (a page's hold, whose `read` names plain members too).
 - **Remote references of one host share a hold** (decision "References share one wire hold", owner, 2026-11-09 and
   2026-11-12): an eligible reference to a remote object this host holds for the same type, version, fingerprint,
   params, address (the one its placement computed) and caller (its principal's JSON as the wire carries it, and its

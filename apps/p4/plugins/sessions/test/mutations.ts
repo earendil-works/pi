@@ -556,8 +556,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the first-login ask shows only while no model reaches a new session",
 		file: `${S}/first-login.tsx`,
-		find: "providers.length > 0) return importCard ?? null;",
-		replace: "providers.length >= 0) return importCard ?? null;",
+		find: "const reached = models !== undefined && models.providers.length > 0;",
+		replace: "const reached = models !== undefined && models.providers.length >= 0;",
 		tests: ["plugins/coding/test/coding-app.test.ts"],
 	},
 	{
@@ -614,9 +614,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: the Defaults Settings form saves only the fields changed, merged in the store's commit",
 		file: `${S}/defaults-form.tsx`,
-		find: "(changed) => action.run((ctx) => edit.setFields(changed, ctx))",
+		find: "(changed) => void action.run((ctx) => edit.setFields(changed, ctx))",
 		// The whole value as the page saw it, as a whole-value setter would write it.
-		replace: "(changed) => action.run((ctx) => edit.setFields({ ...value, ...changed }, ctx))",
+		replace: "(changed) => void action.run((ctx) => edit.setFields({ ...held.data.defaults, ...changed }, ctx))",
 		tests: [`${S}/test/web.test.ts`],
 	},
 	{
@@ -863,7 +863,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: the folder picker's words read the machine's home from Files",
 		file: `${S}/location-words.tsx`,
-		find: "return known !== undefined && known.of === files ? known.home : null;",
+		find: "return known !== undefined && known.of === ask ? known.home : null;",
 		replace: "return null;",
 		tests: ["plugins/sessions/test/location-picker.test.ts"],
 		fails: "Home with the home's full path",

@@ -10,6 +10,7 @@
 // screens leaves a bounded number of objects followed. References in use never count toward the cap and are never
 // released. Browser only, exported from `/v1/web`.
 
+import { followedNames } from "@earendil-works/chord";
 import { useHost, watchStore } from "@earendil-works/chord/react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { messageOf, useErrorText } from "../../../things/texts.ts";
@@ -337,11 +338,14 @@ const readyAnswerOf = answerCache(
 );
 
 /**
- * The followed members among `read`: what the hold of a holder reading `read` follows. Pending the main session's
- * answer on how the page learns a contract's followed members at run time (ERNDL-1744 plan, "Open"): none yet.
+ * The followed members among `read` (`listOf`, `whileFollowed`: Chord's `followedNames`): what the hold of a holder
+ * reading `read` follows, so its first answer carries them; none where `read` names no followed member.
  */
-function followedOf(_Type: Contract, _read: readonly string[]): Follow<Contract> | undefined {
-	return undefined;
+function followedOf(Type: Contract, read: readonly string[]): Follow<Contract> | undefined {
+	const followed = followedNames(Type);
+	const named = read.filter((member) => followed.has(member));
+	// The names are `Type`'s own followed members, checked just now.
+	return named.length === 0 ? undefined : (named as readonly FollowedName<Contract>[]);
 }
 
 /** Followed members of `C` by name, or `"all"`: what a take follows. */

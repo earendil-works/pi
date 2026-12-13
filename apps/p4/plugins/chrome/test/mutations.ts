@@ -55,8 +55,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a person who isn't an owner never holds pi.control.plugins",
 		file: `${C}/plugins-chip.tsx`,
-		find: "useHeld(ControlPlugins, owner ? {} : undefined)",
-		replace: "useHeld(ControlPlugins, me === undefined ? undefined : {})",
+		find: "useHeld(ControlPlugins, owner ? {} : undefined, read)",
+		replace: "useHeld(ControlPlugins, me === undefined ? undefined : {}, read)",
 		tests: [`${C}/test/plugins-chip.test.ts`],
 	},
 	{
@@ -656,15 +656,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 the switcher lists every app in plugin order",
 		file: `${C}/switcher.ts`,
-		find: "\t\tentries.push({ app, path: target",
-		replace: "\t\tentries.unshift({ app, path: target",
+		find: "\t\tentries.push({ app, ...wayOf(app.app) });",
+		replace: "\t\tentries.unshift({ app, ...wayOf(app.app) });",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
 	},
 	{
 		rule: "ERNDL-1550 the switcher's pick keeps the path, whatever the place opens with",
 		file: `${C}/switcher.ts`,
-		find: "targetPath(ids, target, choice)",
-		replace: 'targetPath(ids, target, { kind: "none" })',
+		find: 'links.href(target, { kind: "app", app })',
+		replace: "links.href(target)",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
 		fails: "location.pathname + location.search ===",
 	},
@@ -700,7 +700,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 the desktop switcher's entries are links to their destinations",
 		file: "plugins/chrome/app-switcher.tsx",
-		find: "href={href(entry.path)}",
+		find: "href={entry.href}",
 		replace: "href={undefined}",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
 	},
@@ -723,7 +723,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 the places sheet's app entries link to their destinations",
 		file: `${C}/page-sheets.tsx`,
-		find: "href={entry.path}",
+		find: "href={entry.href}",
 		replace: 'href="#"',
 		tests: [`${C}/test/page-sheets.test.ts`],
 	},

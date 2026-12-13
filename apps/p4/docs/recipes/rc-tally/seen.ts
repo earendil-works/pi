@@ -7,19 +7,23 @@ import { SeenAt, type TallyId } from "./contract.ts";
 
 /** A function reporting `shown` as a count the person saw on `tally` in `workspace`: the newest is written. */
 export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): (shown: number) => void {
-	const marks = useHeld(MyMarks, {});
-	const action = useAction();
+	const hold = useHeld(MyMarks, {}, NO_READ);
+	const marks = hold.kind === "ready" ? hold.held : undefined;
+	const action = useAction(marks);
 	// The newest count reported, with the tally it was reported for: kept until the marks are held (a report before
 	// then isn't lost), and never written for another tally the component shows since.
 	const [seen, setSeen] = useState<{ readonly tally: TallyId; readonly shown: number }>();
 	useEffect(() => {
 		if (marks === undefined || seen?.tally !== tally) return;
 		const { shown } = seen;
-		action.run((ctx) =>
-			marks.set({ workspace, row: tally, mark: SeenAt.name, value: shown }, ctx).catch((error: unknown) => {
+		action.run(async (ctx) => {
+			try {
+				await marks.plain.set({ workspace, row: tally, mark: SeenAt.name, value: shown }, ctx);
+			} catch (error) {
+				// Below the stored mark: another tab or device saw further, so this one is done, not refused.
 				if (!(isChordError(error, "invalid") && messageOf(error)?.key === "markBelow")) throw error;
-			}),
-		);
+			}
+		});
 	}, [marks, seen, workspace, tally, action.run]);
 	return useCallback(
 		(shown: number) =>
@@ -27,3 +31,6 @@ export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): (shown: num
 		[tally],
 	);
 }
+
+/** The marks' object has no state: nothing read. */
+const NO_READ = [] as const;

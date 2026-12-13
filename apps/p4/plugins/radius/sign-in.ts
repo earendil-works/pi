@@ -30,6 +30,7 @@ import {
 	type ThingId,
 	union,
 	until,
+	uuidv7,
 	type Writable,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
@@ -197,7 +198,7 @@ class SignInFlow {
 	readonly attempt: Writable<Attempt>;
 	readonly #parts: FlowParts;
 	/** This flow's id: its refresh lease's (`Refreshing`). */
-	readonly #id = crypto.randomUUID();
+	readonly #id = uuidv7();
 	/** Aborted when the object ends: a sign-in under way stops with it (a refresh does not: its credential is saved). */
 	readonly #life = new AbortController();
 	#running: AbortController | undefined;
@@ -320,7 +321,7 @@ class SignInFlow {
 			const previous = this.#parts.account.value.kept;
 			this.#held = { token, credential };
 			await this.#parts.account.change((draft) => {
-				draft.kept = { signIn: crypto.randomUUID(), token, gateway, ...who, refused: false };
+				draft.kept = { signIn: uuidv7(), token, gateway, ...who, refused: false };
 			}, context);
 			if (previous !== null) await this.#removeSecret(previous.token, context);
 			return true;

@@ -5,9 +5,14 @@
 // started has nobody to show it to. Mutation rules: `test/mutations.ts` (`open-tool`).
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type SessionId,
+	sessionOf,
+	uuidv7,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
@@ -177,7 +182,7 @@ describe("open from a script", () => {
 		scripted(`return await tools.pi__things__workspace__open({ thing: "${plan}" }).catch((e) => e.message);`);
 		const harness = await h.harness(context);
 		const author = { kind: "agent", session: "s-other" as SessionId, name: "Other" } as const;
-		const id = await harness.submit(undefined, { text: "go", requestId: randomUUID(), author }, context);
+		const id = await harness.submit(undefined, { text: "go", requestId: uuidv7(), author }, context);
 		assert.equal((await (await harness.durable.submission(id, context))!.wait(context)).status, "done");
 		const { text } = h
 			.results()

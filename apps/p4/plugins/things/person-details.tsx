@@ -31,8 +31,8 @@ import { TitleInPlace } from "./title-in-place.tsx";
 /** What the person's hold reads: their info and groups (the first answer carries them). */
 const GROUPS = ["info", "groups"] as const;
 
-/** The person as the parts read them. */
-type HeldPerson = Held<typeof Person, typeof GROUPS>;
+/** What the name reads: the person's info alone. */
+const NAME = ["info"] as const;
 
 /** Person `person`'s details, for themself and the owners. */
 export function PersonDetails({ person }: { readonly person: PersonId }) {
@@ -42,8 +42,8 @@ export function PersonDetails({ person }: { readonly person: PersonId }) {
 
 /** Person `person`'s name as the head's title, renamed in place by themself; nothing for anyone else. */
 export function PersonName({ person }: { readonly person: PersonId }) {
-	// The details' hold, the same one: its first answer carries the groups, and nothing more is followed for the name.
-	const hold = usePerson(useAdmitted(person), GROUPS);
+	// The details' reference, reading the name alone: a group change renders no name.
+	const hold = usePerson(useAdmitted(person), NAME);
 	return hold.kind === "ready" ? <NamePart person={hold.held} /> : null;
 }
 
@@ -54,7 +54,7 @@ function useAdmitted(person: PersonId): PersonId | undefined {
 }
 
 /** The held person's name as the title; for themself (the tick `rename` gives `renamePerson`) renamed in place. */
-function NamePart({ person }: { readonly person: HeldPerson }) {
+function NamePart({ person }: { readonly person: Held<typeof Person, typeof NAME> }) {
 	const { info } = person.data;
 	const rename = person.can.rename;
 	return (
@@ -66,7 +66,7 @@ function NamePart({ person }: { readonly person: HeldPerson }) {
 }
 
 /** The groups of the held person `person`. */
-function Details({ person }: { readonly person: HeldPerson }) {
+function Details({ person }: { readonly person: Held<typeof Person, typeof GROUPS> }) {
 	const { t } = useMessages(page);
 	const texts = usePeopleTexts();
 	const me = useMe();

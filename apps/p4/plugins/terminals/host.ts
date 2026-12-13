@@ -26,6 +26,7 @@ import {
 	reportError,
 	type SessionId,
 	until,
+	uuidv7,
 	type Writable,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
@@ -241,7 +242,7 @@ export class TerminalHost {
 		const terminals = await this.#keptTerminals(session, location, ctx);
 		const ghostty = await this.#vtModule();
 		// A terminal's id is made here.
-		const terminal = crypto.randomUUID() as TerminalId;
+		const terminal = uuidv7() as TerminalId;
 		const row = await this.#store.insert({ session, terminal, name, location, opener }, ctx);
 		ctx.abortSignal?.throwIfAborted();
 		const running = this.#hold(row, ghostty, { cols, rows });

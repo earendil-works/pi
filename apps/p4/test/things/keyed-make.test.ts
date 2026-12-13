@@ -18,6 +18,7 @@ import {
 	type PluginFacet,
 	plugin,
 	type Reference,
+	uuidv7,
 	viewer,
 	Workspace,
 	type WorkspaceId,
@@ -126,8 +127,8 @@ describe("the derived id", () => {
 	});
 
 	it("is another one per Pi, per kind and per key", () => {
-		const one = ids.workspace(crypto.randomUUID());
-		const other = ids.workspace(crypto.randomUUID());
+		const one = ids.workspace(uuidv7());
+		const other = ids.workspace(uuidv7());
 		const ids3 = [
 			derivedId(one, Kept.name, "models"),
 			derivedId(other, Kept.name, "models"),

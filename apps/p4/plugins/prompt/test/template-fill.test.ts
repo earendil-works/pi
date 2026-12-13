@@ -14,7 +14,14 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type FolderPath, until, Workspace, withTicks } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type FolderPath,
+	until,
+	uuidv7,
+	Workspace,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { INPUT_ENTRY, inputMentions, type PlacedMention } from "@earendil-works/p4/v1/harness";
 import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
@@ -122,7 +129,7 @@ async function send(parts: readonly Part[]): Promise<EntryRecord> {
 			undefined,
 			{
 				text,
-				requestId: crypto.randomUUID(),
+				requestId: uuidv7(),
 				author: { kind: "person", person, name: "Owner" },
 				mentions: (deadline, c) =>
 					expansion.expand({ conversation: ROOT_CONVERSATION, text, mentions, deadline }, c),

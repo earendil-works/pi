@@ -21,6 +21,7 @@ import {
 	type Static,
 	str,
 	type Tx,
+	uuidv7,
 } from "@earendil-works/p4/v1";
 import { NotebookId, NoteId, NotesOrder, NoteText } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -119,7 +120,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			),
 			add: async ({ notebook, text, author }, ctx) => {
 				// A note's id is made here.
-				const note = crypto.randomUUID() as NoteId;
+				const note = uuidv7() as NoteId;
 				await self.tx(async (tx) => {
 					tx.put(rows, { notebook, note, text, writtenAt: await nextAt(tx, notebook), author });
 					return null;

@@ -44,6 +44,7 @@ export {
 export { getThing, getThingWith } from "./get-thing.ts";
 export {
 	answered,
+	type CodeModeReply,
 	type CodeModeTool,
 	type DirectTool,
 	defineTool,

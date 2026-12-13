@@ -14,6 +14,7 @@ import {
 	agentTool,
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
+	uuidv7,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
@@ -106,7 +107,7 @@ async function sendMention(workspace: WorkspaceId, me: Awaited<ReturnType<typeof
 			undefined,
 			{
 				text: "@webshop",
-				requestId: crypto.randomUUID(),
+				requestId: uuidv7(),
 				author: { kind: "person", person: me.person, name: "Ann" },
 				mentions: (deadline, c) =>
 					expansion.expand({ conversation: ROOT_CONVERSATION, text: "@webshop", mentions, deadline }, c),
