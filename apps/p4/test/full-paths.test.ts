@@ -1,39 +1,46 @@
 // Full paths by their system's rules (`src/api/v1/shared/full-paths.ts`, in `/v1`), POSIX's and Windows' side by side
 // on any platform: the rules a path's spelling picks, the schema pattern every full-path brand checks at the wire
 // (`FolderPath`), taking a path apart and joining it (`.` and `..` resolved, a `..` at a root staying there), the
-// folder holding it and its last name, the names below a folder (case ignored on Windows), the words from a home
-// (`~`), a `file:` URL's path, and the address's segments of a path and back.
+// folder holding it and its last name, a listing's relative text appended by its folder's rules only, the last
+// separator of a typed step (never inside a root), the names below a folder (compared exactly: `C:\ß` and `C:\ẞ` are
+// two folders), the words from a home (`~`), a `file:` URL's path, and the address's segments of a path and back
+// (escaped: no segment holds a `\`, a `%` is its own).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	appendedPath,
 	checkValue,
 	FolderPath,
 	fileUrlPath,
 	fromHome,
 	isFullPath,
 	lastName,
-	normalPath,
-	POSIX_PATHS,
+	lastSeparator,
 	parentPath,
 	pathBelow,
-	pathRules,
+	pathParts,
 	pathSegments,
 	resolvedPath,
 	segmentsPath,
 	TypedPath,
-	WINDOWS_PATHS,
 } from "@earendil-works/p4/v1";
+import { normalPath } from "../src/api/v1/shared/full-paths.ts";
 
 describe("the rules a path's spelling picks", () => {
 	it("takes `/` for POSIX's, a drive's or a share's root for Windows', and neither for a relative path", () => {
-		assert.equal(pathRules("/home/anna"), POSIX_PATHS);
-		assert.equal(pathRules("C:\\Users\\anna"), WINDOWS_PATHS);
-		assert.equal(pathRules("c:/Users"), WINDOWS_PATHS);
-		assert.equal(pathRules("\\\\server\\share\\docs"), WINDOWS_PATHS);
-		assert.equal(pathRules("\\\\server\\share"), WINDOWS_PATHS);
+		const system = (path: string) => pathParts(path)?.rules.system;
+		assert.equal(system("/home/anna"), "posix");
+		for (const path of [
+			"C:\\Users\\anna",
+			"c:/Users",
+			"\\\\server\\share\\docs",
+			"\\\\server\\share",
+			"\\\\server/share/x",
+		])
+			assert.equal(system(path), "windows", path);
 		for (const path of ["", "src/app.ts", "~/code", "C:", "C:relative", "\\\\server", "..\\x"])
-			assert.equal(pathRules(path), undefined, path);
+			assert.equal(system(path), undefined, path);
 	});
 
 	it("checks the same at the wire: `TypedPath` takes a full path of either system, nothing else", () => {
@@ -69,12 +76,37 @@ describe("the rules a path's spelling picks", () => {
 			"C:\\a/b",
 			"\\\\server\\share",
 			"D:",
+			// A share's root holds no dot name, nor the long-path prefix's `?` (Astra B, round 1).
+			"\\\\server\\..\\",
+			"\\\\..\\share\\",
+			"\\\\?\\C:\\x",
 		])
 			assert.notEqual(checkValue(FolderPath, path), undefined, path);
 	});
 });
 
 describe("joining and taking apart", () => {
+	it("appends a listing's relative text by its folder's rules only: a POSIX folder's `C:\\x` is one name", () => {
+		// Astra B, round 1: a POSIX listing's `C:\temp\a.txt` read as a Windows path, losing its folder.
+		for (const name of ["C:\\temp\\a.txt", "C:/tree", "\\\\host\\share", "a\\b:c"])
+			assert.equal(appendedPath("/tmp/listing", name), `/tmp/listing/${name}`, name);
+		assert.equal(appendedPath("C:\\work", "src/app.ts"), "C:\\work\\src\\app.ts");
+		assert.equal(appendedPath("/a", "b/../c/./d"), "/a/c/d");
+	});
+
+	it("finds a typed step's last separator by its own rules, else its folder's, never inside a share's root", () => {
+		assert.equal(lastSeparator("\\\\server\\share", "C:\\work"), "\\\\server\\share".length - 1, "the root whole");
+		assert.equal(lastSeparator("\\\\server\\share\\do", "C:\\work"), "\\\\server\\share".length);
+		assert.equal(lastSeparator("~/src\\app", "C:\\home"), "~/src".length, "a Windows home's `\\`");
+		assert.equal(lastSeparator("src\\app", "/home/anna"), -1, "a POSIX folder's `\\` is part of a name");
+	});
+
+	it("reads a share's root typed with `/` after the server, joined with `\\`", () => {
+		// Astra B, round 1: Windows takes `\\server/share`; it read as no path.
+		assert.equal(normalPath("\\\\server/share/dir"), "\\\\server\\share\\dir");
+		assert.equal(normalPath("\\\\server\\share\\..\\../dir"), "\\\\server\\share\\dir");
+	});
+
 	it("reads a relative path in a folder by the folder's rules, `.` and `..` resolved, a `..` at a root staying", () => {
 		assert.equal(resolvedPath("/home/anna", "code/./pi/../p4"), "/home/anna/code/p4");
 		assert.equal(resolvedPath("/", "../etc"), "/etc");
@@ -123,8 +155,11 @@ describe("below a folder", () => {
 		assert.deepEqual(pathBelow("/", "/etc"), ["etc"]);
 	});
 
-	it("ignores case on Windows, never across drives or systems", () => {
-		assert.deepEqual(pathBelow("C:\\Users\\Anna", "c:\\users\\anna\\Code"), ["Code"]);
+	it("compares names exactly, as placed paths are (no case folding), never across drives or systems", () => {
+		assert.equal(pathBelow("C:\\Users\\Anna", "c:\\users\\anna\\Code"), undefined, "a typed case is placed first");
+		// NTFS keeps `ß` and `ẞ` apart; JavaScript's lowercasing made them one (Astra B, round 1).
+		assert.equal(pathBelow("C:\\ß", "C:\\ẞ\\a"), undefined, "C:\\ß and C:\\ẞ are two folders");
+		assert.deepEqual(pathBelow("C:\\ß", "C:\\ß\\a"), ["a"]);
 		assert.equal(pathBelow("C:\\Users\\anna", "D:\\Users\\anna\\code"), undefined);
 		assert.equal(pathBelow("/home/Anna", "/home/anna/code"), undefined, "POSIX keeps case");
 		assert.equal(pathBelow("/home/anna", "C:\\home\\anna"), undefined);
@@ -153,7 +188,25 @@ describe("an address's segments", () => {
 		assert.deepEqual(pathSegments("/"), []);
 		assert.deepEqual(pathSegments("C:\\Users\\anna"), ["C:", "Users", "anna"]);
 		assert.deepEqual(pathSegments("C:\\"), ["C:"]);
-		assert.deepEqual(pathSegments("\\\\server\\share\\docs"), ["\\\\server\\share", "docs"]);
+		assert.deepEqual(pathSegments("\\\\server\\share\\docs"), ["%5C%5Cserver%5Cshare", "docs"]);
+	});
+
+	it("escapes a `\\` and a `%` in a segment, so Chord's router takes every one, and reads them back", () => {
+		// Astra B, round 1: a share's root and a POSIX name holding `\\` were refused as `bad_path`.
+		for (const path of [
+			"\\\\server\\share\\データ\\文書 100%23%2f+ #.html",
+			"/home/anna/my\\file:1",
+			"/home/anna/文書 100%23%2f+ #.html",
+		]) {
+			const segments = pathSegments(path);
+			assert.ok(
+				segments.every((segment) => !segment.includes("\\")),
+				`${path}: no segment holds a backslash`,
+			);
+			assert.equal(segmentsPath(segments), path, path);
+		}
+		for (const segment of ["%2f", "100%", "%5c", "%XX"])
+			assert.equal(segmentsPath(["home", segment]), undefined, `${segment}: no escape of a segment's`);
 	});
 
 	it("round-trips CJK, an ideographic space, NFD Hangul and a share's Japanese names, as they are", () => {
@@ -176,9 +229,9 @@ describe("an address's segments", () => {
 			["home", ""],
 			["home", ".."],
 			["C:", "."],
-			["C:", "a\\b"],
+			["C:", "a%5Cb"],
 		])
 			assert.equal(segmentsPath(names), undefined, names.join(" "));
-		assert.equal(segmentsPath(["a\\b"]), "/a\\b", "a POSIX name may hold a `\\`");
+		assert.equal(segmentsPath(["a%5Cb"]), "/a\\b", "a POSIX name may hold a `\\`");
 	});
 });

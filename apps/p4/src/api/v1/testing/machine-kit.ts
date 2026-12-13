@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, pathRules } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, pathParts } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { MachineConnector, MachineHost } from "@earendil-works/p4/v1/server/environments";
 
@@ -75,5 +75,5 @@ async function connected(t: TestContext, { connector, machine }: MachineUnderTes
 
 /** Whether `path` is a full path by the rules of `host`'s platform (`full-paths.ts`). */
 function isFullPathOn(host: MachineHost, path: string): boolean {
-	return pathRules(path)?.system === host.platform;
+	return pathParts(path)?.rules.system === host.platform;
 }

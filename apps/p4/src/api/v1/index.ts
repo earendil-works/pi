@@ -636,25 +636,22 @@ export { checkValue } from "./shared/check-value.ts";
 export { described } from "./shared/described.ts";
 // Full paths on a machine by its system's rules (POSIX, Windows): taken apart, joined, shortened alike everywhere.
 export {
+	appendedPath,
 	FULL_PATH_PATTERN,
 	fileUrlPath,
 	fromHome,
 	isFullPath,
 	lastName,
-	normalPath,
+	lastSeparator,
 	type PathParts,
-	type PathRules,
 	PLACED_PATH_PATTERN,
-	POSIX_PATHS,
 	parentPath,
 	pathBelow,
 	pathOf,
 	pathParts,
-	pathRules,
 	pathSegments,
 	resolvedPath,
 	segmentsPath,
-	WINDOWS_PATHS,
 } from "./shared/full-paths.ts";
 export {
 	CallerKey,

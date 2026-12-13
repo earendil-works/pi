@@ -77,7 +77,7 @@ describe("the machine picker's list and the keeper", () => {
 			[Machines, MachineKeeper].map(({ name, version, fingerprint }) => [name, version, fingerprint]),
 			[
 				["pi.environments.machines", 4, "8b5d2d81354f9170"],
-				["pi.environments.keeper", 4, "767076ccda97b953"],
+				["pi.environments.keeper", 4, "5c9d4f29f9d9ef78"],
 			],
 		);
 	});

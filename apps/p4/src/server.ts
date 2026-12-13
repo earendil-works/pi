@@ -461,8 +461,8 @@ async function homeFolder(path: string): Promise<FolderPath> {
 	if (!(await stat(real)).isDirectory()) throw new Error(`p4: the home ${path} is no folder`);
 	// This device's own realpath: the machine's spelling, minted as every placed folder is.
 	const home = mintedFolder(real);
-	if (home === undefined) throw new Error(`p4: the home ${path} has no full path (${real})`);
-	return home;
+	if (!home.ok) throw new Error(`p4: the home ${path} can't be a folder of a location: ${home.why}`);
+	return home.value;
 }
 
 /** The error of a listen on `address` that failed with `cause`: `EADDRINUSE` names the port. */

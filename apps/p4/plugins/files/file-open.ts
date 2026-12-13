@@ -9,15 +9,7 @@
 // last slash (the chip spec); a typed Windows path may use `\` too.
 // Page only (`/v1/web`'s and the mentions plugin's page types).
 
-import {
-	isFullPath,
-	type PathRules,
-	POSIX_PATHS,
-	pathBelow,
-	pathParts,
-	pathRules,
-	resolvedPath,
-} from "@earendil-works/p4/v1";
+import { appendedPath, isFullPath, lastSeparator, pathBelow, pathParts, resolvedPath } from "@earendil-works/p4/v1";
 import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { OpenAt } from "@earendil-works/p4/v1/web/mentions";
 import { FilePane, FilesPane } from "./contract.web.ts";
@@ -51,12 +43,13 @@ export function fileKey({ machine, path }: FileSubject): string {
 }
 
 /**
- * Path `relative` (a listing's: `/`-separated, `\` too on Windows) in full folder `folder`, as a full path by its
- * system's rules: its `.` and `..` resolved.
+ * Relative path `relative` (a listing's or a search's: `/`-separated, `\` too on Windows) below full folder `folder`,
+ * as a full path by the folder's rules (`appendedPath`: a POSIX folder's `C:\x` stays a name), its `.` and `..`
+ * resolved.
  */
 export function filePath(folder: string, relative: string): string {
 	// The folders paths are read in (home, a working folder, a listed one, a typed full one) are full.
-	return resolvedPath(folder, relative)!;
+	return appendedPath(folder, relative)!;
 }
 
 /**
@@ -68,30 +61,30 @@ export function isPathQuery(query: string): boolean {
 }
 
 /**
- * Path-shaped `query` split at its last separator (`/`; a typed Windows path's `\` too): the folder it names, full (a
- * full one as it is, `~/…` in `home`, any other in `start`, the working folder), the start of a name after it
- * (`prefix`), and the query up to that separator as typed (`typed`), which a folder picked continues.
+ * Path-shaped `query` split at its last separator (`lastSeparator`: by its own rules when it is full, else by those of
+ * the folder it is read in, `home` for `~/…`, else `start`, the working folder; never inside a root, a share's whole):
+ * the folder it names, full (a full one as it is, `~/…` in `home`, any other in `start`), the start of a name after it
+ * (`prefix`), and the query up to that separator as typed (`typed`, ending in one separator: a share's root typed
+ * without its last one gets it), which a folder picked continues.
  */
 export function pathStep(
 	query: string,
 	home: string,
 	start: string,
 ): { readonly folder: string; readonly prefix: string; readonly typed: string } {
-	const cut = lastSeparator(query, pathRules(query) ?? POSIX_PATHS) + 1;
-	const typed = query.slice(0, cut);
+	const cut = lastSeparator(query, isFullPath(query) ? query : query.startsWith("~/") ? home : start) + 1;
+	const upTo = query.slice(0, cut);
+	const typed = cut > 0 && !SEPARATOR_LAST.test(upTo) ? `${upTo}\\` : upTo;
 	const folder = isFullPath(typed)
-		? filePath(typed, "")
+		? resolvedPath(typed, "")!
 		: typed.startsWith("~/")
 			? filePath(home, typed.slice(2))
 			: filePath(start, typed);
 	return { folder, prefix: query.slice(cut), typed };
 }
 
-/** Where `text`'s last separator by `rules` is; -1 for none. */
-function lastSeparator(text: string, rules: PathRules): number {
-	for (let at = text.length - 1; at >= 0; at--) if (rules.separates(text[at]!)) return at;
-	return -1;
-}
+/** A text's last character a separator of either system. */
+const SEPARATOR_LAST = /[\\/]$/;
 
 /**
  * How full path `path` shows and is said (`@<label>`): relative below the working folder `start`, `~/…` below `home`

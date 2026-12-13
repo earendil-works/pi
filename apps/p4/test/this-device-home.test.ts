@@ -16,7 +16,7 @@ import {
 	type FolderPath,
 	idOf,
 	type P4Principal,
-	pathRules,
+	pathParts,
 	type SessionId,
 	sessionOf,
 	ThingsList,
@@ -94,7 +94,7 @@ async function agentOf(session: SessionId, ctx: Ctx<P4Principal>) {
 
 describe("a session on This device", () => {
 	it("that names no folder works in This device's home, spelled as the machine spells it", async () => {
-		assert.equal(pathRules(t.home)?.system, SYSTEM, `the home ${t.home} in this system's spelling`);
+		assert.equal(pathParts(t.home)?.rules.system, SYSTEM, `the home ${t.home} in this system's spelling`);
 		const session = await made({});
 		const location = await asOwner(async (ctx) => {
 			const agent = await agentOf(session, ctx);

@@ -370,8 +370,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "This device's home is the server option's",
 		file: `${E}/this-device.ts`,
-		find: "\t\thome,\n\t\thidden: [dataDir, stateDir],",
-		replace: "\t\thome: dataDir,\n\t\thidden: [dataDir, stateDir],",
+		find: "\t\tenv,\n\t\thome,\n\t\thidden,",
+		replace: "\t\tenv,\n\t\thome: dataDir,\n\t\thidden,",
 		tests: HOSTS,
 		fails: "This device's home: the server option's",
 	},

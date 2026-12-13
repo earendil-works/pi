@@ -24,10 +24,10 @@ export async function placedFolder(
 	const info = await env.fileInfo(real.value, context);
 	if (!info.ok) return info;
 	if (info.value.kind !== "directory") return refused("not_directory", `${path} is no folder`, path);
-	const folder = mintedFolder(real.value);
-	// A machine answering no full path for a realpath is a machine's bug, said as such.
-	if (folder === undefined) return refused("invalid", `the machine spelled ${path} as ${real.value}`, path);
-	return { ok: true, value: folder };
+	const minted = mintedFolder(real.value);
+	// A machine answering no full path for a realpath (a bug of its), or a folder longer than a path p4 takes.
+	if (!minted.ok) return refused("invalid", `the machine spelled ${path} as ${minted.why}`, path);
+	return minted;
 }
 
 /** A refusal of `path` with `code`. */

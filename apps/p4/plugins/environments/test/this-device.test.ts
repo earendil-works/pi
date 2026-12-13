@@ -27,6 +27,7 @@ import {
 	Things,
 } from "@earendil-works/p4/v1/server";
 import { ids, type KindServer, kindServer, within } from "@earendil-works/p4/v1/testing";
+import { deviceRuntime } from "../../../test/device-runtime.ts";
 import { closeTerminalScope } from "../../../test/kept-terminals.ts";
 import { eventually } from "../../../test/until.ts";
 import { MachineConnections, type MachineHost, reachMachine, reconnectMachine } from "../contract.server.ts";
@@ -69,7 +70,8 @@ function daemon(): string {
 
 /** The environments plugin's server beside the things plugin's, started with the variables as they are now. */
 async function start(): Promise<KindServer<typeof ThisDevice>> {
-	n = await kindServer({ name: "pi.environments", root: ROOT, server: environmentsServer }, ThisDevice, context);
+	const plugin = { name: "pi.environments", root: ROOT, server: environmentsServer };
+	n = await kindServer(plugin, ThisDevice, context, [deviceRuntime(dir)]);
 	return n;
 }
 

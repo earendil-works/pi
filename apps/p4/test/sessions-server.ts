@@ -208,12 +208,14 @@ export async function sessionsServer(
 		facet: defineFacet((facet) => {
 			facet.serve(ServerRuntime, {
 				// What the sessions, things and environments plugins read of it: the machine, This device's home and Pi's
-				// data directory, the current workers, and the host the start pass starts workers through (recording them).
+				// data and state directories, the current workers, and the host the start pass starts workers through
+				// (recording them).
 				compose: () =>
 					({
 						machine: { user: "ann", hostname: "test" },
 						home,
 						dataDir: join(own, "data"),
+						stateDir: join(own, "state"),
 						currentWorker: (session: SessionId) => current.get(session),
 						runner,
 						host: recording,

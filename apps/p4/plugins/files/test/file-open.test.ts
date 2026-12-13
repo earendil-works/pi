@@ -97,11 +97,33 @@ describe("the path completion's reading of a query", () => {
 		assert.deepEqual(pathStep("src/ap", home, start), { folder: `${start}\\src`, prefix: "ap", typed: "src/" });
 	});
 
-	it("says a Windows path with `/` between its names: relative, from home, or in full; case ignored", () => {
+	it("never cuts a typed share's root, continues it with one separator, and reads `~/` by home's rules", () => {
+		const [home, start] = ["C:\\home", "C:\\work"];
+		const root = "\\\\server\\share\\";
+		assert.deepEqual(pathStep("\\\\server\\share", home, start), { folder: root, prefix: "", typed: root });
+		assert.deepEqual(pathStep("\\\\server/share/do", home, start), {
+			folder: root,
+			prefix: "do",
+			typed: "\\\\server/share/",
+		});
+		assert.deepEqual(pathStep("~/src\\app", home, start), { folder: "C:\\home\\src", prefix: "app", typed: "~/src\\" });
+		assert.deepEqual(pathStep("src\\app", home, start), { folder: "C:\\work\\src", prefix: "app", typed: "src\\" });
+		// A POSIX folder's `\` is part of a name.
+		assert.deepEqual(pathStep("src\\app", "/home/a", "/home/a/w"), { folder: "/home/a/w", prefix: "src\\app", typed: "" });
+	});
+
+	it("appends a listing's relative names by its folder's rules: in a POSIX folder `C:\\x` is a name", () => {
+		for (const name of ["C:\\temp\\a.txt", "C:/tree", "\\\\host\\share", "a\\b:c"])
+			assert.equal(filePath("/tmp/listing", name), `/tmp/listing/${name}`, name);
+		assert.equal(filePath("C:\\work", "src/../app.ts"), "C:\\work\\app.ts");
+	});
+
+	it("says a Windows path with `/` between its names: relative, from home, or in full; case as placed", () => {
 		const home = "C:\\Users\\anna";
 		const start = "C:\\Users\\anna\\webshop";
 		assert.equal(pathLabel("C:\\Users\\anna\\webshop\\src\\app.ts", start, home), "src/app.ts");
-		assert.equal(pathLabel("c:\\users\\anna\\notes.md", start, home), "~/notes.md");
+		// Placed paths compare exactly: another case is another folder's spelling (NTFS's table is not JavaScript's).
+		assert.equal(pathLabel("c:\\users\\anna\\notes.md", start, home), "c:/users/anna/notes.md");
 		assert.equal(pathLabel("C:\\Users\\anna", start, home), "~");
 		assert.equal(pathLabel("D:\\data\\x.csv", start, home), "D:/data/x.csv");
 		assert.equal(pathLabel("C:\\Windows", undefined, "C:\\"), "C:/Windows", "never ~ for a home at a root");

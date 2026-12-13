@@ -5,6 +5,7 @@
 // The base declares them, as its principals and the page's address hold them; `/v1` exports this module's names.
 
 import { type Brand, int, str } from "@earendil-works/chord";
+import { checkValue } from "./check-value.ts";
 import { FULL_PATH_PATTERN, normalPath, PLACED_PATH_PATTERN } from "./full-paths.ts";
 
 /** A workspace's id. Made by the things layer's make (a workspace's line) and the page's address parser. */
@@ -122,18 +123,19 @@ export const TypedPath = str({ min: 1, max: 4096, pattern: FULL_PATH_PATTERN });
 /** A full path as typed (see `TypedPath`). */
 export type TypedPath = string;
 
-/** `PLACED_PATH_PATTERN`, compiled once. */
-const PLACED = new RegExp(PLACED_PATH_PATTERN);
-
 /**
- * The placed spelling of a machine's own full path `real` (a realpath it answered), joined; none when it is none. The
- * one cast to the brand: `placedFolder` (`/v1/server`) mints through it, and the base's home (`src/server.ts`).
+ * The placed spelling of a machine's own full path `real` (a realpath it answered), joined and checked against
+ * `FolderPath`'s schema (its length too: a short link can name a long folder), or why it is none. The one cast to the
+ * brand: `placedFolder` (`/v1/server`) mints through it, and the base's home (`src/server.ts`).
  */
-export function mintedFolder(real: string): FolderPath | undefined {
+export function mintedFolder(
+	real: string,
+): { readonly ok: true; readonly value: FolderPath } | { readonly ok: false; readonly why: string } {
 	const joined = normalPath(real);
-	if (joined === undefined || !PLACED.test(joined)) return undefined;
-	// The machine's spelling, joined, checked.
-	return joined as FolderPath;
+	if (joined === undefined) return { ok: false, why: `${real} is no full path` };
+	const wrong = checkValue(FolderPath, joined);
+	// The machine's spelling, joined, checked against the brand's own schema.
+	return wrong === undefined ? { ok: true, value: joined as FolderPath } : { ok: false, why: `${joined}: ${wrong}` };
 }
 
 /** A stored column of placed folders: no pattern (a column takes none: `FolderPath`'s is checked at the wire). */

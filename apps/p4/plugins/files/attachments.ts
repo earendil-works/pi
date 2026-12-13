@@ -17,7 +17,7 @@ export async function attachTarget(
 	name: string,
 	context: Context,
 ): Promise<{ readonly folder: string; readonly path: string }> {
-	const folder = joined(await placed(at, at.home, context), `${UPLOADS_FOLDER}/${workspace}`);
+	const folder = joined(joined(await placed(at, at.home, context), UPLOADS_FOLDER), workspace);
 	must(await at.env.createDir(folder, { recursive: true }, context));
 	return placedIn(at, folder, attachedName(name, randomBytes(4).toString("hex")), context);
 }

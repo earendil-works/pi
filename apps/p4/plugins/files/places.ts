@@ -7,13 +7,13 @@
 // shell on it already.
 
 import {
+	appendedPath,
 	type Context,
 	type FolderPath,
 	invalid,
 	isChordError,
 	type MessageData,
 	type Reference,
-	resolvedPath,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
@@ -71,10 +71,13 @@ export async function placedIn(
 	return { folder: real, path: joined(real, name) };
 }
 
-/** `relative` (a name, or names split by `/`) in placed folder `folder`, by the rules of its machine's system. */
+/**
+ * Relative `relative` (a name, or names split by `/`) below placed folder `folder`, by the rules of its machine's
+ * system only (`appendedPath`: a name never reads as a full path).
+ */
 export function joined(folder: string, relative: string): string {
 	// A placed folder is a full path in its machine's spelling, so it has rules to join by.
-	return resolvedPath(folder, relative)!;
+	return appendedPath(folder, relative)!;
 }
 
 /** `result`'s value, or its failure as the caller reads it. */
