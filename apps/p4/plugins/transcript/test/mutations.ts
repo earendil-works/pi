@@ -204,8 +204,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an edit that leaves the refused sends whole keeps their order",
 		file: `${T}/draft.ts`,
-		find: "const after = afterLines(current().value, restored);",
-		replace: "const after = restored.length === 0 ? current().value : undefined;",
+		find: "const after = afterLines(draft.value, draft.restored);",
+		replace: "const after = draft.restored.length === 0 ? draft.value : undefined;",
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "an edit kept the refusals in the order sent",
 	},
@@ -220,8 +220,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an edit that changed a refused send drops the order kept",
 		file: `${T}/draft.ts`,
-		find: "if (after === undefined) restored = [];",
-		replace: "",
+		find: "const restored = after === undefined ? [] : [...draft.restored];",
+		replace: "const restored = [...draft.restored];",
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "an edited refused send became the person's text",
 	},
@@ -393,10 +393,11 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the read mark at 1000000",
 	},
 	{
+		// The view's host keys it by its target: the session view keeps no key of its own.
 		rule: "the session view starts over with the workspace",
-		file: `${T}/session-view.tsx`,
-		find: "return <SessionContents key={props.workspace} {...props} />;",
-		replace: "return <SessionContents {...props} />;",
+		file: "plugins/things/hosted-view.tsx",
+		find: "return <shown.entry.View key={key} workspace={target.workspace} route={route} />;",
+		replace: "return <shown.entry.View workspace={target.workspace} route={route} />;",
 		tests: [`${T}/test/session-view.test.ts`],
 		fails: "A's refusal shows on B",
 	},
