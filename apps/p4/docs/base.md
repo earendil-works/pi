@@ -20,6 +20,7 @@ Beside them: the **supervisor** (restarts a crashed background server, 1 s doubl
 | `src/` | What |
 | --- | --- |
 | `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `paths`, `restore`) |
+| `stall-watch.ts` | `p4 server`'s watch on its own event loop: a check 5 s late or more is logged |
 | `local-socket.ts`, `local-pipe.ts` | `server.sock`, `supervisor.sock`: each a lock and the command's channel; the short link a socket path too long is bound and connected through (`socketAddress`, `shortLink`); on Windows each a named pipe whose holder proves itself (`local-pipe.ts`) |
 | `files.ts` | a Pi's directories by kind (`PiDirs`: config, data, state, cache where the platform puts each, `piDirsOn`, or `--dir`'s one), private modes, `openPrivateStore`, `writePrivate`, the staged data a start takes (`takeStaged`) |
 | `server.ts`, `worker.ts` | the bootstraps: socket or session lock, store, host, plugins, the route, `ServerRuntime`, `WorkerRuntime` |
@@ -98,6 +99,10 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
 - **Failures:** one nobody awaits goes to `reportError` (stderr; `<state directory>/logs/server.log` for a background
   server).
   `storage_failed` closes the server, which exits non-zero; the supervisor starts it again.
+- **Stalls:** `p4 server` checks its event loop every second (`watchStalls`, `src/stall-watch.ts`) and logs "the event
+  loop was blocked for N s" when a check runs 5 s or more late (a long synchronous handler, a GC over a heap swapped
+  out on a loaded machine). Its own heartbeat counts such a pause as no silence; the peers of its links do not, and
+  close them past 30 s: the log says why a worker or a page lost its link.
 - **A restart server code asks for** (`ServerRuntime.restart()`): the server closes and exits `RESTART_EXIT` (75); the
   supervisor starts it again at once, logged "the server restarts", no crash's wait. A foreground `p4 server` only
   stops: `ServerRuntime.supervised` says which (the server has its supervisor's IPC channel), and the owner's Restart on

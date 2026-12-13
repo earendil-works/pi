@@ -46,6 +46,7 @@ import {
 	supervisorSocket,
 } from "./local-socket.ts";
 import { type RunningServer, type ServerEnd, startServer } from "./server.ts";
+import { watchStalls } from "./stall-watch.ts";
 
 const USAGE = `Usage: p4 [command] [--pi <name> | --dir <path>] [--port <n>] [--wait <s>] [--json]
           [--from <folder> | --radius] [--device <id>]
@@ -268,6 +269,7 @@ async function serve(resolved: PiDirs, port: number | undefined): Promise<void> 
 		context,
 	);
 	started.resolve(server);
+	watchStalls((ms) => reportError("p4", `the event loop was blocked for ${(ms / 1000).toFixed(1)} s`, context));
 	// A start with `--port` keeps no port, but the Pi is there from its first start on (`p4 list`).
 	if (port === undefined && !kept.kept) await keepPort(dirs.config, server.port);
 	else await keepConfig(dirs.config);
