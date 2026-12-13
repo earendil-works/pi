@@ -11,6 +11,7 @@
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import {
 	type Access,
+	ErrorLine,
 	type Held,
 	type ThingSettingsProps,
 	useAction,
@@ -25,7 +26,14 @@ import { type AddressDraft, AddressFields, addressOf } from "./address-fields.ts
 import type { SignInView, SshAddress, SshHost } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { SshDraft, type TestArgs } from "./own.ts";
-import { freshSignIn, PublicKey, readySignIn, SignInFields, signInComplete } from "./sign-in-fields.tsx";
+import {
+	freshSignIn,
+	PublicKey,
+	readySignIn,
+	type SignInDraft,
+	SignInFields,
+	signInComplete,
+} from "./sign-in-fields.tsx";
 import { Details, TestPanel } from "./test-panel.tsx";
 
 /** The host as Edit gives it. */
@@ -58,7 +66,11 @@ export function SshHostSettings({ workspace, thing, held, readOnly }: ThingSetti
 	);
 }
 
-/** The part for a held host with Edit. */
+/**
+ * The part for a held host with Edit: the typed address, the trust and the sign-in being replaced, the acts over them
+ * (a test, saving the Connection, saving or staging a sign-in), each its own pending state and refusal, one at a time;
+ * then its sections.
+ */
 function HostSettings({
 	workspace,
 	thing,
@@ -80,7 +92,12 @@ function HostSettings({
 	const drafting = useHeld(SshDraft, { workspace }, RUN);
 	const draft = drafting.kind === "ready" ? drafting.held : undefined;
 	const run = draft?.data.run;
-	const action = useAction(held);
+	// One per act, so each says its own: a test, saving the Connection, saving or staging a sign-in.
+	const testing = useAction(held);
+	const saving = useAction(held);
+	const signing = useAction(held);
+	// One act at a time: each stages the sign-in being replaced, or saves what another tests.
+	const busy = testing.pending || saving.pending || signing.pending;
 	const saved: AddressDraft = {
 		host: address.host,
 		port: address.port === undefined ? "" : String(address.port),
@@ -88,7 +105,7 @@ function HostSettings({
 	};
 	const [typed, setTyped] = useState<AddressDraft>(saved);
 	const [trusted, setTrusted] = useState<readonly string[]>([]);
-	const [replacing, setReplacing] = useState<ReturnType<typeof freshSignIn> | undefined>(undefined);
+	const [replacing, setReplacing] = useState<SignInDraft | undefined>(undefined);
 	const [current, setCurrent] = useState<string | undefined>(undefined);
 	// Taken by each test the part starts: only the newest may become current. Tests overlap (the fields' own check,
 	// Test, Trust on an earlier run's panel) and their answers may come in any order: an older one landing last would
@@ -102,7 +119,7 @@ function HostSettings({
 	const needsSecret = (moved || trusted.length > 0) && (signIn.kind === "password" || signIn.kind === "pasted");
 	const secretReady = replacing !== undefined && signInComplete(replacing);
 	const test = (keys: readonly string[]) =>
-		action.run(async (ctx) => {
+		testing.run(async (ctx) => {
 			if (draft === undefined || checked === undefined) return;
 			const ticket = ++newest.current;
 			const prepared =
@@ -126,7 +143,7 @@ function HostSettings({
 			if (ticket === newest.current) setCurrent(started);
 		});
 	const saveAddress = () =>
-		action.run(async (ctx) => {
+		saving.run(async (ctx) => {
 			if (checked === undefined || draft === undefined) return;
 			const fresh =
 				needsSecret && replacing !== undefined ? await readySignIn(replacing, draft.plain, ctx) : undefined;
@@ -136,14 +153,14 @@ function HostSettings({
 			if (fresh !== undefined) setReplacing(undefined);
 		});
 	const saveSignIn = () =>
-		action.run(async (ctx) => {
+		signing.run(async (ctx) => {
 			if (draft === undefined || replacing === undefined) return;
 			const prepared = await readySignIn(replacing, draft.plain, ctx);
 			await edit.setSignIn({ signIn: prepared.choice }, ctx);
 			setReplacing(undefined);
 		});
 	const stageManaged = () =>
-		action.run(async (ctx) => {
+		signing.run(async (ctx) => {
 			if (draft === undefined) return;
 			const managed = await draft.plain.stageManagedKey(ctx);
 			setReplacing((now) => (now === undefined ? now : { ...now, managed }));
@@ -152,14 +169,11 @@ function HostSettings({
 		<Stack data-ssh-settings gap="large">
 			<Stack align="start" gap="xSmall">
 				<StatusLines edit={edit} />
-				<Button
-					data-ssh-test-run
-					disabled={checked === undefined || action.pending || draft === undefined}
-					hierarchy="secondary"
-					onClick={() => test(trusted)}
-				>
-					{action.pending ? t("testing") : t("test")}
-				</Button>
+				<TestButton
+					disabled={checked === undefined || busy || draft === undefined}
+					onTest={() => test(trusted)}
+					testing={testing.pending}
+				/>
 				{shown === undefined ? null : (
 					<TestPanel
 						onTrust={(keys) => {
@@ -172,75 +186,150 @@ function HostSettings({
 						run={shown}
 					/>
 				)}
+				<ErrorLine text={testing.error} />
 			</Stack>
-			<Stack data-ssh-connection gap="small">
-				<Heading level={4}>{t("connection")}</Heading>
-				<AddressFields
-					onChange={(next) => {
-						if (next.host !== typed.host || next.port !== typed.port) setTrusted([]);
-						setTyped(next);
-					}}
-					onSettled={() => {
-						if (moved && trusted.length === 0) test([]);
-					}}
-					value={typed}
-				/>
-				{needsSecret && !secretReady ? <Text data-ssh-credentials-again>{t("credentialsAgain")}</Text> : null}
-				<div>
-					<Button
-						data-ssh-save-address
-						disabled={
-							!(addressChanged || trusted.length > 0) ||
-							(moved && trusted.length === 0) ||
-							(needsSecret && !secretReady) ||
-							action.pending
-						}
-						onClick={saveAddress}
-					>
-						{t("save")}
-					</Button>
-				</div>
-			</Stack>
-			<Stack data-ssh-sign-in-section gap="small">
-				<Heading level={4}>{t("signIn")}</Heading>
-				{replacing === undefined ? (
-					<Stack align="start" gap="xSmall">
-						<SignInSummary signIn={signIn} />
-						<Button
-							data-ssh-sign-in-replace
-							hierarchy="tertiary"
-							onClick={() => setReplacing(freshSignIn(signIn.kind))}
-						>
-							{signIn.kind === "password" ? t("replacePassword") : t("replaceKey")}
-						</Button>
-					</Stack>
-				) : (
-					<Stack gap="small">
-						<SignInFields onChange={setReplacing} onManaged={stageManaged} value={replacing} />
-						<Stack direction="row" gap="small" wrap="wrap">
-							<Button
-								data-ssh-save-sign-in
-								disabled={!signInComplete(replacing) || action.pending}
-								onClick={saveSignIn}
-							>
-								{t("save")}
-							</Button>
-							<Button data-ssh-sign-in-cancel hierarchy="tertiary" onClick={() => setReplacing(undefined)}>
-								{t("cancel")}
-							</Button>
-						</Stack>
-					</Stack>
-				)}
-			</Stack>
+			<Connection
+				canSave={
+					(addressChanged || trusted.length > 0) &&
+					!(moved && trusted.length === 0) &&
+					!(needsSecret && !secretReady) &&
+					!busy
+				}
+				error={saving.error}
+				onChange={(next) => {
+					if (next.host !== typed.host || next.port !== typed.port) setTrusted([]);
+					setTyped(next);
+				}}
+				onSave={saveAddress}
+				onSettled={() => {
+					if (moved && trusted.length === 0) test([]);
+				}}
+				secretAgain={needsSecret && !secretReady}
+				typed={typed}
+			/>
+			<SignInSection
+				busy={busy}
+				error={signing.error}
+				onManaged={stageManaged}
+				onReplacing={setReplacing}
+				onSave={saveSignIn}
+				replacing={replacing}
+				signIn={signIn}
+			/>
 			<Stack data-ssh-host-key gap="xSmall">
 				<HostKeyLines hostKey={hostKey} />
 				<div>
-					<Button data-ssh-check-again disabled={action.pending} hierarchy="tertiary" onClick={() => test([])}>
+					<Button data-ssh-check-again disabled={busy} hierarchy="tertiary" onClick={() => test([])}>
 						{t("checkAgain")}
 					</Button>
 				</div>
 			</Stack>
-			{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}
+		</Stack>
+	);
+}
+
+/** Test connection: "Testing…" while a test runs. */
+function TestButton({
+	disabled,
+	testing,
+	onTest,
+}: {
+	readonly disabled: boolean;
+	readonly testing: boolean;
+	readonly onTest: () => void;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<Button data-ssh-test-run disabled={disabled} hierarchy="secondary" onClick={onTest}>
+			{testing ? t("testing") : t("test")}
+		</Button>
+	);
+}
+
+/** The Connection section: the address fields as typed, a line when the sign-in must come again, Save and its refusal. */
+function Connection({
+	typed,
+	secretAgain,
+	canSave,
+	error,
+	onChange,
+	onSettled,
+	onSave,
+}: {
+	readonly typed: AddressDraft;
+	readonly secretAgain: boolean;
+	readonly canSave: boolean;
+	readonly error: string | undefined;
+	readonly onChange: (next: AddressDraft) => void;
+	readonly onSettled: () => void;
+	readonly onSave: () => void;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<Stack data-ssh-connection gap="small">
+			<Heading level={4}>{t("connection")}</Heading>
+			<AddressFields onChange={onChange} onSettled={onSettled} value={typed} />
+			{secretAgain ? <Text data-ssh-credentials-again>{t("credentialsAgain")}</Text> : null}
+			<div>
+				<Button data-ssh-save-address disabled={!canSave} onClick={onSave}>
+					{t("save")}
+				</Button>
+			</div>
+			<ErrorLine text={error} />
+		</Stack>
+	);
+}
+
+/**
+ * The Sign-in section: how the host is signed in to with Replace, or the new sign-in's fields (`replacing`) with Save
+ * and Cancel, and its refusal.
+ */
+function SignInSection({
+	signIn,
+	replacing,
+	busy,
+	error,
+	onReplacing,
+	onManaged,
+	onSave,
+}: {
+	readonly signIn: SignInView;
+	readonly replacing: SignInDraft | undefined;
+	readonly busy: boolean;
+	readonly error: string | undefined;
+	readonly onReplacing: (next: SignInDraft | undefined) => void;
+	readonly onManaged: () => void;
+	readonly onSave: () => void;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<Stack data-ssh-sign-in-section gap="small">
+			<Heading level={4}>{t("signIn")}</Heading>
+			{replacing === undefined ? (
+				<Stack align="start" gap="xSmall">
+					<SignInSummary signIn={signIn} />
+					<Button
+						data-ssh-sign-in-replace
+						hierarchy="tertiary"
+						onClick={() => onReplacing(freshSignIn(signIn.kind))}
+					>
+						{signIn.kind === "password" ? t("replacePassword") : t("replaceKey")}
+					</Button>
+				</Stack>
+			) : (
+				<Stack gap="small">
+					<SignInFields onChange={onReplacing} onManaged={onManaged} value={replacing} />
+					<Stack direction="row" gap="small" wrap="wrap">
+						<Button data-ssh-save-sign-in disabled={!signInComplete(replacing) || busy} onClick={onSave}>
+							{t("save")}
+						</Button>
+						<Button data-ssh-sign-in-cancel hierarchy="tertiary" onClick={() => onReplacing(undefined)}>
+							{t("cancel")}
+						</Button>
+					</Stack>
+				</Stack>
+			)}
+			<ErrorLine text={error} />
 		</Stack>
 	);
 }
