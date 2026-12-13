@@ -9,11 +9,11 @@
 // heading is its owner's only (`headingOf`), and every plugin's interface-wide views are offered. The view and app
 // registries (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the first listed app, and a second app,
 // all-workspace, person or group view of one id is reported, the first by plugin name keeping it. In a browser, on the
-// hooks probe (`hooks-world.ts`): a kind's view as `thingPage` holds it draws nothing while the thing loads, the
-// denial's message when it is denied, the view with the live reference when ready, and stays up (never remounted) while
+// hooks probe (`hooks-world.ts`): a kind's view as `thingPage` holds it draws nothing while the thing loads, "Not
+// available" when it is denied, the view with the live reference when ready, and stays up (never remounted) while
 // the thing loads again after it was live; `useThing` and `useWorkspace` answer loading, then ready with the reference
-// (its ticks and info followed live), denied where the person is not, and denied live once taken out. Those cases are
-// skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// (its ticks and info followed live), unavailable where the person is not, and unavailable live once taken out. Those
+// cases are skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -30,7 +30,6 @@ import {
 	type PluginFacet,
 	plugin,
 	Translations,
-	thingsMessages,
 	translationsFacet,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -463,7 +462,7 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 		assert.equal(await w.value("hooksProbe.mounts"), 1);
 	});
 
-	it("says the denial's message when the thing is denied, and draws no view", async () => {
+	it("shows Not available, naming nothing, when the thing is denied, and draws no view", async () => {
 		// A bell of Pi hidden in Team, for Anna holding Hide there (an Editor): located (`hidden`, let in as if it were
 		// shown: her Editor row on the bell), but not available in Team, so its hold there is denied.
 		const bell = await w.bell({ workspace: w.pi });
@@ -480,12 +479,7 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 		});
 		await view(w.team, bell);
 		await w.page.browser.click("[data-mount]");
-		await w.shows(`[data-host] p[role="status"]`);
-		assert.equal(
-			await w.page.browser.text(`[data-host] p[role="status"]`),
-			thingsMessages("notGiven"),
-			"denied: notGiven's text drawn",
-		);
+		await w.shows("[data-host] [data-things-not-available]");
 		assert.equal(await w.gone("[data-bell]"), true);
 	});
 
@@ -530,7 +524,7 @@ describe("useThing and useWorkspace, in a browser", { skip: BROWSER_SKIP }, () =
 			await s.unsetRole({ workspace: w.team, party }, ctx);
 		});
 
-	it("useThing: loading, then ready with its reference, its ticks followed live, denied once taken out", async () => {
+	it("useThing: loading, then ready with its reference, its ticks followed live, unavailable once taken out", async () => {
 		const bell = await w.bell({ role: "editor" });
 		await w.probe("thing", { w: w.team, t: bell, lazy: "1" });
 		await w.shows("[data-mount]");
@@ -545,16 +539,16 @@ describe("useThing and useWorkspace, in a browser", { skip: BROWSER_SKIP }, () =
 		await w.role(ids.thing(bell), "editor");
 		await w.shows(`[data-thing="ready"][data-hear="true"][data-rings="0"]`);
 		await takeOut(bell);
-		await w.shows(`[data-thing="denied"]`);
+		await w.shows(`[data-thing="unavailable"]`);
 	});
 
-	it("useThing: denied for a thing where the person is not", async () => {
+	it("useThing: unavailable for a thing where the person is not", async () => {
 		const bell = await w.bell({ workspace: ids.workspace(w.secret) });
 		await w.probe("thing", { w: w.secret, t: bell });
-		await w.shows(`[data-thing="denied"]`);
+		await w.shows(`[data-thing="unavailable"]`);
 	});
 
-	it("useWorkspace: loading, then ready with its info followed live, denied once taken out", async () => {
+	it("useWorkspace: loading, then ready with its info followed live, unavailable once taken out", async () => {
 		await w.probe("workspace", { w: w.team, lazy: "1" });
 		await w.shows("[data-mount]");
 		await w.gate(w.team);
@@ -566,11 +560,11 @@ describe("useThing and useWorkspace, in a browser", { skip: BROWSER_SKIP }, () =
 		await w.store((s, ctx) => s.renameWorkspace({ workspace: w.team, name: "Crew" }, ctx));
 		await w.shows(`[data-workspace="ready"][data-name="Crew"]`);
 		await takeOut();
-		await w.shows(`[data-workspace="denied"]`);
+		await w.shows(`[data-workspace="unavailable"]`);
 	});
 
-	it("useWorkspace: denied for a workspace the person is not in", async () => {
+	it("useWorkspace: unavailable for a workspace the person is not in", async () => {
 		await w.probe("workspace", { w: w.secret });
-		await w.shows(`[data-workspace="denied"]`);
+		await w.shows(`[data-workspace="unavailable"]`);
 	});
 });
