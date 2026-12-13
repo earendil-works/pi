@@ -1,9 +1,9 @@
 // One held `TargetNames` side (target §14, "Names by id"), kept by the World per commit (`world.ts`): the rows of one
 // chunk of workspace ids or of thing ids, for one asker, each by keyed reads, O(depth). A workspace's row by the very
 // rules `Workspace`'s admission reads: present where `AccessRules.ownRole` gives a role (what `Gives` answers on the
-// workspace itself; its lines read by key, nothing it holds), else inert where the asker's paths to
-// presence hold it (`PresencePaths`, what `OnPath` follows); a thing's by `placedOf` (`ThingPlace`'s rule), at its
-// place. An id with neither has no row.
+// workspace itself; its lines read by key, nothing it holds), else inert where the asker's paths to presence hold it
+// (`PresencePaths`, what `OnPath` follows); a thing's by `placedOf` (`ThingPlace`'s rule), at its place. An id with
+// neither has no row.
 //
 // The World asks it as a commit reaches it (`#askTargetNames`): whole when whom its asker counts as or what they hold
 // changed (a role row of their parties, their groups, a thing of their rows moved), and by key when a line it asks

@@ -88,6 +88,8 @@ describe("nextChunks", () => {
 	});
 
 	// Re-sorting every chunk per dissolve would be quadratic in the chunks for a bulk removal: one queue serves a change.
+	// A pure function has no context to count through, so the test counts the builtins it calls (patched for the one
+	// synchronous call, restored in `finally`).
 	it("does work linear in the ids for a bulk removal: twice the chunks, about twice the sets' work, no chunk sort", () => {
 		const work = (chunkCount: number) => {
 			const all = range(0, chunkCount * TARGET_NAMES_CHUNK);
@@ -149,10 +151,9 @@ describe("releasedChunks", () => {
 		assert.deepEqual(releasedChunks(after, states([])).retiringTexts, []);
 	});
 
-	it("lets go of an emptied chunk's text once nothing holds its ids", () => {
+	it("retires nothing for an emptied chunk: none of its ids is asked any more", () => {
 		const before = of(range(0, 60));
 		const after = nextChunks(before, range(0, 50));
-		assert.deepEqual(after.retiringTexts, [before.current[1]]);
-		assert.deepEqual(releasedChunks(after, states([before.current[1]!])).retiringTexts, []);
+		assert.deepEqual(after.retiringTexts, [], "the emptied chunk's text left at once");
 	});
 });

@@ -71,7 +71,6 @@ export function nextChunks(previous: Chunks, ids: readonly string[]): Chunks {
 	for (const id of ids) if (!id.includes(",")) wanted.add(id);
 	const left: string[] = [];
 	const live: Working[] = [];
-	const gone: Chunk[] = [];
 	for (const chunk of previous.chunks) {
 		let kept: Set<string> | undefined;
 		for (const id of chunk.ids) {
@@ -80,9 +79,9 @@ export function nextChunks(previous: Chunks, ids: readonly string[]): Chunks {
 			kept.delete(id);
 			left.push(id);
 		}
+		// An emptied chunk is dropped before anything fills: its room is no survivor's, and its text retires nothing.
 		if (kept === undefined) live.push({ before: chunk, own: undefined, made: chunk.made });
-		else if (kept.size === 0) gone.push(chunk);
-		else live.push({ before: chunk, own: kept, made: chunk.made });
+		else if (kept.size > 0) live.push({ before: chunk, own: kept, made: chunk.made });
 	}
 	const coming: string[] = [];
 	for (const id of wanted) if (!previous.of.has(id)) coming.push(id);
@@ -100,7 +99,7 @@ export function nextChunks(previous: Chunks, ids: readonly string[]): Chunks {
 		queue.push(chunk);
 	}
 	const dissolved = bound(queue, live.length, wanted.size);
-	return settle(previous, ids, live, dissolved, gone, left, made);
+	return settle(previous, ids, live, dissolved, left, made);
 }
 
 /**
@@ -141,23 +140,21 @@ function bound(queue: SmallestFirst, count: number, n: number): ReadonlySet<Work
 
 /**
  * The next value from a change worked out: `live` less `dissolved` (in the order they were made: the previous chunks,
- * then the new ones), each changed one
- * with its new text and its old text retiring, as the chunks `gone` (emptied) and `dissolved` retire theirs; the ids
- * that `left` dropped and the moved ones filed anew.
+ * then the new ones), each changed one with its new text and its old text retiring, as the `dissolved` ones retire
+ * theirs (an emptied chunk retires nothing: none of its ids is asked any more); the ids that `left` dropped and the
+ * moved ones filed anew.
  */
 function settle(
 	previous: Chunks,
 	asked: readonly string[],
 	live: readonly Working[],
 	dissolved: ReadonlySet<Working>,
-	gone: readonly Chunk[],
 	left: readonly string[],
 	made: number,
 ): Chunks {
 	const retiring = new Map(previous.retiring);
 	const of = new Map(previous.of);
 	for (const id of left) of.delete(id);
-	for (const chunk of gone) retiring.set(chunk.text, chunk.ids);
 	const chunks: Chunk[] = [];
 	for (const working of live) {
 		if (dissolved.has(working)) {

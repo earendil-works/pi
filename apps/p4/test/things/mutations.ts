@@ -2660,8 +2660,8 @@ const TARGET_NAMES: readonly Mutation[] = [
 	{
 		rule: "an emptied chunk is dropped before new ids fill the survivors",
 		file: "src/things/target-chunks.ts",
-		find: "else if (kept.size === 0) gone.push(chunk);",
-		replace: "else if (kept.size === 0) live.push({ before: chunk, own: kept, made: chunk.made });",
+		find: "else if (kept.size > 0) live.push({ before: chunk, own: kept, made: chunk.made });",
+		replace: "else live.push({ before: chunk, own: kept, made: chunk.made });",
 		tests: ["test/things/target-chunks.test.ts"],
 		fails: "one chunk: the survivor took the new id",
 	},
@@ -2674,10 +2674,10 @@ const TARGET_NAMES: readonly Mutation[] = [
 		fails: "B asked for B's id alone",
 	},
 	{
-		rule: "useHeldEach gives its takes back a microtask after its unmount cleanup (StrictMode's replay takes them first)",
-		file: "src/api/v1/web/held.ts",
-		find: "queueMicrotask(() => {",
-		replace: "((give: () => void) => give())(() => {",
+		rule: "the held store keeps its linger cap at a turn's end, so StrictMode's replay revives its references",
+		file: "src/api/v1/web/held-store.ts",
+		find: "queueMicrotask(() => this.#keepCap());",
+		replace: "this.#keepCap();",
 		tests: ["test/held-hooks.test.tsx"],
 		fails: "each reference held once",
 	},
@@ -2689,6 +2689,15 @@ const TARGET_NAMES: readonly Mutation[] = [
 			"const sides = sidesFor(host, workspaceIds, thingIds, committed);\n\tif (sides !== committed) commit(sides);",
 		tests: ["test/target-names.test.tsx"],
 		fails: "only A's chunk held: B's render left nothing",
+	},
+	{
+		rule: "useHeldEach gives every take back at its unmount, at once",
+		file: "src/api/v1/web/held.ts",
+		find: "for (const take of kept.current!.taken.values()) take.give();",
+		replace:
+			"const later = kept.current!.taken; queueMicrotask(() => { for (const take of later.values()) take.give(); });",
+		tests: ["test/held-hooks.test.tsx"],
+		fails: "given back at the unmount",
 	},
 	{
 		rule: "useHeldEach gives back only the keys that leave",

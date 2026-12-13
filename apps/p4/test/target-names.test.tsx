@@ -284,8 +284,8 @@ describe("useTargetNames, as committed", () => {
 			assert.deepEqual(page.errors, []);
 		});
 
-	// The chunks are state made during render: a render React abandons leaves nothing of its ids behind (no hold of
-	// them taken, none kept retiring for the next commit).
+	// The chunks are derived during render and stored only once a commit shows them: a render React abandons leaves
+	// nothing of its ids behind (no hold of them taken, none kept retiring for the next commit).
 	it("takes no hold for the ids of a render React abandons", async () => {
 		page = await pageStandIns(
 			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Pi", children: places(2) } },
