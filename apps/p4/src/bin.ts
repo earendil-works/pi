@@ -122,6 +122,14 @@ const NONE = { kind: "none" } as const;
  */
 const PINNED_DIRS = "P4_PI_DIRS";
 
+/**
+ * What every command says on Windows first. Its words "p4 on Windows is in progress (ERNDL-1059)" are in every refusal
+ * of what Windows does not have yet (the ssh plugin's SSH hosts, the secrets plugin's built-in key vault), so a search
+ * for them finds all of it.
+ */
+const WINDOWS_IN_PROGRESS =
+	"p4: p4 on Windows is in progress (ERNDL-1059): a stop that has to kill ends each process at once, with no clean close, and SSH hosts and the built-in key vault (saved values) aren't available yet";
+
 /** The command line's flags. */
 type Flags = {
 	readonly pi?: string;
@@ -164,11 +172,7 @@ function commandLine() {
 
 /** Runs `command` (plain `p4` is `start`) on the Pi `flags` names; a failure is one line and exit 1. */
 async function run([command = "start", ...rest]: readonly string[], flags: Flags): Promise<void> {
-	// Its stop and its supervisor still need POSIX signals and process groups; its channels are ready (`local-pipe.ts`).
-	if (process.platform === "win32") {
-		console.error("p4 does not run on Windows yet (ERNDL-1059)");
-		process.exit(1);
-	}
+	if (process.platform === "win32") console.error(WINDOWS_IN_PROGRESS);
 	// A trust boundary: the command line.
 	const starts = command === "start" || command === "server" || command === "restart" || command === "restore";
 	if (rest.length > 0 || (flags.pi !== undefined && flags.dir !== undefined)) usage();
@@ -798,10 +802,13 @@ function notThisPi(path: string): string {
 	return `p4: ${channelName(path)} is held by a process that is not this Pi's; stop that process, then start the Pi again`;
 }
 
-/** Sends `name` to `pid` (a process group for a negative one); one that left meanwhile is fine. */
+/**
+ * Sends `name` to `pid` (a process group for a negative one); one that left meanwhile is fine. Windows has no process
+ * groups: a negative pid there ends its leader alone, and any signal ends a process at once.
+ */
 function signal(pid: number, name: NodeJS.Signals): void {
 	try {
-		process.kill(pid, name);
+		process.kill(process.platform === "win32" ? Math.abs(pid) : pid, name);
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
 	}

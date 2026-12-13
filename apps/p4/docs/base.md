@@ -363,8 +363,12 @@ Under `apps/p4/`:
 ## Planned
 
 - `reportError` records on telemetry with [ERNDL-715 Telemetry](https://linear.app/earendil/issue/ERNDL-715).
-- Windows: the command's channels are named pipes whose holder proves itself (above); the processes (stopping the
-  server and its workers without POSIX signals and process groups) remain, and `p4` refuses Windows until they are done:
+- Windows, in progress: every command says so first (`WINDOWS_IN_PROGRESS` in `src/bin.ts`), and each refusal of what
+  Windows does not have yet carries the same words, "p4 on Windows is in progress (ERNDL-1059)", so a search finds
+  them all: the ssh plugin's SSH hosts (`runtime.ts`: a Unix socket broker, master connections) and the secrets
+  plugin's built-in key vault (`file-vault.ts`: POSIX owner and modes). The processes remain: a stop that has to kill
+  ends each process at once (any signal is `TerminateProcess`; a negative pid ends its leader alone), the supervisor's
+  stop of its server is no clean close, and detached workers outlive a crashed server until their link drops:
   [ERNDL-1059 Platform hardening of the command channel: Windows named pipes, the takeover guard](https://linear.app/earendil/issue/ERNDL-1059).
 
 ## Where to read next

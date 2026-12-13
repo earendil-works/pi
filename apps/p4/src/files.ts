@@ -8,9 +8,8 @@
 // Where each kind goes is the platform's convention, stated once for every Pi tool in pi-env's `docs/paths.md`, whose
 // `piFoldersOn` gives the family folders a Pi's go in, and pinned by its fixture `docs/platform-paths.json`
 // (`test/files.test.ts`): Apple's folders on macOS, the XDG base directories on Linux and every other POSIX system,
-// `%APPDATA%` and `%LOCALAPPDATA%` on Windows (computed for the fixture; `p4` refuses Windows). On macOS no variable is
-// read: an app started from Finder does not see a shell's variables, and the command and the Mac app must find one Pi
-// in one place.
+// `%APPDATA%` and `%LOCALAPPDATA%` on Windows. On macOS no variable is read: an app started from Finder does not see a
+// shell's variables, and the command and the Mac app must find one Pi in one place.
 
 import { randomBytes } from "node:crypto";
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat } from "node:fs/promises";

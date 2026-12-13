@@ -1,6 +1,7 @@
 // The native filesystem implementation of the built-in `pi.secrets.file` kind: key generation, storage,
 // validation and retrieval. Secret values and ciphertext never enter the file vault. This implementation relies on
-// POSIX filesystem protections; Windows needs equivalent ACL or native key protection.
+// POSIX filesystem protections (an owner and modes it checks); Windows needs equivalent ACL or native key protection, so
+// there it refuses every key with `not-on-windows`, saying "p4 on Windows is in progress (ERNDL-1059)".
 
 import { createHash, randomFillSync } from "node:crypto";
 import { constants, type Stats } from "node:fs";
@@ -12,6 +13,10 @@ import { SECRET_KEY_BYTES, sanitizeVaultError, secretError, type VaultBackend } 
 
 /** The built-in file vault's key custody (`VaultBackends`' entry for `FileVaultKind`), its keys beside `dataDir()`. */
 export function fileVaultBackend(dataDir: () => string): VaultBackend {
+	if (process.platform === "win32") {
+		const refused = (): Promise<never> => Promise.reject(secretError("not-on-windows"));
+		return { kind: FileVaultKind.name, provisionKey: refused, loadKey: refused };
+	}
 	const custodian = new FileVaults(dataDir);
 	return {
 		kind: FileVaultKind.name,
