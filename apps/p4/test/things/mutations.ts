@@ -631,8 +631,9 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: useAction is pending while its call runs",
 		file: "src/api/v1/web/action.ts",
-		find: "running: before.owner === owner ? before.running + 1 : 1,",
-		replace: "running: before.owner === owner ? before.running : 0,",
+		find: "? { ...before, running: before.running + 1, error: undefined }\n\t\t\t\t\t: { owner, group, running: 1, error: undefined },",
+		replace:
+			"? { ...before, running: before.running, error: undefined }\n\t\t\t\t\t: { owner, group, running: 0, error: undefined },",
 		tests: [HOOKS.action],
 		fails: 'data-pending=\\"true\\"',
 	},
@@ -647,16 +648,16 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: useAction stays pending until the last of two calls ends (in a browser)",
 		file: "src/api/v1/web/action.ts",
-		find: "before.owner === owner ? { owner, running: before.running - 1, error: error ?? before.error } : before,",
-		replace: "before.owner === owner ? { owner, running: 0, error: error ?? before.error } : before,",
+		find: "? { ...before, running: before.running - 1, error: error ?? before.error }",
+		replace: "? { ...before, running: 0, error: error ?? before.error }",
 		tests: [HOOKS.action],
 		fails: "Ring is still out",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAction's next call clears the last error",
 		file: "src/api/v1/web/action.ts",
-		find: "\t\t\t\terror: undefined,\n",
-		replace: "\t\t\t\terror: before.error,\n",
+		find: "? { ...before, running: before.running + 1, error: undefined }",
+		replace: "? { ...before, running: before.running + 1 }",
 		tests: [HOOKS.action],
 		fails: 'data-pending=\\"true\\"][data-error=\\"\\"]',
 	},
@@ -4007,8 +4008,8 @@ const MUTATIONS: readonly Mutation[] = [
 		// The hook's Node cases, on page stand-ins (`test/action.test.tsx`).
 		rule: "useAction stays pending while any of overlapping calls is out",
 		file: "src/api/v1/web/action.ts",
-		find: "before.owner === owner ? { owner, running: before.running - 1, error: error ?? before.error } : before,",
-		replace: "before.owner === owner ? { owner, running: 0, error: error ?? before.error } : before,",
+		find: "? { ...before, running: before.running - 1, error: error ?? before.error }",
+		replace: "? { ...before, running: 0, error: error ?? before.error }",
 		tests: ["test/action.test.tsx"],
 		fails: "the first call is still out",
 	},
