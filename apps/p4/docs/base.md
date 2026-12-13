@@ -79,7 +79,8 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   `radius-status` and `radius-login`, the device code printed; or a folder on a machine: the owner's machines read by
   `backup-machines` as the owner's picker lists them, a Radius sign-in offered first so the owner's Radius machines
   come, and "connect another…" printing the owner link for the page's make form, an SSH host's test and install being
-  the SSH plugin's), lists the Pis there and asks whose (`--device`, else the only one), then the backup plugin's
+  the SSH plugin's), lists the Pis there, newest first, each by its machine, when it last backed up, its sessions and
+  its device id, and asks whose (`--device`, else the only one), then the backup plugin's
   `backup-list` and `backup-restore` (`plugins/backup/commands.ts`) restore it; the server restarts into it and the
   restored owner's link is printed. The command calls them by name over the Pi's socket (`ServerCommands`): the base
   imports no plugin's module. With `--from` the command first refuses a data directory that holds anything: it makes

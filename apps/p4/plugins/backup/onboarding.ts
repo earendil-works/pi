@@ -32,12 +32,12 @@ import { openOwnersTarget } from "./uploads.ts";
 
 /** The onboarding's restore, for the backup thing's members (`server.ts`). */
 export const Onboarding = backupPlugin.local("onboarding", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/** Whether this Pi is new: no session anywhere (see `used`). */
 		isNew: method(obj({}), bool()),
-		/** The Pis' backups in the target `choice`, by device. */
+		/** The Pis' backups in the target `choice`, newest first (`backupsAt`). */
 		backupsIn: method(TargetChoice, arr(PiBackup)),
 		/** Restores device `device`'s Pi from the target `target` into this new Pi, then restarts (see the file's head). */
 		restore: method(obj({ target: TargetChoice, device: str() })),

@@ -517,13 +517,7 @@ async function restore(
 			device ??
 			(backups.length === 1
 				? backups[0]!.device
-				: backups[
-						await choose(
-							prompts,
-							"Restore which",
-							backups.map(({ device: one, name }) => `${name ?? "A Pi"} · ${one}`),
-						)
-					]!.device);
+				: backups[await choose(prompts, "Restore which", backups.map(backupLine))]!.device);
 		refusedIn(await commandOn(dataDir, "backup-restore", { from, device: whose }));
 		console.log("p4: restoring… the Pi restarts as the restored one");
 	} finally {
@@ -600,12 +594,31 @@ async function commandOn(dataDir: string, name: string, args?: JsonValue): Promi
 	throw new Error(`p4: ${name} on ${dataDir}: ${described(reply)}`);
 }
 
-/** The backups a `backup-list` answer names; a refusal fails with its text. */
-function backupsOf(answer: unknown): readonly { readonly device: string; readonly name: string | null }[] {
+/** A Pi's backup as a `backup-list` answer names it (the backup plugin's `PiBackup`). */
+type ListedBackup = {
+	readonly device: string;
+	readonly name: string | null;
+	readonly backedUpAt: number | null;
+	readonly sessions: number;
+};
+
+/** The backups a `backup-list` answer names, newest first; a refusal fails with its text. */
+function backupsOf(answer: unknown): readonly ListedBackup[] {
 	refusedIn(answer);
 	// The backup plugin's answer (`commands.ts`), from this install's server on the owner's own socket.
-	return (answer as { readonly backups: readonly { readonly device: string; readonly name: string | null }[] })
-		.backups;
+	return (answer as { readonly backups: readonly ListedBackup[] }).backups;
+}
+
+/**
+ * A backup's line in the choice: its machine, when it last backed up and its sessions, then its device, the id
+ * `--device` takes.
+ */
+function backupLine({ device, name, backedUpAt, sessions }: ListedBackup): string {
+	const when =
+		backedUpAt === null
+			? "last backup not known"
+			: `last backed up ${new Date(backedUpAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
+	return `${name ?? "A Pi"} · ${when} · ${sessions === 1 ? "1 session" : `${sessions} sessions`} · ${device}`;
 }
 
 /** Fails with a backup command's refusal text, if `answer` is one. */

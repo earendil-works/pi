@@ -4,8 +4,11 @@
 import { formatTime } from "@earendil-works/p4/v1";
 import { backupPlugin } from "./plugin.ts";
 
-/** How `since` shows when a session's state began: one options object, so one formatter per reader's language. */
+/** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
+/** How the time of day shows, today and yesterday. */
+const CLOCK: Intl.DateTimeFormatOptions = { timeStyle: "short" };
 
 /** The backup plugin's messages, by key. */
 export const messages = backupPlugin.messages({
@@ -43,7 +46,17 @@ export const messages = backupPlugin.messages({
 		restoreFolder: "A folder",
 		restoreWhose: "Whose backup?",
 		restoreNone: "There is no Pi's backup there.",
-		restoreDevice: (name: string, device: string) => `${name} · ${device}`,
+		/** A backup to restore: its machine, when it last backed up (`days` before today, in the reader's zone) and its sessions. */
+		restoreBackup: (name: string, at: number | null, days: number, sessions: number) =>
+			`${name} · ${
+				at === null
+					? "last backup not known"
+					: days <= 0
+						? `last backed up today ${formatTime(at, CLOCK)}`
+						: days === 1
+							? `last backed up yesterday ${formatTime(at, CLOCK)}`
+							: `last backed up ${formatTime(at, WHEN)}`
+			} · ${sessions === 1 ? "1 session" : `${sessions} sessions`}`,
 		restoreUnnamed: "A Pi",
 		restoreBack: "Back",
 		restoreDone: "Restoring your Pi… This page reloads once it's ready.",
