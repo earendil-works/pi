@@ -1,7 +1,7 @@
 // Reading the logins where the server runs (`sources.ts`), its machine a stand-in (`environment.ts`: a temporary
 // home, the developer's own keys set aside; the login shell a stand-in read): the login shell's key as pi takes it,
-// asked by pi-ai's names only, named by its variable, then the server's own environment's, a shell that can't be read
-// giving none, never a proxy's bearer token for Anthropic's; pi's API keys in its auth.json as copies, never a
+// asked by pi-ai's names only, named by its variable, then the server's own environment's as a place of their own
+// (another key there too, never as the login shell's), a shell that can't be read giving none, never a proxy's bearer token for Anthropic's; pi's API keys in its auth.json as copies, never a
 // subscription, `$PI_CODING_AGENT_DIR` before `~/.pi/agent` (a leading ~ the home, empty the default), an entry naming
 // only environment variables, a missing file and a malformed one giving nothing.
 
@@ -80,14 +80,14 @@ describe("the environment", () => {
 		assert.equal(asked[0]?.includes("OPENAI_API_KEY"), true, "every provider's names are asked");
 	});
 
-	it("gives the server's own environment's keys after the login shell's", async () => {
+	it("gives the server's own environment's keys after the login shell's, as a place of their own: never followed", async () => {
 		environment({ OPENAI_API_KEY: "sk-oai-server-5555" });
 		shellHas = { ANTHROPIC_API_KEY: "sk-ant-env-1234" };
 		assert.deepEqual(
 			(await readLogins(PROVIDERS, shell)).map(({ providerType, source, secret }) => [providerType, source, secret]),
 			[
 				["anthropic", { kind: "env", variable: "ANTHROPIC_API_KEY" }, "sk-ant-env-1234"],
-				["openai", { kind: "env", variable: "OPENAI_API_KEY" }, "sk-oai-server-5555"],
+				["openai", { kind: "server", variable: "OPENAI_API_KEY" }, "sk-oai-server-5555"],
 			],
 			"the login shell's, then the server's",
 		);
@@ -102,6 +102,19 @@ describe("the environment", () => {
 			(await readLogins(PROVIDERS, broken)).map(({ secret }) => secret),
 			["sk-oai-server-5555"],
 			"the server's key only",
+		);
+	});
+
+	it("gives a key the server's environment holds besides the login shell's other key as the server's, never the shell's", async () => {
+		environment({ OPENAI_API_KEY: "sk-oai-server-5555" });
+		shellHas = { OPENAI_API_KEY: "sk-oai-shell-6666" };
+		assert.deepEqual(
+			(await readLogins(PROVIDERS, shell)).map(({ source, secret }) => [source, secret]),
+			[
+				[{ kind: "env", variable: "OPENAI_API_KEY" }, "sk-oai-shell-6666"],
+				[{ kind: "server", variable: "OPENAI_API_KEY" }, "sk-oai-server-5555"],
+			],
+			"the login shell's key follows its variable; the server's other key is a place of its own",
 		);
 	});
 

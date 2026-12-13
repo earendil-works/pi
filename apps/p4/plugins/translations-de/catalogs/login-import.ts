@@ -17,6 +17,8 @@ export const catalog = {
 		fromVariable: (variable: string) => `Aus ${variable}`,
 		follows: "Folgt der Variable",
 		copy: "Eine Kopie",
+		serverCopy: "Eine Kopie: nicht in deiner Shell",
+		inServer: (variable: string) => `${variable} in Pis Umgebung`,
 		fromPi: "Pis auth.json",
 		alsoIn: (places: string) => `Auch in ${places}`,
 		keyEnding: (last4: string) => `…${last4}`,

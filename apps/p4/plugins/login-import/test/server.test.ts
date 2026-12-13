@@ -2,7 +2,8 @@
 // stand-in (`environment.ts`: a temporary home whose `/bin/sh` startup file exports Anthropic's key, pi's auth.json
 // with OpenAI's key and Anthropic's subscription). The owner finds rows naming where each key was, none carrying a
 // secret, and no subscription; holding a pick makes the owner's finished sign-in of that provider's flow, whose
-// credential is pi-ai's API key found, a variable's with that variable as its source; the login made from a variable
+// credential is pi-ai's API key found, the login shell's variable's with that variable as its source, one only in
+// the server's own environment a copy; the login made from a variable
 // follows it from its commit on (once the Pi's file vault is seeded): a new value in the startup file replaces its key
 // (the log names the variable, never a value); what `find` read is used once, and gone after a restart; anyone but the
 // owner (a person, a session's agent) is refused.
@@ -126,6 +127,25 @@ describe("holding picks", () => {
 			flow: flowOf(kindOf("openai")),
 			thing: null,
 			credential: { type: "api_key", key: "sk-openai-5678" },
+		});
+	});
+
+	it("makes a key only in the server's own environment the owner's sign-in, a copy with no source: never followed", async () => {
+		// Exported where the server started, which no login shell has.
+		process.env.GEMINI_API_KEY = "gemini-server-4321";
+		const held = await asCaller(theOwner, async (i, ctx) => {
+			const rows = await i.find({}, ctx);
+			const google = rows.find((row) => row.providerType === "google");
+			assert.deepEqual(google?.sources, [{ kind: "server", variable: "GEMINI_API_KEY" }]);
+			return i.hold({ rows: [google?.row ?? ""] }, ctx);
+		});
+		const first = held[0];
+		assert.ok(first?.kind === "held");
+		const signIns = await t.host.get(CredentialSignIns, { person: theOwner.person }, context);
+		assert.deepEqual(await signIns.adopt({ attempt: first.attempt }, context), {
+			flow: flowOf(kindOf("google")),
+			thing: null,
+			credential: { type: "api_key", key: "gemini-server-4321" },
 		});
 	});
 

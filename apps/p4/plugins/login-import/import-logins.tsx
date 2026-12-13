@@ -1,7 +1,8 @@
 // The owner's login import card (`ImportLogins`): "Look for logins" asks the server to read the logins where it runs
 // (`LoginImport.find`); it answers rows naming where each was, never a secret: a key in an environment variable named
 // by its variable ("Anthropic · From ANTHROPIC_OAUTH_TOKEN": it may hold a long-lived token, not only an API key), its
-// login following the variable; a key in pi's auth.json as an API key, its login a copy. Every row comes ticked (each
+// login following the variable of the login shell; one only in the environment Pi was started with ("From
+// OPENAI_API_KEY in Pi's environment") and a key in pi's auth.json (an API key), each a copy. Every row comes ticked (each
 // look the same); the owner unticks what not to use; "Import selected" holds the picks as the owner's finished sign-ins
 // (`hold`) and makes each login with its attempt, as the add dialog does after a sign-in. A login imported before is
 // offered again (the card can't tell a credential in Pi's vault without opening it): importing it twice makes a second
@@ -39,7 +40,16 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 	// The owner's changes to each row's tick, by row: every row comes ticked.
 	const [changed, setChanged] = useState<ReadonlyMap<string, boolean>>(new Map());
 	const [outcome, setOutcome] = useState<Outcome>();
-	const place = useCallback((source: FoundSource) => (source.kind === "env" ? source.variable : t("fromPi")), [t]);
+	// Where a source is, as a row names it: a login shell's variable, one of Pi's own environment, or pi's auth.json.
+	const place = useCallback(
+		(source: FoundSource) =>
+			source.kind === "env"
+				? source.variable
+				: source.kind === "server"
+					? t("inServer", source.variable)
+					: t("fromPi"),
+		[t],
+	);
 	const onTick = useCallback((row: string, ticked: boolean) => setChanged((now) => new Map(now).set(row, ticked)), []);
 	const tickedOf = (row: FoundRow) => changed.get(row.row) ?? true;
 	const picked = (found ?? []).filter(tickedOf);
@@ -108,7 +118,8 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 
 /**
  * The name of the login row `row` makes: its provider's (`name`), and where it was first when another picked row is of
- * the same provider, so the two logins tell apart ("Anthropic · ANTHROPIC_API_KEY").
+ * the same provider, so the two logins tell apart ("Anthropic · ANTHROPIC_API_KEY"); its key's last characters too
+ * when that other row was first found at a place of the same name.
  */
 function loginName(
 	row: FoundRow,
@@ -117,8 +128,12 @@ function loginName(
 	place: (source: FoundSource) => string,
 ): string {
 	const first = row.sources[0];
-	const twin = picked.some((other) => other.row !== row.row && other.providerType === row.providerType);
-	return twin && first !== undefined ? `${name} · ${place(first)}` : name;
+	if (first === undefined) return name;
+	const twins = picked.filter((other) => other.row !== row.row && other.providerType === row.providerType);
+	if (twins.length === 0) return name;
+	const where = place(first);
+	const same = twins.some((other) => other.sources[0] !== undefined && place(other.sources[0]) === where);
+	return same ? `${name} · ${where} · …${row.last4}` : `${name} · ${where}`;
 }
 
 /**
@@ -143,14 +158,16 @@ const FoundRowView = memo(function FoundRowView(props: {
 					</Checkbox.Root>
 				}
 			>
-				{`${providerOf(row)?.name ?? row.providerType} · ${first?.kind === "env" ? t("fromVariable", first.variable) : t("apiKey")}`}
+				{`${providerOf(row)?.name ?? row.providerType} · ${first === undefined || first.kind === "pi" ? t("apiKey") : t("fromVariable", place(first))}`}
 			</SelectionControlAndLabel>
 			<div className={styles.detail}>
 				{first === undefined ? null : (
 					<Text data-login-import-follows={first.kind === "env" ? "" : undefined}>
 						{first.kind === "env"
 							? `${t("keyEnding", row.last4)} · ${t("follows")}`
-							: `${place(first)} · ${t("keyEnding", row.last4)} · ${t("copy")}`}
+							: first.kind === "server"
+								? `${t("keyEnding", row.last4)} · ${t("serverCopy")}`
+								: `${place(first)} · ${t("keyEnding", row.last4)} · ${t("copy")}`}
 					</Text>
 				)}
 				{also.length > 0 ? <Text className={styles.also}>{t("alsoIn", also.map(place).join(", "))}</Text> : null}

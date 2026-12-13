@@ -53,7 +53,7 @@ export default defineFacet((host) => {
 							continue;
 						}
 						const flow = flowOf(kindOf(picked.providerType));
-						// The first place is the row's login: a variable it follows, or a copy of auth.json's key.
+						// The first place is the row's login: the login shell's variable it follows, else a copy.
 						const first = picked.sources[0];
 						const source = first?.kind === "env" ? { kind: "env" as const, variable: first.variable } : undefined;
 						held.push({ kind: "held", row, attempt: await signIns.hold({ flow, credential, source }, ctx) });
