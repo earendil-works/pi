@@ -1,7 +1,7 @@
 // The session's terminal screens as the Terminals pane's parts read them, each part only what it shows: a screen update
 // renders only the parts whose answer changed, never the pane. The screens come as one value (`Terminals.screens`: every
-// running terminal's, new at each change of any), so the pane doesn't render on them; `PaneScreens` follows the value
-// and keeps what the parts read, each answer the same object while it is unchanged: the titles seen (by terminal, kept
+// running terminal's, new at each change of any), so the pane neither reads them in its hold nor renders on them;
+// `PaneScreens` follows the value (from the pane's mount: no screen until its first value) and keeps what the parts read, each answer the same object while it is unchanged: the titles seen (by terminal, kept
 // once seen, so an ended terminal keeps the name it had), the terminals changed since the person last looked
 // (`unseen.ts`), and whether a terminal's machine answers. The pane tells it its rows and the shown terminal
 // (`show`); the parts subscribe through `useTitles`, `useUnseen` and `useReachable`.
@@ -14,6 +14,9 @@ import { type Looked, noteLooked, unseenOf } from "./unseen.ts";
 
 /** The screens' member as the pane holds it. */
 type ScreensMember = PlainAccess<typeof Terminals>["screens"];
+
+/** No screen: before the screens' first value. */
+const NO_SCREENS: readonly TerminalScreen[] = [];
 
 /** No terminal: the answer while none is unseen. */
 const NO_TERMINALS: ReadonlySet<TerminalId> = new Set();
@@ -30,11 +33,10 @@ export class PaneScreens {
 	#titles: ReadonlyMap<TerminalId, string> = new Map();
 	readonly #listeners = new Set<() => void>();
 
-	/** Over `member`, at its value now (the pane's hold read it: it has one). */
+	/** Over `member`, with no screen until it is followed (`follow`). */
 	constructor(member: ScreensMember) {
 		this.#member = member;
-		this.#screens = member.value;
-		this.#titles = titlesOf(this.#titles, this.#screens);
+		this.#screens = NO_SCREENS;
 	}
 
 	/** Follows the screens until the returned call (the pane's life). */
@@ -105,7 +107,7 @@ function sameSet(before: ReadonlySet<TerminalId>, now: ReadonlySet<TerminalId>):
 }
 
 /**
- * The pane's `PaneScreens` over `member` (its hold read it), one per member, told the rows and the shown terminal at
+ * The pane's `PaneScreens` over `member`, one per member, told the rows and the shown terminal at
  * each commit that changed them.
  */
 export function usePaneScreens(

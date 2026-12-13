@@ -77,7 +77,7 @@ function SessionTerminals({
 				</Text>
 			);
 		case "ready":
-			// What stays while screens change: the rows, the calls; the parts read the screens themselves.
+			// The rows and the calls; the parts read the screens themselves.
 			return (
 				<Pane
 					action={action}
