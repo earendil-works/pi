@@ -268,7 +268,7 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
 			tree: tree(ticks), // Pi (the reader's ticks there) > p3
-			builtIns: ["chrome", "preferences", "things"],
+			builtIns: ["chrome", "coding", "preferences", "things"],
 			address: targetPath([pi], { kind: "workspace", workspace: pi }, APP), // `/v1/testing`'s
 			viewport,
 		},

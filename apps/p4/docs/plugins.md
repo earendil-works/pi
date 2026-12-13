@@ -30,7 +30,7 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
 - **Names** ([target-api.md](target-api.md) §2 "Names"): `plugin.ts`'s `notesPlugin = plugin("pi.notes")` makes every
   name the plugin declares: `notesPlugin.thing("notes", …)` is `pi.notes.notes`, `notesPlugin.table("rows", …)`,
   `notesPlugin.messages(catalog)`, `notesPlugin.view("notes")`; and `notesPlugin.id(short)` every other name in a space
-  plugins share (a `contribute` object, a page-state key, a telemetry counter, an error code). The plugin name is plain,
+  plugins share (a `contribute` object, a page slot (its web maker's `pageSlot`), a telemetry counter, an error code). The plugin name is plain,
   dot-separated kebab-case parts (`[a-z0-9]+(-[a-z0-9]+)*`), yours to make unique (`acme.polls`); a built-in's is
   `pi.<folder>`. A short name is kebab case too (no `_`, no `--`: names.md "Kebab case" says why). `/v1` exports no raw
   definer, and no registration checks whose name you declare: a clash shows as Chord's "served twice" or a registry's

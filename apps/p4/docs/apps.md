@@ -18,7 +18,7 @@ Apps are page data: the server never reads them. Every app is global; a place pi
 An app draws where the address names it (`?app=`), where a place on the path opens with it, and at home:
 
 ```tsx
-// coding/web.tsx: Pi opens with it (its starter pass sets Pi's Opens with once), so it draws Pi and below
+// coding/web.tsx (shortened): Pi opens with it (its starter pass sets Pi's Opens with once), so it draws Pi and below
 appView(self, { id: CodingApp, title: messages.message("app"), icon: CodeIcon, component: CodingAppView,
   route: codingRoute });
 
@@ -348,7 +348,8 @@ route.go({ kind: "settings", section: undefined });
 **A segment that names nothing here.** `~settings` on a thing's address falls back in place:
 `useEffect(() => { if (misplaced) route.replace(MAIN); }, [misplaced, route]);`
 
-Addresses built from an id and frames not keyed by their target: [page.md "Footguns"](page.md#footguns).
+Addresses built from an id: [page.md "Footguns"](page.md#footguns). A frame of your own that switches among targets
+itself is keyed by the one it shows: [page.md "Memo and keys"](page.md#memo-and-keys).
 
 ## Reference code
 
@@ -374,10 +375,6 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
   kind the one in effect), `src/things/override-state.ts` (`overrideStateOf`, for an app's own screen),
   `coding/settings-route.tsx` (the app's gear: its Settings piece `~settings`, a history entry, closed in place).
 - Once per Pi: `coding/starter.ts` (Pi's Opens with set while `null`, a record), `coding/test/starter.test.ts`.
-
-## Don't copy
-
-- Internals imported by path: [page.md "Don't copy"](page.md#dont-copy) (both in the coding app).
 
 ## Where to read next
 

@@ -109,7 +109,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Recipes:** "I want an app" (the template), "I want my app's sidebar to stay loaded", "I want my screen's title
   and buttons in the window's title bar"; "I want a settings screen per
   level in my app", "I want an app for home" or "I want a header item or a side pane in a session" only when you
-  build that; for the coding app's extension points "I want a section in the coding app's settings", "I want my
+  build that; for the coding app's extension points "I want my plugin's settings on a place's Settings face", "I want my
   workspace kind's rows to look different in the rail", "I want a menu item on the coding rail's rows", "I want my own
   group in the coding rail".
 - **target-api:** §20 up to "Sessions in lists", "The view" and "The settings sheet"; §21 "Views and apps", "An app

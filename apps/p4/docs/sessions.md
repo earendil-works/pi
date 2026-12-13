@@ -312,7 +312,8 @@ the coding app's session frame shows it; the session's own view shows none of it
 **Sending an input** is a person's, over their own hold of the feed (a page's `useHeld`, a test's person client):
 
 ```ts
-// the main conversation: A's `main` (a page: `useMainConversation(session)`)
+// the main conversation: A's `main`; a test's person client (a page: `useMainConversation(session)`, then the
+// feed's `held.can.send`)
 const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: agent.main.value }), "send");
 await feed!.submit({ parts: [text], whenBusy: "steer", requestId: uuidv7() }, ctx); // ctx: the person's
 ```
@@ -438,10 +439,11 @@ report: (report, ctx) => store.report({ session, incarnation: ctx.incarnation, r
 ```ts
 // wrong
 useThing(AgentKind, session, session);
-// right (sessions/session-agent.ts, useSessionAgent): the session's own row, living right here
+// right (sessions/session-agent.ts, useAgentThing): the session's own row, living right here
 const listed = useThings(session, { kind: AgentKind });
 const nearest = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
-const agent = useThing(AgentKind, session, nearest?.from === null ? idOf(AgentKind, nearest) : undefined, ["settings"]);
+return nearest?.from === null ? idOf(AgentKind, nearest) : undefined;
+// and a caller reads what it shows: useSessionAgent(session, ["settings"])
 ```
 
 ## Reference code
