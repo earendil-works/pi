@@ -34,7 +34,7 @@ export const catalog = {
 		workEnded: "Die Arbeit dieser Sitzung ist beendet: Sie wurde archiviert oder entfernt.",
 		noRecent: "Nur Personen haben zuletzt verwendete Ordner.",
 		noModelYet: "Melde dich bei einem Modellanbieter an, um eine Sitzung zu starten.",
-		noModelMember: "Noch kein Modell. Der Eigentümer dieses Pi meldet sich bei einem Anbieter an.",
+		noModelMember: "Noch kein Modell. Ein Eigentümer dieses Pi meldet sich bei einem Anbieter an.",
 		signIn: "Anmelden",
 		loginTitle: "Modelle",
 		waySignInWhy: "ChatGPT, Claude, Copilot oder ein API-Schlüssel.",

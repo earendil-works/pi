@@ -12,10 +12,10 @@ import { radiusPlugin } from "./plugin.ts";
 const CODE = radiusPlugin.id("problem");
 
 /** What signed out says to an agent or a log, with the fix. */
-export const SIGNED_OUT_FIX = "This Pi isn't signed in to Radius. The owner signs it in at Settings → Radius.";
+export const SIGNED_OUT_FIX = "This Pi isn't signed in to Radius. An owner signs it in at Settings → Radius.";
 
 /** What remote access off says to an agent or a log, with the fix. */
-export const REMOTE_OFF_FIX = "Remote access is off. The owner turns it on at Settings → Radius.";
+export const REMOTE_OFF_FIX = "Remote access is off. An owner turns it on at Settings → Radius.";
 
 /** An error saying `message`, with `details` (what Radius or pi-env said; `""`: none). */
 export function radiusError(message: MessageData, details: string): PluginError {
