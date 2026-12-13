@@ -98,8 +98,9 @@ function useNamedHeldEach<C extends Contract, const R extends Read<C> = readonly
 	const readKey = useReadKey(read);
 	const [leases, setLeases] = useState<Leases>();
 	// The takes now: reconciled as the params change (a key kept keeps its take; only the keys that leave are given
-	// back, after the new ones are taken), all given back at unmount. Giving back the whole list and taking it again
-	// would park every kept reference in the linger at once, and past its cap release the ones still in use.
+	// back, after the new ones are taken), all given back at unmount (a microtask later: see below). Giving back the
+	// whole list and taking it again would park every kept reference in the linger at once, and past its cap release
+	// the ones still in use.
 	const kept = useRef<Leases | undefined>(undefined);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `joined`, `readKey`: `params`, `read` by value.
 	useEffect(() => {
@@ -130,15 +131,20 @@ function useNamedHeldEach<C extends Contract, const R extends Read<C> = readonly
 	}, [store, Type, joined, readKey]);
 	useEffect(
 		() => () => {
-			// The reconcile above ran at mount (effects run in order), so takes are kept.
-			for (const take of kept.current!.taken.values()) take.give();
+			// The reconcile above ran at mount (effects run in order), so takes are kept. Given back a microtask later: an
+			// effect's cleanup is not always the end (StrictMode replays a mount's effects at once, cleanup then setup),
+			// and the replayed reconcile takes them again first, so a replay passes nothing through the linger.
+			const taken = kept.current!.taken;
 			kept.current = undefined;
+			queueMicrotask(() => {
+				for (const take of taken.values()) take.give();
+			});
 		},
 		[],
 	);
-	// The leases are this host's and contract's: a component moved under another host, or asking another contract,
-	// shows what that one holds.
-	const own = leases?.store === store && leases.Type === Type ? leases.taken : undefined;
+	// The leases are this host's, contract's and read set's, as the reconcile takes them: a component moved under another
+	// host, asking another contract or reading other members, shows what that one holds.
+	const own = leases?.store === store && leases.Type === Type && leases.readKey === readKey ? leases.taken : undefined;
 	// Before this component's own take (its first render, or new params): what the page holds already, so a screen
 	// reopened within the linger renders at once.
 	const sources = keys.map((key): Source => {

@@ -22,9 +22,10 @@ import {
 import { Note, type NoteId, NotesKind } from "@earendil-works/p4/v1/notes";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInRows } from "@earendil-works/p4/v1/testing/page";
-import { type Hold, useHeldEach, useThing } from "@earendil-works/p4/v1/web";
+import { type Hold, HostProvider, useHeldEach, useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { memo, useState } from "react";
+import { memo, StrictMode, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
 import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
 
 const pi = ids.workspace("pi");
@@ -226,8 +227,8 @@ describe("a list of holds that changes", () => {
 	});
 	afterEach(() => page.close(context));
 
-	// Astra, ERNDL-1750 review round 1: every params change gave back the whole list and took it again, so past the
-	// linger's cap the oldest references still in use were released.
+	// Giving back the whole list and taking it again at each params change released, past the linger's cap, the oldest
+	// references still in use.
 	it("gives back only the keys that leave: the kept ones keep their reference, past the linger's cap too", async () => {
 		const store = heldStoreOf(page.host);
 		const refOf = (workspace: WorkspaceId) => store.peek(Workspace, paramsKey({ workspace }));
@@ -247,4 +248,119 @@ describe("a list of holds that changes", () => {
 		);
 		assert.deepEqual(page.errors, []);
 	});
+
+	// StrictMode replays a mount's effects (cleanup, then setup) in development: the replay's give-back must not reach the
+	// linger, or past its cap it would release references the replayed setup takes again (each anew: a flicker). A root
+	// of its own, whose StrictMode replays effects (the stand-in's page root doesn't).
+	it("takes each reference once through StrictMode's replayed mount: nothing lingers, nothing is held twice", async () => {
+		const store = heldStoreOf(page.host);
+		let holds = 0;
+		const hold = page.host.hold.bind(page.host);
+		Object.assign(page.host, {
+			hold: (...args: Parameters<typeof hold>) => {
+				if (args[0] === Workspace) holds++;
+				return hold(...args);
+			},
+		});
+		let setups = 0;
+		/** Counts its effect's setups: two at a replayed mount. */
+		function Replayed() {
+			useEffect(() => {
+				setups++;
+			}, []);
+			return null;
+		}
+		const container = document.createElement("div");
+		document.body.append(container);
+		const root = createRoot(container);
+		try {
+			root.render(
+				<StrictMode>
+					<HostProvider host={page.host}>
+						<Replayed />
+						<Places places={many.slice(0, 35)} />
+					</HostProvider>
+				</StrictMode>,
+			);
+			await waitFor(() => assert.equal(container.textContent, Array.from({ length: 35 }, () => "ready").join(",")));
+			assert.equal(setups, 2, "the mount's effects were replayed");
+			await waitFor(() => assert.equal(store.lingering, 0, "no take of the replay left lingering"));
+			assert.equal(holds, 35, "each reference held once");
+		} finally {
+			root.unmount();
+			container.remove();
+		}
+		await waitFor(() => assert.equal(store.lingering, 32, "every take given back at the unmount"));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("keeps its takes through StrictMode and a new array of the same params; takes anew for another read set or host", async () => {
+		const other = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					children: many.map((workspace) => ({
+						workspace,
+						kind: ids.kind("pi.coding.project"),
+						name: `B${workspace}`,
+					})),
+				},
+			},
+			context,
+		);
+		try {
+			const store = heldStoreOf(page.host);
+			const refOf = (workspace: WorkspaceId) => store.peek(Workspace, paramsKey({ workspace }));
+			const shown = many.slice(0, 35);
+			/** The places' holds under `host`, reading their info (`named`) or nothing. */
+			const render = async (host: PageStandIns, named: boolean) => {
+				page.render(
+					<StrictMode>
+						<HostProvider host={host.host}>
+							<Named named={named} places={[...shown]} />
+						</HostProvider>
+					</StrictMode>,
+				);
+				const prefix = host === page ? "" : "B";
+				await page.screen.findByText(
+					shown.map((workspace) => (named ? `${prefix}${workspace}` : "ready")).join(","),
+				);
+			};
+			await render(page, true);
+			const before = shown.map(refOf);
+			await render(page, true);
+			await render(page, false);
+			await render(page, true);
+			for (const [at, workspace] of shown.entries()) assert.equal(refOf(workspace), before[at], `${workspace} kept`);
+			// Under another host: this one's takes all given back (the cap's worth lingers), the other's taken there.
+			await render(other, true);
+			await waitFor(() => assert.equal(store.lingering, 32));
+			page.render(<p>gone</p>);
+			await page.screen.findByText("gone");
+			await waitFor(() => assert.equal(heldStoreOf(other.host).lingering, 32));
+			assert.deepEqual(page.errors, []);
+		} finally {
+			await other.close(context);
+		}
+	});
 });
+
+/** Holds each of `places`' `Workspace`, one list reading `info` (`named`: shows the names) or nothing (its kinds). */
+function Named({ places, named }: { readonly places: readonly WorkspaceId[]; readonly named: boolean }) {
+	const holds = useHeldEach(
+		Workspace,
+		places.map((workspace) => ({ workspace })),
+		named ? INFO : NO_READ,
+	);
+	const shown = holds.map((hold) =>
+		hold.kind === "ready" && named
+			? (hold.held.data as { readonly info: { readonly name: string } }).info.name
+			: hold.kind,
+	);
+	return <p>{shown.join(",")}</p>;
+}
+
+/** What `Named` reads of a place: its info. */
+const INFO = ["info"] as const;
