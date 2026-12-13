@@ -1,7 +1,8 @@
 // The owner's restore card (`RestoreBackup`), on a new Pi only (`isNew`): where the backup is, a folder on one of the
 // Pi's machines (the settings' `LocationPicker`) or the owner's Radius account (the Pi signed in to it first: the target
 // refuses otherwise, and the card says why); then whose backup, the Pis found there by the machine each ran on and the
-// start of its device (`backupsIn`); then
+// end of its device id (`backupsIn`: a new id is a UUIDv7, whose start is its time, the same for devices made within the
+// same 65 seconds; its end is random, in an older UUIDv4 too); then
 // Restore (`restore`): the server stages that Pi and restarts into it; the card waits for the page's connection to go
 // and come back (`PageConnection`: the server restarted, as the restored Pi) and reloads the page into it. Nothing for
 // anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole.
@@ -116,7 +117,7 @@ function RestoreIn({ pi }: { readonly pi: WorkspaceId }) {
 									key={device}
 									onClick={() => restore(step.target, device)}
 								>
-									{t("restoreDevice", name ?? t("restoreUnnamed"), device.slice(0, 8))}
+									{t("restoreDevice", name ?? t("restoreUnnamed"), device.slice(-8))}
 								</Button>
 							))}
 							<Button onClick={() => setStep({ kind: "where" })}>{t("restoreBack")}</Button>
