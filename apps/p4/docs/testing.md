@@ -276,7 +276,7 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
 	);
 }
 		page = await opened(DESKTOP);
-		page.render(<Foot variant="rail" />);
+		page.render(<Foot />);
 		// …
 		await page.user.click(gear()!);
 		assert.deepEqual(page.log.moves.slice(before), [{ kind: "push", to: SETTINGS }], "Pi's Settings in one push");

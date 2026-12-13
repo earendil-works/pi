@@ -33,7 +33,7 @@ export function AppFrame({
 }: {
 	readonly rail: ReactNode;
 	/** The rail's foot, whole or compact (the collapsed sidebar's). */
-	readonly foot: (variant: ChromeVariant) => ReactNode;
+	readonly foot: (variant: ChromeVariant, closeDrawer?: () => void) => ReactNode;
 	readonly children: ReactNode;
 }) {
 	const narrow = useNarrowViewport();
@@ -107,7 +107,7 @@ export function AppFrame({
 									<AppSwitcher />
 								</div>
 								<div className={styles.railScroll}>{rail}</div>
-								{foot("default")}
+								{foot("default", sheet.close)}
 							</Drawer.Popup>
 						</Drawer.Viewport>
 					</Drawer.Portal>

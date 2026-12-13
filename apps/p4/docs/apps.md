@@ -209,7 +209,8 @@ Never send the reader to the address without `?app=` yourself: the path's Opens 
 
 ### Settings screens
 
-In the coding app the rail foot's gear opens Global settings. The title bar's gear opens settings for the
+In the coding app the rail foot's gear opens Global settings. Pressing it again while Global settings is open
+does the same as Close. The title bar's gear opens settings for the
 current project, session or thing. Only Settings shows a path: `Settings › Global › p3 › Deploy fix`. The ancestors
 the reader is present in link to their Settings (in a menu when space runs out); the current name can be changed
 in place. Back undoes one move. Close returns to the view where the reader entered Settings, even after changing
@@ -218,6 +219,11 @@ levels. With no previous view it shows the target's ordinary view or, for a targ
 The path comes from `AppProps.path`, not a hold per ancestor. A host showing it wraps `Settings` in
 `SettingsNavigation.Provider` (`/v1/web/things`, value `"path"`) instead of also showing the face's parent link.
 The row sheet and New here open a thing's Settings explicitly; Open is a separate action for its content.
+
+A place's **Things** list groups local and inherited things together by kind or interface, then sorts the rows
+alphabetically by displayed name. Only individual inherited things show a small, muted origin, e.g. `Session defaults
+(from webshop)`. A group shows its name and count; its sheet labels each inherited item. New here ends the list.
+Inherit things follows it, then Disabled here with the count and the option to enable individual things.
 
 An app's settings are best the base's Settings face (`Settings`, target §18; §20 "A place's Settings"): an app that
 declares its Settings piece (`appView`'s `settingsPiece`) draws every Settings face opened while it shows in its own main
@@ -381,8 +387,8 @@ itself is keyed by the one it shows: [page.md "Memo and keys"](page.md#memo-and-
 - `coding/session-frame.tsx` (composer only with `send`; `SessionParts` picked by `session-parts.ts`); its area
   `coding/area-grid.ts` (the stored area and the placement rule), `coding/area-moves.ts` (the address and history),
   `coding/session-area.tsx` and `coding/session-strip.tsx` (desktop grid, phone strip); `things/add-thing.tsx` (`AddThing`'s `added`: a late make opens nothing).
-- Settings screens: `things/workspace-settings.tsx` (a place's Settings face: Here, From <place>, of an `override`
-  kind the one in effect), `src/things/override-state.ts` (`overrideStateOf`, for an app's own screen),
+- Settings screens: `things/workspace-settings.tsx` (a place's Settings face: Things by kind, only the
+  effective `override`), `src/things/override-state.ts` (`overrideStateOf`, for an app's own screen),
   `coding/settings-header.tsx` (the path), `coding/settings-route.tsx` (where Close returns from `~settings`).
 - Once per Pi: `coding/starter.ts` (Pi's Opens with set while `null`, a record), `coding/test/starter.test.ts`.
 

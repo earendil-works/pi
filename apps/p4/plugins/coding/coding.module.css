@@ -168,9 +168,8 @@
 	overflow: auto;
 }
 
-/* The current Global settings destination and a session's active side toggles. */
-.gear[aria-pressed="true"],
-.gear[aria-current="page"] {
+/* Global settings and a session's active side toggles. */
+.gear[aria-pressed="true"] {
 	background: var(--semantic-color-background-fill-selected);
 	color: var(--semantic-color-icon-on-selected-fill);
 }

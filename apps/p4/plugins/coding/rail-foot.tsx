@@ -2,22 +2,24 @@
 // `Account`, the app placing the account itself: their account menu on a desktop, the account sheet with its status
 // lines on a phone) and at the end ⚙, Pi's Settings face in the app (`useLinks().open` with the Settings face, as the
 // session's settings button: the app's `~settings` at Pi, a history entry; Pi is on every path the app shows, so no read) for
-// anyone present at Pi, marked current while it is open. In the collapsed sidebar compact: the person's initial over ⚙,
+// anyone present at Pi, pressed while it is open; pressing again closes it. In the collapsed sidebar compact: the person's initial over ⚙,
 // each named in a tooltip.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
-import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { PI_WORKSPACE } from "@earendil-works/p4/v1";
 import { SettingsIcon, useLinks, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { Account, type ChromeVariant } from "@earendil-works/p4/v1/web/chrome";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 
-/** The foot; `settingsOf` the place whose Settings face shows now, `variant` the account's form. */
+/** The foot; `closeGlobal` is the title bar’s Close action only while Global settings shows. */
 export function RailFoot({
-	settingsOf,
+	closeGlobal,
+	closeDrawer,
 	variant,
 }: {
-	readonly settingsOf: WorkspaceId | undefined;
+	readonly closeGlobal: (() => void) | undefined;
+	readonly closeDrawer?: (() => void) | undefined;
 	readonly variant: ChromeVariant;
 }) {
 	const { t } = useMessages(messages);
@@ -25,7 +27,6 @@ export function RailFoot({
 	// Pi: the page's one hold (the chrome holds it for the page's life).
 	const pi = useWorkspace(PI_WORKSPACE, INFO);
 	const info = pi.kind === "ready" ? pi.held.data.info : undefined;
-	const piSettings = info !== undefined && settingsOf === info.workspace;
 	return (
 		<div className={styles.railFoot} data-coding-rail-foot="">
 			<Account variant={variant} />
@@ -33,8 +34,14 @@ export function RailFoot({
 				<Gear
 					label={t("globalSettings")}
 					compact={variant === "compact"}
-					onOpen={() => links.open({ kind: "workspace", workspace: info.workspace }, SETTINGS)}
-					open={piSettings}
+					onToggle={() => {
+						if (closeGlobal === undefined)
+							return links.open({ kind: "workspace", workspace: info.workspace }, SETTINGS);
+						// Opening takes the drawer's history entry. Close replaces the page under it instead.
+						closeDrawer?.();
+						closeGlobal();
+					}}
+					open={closeGlobal !== undefined}
 				/>
 			) : null}
 		</div>
@@ -47,18 +54,18 @@ const INFO = ["info"] as const;
 const SETTINGS = { kind: "settings" } as const;
 
 /**
- * Pi's ⚙: current while its Settings face shows, else opening it; the tooltip sits beside the compact rail.
+ * Pi's ⚙: toggles Global settings; the tooltip sits beside the compact rail.
  */
 function Gear({
 	label,
 	open,
 	compact,
-	onOpen,
+	onToggle,
 }: {
 	readonly label: string;
 	readonly open: boolean;
 	readonly compact: boolean;
-	readonly onOpen: () => void;
+	readonly onToggle: () => void;
 }) {
 	return (
 		<Tooltip.Root>
@@ -66,11 +73,11 @@ function Gear({
 				render={
 					<IconButton
 						aria-label={label}
-						aria-current={open ? "page" : undefined}
+						aria-pressed={open}
 						className={styles.gear}
 						data-coding-pi-settings={open ? "on" : "off"}
 						hierarchy="tertiary"
-						onClick={open ? undefined : onOpen}
+						onClick={onToggle}
 					/>
 				}
 			>
