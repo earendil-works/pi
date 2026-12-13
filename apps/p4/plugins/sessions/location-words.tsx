@@ -1,8 +1,9 @@
 // A location in plain words (the folder picker's trigger, a read-only row, the choices' recent folders): the machine
 // and the folder, the folder as `~/…` below the machine's home once that home is known (asked once per held `Files`
-// object: the files plugin's server object, as the person holds it, reaches the machine and answers its home).
+// object: the files plugin's server object, as the person holds it, reaches the machine and answers its home), split by
+// its system's separator (`~\code` on Windows: `full-paths.ts`).
 
-import { BACKGROUND_CONTEXT, type FolderPath, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type FolderPath, fromHome, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
 import { type PlainAccess, useHeld, useMessages, useMessageText, useThings } from "@earendil-works/p4/v1/web";
@@ -46,9 +47,7 @@ export const HOME = "~";
 
 /** `folder` as `~` or `~/…` when it is `home` or below it, else as it is. */
 export function shortened(folder: string, home: FolderPath | null): string {
-	if (home === null) return folder;
-	if (folder === home) return HOME;
-	return folder.startsWith(`${home}/`) ? `${HOME}${folder.slice(home.length)}` : folder;
+	return (home === null ? undefined : fromHome(folder, home)) ?? folder;
 }
 
 /**

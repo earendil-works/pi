@@ -9,7 +9,7 @@
 // (Durable's diff once done, else the replacements asked for, read as Durable reads them), a failure's error. The cards
 // are joined in `coding-cards.tsx`.
 
-import type { MessageData } from "@earendil-works/p4/v1";
+import { lastName, type MessageData } from "@earendil-works/p4/v1";
 import type { CallStatus, CardCall, Label, StepCode, ToolCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import { messages } from "./messages.ts";
 
@@ -189,9 +189,8 @@ function fileLabel(
 	kind: Label["kind"],
 	verb: "cardRead" | "cardReading" | "cardWrote" | "cardWriting" | "cardEdited" | "cardEditing",
 ): Label {
-	const name = pathOf(call)
-		?.split("/")
-		.findLast((part) => part !== "");
+	const path = pathOf(call);
+	const name = path === undefined ? undefined : lastName(path) || undefined;
 	return { kind, verb: messages.message(verb), ...(name === undefined ? {} : { object: name }) };
 }
 
@@ -224,7 +223,7 @@ const LANGUAGES: Readonly<Record<string, string>> = {
 
 /** A path's extension, lowercased ("" without one). */
 function extensionOf(path: string): string {
-	const name = path.split("/").at(-1) ?? "";
+	const name = lastName(path);
 	const dot = name.lastIndexOf(".");
 	return dot <= 0 ? "" : name.slice(dot + 1).toLowerCase();
 }

@@ -4,10 +4,21 @@
 // chip adds to where the composer's sources look (`folderScope`) and what an item names across those places
 // (`fileKey`); the full path of a search's entry, built so its subject checks; and the `@` path completion's reading of
 // a query (whether it names a path, the folder of its step) and how a path is said (relative in the working folder,
-// `~/…` in home, else full; in a path's step `~/…` only after `~/`).
+// `~/…` in home, else full; in a path's step `~/…` only after `~/`). A path is said with `/` between its names on
+// either system (`C:/Users/anna/`): it is what the person types, Windows reads it too, and a folder's says so with its
+// last slash (the chip spec); a typed Windows path may use `\` too.
 // Page only (`/v1/web`'s and the mentions plugin's page types).
 
-import type { FolderPath } from "@earendil-works/p4/v1";
+import {
+	type FolderPath,
+	isFullPath,
+	type PathRules,
+	POSIX_PATHS,
+	pathBelow,
+	pathParts,
+	pathRules,
+	resolvedPath,
+} from "@earendil-works/p4/v1";
 import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { OpenAt } from "@earendil-works/p4/v1/web/mentions";
 import { FilePane, FilesPane } from "./contract.web.ts";
@@ -40,61 +51,60 @@ export function fileKey({ machine, path }: FileSubject): string {
 	return `${machine} ${path}`;
 }
 
-/** Path `relative` (a listing's: `/`-separated) in folder `folder`, as a full path: its `.` and `..` resolved. */
+/**
+ * Path `relative` (a listing's: `/`-separated, `\` too on Windows) in full folder `folder`, as a full path by its
+ * system's rules: its `.` and `..` resolved.
+ */
 export function filePath(folder: string, relative: string): string {
-	const names: string[] = [];
-	for (const name of `${folder}/${relative}`.split("/")) {
-		if (name === "" || name === ".") continue;
-		if (name === "..") names.pop();
-		else names.push(name);
-	}
-	return `/${names.join("/")}`;
+	// The folders paths are read in (home, a working folder, a listed one, a typed full one) are full.
+	return resolvedPath(folder, relative)!;
 }
 
 /**
  * Whether `query` (what follows `@`) names a path, so the source completes it one folder at a time instead of searching:
- * it starts with `/`, `~/` or `../`, or holds a `/`.
+ * it is full (`/…`, `C:\…`), starts with `~/` or `../`, or holds a `/`.
  */
 export function isPathQuery(query: string): boolean {
-	return query.startsWith("/") || query.startsWith("~/") || query.startsWith("../") || query.includes("/");
+	return isFullPath(query) || query.startsWith("~/") || query.startsWith("../") || query.includes("/");
 }
 
 /**
- * Path-shaped `query` split at its last `/`: the folder it names, full (`/…` as it is, `~/…` in `home`, any other in
- * `start`, the working folder), the start of a name after it (`prefix`), and the query up to that `/` as typed
- * (`typed`), which a folder picked continues.
+ * Path-shaped `query` split at its last separator (`/`; a typed Windows path's `\` too): the folder it names, full (a
+ * full one as it is, `~/…` in `home`, any other in `start`, the working folder), the start of a name after it
+ * (`prefix`), and the query up to that separator as typed (`typed`), which a folder picked continues.
  */
 export function pathStep(
 	query: string,
 	home: string,
 	start: string,
 ): { readonly folder: string; readonly prefix: string; readonly typed: string } {
-	const cut = query.lastIndexOf("/") + 1;
+	const cut = lastSeparator(query, pathRules(query) ?? POSIX_PATHS) + 1;
 	const typed = query.slice(0, cut);
-	const folder = typed.startsWith("/")
-		? filePath("/", typed)
+	const folder = isFullPath(typed)
+		? filePath(typed, "")
 		: typed.startsWith("~/")
 			? filePath(home, typed.slice(2))
 			: filePath(start, typed);
 	return { folder, prefix: query.slice(cut), typed };
 }
 
+/** Where `text`'s last separator by `rules` is; -1 for none. */
+function lastSeparator(text: string, rules: PathRules): number {
+	for (let at = text.length - 1; at >= 0; at--) if (rules.separates(text[at]!)) return at;
+	return -1;
+}
+
 /**
  * How full path `path` shows and is said (`@<label>`): relative below the working folder `start`, `~/…` below `home`
- * (`~` for home itself; never when home is the root, which would say every path so, nor without one), else full. Both
- * folders are taken normalized (`/work/` and `/a/./b` as `/work` and `/a/b`).
+ * (`~` for home itself; never when home is a root, which would say every path so, nor without one), else full, its
+ * names split by `/` on either system. Both folders are taken normalized (`/work/` and `/a/./b` as `/work` and `/a/b`).
  */
 export function pathLabel(path: string, start: string | undefined, home: string | undefined): string {
-	const below = (folder: string) => (folder === "/" ? path.slice(1) : path.slice(folder.length + 1));
-	const inside = (folder: string) => folder === "/" || path.startsWith(`${folder}/`);
-	const working = start === undefined ? undefined : filePath(start, "");
-	if (working !== undefined && path !== working && inside(working)) return below(working);
-	if (home === undefined) return path;
-	const homeFolder = filePath(home, "");
-	if (homeFolder === "/") return path;
-	if (path === homeFolder) return "~";
-	if (inside(homeFolder)) return `~/${below(homeFolder)}`;
-	return path;
+	const working = start === undefined ? undefined : pathBelow(start, path);
+	if (working !== undefined && working.length > 0) return working.join("/");
+	const below = home === undefined || pathParts(home)?.names.length === 0 ? undefined : pathBelow(home, path);
+	if (below !== undefined) return below.length === 0 ? "~" : `~/${below.join("/")}`;
+	return pathParts(path)?.rules.system === "windows" ? path.replaceAll("\\", "/") : path;
 }
 
 /**

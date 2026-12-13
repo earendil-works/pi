@@ -1,18 +1,22 @@
 // The folder target type: a folder on one of the Pi's machines (This device, or another machine kind's), written
 // through that machine's host by Chord's `FileSystemSyncRemote`, the same code for every machine. The machine is one
 // living in Pi (the owner picks it there), reached as the server through the environments plugin's keeper
-// (`MachineConnections`, `reachMachine`: by its kind, on the connection it keeps). Its path is absolute, resolved
-// through symbolic links, never in a folder the machine hides (Pi's own data folder), and never made. It is this Pi's
+// (`MachineConnections`, `reachMachine`: by its kind, on the connection it keeps). Its path is full (in its machine's
+// spelling, POSIX or Windows: `full-paths.ts`), resolved through symbolic links, never in a folder the machine hides
+// (Pi's own data folder), and never made. It is this Pi's
 // alone: two Pis never share a backup folder (a folder is on a machine's own disk; a Pi restored on a new machine backs
 // up to its own). A session's backup is deleted as its folder, its copies kept.
 
-import { join } from "node:path";
 import {
 	type Context,
 	contribute,
 	type FacetHost,
+	isFullPath,
+	normalPath,
 	obj,
 	type P4Principal,
+	pathBelow,
+	resolvedPath,
 	type SessionId,
 	type Static,
 	str,
@@ -48,9 +52,9 @@ type NotOpened = Exclude<Opened, { readonly kind: "open" }>;
 /** How the folder target reaches a machine's host: none when it is no machine there. */
 export type MachineReach = (machine: MachineId, context: Context) => Promise<MachineHost | undefined>;
 
-/** A folder path without its trailing `/` (`/` itself kept). */
+/** A folder path without its trailing separator (a root itself kept), as its system spells it joined. */
 function placeOf(path: string): string {
-	return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+	return normalPath(path) ?? path;
 }
 
 /** A folder's settings: the machine (a machine's thing id, living in Pi) and the folder's full path on it. */
@@ -65,8 +69,8 @@ export function folderTarget(hosts: MachineReach, device: () => Promise<DeviceId
 		// `openChoice` checked them against `FolderSettings` before this open.
 		open: (settings, context) => openFolder(settings as Static<typeof FolderSettings>, hosts, device, context),
 		complete: async (settings) => settings,
-		// A folder's place is its machine and its path, as written but for a trailing `/`: another path to the same
-		// folder (through a link) is another target.
+		// A folder's place is its machine and its path, as written but for a trailing separator: another path to the
+		// same folder (through a link) is another target.
 		samePlace: (a, b) => {
 			const [left, right] = [a as Static<typeof FolderSettings>, b as Static<typeof FolderSettings>];
 			return left.machine === right.machine && placeOf(left.path) === placeOf(right.path);
@@ -95,13 +99,12 @@ async function foundFolder(
 	hosts: MachineReach,
 	context: Context,
 ): Promise<{ readonly kind: "found"; readonly host: MachineHost; readonly root: string } | NotOpened> {
-	// The machines are POSIX (Windows: ERNDL-1059).
-	if (!path.startsWith("/")) return { kind: "invalid", message: messages.message("notAbsolute", path) };
+	if (!isFullPath(path)) return { kind: "invalid", message: messages.message("notAbsolute", path) };
 	const host = await reached(hosts, machine, context);
 	if (host === undefined) return { kind: "unreachable", message: messages.message("machineUnavailable") };
 	const real = await host.env.canonicalPath(path, context);
 	if (!real.ok) return failed(real.error, path);
-	if (host.hidden.some((folder) => real.value === folder || real.value.startsWith(`${folder}/`))) {
+	if (host.hidden.some((folder) => pathBelow(folder, real.value) !== undefined)) {
 		return { kind: "invalid", message: messages.message("insidePiData") };
 	}
 	const info = await host.env.fileInfo(real.value, context);
@@ -115,7 +118,8 @@ async function opened(host: MachineHost, root: string, device: () => Promise<Dev
 	const remote = new FileSystemSyncRemote(host.env, root);
 	const deleteSession = async (session: SessionId, ctx: Context) => {
 		// A session's backup is its folder, as `FileSystemSyncRemote` lays it out; gone already is done.
-		const removed = await host.env.remove(join(root, session), { recursive: true, force: true }, ctx);
+		// `root` is placed: a full path in its machine's spelling, so it has rules to join by.
+		const removed = await host.env.remove(resolvedPath(root, session)!, { recursive: true, force: true }, ctx);
 		if (!removed.ok) throw removed.error;
 	};
 	// The machine's connection is the environments plugin's: it outlives this target.

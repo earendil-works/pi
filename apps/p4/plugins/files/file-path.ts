@@ -5,7 +5,7 @@
 // unreadable) names nothing; any other failure (a lost link, the home folder not answered) rejects, so the transcript
 // asks again later. The transcript keeps the answers per path (`path-mentions.ts`).
 
-import { BACKGROUND_CONTEXT, checkValue, isChordError, type Reference } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, checkValue, isChordError, isFullPath, type Reference } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { PathRead } from "@earendil-works/p4/v1/web/mentions";
 import type { Files } from "./contract.ts";
@@ -40,9 +40,13 @@ export function filePathRead(
 	};
 }
 
-/** `path` full: `~` and `~/…` in the machine's home folder, else as the tools place it (in `folder`, else home). */
+/**
+ * `path` full: `~` and `~/…` (`~\…` too) in the machine's home folder, else as the tools place it (in `folder`, else
+ * home).
+ */
 async function placed(home: HomeLookup, folder: string | undefined, path: string): Promise<string | undefined> {
-	if (path === "~" || path.startsWith("~/")) return filePath(await home.get(BACKGROUND_CONTEXT), path.slice(2));
+	if (path === "~" || path.startsWith("~/") || path.startsWith("~\\"))
+		return filePath(await home.get(BACKGROUND_CONTEXT), path.slice(2));
 	if (path.startsWith("~")) return undefined;
-	return fullPath(path, folder ?? (path.startsWith("/") ? undefined : await home.get(BACKGROUND_CONTEXT)));
+	return fullPath(path, folder ?? (isFullPath(path) ? undefined : await home.get(BACKGROUND_CONTEXT)));
 }

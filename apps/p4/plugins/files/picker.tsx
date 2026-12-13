@@ -17,7 +17,7 @@
 // popover or sheet holds it.
 
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, matchesWords, withCancel } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, isFullPath, matchesWords, withCancel } from "@earendil-works/p4/v1";
 import {
 	CheckIcon,
 	ChevronRightIcon,
@@ -118,7 +118,7 @@ function PickerBody({
 	const files = hold.kind === "ready" ? hold.held.plain : undefined;
 	// The caller's text: the start when it is a full path (the server checks it again).
 	const [place, setPlace] = useState<Place>(
-		start?.startsWith("/") === true ? { kind: "start", path: start } : { kind: "home" },
+		start !== undefined && isFullPath(start) ? { kind: "start", path: start } : { kind: "home" },
 	);
 	const [shown, setShown] = useState<Shown>(LOADING);
 	const [more, setMore] = useState(false);

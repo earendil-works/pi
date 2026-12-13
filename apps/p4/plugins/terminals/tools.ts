@@ -5,7 +5,6 @@
 // call a restart cut off runs again (replay safe) and the server answers its first result instead of doing it twice.
 // The waits (quiet, exit, a match) are the server's; `tool-wait.ts` reads them from the arguments.
 
-import { posix } from "node:path";
 import {
 	arr,
 	type Context,
@@ -17,6 +16,7 @@ import {
 	obj,
 	opt,
 	type Reference,
+	resolvedPath,
 	type SessionId,
 	str,
 } from "@earendil-works/p4/v1";
@@ -282,9 +282,9 @@ function readAnswer(read: ToolRead) {
 }
 
 /**
- * Where a new terminal starts: the calling conversation's location, in `cwd` (relative to its folder, or full), its
- * `.` and `..` resolved; refused where the conversation works nowhere, and for a path from a home folder (`~`), which
- * only the machine knows.
+ * Where a new terminal starts: the calling conversation's location, in `cwd` (relative to its folder, or full; by the
+ * rules of the system the result is spelled for, `full-paths.ts`), its `.` and `..` resolved; refused where the
+ * conversation works nowhere, and for a path from a home folder (`~`), which only the machine knows.
  */
 function startAt(location: Location | undefined, cwd: string | undefined): Location {
 	if (location === undefined)
@@ -292,6 +292,6 @@ function startAt(location: Location | undefined, cwd: string | undefined): Locat
 	if (cwd === undefined) return location;
 	if (cwd.startsWith("~"))
 		throw invalid("args", "terminals: `cwd` from a home folder (~) is not known here: give it relative or full");
-	// A full POSIX path made from one (the location's folder) and the model's text: the folder's one minting point.
-	return { machine: location.machine, folder: posix.resolve(location.folder, cwd) as FolderPath };
+	// A full path made from one (the location's folder) and the model's text: the folder's one minting point.
+	return { machine: location.machine, folder: resolvedPath(location.folder, cwd) as FolderPath };
 }

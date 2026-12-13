@@ -2,7 +2,8 @@
 // their number in the session, name, location, opener, opening time, the machine's id of their kept terminal, their
 // program's run and the agents' read cursor; and the agents' keyed calls, so a replayed tool call is done once. Hot
 // details (a screen's title and size, output) never reach it. Server code of this plugin only: it checks no caller
-// (`Terminals` and `TerminalTools` admit and check the machine rule).
+// (`Terminals` and `TerminalTools` admit and check the machine rule). The terminals' table's version 2 takes a Windows
+// folder in a location too (`LocationV1`: POSIX only).
 
 import {
 	and,
@@ -11,6 +12,7 @@ import {
 	epochNow,
 	epochPlus,
 	eq,
+	evolveTable,
 	type FacetHost,
 	int,
 	invalid,
@@ -30,7 +32,7 @@ import {
 	type Tx,
 	union,
 } from "@earendil-works/p4/v1";
-import { Location } from "@earendil-works/p4/v1/harness";
+import { Location, LocationV1 } from "@earendil-works/p4/v1/harness";
 import { TerminalId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { CallKey, TerminalName, TerminalRow, TerminalRun } from "./own.ts";
@@ -123,14 +125,14 @@ export const TerminalsStore = terminalsPlugin.local("store", {
 const TerminalColumn = str<TerminalId>();
 
 /** One row per terminal. Index `by_opened`: a session's terminals in the order they opened. */
-const Terminals = terminalsPlugin.table("terminals", {
+export const TerminalsV1 = terminalsPlugin.table("terminals", {
 	version: 1,
 	columns: {
 		session: SessionId,
 		terminal: TerminalColumn,
 		number: int(),
 		name: str(),
-		location: json(Location, { version: 1 }),
+		location: json(LocationV1, { version: 1 }),
 		opener: json(Caller, { version: 1 }),
 		openedAt: EpochMs,
 		run: json(TerminalRun, { version: 1 }),
@@ -140,6 +142,15 @@ const Terminals = terminalsPlugin.table("terminals", {
 	key: ["session", "terminal"],
 	indexes: { by_opened: ["session", "openedAt"] },
 });
+
+/**
+ * One row per terminal (see `TerminalsV1`), version 2: its location in either system's spelling; a version 1 cell is
+ * one already, read as it is.
+ */
+const Terminals = evolveTable(TerminalsV1, (t) =>
+	// A version 1 cell passed its stricter schema when it was written: a value of this one too.
+	t.json("location", json(Location, { version: 2, migrate: (old) => old as Location })),
+);
 
 /** One row per keyed call of the agents. Index `by_time`: a session's calls by when they began. */
 const Calls = terminalsPlugin.table("calls", {

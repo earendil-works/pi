@@ -48,7 +48,7 @@ it such a data directory is refused). Every Pi but the default takes a free port
 (`pi.json`). `--port <n>` names the port for one start.
 
 A session that names no folder works in This device's home folder: the server user's home (`os.homedir()`, so `$HOME`
-on POSIX systems).
+on POSIX systems, `%USERPROFILE%` on Windows). Folders keep their machine's spelling (`/home/anna`, `C:\Users\anna`).
 
 A Pi of the earlier layout (`~/.pi/p4/<name>`) is not moved for you: stop it, then move `pi.json` and `plugins/` to its
 config directory, `logs/` to its state directory, the vault's key folders (`~/.pi/p4/.<name>.secrets-key-*`) beside

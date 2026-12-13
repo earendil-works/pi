@@ -8,7 +8,9 @@
 // work or a wake is set), the times only move forward, an ended conversation's row and choices go, and a report after A
 // went is `gone`; the things a stored choice names (a location's machine, a model's provider) follow every write of
 // either and go with their rows, read by the thing and by the session; a store written before home was the default
-// (frozen version 1 definitions of the defaults' and A's tables) opens with today's code, its rows read as written.
+// (frozen version 1 definitions of the defaults' and A's tables) opens with today's code, its rows read as written; and
+// one written before Windows folders (the location columns' version 1) reads its POSIX folders as written and stores a
+// Windows folder beside them.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm, stat } from "node:fs/promises";
@@ -52,12 +54,12 @@ import {
 	RunState as RunStateSchema,
 	SessionDefaultsKind,
 } from "../contract.ts";
-import { DefaultsStore } from "../defaults.ts";
+import { RowsV1 as DefaultsRowsV1, DefaultsStore } from "../defaults.ts";
 import type { Report } from "../own.ts";
 import { sessionsPlugin } from "../plugin.ts";
 import sessionsFacet from "../server.ts";
 import { AgentStore, fence } from "../store.ts";
-import { AgentsV2, ConversationsV1, SettingsV1 } from "../tables.ts";
+import { AgentsV2, AgentsV3, ConversationsV1, ConversationsV2, SettingsV1, SettingsV2 } from "../tables.ts";
 import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
 
 let s: SessionsServer;
@@ -974,6 +976,129 @@ describe("a store written at agents version 2 (with stand-in names, before the m
 				[ROOT_CONVERSATION, "Session"],
 				"a version 2 row's main conversation is its root",
 			);
+		});
+	});
+});
+
+describe("a store written before Windows folders (location columns at version 1, POSIX only)", () => {
+	/** The old writers, at the stores' own object names, so the tables are the same ones. */
+	const OldDefaults = sessionsPlugin.local("defaults-store", {
+		version: 1,
+		params: {},
+		members: { put: method(obj({ sessionDefaults: str(), folder: str() })) },
+	});
+	const OldAgents = sessionsPlugin.local("store", {
+		version: 5,
+		params: {},
+		members: { put: method(obj({ agentThing: str(), session: str(), folder: str() })) },
+	});
+	const old = defineFacet((host) => {
+		host.serve(OldDefaults, (_params, self) => {
+			const rows = self.table(DefaultsRowsV1);
+			return {
+				put: ({ sessionDefaults, folder }, ctx) =>
+					self.tx(async (tx) => {
+						const location = { machine: ids.thing("m1", MachineV1), folder: ids.folder(folder) };
+						const defaults = { model: null, location, shared: true, opensWith: null };
+						tx.put(rows, {
+							sessionDefaults: ids.thing(sessionDefaults, SessionDefaultsKind),
+							defaults,
+							machine: location.machine,
+							provider: ids.thing("", ModelProviderV1),
+						});
+						return null;
+					}, ctx),
+			};
+		});
+		host.serve(OldAgents, (_params, self) => {
+			const rows = self.table(AgentsV3);
+			const choices = self.table(SettingsV2);
+			const reported = self.table(ConversationsV2);
+			return {
+				put: ({ agentThing, session, folder }, ctx) =>
+					self.tx(async (tx) => {
+						const thing = ids.thing(agentThing, AgentKind);
+						const location = { machine: ids.thing("m1", MachineV1), folder: ids.folder(folder) };
+						const sub = ids.conversation("7");
+						tx.put(choices, {
+							agentThing: thing,
+							conversation: sub,
+							session: ids.session(session),
+							model: { kind: "unset" },
+							location: { kind: "set", value: location },
+							compaction: { kind: "unset" },
+							machine: location.machine,
+							provider: ids.thing("", ModelProviderV1),
+							name: "",
+						});
+						tx.put(reported, {
+							agentThing: thing,
+							conversation: sub,
+							name: "helper",
+							model: null,
+							location,
+							run: { kind: "idle" },
+							lastActivityAt: ids.epochMs(3),
+							archived: 0,
+						});
+						tx.put(rows, {
+							agentThing: thing,
+							session: ids.session(session),
+							createdAt: ids.epochMs(1),
+							model: null,
+							location,
+							machine: location.machine,
+							provider: ids.thing("", ModelProviderV1),
+							incarnation: "",
+							seq: 0,
+							run: { kind: "idle" },
+							busy: 0,
+							pending: 0,
+							lastMessageAt: ids.epochMs(0),
+							answeredAt: ids.epochMs(0),
+							wakeAt: ids.epochMs(0),
+							standIn: "",
+							main: ROOT_CONVERSATION,
+						});
+						return null;
+					}, ctx),
+			};
+		});
+	});
+
+	it("opens with today's code: the old POSIX folders read as written, a Windows folder is stored beside them", async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-paths-"));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const path = join(dir, "store.sqlite");
+		const folder = "/home/ann/webshop";
+		await on(path, [{ name: SESSIONS, facet: old }], async (host) => {
+			await (await host.get(OldDefaults, {}, context)).put({ sessionDefaults: "d-old", folder }, context);
+			await (await host.get(OldAgents, {}, context)).put({ agentThing: "a-old", session: "s-old", folder }, context);
+		});
+		await on(path, [THINGS, RUNTIME_BASE, { name: SESSIONS, facet: sessionsFacet }], async (host) => {
+			const location = { machine: ids.thing("m1", MachineV1), folder: ids.folder(folder) };
+			const sessionDefaults = ids.thing("d-old", SessionDefaultsKind);
+			const defaults = await host.get(DefaultsStore, {}, context);
+			const read = await defaults.defaults.ofSessionDefaults.page({ sessionDefaults }, 1, context);
+			assert.deepEqual(read.items[0]?.location, location, "the defaults' old folder reads as written");
+			const agentThing = ids.thing("a-old", AgentKind);
+			const agents = await host.get(AgentStore, {}, context);
+			const row = (await agents.agents.one.page({ agentThing }, 1, context)).items[0];
+			assert.deepEqual(row?.location, location, "A's old folder reads as written");
+			const settings = (await agents.settings.ofAgentThing.page({ agentThing }, 10, context)).items;
+			assert.deepEqual(settings[0]?.location, location, "a conversation's old choice reads as written");
+			const reportedRows = (await agents.conversations.ofAgentThing.page({ agentThing }, 10, context)).items;
+			assert.deepEqual(reportedRows[0]?.location, location, "a reported conversation's old folder reads as written");
+
+			const windows = { machine: ids.thing("m1", MachineV1), folder: ids.folder("C:\\Users\\ann\\webshop") };
+			await agents.moveLocation({ agentThing, location: windows }, context);
+			await agents.moveLocation({ agentThing, conversation: ids.conversation("7"), location: windows }, context);
+			const changed = await defaults.setFields({ sessionDefaults, fields: { location: windows } }, context);
+			assert.deepEqual(changed.location, windows);
+			const moved = (await agents.agents.one.page({ agentThing }, 1, context)).items[0];
+			assert.deepEqual(moved?.location, windows, "A's Windows folder is stored and read back");
+			const chosen = (await agents.settings.ofAgentThing.page({ agentThing }, 10, context)).items;
+			assert.deepEqual(chosen[0]?.location, windows, "a conversation's Windows folder is stored and read back");
 		});
 	});
 });

@@ -238,7 +238,7 @@ export class FileServerRun {
 		if (cwd === undefined) return at;
 		const folder = await at.absolutePath(cwd, context);
 		if (!folder.ok) throw folder.error;
-		// A full path on the machine, as its environment resolved it (POSIX: a location's folder starts with `/`).
+		// A full path on the machine, as its environment resolved it, in its system's spelling (`FolderPath`).
 		const there = await harness.env({ machine: this.#location.machine, folder: folder.value as FolderPath }, context);
 		if (there === undefined) throw new NoMachine();
 		return there;

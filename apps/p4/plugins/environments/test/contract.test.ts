@@ -68,14 +68,15 @@ describe("another plugin's machine kind", () => {
 	});
 });
 
-// Version 3 of both: a machine's id checked as `MachineId` (1 to 200 characters), where version 2 took any text.
+// Version 3 of both: a machine's id checked as `MachineId` (1 to 200 characters), where version 2 took any text; the
+// keeper's version 4: its `home` a full path of either system (`FolderPath`).
 describe("the machine picker's list and the keeper", () => {
 	it("change their declaration only with their version", () => {
 		assert.deepEqual(
 			[Machines, MachineKeeper].map(({ name, version, fingerprint }) => [name, version, fingerprint]),
 			[
 				["pi.environments.machines", 3, "c684f2b4b414b031"],
-				["pi.environments.keeper", 3, "3fddf8e80f2d552b"],
+				["pi.environments.keeper", 4, "864c1972f9139fdf"],
 			],
 		);
 	});

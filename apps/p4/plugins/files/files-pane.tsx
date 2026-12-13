@@ -15,7 +15,7 @@
 // The tree's open folders, their listings, its root and its current row stay while the pane moves between its spots.
 
 import { Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type Context, type SessionId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Context, parentPath, pathBelow, type SessionId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
@@ -225,7 +225,8 @@ type SpotProps = {
 
 /** A spot on a phone: its folder's crumbs and rows (a file's: its folder's). */
 function PhoneSpot({ entry, home, folders, uploads, go, onOpen, onUpload, onRoot }: SpotProps) {
-	const folder = entry.kind === "directory" ? entry.path : folderOf(entry.path);
+	// A listed entry's path is full, as its machine spells it.
+	const folder = entry.kind === "directory" ? entry.path : parentPath(entry.path)!;
 	useEffect(() => onRoot(folder), [folder, onRoot]);
 	return (
 		<section className={styles.pane} data-files-path={entry.path}>
@@ -284,12 +285,7 @@ function DesktopSpot({
 /** The tree's root for `entry`: a folder itself; a file's the root kept when the file is below it, else its folder. */
 function rootOf(entry: FileEntry, kept: string | undefined): string {
 	if (entry.kind === "directory") return entry.path;
-	if (kept !== undefined && entry.path.startsWith(kept === "/" ? "/" : `${kept}/`)) return kept;
-	return folderOf(entry.path);
-}
-
-/** The folder holding full path `path`. */
-function folderOf(path: string): string {
-	const slash = path.lastIndexOf("/");
-	return slash <= 0 ? "/" : path.slice(0, slash);
+	if (kept !== undefined && (pathBelow(kept, entry.path)?.length ?? 0) > 0) return kept;
+	// A listed entry's path is full, as its machine spells it.
+	return parentPath(entry.path)!;
 }

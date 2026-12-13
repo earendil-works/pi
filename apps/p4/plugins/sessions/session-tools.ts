@@ -21,6 +21,7 @@ import {
 	bool,
 	type Context,
 	type Ctx,
+	type FolderPath,
 	forbidden,
 	invalid,
 	obj,
@@ -241,7 +242,7 @@ function editSession(here: SessionObjects["here"], agent: SessionObjects["agent"
 type Edit = {
 	readonly name?: string | undefined;
 	readonly model?: ModelChoice | null | undefined;
-	readonly location?: { readonly folder: string; readonly machine?: string | undefined } | null | undefined;
+	readonly location?: { readonly folder: FolderPath; readonly machine?: string | undefined } | null | undefined;
 	readonly shared?: boolean | undefined;
 	readonly opensWith?: ViewId | null | undefined;
 };

@@ -1,7 +1,7 @@
 // A path an answer wrote as the file mention it names (`file-path.ts`), over a stand-in `Files`: placed as the tools
 // place it (full; relative in the working folder, else home; `~/…` in home), a subject only once the machine answers;
 // a refusal (not found) names nothing; any other failure rejects; a path no subject can hold is never asked; the home
-// folder is asked once per read.
+// folder is asked once per read. On a Windows machine the same by its rules: `~\…` in home, `\` or `/` between names.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -12,8 +12,11 @@ import { filePathRead } from "../file-path.ts";
 
 const MACHINE = "machine-1" as MachineId;
 
-/** A stand-in `Files` whose machine has the files `existing`, home `/home/anna`; `failing` fails every ask once. */
-function files(existing: readonly string[], options: { failing?: boolean } = {}) {
+/**
+ * A stand-in `Files` whose machine has the files `existing`, home `home` (`/home/anna` unless given); `failing` fails
+ * every ask once.
+ */
+function files(existing: readonly string[], options: { failing?: boolean; home?: string } = {}) {
 	const asked: string[] = [];
 	let homes = 0;
 	let failing = options.failing === true;
@@ -22,7 +25,7 @@ function files(existing: readonly string[], options: { failing?: boolean } = {})
 		homes: () => homes,
 		home: async () => {
 			homes += 1;
-			return "/home/anna" as FolderPath;
+			return (options.home ?? "/home/anna") as FolderPath;
 		},
 		info: async ({ path }: { path: string }): Promise<FileEntry> => {
 			asked.push(path);
@@ -47,6 +50,18 @@ describe("a written path", () => {
 			machine: MACHINE,
 			path: "/home/anna/notes.md",
 		});
+	});
+
+	it("names a file on a Windows machine by its rules: full, relative, `~/` or `~\\` in home", async () => {
+		const home = "C:\\Users\\anna";
+		const held = files(["C:\\work\\src\\app.ts", "C:\\Users\\anna\\notes.md"], { home });
+		const read = filePathRead(held, MACHINE, "C:\\work");
+		const app = { machine: MACHINE, path: "C:\\work\\src\\app.ts" };
+		assert.deepEqual(await read("src\\app.ts"), app);
+		assert.deepEqual(await read("src/app.ts"), app);
+		assert.deepEqual(await read("C:/work/src/app.ts"), app);
+		assert.deepEqual(await read("~\\notes.md"), { machine: MACHINE, path: "C:\\Users\\anna\\notes.md" });
+		assert.deepEqual(await read("~/notes.md"), { machine: MACHINE, path: "C:\\Users\\anna\\notes.md" });
 	});
 
 	it("asks for the home folder once per read", async () => {

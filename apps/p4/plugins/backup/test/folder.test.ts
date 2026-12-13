@@ -2,6 +2,7 @@
 // writes slots into the folder at its resolved path, names them with this Pi's device, never makes a missing folder
 // (unreachable: a drive or share not connected), and refuses a path that is relative, a file, or inside Pi's own data
 // folder, also through a link; a cancel stays a cancel. A session's backup is deleted as its folder, its copies kept.
+// A Windows machine's folder goes by its rules: a drive's full path, Pi's data folder in any case, `\` joined.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -128,6 +129,34 @@ describe("the folder target", () => {
 			const cancelled = withAbortSignal(AbortSignal.abort(), context);
 			await assert.rejects(folder.open({ machine: world.machine, path: world.folder }, cancelled));
 		});
+	});
+
+	it("takes a Windows machine's folder by its rules: a drive's path, Pi's data in any case, a session's folder", async () => {
+		const removed: string[] = [];
+		// A stand-in Windows machine: every path is a folder at the path asked; the open reads `canonicalPath`,
+		// `fileInfo` and `hidden`, a session's delete `remove`.
+		const host = {
+			env: {
+				canonicalPath: async (path: string) => ({ ok: true, value: path }),
+				fileInfo: async () => ({ ok: true, value: { kind: "directory" } }),
+				remove: async (path: string) => {
+					removed.push(path);
+					return { ok: true, value: undefined };
+				},
+			},
+			hidden: ["C:\\Users\\ann\\.pi\\p4"],
+		};
+		const folder = folderTarget(
+			async () => host as unknown as MachineHost,
+			async () => DEVICE,
+		);
+		const open = (path: string) => folder.open({ machine: "m", path }, context);
+		assert.equal(outcome(await open("Backups")), "invalid notAbsolute");
+		assert.equal(outcome(await open("c:\\users\\ann\\.pi\\p4\\backups")), "invalid insidePiData");
+		const result = await open("D:\\Backups\\");
+		assert.ok(result.kind === "open");
+		await result.target.deleteSession(ids.session("s1"), context);
+		assert.deepEqual(removed, ["D:\\Backups\\s1"]);
 	});
 
 	it("passes on a machine's own cancel of a file read as a cancel", async () => {

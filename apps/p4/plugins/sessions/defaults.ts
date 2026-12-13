@@ -4,17 +4,21 @@
 // provider) are indexed columns, so a move's report counts the defaults naming a thing without reading every row
 // (`references.ts`). `nearestDefaults` reads the nearest one at or above a workspace, as the server: the session
 // workspace kind's `making` where a session is made (`session.ts`), the coding plugin's project kind for what a
-// project's own Defaults leave out.
+// project's own Defaults leave out. The table's version 2 takes a Windows folder in its location too (`LocationV1`:
+// POSIX only).
 
 import {
 	arr,
+	bool,
 	type Ctx,
 	eq,
+	evolveTable,
 	type FacetHost,
 	idOf,
 	inArray,
 	json,
 	method,
+	nul,
 	obj,
 	type P4Principal,
 	queries,
@@ -24,12 +28,22 @@ import {
 	ThingId,
 	ThingsList,
 	type Tx,
+	union,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { LocationV1 } from "@earendil-works/p4/v1/harness";
 import type { ProviderId } from "@earendil-works/p4/v1/providers";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { DefaultsFields, FIRST_DEFAULTS, SessionDefaults, SessionDefaultsId, SessionDefaultsKind } from "./contract.ts";
+import {
+	DefaultsFields,
+	FIRST_DEFAULTS,
+	ModelChoiceOrNull,
+	SessionDefaults,
+	SessionDefaultsId,
+	SessionDefaultsKind,
+	ViewOrNull,
+} from "./contract.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import { machineOf, providerOf } from "./tables.ts";
 
@@ -37,17 +51,38 @@ import { machineOf, providerOf } from "./tables.ts";
  * Each defaults thing's values, and the things they name (`machine`, `provider`: `NO_MACHINE`, `NO_PROVIDER` for none;
  * indexes `by_machine`, `by_provider`).
  */
-const Rows = sessionsPlugin.table("defaults", {
+export const RowsV1 = sessionsPlugin.table("defaults", {
 	version: 1,
 	columns: {
 		sessionDefaults: SessionDefaultsId,
-		defaults: json(SessionDefaults, { version: 1 }),
+		// As version 1 stored them: a POSIX folder only.
+		defaults: json(
+			obj({
+				model: ModelChoiceOrNull,
+				location: union([LocationV1, nul()]),
+				shared: bool(),
+				opensWith: ViewOrNull,
+			}),
+			{ version: 1 },
+		),
 		machine: str<MachineId>(),
 		provider: str<ProviderId>(),
 	},
 	key: ["sessionDefaults"],
 	indexes: { by_machine: ["machine", "sessionDefaults"], by_provider: ["provider", "sessionDefaults"] },
 });
+
+/**
+ * Each defaults thing's values (see `RowsV1`), version 2: a location in either system's spelling; a version 1 cell is
+ * one already, read as it is.
+ */
+const Rows = evolveTable(RowsV1, (t) =>
+	t.json(
+		"defaults",
+		// A version 1 cell passed its stricter schema when it was written: a value of this one too.
+		json(SessionDefaults, { version: 2, migrate: (old) => old as SessionDefaults }),
+	),
+);
 
 /** A defaults thing as a move's report reads it: its id and the things its values name (none: `NO_MACHINE`, ...). */
 export const DefaultsNames = obj({

@@ -1,10 +1,19 @@
 // Where a terminal runs or opens, in plain words: the machine's name and the folder ("This device · ~/webshop"), the
 // folder as `~` or `~/…` below the machine's home once that home is known, and of a deep folder only its last two
-// segments ("…/T/p4-terminals-pane-9zZfRB", "~/…/apps/p4"); the words come with the whole path for a tooltip. The home
+// segments ("…/T/p4-terminals-pane-9zZfRB", "~/…/apps/p4"; split by the folder's system's separator, `full-paths.ts`);
+// the words come with the whole path for a tooltip. The home
 // is asked once per held `Files` (the files plugin's server object reaches the machine: one per grant of its reference,
 // shared by every caller on the page), as the folder picker's words do; until it is known, or for a reader the machine rule keeps out, the folder reads from its root.
 
-import { BACKGROUND_CONTEXT, type FolderPath, type Static, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT,
+	type FolderPath,
+	fromHome,
+	pathBelow,
+	pathParts,
+	type Static,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import type { MachineId, MachineRow } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
 import { type PlainAccess, useHeld, useMessages } from "@earendil-works/p4/v1/web";
@@ -39,30 +48,30 @@ export function useFolderWords(workspace: WorkspaceId, place: TerminalPlace | un
 	const home = useHome(workspace, place?.machine);
 	if (place === undefined) return undefined;
 	if (place.folder === undefined) return { text: HOME, full: HOME };
-	const below = belowHome(place.folder, home);
-	return { text: lastSegments(below), full: below };
+	const full = (home === undefined ? undefined : fromHome(place.folder, home)) ?? place.folder;
+	return { text: lastSegments(place.folder, home), full };
 }
 
 /** How a home folder reads. */
 const HOME = "~";
 
-/** `folder` as `~` or `~/…` when it is `home` or below it, else as it is. */
-function belowHome(folder: FolderPath, home: FolderPath | undefined): string {
-	if (home === undefined) return folder;
-	if (folder === home) return HOME;
-	return folder.startsWith(`${home}/`) ? `${HOME}${folder.slice(home.length)}` : folder;
-}
-
 /** The segments of a deep folder its words keep: its last ones. */
 const KEPT_SEGMENTS = 2;
 
-/** `folder` (`~/…` or from the root) cut to its last segments after `…/` when it is deeper (`~/…/` below the home). */
-function lastSegments(folder: string): string {
-	const segments = folder.split("/");
-	// One more: the root's empty segment, or `~`.
-	if (segments.length <= KEPT_SEGMENTS + 1) return folder;
-	const kept = segments.slice(-KEPT_SEGMENTS).join("/");
-	return segments[0] === HOME ? `${HOME}/…/${kept}` : `…/${kept}`;
+/**
+ * `folder` from `home` (`~…`) or its root, cut to its last segments after `…` when it is deeper (`~/…/apps/p4`,
+ * `…/T/x`; `…\T\x` on Windows).
+ */
+function lastSegments(folder: FolderPath, home: FolderPath | undefined): string {
+	const parts = pathParts(folder);
+	if (parts === undefined) return folder;
+	const said = home === undefined ? undefined : fromHome(folder, home);
+	const below = home === undefined || said === undefined ? undefined : pathBelow(home, folder);
+	const names = below ?? parts.names;
+	if (names.length <= KEPT_SEGMENTS) return said ?? folder;
+	const { separator } = parts.rules;
+	const kept = names.slice(-KEPT_SEGMENTS).join(separator);
+	return below === undefined ? `…${separator}${kept}` : `${HOME}${separator}…${separator}${kept}`;
 }
 
 /** Machine `machine`'s home once reached through `Files { workspace, machine }`; none until then or ever. */

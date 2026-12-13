@@ -14,6 +14,7 @@ import {
 	bool,
 	type EpochMs,
 	FolderPath,
+	FULL_PATH_PATTERN,
 	int,
 	lit,
 	method,
@@ -32,8 +33,8 @@ import { filesPlugin } from "./plugin.ts";
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
 
-/** A full path on a machine (POSIX: starting with `/`), a file's or a folder's, checked at the wire. */
-export const FilePath = str({ min: 1, max: 4096, pattern: "^/" });
+/** A full path on a machine in its system's spelling (`FolderPath`'s), a file's or a folder's, checked at the wire. */
+export const FilePath = str({ min: 1, max: 4096, pattern: FULL_PATH_PATTERN });
 
 /**
  * A name of an entry in a folder: no `/`, `\\` or NUL, never `.` or `..` (what the routes' addresses take as a name),
@@ -158,7 +159,7 @@ export const Files = filesPlugin.remote("files", {
 		 * Folder `folder`'s entries whose names best match `prefix` (all for an empty one), read once within a bound,
 		 * folders first: the `@` path completion's one step.
 		 */
-		complete: method(obj({ folder: FilePath, prefix: str({ max: 255, pattern: "^[^/]*$" }) }), FilesCompleted),
+		complete: method(obj({ folder: FilePath, prefix: str({ max: 255, pattern: "^[^/\\\\]*$" }) }), FilesCompleted),
 		/** File `path`'s content: its text when it is UTF-8 of at most `FILES_TEXT_MAX` bytes, else only its size. */
 		read: method(obj({ path: FilePath }), FileContent),
 		/**
