@@ -628,7 +628,7 @@ thingServer(host, NotesKind, {
 | Field | Gets | Does |
 |---|---|---|
 | `implement` | `{ thing, workspace, caller, granted, self }` | one thing's members for one caller, those of its interface included (section 7). `workspace`: where the caller holds it; `granted`: the ticks granted and the members they give (section 3). The kind's own data is in its own store, keyed by thing |
-| `making` | `{ thing, workspace, input, by }`, `ctx` | before the commit that makes the thing: prepares its contents. `workspace`: where it is made (a workspace kind gets `{ workspace: the new id, parent }`, section 8). A throw makes nothing. May answer `{ view }` (its own default view). Written down first (a `pi.things.making` job, section 23), so a make that doesn't stand runs `deleted` and retires the secrets it wrote; a workspace kind's `making` without a `deleted` is not (the things the workspace is made with still are, each by its own kind) |
+| `making` | `{ thing, workspace, input, by }`, `ctx` | before the commit that makes the thing: prepares its contents. `workspace`: where it is made (a workspace kind gets `{ workspace: the new id, parent }`, section 8). A throw makes nothing. May answer `{ view }` (its own default view). Written down first (a `pi.things.making` job, section 23), so a make that doesn't stand runs `deleted` and retires the secrets it wrote; a workspace kind's `making` without a `deleted` is not (the things the workspace is made with still are, each by its own kind). Prepares only what the thing's own `deleted` clears (rows keyed by the thing), never a workspace-only row left to `workspaceGone` (section 22) |
 | `made` | the same, `ctx` (a workspace kind's gets `{ workspace /* the new one */, parent, by }` and no input, section 8) | after the commit; waits while no plugin serves the kind, or while the code registered can't read the stored input; a throw is tried again with backoff (1 s doubling to 60 s) until it succeeds; ends when the thing is removed; writes rows keyed by the thing, and per-workspace rows only as updates of rows still there (section 22) |
 | `deleted` | `thing`, `ctx` | after the thing went (section 22), also when a make was refused after `making` wrote; retried, and run again after calls on the thing that ran beside it; safe to repeat |
 | `workspaceGone` *(reference)* | `workspace`, `ctx` | clears what the kind kept per workspace; retried, and run again after calls on things held in the workspace that ran beside it |
@@ -6363,9 +6363,10 @@ a call on N writes once, then works on ─ N removed ─ deleted(N) clears ─ t
    beside it; then the job finishes. A late write is therefore removed by the next run. A removed workspace's own
    `deleted` and its `workspaceGone` telling run the same way under the workspace's id, so a write through a thing held
    in it (a session's agent thing writing the session's row) is removed too. The counts are **one set per server
-   process**: the things layer's facet (base code, never reloaded live) makes it, so a kind plugin's reload keeps them
-   and a call still draining on the old code is waited for. Only a test that reloads `pi.things` itself starts fresh
-   counts.
+   process**: the things layer's facet (base code, never reloaded live) makes it and serves it base-internal
+   (`pi.things.calls`); each kind's contributor object reads it once per load of the kind's plugin, for that load's
+   thing objects. A kind plugin's reload keeps the counts, and a call still draining on the old code is waited for.
+   Only a test that reloads `pi.things` itself starts fresh counts.
 4. **Restart:** a run cut off by a restart is run again at the start; the counts start empty (nothing from before a
    restart still runs), so that run is the last.
 5. **Server callers:** the server's admission on a thing denies once the thing's row is gone, or once the workspace
@@ -6373,14 +6374,16 @@ a call on N writes once, then works on ─ N removed ─ deleted(N) clears ─ t
    can't start new calls writing for a removed thing or workspace; persons and agents are denied through what they
    are given.
 
-Cost: a budget of about 150 ns per method call for the two counts (`bench/deletion.ts` checks it before landing);
-per call about 360 bytes over an awaited call unwrapped (the reaction to its answer that ends the count, and each
-id's map entry, added at its first call and dropped when its last ends), the same whether calls repeat one thing or go
-round many; no entry object (a count is a number per id while calls run under it), an entry per id only while a
-cleanup watches it; per held object, its declared read of the counts' registry and one wrapper per method, made once
-per object; per server reference, the admission's one live read of the line of the workspace it is held in, beside
-the thing's row; nothing per state read or event. Normally one hook run per delete; one
-more per round of calls beside it. The kinds' own gone tables (notes, checklist, canvas) go.
+Cost (`bench/deletion.ts`, on an idle machine): about 95 ns per method call for the two counts, 24 ns of it the
+workspace's (the budget: 150 ns), and about 360 bytes over an awaited call unwrapped (the reaction to its answer that
+ends the count, and each id's map entry, added at its first call and dropped when its last ends), the same whether
+calls repeat one thing or go round many; no entry object (a count is a number per id while calls run under it), an
+entry per id only while a cleanup watches it; per held object, one wrapper per method, made once per object (about
+380 bytes for the test board's 6 methods: `bench/things.ts`, heap per held thing 17,095 against 16,712 bytes); per
+server reference, the admission's one live read of the line of the workspace it is held in, beside the thing's row;
+nothing per state read or event.
+Normally one hook run per delete; one more per round of calls beside it. The kinds' own gone tables (notes,
+checklist, canvas) go.
 
 **Limits.** An orphan lives until the call that wrote it ends, plus one run. Any long call on a thing held in
 workspace W (a stream, a spared call working on) holds W's `deleted` and `workspaceGone` until it ends; a call that
@@ -6400,7 +6403,9 @@ calls are not counted (below).
 - A thing object's own routines write updates only, for the same reason.
 - **A `made` hook writes rows keyed by its thing**, and touches per-workspace rows only as updates of rows that still
   exist: it is retried until it succeeds, also after its thing moved out of a workspace that went since, so a put of
-  that workspace's row would bring it back after its `workspaceGone`.
+  that workspace's row would bring it back after its `workspaceGone`. **`making` likewise prepares only rows keyed by
+  its thing**: a refused make clears by the thing's id, so a workspace-only row it put would be left to a
+  `workspaceGone` that may have run already.
 - **A method never waits for its own thing's or workspace's retirement:** the retirement waits for the method, so
   neither would end.
 

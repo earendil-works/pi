@@ -25,7 +25,8 @@ export class RunningCalls {
 	 * Calls `call(first, second)` counted under `thing` and under `workspace` (once when they are one id): counted from
 	 * now until its answer settles, whatever it ends in; returns that answer. Takes the method and its two arguments
 	 * (Chord calls a method with `(args, ctx)`, one without arguments with `(ctx)`), so a call allocates no argument
-	 * array or entry: only the reaction to its answer that ends the count (`bench/deletion.ts` measures it).
+	 * array or entry object: the reaction to its answer that ends the count, and each id's map entry while calls run
+	 * under it (`bench/deletion.ts` measures both).
 	 */
 	run<A, B, R>(
 		thing: string,

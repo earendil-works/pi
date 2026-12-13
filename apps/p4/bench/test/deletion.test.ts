@@ -1,8 +1,8 @@
 // The deletion bench (`bench/deletion.ts`) in the result format: run quick, it records what counting a call costs
-// (calls per second unwrapped, counted under its thing alone, under its thing and workspace, and rotating over 1,000 things;
-// the time it adds, within its budget of 150 ns; the heap per awaited call, counted and unwrapped), a held reference's
-// no-op method, a delete with no call beside it, the runs per thing of deletes with a call beside each and the entries
-// left, and the entries left after calls over 1,000 things.
+// (calls per second unwrapped, counted under its thing alone, under its thing and workspace, and rotating over 1,000
+// things; the time it adds, within its budget of 150 ns; the heap per awaited call, unwrapped, counted on one thing and
+// counted rotating over 1,000 things), a held reference's no-op method, a delete with no call beside it, the runs per
+// thing of deletes with a call beside each and the entries left, and the entries left after calls over 1,000 things.
 // Rates with the default -10 %, times +10 %, bytes per call +8, counts any increase.
 
 import assert from "node:assert/strict";

@@ -3328,19 +3328,25 @@ builds it.
        ran beside them, until a run had none. Rejected: per thing only, leaving the per-workspace writes (a session's
        agent thing writing its session's row, a kind's per-workspace rows written through a call on a thing held there)
        to the "update existing rows" rule: a call inserting such a row is not covered by it. The cost: one more map
-       update per call, within a budget of about 150 ns per call for both (`bench/deletion.ts` checks it before
-       landing); per call about 360 bytes over the call unwrapped (the reaction to its answer that ends the count, and
-       each id's map entry added and dropped), no entry object (a count is a number per id while calls run under it);
-       per held object its declared read of the counts' registry and one wrapper per method; per server reference one
-       live read of its holder workspace's line. Rejected: keeping ids whose calls ended for reuse (it saved about 160
-       bytes per call repeating one thing but cost about 120 more going round many, measured with the bench's rotating
-       calls), and an `async` wrapper (about 430 bytes per call). An older holder's replacement of a removed method
-       counts from its entry until it settles, however many current methods it awaits.
+       update per call: about 95 ns per call for both, 24 ns of it the workspace's, within the budget of 150 ns
+       (`bench/deletion.ts`, idle machine); per call about 360 bytes over the call unwrapped (the reaction to its
+       answer that ends the count, and each id's map entry added and dropped), no entry object (a count is a number per
+       id while calls run under it); per held object one wrapper per method (about 380 bytes for 6 methods,
+       `bench/things.ts`); per server reference one live read of its holder workspace's line. Rejected: keeping ids
+       whose calls ended for reuse (it saved about 160 bytes per call repeating one thing but cost about 120 more going
+       round many, measured with the bench's rotating calls), and an `async` wrapper (about 430 bytes per call). An
+       older holder's replacement of a removed method counts from its entry until it settles, however many current
+       methods it awaits.
      - **One set per server process**, made and served (base-internal, `pi.things.calls`) by the things layer's facet,
        base code never reloaded live: a kind plugin's reload keeps the counts, so a call draining on the old code is
        still waited for. Rejected: counts per kind plugin generation, which lose a draining call when the things layer
        and the kind reload together, and a separate base registry beside it (the things layer is the base now). Only a
        test reloading `pi.things` starts fresh counts.
+     - **Each kind's contributor object reads the counts' registry, once per load of its plugin**, and that load's
+       thing objects use its reference, reading its value at each call: the contributor reloads with the kind's
+       plugin, so the reference never outlives the objects using it. Rejected: a registry read in each thing object's
+       factory (a declared dependency per attempt: about 780 bytes per held object, measured), and one count at module
+       level (outside the facet that serves it). Chord exposes no host to key a table of its own by.
      - **A spared call is why the count follows the handler, not the abort:** a call that committed before the removal
        is spared by the denial (Chord's "a call that committed answers"), its context not aborted, so its later writes
        land after the clear; the count holds the run until its handler settles. A call that had not committed is
@@ -3354,4 +3360,5 @@ builds it.
      - **`made`'s writes are a rule, not machinery**: `made` writes rows keyed by its thing and touches
        per-workspace rows only as updates of rows still there; it is retried, also after its thing moved out of a
        workspace that went since. Rejected: holding a workspace's cleanup for the pending makes of things that lived
-       there (their retries and restarts too): machinery for a case no kind needs.
+       there (their retries and restarts too): machinery for a case no kind needs. `making` likewise prepares only rows
+       keyed by its thing: a refused make clears by the thing's id, never a workspace-only row.

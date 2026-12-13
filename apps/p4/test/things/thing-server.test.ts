@@ -45,7 +45,7 @@ import { KindHooks, ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { collected, eventually } from "../until.ts";
 import { DEVICES, Device, REMOTE, Remote } from "./devices.ts";
-import { BOARD_PATH, Board, FAIL, HOOKS, TestArea, TestLeaf } from "./kinds.ts";
+import { BOARD_PATH, Board, FAIL, GATE, HOOKS, TestArea, TestLeaf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
@@ -214,6 +214,37 @@ describe("a kind's object's calls (target §22)", () => {
 		} finally {
 			onThing!.release();
 			inPi!.release();
+		}
+	});
+
+	it("a kind plugin's reload keeps counting: a call draining on the old code, then one on the new", async () => {
+		const thing = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
+		const [onThing] = await watching(thing);
+		const held = Promise.withResolvers<void>();
+		GATE.wait = held.promise;
+		try {
+			const ref = await w.host.get(Board.contract, { workspace: pi, thing }, context);
+			const draining = ref.doWrite!(context).catch(() => null);
+			await eventually(
+				() => onThing!.mark().running,
+				(running) => running === 1,
+			);
+			// The reload waits for the old code's call to drain: it is still counted meanwhile.
+			const reloaded = w.reload(BOARD_PATH, context);
+			assert.equal(onThing!.mark().running, 1, "a call draining on the old code is still counted");
+			held.resolve();
+			await draining;
+			await reloaded;
+			assert.equal(onThing!.mark().running, 0);
+			GATE.wait = undefined;
+			await until(ref.state, (state) => state.kind === "live", within("the holder on the new code", context));
+			await ref.doWrite!(context);
+			assert.equal(onThing!.mark().starts, 2, "a call on the new code is counted in the same count");
+			ref.release();
+		} finally {
+			held.resolve();
+			GATE.wait = undefined;
+			onThing!.release();
 		}
 	});
 

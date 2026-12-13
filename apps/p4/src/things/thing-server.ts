@@ -112,7 +112,14 @@ export function thingServer<C extends Contract, I, F = undefined>(
 		if (owner.kind !== Kind.name) throw new Error(`${Kind.name}: thing value ${owner.name} is of kind ${owner.kind}`);
 		serveThingValue(host, owner);
 	}
+	// The process's running calls (`calls.ts`), as this kind's contributor object declares them: once per kind and load,
+	// not once per thing object (a registry read in each object's factory cost about 800 bytes per held object). Sound
+	// because the contributor reloads with the kind's plugin: a load's thing objects use its own contributor's
+	// reference, which never outlives them; each call reads `.value` as it starts. A thing object's factory runs after
+	// the contributor's: the kind is known (its data) only once the contributor ran.
+	let counts: NativeWatchable<RunningCalls> | undefined;
 	contribute(host, `${Kind.name}.kind`, (self) => {
+		counts = self.registry(ThingCalls);
 		self.contribute(ThingKinds, registered);
 		// The store hands `making` an input checked against `Kind.info.input`: the registry's hooks take any.
 		const { making, deleted, ...rest } = hooks as ServerHooks<unknown>;
@@ -134,7 +141,7 @@ export function thingServer<C extends Contract, I, F = undefined>(
 		{ granted, caller, name }: Granted<C, ThingAdmitted>,
 		self: Self<P4Principal>,
 	) => {
-		const calls = self.registry(ThingCalls);
+		const calls = counts!;
 		// The members as the kind wrote them (any shape Chord accepts), its methods replaced by counted ones, and `name`.
 		const members: Record<string, unknown> = {
 			...implement({ thing: thing as KindId<C, F>, workspace, caller, granted, self }),

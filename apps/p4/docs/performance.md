@@ -20,8 +20,10 @@ The benches on main, each with a header saying what it measures and how: `skelet
 idle memory), `runner` (20 workers, rollouts), `apply`, `harness` (the worker's memory test), `codemode`, `things`
 (the access index, heap per held thing), `lists`, `archive`, `move`, `sessions`, `session-lists`, `environments`,
 `providers`, `route`, `backup`, `deletion` (what counting the calls running on a thing costs per awaited call, in
-time and heap, against the call unwrapped: the reaction ending the count, about 200 bytes; deletes beside calls) and
-`transcript` (in a browser).
+time and heap, against the call unwrapped: about 95 ns, within its 150 ns budget, and about 360 bytes, the reaction
+ending the count and the id's map entry, repeating one thing or going round many; deletes beside calls; with `things`'
+heap per held thing, about 380 bytes per held object for the method wrappers of a 6-method kind) and `transcript` (in
+a browser).
 
 On a running Pi the server's and the workers' hosts are made with no telemetry adapter (`startServer` in
 `src/server.ts`, `open` in `src/worker.ts`), so Chord's NOOP adapter records nothing there. Counters are read only where
