@@ -42,6 +42,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	editor,
 	Group,
 	type GroupId,
 	type Host,
@@ -57,6 +58,7 @@ import {
 	type Party,
 	type PersonId,
 	type PluginName,
+	participant,
 	plugin,
 	type Reference,
 	type Role,
@@ -68,10 +70,11 @@ import {
 	str,
 	ThingId,
 	until,
+	viewer,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { Gives, OneThing, Things, thingServer, workspaceServer } from "@earendil-works/p4/v1/server";
+import { callerKey, Gives, OneThing, Things, thingServer, workspaceServer } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT, type TelemetryContext } from "@earendil-works/pi-telemetry";
 import { ThingsStore } from "../src/things/contract.server.ts";
@@ -324,10 +327,13 @@ async function drive(): Promise<void> {
 
 /** One run of `side` in a process of its own (with `--expose-gc`, for the heap readings), its samples. */
 function runOf(side: SideName, telemetry: "none" | "recorded"): Samples {
+	// Not as a test's child: the side imports the tests' helpers (`node:test`'s mock), whose runner would then write
+	// its own report to stdout in place of the samples (a quick run under `bench/test/things.test.ts`).
+	const { NODE_TEST_CONTEXT: _, ...env } = process.env;
 	const child = spawnSync(
 		process.execPath,
 		[...process.execArgv, "--expose-gc", import.meta.filename, "--side", side, "--telemetry", telemetry],
-		{ encoding: "utf8", timeout: 900_000 },
+		{ encoding: "utf8", timeout: 900_000, env },
 	);
 	if (child.status !== 0) throw new Error(`${side}: ${child.stderr}`);
 	return JSON.parse(child.stdout.trim().split("\n").at(-1)!) as Samples;
@@ -359,13 +365,35 @@ const Bare = benchPlugin.thing("bare", {
 const Shared = benchPlugin.local("shared", { version: 1, params: { thing: ThingId }, members: { title: str() } });
 
 /**
- * The baseline's admission: Read, what every p4 holder of the seed gets (the board's default ticks; each side asserts
- * it before measuring), so both sides hold the same granted members.
+ * The ticks each hold of S2 is granted, by the roles (target §11) on the test board (`test/things/kinds.ts`: Read at
+ * Viewer, Write at Participant, Draw at Editor, Bash for agents at Participant, Look for people at Viewer): a session's
+ * agents are Editor of their session, the persons Editor of their team (through its groups); a board living where
+ * the holder's role is, or below it, gives the rung's ticks (agents: Read, Write, Draw, Bash; persons: Read, Write,
+ * Draw, Look); one from above gives at most Participant's (agents: Read, Write, Bash; persons: Read, Write, Look).
+ * Each side asserts every hold's grant against it before measuring, and the baseline admits each hold with it, so both
+ * sides hold the same granted members.
  */
-const READ = allow({ granted: ["read"], caller: { kind: "server" }, name: "" });
+function ticksOf(holder: Holder, thing: ThingId): readonly BoardTick[] {
+	const own: BoardTick = holder.principal.kind === "worker" ? "bash" : "look";
+	const ticks: BoardTick[] = [own, "read", "write"];
+	if (holder.here.has(thing)) ticks.push("draw");
+	return ticks.sort();
+}
 
-/** What every hold of the seed is granted, on each side: Read and the member it gives (compared like with like). */
-const GRANTED = ["doRead", "read"];
+/** The board's ticks S2's holders get (`ticksOf`). */
+type BoardTick = "read" | "write" | "draw" | "bash" | "look";
+
+/** What `ticks` grant on the board: the ticks and the method each gives (Chord's closure), sorted. */
+function grantedOf(ticks: readonly BoardTick[]): string {
+	const methods = ticks.map((tick) => `do${tick[0]!.toUpperCase()}${tick.slice(1)}`);
+	return [...ticks, ...methods].sort().join();
+}
+
+/** The baseline's grant of each hold (`ticksOf`), by holder and thing: set before the holds, read by its admission. */
+const BASELINE_TICKS = new Map<string, readonly BoardTick[]>();
+
+/** A hold's key in `BASELINE_TICKS`. */
+const holdKey = (principal: P4Principal, thing: ThingId) => `${callerKey(principal)} ${thing}`;
 
 const bareFacet = defineFacet((host) => {
 	host.serve(Shared, ({ thing }) => ({ title: constant(thing) }));
@@ -382,7 +410,16 @@ const bareFacet = defineFacet((host) => {
 			doBash: async () => null,
 			doLook: async () => null,
 		}),
-		{ admit: ({ thing }, _principal, self) => self.derive([self.get(Shared, { thing }).title], () => READ) },
+		{
+			admit: ({ thing }, principal, self) =>
+				self.derive([self.get(Shared, { thing }).title], () =>
+					allow({
+						granted: [...BASELINE_TICKS.get(holdKey(principal, thing))!],
+						caller: { kind: "server" },
+						name: "",
+					}),
+				),
+		},
 	);
 });
 
@@ -394,10 +431,11 @@ const DeviceTwin = benchPlugin.thing("device-twin", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable"), address: str() },
 	methods: { setAddress: method(Address), doUse: method(undefined, str()) },
+	// The remote device's rungs (its interface's Use and Work, its own Edit: `test/things/devices.ts`).
 	ticks: {
-		use: { label: LABEL, for: "people", gives: ["doUse"] },
-		work: { label: LABEL, for: "agents" },
-		edit: { label: LABEL, for: "people", gives: ["address", "setAddress"] },
+		use: { label: LABEL, for: "people", gives: ["doUse"], atLeast: participant },
+		work: { label: LABEL, for: "agents", atLeast: viewer },
+		edit: { label: LABEL, for: "people", gives: ["address", "setAddress"], atLeast: editor },
 	},
 });
 
@@ -551,8 +589,13 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 	};
 }
 
-/** A holder of S2: its principal, where it holds, what. */
-type Holder = { readonly principal: P4Principal; readonly workspace: WorkspaceId; readonly things: ThingId[] };
+/** A holder of S2: its principal, where it holds, what, and which of those live there (the rest come from above). */
+type Holder = {
+	readonly principal: P4Principal;
+	readonly workspace: WorkspaceId;
+	readonly things: ThingId[];
+	readonly here: ReadonlySet<ThingId>;
+};
 
 /** S2 written through the side's store; who holds what. */
 async function seed(side: BenchSide) {
@@ -594,6 +637,7 @@ async function seed(side: BenchSide) {
 			principal: { kind: "worker", session: session.id },
 			workspace: session.id,
 			things: await side.boards(session.id, callerKeyOf({ kind: "agent", session: session.id })),
+			here: new Set(session.things),
 		});
 	}
 	for (let i = 0; i < 30; i++) {
@@ -603,6 +647,7 @@ async function seed(side: BenchSide) {
 			principal: { kind: "person", person: person, name: "p" },
 			workspace: session.id,
 			things: [...piThings.slice(0, 12), ...session.things],
+			here: new Set(session.things),
 		});
 	}
 	return { holders, piThings, sessions, persons, groups };
@@ -665,13 +710,22 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 	const before = await heap();
 	const reads = counted("pi.things.access.reads");
 	const t0 = performance.now();
-	const held: { principal: P4Principal; thing: ThingId; ref: Reference<typeof Board.contract> }[] = [];
-	for (const [i, { principal, workspace, things }] of holders.entries()) {
+	for (const holder of holders)
+		for (const thing of holder.things) BASELINE_TICKS.set(holdKey(holder.principal, thing), ticksOf(holder, thing));
+	const held: {
+		principal: P4Principal;
+		thing: ThingId;
+		ref: Reference<typeof Board.contract>;
+		expected: string;
+	}[] = [];
+	for (const [i, holder] of holders.entries()) {
+		const { principal, workspace, things } = holder;
 		for (const thing of things) {
 			held.push({
 				principal,
 				thing,
 				ref: clients[i]!.hold(contract, { workspace, thing } as never, context) as never,
+				expected: grantedOf(ticksOf(holder, thing)),
 			});
 		}
 	}
@@ -680,9 +734,9 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 	result.holds = held.length;
 	result.perHoldKiB = ((await heap()) - before) / held.length;
 	// Every compared hold has the same grant on every side, or the heap per hold compares different members.
-	for (const { ref } of held) {
-		const granted = [...ref.granted].sort();
-		if (granted.join() !== GRANTED.join()) throw new Error(`a hold granted ${granted.join()}, not ${GRANTED.join()}`);
+	for (const { ref, expected } of held) {
+		const granted = [...ref.granted].sort().join();
+		if (granted !== expected) throw new Error(`a hold granted ${granted}, not ${expected}`);
 	}
 	if (recorder !== undefined) result.coldReads = counted("pi.things.access.reads") - reads;
 	if (which !== "p4-baseline")
