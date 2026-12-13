@@ -33,7 +33,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   with a state and a method", "I want to say who may do what: ticks and their rungs", "I want to say who may make one,
   and what a make hands over", "I want to test my kind's server side"; a setting, one thing in Pi, events or a later
   change only when you need them. Its tests: `testing.md` "A kind's tests".
-- **target-api:** §3, §4, §24; §14 for lists. Changing stored data: the next task.
+- **target-api:** §3, §4, §24; §5 for its view, §14 for lists. Changing stored data: the next task.
 - **Source:** notes, the model kind: `plugins/notes/contract.ts` (`NotesKind`), `store.ts` (`NotesStore`),
   `server.ts` (a paged list per caller `notesList`, a page read now `pageOf`); tested in `test/server.test.ts`, its
   plans in `test/plans.test.ts` (the `notes.ofNotebook` rows). The smallest
