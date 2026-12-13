@@ -23,7 +23,7 @@ final class P4 {
 	}
 
 	/// How long the Pis have to print their port lines, over both tries.
-	private static let startLimit: TimeInterval = 120
+	private static let startLimit: Duration = .seconds(120)
 
 	/// Starts a server for each of the Pis named `pis` and waits until each listens: it printed its port line.
 	///
@@ -33,11 +33,12 @@ final class P4 {
 	/// - Throws: `Failure` when one did not listen in time, with the servers' error output; on a failure nothing it
 	///   started is left.
 	static func start(pis: [String]) async throws -> P4 {
-		let deadline = Date.now.addingTimeInterval(startLimit)
+		let deadline = ContinuousClock.now + startLimit
 		do {
 			return try await start(pis: pis, until: deadline)
 		} catch {
-			guard Date.now < deadline else { throw error }
+			guard ContinuousClock.now < deadline else { throw error }
+			print("p4's first start failed, trying once more: \(error)")
 			return try await start(pis: pis, until: deadline)
 		}
 	}
@@ -46,7 +47,7 @@ final class P4 {
 	///
 	/// A server that ends while another still starts is seen only at the deadline: the output ends with the last
 	/// server, and bash 3.2 has no `wait -n`.
-	private static func start(pis: [String], until deadline: Date) async throws -> P4 {
+	private static func start(pis: [String], until deadline: ContinuousClock.Instant) async throws -> P4 {
 		let node = try node()
 		let root = try makeRoot()
 		let input = Pipe()
@@ -70,7 +71,8 @@ final class P4 {
 		}
 		print("p4 wrapper \(wrapper.processIdentifier) in \(root.path)")
 		let p4 = P4(root: root, wrapper: wrapper, input: input)
-		let waited = await XCTWaiter.fulfillment(of: [listening.expectation], timeout: deadline.timeIntervalSinceNow)
+		let timeout = max(0, ContinuousClock.now.duration(to: deadline) / .seconds(1))
+		let waited = await XCTWaiter.fulfillment(of: [listening.expectation], timeout: timeout)
 		if waited == .completed, listening.listens { return p4 }
 		let errors = p4.errors
 		p4.end()
@@ -81,7 +83,8 @@ final class P4 {
 	///
 	/// The servers' stdin is /dev/null, as a background job's; once they started, the wrapper writes nothing to the
 	/// runner's pipe, which may be gone. They are signalled by job spec (`%1`…), which bash resolves in its own job
-	/// table: a server it already reaped is no longer there, so no signal reaches a pid another process may have now.
+	/// table and skips for a dead job (a reaped one stays there, marked dead, until the next foreground command ends):
+	/// no signal reaches a pid another process may have now.
 	private static let wrapperScript = #"""
 		root=$1 node=$2 bin=$3
 		shift 3
@@ -95,7 +98,7 @@ final class P4 {
 		cat
 		kill "${servers[@]}"
 		SECONDS=0
-		while [ -n "$(jobs -r)$(jobs -s)" ] && [ $SECONDS -lt 30 ]; do
+		while [ -n "$(jobs -r)" ] && [ $SECONDS -lt 30 ]; do
 			sleep 0.1
 		done
 		kill -KILL "${servers[@]}"
