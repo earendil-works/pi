@@ -162,8 +162,11 @@ const AgentRow = memo(function AgentRow({
 	);
 });
 
-/** A subagent's ⋯ (a list row's, its breadcrumb's): Archive, or Restore for an `archived` one (`onChoose`). */
-export function ArchiveMenu({
+/**
+ * A subagent's ⋯ (a list row's, its breadcrumb's): Archive, or Restore for an `archived` one (`onChoose`). A memo: given
+ * a stable `onChoose`, it renders only when its subagent's name or state changes.
+ */
+export const ArchiveMenu = memo(function ArchiveMenu({
 	name,
 	archived,
 	onChoose,
@@ -192,7 +195,7 @@ export function ArchiveMenu({
 			</Menu.Portal>
 		</Menu.Root>
 	);
-}
+});
 
 /** The archived subagents (A's `archivedConversations`, followed while shown), each opening and with Restore. */
 function ArchivedRows({

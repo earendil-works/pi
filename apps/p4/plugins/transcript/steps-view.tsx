@@ -32,7 +32,8 @@ import {
 import { CallParts, DescriptionWords, OUTPUT_PART, StepEnd } from "./call-parts.tsx";
 import { stepInput, stepOutput, timelineStatus } from "./call-step.ts";
 import { CallIcon, CallWords, NoteIcon, NoteWords, ThoughtIcon, ThoughtWords, useFailureWord } from "./call-words.tsx";
-import { callFailed, cardCallOf, resultPlacement, standaloneTools, toolCallOf } from "./cards.ts";
+import { callFailed, cardCallOf, toolCallOf } from "./cards.ts";
+import { sharedRows } from "./committed-rows.ts";
 import { answerOf, entryTime } from "./content.ts";
 import type { CardCall, SidePartProps, StepsSpot, ToolCall, ToolCard, ToolDiagnostic } from "./contract.web.ts";
 import { ToolCards } from "./contract.web.ts";
@@ -43,8 +44,7 @@ import { messages } from "./messages.ts";
 import { PictureUrls } from "./picture-urls.ts";
 import { PictureViewer } from "./picture-viewer.tsx";
 import { Reveals } from "./reveals.ts";
-import { RowCache } from "./row-cache.ts";
-import { CallCache, type CallRef, committedRows, goingIndex, type Row, type Step, stepId } from "./rows.ts";
+import { type CallRef, goingIndex, type Step, stepId } from "./rows.ts";
 import { ShownTracker } from "./shown.ts";
 import * as Timeline from "./stand-ins/timeline.tsx";
 import { useShownRun } from "./steps-shown.ts";
@@ -144,18 +144,15 @@ function Run(props: { readonly session: SessionId; readonly spot: StepsSpot; rea
 export function Steps({ spot }: { readonly spot: StepsSpot }) {
 	const { model, session } = useTranscript();
 	const items = useSyncExternalStore(model.subscribe, () => model.items());
-	const caches = useRef<{ rows: RowCache<Row>; calls: CallCache } | undefined>(undefined);
-	caches.current ??= { rows: new RowCache(), calls: new CallCache() };
 	const cards = useRegistry(ToolCards);
-	const standalone = useMemo(() => standaloneTools(cards), [cards]);
-	const placement = useMemo(() => resultPlacement(cards, session), [cards, session]);
 	const [detail] = usePreference(DetailLevel);
 	// Whole runs, thinking among the calls (detail 2), also where the transcript shows thinking or calls as rows of their
-	// own (3 and 4): a press names the run by one of its steps; at 1 a turn's one run, its notes among them.
+	// own (3 and 4): a press names the run by one of its steps; at 1 a turn's one run, its notes among them. Shared with
+	// the transcript's at the same level (1 or 2): one build per commit.
 	const runs = detail === 1 ? 1 : 2;
 	const committed = useMemo(
-		() => committedRows(items, caches.current!.rows, caches.current!.calls, standalone, placement, runs),
-		[items, standalone, placement, runs],
+		() => sharedRows(model, items, cards, session, runs),
+		[model, items, cards, session, runs],
 	);
 	const busy = useLiveSlice("busy");
 	const index = committed.findIndex(

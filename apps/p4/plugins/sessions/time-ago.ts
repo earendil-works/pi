@@ -26,7 +26,21 @@ function ago(ms: number, locale: string | undefined): string {
 			: minutes < 24 * 60
 				? [Math.floor(minutes / 60), "hour"]
 				: [Math.floor(minutes / (24 * 60)), "day"];
-	return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "narrow" }).format(count);
+	return formatOf(locale, unit).format(count);
+}
+
+/** The formats made, by locale and unit: one per pair (a few languages, three units), not one per render. */
+const formats = new Map<string, Intl.NumberFormat>();
+
+/** `unit`'s narrow format in `locale`. */
+function formatOf(locale: string | undefined, unit: string): Intl.NumberFormat {
+	const key = `${locale ?? ""}|${unit}`;
+	let format = formats.get(key);
+	if (format === undefined) {
+		format = new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "narrow" });
+		formats.set(key, format);
+	}
+	return format;
 }
 
 const MINUTE = 60_000;

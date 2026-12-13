@@ -18,7 +18,7 @@ import {
 	type MentionTypeEntry,
 	MentionTypes,
 } from "@earendil-works/p4/v1/web/mentions";
-import { cloneElement, createContext, type ReactElement, type ReactNode, use, useMemo, useState } from "react";
+import { cloneElement, createContext, memo, type ReactElement, type ReactNode, use, useMemo, useState } from "react";
 import { useSessionSide } from "./contract.web.ts";
 import styles from "./mention-chip.module.css";
 import { messages } from "./messages.ts";
@@ -49,18 +49,28 @@ export function ChipsProvider({ children }: { readonly children: ReactNode }) {
 	return (
 		<ChipsContext value={shared}>
 			{children}
-			<Tooltip.Root handle={tooltip}>
-				{({ payload }) => (
-					<Tooltip.Portal>
-						<Tooltip.Positioner>
-							<Tooltip.Popup className={styles.tooltip}>{payload}</Tooltip.Popup>
-						</Tooltip.Positioner>
-					</Tooltip.Portal>
-				)}
-			</Tooltip.Root>
+			<ChipsTooltip handle={tooltip} />
 		</ChipsContext>
 	);
 }
+
+/**
+ * The list's one tooltip. A memo: the provider renders again with its children (each keystroke in a composer), the
+ * tooltip only when its handle changes, which is never.
+ */
+const ChipsTooltip = memo(function ChipsTooltip({ handle }: { readonly handle: TooltipHandle<string> }) {
+	return (
+		<Tooltip.Root handle={handle}>
+			{({ payload }) => (
+				<Tooltip.Portal>
+					<Tooltip.Positioner>
+						<Tooltip.Popup className={styles.tooltip}>{payload}</Tooltip.Popup>
+					</Tooltip.Positioner>
+				</Tooltip.Portal>
+			)}
+		</Tooltip.Root>
+	);
+});
 
 /** The mention types the chips of this list read (`ChipsProvider`'s one read); none outside one, or while loading. */
 export function useMentionTypes(): ChipsShared["types"] {

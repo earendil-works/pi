@@ -174,7 +174,10 @@ function slotsOf(tools: readonly LiveSlot[], before: ReadonlyMap<string, LiveSlo
 	return new Map(tools.map((slot) => [slot.callId, slot]));
 }
 
-/** The nested slots by the calling call's id, each group kept as it was when none of its slots changed. */
+/**
+ * The nested slots by the calling call's id, each group kept as it was when none of its slots changed, and `before`
+ * itself when every group was.
+ */
 function nestedOf(
 	slots: readonly LiveNestedSlot[],
 	before: ReadonlyMap<string, readonly LiveNestedSlot[]>,
@@ -186,11 +189,15 @@ function nestedOf(
 		else group.push(slot);
 	}
 	const kept = new Map<string, readonly LiveNestedSlot[]>();
+	let same = grouped.size === before.size;
 	for (const [parent, group] of grouped) {
 		const old = before.get(parent);
-		kept.set(parent, old !== undefined && sameItems(old, group) ? old : group);
+		const groupKept = old !== undefined && sameItems(old, group) ? old : group;
+		if (groupKept !== old) same = false;
+		kept.set(parent, groupKept);
 	}
-	return kept;
+	// Every group kept: the map before itself, so the `nested` slice is unchanged (no listener hears of it).
+	return same ? before : kept;
 }
 
 /** Marks `prefix + id` dirty for every id whose value differs between `before` and `next`. */

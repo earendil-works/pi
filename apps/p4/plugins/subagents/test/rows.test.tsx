@@ -1,6 +1,7 @@
 // The subagents' list rows and bar pills (`agent-list.tsx`, `subagents-bar.tsx`) on page stand-ins, with 20
 // subagents: one subagent starting renders its row and its pill alone; the main conversation starting renders the main
-// row alone, no subagent's row or pill (the subagents keep their array and objects: `useAgents`).
+// row alone, no subagent's row or pill (the subagents keep their array and objects: `useAgents`); a subagent's
+// breadcrumb (`subagent-title.tsx`) renders not at another subagent's activity.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,6 +19,7 @@ import {
 import { waitFor } from "@testing-library/dom";
 import { AgentList } from "../agent-list.tsx";
 import { useAgents } from "../agents.ts";
+import { SubagentTitleView } from "../subagent-title.tsx";
 import { SubagentsBarView } from "../subagents-bar.tsx";
 
 const pi = ids.workspace("pi");
@@ -152,6 +154,31 @@ describe("the subagents' rows and pills", () => {
 		assert.deepEqual(page.rendered("AgentRow"), [null], "the main row alone");
 		assert.deepEqual(page.rendered("SubagentChip"), [], "no pill");
 		assert.deepEqual(page.rendered("ArchiveMenu"), [], "no subagent's menu");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("a subagent's breadcrumb renders not at another subagent's activity", async () => {
+		page.render(
+			<>
+				<SubagentTitleView conversation={first} session={sessionOf(session)} />
+				<Listed />
+			</>,
+		);
+		await waitFor(() => assert.equal(document.querySelector("[data-subagent-name]")?.textContent, "agent-1"));
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-subagents-row]").length, 21));
+		page.rendered("Crumb");
+		page.rendered("ArchiveMenu");
+		const fifth = ROWS[5]!.conversation;
+		conversations.set(
+			ROWS.map((row) =>
+				row.conversation === fifth
+					? { ...row, run: { kind: "busy" as const }, lastActivityAt: ids.epochMs(100) }
+					: row,
+			),
+		);
+		await waitFor(() => assert.equal(document.querySelectorAll('[data-subagents-state="busy"]').length, 1));
+		assert.deepEqual(page.rendered("Crumb"), [], "the breadcrumb renders not");
+		assert.equal(page.rendered("ArchiveMenu").length, 1, "the busy subagent's row's menu alone");
 		assert.deepEqual(page.errors, []);
 	});
 });
