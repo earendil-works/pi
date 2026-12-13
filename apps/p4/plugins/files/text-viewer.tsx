@@ -16,7 +16,7 @@ export const TEXT_VIEWER: FileViewer = {
 	title: messages.message("viewerText"),
 	extensions: [],
 	holds: "text",
-	Viewer: TextViewer,
+	component: TextViewer,
 };
 
 /** File `file`'s text (see the file's head). */

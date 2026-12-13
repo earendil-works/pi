@@ -33,8 +33,8 @@ function linkedCard(line: LineOf): ToolCard {
 	return {
 		...plainCard(line),
 		hasResult: (call) => (usedTerminal(call.details) === undefined ? false : "after"),
-		Result: ({ call }) => <OpenLink used={usedTerminal(call.details)} />,
-		CallDetail: ({ call }) => (
+		result: ({ call }) => <OpenLink used={usedTerminal(call.details)} />,
+		callDetail: ({ call }) => (
 			<>
 				<NestedOutput call={call} />
 				<OpenLink used={usedTerminal(call.details)} />
@@ -54,8 +54,8 @@ function plainCard(line: LineOf): ToolCard {
 		describe: (call) => ({ label: label(call) }),
 		running: label,
 		summary: (count) => ({ message: messages.message("cardTerminals", count), count }),
-		Detail: Output,
-		CallDetail: NestedOutput,
+		detail: Output,
+		callDetail: NestedOutput,
 	};
 }
 

@@ -399,7 +399,7 @@ function GroupItems({
 			<FoldLine
 				foldData={{ "data-coding-things-group": group.key }}
 				greyed={folded !== undefined}
-				Icon={group.Icon}
+				Icon={group.icon}
 				nameData={{ "data-coding-group-name": group.key }}
 				onToggle={setOpen}
 				open={open}

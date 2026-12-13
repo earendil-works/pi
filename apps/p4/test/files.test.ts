@@ -1,7 +1,8 @@
 // The base's files (`src/files.ts`): which Pi a command line names and where it keeps its files by kind (each
 // platform's folders, checked against the fixture shared with pi-env; `--dir` in one directory), the port a Pi takes at its first
 // start, its directories and stores made private (also when they existed looser), what is refused as a Pi's directory
-// (its parent included), a config people edit, and data staged to replace a Pi's (taken at a start once complete).
+// (its parent included), whether a data directory is inside the Windows profile (warned about outside it), a config
+// people edit, and data staged to replace a Pi's (taken at a start once complete).
 // `HOME` and the `XDG_*` variables are this file's own: the test runner gives every file a process.
 
 import assert from "node:assert/strict";
@@ -31,6 +32,7 @@ import {
 	DEFAULT_PORT,
 	dirsOf,
 	existingDataDir,
+	insideFolder,
 	isPiName,
 	keepPort,
 	keptPort,
@@ -366,6 +368,16 @@ describe("a data directory", () => {
 
 	// Opus (N10) and Astra (S6), review round 2: `stop` and `status` asked the sockets of a directory they had not
 	// checked, and signalled the pids its answers named.
+	it("is inside the Windows profile only below it, whatever the letters' case", () => {
+		const profile = "C:\\Users\\ann";
+		assert.equal(insideFolder("C:\\Users\\ann\\AppData\\Local\\Pi\\Pis\\default", profile), true);
+		assert.equal(insideFolder("c:\\users\\ANN\\pi", profile), true, "Windows names files whatever their case");
+		assert.equal(insideFolder(profile, profile), false, "the profile itself");
+		assert.equal(insideFolder("C:\\Users\\anna\\pi", profile), false, "a sibling sharing its prefix");
+		assert.equal(insideFolder("D:\\pi", profile), false, "another drive");
+		assert.equal(insideFolder("C:\\Users\\ann\\..\\bob\\pi", profile), false, "out through ..");
+	});
+
 	it("is checked as an open checks it before a command asks its sockets; one that is not there is none", async () => {
 		assert.equal(await existingDataDir(join(home, "missing")), undefined);
 		const path = await openDataDir(join(home, "asked"));

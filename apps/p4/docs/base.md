@@ -20,7 +20,7 @@ Beside them: the **supervisor** (restarts a crashed background server, 1 s doubl
 | `src/` | What |
 | --- | --- |
 | `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `paths`, `restore`) |
-| `local-socket.ts` | `server.sock`, `supervisor.sock`: each a lock and the command's channel; the short link a socket path too long is bound and connected through (`socketAddress`, `shortLink`) |
+| `local-socket.ts`, `local-pipe.ts` | `server.sock`, `supervisor.sock`: each a lock and the command's channel; the short link a socket path too long is bound and connected through (`socketAddress`, `shortLink`); on Windows each a named pipe whose holder proves itself (`local-pipe.ts`) |
 | `files.ts` | a Pi's directories by kind (`PiDirs`: config, data, state, cache where the platform puts each, `piDirsOn`, or `--dir`'s one), private modes, `openPrivateStore`, `writePrivate`, the staged data a start takes (`takeStaged`) |
 | `server.ts`, `worker.ts` | the bootstraps: socket or session lock, store, host, plugins, the route, `ServerRuntime`, `WorkerRuntime` |
 | `app.ts` | `P4Principal`, `callerKey`, `API`, `KINDS` (facet kinds and their host packages), the base's addresses (`SIGN_OUT_PATH`, `INVITE_PATH`) |
@@ -62,9 +62,19 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   request and answer. `{ kind: "status" }` answers `ServerStatus` (pid, workers' pids, port, version, `startedAt`);
   `{ kind: "command", name, args? }` runs that entry of `ServerCommands`, `args` the command line's (JSON, which the
   command checks). The trust boundary is the OS user: no token
-  travels. POSIX only.
+  travels.
 - **Taking a socket** renames it into place under Chord's `processLock` guard: two starters after a crash cannot
   both win.
+- **On Windows** (`local-pipe.ts`) a channel is a named pipe of a fixed name (`\\.\pipe\p4-<hash of its socket
+  path>`), which is its lock as the socket file is on POSIX: the first listen holds it, the kernel frees it when its
+  holder exits, so no guard is needed. Pipe names are the whole machine's, so any local user may take that name first:
+  the start is refused then, naming the pipe (a denial of service, as the UI's port allows on every system). Such a
+  process cannot answer as p4: after it listens, the holder writes a new key beside its socket path
+  (`server.key`), and a client sends a nonce first, checks the holder's HMAC of it under that key, and only then sends
+  its request; a holder that can't prove itself is `unproven`, nothing it says is used and no pid of its is signalled.
+  Other users may open the holder's pipe read-only (a pipe's default access list), never write to it, and the holder
+  writes nothing before a nonce. The data directory's privacy is the profile's access list: a data directory outside
+  `%USERPROFILE%` gets a warning (`warnOutsideProfile` in `files.ts`).
 - **A socket path too long** (over 103 bytes on macOS, 108 on Linux) is bound and connected through a short link to
   its directory (`socketAddress`): `pi/<16 hex of the directory's SHA-256>` in the user's temporary folder on macOS
   (`getconf DARWIN_USER_TEMP_DIR`), in `$XDG_RUNTIME_DIR` elsewhere. The socket file stays in the data directory and
@@ -354,8 +364,13 @@ Under `apps/p4/`:
 ## Planned
 
 - `reportError` records on telemetry with [ERNDL-715 Telemetry](https://linear.app/earendil/issue/ERNDL-715).
-- Windows, where the sockets would be named pipes any local user reaches: [ERNDL-1059 Platform hardening of the command
-  channel: Windows named pipes, the takeover guard](https://linear.app/earendil/issue/ERNDL-1059).
+- Windows, in progress: every command says so first (`WINDOWS_IN_PROGRESS` in `src/bin.ts`), and each refusal of what
+  Windows does not have yet carries the same words, "p4 on Windows is in progress (ERNDL-1059)", so a search finds
+  them all: the ssh plugin's SSH hosts (`runtime.ts`: a Unix socket broker, master connections) and the secrets
+  plugin's built-in key vault (`file-vault.ts`: POSIX owner and modes). The processes remain: a stop that has to kill
+  ends each process at once (any signal is `TerminateProcess`; a negative pid ends its leader alone), the supervisor's
+  stop of its server is no clean close, and detached workers outlive a crashed server until their link drops:
+  [ERNDL-1059 Platform hardening of the command channel: Windows named pipes, the takeover guard](https://linear.app/earendil/issue/ERNDL-1059).
 
 ## Where to read next
 

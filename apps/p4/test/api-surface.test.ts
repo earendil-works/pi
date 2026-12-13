@@ -12,7 +12,8 @@
 // included) and the shared helpers under `test/`; a test under `test/` (the base's, and those helpers) imports no
 // plugin's file. A test plugin (`test/plugins/<name>/`, bundled as a plugin is) reaches nothing the base's entry points
 // reach by path, through a shared helper neither: it would bundle a second instance of a module every plugin shares
-// through `/v1*`.
+// through `/v1*`. A page component (a `.tsx` file, a `contract.web.ts`) neither imports nor calls `withTicks`: its rights
+// are its hold's `held.can`.
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -101,6 +102,29 @@ function moduleRefs(text: string, name: string): ModuleRef[] {
 			const specifier = literal(each.expression);
 			if (specifier !== undefined) found.push({ specifier, reexport: false });
 		}
+		for (const value of Object.values(node)) if (typeof value === "object") visit(value);
+	};
+	visit(parseAst(text, { lang: name.endsWith(".tsx") ? "tsx" : "ts" }, name));
+	return found;
+}
+
+/** Whether `text` (the source of `name`) imports `withTicks` or calls it (by its name or as a member), from its syntax tree. */
+function namesWithTicks(text: string, name: string): boolean {
+	let found = false;
+	const isWithTicks = (node: unknown): boolean => {
+		const value = node as { type?: string; name?: unknown; property?: unknown };
+		if (value?.type === "Identifier") return value.name === "withTicks";
+		return value?.type === "MemberExpression" && isWithTicks(value.property);
+	};
+	const visit = (node: unknown): void => {
+		if (found || node === null || typeof node !== "object") return;
+		if (Array.isArray(node)) {
+			for (const child of node) visit(child);
+			return;
+		}
+		const each = node as { type?: string; imported?: unknown; callee?: unknown };
+		if (each.type === "ImportSpecifier" && isWithTicks(each.imported)) found = true;
+		else if (each.type === "CallExpression" && isWithTicks(each.callee)) found = true;
 		for (const value of Object.values(node)) if (typeof value === "object") visit(value);
 	};
 	visit(parseAst(text, { lang: name.endsWith(".tsx") ? "tsx" : "ts" }, name));
@@ -400,6 +424,21 @@ describe("p4's public API", () => {
 			),
 		);
 		assert.deepEqual(reexporting, []);
+	});
+
+	it("a page component neither imports nor calls withTicks: it reads its rights from the hold's held.can", () => {
+		// A component's rights are the hold's snapshot per grant (`held.can.<tick>`), new when the grant changes; a
+		// reference narrowed with `withTicks` stays the same object, so a memo keeps the old rights. Page logic in plain
+		// `.ts` files outside a contract (a drop's checks over a held reference) may still narrow.
+		const pages = [...sources("src"), ...sources("plugins")].filter(
+			(file) => !isTest(file) && (file.endsWith(".tsx") || /(^|\/)contract\.web\.ts$/.test(file)),
+		);
+		const offenders = pages.filter((file) => namesWithTicks(readFileSync(join(APP, file), "utf8"), file));
+		assert.deepEqual(
+			offenders,
+			[],
+			`read rights from \`held.can.<tick>\` in these, not withTicks: ${offenders.join(", ")}`,
+		);
 	});
 
 	it("contract files are .ts", () => {

@@ -61,7 +61,7 @@ import {
 	startPaneDrag,
 	useStoredGrid,
 } from "@earendil-works/p4/v1/web/layout";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import {
 	TestApp,
 	TestAppApp,
@@ -477,7 +477,7 @@ function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
 	const panes = ITEMS.map((pane) => ({
 		pane,
 		title: pane,
-		Icon: pane === "p1" ? FolderIcon : undefined,
+		icon: pane === "p1" ? FolderIcon : undefined,
 		closable: true,
 		render: () => <p data-item={pane} />,
 	}));
@@ -497,7 +497,8 @@ function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
 				tree={tree}
 				onChange={setTree}
 				focused={focused}
-				onFocus={(pane) => route.go(pane)}
+				// A tab is a step, a press inside a pane moves the focus in place.
+				onFocus={(pane, { by }) => (by === "tab" ? route.go(pane) : route.replace(pane))}
 				onClose={(closed) => {
 					const next = closePanes(tree, closed, focused);
 					setTree(next.tree);
@@ -545,6 +546,10 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 		parse: parseTabs,
 		initial: { tree: paneTree([]), tabs: {} },
 	});
+	// The grid as the last write left it, ahead of the render that reads it: a press in a nested pane writes its tab's
+	// piece, then focuses the tab, in one event.
+	const kept = useRef(grid);
+	kept.current = grid;
 	const focus = route.value;
 	// A tab's view and piece; the focused one also shown in its group.
 	const withTab = (key: string, view: string, piece: readonly string[], shown: boolean): TabsGrid => {
@@ -563,12 +568,14 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 	const panes = Object.entries(grid.tabs).map(([key, tab]) => {
 		const here = key === focusedKey;
 		const piece = here ? route.inner : tab.piece;
-		const onPiece: OnPiece = (next, how) =>
-			here || how === "push"
-				? how === "push"
-					? route.go({ workspace: key, view: tab.view }, next)
-					: route.replace({ workspace: key, view: tab.view }, next)
-				: setGrid(withTab(key, tab.view, next, false));
+		const onPiece: OnPiece = (next, how) => {
+			if (how === "push") route.go({ workspace: key, view: tab.view }, next);
+			else if (here) route.replace({ workspace: key, view: tab.view }, next);
+			else {
+				kept.current = withTab(key, tab.view, next, false);
+				setGrid(kept.current);
+			}
+		};
 		return {
 			pane: tabPane(key),
 			title: key,
@@ -616,9 +623,12 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 				onChange={(tree) => setGrid({ ...grid, tree })}
 				onExternalDrop={(_at, drop) => route.go({ workspace: drop.key, view: testAppPlugin.view("items") }, [])}
 				focused={focusedKey === undefined ? undefined : tabPane(focusedKey)}
-				onFocus={(key) => {
-					const tab = grid.tabs[key];
-					if (tab !== undefined) route.go({ workspace: key, view: tab.view }, tab.piece);
+				onFocus={(key, { by }) => {
+					const tab = kept.current.tabs[key];
+					if (tab === undefined) return;
+					// A tab is a step, a press inside a pane moves the focus in place.
+					if (by === "tab") route.go({ workspace: key, view: tab.view }, tab.piece);
+					else route.replace({ workspace: key, view: tab.view }, tab.piece);
 				}}
 				onClose={(closed) => {
 					const next = closePanes(grid.tree, closed, focusedKey === undefined ? undefined : tabPane(focusedKey));

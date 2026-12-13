@@ -97,7 +97,7 @@ export {
 	usePageView,
 } from "./page-view.ts";
 export { type PathRows, usePathRows } from "./path-rows.ts";
-export { useGroup, useMe, usePerson } from "./people-page.ts";
+export { useMe, usePerson } from "./people-page.ts";
 export { type PiSetting, PiSettings } from "./pi-settings.ts";
 export { Recommended, type RecommendedByPlace, type RecommendedEntry } from "./recommended.ts";
 export {

@@ -68,8 +68,8 @@ export default defineFacet((_host, self) => {
 	pageHold(self, OwnerPluginsHold);
 	pageHold(self, AppearanceHold);
 	pageHold(self, TextSizeHold);
-	preferenceView(self, { preference: Theme, title: messages.message("theme"), View: ThemePicker });
-	preferenceView(self, { preference: Language, title: messages.message("language"), View: LanguagePicker });
+	preferenceView(self, { preference: Theme, title: messages.message("theme"), component: ThemePicker });
+	preferenceView(self, { preference: Language, title: messages.message("language"), component: LanguagePicker });
 });
 
 /** Who the person is, held for the page's life (the account menu, the owner's chip, every `useMe`). */

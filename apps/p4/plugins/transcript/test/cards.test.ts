@@ -353,14 +353,14 @@ describe("where a call's result shows", () => {
 	it("nowhere without a card or without a Result, after the answer for a Result without hasResult", () => {
 		assert.equal(resultPlacement(undefined, ids.session("s"))(call()), false);
 		assert.equal(resultPlacement(cardsOf({ hasResult: () => "inline" }), ids.session("s"))(call()), false);
-		assert.equal(resultPlacement(cardsOf({ Result }), ids.session("s"))(call()), "after");
+		assert.equal(resultPlacement(cardsOf({ result: Result }), ids.session("s"))(call()), "after");
 	});
 
 	it("as hasResult says, given the call as it ended: pending while it runs, then from its result", () => {
 		const seen: ToolCall[] = [];
 		const placement = resultPlacement(
 			cardsOf({
-				Result,
+				result: Result,
 				hasResult: (each) => {
 					seen.push(each);
 					return each.status === "done" ? "inline" : false;

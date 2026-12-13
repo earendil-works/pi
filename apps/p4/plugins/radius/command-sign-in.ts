@@ -1,9 +1,8 @@
 // The commands' Radius sign-in (`radius-login`, for `p4` and the desktop apps, which have no page): pi-ai's Radius flow
 // run on the server by device code, the same flow a Radius account signs in with, its interaction answering the method
 // question with the device code. Its code shows in `state` (in memory: a restart forgets it); once the owner approved
-// it at Radius, its credential is handed on to sign the Pi in (held for the owner, a new Radius account), as the choice
-// it started as (a sign-out or another sign-in meanwhile wins: its claim is checked before the credential is held and
-// before an account is made). One at a time: a new start ends the one under way, and so do a sign-out, a sign-in on the
+// it at Radius, its credential is handed on to sign the Pi in as the choice it started as (a sign-out or another
+// sign-in meanwhile wins). One at a time: a new start ends the one under way, and so do a sign-out, a sign-in on the
 // page and the object's end; once the object ended, nothing of it is written any more. What pi-ai's flow throws may
 // carry what the gateway answered (an `error_description`, a whole body): none of it is shown or logged, only a fixed
 // message and its kind (`nameOf`).
@@ -29,6 +28,7 @@ import {
 	type Writable,
 } from "@earendil-works/p4/v1";
 import { loadProvider } from "@earendil-works/p4/v1/server";
+import type { CredentialInteraction } from "@earendil-works/p4/v1/server/auth";
 import type { Claim } from "./account-sign-in.ts";
 import { messages } from "./messages.ts";
 import { RADIUS_PROVIDER } from "./own.ts";
@@ -96,7 +96,7 @@ export class CommandSignIn {
 					: epochPlus(epochNow(), Math.round(event.expiresInSeconds * 1000));
 			code.resolve({ kind: "code", code: event.userCode, uri: event.verificationUri, expiresAt });
 		};
-		const credential = signIn(signal, notify);
+		const credential = radiusOAuth({ signal, prompt: deviceCode, notify });
 		try {
 			// The flow ending before it showed a code is a failure too.
 			const shown = await Promise.race([code.promise, credential.then(() => undefined)]);
@@ -146,12 +146,12 @@ function failed(error: unknown): CommandSignInState {
 	return { kind: "none", problem };
 }
 
-/** Runs pi-ai's Radius flow by device code until `signal` aborts, its steps told to `notify`: its credential. */
-async function signIn(signal: AbortSignal, notify: (event: AuthEvent) => void): Promise<JsonValue> {
+/** Runs pi-ai's Radius OAuth login with the page's interaction or the command's device-code answer. */
+export async function radiusOAuth(interaction: CredentialInteraction): Promise<JsonValue> {
 	const oauth = (await loadProvider(RADIUS_PROVIDER))?.auth.oauth;
 	if (oauth === undefined) throw new Error("radius: pi-ai has no Radius sign-in");
-	signal.throwIfAborted();
-	const credential = await oauth.login({ signal, prompt: deviceCode, notify });
+	interaction.signal.throwIfAborted();
+	const credential = await oauth.login(interaction);
 	// pi-ai's credentials are JSON (its stores write them as files).
 	return credential as unknown as JsonValue;
 }

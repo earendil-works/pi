@@ -36,11 +36,14 @@ import {
 	applyNotDone,
 	askServer,
 	askSupervisor,
+	channelName,
 	type NoAnswer,
 	type Reply,
 	type ServerAnswer,
 	type ServerStatus,
 	type SupervisorAnswer,
+	serverSocket,
+	supervisorSocket,
 } from "./local-socket.ts";
 import { type RunningServer, type ServerEnd, startServer } from "./server.ts";
 
@@ -119,6 +122,14 @@ const NONE = { kind: "none" } as const;
  */
 const PINNED_DIRS = "P4_PI_DIRS";
 
+/**
+ * What every command says on Windows first. Its words "p4 on Windows is in progress (ERNDL-1059)" are in every refusal
+ * of what Windows does not have yet (the ssh plugin's SSH hosts, the secrets plugin's built-in key vault), so a search
+ * for them finds all of it.
+ */
+const WINDOWS_IN_PROGRESS =
+	"p4: p4 on Windows is in progress (ERNDL-1059): a stop that has to kill ends each process at once, with no clean close, and SSH hosts and the built-in key vault (saved values) aren't available yet";
+
 /** The command line's flags. */
 type Flags = {
 	readonly pi?: string;
@@ -161,11 +172,7 @@ function commandLine() {
 
 /** Runs `command` (plain `p4` is `start`) on the Pi `flags` names; a failure is one line and exit 1. */
 async function run([command = "start", ...rest]: readonly string[], flags: Flags): Promise<void> {
-	// The data directory's sockets would be named pipes there, which authenticate nobody.
-	if (process.platform === "win32") {
-		console.error("p4 does not run on Windows yet (ERNDL-1059)");
-		process.exit(1);
-	}
+	if (process.platform === "win32") console.error(WINDOWS_IN_PROGRESS);
 	// A trust boundary: the command line.
 	const starts = command === "start" || command === "server" || command === "restart" || command === "restore";
 	if (rest.length > 0 || (flags.pi !== undefined && flags.dir !== undefined)) usage();
@@ -303,6 +310,7 @@ async function startedOn(
 	let supervisor: ChildProcess | undefined;
 	const server = await serverOn(dataDir);
 	if (server.kind === "silent") throw new Error(`p4: the server on ${dataDir} does not answer`);
+	if (server.kind === "unproven") throw new Error(unprovenHolder(serverSocket(dataDir)));
 	if (server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") {
 		const command = [...COMMAND, "server", ...(port === undefined ? [] : ["--port", String(port)])];
 		supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dirs.state, ...command], {
@@ -334,6 +342,7 @@ async function untilRunning(dirs: PiDirs, spawned: ChildProcess | undefined): Pr
 	for (;;) {
 		const server = await serverOn(dataDir);
 		if (server.kind === "running") return server;
+		if (exited && server.kind === "unproven") throw new Error(unprovenHolder(serverSocket(dataDir)));
 		if (exited && server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") {
 			throw new Error(`p4: the server did not start: it exited; see ${log}`);
 		}
@@ -397,6 +406,9 @@ async function kill(dataDir: string): Promise<void> {
 	}
 	const supervisor = await supervisorOn(dataDir);
 	if (supervisor.kind === "supervising") signal(-supervisor.pid, "SIGKILL");
+	if (supervisor.kind === "unproven") throw new Error(unprovenHolder(supervisorSocket(dataDir)));
+	if (server.kind === "unproven" && supervisor.kind !== "supervising")
+		throw new Error(unprovenHolder(serverSocket(dataDir)));
 	if (supervisor.kind === "silent" || (server.kind === "silent" && supervisor.kind !== "supervising")) {
 		const who = supervisor.kind === "silent" ? "supervisor" : "server";
 		throw new Error(
@@ -732,9 +744,12 @@ async function rowOf(name: string, dirs: PiDirs): Promise<string[] | undefined> 
  */
 async function stateOf(dataDir: string, server: ServerStatus | NoAnswer): Promise<string> {
 	if (server.kind === "silent") return "not answering";
+	if (server.kind === "unproven") return "held by a process that could not prove it is this Pi's server";
 	if (server.kind !== "none") return server.kind;
 	const supervisor = await supervisorOn(dataDir);
 	if (supervisor.kind === "silent") return "supervisor not answering";
+	if (supervisor.kind === "unproven")
+		return "supervisor's pipe held by a process that could not prove it is this Pi's";
 	return supervisor.kind === "supervising" ? "starting" : "stopped";
 }
 
@@ -786,15 +801,29 @@ function described(reply: Reply<ServerAnswer | SupervisorAnswer>): string {
 			return "nobody holds its socket";
 		case "silent":
 			return "it does not answer";
+		case "unproven":
+			return "its pipe's holder could not prove it is this Pi's";
 		case "answered":
 			return JSON.stringify(reply.answer).slice(0, 200);
 	}
 }
 
-/** Sends `name` to `pid` (a process group for a negative one); one that left meanwhile is fine. */
+/**
+ * The error for a channel at socket path `path` whose holder could not prove it is this Pi's (Windows, `local-pipe.ts`):
+ * nothing it says is believed, and no process of its is signalled. It says what is known, not more: most likely another
+ * process holds the pipe's name, but this Pi's own server whose key can't be read fails the proof too.
+ */
+function unprovenHolder(path: string): string {
+	return `p4: ${channelName(path)} is held by a process that could not prove it is this Pi's; if this Pi isn't running, stop that process, then start the Pi again`;
+}
+
+/**
+ * Sends `name` to `pid` (a process group for a negative one); one that left meanwhile is fine. Windows has no process
+ * groups: a negative pid there ends its leader alone, and any signal ends a process at once.
+ */
 function signal(pid: number, name: NodeJS.Signals): void {
 	try {
-		process.kill(pid, name);
+		process.kill(process.platform === "win32" ? Math.abs(pid) : pid, name);
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
 	}

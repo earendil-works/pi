@@ -79,7 +79,7 @@ export function MePage() {
 			{me?.kind === "person" ? <PersonDetails person={me.person} /> : null}
 			{preferences !== undefined && preferences.length > 0 ? (
 				<section data-preferences="">
-					{preferences.map(({ preference, title, View }) => (
+					{preferences.map(({ preference, title, component: View }) => (
 						<div key={preference.name}>
 							<RowHeading>{text(title)}</RowHeading>
 							<ViewBoundary code={[View]} details={t("details")} title={t("stopped")}>

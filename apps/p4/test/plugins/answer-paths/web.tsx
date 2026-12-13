@@ -7,7 +7,7 @@ import { useEffect } from "react";
 import { KnownPath, messages } from "./contract.ts";
 
 export default defineFacet((_host, self) => {
-	mentionType(self, KnownPath, { title: messages.message("paths"), Icon: DescriptionIcon, PathReader: KnownPaths });
+	mentionType(self, KnownPath, { title: messages.message("paths"), icon: DescriptionIcon, pathReader: KnownPaths });
 	self.contribute(Translations, messages.translations);
 });
 

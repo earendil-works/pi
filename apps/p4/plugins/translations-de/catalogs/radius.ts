@@ -14,20 +14,18 @@ export const catalog = {
 		tickEdit: "Bearbeiten",
 		accountHeading: "Dein Radius-Konto",
 		signedOutHint:
-			"Dieses Pi ist nicht bei Radius angemeldet. Melde dich mit deinem Radius-Konto an, um Radius-Rechner, Radius-Werkzeuge und den Fernzugriff zu nutzen. Radius berechnet sie deiner Organisation, und Radius-Modelle erscheinen in Pi.",
+			"Melde dieses Pi bei Radius an, um Radius-Modelle, Werkzeuge, Rechner und den Fernzugriff zu nutzen. Radius rechnet die Nutzung mit deiner Organisation ab.",
 		signIn: "Bei Radius anmelden",
-		useAccountNamed: (name: string) => `Radius-Konto „${name}“ verwenden`,
 		signedInAs: "Angemeldet als",
-		openAccount: "Dein Radius-Konto öffnen",
+		lastSignedInAs: "Zuletzt angemeldet als",
 		sessionEnded: "Melde dich erneut bei Radius an: Deine Sitzung ist abgelaufen.",
-		otherAccount: "Dieses Pi ist jetzt bei einem anderen Radius-Konto angemeldet. Melde dich erneut an.",
+		otherAccount: "Das Radius-Konto hat sich geändert. Melde dich erneut an.",
 		apiKey: "Melde dich per Browser oder Code an; ein API-Schlüssel geht hier nicht.",
 		otherGateway: "Radius hat sich für dieses Pi geändert. Melde dich erneut an.",
-		useAsNow: "Dein Radius-Konto so verwenden, wie es jetzt ist",
 		signOut: "Von Radius abmelden",
 		signOutTitle: "Dieses Pi von Radius abmelden?",
 		signOutHint:
-			"Radius-Rechner, Radius-Werkzeuge und der Fernzugriff enden, bis du dich erneut anmeldest. Dein Radius-Konto bleibt in Pi, und seine Modelle funktionieren weiter.",
+			"Bis du dich wieder anmeldest, kannst du verknüpfte Radius-Modelle, Werkzeuge, Rechner und den Fernzugriff nicht nutzen. Separat angemeldete Modellanbieter bleiben angemeldet.",
 		signOutConfirm: "Abmelden",
 		setupTitle: "Radius",
 		setupWhy: "Öffne dieses Pi von überall, mit Radius-Modellen, deinen Rechnern und Sicherungen.",
@@ -38,7 +36,7 @@ export const catalog = {
 		signedInLine: (user: string, organization: string) => `Angemeldet als ${user} (${organization}).`,
 		turnOnRemote: "Fernzugriff einschalten",
 		reachableLine: "Der Fernzugriff ist an.",
-		openSettings: "Einstellungen → Radius öffnen",
+		openSettings: "Global → Radius öffnen",
 		cancel: "Abbrechen",
 		userIn: (user: string, organization: string) => `${user} (${organization})`,
 		gateway: "Radius",
@@ -50,7 +48,6 @@ export const catalog = {
 		ownerOnlyMachines: "Nur der Eigentümer dieses Pi kann ändern, welche Radius-Rechner in Pi erscheinen.",
 		notSignedIn:
 			"Dieses Pi ist nicht bei Radius angemeldet. Der Eigentümer meldet es unter Einstellungen → Radius an.",
-		notYourAccount: "Nur ein Radius-Konto, das du verwaltest, kann dieses Pi anmelden.",
 		accountFailed:
 			"Dein Radius-Konto hat dieses Pi nicht hineingelassen. Melde dich unter Einstellungen → Radius erneut an.",
 		unreachable: "Radius ist von diesem Rechner nicht erreichbar. Prüfe das Netzwerk.",
@@ -59,7 +56,11 @@ export const catalog = {
 		syncSwitch: "Meine Radius-Rechner in Pi zeigen",
 		syncHint:
 			"Jeder Rechner erscheint automatisch in Pi und verschwindet, wenn er Radius verlässt. Ein in Pi gelöschter Rechner bleibt entfernt, bis du ihn hier wieder hinzufügst.",
-		tools: "Radius-Werkzeuge",
+		modelsAndTools: "Modelle und Werkzeuge",
+		modelsSwitch: "Radius-Modelle zu Pi hinzufügen",
+		modelsHint:
+			"Fügt einen Modellanbieter hinzu, der diese Anmeldung nutzt. Wenn du ihn löschst, schaltet sich diese Option aus. Wenn du die Option ausschaltest, wird nur dieser Anbieter entfernt.",
+		ownerOnlyModels: "Nur der Eigentümer dieses Pi kann Radius-Modelle ein- oder ausschalten.",
 		toolsSwitch: "Radius-Werkzeuge zu Pi hinzufügen",
 		toolsHint:
 			"Ein MCP-Server namens radius erscheint in Pi, solange dieses Pi bei Radius angemeldet ist, damit Agenten die Werkzeuge von Radius verwenden können. Wenn du ihn in Pi löschst, wird dies ausgeschaltet. Wenn du dies ausschaltest, wird er gelöscht.",

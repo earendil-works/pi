@@ -15,7 +15,7 @@ export const APPLY_CARD: ToolCard = {
 	describe: (call) => ({ label: { kind: "tool", verb: applyWords(call) } }),
 	running: () => ({ kind: "tool", verb: messages.message("cardApplying") }),
 	summary: (count) => ({ message: messages.message("cardApplies", count), count }),
-	CallDetail: ({ call }) => <Said call={call} words={applyWords(call)} />,
+	callDetail: ({ call }) => <Said call={call} words={applyWords(call)} />,
 	standalone: true,
 };
 
@@ -24,7 +24,7 @@ export const RESTART_CARD: ToolCard = {
 	describe: (call) => ({ label: { kind: "tool", verb: restartWords(call) } }),
 	running: () => ({ kind: "tool", verb: messages.message("cardRestarting") }),
 	summary: (count) => ({ message: messages.message("cardRestarts", count), count }),
-	CallDetail: ({ call }) => <Said call={call} words={restartWords(call)} />,
+	callDetail: ({ call }) => <Said call={call} words={restartWords(call)} />,
 	standalone: true,
 };
 

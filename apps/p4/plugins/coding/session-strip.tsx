@@ -52,7 +52,7 @@ export function SessionStrip({
 					<button
 						aria-selected={pane === shown}
 						className={styles.chipTab}
-						onClick={() => act.focus(pane.pane)}
+						onClick={() => act.focus(pane.pane, { by: "tab" })}
 						role="tab"
 						title={pane.title}
 						type="button"

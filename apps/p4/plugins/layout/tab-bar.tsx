@@ -158,7 +158,7 @@ function PaneTab({
 
 /** A pane's icon before its title, if it has one; decorative: the title names the tab. */
 function PaneIcon({ pane }: { readonly pane: Pane }) {
-	const { Icon } = pane;
+	const { icon: Icon } = pane;
 	if (Icon === undefined) return null;
 	return (
 		<span aria-hidden="true" className={styles.icon}>

@@ -43,12 +43,12 @@ import { type FilesStart, useConversationStart, useFilesStart, useHomeStart, use
 export function fileMentionPage(self: FacetSelf): void {
 	mentionType(self, FileMention, {
 		title: messages.message("title"),
-		Icon: DescriptionIcon,
-		Source: FileSource,
+		icon: DescriptionIcon,
+		source: FileSource,
 		open: fileOpenAt,
 		describe: () => messages.message("fileMention"),
 		scope: folderScope,
-		PathReader: FilePathReader,
+		pathReader: FilePathReader,
 	});
 }
 

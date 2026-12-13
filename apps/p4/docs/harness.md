@@ -75,7 +75,9 @@ export default defineFacet((_host, self) => {
 function read() {
 	return defineTool({
 		name: "read",
-		description: `Reads a page of a notebook's notes in its order (${NOTEBOOK_FROM}). ...`,
+		description:
+			`Reads a page of a notebook's notes in its order (${NOTEBOOK_FROM}). \`next\` goes into \`after\` for the ` +
+			"next page; without `next` there are no more.",
 		parameters: obj({ notebook: NotebookId, after: opt(str()) }),
 		structuredOutputSchema: NotesPage,
 		replay: "safe", // a read: a restart runs it again
@@ -317,12 +319,16 @@ its answers so the transcript draws its chip (target-api §18, "An answer's ment
 non-empty text (the AGENTS.md files' sections are keyed by the file's path). The machine part's section reads the request's environment:
 
 ```ts
-// environments/worker.ts
+// environments/worker.ts (whereSection)
 return {
 	key: "machine",
-	render: ({ env }) => {
-		if (env === undefined) return NO_MACHINE;
-		const machine = given.get(env);
+	render: async ({ env, shown, conversationId }, context) => {
+		if (env === undefined) {
+			// while the conversation's machine loads, the line shown last; else that no machine is available
+			const kept = (await loading(conversationId, context)) ? shownText(shown, "machine") : undefined;
+			return kept ?? NO_MACHINE;
+		}
+		const machine = given.get(env)?.machine;
 		return machine === undefined ? undefined : `Tools run on ${machine}, in ${env.cwd}.`;
 	},
 };

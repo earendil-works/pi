@@ -337,7 +337,7 @@ export function resultPlacement(
 ): ResultPlacement {
 	return (call) => {
 		const card = cards?.get(call.name)?.value.card;
-		if (card?.Result === undefined) return false;
+		if (card?.result === undefined) return false;
 		if (card.hasResult === undefined) return "after";
 		const status = call.result === undefined ? "pending" : resultStatus(call.result);
 		return card.hasResult(toolCallOf(call, undefined, undefined, status, session));

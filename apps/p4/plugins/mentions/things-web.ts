@@ -18,7 +18,7 @@ import { rankLabel, topItems } from "./rank.ts";
 import { ThingSubject } from "./thing-subject.ts";
 
 /** What a thing kind gives its mentions on the page: its title and icon (its `thingPage`'s). */
-export type ThingMentionPage = { readonly title: MessageData; readonly Icon: ComponentType };
+export type ThingMentionPage = { readonly title: MessageData; readonly icon: ComponentType };
 
 /** Makes things of `Kind` mentionable on the page, in the "Things here" group. */
 export function thingMention(self: FacetSelf, Kind: Pick<ThingKind, "name">, page: ThingMentionPage): void {
@@ -65,8 +65,8 @@ export function thingMention(self: FacetSelf, Kind: Pick<ThingKind, "name">, pag
 		type,
 		{
 			title: messages.message("thingsHere"),
-			Icon: page.Icon,
-			Source,
+			icon: page.icon,
+			source: Source,
 			open: ({ workspace, thing }) => ({ kind: "target", target: { kind: "thing", workspace, thing } }),
 			describe: () => kindTitle,
 		},

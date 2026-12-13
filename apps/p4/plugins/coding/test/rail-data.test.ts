@@ -253,7 +253,12 @@ describe("the rail's data, held by the app's frame", { skip: BROWSER_SKIP }, () 
 			);
 			await recordFrames(w.page);
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
-			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
+			// The session under the drawer has its conversation drawn: its transcript and composer hold their own lists
+			// (models, mentions, people, the detail level) once the session's worker answers, seconds in under load, and
+			// draw after sending them. Drawn, the page beside the rail sends nothing more for the window below.
+			await browser.wait(
+				`document.querySelector("[data-coding-session='${w.deployFix}'] [data-transcript]") !== null && document.querySelector("[data-coding-session='${w.deployFix}'] [data-composer]") !== null`,
+			);
 			await browser.click("[data-coding-rail-open]");
 			// The drawer slides in: a tap aimed while it moves lands elsewhere.
 			await browser.settled("[data-coding-drawer]");

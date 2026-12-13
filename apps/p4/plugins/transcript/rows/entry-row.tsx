@@ -14,7 +14,7 @@ import { UserMessage } from "./user-row.tsx";
 export function EntryRow({ entry }: { readonly entry: EntryRecord }) {
 	const renderers = useRegistry(EntryRenderers);
 	const { session, conversation } = useTranscript();
-	const Render = renderers?.get(entry.kind)?.value.Render;
+	const Render = renderers?.get(entry.kind)?.value.component;
 	if (Render !== undefined) {
 		return (
 			<div data-transcript-entry={entry.kind}>

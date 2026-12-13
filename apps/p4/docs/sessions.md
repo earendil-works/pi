@@ -137,8 +137,15 @@ ticks: {
 	send: { gives: ["submit", "withdraw"] },
 	stop: { gives: ["abort"] },
 },
-// sessions/agent-conversation.ts
-host.serve(AgentConversation, factory, { admit: admitBySessionAccess(AgentConversation) });
+// sessions/agent-conversation.ts (shortened)
+host.serve(
+	AgentConversation,
+	({ conversation }, _principal, _admitted, self) => {
+		const harness = self.registry(SessionHarness);
+		// … the members (`view`, `entries`, `image`, `submit`, `withdraw`, `abort`), each opening the harness for its call
+	},
+	{ admit: admitBySessionAccess(AgentConversation) },
+);
 ```
 
 ### Reports, the start pass
@@ -190,7 +197,7 @@ row's key, which follows the row before it; the line keeps its pressed look whil
 (`steps-shown.ts`, a page slot the view writes). The view finds the run in the rows it builds as the transcript does,
 from the same model (`ConversationModels`), with the streaming answer's steps while the run goes on
 (`streaming-steps.ts`); a run the loaded entries don't hold shows what to press. What a turn's calls made for the reader
-is a `results` row (each card's `Result`, `rows/results-row.tsx`): after the turn's answer once the turn is over, or in
+is a `results` row (each card's `result`, `rows/results-row.tsx`): after the turn's answer once the turn is over, or in
 place right after its call, the run's line split around it, live while the call runs (the line before it goes on
 until the call is over, `goingIndex`; target-api §18, "Tool cards").
 The streaming answer's row comes with its first words that show: a code fence's opening line or a table's header row,
@@ -312,7 +319,8 @@ the coding app's session frame shows it; the session's own view shows none of it
 **Sending an input** is a person's, over their own hold of the feed (a page's `useHeld`, a test's person client):
 
 ```ts
-// the main conversation: A's `main` (a page: `useMainConversation(session)`)
+// the main conversation: A's `main`; a test's person client (a page: `useMainConversation(session)`, then the
+// feed's `held.can.send`)
 const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: agent.main.value }), "send");
 await feed!.submit({ parts: [text], whenBusy: "steer", requestId: uuidv7() }, ctx); // ctx: the person's
 ```
@@ -438,10 +446,11 @@ report: (report, ctx) => store.report({ session, incarnation: ctx.incarnation, r
 ```ts
 // wrong
 useThing(AgentKind, session, session);
-// right (sessions/session-agent.ts, useSessionAgent): the session's own row, living right here
+// right (sessions/session-agent.ts, useAgentThing): the session's own row, living right here
 const listed = useThings(session, { kind: AgentKind });
 const nearest = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
-const agent = useThing(AgentKind, session, nearest?.from === null ? idOf(AgentKind, nearest) : undefined, ["settings"]);
+return nearest?.from === null ? idOf(AgentKind, nearest) : undefined;
+// and a caller reads what it shows: useSessionAgent(session, ["settings"])
 ```
 
 ## Reference code

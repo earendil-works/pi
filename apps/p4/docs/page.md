@@ -39,20 +39,31 @@ thing is another mount, so no state of the view's reaches it) and draws loading 
 available") and failed (its words) itself, so the view renders only once its hold is ready:
 
 ```tsx
-// plugins/notes/web.tsx
+// plugins/notes/web.tsx (shortened)
 thingPage(self, NotesKind, {
 	title: messages.message("kindTitle"),
 	icon: DescriptionIcon,
-	views: [{ id: NotesView, title: messages.message("view"), area: "main", component: NotesScreen, read: ["list"] }],
+	views: [
+		{
+			id: NotesView,
+			title: messages.message("view"),
+			area: "main",
+			component: NotesScreen,
+			read: NOTES_READ,
+		},
+	],
 	settings: { component: NotesSettings },
 });
 
-// plugins/notes/notes-view.tsx, NotesScreen (shortened)
-export function NotesScreen({ held }: ThingViewProps<typeof NotesKind, readonly ["list"]>) {
+// plugins/notes/notes-view.tsx (shortened)
+export const NOTES_READ = ["list"] as const;
+
+export function NotesScreen({ held }: ThingViewProps<typeof NotesKind, typeof NOTES_READ>) {
 	const { list } = held.data; // there: the first answer carries it
 	const write = held.can.write; // undefined without Write: no add box
 	const action = useAction(held);
-	// <AddNote onAdd={(text) => action.run((ctx) => write!.add({ text }, ctx))} />
+	// …
+	{write && <AddNote onAdd={(text) => action.run((ctx) => write.add({ text }, ctx))} />}
 }
 ```
 
@@ -87,7 +98,7 @@ held.plain.more; // what no tick gives, for anyone let in
 
 - **One reference per object per page**, shared by every component of every plugin: `useHeld(Type, params, read)`,
   `useHeldEach(Type, params[], read)` for a set that changes (one answer per params, the same array while every answer
-  is), and the things layer's `useThing`, `useWorkspace`, `useThingAs`, `usePerson`, `useGroup` over it; each takes
+  is), and the things layer's `useThing`, `useWorkspace`, `useThingAs`, `usePerson` over it; each takes
   `undefined` for "nothing yet" (no params, no id) and answers `loading` then.
 - **`read` names the state members the component shows.** Its hold follows the followed ones (`listOf`,
   `whileFollowed`), so the first answer carries them, and `held.data` has each one's value whenever the hold is ready:
@@ -125,12 +136,16 @@ const agent = useSessionAgent(session, ["main"]); // the composer: its conversat
 ```
 
 - The answer `held` is the hook call's own: one per answer (the same object while the answer is, a new one when it
-  changes), its values the shared ones as they are (`Object.is`), `can` and `plain` the shared snapshots. Keying a memo
-  on `held` or passing it to a `memo` child is as before; two components holding one object get two `held`s.
+  changes), its values the shared ones as they are (`Object.is`), `can` and `plain` the shared snapshots. A memo may
+  be keyed on `held`, and a `memo` child may take it; two components holding one object get two `held`s.
 - **`held.can.<tick>` is a snapshot per grant**, never the reference: its member handles and methods. A grant change
   makes new snapshots and a new `held`, so a `memo` child given `held` or `held.can.write` renders again when Write goes.
   A method captured from a snapshot reaches the reference's binding at its call: the server refuses it once the tick is
   withdrawn.
+- **Page components never call `withTicks`:** what a tick allows is `held.can.<tick>`. `withTicks` (`/v1`) is for
+  server, worker and test code, and for one-shot page logic outside a component (a `MoveOption`'s offer,
+  `docs/recipes/rc-team/move-board.ts`). `test/api-surface.test.ts` refuses it in every `.tsx` and `contract.web.ts`
+  file under `src/` and `plugins/` (tests aside).
 - A reference no component uses lingers 30 s, at most 32 at once (`HELD_LINGER_MS`, `HELD_LINGER_CAP` in
   `src/api/v1/web/held-store.ts`), still following: Back within that time sends nothing.
 - A hold the host refuses (params its schema refuses, a contract it doesn't know) is reported once, never thrown: the
@@ -148,8 +163,8 @@ linger 0.
 - **A thing's address names its view to open in one wave.** With `?view=<id>` (also on its arrival address) the page
   host holds that view's object, with its registered `read`, beside `Locate`; a bare `/t/<thing>` waits for `Locate` to
   pick the view, then holds it: two waves. A row that knows its view opens it with
-  `useLinks().open(target, { kind: "view", view })` (a place's Settings face and a thing's row sheet do it through the
-  internal `useOpenThing`, `src/things/use-view-order.ts`).
+  `useLinks().open(target, { kind: "view", view })` (a place's Settings face and a thing's row sheet do it through
+  `useOpenThing`, `src/things/use-view-order.ts`).
 - An app's persistent chrome (rail, header data) is held at the app's frame for its whole life, passed down by
   context; a drawer holding its own lists fetches again on an open after the linger let them go
   ([apps.md](apps.md)).
@@ -431,10 +446,13 @@ const sheet = useSheet();
   its link row staying for a host that gives `null`.
 - Steps: opening or focusing a tab, switching view or app, the first sheet, a link or `open` to a target (its arrival
   address replaced in place by the full one: one step, Back one step). Replaced: closing a tab or pane,
-  `links.replace`. No step:
+  `links.replace`, a press inside a pane focusing it (`PaneLayout`'s `onFocus` with `by: "press"`: the host replaces,
+  so a press that opens something is one step). No step:
   a navigation to the address shown (the entry renewed in place, a new screen; an open sheet closes instead). A
-  replace that would repeat the entry below goes back to it, so no two entries in a row show one screen; a place gone
-  while shown is replaced by the nearest place above. Full table: target-api §21 "Back, reload, links".
+  replace that would repeat the entry below goes back to it (a press focusing a pane, a view closed), so Back always
+  moves. The limit: the entry it replaced stays ahead, so one later Forward lands on the screen already shown (no two
+  entries in a row show one screen, but for that one). A place gone while shown is replaced by the nearest place
+  above. Full table: target-api §21 "Back, reload, links".
 
 ## The address and links
 
@@ -491,7 +509,7 @@ const links = useLinks(); // one object while the drawing app, the link base and
 [testing.md](testing.md) owns them: page stand-ins ("The page, stand-ins": a component's rows and changes, a grant
 change, the exact history moves of an act or a sheet, renders per row, a hook's identity, in milliseconds), and "UI
 tests" in a browser: both widths, visibility, the first wave from gated frames, the real history, and the A → B → A
-switch that catches a missing `key`.
+switch that catches state carried from one target to the next.
 
 ## Footguns
 
@@ -588,7 +606,7 @@ code: "Identity").
 | `useHeld`, `useHeldEach` (the API, not `HeldStore`); a read set as a module constant | `src/api/v1/web/held.ts` (`useHeld`, `useHeldEach`), `plugins/chrome/me-page.tsx` (`LIST`) |
 | `useThing`, `useWorkspace` over `useHeld`; a hook of your own copies this shape | `src/things/thing-page.ts` (`useThing`, `useWorkspace`) |
 | A call's result, pending and error per resource | `src/api/v1/web/action.ts` (`useAction`) |
-| A page slot: data only, typed, optionally stored | `src/api/v1/web/page-slot.ts` (`pageSlot`, `usePageSlot`, `slotOf`) |
+| A page slot: data only, typed, optionally stored | `src/api/v1/web.ts` (`plugin(...).pageSlot`), `src/api/v1/web/page-slot.ts` (`usePageSlot`, `slotOf`) |
 | An answer built once per change at its source; a hook composing answers memoizes them | `src/api/v1/web/answer-cache.ts` (`answerCache`), `src/api/v1/web/access.ts` (`heldOf`, `accessOf`), `src/things/lists-page.ts` (`wholeOf`, `pagedOf`), `plugins/preferences/contract.web.ts` (`usePreference`) |
 | Whole and paged list hooks | `src/things/lists-page.ts` (`useThings`, `useWhole`; `usePicker`, `usePagedHold`) |
 | What still draws while the next address loads: one pure rule the frame follows (for its bar and the page it gives `PageView`) and the view host's binding, the very page back where nothing changed | `src/things/page-view.ts` (`drawnPage`, `useDrawnPage`) |

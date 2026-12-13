@@ -93,7 +93,7 @@ import { openPiDirs, openPrivateStore, type PiDirs, privateDirectory, takeStaged
 import { PLUGIN_API, WEB_ENTRY } from "./install.ts";
 import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
-import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
+import { channelName, type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
 import { ObservedPlugins } from "./observed-plugins.ts";
 import { PluginFailures } from "./plugin-failures.ts";
 import { RouteRecovery } from "./route-recovery.ts";
@@ -194,8 +194,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		runner: undefined,
 		applying: undefined,
 	};
-	const taken = await takeSocket(serverSocket(dataDir), context, (request) => answer(request, answering, context));
-	if (taken.kind === "held") throw new Error(`p4: another server runs on ${dataDir}`);
+	const socket = serverSocket(dataDir);
+	const taken = await takeSocket(socket, context, (request) => answer(request, answering, context));
+	if (taken.kind === "held") {
+		// On Windows any local user may hold the pipe's name (`local-pipe.ts`): the person reads which name it is.
+		const pipe = process.platform === "win32" ? `, or another process holds ${channelName(socket)}` : "";
+		throw new Error(`p4: another server runs on ${dataDir}${pipe}`);
+	}
 	const closers: ((context: Context) => Promise<void> | void)[] = [() => taken.socket.release()];
 	let closing: Promise<void> | undefined;
 	const close = (ctx: Context): Promise<void> => {

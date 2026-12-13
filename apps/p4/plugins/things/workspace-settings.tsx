@@ -392,7 +392,7 @@ function GroupRow({
 					? { "data-things-interface-group": group.key }
 					: { "data-things-kind-group": group.key }
 			}
-			Icon={group.Icon}
+			Icon={group.icon}
 			label={group.title}
 			onChoose={onList}
 			value={String(rows.length)}

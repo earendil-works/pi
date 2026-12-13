@@ -155,7 +155,7 @@ fixture: pin it at two sizes when the rule is "constant".
 - **Request waves.** On a phone a round trip costs far more than the server's work, so an open's latency is the
   requests it sends one after another. `test/open-request-waves.test.ts` delays the page's link 80 ms each way and
   counts each open's waves (its header lists the numbers it pins); its counter is local to it. A hold names the
-  members it reads (`follow`) so its first answer carries them ([page.md](page.md)); in a plugin's own test, a
+  members it reads (`read`: its hold follows them) so its first answer carries them ([page.md](page.md)); in a plugin's own test, a
   `follow` frame after its hold (`sentFrames`, testing.md "UI tests") is the extra wave.
 - **The flow window.** Per origin on a link, at most two of a host's own `bound` and `state` messages wait
   unacknowledged (`WINDOW = 2`, `packages/chord/src/remote/provider.ts`); changes made meanwhile wait and leave
@@ -167,9 +167,13 @@ fixture: pin it at two sizes when the rule is "constant".
   renders per row against the frames drawn:
 
 ```ts
-// plugins/transcript/test/transcript-view.test.ts: "a streamed answer renders its own row once per frame at most"
-				const others = Object.entries(renders).filter(([key]) => key !== streamed && before.has(key));
-				assert.deepEqual(others, [], `no committed row rendered: ${JSON.stringify(renders)}`);
+// plugins/transcript/test/transcript-view.test.ts: "a streamed answer renders its own row once per frame at most, and
+// no committed row" (excerpt); a row mounted again meanwhile updates as its parts mount: not a render of a row drawn
+// all along
+				const others = Object.entries(updates).filter(
+					([key]) => key !== streamed && before.has(key) && mounts[key] === undefined,
+				);
+				assert.deepEqual(others, [], `no committed row rendered: ${JSON.stringify(updates)}`);
 				assert.ok(renders[streamed]! <= drawn + 2, `${renders[streamed]} renders in ${drawn} frames`);
 ```
 
@@ -262,7 +266,7 @@ after a start, whichever comes first: time them in the order a Pi meets them.
 
 ## Where to read next
 
-- [testing.md](testing.md): the tiers, `count`, the frame recorder. [page.md](page.md): holds, follow sets, the first
+- [testing.md](testing.md): the tiers, `count`, the frame recorder. [page.md](page.md): holds and what they read, the first
   wave. [plugins.md](plugins.md) §7: lists and indexes.
 - Chord: design §29 (telemetry, `CHORD_TELEMETRY_SCHEMA` in `packages/chord/src/telemetry.ts`), §30 (the cost model);
   `src/remote/provider.ts` (the window).

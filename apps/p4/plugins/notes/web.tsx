@@ -26,6 +26,6 @@ export default defineFacet((_host, self) => {
 		],
 		settings: { component: NotesSettings },
 	});
-	thingMention(self, NotesKind, { title: messages.message("kindTitle"), Icon: DescriptionIcon });
+	thingMention(self, NotesKind, { title: messages.message("kindTitle"), icon: DescriptionIcon });
 	self.contribute(Translations, messages.translations);
 });

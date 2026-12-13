@@ -106,14 +106,14 @@ export default defineFacet((_host, self) => {
 		sidePart({
 			token: NOTES,
 			title: messages.message("notes"),
-			Icon: DescriptionIcon,
+			icon: DescriptionIcon,
 			component: NotesPane,
 			route: pages,
 		}),
 		sidePart({
 			token: OTHER,
 			title: messages.message("other"),
-			Icon: DescriptionIcon,
+			icon: DescriptionIcon,
 			component: OtherPane,
 		}),
 	]);
@@ -126,7 +126,7 @@ export default defineFacet((_host, self) => {
 			},
 		}),
 		hasResult: () => "inline",
-		Result: ({ call }) => <OpenResult what={call.args.kind === "object" ? String(call.args.value.what) : ""} />,
+		result: ({ call }) => <OpenResult what={call.args.kind === "object" ? String(call.args.value.what) : ""} />,
 	});
 	toolCard(self, "thing_open", {
 		describe: (call) => ({
@@ -137,7 +137,7 @@ export default defineFacet((_host, self) => {
 			},
 		}),
 		hasResult: () => "inline",
-		Result: ({ call }) => <ThingResult what={call.args.kind === "object" ? String(call.args.value.what) : ""} />,
+		result: ({ call }) => <ThingResult what={call.args.kind === "object" ? String(call.args.value.what) : ""} />,
 	});
 	self.contribute(Translations, messages.translations);
 });

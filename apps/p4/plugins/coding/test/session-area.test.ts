@@ -4,11 +4,16 @@
 // header toggle opens its entry split off to the transcript's right at 60/40, pressed while open (a push), the entry's
 // `go` pushes and its `replace` replaces, its × closes in place (the transcript whole again) and Back reopens it; a thing
 // opens with the focus (`~thing/<thing>`, a push) shown where it lives, a second as a tab in that pane, a drag of it to
-// the pane's edge splits it off and the next open goes where it landed; the agent's open (no focus) moves no history
-// and keeps the address, its tab active in a pane not focused, inactive with its dot in the focused one until shown;
-// closing the last view gives the transcript the whole area; a reload keeps the layout and the focused view; a session
-// met archived drops its stored area; a part the registry doesn't have and `~thing` where no session is focused fall
-// back in place. Shots at 1300 px. Placed by another app (`SessionFrame`, `test/plugins/coding-frame-probe`), at both
+// the pane's edge splits it off and the next open goes where it landed; a press on a card in the transcript while a
+// thing is focused focuses the transcript in place (a replace, back to the entry below where that one shows the
+// transcript focused), so the open after it is one push; a press waiting behind a traversal composes with the view's
+// replace after it (also across a render in between), and a press whose move Back dropped or the browser refused never
+// keeps the next press of that view from moving; a press folding onto a deep link's entry below keeps the document; the
+// agent's open (no focus; its card pressed from the keyboard, as the agent's own open comes with no press) moves no
+// history and keeps the address, its tab active in a pane not focused, inactive with its dot in the focused one until
+// shown; closing the last view gives the transcript the whole area; a reload keeps the layout and the focused view; a
+// session met archived drops its stored area; a part the registry doesn't have and `~thing` where no session is focused
+// fall back in place. Shots at 1300 px. Placed by another app (`SessionFrame`, `test/plugins/coding-frame-probe`), at both
 // widths, two frames side by side each open, move and close their own views, the address and the history untouched,
 // each header in its frame, not in the window's title bar.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -41,6 +46,7 @@ import {
 	writeCall,
 } from "../../../test/coding-area.ts";
 import { codingWorld } from "../../../test/coding-world.ts";
+import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import { at, historyMoves, recordHistory } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
@@ -48,6 +54,9 @@ import { areaGridKey, TRANSCRIPT } from "../area-grid.ts";
 
 /** The shares of the area's splits, in document order, as the grid writes them. */
 const SHARES = `[...document.querySelectorAll("[data-coding-area] [data-share]")].map((cell) => cell.dataset.share)`;
+
+/** The area's shares as one text, to tell a resize. */
+const SHARES_TEXT = `${SHARES}.join(" ")`;
 
 /** An expression: whether the pane `pane` is the active one of its group (its view drawn). */
 function drawn(pane: string): string {
@@ -167,8 +176,24 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(
 				`[...document.querySelectorAll("[data-coding-area] [data-pane-group]")].some((group) => group.querySelector("[data-pane-tab='${thingPane(notes)}']") !== null && group.querySelector("[data-pane-tab='${thingPane(ideas)}']") !== null)`,
 			);
-			await moved(page, seen, ["pushState"], "the next open");
+			// The press on Ideas' card focuses the transcript in place (Notes' entry replaced); its address is the entry
+			// below's, so the history owner goes back to that entry (one Back always moves), then the open pushes: Back from
+			// Ideas lands on the transcript focused, where the person was when they opened it.
+			seen = await moved(page, seen, ["replaceState", "traverseTo", "pushState"], "the next open");
 			await page.browser.screenshot(join(SHOTS, "session-area-1300-split.png"));
+			// With another entry below, the press is a plain replace: Notes' tab (a step), then Plan's card from the
+			// transcript.
+			await settledArea(page);
+			await page.browser.click(`[data-coding-area] [data-pane-tab='${thingPane(notes)}'] [role='tab']`);
+			await at(page, address(deployFix, ["~thing", notes]));
+			seen = await moved(page, seen, ["pushState"], "Notes' tab");
+			await page.browser.click(`[data-thing-open='${plan}']`);
+			await at(page, address(deployFix, ["~thing", plan]));
+			await moved(page, seen, ["replaceState", "pushState"], "a press, then an open: one step");
+			await page.browser.back();
+			await at(page, address(deployFix));
+			await page.browser.back();
+			await at(page, address(deployFix, ["~thing", ideas]));
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -182,8 +207,14 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			const [plan, notes] = [await makeNotes(w, "Plan"), await makeNotes(w, "Deploy notes")];
 			for (const thing of [plan, notes]) await writeCall(w, "thing_open", thing);
 			await page.browser.wait(`document.querySelectorAll("[data-thing-show]").length === 2`);
+			// The agent's open, which comes with its call, never with a press: each card's show is pressed from the
+			// keyboard (no pointer press in the transcript, which would focus it).
+			const show = async (thing: string) => {
+				await page.browser.evaluate(`document.querySelector("[data-thing-show='${thing}']").focus()`);
+				await page.browser.enter();
+			};
 			const before = await page.browser.history();
-			await page.browser.click(`[data-thing-show='${plan}']`);
+			await show(plan);
 			await page.browser.wait(drawn(thingPane(plan)));
 			assert.deepEqual(await page.browser.history(), before, "no history step");
 			await at(page, address(deployFix));
@@ -196,7 +227,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			await settledArea(page);
 			await page.browser.click(`[data-coding-area] [data-pane-tab='${thingPane(plan)}'] button`);
 			await at(page, address(deployFix, ["~thing", plan]));
-			await page.browser.click(`[data-thing-show='${notes}']`);
+			await show(notes);
 			await page.browser.wait(`document.querySelector("[data-pane-unseen='${thingPane(notes)}']") !== null`);
 			assert.equal(await page.browser.evaluate(drawn(thingPane(plan))), true, "Plan still shows");
 			await at(page, address(deployFix, ["~thing", plan]));
@@ -205,6 +236,135 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click(`[data-coding-area] [data-pane-tab='${thingPane(notes)}'] [role='tab']`);
 			await page.browser.wait(drawn(thingPane(notes)));
 			await gone(page, `[data-pane-unseen='${thingPane(notes)}']`);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, ERNDL-1734 round 1: a press waiting behind a traversal left the view's own replace in the stored area only,
+	// and its address landed after it, without it. Also across a render in between (a resize from the keyboard), with
+	// the replace from the keyboard (no press of its own to focus Notes again).
+	it("composes a press waiting behind a traversal with the view's own replace after it", async () => {
+		for (const between of [false, true]) {
+			const { w, deployFix } = await areaWorld(DESKTOP);
+			try {
+				const { page } = w;
+				await page.browser.click(`[data-coding-side-toggle='${NOTES}']`);
+				await at(page, address(deployFix, ["~side", NOTES]));
+				await page.browser.wait(`document.querySelector("[data-side-page='start']") !== null`);
+				await settledArea(page);
+				await page.browser.evaluate(TRACK_TRAVERSALS);
+				await page.browser.evaluate(HOLD_TRAVERSALS);
+				// Chat focused in place, folded onto the entry below: its traversal held.
+				await page.browser.click(`[data-coding-area] [data-pane='${TRANSCRIPT}']`);
+				await at(page, address(deployFix));
+				await page.browser.wait(
+					`document.querySelector("[data-coding-area]").dataset.codingArea === "${TRANSCRIPT}"`,
+				);
+				if (between) {
+					// A press in Notes (its focus waits behind the traversal), the area drawn again, then its own replace.
+					await page.browser.click(`[data-coding-area] [data-pane='${sidePane(NOTES)}']`);
+					const shares = await page.browser.evaluate<string>(SHARES_TEXT);
+					await page.browser.evaluate(`document.querySelector("[data-coding-area] [data-pane-divider]").focus()`);
+					for (const type of ["keyDown", "keyUp"])
+						await page.browser.call("Input.dispatchKeyEvent", {
+							type,
+							key: "ArrowRight",
+							code: "ArrowRight",
+							windowsVirtualKeyCode: 39,
+						});
+					await page.browser.wait(`${SHARES_TEXT} !== ${JSON.stringify(shares)}`);
+					await page.browser.evaluate(`document.querySelector("[data-side-replace]").focus()`);
+					await page.browser.enter();
+				} else {
+					// A press in Notes (its focus waits behind the traversal) on its own replace.
+					await page.browser.click("[data-side-replace]");
+				}
+				await page.browser.evaluate("window.releaseTraversals()");
+				await page.browser.evaluate(TRAVERSALS_SETTLED);
+				assert.equal(
+					await page.browser.evaluate("location.pathname + location.search"),
+					address(deployFix, ["~side", NOTES, "start-again"]),
+					"the view's replace after the press",
+				);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		}
+	});
+
+	// Astra, ERNDL-1734 round 1 recheck: a pending focus kept after its move was dropped (Back) or refused swallowed the
+	// next press of that view.
+	it("makes the next press of a view whose focus was dropped by Back or refused by the browser", async () => {
+		for (const lost of ["dropped", "refused"]) {
+			const { w, deployFix } = await areaWorld(DESKTOP);
+			try {
+				const { page } = w;
+				const here = "location.pathname + location.search";
+				const notes = `[data-coding-area] [data-pane='${sidePane(NOTES)}']`;
+				const chat = `[data-coding-area] [data-pane='${TRANSCRIPT}']`;
+				await page.browser.click(`[data-coding-side-toggle='${NOTES}']`);
+				await at(page, address(deployFix, ["~side", NOTES]));
+				await settledArea(page);
+				if (lost === "dropped") {
+					await page.browser.evaluate(TRACK_TRAVERSALS);
+					await page.browser.evaluate(HOLD_TRAVERSALS);
+					// Chat focused in place, folded onto the entry below: its traversal held.
+					await page.browser.click(chat);
+					await at(page, address(deployFix));
+					await page.browser.wait(
+						`document.querySelector("[data-coding-area]").dataset.codingArea === "${TRANSCRIPT}"`,
+					);
+					const from = await page.browser.evaluate<number>("navigation.currentEntry.index");
+					// A press in Notes waits behind the traversal; the person's Back drops it.
+					await page.browser.click(notes);
+					await page.browser.back();
+					await page.browser.wait(`navigation.currentEntry.index === ${from - 1}`);
+					await page.browser.evaluate("window.releaseTraversals()");
+					await page.browser.evaluate(TRAVERSALS_SETTLED);
+					assert.equal(await page.browser.evaluate(here), address(deployFix), "Back dropped the press's move");
+					await settledArea(page);
+					await page.browser.click(notes);
+					await page.browser.evaluate(TRAVERSALS_SETTLED);
+					assert.equal(await page.browser.evaluate(here), address(deployFix, ["~side", NOTES]), "the next press");
+					noErrors(w);
+				} else {
+					// The browser refuses the press's replace (WebKit past its rate), then takes the next one.
+					await page.browser.evaluate(
+						`(() => { const real = history.replaceState.bind(history); history.replaceState = () => { history.replaceState = real; throw new DOMException("refused", "SecurityError"); }; })()`,
+					);
+					await page.browser.click(chat);
+					assert.equal(await page.browser.evaluate(here), address(deployFix, ["~side", NOTES]), "refused");
+					await page.browser.click(chat);
+					assert.equal(await page.browser.evaluate(here), address(deployFix), "the next press");
+					assert.equal(page.browser.errors.length, 1, "the refusal reported");
+				}
+			} finally {
+				await w.close();
+			}
+		}
+	});
+
+	// Astra, ERNDL-1734 round 1 (it held): a press folding onto a deep link's entry below stays in the document.
+	it("keeps the document when a press in a deep-linked view folds onto the entry below", async () => {
+		const { w, deployFix } = await areaWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await page.browser.wait(`document.querySelector("[data-composer]") !== null`);
+			await page.open(address(deployFix, ["~side", NOTES]));
+			await page.browser.wait(
+				`document.querySelector("[data-side-page='start']") !== null && document.querySelector("[data-composer]") !== null`,
+			);
+			await settledArea(page);
+			await page.browser.evaluate("window.documentMarker = true");
+			await page.browser.evaluate(TRACK_TRAVERSALS);
+			await page.browser.click(`[data-coding-area] [data-pane='${TRANSCRIPT}']`);
+			await page.browser.evaluate(TRAVERSALS_SETTLED);
+			await page.browser.wait(`document.querySelector("[data-composer]") !== null`);
+			await at(page, address(deployFix));
+			assert.equal(await page.browser.evaluate("window.documentMarker"), true, "the same document");
 			noErrors(w);
 		} finally {
 			await w.close();
