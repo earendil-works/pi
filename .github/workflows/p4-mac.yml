@@ -92,7 +92,8 @@ concurrency:
 
 env:
   # Xcode 27.2 (27B52), the one the app is developed with, on the runner image `xcode-27` (actions/runner-images'
-  # xcode-27-arm64 image); xcrun and xcodebuild follow DEVELOPER_DIR.
+  # xcode-27-arm64 image); xcrun and xcodebuild follow DEVELOPER_DIR. Every macOS job runs on macOS 27 only; a second
+  # runner on macOS 26.2, the deployment target, to run the tests on too is a follow-up (ERNDL-1746).
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
   # The Apple team a release is signed by and verified against, and the kind of its certificate (ERNDL-1089): Armin's
   # team for now, Earendil's once it exists (ERNDL-1611). The steps that need them set them as DEVELOPMENT_TEAM and
