@@ -1,8 +1,9 @@
 // The Radius machine kind on the server (`machine.ts`, `machines.ts`, `radius-api.ts`, `targets.ts`,
 // `machine-channels.ts`), on a real server against a stand-in Radius, signed in through the real plugin: Edit gives the
 // machine and its last connection problem (a person with Use only gets none of it); deleting one forgets its data and
-// leaves it enrolled at Radius; nobody makes one by hand. `RadiusMachines` is the owner's: it lists their machines,
-// enrolls one (a code with the install commands) and removes one. Radius's answers are wire input; signed out, or with
+// leaves it enrolled at Radius; nobody makes one by hand. `RadiusMachines` is the owner's: it shows the sync's listing
+// live (why it failed, when it did), lists their machines, enrolls one (a code with the install commands) and removes
+// one. Radius's answers are wire input; signed out, or with
 // a bearer Radius refuses, a request says so in plain words. `RadiusTargets` admits only a session's agent with Work
 // there. With a pi-env daemon: withdrawn Work, a deleted machine and a sign-out close the open channels and refuse the
 // next.
@@ -26,7 +27,7 @@ import { Connection, Things } from "@earendil-works/p4/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/p4/v1/server/environments";
 import { ids, person, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { RadiusMachine, type RadiusMachineId } from "../contract.ts";
+import { type MachineListing, RadiusMachine, type RadiusMachineId } from "../contract.ts";
 import { RadiusChannels } from "../machine-channels.ts";
 import { RadiusMachines, type RadiusTarget, RadiusTargets } from "../own.ts";
 import { relayed } from "../relayed.ts";
@@ -135,6 +136,23 @@ describe("the owner's machines at Radius", () => {
 		assert.deepEqual(w.radius.machines, [], "Radius forgot it");
 		assert.deepEqual(await w.inPi(), [], "its thing went with it");
 		await radiusAs(w.owner, (machines, ctx) => machines.remove({ server }, ctx));
+	});
+
+	it("show an owner the sync's listing, live, and why it failed", async () => {
+		const server = w.radius.add("Laptop");
+		await w.signIn();
+		await radiusAs(w.owner, async (machines, ctx) => {
+			const statusOf = (listing: MachineListing) =>
+				listing.kind === "listed" ? listing.machines.find((one) => one.server === server)?.status : listing.kind;
+			await until(machines.machines, (now) => statusOf(now) === "online", within("listed online", ctx));
+			w.radius.machines[0]!.status = "offline";
+			await w.sync();
+			await until(machines.machines, (now) => statusOf(now) === "offline", within("listed offline", ctx));
+			w.radius.listingDown = true;
+			await w.sync();
+			const failed = await until(machines.machines, (now) => now.kind === "failed", within("failed", ctx));
+			assert.equal(failed.kind === "failed" ? failed.problem.message.key : undefined, "radiusFailed");
+		});
 	});
 
 	it("are read as wire input: an answer of another shape is a problem", async () => {

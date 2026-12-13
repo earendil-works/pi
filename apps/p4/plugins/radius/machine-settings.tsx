@@ -1,16 +1,19 @@
 // The Radius machine's Settings face: its status line under its name (Ready or Unavailable, the keeper's, plain: anyone
 // let in reads it), and its Settings part for Edit: the last connection problem and its details while the status isn't
-// Ready, then as rows the machine's Radius id and, for an owner, its state at Radius now (online, offline, last seen, or
-// no longer listed) and "Remove from Radius" (asked first in the one confirm: Radius forgets the machine and
-// disconnects its agent; with the sync on, this thing goes too), never where the part is read only (shown from above).
-// A person below Editor sees none of it. Then, for everyone, what other plugins add to every machine's Settings
-// (`MachineSettingsExtras`). One column, desktop and phone alike.
+// Ready, then as rows the machine's Radius id and, for an owner, its state at Radius as the sync last listed it, live
+// (online, offline, last seen, or no longer listed; why the listing failed, when it did) and "Remove from Radius"
+// (asked first in the one confirm: Radius forgets the machine and disconnects its agent; with the sync on, this thing
+// goes too), never where the part is read only (shown from above). A person below Editor sees none of it. Then, for
+// everyone, what other plugins add to every machine's Settings (`MachineSettingsExtras`). One column, desktop and
+// phone alike.
 
 import { InlineCode, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, formatTime } from "@earendil-works/p4/v1";
+import { formatTime } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	ConfirmSheet,
+	ErrorLine,
+	type PlainAccess,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -23,8 +26,8 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { MachineSettingsExtras } from "@earendil-works/p4/v1/web/environments";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
-import { useEffect, useState } from "react";
-import type { ListedMachine, RadiusMachine } from "./contract.ts";
+import { useState } from "react";
+import type { MachineListing, RadiusMachine } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { RadiusMachines } from "./own.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
@@ -76,28 +79,50 @@ export function RadiusMachineSettings({
 	);
 }
 
-/** For an owner: the machine's state at Radius now, and Remove from Radius unless `readOnly`. */
+/** For an owner: the machine's state at Radius now, live, and Remove from Radius unless `readOnly`. */
 function AtRadius({ server, readOnly }: { readonly server: string; readonly readOnly: boolean }) {
+	const hold = useHeld(RadiusMachines, {}, MACHINES);
+	switch (hold.kind) {
+		case "loading":
+		case "unavailable":
+			return null;
+		case "failed":
+			return <ErrorLine text={hold.error} />;
+		case "ready":
+			return (
+				<Listed
+					listing={hold.held.data.machines}
+					readOnly={readOnly}
+					remove={hold.held.plain.remove}
+					server={server}
+				/>
+			);
+	}
+}
+
+/** What the part reads of the owner's machines at Radius: the sync's listing. */
+const MACHINES = ["machines"] as const;
+
+/**
+ * Machine `server` in the owner's machines Radius last listed (`listing`): its state there, or that Radius lists it no
+ * more; why the listing failed, when it did; and Remove from Radius (`remove`) unless `readOnly` or no longer listed.
+ */
+function Listed({
+	server,
+	listing,
+	readOnly,
+	remove,
+}: {
+	readonly server: string;
+	readonly listing: MachineListing;
+	readonly readOnly: boolean;
+	readonly remove: PlainAccess<typeof RadiusMachines>["remove"];
+}) {
 	const { t } = useMessages(messages);
-	const hold = useHeld(RadiusMachines, {}, NO_READ);
-	const radius = hold.kind === "ready" ? hold.held.plain : undefined;
-	const [listed, setListed] = useState<ListedMachine | "gone" | undefined>(undefined);
 	const [confirming, setConfirming] = useState(false);
 	const [removed, setRemoved] = useState(false);
-	useEffect(() => {
-		if (radius === undefined) return;
-		let shown = true;
-		// Asked once, not under an action: a failure shows nothing here (the status line says what connecting found).
-		radius
-			.list(BACKGROUND_CONTEXT)
-			.then((machines) => {
-				if (shown) setListed(machines.find((one) => one.server === server) ?? "gone");
-			})
-			.catch(() => {});
-		return () => {
-			shown = false;
-		};
-	}, [radius, server]);
+	const listed =
+		listing.kind === "listed" ? (listing.machines.find((one) => one.server === server) ?? "gone") : undefined;
 	return (
 		<>
 			<RowList>
@@ -115,7 +140,7 @@ function AtRadius({ server, readOnly }: { readonly server: string; readonly read
 						}
 					/>
 				)}
-				{readOnly || listed === "gone" || radius === undefined ? null : (
+				{readOnly || listed === "gone" ? null : (
 					<ActionRow
 						danger
 						data={{ ...PANE_OPENS, "data-radius-remove": "" }}
@@ -124,16 +149,16 @@ function AtRadius({ server, readOnly }: { readonly server: string; readonly read
 					/>
 				)}
 			</RowList>
+			{listing.kind === "failed" ? <ProblemNotice problem={listing.problem} /> : null}
 			{removed ? <RowNote data={{ "data-radius-removed": "" }}>{t("removed")}</RowNote> : null}
-			{confirming && radius !== undefined ? (
+			{confirming ? (
 				<ConfirmSheet
 					act={t("removeConfirm")}
 					data={{ "data-radius-remove-confirm": "" }}
 					onClose={() => setConfirming(false)}
 					onConfirm={async (ctx) => {
-						await radius.remove({ server }, ctx);
+						await remove({ server }, ctx);
 						setRemoved(true);
-						setListed("gone");
 					}}
 					text={t("removeHint")}
 					title={t("removeTitle")}
@@ -142,6 +167,3 @@ function AtRadius({ server, readOnly }: { readonly server: string; readonly read
 		</>
 	);
 }
-
-/** The owner's machines at Radius are called, not read. */
-const NO_READ = [] as const;
