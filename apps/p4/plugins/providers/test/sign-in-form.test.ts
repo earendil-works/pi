@@ -5,14 +5,18 @@
 // new tab, never navigating the page); switching to the API key ends that attempt; the key is masked with a show
 // toggle; the finished attempt makes the thing; its Settings part shows its provider, "Signed in", its models and, for
 // its maker (Manage), Sign in again; a login whose key follows an environment variable says so in its status, by the
-// variable's name, and that its changes aren't picked up while the server doesn't follow it; pi-ai's texts in the
-// person's words (`pi-ai-texts.ts`: Anthropic's other way under "Doesn't work?" and its way of signing in asked
-// plainly, a code from an older sign-in said with what to do, Try again going on with the way the person picked and
-// Sign in another way asking again); Try again asking again after a way the provider doesn't offer, and after an
-// attempt this page made no choice in. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// variable's name, and that its changes aren't picked up while the server doesn't follow it (its login shell the test's
+// own, in an empty home); pi-ai's texts in the person's words (`pi-ai-texts.ts`: Anthropic's other way under "Doesn't
+// work?" and its way of signing in asked plainly, a code from an older sign-in said with what to do, Try again going on
+// with the way the person picked and Sign in another way asking again); Try again asking again after a way the provider
+// doesn't offer, and after an attempt this page made no choice in. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { BUILT_IN_MODEL_PROVIDERS } from "@earendil-works/p4/v1/providers";
@@ -51,7 +55,26 @@ async function envLogin(w: PageWorld): Promise<void> {
 	await w.shows(`[data-providers-source="env"]`);
 }
 
-describe("a login following an environment variable", { skip: BROWSER_SKIP }, () => {
+// The env login's variable is followed by the real server's shell environment plugin, which runs the login shell of the
+// test's own process: a home of its own with no startup file and `/bin/sh` (POSIX only; Windows reads its registry), so
+// no developer's startup file runs and no developer's key reaches the test's vault.
+describe("a login following an environment variable", { skip: BROWSER_SKIP || process.platform === "win32" }, () => {
+	let home: string;
+	const before = { HOME: process.env.HOME, SHELL: process.env.SHELL };
+
+	beforeEach(async () => {
+		home = await mkdtemp(join(tmpdir(), "p4-sign-in-form-home-"));
+		Object.assign(process.env, { HOME: home, SHELL: "/bin/sh" });
+	});
+
+	afterEach(async () => {
+		for (const [name, value] of Object.entries(before)) {
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
+		}
+		await rm(home, { recursive: true, force: true });
+	});
+
 	for (const look of LOOKS) {
 		it(`says so in its status, by the variable's name (${look.viewport.width}px, ${look.colorScheme})`, async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], ...look });
