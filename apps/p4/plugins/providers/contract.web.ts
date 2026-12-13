@@ -132,13 +132,15 @@ function useRows(
 	const shown = complete && (settled || answered === of);
 	return useMemo(() => {
 		if (!shown || list === undefined) return undefined;
+		// Read here, not per row: with no provider ready the rows still depend on it (and the read check sees it used).
+		const { names } = list;
 		const rows: ProviderRows[] = [];
 		for (const [at, provider] of providers.entries()) {
 			const hold = holds[at];
 			if (hold?.kind !== "ready") continue;
 			const { providerName, models } = hold.held.data;
 			// Named as the server names its row: the thing's name, else its provider's.
-			rows.push({ provider, name: list.names[provider] ?? providerName, providerName, models });
+			rows.push({ provider, name: names[provider] ?? providerName, providerName, models });
 		}
 		return rows;
 	}, [shown, list, providers, holds]);

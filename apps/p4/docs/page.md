@@ -105,7 +105,9 @@ held.plain.more; // what no tick gives, for anyone let in
   stand-in the component's function and file; in the browser its minified name and its line and column in the
   combined plugins file, which carries no source map (the code around that column names the plugin and the component;
   a base hook called from a plugin names the plugin's caller). Tests fail on it ([testing.md](testing.md)). A member a component uses in a branch it
-  rarely takes still renders it at every change: hold it where that branch draws. A page hold (`pageHold`) is never
+  rarely takes still renders it at every change: hold it where that branch draws. A member looked up per element of
+  another (a name per provider row) is got only once an element exists: take it where the result is built, before the
+  loop, so an empty list counts it as used. A page hold (`pageHold`) is never
   warned about: it exists to keep a hold with its follow set for the page's life, so the first answer carries what
   later readers need, and reads members it never renders by design (the base renders it with tracking off; the
   readers of the same object elsewhere are still tracked).
