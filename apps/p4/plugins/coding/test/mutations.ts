@@ -357,10 +357,10 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the next open",
 	},
 	{
-		rule: "ERNDL-1734: a focus the actions moved the route to stays theirs until the route changes",
+		rule: "ERNDL-1734: a pending view's own piece moves go to the route, composing with its focus",
 		file: `${C}/area-moves.ts`,
-		find: "focused: moved?.focused ?? focused,",
-		replace: "focused,",
+		find: "if (pane !== focused && pane !== pending?.pane) {",
+		replace: "if (pane !== focused) {",
 		tests: AREA,
 		fails: "the view's replace after the press",
 	},

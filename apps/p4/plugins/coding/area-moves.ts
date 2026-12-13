@@ -19,7 +19,7 @@
 
 import type { ThingId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { type SidePartToken, useNarrowViewport, type ViewRoute } from "@earendil-works/p4/v1/web";
+import { type SidePartToken, useNarrowViewport, useScreenId, type ViewRoute } from "@earendil-works/p4/v1/web";
 import {
 	groupOf,
 	keepPanes,
@@ -108,23 +108,27 @@ export function useAreaMoves(
 	useEffect(() => {
 		if (grid !== stored) setStored(grid);
 	}, [grid, stored, setStored]);
-	// What the actions read: set by each render; the area's changes made before the next render compose. A focus the
-	// actions moved the route to stays theirs while the route is the one they moved (the route object is the same while
-	// its piece is): its move may wait behind a traversal of the history owner's, and what the person does meanwhile (a
-	// press, then a button's replace in that view) composes with it. Once the route changed (the move made, or the
-	// person's Back dropping it), the route's focus is theirs again.
-	const latest = useRef<Latest>({ grid, focused, moved: undefined, route, conversation, setStored, narrow, entries });
-	const moved = latest.current.moved?.route === route ? latest.current.moved : undefined;
-	latest.current = {
+	// What the actions read: set by each render; the area's changes made before the next render compose. A view the
+	// actions last moved the focus to stays pending while the route and the history entry are the ones they moved from
+	// (its move may wait behind a traversal of the history owner's): that view's own piece moves meanwhile (a press, then
+	// a button's replace in it) go to the route, composing with the move. Only those: the focus the actions compare a
+	// new choice with is the route's, so a move dropped (the person's Back) or refused never keeps the next choice from
+	// being made.
+	const screen = useScreenId();
+	const latest = useRef<Latest>({
 		grid,
-		focused: moved?.focused ?? focused,
-		moved,
+		focused,
+		pending: undefined,
 		route,
+		screen,
 		conversation,
 		setStored,
 		narrow,
 		entries,
-	};
+	});
+	const kept = latest.current.pending;
+	const pending = kept?.route === route && kept.screen === screen ? kept : undefined;
+	latest.current = { grid, focused, pending, route, screen, conversation, setStored, narrow, entries };
 	const act = useMemo(() => areaActions(latest), []);
 	const side = useMemo<SessionSide>(
 		() => ({
@@ -154,13 +158,15 @@ export function useAreaMoves(
 	);
 }
 
-/** What the actions read, set by each render (`grid` also by each write, `focused` and `moved` by each move). */
+/** What the actions read, set by each render (`grid` also by each write, `pending` by each move). */
 type Latest = {
 	grid: AreaGrid;
-	focused: PaneId;
-	/** The focus the actions last moved the route to, over the route as it was then (see `useAreaMoves`). */
-	moved: { readonly route: ViewRoute<CodingRoute>; readonly focused: PaneId } | undefined;
+	readonly focused: PaneId;
+	/** The view the actions last moved the focus to, from the route and the history entry then (see `useAreaMoves`). */
+	pending: { readonly pane: PaneId; readonly route: ViewRoute<CodingRoute>; readonly screen: string } | undefined;
 	readonly route: ViewRoute<CodingRoute>;
+	/** The history entry's key (`useScreenId`). */
+	readonly screen: string;
 	/** The conversation the area is bound to (`null`: the main one). */
 	readonly conversation: ConversationKey | null;
 	readonly setStored: (grid: AreaGrid) => void;
@@ -195,10 +201,10 @@ function areaActions(latest: { current: Latest }): AreaActions {
 		},
 		arrange: (tree) => write((grid) => arranged(grid, tree)),
 		piece: (pane, piece, how) => {
-			const { grid, focused, narrow } = latest.current;
+			const { grid, focused, pending, narrow } = latest.current;
 			const view = grid.views[pane];
 			if (view === undefined) return;
-			if (pane !== focused) {
+			if (pane !== focused && pane !== pending?.pane) {
 				if (how === "push") show(latest.current, { ...view, piece });
 				else write((now) => withPiece(now, pane, piece));
 			} else moveTo(latest.current, { ...view, piece }, how === "push" && !narrow ? "push" : "replace");
@@ -260,14 +266,12 @@ function show(now: Latest, view: AreaView | undefined): void {
 }
 
 /**
- * Moves the route to `view` (`undefined`: the transcript) at its piece, a push or a replace; its pane is the actions'
- * focus from now on, until the route changes (`Latest.moved`).
+ * Moves the route to `view` (`undefined`: the transcript) at its piece, a push or a replace; its pane is pending until
+ * the route or the history entry changes (`Latest.pending`).
  */
 function moveTo(now: Latest, view: AreaView | undefined, how: "push" | "replace"): void {
-	const { route, conversation } = now;
-	const focused = view === undefined ? TRANSCRIPT : paneOfView(view);
-	now.moved = { route, focused };
-	now.focused = focused;
+	const { route, screen, conversation } = now;
+	now.pending = { pane: view === undefined ? TRANSCRIPT : paneOfView(view), route, screen };
 	const value = view === undefined ? transcriptRoute(conversation) : routeOfView(view, conversation);
 	if (how === "push") route.go(value, view?.piece);
 	else route.replace(value, view?.piece);

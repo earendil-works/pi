@@ -6,13 +6,14 @@
 // opens with the focus (`~thing/<thing>`, a push) shown where it lives, a second as a tab in that pane, a drag of it to
 // the pane's edge splits it off and the next open goes where it landed; a press on a card in the transcript while a
 // thing is focused focuses the transcript in place (a replace, back to the entry below where that one shows the
-// transcript focused), so the open after it is one push; a press
-// waiting behind a traversal composes with the view's replace after it; a press folding onto a deep link's entry below
-// keeps the document; the agent's open (no focus; its card pressed from the keyboard, as the agent's own open comes
-// with no press) moves no history and keeps the address, its tab active in a pane not focused, inactive with its dot in
-// the focused one until shown; closing the last view gives the transcript the whole area; a reload keeps the layout and the focused view; a session
-// met archived drops its stored area; a part the registry doesn't have and `~thing` where no session is focused fall
-// back in place. Shots at 1300 px. Placed by another app (`SessionFrame`, `test/plugins/coding-frame-probe`), at both
+// transcript focused), so the open after it is one push; a press waiting behind a traversal composes with the view's
+// replace after it (also across a render in between), and a press whose move Back dropped or the browser refused never
+// keeps the next press of that view from moving; a press folding onto a deep link's entry below keeps the document; the
+// agent's open (no focus; its card pressed from the keyboard, as the agent's own open comes with no press) moves no
+// history and keeps the address, its tab active in a pane not focused, inactive with its dot in the focused one until
+// shown; closing the last view gives the transcript the whole area; a reload keeps the layout and the focused view; a
+// session met archived drops its stored area; a part the registry doesn't have and `~thing` where no session is focused
+// fall back in place. Shots at 1300 px. Placed by another app (`SessionFrame`, `test/plugins/coding-frame-probe`), at both
 // widths, two frames side by side each open, move and close their own views, the address and the history untouched,
 // each header in its frame, not in the window's title bar.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -288,6 +289,58 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 					"the view's replace after the press",
 				);
 				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		}
+	});
+
+	// Astra, ERNDL-1734 round 1 recheck: a pending focus kept after its move was dropped (Back) or refused swallowed the
+	// next press of that view.
+	it("makes the next press of a view whose focus was dropped by Back or refused by the browser", async () => {
+		for (const lost of ["dropped", "refused"]) {
+			const { w, deployFix } = await areaWorld(DESKTOP);
+			try {
+				const { page } = w;
+				const here = "location.pathname + location.search";
+				const notes = `[data-coding-area] [data-pane='${sidePane(NOTES)}']`;
+				const chat = `[data-coding-area] [data-pane='${TRANSCRIPT}']`;
+				await page.browser.click(`[data-coding-side-toggle='${NOTES}']`);
+				await at(page, address(deployFix, ["~side", NOTES]));
+				await settledArea(page);
+				if (lost === "dropped") {
+					await page.browser.evaluate(TRACK_TRAVERSALS);
+					await page.browser.evaluate(HOLD_TRAVERSALS);
+					// Chat focused in place, folded onto the entry below: its traversal held.
+					await page.browser.click(chat);
+					await at(page, address(deployFix));
+					await page.browser.wait(
+						`document.querySelector("[data-coding-area]").dataset.codingArea === "${TRANSCRIPT}"`,
+					);
+					const from = await page.browser.evaluate<number>("navigation.currentEntry.index");
+					// A press in Notes waits behind the traversal; the person's Back drops it.
+					await page.browser.click(notes);
+					await page.browser.back();
+					await page.browser.wait(`navigation.currentEntry.index === ${from - 1}`);
+					await page.browser.evaluate("window.releaseTraversals()");
+					await page.browser.evaluate(TRAVERSALS_SETTLED);
+					assert.equal(await page.browser.evaluate(here), address(deployFix), "Back dropped the press's move");
+					await settledArea(page);
+					await page.browser.click(notes);
+					await page.browser.evaluate(TRAVERSALS_SETTLED);
+					assert.equal(await page.browser.evaluate(here), address(deployFix, ["~side", NOTES]), "the next press");
+					noErrors(w);
+				} else {
+					// The browser refuses the press's replace (WebKit past its rate), then takes the next one.
+					await page.browser.evaluate(
+						`(() => { const real = history.replaceState.bind(history); history.replaceState = () => { history.replaceState = real; throw new DOMException("refused", "SecurityError"); }; })()`,
+					);
+					await page.browser.click(chat);
+					assert.equal(await page.browser.evaluate(here), address(deployFix, ["~side", NOTES]), "refused");
+					await page.browser.click(chat);
+					assert.equal(await page.browser.evaluate(here), address(deployFix), "the next press");
+					assert.equal(page.browser.errors.length, 1, "the refusal reported");
+				}
 			} finally {
 				await w.close();
 			}
