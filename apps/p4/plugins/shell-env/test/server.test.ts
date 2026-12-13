@@ -19,6 +19,7 @@ import { systemWatchDeps, type WatchDeps } from "../env-watch.ts";
 import { type RunShell, runShell, type ShellRead, type ShellSetup } from "../login-shell-env.ts";
 import type { RegistryHandlers } from "../registry-watch.ts";
 import { serveShellEnv } from "../server.ts";
+import { runCommand } from "./shell-command.ts";
 
 /** The plugin's name, as the world loads it (and reloads it). */
 const NAME = "pi.shell-env";
@@ -52,13 +53,10 @@ afterEach(async () => {
 	w = undefined;
 });
 
-/** A shell that prints the marker then `held` as `env -0`. */
+/** A shell holding `held`, running the read's command. */
 const run: RunShell = async (_file, args) => {
-	const marker = /'(__pi_env_[^']+__)'/.exec(args.at(-1) ?? "")?.[1] ?? "";
-	const env = Object.entries(held)
-		.map(([name, value]) => `${name}=${value}\0`)
-		.join("");
-	return { code: 0, stdout: Buffer.from(`${marker}${env}`), stderr: Buffer.from("") };
+	await runCommand(args.at(-1) ?? "", held);
+	return { code: 0, stdout: Buffer.from(""), stderr: Buffer.from("") };
 };
 
 const SETUP: ShellSetup = { platform: "darwin", shell: "/bin/zsh", home: "/Users/ann", env: {}, run };

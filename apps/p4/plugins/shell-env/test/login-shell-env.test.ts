@@ -1,11 +1,11 @@
 // Reading the login shell's environment (`login-shell-env.ts`): each shell run as it must be (zsh with its source
 // trace, bash untraced, an interactive login shell first, a login shell when that fails; the server's started with a
 // minimal environment, so its own exports mask no startup file), values alone read untraced, only the variables asked
-// for kept and what the startup files print before the marker skipped; the files to watch from zsh's trace (never a pipe
+// for written back, through private files (never the shell's output), a run whose command never ran failing; the files to watch from zsh's trace (never a pipe
 // under `/proc` or `/dev`, which `source <(…)` traces) and each shell's own and fish's files and folders (each `*.fish`
 // snippet of `conf.d` a file), never Linux's session environment; nushell not run; Windows' registry, the user's over
 // the system's, with `%VAR%` expanded, a user key that failed to read failing the read; and a real `/bin/sh` reading a
-// startup file, killed when it runs too long, dropped whole (a descendant holding its output stops printing); a real zsh
+// startup file, one logging its output getting no value, killed when it runs too long, dropped whole (a descendant holding its output stops printing); a real zsh
 // and bash reading a value from `source <(…)`, watching no pipe; a real bash startup file sending its errors to a file,
 // which gets no expanded value.
 
@@ -29,42 +29,36 @@ import {
 	systemShellSetup,
 	zshSourced,
 } from "../login-shell-env.ts";
+import { runCommand } from "./shell-command.ts";
 
 /** One run the stand-in shell saw: its program, arguments and trace prompt. */
 type Run = { readonly file: string; readonly args: readonly string[]; readonly ps4: string | undefined };
 
-/** The marker a run's command prints (`printf '%s' '<marker>'; env -0`). */
-function markerOf(args: readonly string[]): string {
-	const found = /'(__pi_env_[^']+__)'/.exec(args.at(-1) ?? "");
-	assert.ok(found?.[1] !== undefined, "the command prints a marker");
-	return found[1];
-}
+/**
+ * What a stand-in shell does with a run: holds `variables` (the command writes those asked), prints `stderr`; with
+ * `ran` false its startup ended it before the command (nothing written).
+ */
+type Answer = { readonly variables?: Readonly<Record<string, string>>; readonly stderr?: string; readonly ran?: false };
 
-/** A stand-in shell: records each run and answers what `answer` makes of it. */
-function standIn(answer: (run: Run, marker: string) => ShellOutput | Error): { run: RunShell; runs: Run[] } {
+/** A stand-in shell: records each run and does what `answer` makes of it (an error: the run failed). */
+function standIn(answer: (run: Run) => Answer | Error): { run: RunShell; runs: Run[] } {
 	const runs: Run[] = [];
 	return {
 		runs,
 		run: async (file, args, { env }) => {
 			const run = { file, args, ps4: env.PS4 };
 			runs.push(run);
-			const out = answer(run, markerOf(args));
+			const out = answer(run);
 			if (out instanceof Error) throw out;
-			return out;
+			if (out.ran !== false) await runCommand(args.at(-1) ?? "", out.variables ?? {});
+			return { code: 0, stdout: Buffer.from("Welcome!\n"), stderr: Buffer.from(out.stderr ?? "") };
 		},
 	};
 }
 
-/** What a shell prints: `noise`, the marker, then `env -0` of `variables`; `stderr` as given. */
-function printed(marker: string, variables: Record<string, string>, stderr = "", noise = "Welcome!\n"): ShellOutput {
-	const env = Object.entries(variables)
-		.map(([name, value]) => `${name}=${value}\0`)
-		.join("");
-	return {
-		code: 0,
-		stdout: Buffer.from(`${noise}${marker}${env}`),
-		stderr: Buffer.from(stderr),
-	};
+/** A shell holding `variables`, printing `stderr`. */
+function printed(variables: Record<string, string>, stderr = ""): Answer {
+	return { variables, stderr };
 }
 
 /** A macOS machine with shell `shell` and home `/Users/ann`, its programs `run`. */
@@ -76,9 +70,8 @@ const ASKED = new Set(["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]);
 
 describe("a login shell's read", () => {
 	it("runs zsh as an interactive login shell tracing what it sources, keeping only the variables asked", async () => {
-		const shell = standIn((_run, marker) =>
+		const shell = standIn(() =>
 			printed(
-				marker,
 				{ OPENAI_API_KEY: "sk-one", UNASKED: "secret-other", PATH: "/bin" },
 				"+/Users/ann/.zshenv:1> <sourcetrace>\n+/Users/ann/.config/secrets.zsh:1> <sourcetrace>\nsome error\n",
 			),
@@ -94,8 +87,8 @@ describe("a login shell's read", () => {
 	});
 
 	it("runs a login shell when the interactive one fails, and fails with a fixed text when both do", async () => {
-		const fallback = standIn((run, marker) =>
-			run.args.includes("-i") ? new Error("timed out") : printed(marker, { ANTHROPIC_API_KEY: "sk-ant" }),
+		const fallback = standIn((run) =>
+			run.args.includes("-i") ? new Error("timed out") : printed({ ANTHROPIC_API_KEY: "sk-ant" }),
 		);
 		const read = await readLoginShell(ASKED, mac("/bin/zsh", fallback.run));
 		assert.deepEqual(
@@ -104,11 +97,7 @@ describe("a login shell's read", () => {
 			"interactive, then not",
 		);
 		assert.ok(read.kind === "shell" && read.values.get("ANTHROPIC_API_KEY") === "sk-ant");
-		const broken = standIn(() => ({
-			code: 1,
-			stdout: Buffer.from("OPENAI_API_KEY=sk-leak"),
-			stderr: Buffer.from(""),
-		}));
+		const broken = standIn(() => ({ ran: false }));
 		await assert.rejects(readLoginShell(ASKED, mac("/bin/zsh", broken.run)), (error: Error) => {
 			assert.equal(error.message, "shell-env: the login shell could not be read");
 			return true;
@@ -116,7 +105,7 @@ describe("a login shell's read", () => {
 	});
 
 	it("runs bash untraced, whatever its version: its trace prints commands expanded where a startup file may send it", async () => {
-		const shell = standIn((_run, marker) => printed(marker, { OPENAI_API_KEY: "sk-one" }));
+		const shell = standIn(() => printed({ OPENAI_API_KEY: "sk-one" }));
 		const read = await readLoginShell(ASKED, mac("/opt/homebrew/bin/bash", shell.run));
 		assert.deepEqual(shell.runs[0]?.args.slice(0, 3), ["-l", "-i", "-c"], "no -x");
 		assert.equal(shell.runs[0]?.ps4, undefined);
@@ -127,7 +116,7 @@ describe("a login shell's read", () => {
 
 	it("reads values alone untraced, whatever the shell: no source trace, no command trace", async () => {
 		for (const path of ["/bin/zsh", "/opt/homebrew/bin/bash"]) {
-			const shell = standIn((_run, marker) => printed(marker, { OPENAI_API_KEY: "sk-one", OTHER: "x" }));
+			const shell = standIn(() => printed({ OPENAI_API_KEY: "sk-one", OTHER: "x" }));
 			const values = await shellValues(ASKED, mac(path, shell.run));
 			assert.deepEqual([...values], [["OPENAI_API_KEY", "sk-one"]]);
 			assert.deepEqual(shell.runs[0]?.args.slice(0, 3), ["-l", "-i", "-c"], `${path}: no trace option`);
@@ -136,7 +125,7 @@ describe("a login shell's read", () => {
 	});
 
 	it("watches fish's files, which it doesn't trace, never Linux's session environment: a login shell doesn't read it", async () => {
-		const shell = standIn((_run, marker) => printed(marker, {}));
+		const shell = standIn(() => printed({}));
 		const read = await readLoginShell(ASKED, mac("/usr/bin/fish", shell.run, "linux"));
 		assert.deepEqual(shell.runs[0]?.args.slice(0, 3), ["-l", "-i", "-c"]);
 		assert.ok(read.kind === "shell");
@@ -148,7 +137,7 @@ describe("a login shell's read", () => {
 	});
 
 	it("doesn't run nushell", async () => {
-		const shell = standIn((_run, marker) => printed(marker, {}));
+		const shell = standIn(() => printed({}));
 		assert.deepEqual(await readLoginShell(ASKED, mac("/opt/homebrew/bin/nu", shell.run)), {
 			kind: "skipped",
 			shell: "nu",
@@ -185,10 +174,10 @@ describe("the shell's environment", () => {
 
 	it("says where zsh's and fish's startup files are: ZDOTDIR's and XDG_CONFIG_HOME's files are watched", async () => {
 		const env = loginShellEnv({ HOME: "/Users/ann", ZDOTDIR: "/Users/ann/.zsh", XDG_CONFIG_HOME: "/Users/ann/cfg" });
-		const zshShell = standIn((_run, marker) => printed(marker, {}));
+		const zshShell = standIn(() => printed({}));
 		const zsh = await readLoginShell(ASKED, { ...mac("/bin/zsh", zshShell.run), env });
 		assert.ok(zsh.kind === "shell" && zsh.files.includes("/Users/ann/.zsh/.zshrc"), "zsh's from ZDOTDIR");
-		const fishShell = standIn((_run, marker) => printed(marker, {}));
+		const fishShell = standIn(() => printed({}));
 		const fish = await readLoginShell(ASKED, { ...mac("/usr/bin/fish", fishShell.run), env });
 		assert.ok(fish.kind === "shell" && fish.files.includes("/Users/ann/cfg/fish/config.fish"), "fish's from it");
 	});
@@ -419,7 +408,7 @@ describe("on this machine", { skip: process.platform === "win32" }, () => {
 		await writeFile(join(confD, "keys.fish"), "set -gx OPENAI_API_KEY sk-fish\n");
 		await writeFile(join(confD, "notes.txt"), "not sourced\n");
 		await writeFile(join(confD, "sub", "deep.fish"), "not sourced either\n");
-		const shell = standIn((_run, marker) => printed(marker, {}));
+		const shell = standIn(() => printed({}));
 		const read = await readLoginShell(ASKED, {
 			platform: "linux",
 			shell: "/usr/bin/fish",
@@ -433,6 +422,23 @@ describe("on this machine", { skip: process.platform === "win32" }, () => {
 			read.files.filter((file) => file.startsWith(confD)),
 			[join(confD, "keys.fish")],
 			"no other entry, nothing below a subfolder",
+		);
+	});
+
+	it("returns the values through private files, never the shell's output: a startup file logging its output gets none", async () => {
+		await writeFile(join(home, ".profile"), 'exec >>"$HOME/log" 2>&1\nexport OPENAI_API_KEY=sk-never-logged\n');
+		const read = await readLoginShell(ASKED, {
+			platform: process.platform,
+			shell: "/bin/sh",
+			home,
+			env: { PATH: process.env.PATH, HOME: home },
+			run: runShell,
+		});
+		assert.ok(read.kind === "shell" && read.values.get("OPENAI_API_KEY") === "sk-never-logged");
+		assert.equal(
+			(await readFile(join(home, "log"), "utf8")).includes("sk-never-logged"),
+			false,
+			"nothing in the log",
 		);
 	});
 

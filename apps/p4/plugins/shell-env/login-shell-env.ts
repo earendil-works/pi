@@ -2,19 +2,18 @@
 // person opens would have them (`shellValues`), and with them the startup files that made them (`readLoginShell`, what
 // `env-watch.ts` watches). The shell runs as an interactive login shell (`$SHELL -l -i -c`), else as a login shell
 // (`-l -c`), started with a minimal environment (`loginShellEnv`: what a terminal starts its shell with, so a variable
-// exported where the server was started masks no startup file's), its input closed, killed after five seconds; it
-// prints a marker then `env -0`. Only `readLoginShell` traces, and only zsh, which names the files it sources
+// exported where the server was started masks no startup file's), its input closed, killed after five seconds; its
+// command writes the values asked for to private files (`runLoginShell`), never to its output. Only `readLoginShell` traces, and only zsh, which names the files it sources
 // (`SOURCE_TRACE`: file names, never a command). bash is not traced: its trace (`-x`) prints every command expanded,
 // values included, to a descriptor a startup file may send anywhere (its standard error, or a descriptor 3 it opens
 // itself for `BASH_XTRACEFD`), so its known startup files are watched alone, and a file one of them sources is not
-// followed. fish's files are known. The output holds every secret of the person's environment: parsed in memory, only
-// the variables asked for kept, and nothing of them is logged, thrown or kept. nushell is not read. Windows has no login
+// followed. fish's files are known. The values asked for are read in memory, and nothing of them is logged, thrown or
+// kept. nushell is not read. Windows has no login
 // shell: the user's and the system's variables come from the registry (`reg query`), the user's first.
 
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { readdir } from "node:fs/promises";
-import { homedir, userInfo } from "node:os";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { homedir, tmpdir, userInfo } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 
 /** What a program run printed: its exit code (`null`: killed), its output and its errors. */
@@ -61,8 +60,7 @@ export async function shellValues(names: ReadonlySet<string>, setup: ShellSetup)
 	if (setup.platform === "win32") return readRegistry(names, setup);
 	const kind = shellKind(setup.shell);
 	if (kind === "nu") return new Map();
-	const read = await runLoginShell(setup, UNTRACED);
-	return envValues(read.output.stdout, read.marker, names);
+	return (await runLoginShell(setup, UNTRACED, names)).values;
 }
 
 /** Reads `names` from the login shell `setup` describes (Windows: its registry), with the files to watch. */
@@ -70,8 +68,7 @@ export async function readLoginShell(names: ReadonlySet<string>, setup: ShellSet
 	if (setup.platform === "win32") return { kind: "registry", values: await readRegistry(names, setup) };
 	const kind = shellKind(setup.shell);
 	if (kind === "nu") return { kind: "skipped", shell: basename(setup.shell) };
-	const { output, marker } = await runLoginShell(setup, kind === "zsh" ? ZSH_TRACE : UNTRACED);
-	const values = envValues(output.stdout, marker, names);
+	const { output, values } = await runLoginShell(setup, kind === "zsh" ? ZSH_TRACE : UNTRACED, names);
 	const traced = kind === "zsh" ? zshSourced(output.stderr.toString("utf8")) : [];
 	const known = knownFiles(kind, setup);
 	const snippets = (await Promise.all(known.folders.map(fishSnippets))).flat();
@@ -106,21 +103,76 @@ const UNTRACED: Trace = { kind: "none" };
 /** zsh's trace: each file it sources, named on its standard error (paths only). */
 const ZSH_TRACE: Trace = { kind: "zsh", args: ["-o", "SOURCE_TRACE"], env: { PS4: "+%N:%i> " } };
 
+/** A variable's name as the shell's command may hold it: nothing it would read as syntax. */
+const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** A folder's path as the shell's command may hold it, single-quoted: nothing it would read as syntax. */
+const PLAIN_PATH = /^[A-Za-z0-9_./-]+$/;
+
 /**
- * Runs the login shell `setup` describes, traced as `trace` says, printing a marker then `env -0`: as an interactive
- * login shell, else as a login shell; rejects with a fixed text when neither printed the marker.
+ * Runs the login shell `setup` describes, traced as `trace` says, as an interactive login shell, else as a login
+ * shell, and answers the values of `names` that are set, with its output. The values never pass through the shell's
+ * output, which a startup file may send to a log (`exec >…`): the command, run after every startup file, writes each
+ * with `printenv` to a file of its own in a fresh folder only the server's user may enter (`mkdtemp`, 0700), its
+ * redirections the command's own, then a last file saying it ran; the folder is removed after. Rejects with a fixed
+ * text when neither run wrote that last file, or the folder's path is not plain.
  */
 async function runLoginShell(
 	setup: ShellSetup,
 	trace: Trace,
-): Promise<{ readonly output: ShellOutput; readonly marker: string }> {
-	const marker = `__pi_env_${randomUUID()}__`;
-	const command = `printf '%s' '${marker}'; env -0`;
-	const output =
-		(await shellOutput(setup, trace, ["-l", "-i", "-c", command], marker)) ??
-		(await shellOutput(setup, trace, ["-l", "-c", command], marker));
-	if (output === undefined) throw new Error("shell-env: the login shell could not be read");
-	return { output, marker };
+	names: ReadonlySet<string>,
+): Promise<{ readonly output: ShellOutput; readonly values: Map<string, string> }> {
+	const asked = [...names].filter((name) => VARIABLE_NAME.test(name));
+	const folder = await mkdtemp(join(tmpdir(), "p4-shell-env-"));
+	try {
+		if (!PLAIN_PATH.test(folder)) throw new Error("shell-env: the login shell could not be read");
+		for (const [at, args] of [
+			["interactive", ["-l", "-i", "-c"]],
+			["login", ["-l", "-c"]],
+		] as const) {
+			const out = join(folder, at);
+			await mkdir(out);
+			const output = await shellOutput(setup, trace, [...args, returnCommand(asked, out)]);
+			if (output !== undefined && (await ran(out))) return { output, values: await returned(asked, out) };
+		}
+		throw new Error("shell-env: the login shell could not be read");
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+}
+
+/**
+ * The command that writes each of `names` (each plain, `VARIABLE_NAME`) to file `<out>/<index>` when it is set, as
+ * `printenv` prints it, then `<out>/done`: one syntax that sh, bash, zsh and fish (3 and later, `||`) all read.
+ */
+export function returnCommand(names: readonly string[], out: string): string {
+	const each = names.map((name, at) => `command printenv ${name} > '${out}/${at}' || rm -f '${out}/${at}'`);
+	return [...each, `printf '' > '${out}/done'`].join("; ");
+}
+
+/** Whether the command wrote its last file in `out`: it ran, after every startup file. */
+async function ran(out: string): Promise<boolean> {
+	try {
+		await stat(join(out, "done"));
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** The values the command wrote in `out` for `names`: `printenv`'s line, its newline taken off; a name unset absent. */
+async function returned(names: readonly string[], out: string): Promise<Map<string, string>> {
+	const values = new Map<string, string>();
+	for (const [at, name] of names.entries()) {
+		let text: string;
+		try {
+			text = await readFile(join(out, String(at)), "utf8");
+		} catch {
+			continue;
+		}
+		values.set(name, text.endsWith("\n") ? text.slice(0, -1) : text);
+	}
+	return values;
 }
 
 /**
@@ -188,42 +240,16 @@ function shellKind(shell: string): ShellKind {
 	return name === "nushell" ? "nu" : "other";
 }
 
-/**
- * The output of shell `setup.shell` run with `args`, traced as `trace` says, when it printed `marker`; `undefined` when
- * it failed or ran too long.
- */
-async function shellOutput(
-	setup: ShellSetup,
-	trace: Trace,
-	args: readonly string[],
-	marker: string,
-): Promise<ShellOutput | undefined> {
+/** The output of shell `setup.shell` run with `args`, traced as `trace` says; `undefined` when it failed or ran too long. */
+async function shellOutput(setup: ShellSetup, trace: Trace, args: readonly string[]): Promise<ShellOutput | undefined> {
 	try {
-		const output = await setup.run(setup.shell, trace.kind === "none" ? args : [...trace.args, ...args], {
+		return await setup.run(setup.shell, trace.kind === "none" ? args : [...trace.args, ...args], {
 			env: trace.kind === "none" ? setup.env : { ...setup.env, ...trace.env },
 			cwd: setup.home,
 		});
-		return output.stdout.includes(marker) ? output : undefined;
 	} catch {
 		return undefined;
 	}
-}
-
-/** The values of `names` in `env -0`'s output after `marker` (what the startup files printed before it is skipped). */
-export function envValues(stdout: Buffer, marker: string, names: ReadonlySet<string>): Map<string, string> {
-	const values = new Map<string, string>();
-	const start = stdout.indexOf(marker);
-	if (start < 0) return values;
-	for (const entry of stdout
-		.subarray(start + Buffer.byteLength(marker))
-		.toString("utf8")
-		.split("\0")) {
-		const at = entry.indexOf("=");
-		if (at <= 0) continue;
-		const name = entry.slice(0, at);
-		if (names.has(name)) values.set(name, entry.slice(at + 1));
-	}
-	return values;
 }
 
 /**
