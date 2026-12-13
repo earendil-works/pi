@@ -706,10 +706,34 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an answer's path names the file as the machine answered it",
 		file: `${F}/file-path.ts`,
-		find: "return { machine, path: checked };",
-		replace: "return subject;",
+		find: "const answered = { machine, path: checked };",
+		replace: "const answered = subject;",
 		tests: [`${F}/test/file-path.test.ts`],
 		fails: "the machine's spelling",
+	},
+	{
+		rule: "a link target past what an answer carries is left out of a completion",
+		file: `${F}/complete.ts`,
+		find: "if (checkValue(PlacedFilePath, placed) !== undefined) return undefined;",
+		replace: "",
+		tests: COMPLETE,
+		fails: "the long link left out",
+	},
+	{
+		rule: "an answer names nothing for a file past what a mention carries",
+		file: `${F}/file-path.ts`,
+		find: "return checkValue(FileSubject, answered) === undefined ? answered : undefined;",
+		replace: "return answered;",
+		tests: [`${F}/test/file-path.test.ts`],
+		fails: "no invalid subject",
+	},
+	{
+		rule: "a share's root typed without its last separator is named by the text as typed",
+		file: `${F}/file-source.ts`,
+		find: '...typedAs(step.prefix === "" ? query : step.typed, label),',
+		replace: "...typedAs(step.typed, label),",
+		tests: [`${F}/test/file-source.test.ts`],
+		fails: "\\\\server\\share",
 	},
 ];
 

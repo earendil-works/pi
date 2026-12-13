@@ -237,6 +237,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${B}/test/folder.test.ts`],
 		fails: "stored as the open placed it",
 	},
+	{
+		rule: "a backup choice is stored only with settings its next open takes",
+		file: `${B}/store.ts`,
+		find: "const wrong = checkValue(types.get(choice.type)!.value.settings, opened.settings);",
+		replace: "const wrong = undefined;",
+		tests: [`${B}/test/radius.test.ts`],
+		fails: "settings it can't reopen with refused",
+	},
 ];
 
 await mutate(MUTATIONS);

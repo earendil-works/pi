@@ -969,7 +969,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the agents' Defaults make places its location before it makes",
 		file: `${S}/tools.ts`,
-		find: "const placed = await withPlacedLocation(given, (location) => placedLocation(harness.value, location, context));",
+		find: "const placed = await withPlacedLocation(given, (location) => placedByAgents(harness.value, location, context));",
 		replace: "const placed = given;",
 		tests: [`${S}/test/tools.test.ts`],
 		fails: "can't work on machine",

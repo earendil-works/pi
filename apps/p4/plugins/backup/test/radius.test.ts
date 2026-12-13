@@ -70,7 +70,11 @@ describe("a choice from the page", () => {
 				await setTarget(world, { type: "folder", settings: { machine: world.machine, path: world.folder } });
 				const inForce = await targetOf(world);
 				assert.ok(inForce !== null);
-				await assert.rejects(setTarget(world, { type: "radius", settings: {} }), /can't open with/);
+				await assert.rejects(
+					setTarget(world, { type: "radius", settings: {} }),
+					/can't open with/,
+					"settings it can't reopen with refused",
+				);
 				assert.deepEqual(await targetOf(world), inForce, "nothing stored over the target in force");
 			},
 			[first],

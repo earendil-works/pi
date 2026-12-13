@@ -1522,7 +1522,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the guard passes a type's import of node:path",
 		file: "scripts/check-machine-paths.ts",
-		find: "if (next === SyntaxKind.TypeKeyword) return;",
+		find: "if (next === SyntaxKind.TypeKeyword && tokens[at + 2]?.kind !== SyntaxKind.CommaToken) return;",
 		replace: "",
 		tests: ["test/check-machine-paths.test.ts"],
 		fails: "code alone read",
@@ -1591,6 +1591,38 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (!placed.ok) throw unplaced(opening.location.folder, placed.error);",
 		replace: "if (!placed.ok) throw placed.error;",
 		tests: ["plugins/terminals/test/host.test.ts"],
+	},
+	{
+		rule: "the guard reads a TSX element's text as none and its expressions as code",
+		file: "scripts/check-machine-paths.ts",
+		find: "else if (jsx && kind === SyntaxKind.LessThanToken && !endsValue(tokens.at(-1))) {",
+		replace: "else if (false) {",
+		tests: ["test/check-machine-paths.test.ts"],
+		fails: "TSX read as TSX",
+	},
+	{
+		rule: "the guard reports a split at a repeated separator",
+		file: "scripts/check-machine-paths.ts",
+		find: "\\[(?:\\\\\\/|\\\\\\\\|\\/)+\\])[+*]?)+",
+		replace: "\\[(?:\\\\\\/|\\\\\\\\|\\/)+\\]))+",
+		tests: ["test/check-machine-paths.test.ts"],
+		fails: "TSX read as TSX",
+	},
+	{
+		rule: "the guard reads a parenthesized value's name",
+		file: "scripts/check-machine-paths.ts",
+		find: "end = tokens[end - 1]?.kind === SyntaxKind.Identifier ? end - 1 : inside;",
+		replace: "end -= 1;",
+		tests: ["test/check-machine-paths.test.ts"],
+		fails: "TSX read as TSX",
+	},
+	{
+		rule: "the guard reads an import clause's names, a keyword's too",
+		file: "scripts/check-machine-paths.ts",
+		find: "\t\ttokenIsIdentifierOrKeyword(token.kind) ||\n",
+		replace: "\t\ttoken.kind === SyntaxKind.Identifier ||\n",
+		tests: ["test/check-machine-paths.test.ts"],
+		fails: "TSX read as TSX",
 	},
 ];
 
