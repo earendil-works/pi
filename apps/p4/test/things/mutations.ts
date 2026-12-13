@@ -3036,6 +3036,39 @@ const PEOPLE: readonly Mutation[] = [
 		fails: "not an owner: their row at Pi is theirs",
 	},
 	{
+		rule: "a promotion of an owner writes nothing",
+		file: "src/things/people.ts",
+		find: "if (row === undefined || row.owner === flag) return false;",
+		replace: "if (row === undefined || (row.owner === flag && flag === 0)) return false;",
+		tests: ["test/things/all-people.test.ts"],
+		fails: "no owner row written twice",
+	},
+	{
+		rule: "only an owner gives or takes the owner flag",
+		file: "src/things/store.ts",
+		find: "guarded(caller, ownerCheck, (asks) => setOwnerRefusal(",
+		replace:
+			"guarded(caller, () => ({ allowed: () => true, refusal: () => new Error() }), (asks) => setOwnerRefusal(",
+		tests: ["test/things/all-people.test.ts"],
+		fails: "Missing expected rejection",
+	},
+	{
+		rule: "Share and Locate show an owner by their Pi row",
+		file: "src/things/list-rows.ts",
+		find: "const deciding = owner\n",
+		replace: "const deciding = false\n",
+		tests: ["test/things/list-objects.test.ts", "test/things/locate.test.ts"],
+		fails: "Ann, Team's maker, an owner from Pi",
+	},
+	{
+		rule: "a group view's detach releases its caller",
+		file: "src/things/world.ts",
+		find: "\t\tif (!this.#groupViews.delete(view)) return;\n\t\tthis.#release(callerKeyOf(view.caller));\n",
+		replace: "\t\tif (!this.#groupViews.delete(view)) return;\n",
+		tests: ["test/things/world.test.ts"],
+		fails: "nothing of Ada's held after the detach",
+	},
+	{
 		rule: "All people marks the machine's owner alone",
 		file: "src/things/all-people.ts",
 		find: "machineOwner: person === machineOwner,",
@@ -3068,7 +3101,7 @@ const PEOPLE: readonly Mutation[] = [
 		fails: "Leo made",
 	},
 	{
-		rule: "ERNDL-1607 only an owner removes people or ends their sign-ins",
+		rule: "only an owner removes people, ends their sign-ins or gives and takes the owner flag",
 		file: "src/things/checks.ts",
 		find: 'allowed: (asks) => caller.kind === "person" && asks.reads.persons.get({ person: caller.person })?.owner === 1,',
 		replace: "allowed: () => true,",

@@ -191,7 +191,7 @@ export function moveCheck(
 export function ownerCheck(caller: Caller): Permission {
 	return {
 		allowed: (asks) => caller.kind === "person" && asks.reads.persons.get({ person: caller.person })?.owner === 1,
-		refusal: () => forbidden("things: only an owner may", { message: messages.message("ownersOnly") }),
+		refusal: () => forbidden("things: only an owner may do this", { message: messages.message("ownersOnly") }),
 	};
 }
 

@@ -107,11 +107,11 @@ import {
 	Groups,
 	groupRefusal,
 	openPeopleTables,
-	ownerRefusal,
 	PeopleWrites,
 	PersonColumns,
 	Persons,
 	removableRefusal,
+	setOwnerRefusal,
 } from "./people.ts";
 import { servePersonsRemoved } from "./persons-removed.ts";
 import { readAll } from "./read-all.ts";
@@ -331,11 +331,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				);
 				machineOwner = await self.tx(async (tx) => {
 					const pi = await tree.ensurePi(tx);
-					const made = await people.ensureOwner(tx, runtime.value.machine.user);
+					const owner = await people.ensureOwner(tx, runtime.value.machine.user);
 					// The owner made at the first start holds Pi as Admin (target §11): the row the owner flag writes.
-					if (made === undefined) return people.machineOwner(tx);
-					await roles.systemRow(tx, { kind: "owner", pi, person: { kind: "person", person: made } });
-					return made;
+					if (owner.kind === "made")
+						await roles.systemRow(tx, { kind: "owner", pi, person: { kind: "person", person: owner.person } });
+					return owner.person;
 				}, ctx);
 				return world;
 			},
@@ -744,7 +744,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							: roles.remove(tx, pi, party);
 					},
 					ctx,
-					guarded(caller, ownerCheck, (asks) => ownerRefusal(asks.reads, { person, owner }, machineOwner!)),
+					guarded(caller, ownerCheck, (asks) => setOwnerRefusal(asks.reads, { person, owner }, machineOwner!)),
 				),
 			makeGroup: (args, ctx) => write((tx) => people.makeGroup(tx, args), ctx),
 			makeWorkspaceGroup: ({ workspace, name, caller }, ctx) =>
@@ -829,10 +829,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					),
 				),
 			machineOwner: async (_args, ctx) => {
-				const marked = (await t.owner.get({ mark: "owner" }, ctx))?.person;
-				const [owner] = marked === undefined ? [] : (await q.persons.one.page({ person: marked }, 1, ctx)).items;
-				if (owner === undefined) throw invalid("args", "things: the machine's owner is gone");
-				return { person: owner.person, name: owner.name };
+				// The machine's owner stays an owner, so is never removed: their row is there.
+				const [owner] = (await q.persons.one.page({ person: machineOwner! }, 1, ctx)).items;
+				return { person: owner!.person, name: owner!.name };
 			},
 			deleteEverythingFrom: ({ source }, ctx) =>
 				write((tx, changes) => cleanup.deleteEverythingFrom(tx, changes, source), ctx),

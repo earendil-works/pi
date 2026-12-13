@@ -25,6 +25,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
+import { partyKey } from "../../src/things/contract.ts";
+import { RoleWrites } from "../../src/things/role-rows.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
 import { Board, TestArea } from "./kinds.ts";
@@ -232,7 +234,7 @@ describe("an owner makes a person an owner or removes them as one", () => {
 	const rowsAt = (at: WorkspaceId, person: PersonId) =>
 		w
 			.rows("roles")
-			.filter((row) => row.at === at && String(row.partyKey) === `person/${person}`)
+			.filter((row) => row.at === at && row.partyKey === partyKey({ kind: "person", person }))
 			.map((row) => [row.role, JSON.parse(String(row.source))]);
 	const flag = (person: PersonId) => w.rows("persons").find((row) => row.person === person)?.owner;
 	const OWNER_ROW = ["admin", { kind: "system", as: "owner" }];
@@ -256,14 +258,18 @@ describe("an owner makes a person an owner or removes them as one", () => {
 		assert.deepEqual(rowsAt(family, leo.person), [["editor", BY]], "their other rows stay");
 	});
 
-	it("writes nothing for one already so: a non-owner's own row at Pi stays", async () => {
+	it("writes nothing for one already so: a non-owner's own row at Pi stays", async (t) => {
 		const leo = await person("Leo");
 		const leos = { kind: "person", person: leo.person } as const;
 		await store.setRole({ workspace: pi, party: leos, role: "viewer", source: BY, by: BY }, context);
 		await store.setOwner({ person: leo.person, owner: false, caller: callerOf(owner) }, context);
 		assert.deepEqual(rowsAt(pi, leo.person), [["viewer", BY]], "not an owner: their row at Pi is theirs");
 		await store.setOwner({ person: leo.person, owner: true, caller: callerOf(owner) }, context);
+		// Astra, ERNDL-1787 round 1: a second promotion rewrote the same row unseen.
+		const written = t.mock.method(RoleWrites.prototype, "systemRow");
+		const removed = t.mock.method(RoleWrites.prototype, "remove");
 		await store.setOwner({ person: leo.person, owner: true, caller: callerOf(owner) }, context);
+		assert.deepEqual([written.mock.callCount(), removed.mock.callCount()], [0, 0], "no owner row written twice");
 		assert.deepEqual(rowsAt(pi, leo.person), [OWNER_ROW]);
 		assert.equal(flag(leo.person), 1);
 	});

@@ -198,29 +198,23 @@ export class PeopleWrites {
 	}
 
 	/**
-	 * The owner's person, made once, at the store's first start, named after the machine's user `user` (capitalised;
-	 * "Owner" for an empty one; people rename it), marked as the machine's owner (the owner link signs in as them);
-	 * answers them when it made them now (their Admin row at Pi is written in the same transaction).
+	 * The machine's owner, the person the `owner` mark names: found, or made now at the store's first start, named after
+	 * the machine's user `user` (capitalised; "Owner" for an empty one; people rename it), with the owner flag, and
+	 * marked (the owner link signs in as them; their Admin row at Pi is the store's, written in the same transaction).
 	 */
-	async ensureOwner(tx: Tx, user: string): Promise<PersonId | undefined> {
-		const owners = await this.#owners(tx, 1);
-		if (owners.items.length > 0) return undefined;
+	async ensureOwner(tx: Tx, user: string): Promise<{ readonly kind: "found" | "made"; readonly person: PersonId }> {
+		const marked = await tx.get(this.#t.owner, { mark: "owner" });
+		if (marked !== undefined) return { kind: "found", person: marked.person };
 		const person = newPerson();
 		const name = user === "" ? "Owner" : `${user[0]!.toUpperCase()}${user.slice(1)}`;
 		tx.put(this.#t.persons, { person, name, owner: 1, madeBy: THINGS, madeByKey: sourceKey(THINGS) });
 		tx.put(this.#t.owner, { mark: "owner", person });
-		return person;
-	}
-
-	/** The machine's owner, the person the `owner` mark names (made by `ensureOwner` at the first start). */
-	async machineOwner(tx: Tx): Promise<PersonId> {
-		// Written with the first start's owner, in the transaction that made them, and never removed.
-		return (await tx.get(this.#t.owner, { mark: "owner" }))!.person;
+		return { kind: "made", person };
 	}
 
 	/**
 	 * Gives person `person` the owner flag or takes it (`AllPeople.setOwner`, target §10); answers whether it changed
-	 * (their row at Pi goes with it: the store's). Decided by the write's check (`ownerRefusal`): the person exists.
+	 * (their row at Pi goes with it: the store's).
 	 */
 	async setOwner(tx: Tx, { person, owner }: { person: PersonId; owner: boolean }): Promise<boolean> {
 		const row = await tx.get(this.#t.persons, { person });
@@ -319,12 +313,6 @@ export class PeopleWrites {
 		return null;
 	}
 
-	/** The first `count` persons with the owner flag (index `by_owner`). */
-	#owners(tx: Tx, count: number) {
-		const owners = query(Persons).where((p) => eq(p.owner, 1));
-		return tx.page(this.#t.persons, owners, count);
-	}
-
 	/** Throws (`invalid`) unless person `person` exists. */
 	async #mustBePerson(tx: Tx, person: PersonId): Promise<void> {
 		if ((await tx.get(this.#t.persons, { person })) === undefined)
@@ -354,7 +342,7 @@ export function addToGroupRefusal(
  * machine's owner `machineOwner` (`machineOwnerStays`): the owner link signs in as them, so they stay an owner, and
  * since no owner is removed from the Pi there is always one (`AllPeople.setOwner`'s check, target §10).
  */
-export function ownerRefusal(
+export function setOwnerRefusal(
 	c: Pick<Reads, "persons">,
 	{ person, owner }: { readonly person: PersonId; readonly owner: boolean },
 	machineOwner: PersonId,
