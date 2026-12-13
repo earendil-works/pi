@@ -550,9 +550,10 @@ describe("durable tools", () => {
 	});
 
 	describe("powershell", () => {
-		/** An environment where only the listed programs exist; it records each command and prints `output`. */
+		/** An environment where only the listed programs exist; it records each command and its env, and prints `output`. */
 		function programsEnv(installed: readonly string[], output: string, exitCode = 0) {
 			const commands: (string | readonly string[])[] = [];
+			const envs: (Record<string, string> | undefined)[] = [];
 			class ProgramsEnv extends NodeExecutionEnv {
 				override async exec(
 					command: string | readonly string[],
@@ -560,6 +561,7 @@ describe("durable tools", () => {
 					context: Context,
 				): Promise<Result<ShellExecResult, ExecutionError>> {
 					commands.push(command);
+					envs.push(options?.env);
 					if (typeof command === "string" || !installed.includes(command[0]!)) {
 						return err(new ExecutionError("spawn_error", `spawn ${command[0]} ENOENT`));
 					}
@@ -567,11 +569,11 @@ describe("durable tools", () => {
 					return { ok: true, value: { exitCode } };
 				}
 			}
-			return { env: new ProgramsEnv({ cwd: createTempDir() }), commands };
+			return { env: new ProgramsEnv({ cwd: createTempDir() }), commands, envs };
 		}
 
-		it("runs the command with pwsh as one argument, forcing UTF-8 output", async () => {
-			const { env, commands } = programsEnv(["pwsh"], "héllo\n");
+		it("runs the command with pwsh as one argument, forcing UTF-8 output, telemetry off", async () => {
+			const { env, commands, envs } = programsEnv(["pwsh"], "héllo\n");
 			const result = await run(createPowerShellTool(), { command: "Write-Output 'héllo'" }, env);
 			expect(result.streamed.join("")).toBe("héllo\n");
 			expect(commands).toEqual([
@@ -585,6 +587,18 @@ describe("durable tools", () => {
 					"try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nWrite-Output 'héllo'",
 				],
 			]);
+			expect(envs).toEqual([{ POWERSHELL_TELEMETRY_OPTOUT: "1" }]);
+		});
+
+		it("keeps the telemetry setting prepare chose", async () => {
+			const { env, envs } = programsEnv(["pwsh"], "");
+			const tool = createPowerShellTool({
+				prepare: (execution) => {
+					execution.env = { POWERSHELL_TELEMETRY_OPTOUT: "0", OTHER: "x" };
+				},
+			});
+			await run(tool, { command: "1" }, env);
+			expect(envs).toEqual([{ POWERSHELL_TELEMETRY_OPTOUT: "0", OTHER: "x" }]);
 		});
 
 		it("falls back to Windows PowerShell and reports the last start failure", async () => {

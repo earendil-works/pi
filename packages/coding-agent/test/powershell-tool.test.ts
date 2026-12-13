@@ -38,6 +38,7 @@ function findPowerShell(fileName: "powershell.exe" | "pwsh.exe"): string | undef
 
 afterEach(() => {
 	shellOverride.path = undefined;
+	vi.unstubAllEnvs();
 });
 
 describe("powershell tool", () => {
@@ -57,6 +58,23 @@ describe("powershell tool", () => {
 
 		expect(output).toContain("héllo €");
 		expect(output).toContain("Bypass");
+	});
+
+	it.skipIf(process.platform !== "win32")("turns PowerShell 7 telemetry off unless the env sets it", async () => {
+		const operations = createLocalPowerShellOperations();
+		const readOptOut = async (env?: NodeJS.ProcessEnv) => {
+			let output = "";
+			await operations.exec("Write-Output $env:POWERSHELL_TELEMETRY_OPTOUT", process.cwd(), {
+				onData: (data) => {
+					output += data.toString();
+				},
+				env,
+			});
+			return output.trim();
+		};
+		vi.stubEnv("POWERSHELL_TELEMETRY_OPTOUT", undefined);
+		expect(await readOptOut()).toBe("1");
+		expect(await readOptOut({ ...process.env, POWERSHELL_TELEMETRY_OPTOUT: "0" })).toBe("0");
 	});
 });
 
