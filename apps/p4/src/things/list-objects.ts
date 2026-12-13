@@ -18,10 +18,12 @@ import {
 	type ArchivedRow,
 	allow,
 	CallerKey,
+	type Context,
 	constant,
 	deny,
 	type FacetHost,
 	type FollowAttachment,
+	type FollowObserver,
 	GroupId,
 	type JsonValue,
 	KindName,
@@ -46,7 +48,7 @@ import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import type { ArchivedSource } from "./archived-lists.ts";
 import { callerOfKey, callerOfPrincipal } from "./callers.ts";
-import { AccessHandles, attachToWorld, Gives, OnPath, ThingsStore } from "./contract.server.ts";
+import { type AccessHandle, AccessHandles, attachToWorld, Gives, OnPath, ThingsStore } from "./contract.server.ts";
 import type { ComputedSource } from "./list-rows.ts";
 import {
 	AgentsPicker,
@@ -71,15 +73,7 @@ import { messages } from "./messages.ts";
 import { admitOwner } from "./owner-access.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker } from "./presence-paths.ts";
-import {
-	idsOfText,
-	TARGET_NAMES_CHUNK,
-	TargetNames,
-	type TargetThing,
-	TargetThingOrder,
-	type TargetWorkspace,
-	TargetWorkspaceOrder,
-} from "./target-names.ts";
+import { idsOfText, TARGET_NAMES_CHUNK, TargetNames, TargetThingOrder, TargetWorkspaceOrder } from "./target-names.ts";
 import { PlacedAnswer, ThingPlace } from "./thing-place.ts";
 
 /** How many rows a paged list's first page and each `more` take (target §14: a page of 50). */
@@ -424,31 +418,31 @@ function serveTargetNames(host: FacetHost<P4Principal>): void {
 		// The ids the caller sent: each read by key, so an id of no workspace or thing has no row.
 		const workspaceIds = idsOfText(workspaces) as readonly WorkspaceId[];
 		const thingIds = idsOfText(things) as readonly ThingId[];
-		return {
-			workspaces: self.ordered<TargetWorkspace>((observer, ctx) =>
-				workspaceIds.length === 0
+		/** One side's rows: none attached for no ids, else the World's view through `attach`. */
+		const side = <T extends JsonValue>(
+			ids: readonly unknown[],
+			attach: (
+				handle: AccessHandle,
+				observer: FollowObserver<unknown>,
+				ctx: Context,
+			) => Promise<FollowAttachment<readonly T[]> | undefined>,
+		): OrderedRows<T> =>
+			self.ordered<T>((observer, ctx) =>
+				ids.length === 0
 					? NO_ROWS
 					: attachToWorld(
 							handles,
 							// Told arrays are never changed (each change tells a new one).
-							async (handle) =>
-								(await handle.targetWorkspaces({ asker, ids: workspaceIds }, observer, ctx)) as
-									| FollowAttachment<TargetWorkspace[]>
-									| undefined,
+							async (handle) => (await attach(handle, observer, ctx)) as FollowAttachment<T[]> | undefined,
 							ctx,
 						),
+			);
+		return {
+			workspaces: side(workspaceIds, (handle, observer, ctx) =>
+				handle.targetWorkspaces({ asker, ids: workspaceIds }, observer, ctx),
 			),
-			things: self.ordered<TargetThing>((observer, ctx) =>
-				thingIds.length === 0
-					? NO_ROWS
-					: attachToWorld(
-							handles,
-							async (handle) =>
-								(await handle.targetThings({ asker, ids: thingIds }, observer, ctx)) as
-									| FollowAttachment<TargetThing[]>
-									| undefined,
-							ctx,
-						),
+			things: side(thingIds, (handle, observer, ctx) =>
+				handle.targetThings({ asker, ids: thingIds }, observer, ctx),
 			),
 		};
 	});

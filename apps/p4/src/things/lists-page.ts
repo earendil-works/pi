@@ -24,8 +24,8 @@ import {
 	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { type Hold, type Read, useHeld, useHeldEach, useScreenId } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type Hold, type Read, useHeld, useHeldEach, useHost, useScreenId } from "@earendil-works/p4/v1/web";
+import { useEffect, useMemo, useState } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
 import { answerCache } from "../api/v1/web/answer-cache.ts";
 import { NO_KIND } from "./contract.ts";
@@ -58,7 +58,7 @@ import {
 } from "./lists.ts";
 import { Locate, type LocateAnswer, NOT_ASKED } from "./locate.ts";
 import type { Selection, SelectionRow } from "./selection-spec.ts";
-import { type ChunkState, TargetChunks } from "./target-chunks.ts";
+import { type ChunkState, type Chunks, NO_CHUNKS, nextChunks, releasedChunks } from "./target-chunks.ts";
 import { TargetNames, type TargetThing, type TargetWorkspace } from "./target-names.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
@@ -279,37 +279,102 @@ export type TargetNamesAnswer = {
 
 /**
  * The workspaces of `asked.workspaces` and the things of `asked.things` the caller may hold, by id (`TargetNames`):
- * each workspace's kind, name and whether they are present there (else inert: named, never opened); each thing's
- * place, kind and name. Live and whole. The ids are held in chunks of up to `TARGET_NAMES_CHUNK`, one object each
+ * each workspace's kind, name and whether they are present there (else inert: named, never opened); each thing's place,
+ * kind and name. Live and whole. The ids are held in chunks of up to `TARGET_NAMES_CHUNK`, one object each
  * (`target-chunks.ts`): an id keeps its chunk until it leaves, new ids fill free room first, order means nothing, the
- * count stays near `ceil(n / 50)`. A chunk whose ids change is a new object, and its old one is kept until the new one
- * has answered (make-before-break): its ids keep their names meanwhile, from a live hold. A caller may pass a new array
- * each render; the same ids, one by one, change nothing. The same answer while nothing changed.
+ * count stays near `ceil(n / 50)`; the chunks a commit showed are React state of this page's host (an abandoned render
+ * leaves nothing, another host starts from none). A chunk whose ids change is a new object, and its old one is kept
+ * until the new one has settled (make-before-break): its ids keep their names meanwhile, from a live hold. A caller may
+ * pass a new array each render; the same ids, one by one, change nothing. The same answer while it shows the same (each
+ * id's row object, `loading`), a release included.
  */
 export function useTargetNames(asked: {
 	readonly workspaces?: readonly WorkspaceId[];
 	readonly things?: readonly ThingId[];
 }): TargetNamesAnswer {
-	const sides = useRef<Sides | undefined>(undefined);
-	sides.current ??= { workspaces: new TargetChunks(), things: new TargetChunks() };
-	const { workspaces, things } = sides.current;
-	workspaces.update(asked.workspaces ?? NO_IDS);
-	things.update(asked.things ?? NO_IDS);
-	const workspaceHolds = useChunkHolds(workspaces, WORKSPACES);
-	const thingHolds = useChunkHolds(things, THINGS);
-	return useMemo(() => {
-		const shownWorkspaces = shown(workspaces, workspaceHolds, (data) => data.workspaces.rows, rowWorkspace);
-		const shownThings = shown(things, thingHolds, (data) => data.things.rows, rowThing);
+	const host = useHost();
+	const workspaceIds = asked.workspaces ?? NO_IDS;
+	const thingIds = asked.things ?? NO_IDS;
+	// The chunks this page committed are state; each render derives the chunks of the ids asked now from them (a pure
+	// step, `nextChunks`), and a commit stores what it showed. A render React abandons stores nothing, so no hold is ever
+	// taken for its ids. Another host starts from none: its params are never another host's.
+	const [committed, commit] = useState<Sides | undefined>(undefined);
+	const sides = sidesFor(host, workspaceIds, thingIds, committed);
+	useEffect(() => {
+		if (sides !== committed) commit(sides);
+	}, [sides, committed]);
+	const workspaceHolds = useChunkHolds(sides.workspaces, WORKSPACES);
+	const thingHolds = useChunkHolds(sides.things, THINGS);
+	// Once a replacement has settled, the object it replaced goes: its key leaves the holds, and `useHeldEach` gives
+	// back only that one.
+	useEffect(() => {
+		commit((now) => {
+			if (now === undefined || now.host !== host) return now;
+			const workspaces = releasedChunks(now.workspaces, (text) => stateOf(workspaceHolds.get(text)));
+			const things = releasedChunks(now.things, (text) => stateOf(thingHolds.get(text)));
+			return workspaces === now.workspaces && things === now.things ? now : { host, workspaces, things };
+		});
+	}, [host, workspaceHolds, thingHolds]);
+	const shownNow = useMemo(() => {
+		const shownWorkspaces = shown(sides.workspaces, workspaceHolds, (data) => data.workspaces.rows, rowWorkspace);
+		const shownThings = shown(sides.things, thingHolds, (data) => data.things.rows, rowThing);
 		return {
 			loading: shownWorkspaces.loading || shownThings.loading,
 			workspaces: shownWorkspaces.rows,
 			things: shownThings.rows,
 		};
-	}, [workspaceHolds, thingHolds, workspaces, things]);
+	}, [sides.workspaces, sides.things, workspaceHolds, thingHolds]);
+	return useSameAnswer(shownNow);
 }
 
-/** One `useTargetNames` call's chunks, per side. */
-type Sides = { readonly workspaces: TargetChunks; readonly things: TargetChunks };
+/** One `useTargetNames` call's chunks, per side, for the host they were made on. */
+type Sides = { readonly host: PageHost; readonly workspaces: Chunks; readonly things: Chunks };
+
+/** The page's host, as `useHost` answers it. */
+type PageHost = ReturnType<typeof useHost>;
+
+/**
+ * The chunks for `host` and the ids asked: `previous` while nothing changed; from none on another host (or at the
+ * start); else each side's next.
+ */
+function sidesFor(
+	host: PageHost,
+	workspaceIds: readonly WorkspaceId[],
+	thingIds: readonly ThingId[],
+	previous: Sides | undefined,
+): Sides {
+	const from = previous?.host === host ? previous : undefined;
+	const workspaces = nextChunks(from?.workspaces ?? NO_CHUNKS, workspaceIds);
+	const things = nextChunks(from?.things ?? NO_CHUNKS, thingIds);
+	if (from !== undefined && workspaces === from.workspaces && things === from.things) return from;
+	return { host, workspaces, things };
+}
+
+/**
+ * `answer`, or the answer given last while it shows the same (each map's ids with the same row objects, the same
+ * `loading`): a handover's release changes the holds, not what is shown, and makes no new answer. Kept as state that
+ * follows a value (React's "storing information from previous renders"): stored during render only when what it shows
+ * changed, so no render stores the same twice. It compares the maps only while the holds' answer differs from the one
+ * kept (each id once).
+ */
+function useSameAnswer(answer: TargetNamesAnswer): TargetNamesAnswer {
+	const [kept, keep] = useState(answer);
+	if (answer === kept || sameAnswer(kept, answer)) return kept;
+	keep(answer);
+	return answer;
+}
+
+/** Whether two answers show the same: `loading`, and each map's ids with the same row objects. */
+function sameAnswer(a: TargetNamesAnswer, b: TargetNamesAnswer): boolean {
+	return a.loading === b.loading && sameRows(a.workspaces, b.workspaces) && sameRows(a.things, b.things);
+}
+
+/** Whether two maps hold the same ids with the same row objects. */
+function sameRows<K, R>(a: ReadonlyMap<K, R>, b: ReadonlyMap<K, R>): boolean {
+	if (a.size !== b.size) return false;
+	for (const [key, row] of a) if (b.get(key) !== row) return false;
+	return true;
+}
 
 /** A side of `TargetNames`: how its chunks' params are made, and what its holds read. */
 type Side = {
@@ -329,21 +394,13 @@ type NamesData = Extract<NamesHold, { readonly kind: "ready" }>["held"]["data"];
 /** No ids asked. */
 const NO_IDS: readonly never[] = [];
 
-/**
- * The holds of one side's chunks, current and retiring, by their text; once a replacement has settled, the object it
- * replaced goes (its key leaves the holds, and `useHeldEach` gives back only that one).
- */
-function useChunkHolds(chunks: TargetChunks, side: Side): ReadonlyMap<string, NamesHold> {
-	const { current, retiring } = chunks;
-	const texts = useMemo(() => [...current, ...retiring], [current, retiring]);
+/** The holds of one side's chunks, current and retiring, by their text. */
+function useChunkHolds(chunks: Chunks, side: Side): ReadonlyMap<string, NamesHold> {
+	const { current, retiringTexts } = chunks;
+	const texts = useMemo(() => [...current, ...retiringTexts], [current, retiringTexts]);
 	const params = useMemo(() => texts.map(side.params), [texts, side]);
 	const holds: readonly NamesHold[] = useHeldEach(TargetNames, params, side.read);
-	const byText = useMemo(() => new Map(texts.map((text, at) => [text, holds[at]!])), [texts, holds]);
-	const [, released] = useState(0);
-	useEffect(() => {
-		if (chunks.release((text) => stateOf(byText.get(text)))) released((n) => n + 1);
-	}, [chunks, byText]);
-	return byText;
+	return useMemo(() => new Map(texts.map((text, at) => [text, holds[at]!])), [texts, holds]);
 }
 
 /** Where a chunk's hold stands, as the chunks read it (none yet: loading). */
@@ -363,19 +420,19 @@ const rowThing = (row: TargetThing): ThingId => row.thing;
  * answered (none: not the caller's to see), else from a retiring object that held it and is ready (make-before-break).
  */
 function shown<K extends string, R>(
-	chunks: TargetChunks,
+	chunks: Chunks,
 	byText: ReadonlyMap<string, NamesHold>,
 	rowsOf: (data: NamesData) => readonly R[],
 	idOf: (row: R) => K,
 ): { readonly loading: boolean; readonly rows: ReadonlyMap<K, R> } {
 	const rows = new Map<K, R>();
 	const settled = (text: string) => stateOf(byText.get(text)) !== "loading";
-	for (const text of chunks.retiring) {
+	for (const text of chunks.retiringTexts) {
 		const hold = byText.get(text);
 		if (hold?.kind !== "ready") continue;
 		for (const row of rowsOf(hold.held.data)) {
-			const at = chunks.chunkOf(idOf(row));
-			if (at !== undefined && !settled(at)) rows.set(idOf(row), row);
+			const at = chunks.of.get(idOf(row));
+			if (at !== undefined && !settled(at.text)) rows.set(idOf(row), row);
 		}
 	}
 	let loading = false;

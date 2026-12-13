@@ -353,7 +353,7 @@ describe("TargetNames, held", () => {
 		view.detach();
 	});
 
-	// Astra, round 1: a by-id row read every thing in its workspace (what it has available) to find it live.
+	// A by-id row decides presence from the workspace's lines; what it holds is no part of that and stays unread.
 	it("reads a workspace's lines alone, none of what it holds: 100 boards, none read on attach or rename", async (t) => {
 		const p = await names(t, [["leaf", "pi"]]);
 		await p.role("pi", ADA, "viewer");
@@ -504,7 +504,7 @@ describe("TargetNames, the object", () => {
 		}, context);
 	});
 
-	// Astra, round 1: the object's worker side and things side, checked against the holds they stand for.
+	// The object's worker side and things side, checked against the holds they stand for.
 	it("names both sides as Workspace and ThingPlace admit an owner and a session's agents", async () => {
 		const team = await plain(pi, "Team");
 		const thing = await store.make({ kind: Board.name, workspace: team, name: "Sketch", input: {}, by: BY }, context);

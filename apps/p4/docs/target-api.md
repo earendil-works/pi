@@ -2084,13 +2084,14 @@ removes and renames in every session below P.
 
 **Hidden names.** Problem: saying where something is can leak a name. Example: Kim, a guest in one session, sees an
 agent named after a session she isn't in, "Acme acquisition", and learns a deal exists. Rule: the names a reader sees
-are those of the workspaces on their own paths (present there, or inert on their way to where they are, below):
-crumbs, inert levels and a thing's "from" (a thing listed at a workspace comes from it or an ancestor, on the reader's
-own path) name them; nothing names a workspace off those paths, and a row says where it comes from only by an id the
-page names through its own hold or `useTargetNames` (section 14, "Names by id": the same admission). Agents: a session's agent shows by the session's name only to people present in that
-session, else as "an agent". This guide calls it the **hidden-names rule** (decision 96). It hides names, not ids: an
-address carries the id of every workspace above its target, the whole path from Pi (decision 175), and `Locate`'s path
-rows and an app's path rows name its inert rows (things-decisions 207).
+are those of the workspaces on their own paths (present there, or inert on their way to where they are, below): crumbs,
+inert levels and a thing's "from" (a thing listed at a workspace comes from it or an ancestor, on the reader's own path)
+name them; nothing names a workspace off those paths, and a row says where it comes from only by an id the page names
+through its own hold or `useTargetNames` (section 14, "Names by id": the same admission). Agents: a session's agent
+shows by the session's name only to people present in that session, else as "an agent". This guide calls it the
+**hidden-names rule** (decision 96). It hides names, not ids: an address carries the id of every workspace above its
+target, the whole path from Pi (decision 175), and `Locate`'s path rows and an app's path rows name its inert rows
+(things-decisions 207).
 
 ### Inert ancestors
 
@@ -3776,12 +3777,12 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   strictly below it; each root's subtree from the cached lines. Its cost is counted in three parts (grants read, subtree
   lines, path elements); rebuilding only a changed subtree inside a kept root is [ERNDL-1563 RolePlaces: rebuild only
   the changed subtree, reach only the views a change touches](https://linear.app/earendil/issue/ERNDL-1563) (planned).
-- **Names by id: `useTargetNames({ workspaces?, things? })`.** Problem: a page that keeps ids in its own rows (a backup's
-  sessions, a sidebar's places it doesn't list, a plugin's stored thing ids) needs each one's name, icon and link, and a
-  `Workspace` hold or a `Locate` per row only for that costs an object, its admission and its frames per row. Rule: one
-  remote, `TargetNames { workspaces, things }`, names exactly the ids asked, as the caller may hold them, whole and live
-  (a rename, a role given or taken, a move, an archive or a restore changes the rows of the ids it touches, patched by
-  key; a commit that reaches none of them asks nothing):
+- **Names by id: `useTargetNames({ workspaces?, things? })`.** Problem: a page that keeps ids in its own rows (a
+  backup's sessions, a sidebar's places it doesn't list, a plugin's stored thing ids) needs each one's name, icon and
+  link, and a `Workspace` hold or a `Locate` per row only for that costs an object, its admission and its frames per
+  row. Rule: one remote, `TargetNames { workspaces, things }`, names exactly the ids asked, as the caller may hold them,
+  whole and live (a rename, a role given or taken, a move, an archive or a restore changes the rows of the ids it
+  touches, patched by key; a commit that reaches none of them asks nothing):
   - `TargetWorkspace { workspace, kind, name, present }` where an ordinary `Workspace` hold admits the caller, by the
     very rules its admission reads: present (their role on the workspace itself, what `Gives` answers on it), or inert
     (`present: false`: on their way to where they are present, named, never opened, section 8); `kind` gives the icon
@@ -3792,22 +3793,24 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   - every other id has no row, one way for every case (missing, archived, below a cut line, not let in): no existence
     oracle. No path (one target's breadcrumb is `Locate`'s), no ticks (they come with the target's own hold).
   Chord's params are flat values, so each side's ids travel as one text: sorted, deduped, joined by `,`. The hook holds
-  each side in chunks of up to `TARGET_NAMES_CHUNK` (50, the paged lists' page), one `TargetNames` each
-  (`useHeldEach`), by **stable membership** (`target-chunks.ts`): an id keeps its chunk until it leaves; new ids fill
-  the chunks' free room first, smallest chunk first, then open new chunks; the order ids come in means nothing (a
-  reorder builds nothing); while there are more than `ceil(n / 50) + 1` chunks for n ids, the smallest is dissolved
-  into the others' room, so the count stays bounded. A chunk whose ids change is a new object, held **make-before-break**:
-  its old object is kept until the new one has settled (answered, or been refused), and its ids keep their names from
-  the old one meanwhile, a live, access-checked hold; then the old one is given back. So a More, an id leaving or
-  joining never makes a name blink, and the chunks a change doesn't touch keep their objects. Equal chunks share one
-  object across components; two components with the same ids may cut them differently (membership follows each one's
-  history). An id holding a `,` names no stored target (the layer's ids are UUIDs) and is left out. 50 is the bound of
-  one object's work (a row costs keyed reads, O(depth): a workspace's line and those above it, never what it holds) and
-  of its params' text, `TARGET_NAMES_TEXT` (50 UUIDs and their separators): a longer text fails the params check
-  (`invalid`), and more than 50 ids within it are refused (`targetNamesTooMany`). It answers `{ loading, workspaces,
-  things }`, each a `ReadonlyMap` by id, the same object while nothing changed; a caller may pass a new array each
-  render (the ids are compared one by one); an id it has no row for is the page's to word (a backup's "A session"). For
-  a person or a session's agents; server code has `Things` and `People`.
+  each side in chunks of up to `TARGET_NAMES_CHUNK` (50, the paged lists' page), one `TargetNames` each (`useHeldEach`),
+  by **stable membership** (`target-chunks.ts`: pure values; the hook keeps as React state the chunks a commit showed,
+  for its page's host, so a render React abandons leaves nothing and another host starts from none): an id keeps its
+  chunk until it leaves; new ids fill the chunks' free room first, smallest chunk first, then open new chunks; the order
+  ids come in means nothing (a reorder builds nothing); while there are more than `ceil(n / 50) + 1` chunks for n ids,
+  the smallest is dissolved into the others' room, so the count stays bounded. A chunk whose ids change is a new object,
+  held **make-before-break**: its old object is kept until the new one has settled (answered, or been refused), and its
+  ids keep their names from the old one meanwhile, a live, access-checked hold; then the old one is given back. So a
+  More, an id leaving or joining never makes a name blink, and the chunks a change doesn't touch keep their objects.
+  Equal chunks share one object across components; two components with the same ids may cut them differently (membership
+  follows each one's history). An id holding a `,` names no stored target (the layer's ids are UUIDs) and is left out.
+  50 is the bound of one object's work (a row costs keyed reads, O(depth): a workspace's line and those above it, never
+  what it holds) and of its params' text, `TARGET_NAMES_TEXT` (50 UUIDs and their separators): a longer text fails the
+  params check (`invalid`), and more than 50 ids within it are refused (`targetNamesTooMany`). It answers `{ loading,
+  workspaces, things }`, each a `ReadonlyMap` by id, the same object while what it shows is the same (each id's row
+  object and `loading`; a handover's release changes nothing shown); a caller may pass a new array each render (the ids
+  are compared one by one); an id it has no row for is the page's to word (a backup's "A session"). For a person or a
+  session's agents; server code has `Things` and `People`.
 - **Children and things are separate questions.** A child workspace is listed where it sits, for whoever is present
   in it or on their way to where they are (inert, section 8); a thing where it lives or comes down, for whoever is
   let in on it (and as a bare row for managers).

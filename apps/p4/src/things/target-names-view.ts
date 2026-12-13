@@ -1,7 +1,7 @@
 // One held `TargetNames` side (target §14, "Names by id"), kept by the World per commit (`world.ts`): the rows of one
 // chunk of workspace ids or of thing ids, for one asker, each by keyed reads, O(depth). A workspace's row by the very
 // rules `Workspace`'s admission reads: present where `AccessRules.ownRole` gives a role (what `Gives` answers on the
-// workspace itself; its line and those above it read by key, nothing it holds), else inert where the asker's paths to
+// workspace itself; its lines read by key, nothing it holds), else inert where the asker's paths to
 // presence hold it (`PresencePaths`, what `OnPath` follows); a thing's by `placedOf` (`ThingPlace`'s rule), at its
 // place. An id with neither has no row.
 //
@@ -110,7 +110,9 @@ export function workspacesView(
 		const workspace = id as WorkspaceId;
 		const line = r.c.workspaces.get({ workspace });
 		if (line === undefined) return undefined;
-		const present = r.rules.ownRole(workspace, r.rules.liveOwn(workspace), who) !== undefined;
+		// The workspace as its own `own`: exact for a person or an agent, whose `roleAt` answers none below a cut line
+		// (the cut check `access.own` gives the server, which holds no `TargetNames`); nothing it holds is read.
+		const present = r.rules.ownRole(workspace, workspace, who) !== undefined;
 		if (!present && !paths.has(workspace)) return undefined;
 		return { workspace, kind: line.kind, name: line.name, present };
 	};

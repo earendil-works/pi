@@ -4,16 +4,18 @@
 // Make-before-break: a More onto a partial chunk (120 → 170) and an id leaving the middle hand their chunk over, no
 // old name absent at any render, the kept chunks' holds untouched, the replaced one given back once its successor
 // answered; a replacement the host refuses lets the old one go all the same. A reorder builds nothing; the answer is
-// one object while nothing changed, also over a new array of the same ids; an unmount gives back every hold. The
-// World's side: `test/things/target-names-view.test.ts`.
+// one object while nothing changed, also over a new array of the same ids; an unmount gives back every hold. As
+// committed: one ready answer through a fill, a removal and a dissolve with their releases; another host starts from no
+// chunks, so none of the old host's ids is asked there. The World's side: `test/things/target-names-view.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, TargetNames, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { type TargetNamesAnswer, useTargetNames } from "@earendil-works/p4/v1/web";
+import { HostProvider, type TargetNamesAnswer, useTargetNames } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { Suspense, startTransition, use, useLayoutEffect } from "react";
 import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
 
 const pi = ids.workspace("pi");
@@ -221,3 +223,156 @@ describe("useTargetNames", () => {
 		assert.ok(page.errors.length > 0, "the refused hold is reported");
 	});
 });
+
+describe("useTargetNames, as committed", () => {
+	const all = places(200).map(({ workspace }) => workspace);
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	/** Each commit's inputs and answer (a layout effect per commit). */
+	let commits: { readonly workspaces: readonly WorkspaceId[]; readonly answer: TargetNamesAnswer }[] = [];
+
+	/** Asks for `workspaces`, keeping each commit's answer. */
+	function Committed({ workspaces }: { readonly workspaces: readonly WorkspaceId[] }) {
+		const answer = useTargetNames({ workspaces });
+		useLayoutEffect(() => {
+			commits.push({ workspaces, answer });
+		});
+		return null;
+	}
+
+	/** Renders `workspaces` and waits until a commit of them names them all. */
+	async function shown(on: PageStandIns, workspaces: readonly WorkspaceId[]) {
+		on.render(<Committed workspaces={workspaces} />);
+		await waitFor(() => {
+			const answer = commits.at(-1);
+			assert.equal(answer?.workspaces, workspaces);
+			assert.equal(answer?.answer.workspaces.size, workspaces.length);
+			assert.equal(answer?.answer.loading, false);
+		});
+	}
+
+	// A handover's release changes the holds, not what is shown: an effect keyed on the answer runs once per change.
+	const cases: readonly [string, readonly WorkspaceId[], readonly WorkspaceId[], number][] = [
+		["a fill, 120 → 170", all.slice(0, 120), all.slice(0, 170), 1],
+		["a removal from 200", all, all.filter((_, at) => at !== 63), 1],
+		["a dissolve, 200 → 80", all, all.filter((_, at) => at % 50 < 10 || at >= 150), 3],
+	];
+	for (const [what, before, after, released] of cases)
+		it(`answers one object through ${what} and its release, every name shown throughout`, async () => {
+			commits = [];
+			page = await pageStandIns(
+				{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Pi", children: places(200) } },
+				context,
+			);
+			const store = heldStoreOf(page.host);
+			await shown(page, before);
+			commits = [];
+			await shown(page, after);
+			await waitFor(() => assert.equal(store.lingering, released, "the replaced holds given back"));
+			const kept = before.filter((id) => after.includes(id));
+			assert.ok(
+				commits.every(({ answer }) => kept.every((id) => answer.workspaces.has(id))),
+				"no name absent",
+			);
+			assert.ok(
+				commits.every(({ answer }) => [...answer.workspaces.keys()].every((id) => after.includes(id))),
+				"no name of an id no longer asked",
+			);
+			const ready = new Set(commits.map(({ answer }) => answer).filter(({ loading }) => !loading));
+			assert.equal(ready.size, 1, "one ready answer through the handover and its release");
+			assert.deepEqual(page.errors, []);
+		});
+
+	// The chunks are state made during render: a render React abandons leaves nothing of its ids behind (no hold of
+	// them taken, none kept retiring for the next commit).
+	it("takes no hold for the ids of a render React abandons", async () => {
+		page = await pageStandIns(
+			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Pi", children: places(2) } },
+			context,
+		);
+		const taken = countedTakes(page);
+		const [a, b] = [ids.workspace("w0"), ids.workspace("w1")];
+		let rendered: readonly WorkspaceId[] = [];
+		/** Asks for `workspaces` beside a child that suspends while `gate` is unsettled. */
+		function Asking({
+			workspaces,
+			gate,
+		}: {
+			readonly workspaces: readonly WorkspaceId[];
+			readonly gate?: Promise<void>;
+		}) {
+			rendered = workspaces;
+			const answer = useTargetNames({ workspaces });
+			return (
+				<>
+					<p>{[...answer.workspaces.values()].map(({ name }) => name).join(",")}</p>
+					<Suspense fallback={<p>waiting</p>}>
+						<Gate gate={gate} />
+					</Suspense>
+				</>
+			);
+		}
+		page.render(<Asking workspaces={[a]} />);
+		await page.screen.findByText("W0");
+		let open!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			open = resolve;
+		});
+		// B rendered in a transition that suspends: React keeps A on screen and commits nothing of B.
+		startTransition(() => page!.render(<Asking gate={gate} workspaces={[b]} />));
+		await waitFor(() => assert.equal(rendered[0], b, "B rendered"));
+		page.render(<Asking workspaces={[a]} />);
+		open();
+		await waitFor(() => assert.equal(rendered[0], a));
+		await page.screen.findByText("W0");
+		assert.deepEqual(taken, [a], "only A's chunk held: B's render left nothing");
+		assert.equal(heldStoreOf(page.host).lingering, 0);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("starts from no chunks on another host: none of the old host's ids is asked there", async () => {
+		const only = (workspace: WorkspaceId) =>
+			pageStandIns(
+				{
+					tree: {
+						workspace: pi,
+						kind: ids.kind("pi.things.pi"),
+						name: "Pi",
+						children: [{ workspace, kind, name: workspace }],
+					},
+				},
+				context,
+			);
+		const [onA, onB] = [ids.workspace("only-on-a"), ids.workspace("only-on-b")];
+		page = await only(onA);
+		const other = await only(onB);
+		try {
+			const asked = countedTakes(other);
+			/** The probe under `host`'s page asking for `workspace`, its name shown. */
+			function Named({ workspace }: { readonly workspace: WorkspaceId }) {
+				return <p>{useTargetNames({ workspaces: [workspace] }).workspaces.get(workspace)?.name}</p>;
+			}
+			const render = async (host: PageStandIns, workspace: WorkspaceId) => {
+				page!.render(
+					<HostProvider host={host.host}>
+						<Named workspace={workspace} />
+					</HostProvider>,
+				);
+				await page!.screen.findByText(workspace);
+			};
+			await render(page, onA);
+			await render(other, onB);
+			await waitFor(() => assert.equal(heldStoreOf(page!.host).lingering, 1, "A's hold given back on A"));
+			assert.deepEqual(asked, [onB], "B asked for B's id alone");
+		} finally {
+			await other.close(context);
+		}
+	});
+});
+
+/** Suspends while `gate` is unsettled (none: never). */
+function Gate({ gate }: { readonly gate?: Promise<void> }) {
+	if (gate !== undefined) use(gate);
+	return null;
+}
