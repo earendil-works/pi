@@ -141,7 +141,10 @@ export type PageStandIns = {
 	/** The page's host (what `HostProvider` gives its components) and the stand-in server's. */
 	readonly host: Host<P4Principal>;
 	readonly server: Host<P4Principal>;
-	/** Renders `node` as the page's content: under the page's host, its Markdown engines and its page holds. */
+	/**
+	 * Renders `node` as the page's content: under the page's host, its Markdown engines and the code colors' Shiki (one
+	 * Shiki, as the page's), and its page holds.
+	 */
 	render(node: ReactNode): void;
 	/** Testing Library's queries over the page's document. */
 	readonly screen: BoundFunctions<typeof queries>;

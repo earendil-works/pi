@@ -541,6 +541,7 @@ describe("the entry points", () => {
 				"useThings",
 				"useViewChoices",
 				"useViewOrder",
+				"useWarmCodeColors",
 				"useWorkspace",
 				"useWorkspaceDrag",
 				"workspaceFaceOf",

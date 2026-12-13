@@ -39,9 +39,15 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
   screen take spans: the lines go in blocks of 64 and a block is colored once it shows. Measured on a 1 MB TypeScript
   file in Chromium: colored whole, 233k spans, 480 MB of DOM and every later layout 0.2 s (desktop) to 1.8 s (phone);
   colored where it shows, 2k nodes and 33 MB, as plain text. The lines above a block shown still tokenize (a grammar
-  reads from the start), a task of about 10 ms at a time, the grammar's state kept every block, so jumping to the end
-  of that file colors it 0.7 s later without blocking the page. Lines with colors you gather yourself (a diff's two
-  sides, `plugins/tools/diff-lines.tsx`): `useCodeColors(code, language, shown)` and `CodeLines`.
+  reads from the start), about 10 ms of each page task shared by all code, the grammar's state kept every block, so
+  jumping to the end of that file colors it 0.7 s later without blocking the page. A block scrolled away keeps none of
+  its colors, and one holding an end of the selection stays as drawn until the selection moves. Lines with colors you
+  gather yourself (a diff's two sides, `plugins/tools/diff-lines.tsx`): `useCodeColors(code, language, shown)` and
+  `CodeLines`.
+- **No plain frame:** code whose grammar is loaded colors its first block before the browser paints it. A view that
+  shows code calls `useWarmCodeColors()` as it mounts (the transcript does): at an idle moment it loads Shiki and
+  JavaScript's, TypeScript's and JSON's grammars, once per page (556 KB, 97 KB gzipped, measured), so a step opened
+  later colors on its first paint; code on a page not warmed yet paints plain first (measured: about 0.2 s).
 
   ```tsx
   <pre className={styles.text}>

@@ -21,6 +21,7 @@ const EXEMPT: Readonly<Record<string, string>> = {
 	useEvents: "answers nothing",
 	useMakeState: "answers nothing",
 	useMentionSearch: "answers nothing",
+	useWarmCodeColors: "answers nothing",
 };
 
 /** The probe with a kind implementing an interface: the box, for `useThingAs`. */

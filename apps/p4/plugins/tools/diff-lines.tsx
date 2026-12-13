@@ -4,7 +4,7 @@
 // (context and added), so a line opening a string or a comment on one side never colors the other's lines.
 
 import type { HighlightedLines } from "@earendil-works/elanor-react";
-import { CodeLines, type ShownLines, useCodeColors } from "@earendil-works/p4/v1/web";
+import { type CodeColors, CodeLines, type ShownLines, useCodeColors } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import styles from "./code-block.module.css";
 
@@ -23,8 +23,8 @@ export function DiffLines(props: {
 	const { lines, form, language } = props;
 	const diff = useMemo(() => diffOf(lines, form), [lines, form]);
 	const [shown, setShown] = useState<ShownLines>();
-	const old = useCodeColors(diff.old.code, language, sideShown(diff, "old", shown));
-	const added = useCodeColors(diff.new.code, language, sideShown(diff, "new", shown));
+	const old = useCodeColors(diff.old, language, sideShown(diff, "old", shown));
+	const added = useCodeColors(diff.new, language, sideShown(diff, "new", shown));
 	const colors = useMemo(() => {
 		const from = shown?.from ?? 0;
 		const merged: HighlightedLines[number][] = [];
@@ -61,15 +61,12 @@ type DiffLine = {
 	readonly plain?: HighlightedLines[number];
 };
 
-/** A side of the file: its lines' code, joined. */
-type Side = { readonly code: string };
-
-/** A diff read: its lines, each line's code (what `CodeLines` draws after its head), and the two sides. */
+/** A diff read: its lines, each line's code (what `CodeLines` draws after its head), and each side's code. */
 type Diff = {
 	readonly lines: readonly DiffLine[];
 	readonly contents: readonly string[];
-	readonly old: Side;
-	readonly new: Side;
+	readonly old: string;
+	readonly new: string;
 };
 
 /** Durable's display diff's line: its sign, its number right-aligned, a space, the code. */
@@ -92,7 +89,7 @@ function diffOf(lines: readonly string[], form: DiffForm): Diff {
 		else if (sign === " ") read.push({ kind: "same", head, old: old.push(code) - 1, new: added.push(code) - 1 });
 		else read.push({ kind: text.startsWith("@@") ? "hunk" : "same", head, plain: [{ content: code }] });
 	}
-	return { lines: read, contents, old: { code: old.join("\n") }, new: { code: added.join("\n") } };
+	return { lines: read, contents, old: old.join("\n"), new: added.join("\n") };
 }
 
 /** A replacement's line: its sign and the code (nothing between them). */
@@ -115,8 +112,8 @@ function sideShown(diff: Diff, side: "old" | "new", shown: ShownLines | undefine
 /** A diff line's colors from its side's colors (the new side's for context), `undefined` while they haven't come. */
 function tokensOf(
 	line: DiffLine | undefined,
-	old: { readonly from: number; readonly lines: HighlightedLines },
-	added: { readonly from: number; readonly lines: HighlightedLines },
+	old: CodeColors,
+	added: CodeColors,
 ): HighlightedLines[number] | undefined {
 	if (line === undefined) return undefined;
 	if (line.plain !== undefined) return line.plain;

@@ -85,7 +85,7 @@ export const readWords: CodingWords = {
 	summary: (count) => ({ message: messages.message("readFiles", count), count }),
 	// Its path is its description, what it read its output.
 	input: () => null,
-	outputLanguage: (call) => codeLanguage(pathOf(call) ?? ""),
+	outputLanguage: (call) => fileLanguage(call),
 };
 
 /** write's words: "Wrote" the file's name, described by its path. Its step shows its content (`file-details.tsx`). */
@@ -108,7 +108,7 @@ export const editWords: CodingWords = {
 export function writtenContent(call: ToolCall): StepCode | undefined {
 	const content = stringArg(call, "content");
 	if (content === undefined) return undefined;
-	const language = codeLanguage(pathOf(call) ?? "");
+	const language = fileLanguage(call);
 	return language === undefined ? { code: content } : { code: content, language };
 }
 
@@ -121,7 +121,7 @@ export type Changes = StepCode & { readonly diff?: DiffForm };
  * as such, as they are (JSON).
  */
 export function editChanges(call: ToolCall): Changes | undefined {
-	const language = codeLanguage(pathOf(call) ?? "");
+	const language = fileLanguage(call);
 	const changed = changedOf(call);
 	if (changed !== undefined)
 		return { code: changed, diff: "numbered", ...(language === undefined ? {} : { language }) };
@@ -273,6 +273,12 @@ function lastLine(text: string): string | undefined {
 /** A command's text: its `command` argument. */
 export function commandOf(call: CardCall): string {
 	return stringArg(call, "command") ?? "";
+}
+
+/** The language of the file a call names, by its name (`codeLanguage`); none without a path. */
+function fileLanguage(call: CardCall): string | undefined {
+	const path = pathOf(call);
+	return path === undefined ? undefined : codeLanguage(path);
 }
 
 /** A file tool's path: its `path` argument, none when empty. */

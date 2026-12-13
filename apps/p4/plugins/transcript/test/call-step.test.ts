@@ -1,8 +1,7 @@
 // A call's step (`call-step.ts`): its input, from arguments kept only cut (a settled script's long call) their cut
 // text whatever its card would make of whole ones, else its card's, else its arguments as JSON; its output in its
-// card's `outputLanguage` unless it failed; and the lines an opened
-// step says after its parts (`stepLines`), every place, part, status and output against its table, a call's pictures
-// counting as its output (`outputShown`).
+// card's `outputLanguage` unless it failed; and the lines an opened step says after its parts (`stepLines`), every
+// place, part, status and output against its table, a call's pictures counting as its output (`outputShown`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

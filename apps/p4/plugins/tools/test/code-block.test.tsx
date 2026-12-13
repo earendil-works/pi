@@ -65,7 +65,7 @@ describe("the coding tools' code blocks", () => {
 				</>,
 			);
 			const ts = await rendered('[data-case="ts"] [data-tools-code-lines]');
-			await waitFor(() => assert.deepEqual(colored(ts, "keyword"), ["export", "const"]), { timeout: 30_000 });
+			await waitFor(() => assert.deepEqual(colored(ts, "keyword"), ["export", "const"]));
 			assert.equal(ts.textContent, "export const a = 1;");
 			for (const name of ["license", "bash"]) {
 				const plain = await rendered(`[data-case="${name}"] [data-tools-code-lines]`);
@@ -87,9 +87,7 @@ describe("the coding tools' code blocks", () => {
 			page.render(<EditDetail call={done} />);
 			const lines = await rendered("[data-tools-code-lines]");
 			// Colored once the last line is: both sides tokenized.
-			await waitFor(() => assert.ok(lines.querySelector("[data-diff]:last-child span[style]") !== null), {
-				timeout: 30_000,
-			});
+			await waitFor(() => assert.ok(lines.querySelector("[data-diff]:last-child span[style]") !== null));
 			const marked = [...lines.querySelectorAll<HTMLElement>("[data-diff]")].map((line) => [
 				line.dataset.diff,
 				line.textContent,
@@ -130,7 +128,7 @@ describe("the coding tools' code blocks", () => {
 				assert.equal(blocks.length, 2);
 				return [...blocks];
 			});
-			await waitFor(() => assert.deepEqual(colored(changes!, "keyword"), ["def", "def"]), { timeout: 30_000 });
+			await waitFor(() => assert.deepEqual(colored(changes!, "keyword"), ["def", "def"]));
 			const head = changes!.querySelector('[data-diff="hunk"]');
 			assert.equal(head?.textContent, "@@");
 			assert.equal(head?.querySelector("[style*='--semantic-color-text-code-']") === null, true);

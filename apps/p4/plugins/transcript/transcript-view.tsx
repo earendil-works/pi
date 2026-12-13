@@ -6,13 +6,21 @@
 // (`onShown`) and writes no read mark; it tells the cards with `arrived` of their calls that end while it is shown
 // (`arrivals.ts`). Its answers read their mentions against the conversation's inputs' and the session's people
 // (`KnownMentionsContext`), and their paths through the path reader it renders once (`ConversationPathReader`,
-// `PathMentionsContext`). Without Read it says so; while the feed loads, a skeleton.
+// `PathMentionsContext`). Without Read it says so; while the feed loads, a skeleton. Mounted, it warms the page's code
+// colors (`useWarmCodeColors`), so the code of a step opened later colors on its first paint.
 
 import { ImageViewer, type ImageViewerItem, Message, Prose, SkeletonText, Text } from "@earendil-works/elanor-react";
 import type { Context, SessionId, TableItem } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
-import { type AssistantMessage, useHeld, useMe, useMessages, useRegistry } from "@earendil-works/p4/v1/web";
+import {
+	type AssistantMessage,
+	useHeld,
+	useMe,
+	useMessages,
+	useRegistry,
+	useWarmCodeColors,
+} from "@earendil-works/p4/v1/web";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import {
 	Fragment,
@@ -74,6 +82,8 @@ const NO_READ = [] as const;
 /** The transcript of a session's conversation (see the file's head). */
 export function TranscriptView(props: TranscriptProps & { readonly parts: TranscriptParts }) {
 	const { t } = useMessages(messages);
+	// Its steps' code (a script, a read file, an edit) then colors on its first paint.
+	useWarmCodeColors();
 	const { conversation } = props;
 	const feed = useHeld(
 		AgentConversation,

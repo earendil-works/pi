@@ -288,7 +288,9 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
 		await waitFor(() => assert.equal(gear()?.dataset.codingPiSettings, "on"));
 ```
 
-- **Driving it:** `render(node)` (under the page's host, its Markdown engines and its page holds), `screen`
+- **Driving it:** `render(node)` (under the page's host, its Markdown engines and the code colors' Shiki, one Shiki as
+  the page's, and its page holds: a page test drawing a tool step's code or a transcript loads Shiki and its grammars in
+  jsdom), `screen`
   (Testing Library's queries over the page), `user` (`user-event`), `behavior` (the setters: `setFacts`, `setMark`,
   `setTicks` (a place's: a tick list, `"inert"` or `"none"`, denied; a thing's `[]`: not let in, out of the things list,
   bare in the management listing), `rename`, `addChild`, `removeChild`, `setThings` (marks given with a thing are its
