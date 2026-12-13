@@ -182,8 +182,9 @@ export const FILES_PAGE = 200;
  */
 export const Files = filesPlugin.remote("files", {
 	// 2: `search`; 3: `complete`; 4: `page`; 5: `attach`; 6: `home` followed state (no method), a folder's entries a
-	// `FolderListing` of its own. An older holder gets `contract_mismatch` (a page from before reloads).
-	version: 6,
+	// `FolderListing` of its own; 7: paths in either system's spelling (`FilePath`: a Windows one too). An older holder
+	// gets `contract_mismatch` (a page from before reloads).
+	version: 7,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.

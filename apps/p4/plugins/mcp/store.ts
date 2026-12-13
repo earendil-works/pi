@@ -79,7 +79,8 @@ const Servers = mcpPlugin.document("servers", {
 /** The MCP servers' data and its writes. */
 export const McpStore = mcpPlugin.local("store", {
 	// 2: tokens and ids; 3: a server's `source`, set by `make`; 4: `setToken` answers whether it selected the token.
-	version: 4,
+	// 5: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 5,
 	params: {},
 	members: {
 		/** MCP server `key`'s data: `get` answers `undefined` until it is made, `at` no transport. */

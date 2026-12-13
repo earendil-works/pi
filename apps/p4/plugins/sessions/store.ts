@@ -114,8 +114,8 @@ export type ChoiceRow = Static<typeof ChoiceRow>;
 export const AgentStore = sessionsPlugin.local("store", {
 	// 3: `insert` takes the resolved location and its maker; `moveLocation` its mover; `recent`. 4: the row's `standIn`,
 	// `insert`'s, and `named`. 5: the row's `main`; `setTools`, `archive`; the archived conversations; the choices'
-	// `tools`, `name`, `forkedAt` and `reply`; `setMain`, `addAgent`.
-	version: 5,
+	// `tools`, `name`, `forkedAt` and `reply`; `setMain`, `addAgent`. 6: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 6,
 	params: {},
 	members: {
 		/**

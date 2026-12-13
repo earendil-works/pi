@@ -84,7 +84,8 @@ export type CallBegun = Static<typeof CallBegun>;
 
 /** Every session's terminals and the agents' keyed calls; their named queries and every write. */
 export const TerminalsStore = terminalsPlugin.local("store", {
-	version: 1,
+	// 2: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 2,
 	params: {},
 	members: {
 		/** Session `session`'s terminals as its list shows them, oldest first. */

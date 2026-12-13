@@ -231,7 +231,8 @@ export type WindowTarget = Static<typeof WindowTarget>;
  * conversations works. Writes take a `key`: a call with a key the server has seen answers the first call's result.
  */
 export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
-	version: 1,
+	// 2: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -336,7 +337,8 @@ export const MachineTerminalOrder = ordered(MachineTerminalRow, { key: ["kept"],
  * names the reader's own.
  */
 export const MachineTerminals = terminalsPlugin.remote("machine-terminals", {
-	version: 2,
+	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 3,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.

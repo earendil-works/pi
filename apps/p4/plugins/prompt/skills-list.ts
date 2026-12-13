@@ -86,7 +86,8 @@ export const SkippedOrder = ordered(SkippedRow, { key: ["source", "path"], order
  */
 export const SkillsList = promptPlugin.remote("skills-list", {
 	// 2: `skills` and `skipped` are lists, how the look stands `status` (version 1's holders are refused).
-	version: 2,
+	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 3,
 	params: { workspace: WorkspaceId, machine: ListedMachine, folder: ListedFolder },
 	hostAddress: () => Server(),
 	// The machine's kind, from the server's answer: which connector reaches it.
