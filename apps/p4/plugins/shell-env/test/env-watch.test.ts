@@ -3,23 +3,26 @@
 // watched file's event waits for the settle time, compares, and reads again only when a stamp changed, telling only
 // what changed; a file that changed while the shell ran reads again, at most once in a row (a startup that writes a
 // watched file itself settles); another file's event in the folder (a history file's, after every command) costs a
-// name compare only; a linked dotfile's target folder is watched too; a missing
-// folder is watched through its nearest existing parent, and watched itself once made; a watched folder that went
-// traces again. Nothing runs on a clock: no interval anywhere in the plugin, no timer or stamp without an event.
+// name compare only; a linked dotfile's target folder is watched too; a folder's watch started for fewer of its files
+// starts again; a missing folder is watched through its nearest existing parent, and watched itself once made; a
+// watched folder that went traces again. Nothing runs on a clock: no interval anywhere in the plugin, no timer or stamp without an event.
 // Failures: a folder's watch that can't start or breaks starts over once (every watch closed, read and watched anew),
 // and a second failure stops following, told once with why, logged in one line (folder and code, never a value); a
 // first read that fails starts over the same way; a shell that is not read stops at once. Windows' registry: a helper
 // starts after the first read, each line it prints reads once, its end starts over once, a second end stops; it is
 // stopped with the watch. Close ends the watches, the helper and the timer, and a read under way tells nothing after it.
 // On this machine, a folder's real watch (`fs.watch`) tells an entry's change, a missing folder as missing, and its
-// folder removed as gone; a pipe's stamp is nothing, never read (a read of one may never end).
+// folder removed as gone (each once the watch is live: on macOS a folder's watch misses what changed before); a file
+// it names changed right after it started (on macOS through the file's own watch), and after an editor replaced it by a
+// rename; a pipe's stamp is nothing, never read (a read of one may never end).
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { eventually } from "../../../test/until.ts";
 import {
 	EnvWatch,
 	type FolderEvent,
@@ -35,7 +38,11 @@ import type { RegistryHandlers } from "../registry-watch.ts";
 type Timer = { readonly fn: () => void; readonly ms: number; cleared: boolean };
 
 /** A folder watch the stand-in started. */
-type Folder = { readonly onEvent: (event: FolderEvent) => void; closed: boolean };
+type Folder = {
+	readonly names: ReadonlySet<string> | undefined;
+	readonly onEvent: (event: FolderEvent) => void;
+	closed: boolean;
+};
 
 /** A registry helper the stand-in started. */
 type Helper = { readonly handlers: RegistryHandlers; stopped: boolean };
@@ -105,11 +112,11 @@ beforeEach(() => {
 				if (answer instanceof Error) throw answer;
 				return answer;
 			},
-			watchFolder: (folder, onEvent) => {
+			watchFolder: (folder, names, onEvent) => {
 				if (machine.missing.has(folder)) return { kind: "missing" };
 				const code = machine.failing.get(folder);
 				if (code !== undefined) return { kind: "failed", code };
-				const watched = { onEvent, closed: false };
+				const watched = { names: names === undefined ? undefined : new Set(names), onEvent, closed: false };
 				machine.folders.set(folder, watched);
 				machine.made.push(watched);
 				return {
@@ -318,6 +325,26 @@ describe("watching the startup files", () => {
 		assert.equal(pending(), 0, "no settle timer");
 		assert.equal(m.stamped, stamped, "no stamp taken");
 		assert.equal(m.reads, 1, "no read");
+		watch.close();
+	});
+
+	it("starts a folder's watch again when it must count more of its files: a watch knows the files it watches", async () => {
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		assert.deepEqual([...(m.folders.get("/home/ann")?.names ?? [])], [".zshrc"]);
+		const first = m.folders.get("/home/ann");
+		m.answer = () => shell({}, ["/home/ann/.zshrc", "/home/ann/.zprofile"]);
+		watch.follow(new Set(["OPENAI_API_KEY", "GEMINI_API_KEY"]));
+		await drained();
+		assert.equal(first?.closed, true, "the first watch closed");
+		assert.deepEqual([...(m.folders.get("/home/ann")?.names ?? [])].toSorted(), [".zprofile", ".zshrc"]);
+		const second = m.folders.get("/home/ann");
+		m.answer = () => shell({}, ["/home/ann/.zshrc"]);
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		watch.follow(new Set(["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]));
+		await drained();
+		assert.equal(second?.closed, false, "a watch of more files than counted is kept");
 		watch.close();
 	});
 
@@ -554,20 +581,73 @@ describe("a folder's watch on this machine", () => {
 
 	afterEach(() => rm(root, { recursive: true, force: true }));
 
-	/** Watches `folder` with the machine's watch: its start, and the next event it tells that passes `wanted`. */
-	const watched = (folder: string, wanted: (event: FolderEvent) => boolean) => {
-		const next = Promise.withResolvers<FolderEvent>();
-		const start = systemWatchDeps().watchFolder(folder, (event) => {
-			if (wanted(event)) next.resolve(event);
+	/** Watches `folder` for `names` with the machine's watch: its start, what it told, and a wait for an event. */
+	const watched = (folder: string, names: ReadonlySet<string> | undefined) => {
+		const events: FolderEvent[] = [];
+		let wake = () => {};
+		const start = systemWatchDeps().watchFolder(folder, names, (event) => {
+			events.push(event);
+			wake();
 		});
-		return { start, next: next.promise };
+		const next = async (done: (event: FolderEvent) => boolean): Promise<FolderEvent> => {
+			for (;;) {
+				const found = events.find(done);
+				if (found !== undefined) return found;
+				await new Promise<void>((resolve) => {
+					wake = resolve;
+				});
+			}
+		};
+		return { start, events, next };
 	};
 
-	it("tells an entry's change by its name", async () => {
-		const { start, next } = watched(root, (event) => event.kind === "change" && event.name === ".zshrc");
+	/**
+	 * Waits until the folder's watch tells a change of a probe file, written again at each poll: on macOS a folder's
+	 * watch (FSEvents) starts after `fs.watch` returned and misses what changes before; on Linux the first write tells.
+	 */
+	const live = (folder: string, events: readonly FolderEvent[]) => {
+		let writes = 0;
+		return eventually(
+			async () => {
+				await writeFile(join(folder, ".probe"), String(writes++));
+				return events.some((event) => event.kind === "change" && event.name === ".probe");
+			},
+			(seen) => seen,
+		);
+	};
+
+	it("tells an entry made by its name", async () => {
+		const { start, events, next } = watched(root, undefined);
 		assert.equal(start.kind, "watching");
+		await live(root, events);
 		await writeFile(join(root, ".zshrc"), "export A=1\n");
-		assert.deepEqual(await next, { kind: "change", name: ".zshrc" });
+		assert.deepEqual(await next((event) => event.kind === "change" && event.name === ".zshrc"), {
+			kind: "change",
+			name: ".zshrc",
+		});
+		if (start.kind === "watching") start.watch.close();
+	});
+
+	it("tells a change of a file it names written right after it started: on macOS through the file's own watch", async () => {
+		await writeFile(join(root, ".zshrc"), "export A=1\n");
+		const { start, next } = watched(root, new Set([".zshrc"]));
+		assert.equal(start.kind, "watching");
+		await writeFile(join(root, ".zshrc"), "export A=2\n");
+		await next((event) => event.kind === "change" && event.name === ".zshrc");
+		if (start.kind === "watching") start.watch.close();
+	});
+
+	it("tells a named file's changes after an editor replaced it by a rename", async () => {
+		const file = join(root, ".zshrc");
+		await writeFile(file, "export A=1\n");
+		const { start, events, next } = watched(root, new Set([".zshrc"]));
+		assert.equal(start.kind, "watching");
+		await writeFile(join(root, ".zshrc.tmp"), "export A=2\n");
+		await rename(join(root, ".zshrc.tmp"), file);
+		await next((event) => event.kind === "change" && event.name === ".zshrc");
+		const before = events.length;
+		await writeFile(file, "export A=3\n");
+		await next((event) => events.indexOf(event) >= before && event.kind === "change" && event.name === ".zshrc");
 		if (start.kind === "watching") start.watch.close();
 	});
 
@@ -584,15 +664,16 @@ describe("a folder's watch on this machine", () => {
 	);
 
 	it("says a missing folder is missing", () => {
-		assert.deepEqual(watched(join(root, "none"), () => false).start, { kind: "missing" });
+		assert.deepEqual(watched(join(root, "none"), undefined).start, { kind: "missing" });
 	});
 
 	it("tells its folder removed as gone, no failure", async () => {
 		const folder = join(root, "conf.d");
 		await mkdir(folder);
-		const { start, next } = watched(folder, (event) => event.kind !== "change");
+		const { start, events, next } = watched(folder, undefined);
 		assert.equal(start.kind, "watching");
+		await live(folder, events);
 		await rm(folder, { recursive: true });
-		assert.deepEqual(await next, { kind: "gone" });
+		assert.deepEqual(await next((event) => event.kind !== "change"), { kind: "gone" });
 	});
 });
