@@ -20,6 +20,7 @@ import {
 	nul,
 	obj,
 	type P4Principal,
+	type Problem,
 	reportError,
 	str,
 	union,
@@ -133,8 +134,10 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		};
 		/** Keeps the link of `current` until `context` aborts; a configuration that stops it is reported. */
 		const keep = async (current: RadiusAccessValue, context: Context) => {
+			// A status that says what the shown one says is not shown again: "offline, trying again" comes after every
+			// failed connect, each a new object with the same words.
 			const show = (now: RemoteStatus) => {
-				if (!context.abortSignal?.aborted) status.set(now);
+				if (!context.abortSignal?.aborted && !sameStatus(status.value, now)) status.set(now);
 			};
 			try {
 				await keepLink(
@@ -193,4 +196,28 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 	contribute(host, radiusPlugin.id("remote-holder"), (object) => {
 		object.get(RadiusRemote, {});
 	});
+}
+
+/** Whether two remote statuses say the same, field by field (a problem by its message and details). */
+function sameStatus(a: RemoteStatus, b: RemoteStatus): boolean {
+	switch (a.status) {
+		case "off":
+		case "connecting":
+			return b.status === a.status;
+		case "online":
+			return b.status === "online" && b.url === a.url;
+		case "offline":
+			return b.status === "offline" && sameProblem(a.problem, b.problem);
+	}
+}
+
+/** Whether two problems say the same: their message (namespace, key, params) and details. */
+function sameProblem(a: Problem, b: Problem): boolean {
+	return (
+		a.details === b.details &&
+		a.message.namespace === b.message.namespace &&
+		a.message.key === b.message.key &&
+		a.message.params.length === b.message.params.length &&
+		a.message.params.every((param, at) => Object.is(param, b.message.params[at]))
+	);
 }
