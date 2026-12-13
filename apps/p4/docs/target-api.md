@@ -6216,7 +6216,10 @@ holding the focused pane (no other mark of the focus). The person focuses a pane
 swipe to it) or by a press inside it, its header or its body (a grid nested in it included); the grid tells its host
 which (`onFocus(pane, { by: "tab" | "press" })`): a tab is a history step (the host pushes its address), a press moves
 the focus in place (the host replaces it), so a press inside a pane that then opens something is one step, and a press
-in the focused pane tells nothing. A pane has a
+in the focused pane tells nothing. A press in a grid nested in a pane focuses from the inside out: the inner grid tells
+its host first, then the outer one, so the outer host replaces once, with the piece the inner pane has then; a nested
+grid's tabs and dividers are its own (a nested tab's click focuses through its host's step, a nested drag or resize
+moves nothing). A pane has a
 header row (`Pane.header`) and may be new to the person (`Pane.unseen`: a dot on its tab or chip); tabs close by ×,
 middle click, a tab's context menu or the band's ⋯ (the tab in use: Close, and with more tabs Close others, to the
 right, all); an overflowing band shows "+n"; a host may accept drops from outside (`onExternalDrop`, a typed payload: a

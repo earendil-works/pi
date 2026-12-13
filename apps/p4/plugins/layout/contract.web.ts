@@ -55,7 +55,9 @@ export type Pane = {
  * its tab, a pick from the band's "+n", or on a phone its chip or a swipe to it, a history step (the host pushes its
  * address); `press`, by a press inside it (its header or body, a layout nested in it included) while another pane had
  * the focus, the focus moved in place (the host replaces its address), so a press that then opens something is one
- * step, not two. A press in the focused pane calls nothing.
+ * step, not two. A press in the focused pane calls nothing. A press in a layout nested in a pane calls the inner host
+ * first, then the outer one, so the outer host replaces once, with what the inner pane's host made of its piece; a
+ * nested layout's tabs and dividers are its own (its tab's step focuses the outer pane through its host).
  */
 export type PaneFocus = { readonly by: "tab" | "press" };
 

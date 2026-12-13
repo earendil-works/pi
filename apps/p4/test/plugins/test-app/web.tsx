@@ -61,7 +61,7 @@ import {
 	startPaneDrag,
 	useStoredGrid,
 } from "@earendil-works/p4/v1/web/layout";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import {
 	TestApp,
 	TestAppApp,
@@ -546,6 +546,10 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 		parse: parseTabs,
 		initial: { tree: paneTree([]), tabs: {} },
 	});
+	// The grid as the last write left it, ahead of the render that reads it: a press in a nested pane writes its tab's
+	// piece, then focuses the tab, in one event.
+	const kept = useRef(grid);
+	kept.current = grid;
 	const focus = route.value;
 	// A tab's view and piece; the focused one also shown in its group.
 	const withTab = (key: string, view: string, piece: readonly string[], shown: boolean): TabsGrid => {
@@ -564,12 +568,14 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 	const panes = Object.entries(grid.tabs).map(([key, tab]) => {
 		const here = key === focusedKey;
 		const piece = here ? route.inner : tab.piece;
-		const onPiece: OnPiece = (next, how) =>
-			here || how === "push"
-				? how === "push"
-					? route.go({ workspace: key, view: tab.view }, next)
-					: route.replace({ workspace: key, view: tab.view }, next)
-				: setGrid(withTab(key, tab.view, next, false));
+		const onPiece: OnPiece = (next, how) => {
+			if (how === "push") route.go({ workspace: key, view: tab.view }, next);
+			else if (here) route.replace({ workspace: key, view: tab.view }, next);
+			else {
+				kept.current = withTab(key, tab.view, next, false);
+				setGrid(kept.current);
+			}
+		};
 		return {
 			pane: tabPane(key),
 			title: key,
@@ -618,7 +624,7 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 				onExternalDrop={(_at, drop) => route.go({ workspace: drop.key, view: testAppPlugin.view("items") }, [])}
 				focused={focusedKey === undefined ? undefined : tabPane(focusedKey)}
 				onFocus={(key, { by }) => {
-					const tab = grid.tabs[key];
+					const tab = kept.current.tabs[key];
 					if (tab === undefined) return;
 					// A tab is a step, a press inside a pane moves the focus in place.
 					if (by === "tab") route.go({ workspace: key, view: tab.view }, tab.piece);

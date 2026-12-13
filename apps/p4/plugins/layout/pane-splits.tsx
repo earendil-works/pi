@@ -296,6 +296,12 @@ function Divider(props: {
 	);
 }
 
+/**
+ * The focus calls of the groups a press is in, gathered as it passes them from the outside in (the capture phase) and
+ * made by the innermost, innermost first.
+ */
+const pressed = new WeakMap<Event, (() => void)[]>();
+
 /** A group: its band of tabs, its active pane's header and body, the drop's preview while something is dragged over. */
 function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }) {
 	const { group, shared } = props;
@@ -322,24 +328,38 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 	// A press in the active pane (its header or body, a layout nested in it included) focuses it in place (`by: "press"`:
 	// the host moves no history step). A native listener in the capture phase: the pane's view is portalled from the
 	// layout's root, so its React events never pass this group, and a view stopping a press must not keep its pane from
-	// the focus. Presses on this group's band are its tabs' own (`show`); this group's own header and body are asked, not
-	// the nearest ones, so a press on a nested layout's band still focuses this group's pane.
+	// the focus. Presses on this group's band are its tabs' own (`show`), and so are a nested layout's band and dividers:
+	// a nested tab's click focuses through its host's step, a nested drag or resize moves nothing. A press in nested
+	// panes focuses from the inside out (`pressed`), so the host of an outer pane focuses it once, with what the inner
+	// pane's host made of its piece.
 	const section = useRef<HTMLElement>(null);
 	const header = useRef<HTMLDivElement>(null);
-	const { paneGroup } = group;
 	useEffect(() => {
 		const press = (event: PointerEvent) => {
-			// The target is the DOM's (a trust boundary for its type): a node in this group's header or body, else no pane's.
-			const at = event.target instanceof Node ? event.target : null;
-			if (!body.current!.contains(at) && header.current?.contains(at) !== true) return;
-			const latest = shared.latest.current;
-			const pane = groupsOf(latest.tree).find((each) => each.paneGroup === paneGroup)?.active;
-			if (pane !== undefined && pane !== null && latest.focused !== pane) latest.onFocus(pane, { by: "press" });
+			// The target is the DOM's (a trust boundary for its type): an element in this group's header or body, else no
+			// pane's.
+			const at = event.target instanceof Element ? event.target : null;
+			if (at === null || (!body.current!.contains(at) && header.current?.contains(at) !== true)) return;
+			let focuses = pressed.get(event);
+			if (focuses === undefined) {
+				focuses = [];
+				pressed.set(event, focuses);
+			}
+			if (activePane !== undefined && at.closest("[data-pane-tabs], [data-pane-divider]") === null)
+				focuses.push(() => {
+					const latest = shared.latest.current;
+					if (latest.focused !== activePane) latest.onFocus(activePane, { by: "press" });
+				});
+			// The innermost group the press is in (its own header or body the nearest) is the last to meet it.
+			const part = at.closest("[data-pane-body], [data-pane-header]");
+			if (part !== body.current && part !== header.current) return;
+			pressed.delete(event);
+			for (const focus of focuses.reverse()) focus();
 		};
 		const element = section.current!;
 		element.addEventListener("pointerdown", press, { capture: true });
 		return () => element.removeEventListener("pointerdown", press, { capture: true });
-	}, [shared.latest, paneGroup]);
+	}, [shared.latest, activePane]);
 	return (
 		<section
 			className={styles.group}

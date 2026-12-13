@@ -35,10 +35,26 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1734: a press inside another pane focuses it in place (by press), not as a step (by tab)",
 		file: `${L}/pane-splits.tsx`,
-		find: 'latest.onFocus(pane, { by: "press" })',
-		replace: 'latest.onFocus(pane, { by: "tab" })',
+		find: 'latest.onFocus(activePane, { by: "press" })',
+		replace: 'latest.onFocus(activePane, { by: "tab" })',
 		tests: [`${L}/test/pane-focus.test.tsx`],
 		fails: "a press in another pane's body",
+	},
+	{
+		rule: "ERNDL-1734: a nested layout's band and dividers are that layout's, no press of the outer pane",
+		file: `${L}/pane-splits.tsx`,
+		find: 'at.closest("[data-pane-tabs], [data-pane-divider]") === null',
+		replace: "true",
+		tests: [`${L}/test/pane-layout.test.ts`],
+		fails: "a resize moves no history",
+	},
+	{
+		rule: "ERNDL-1734: a press in nested panes focuses from the inside out",
+		file: `${L}/pane-splits.tsx`,
+		find: "for (const focus of focuses.reverse()) focus();",
+		replace: "for (const focus of focuses) focus();",
+		tests: [`${L}/test/pane-layout.test.ts`],
+		fails: "one replace",
 	},
 ];
 
