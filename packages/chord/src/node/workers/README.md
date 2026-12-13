@@ -121,7 +121,8 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   counts so: also a `SIGTERM` or `SIGINT` someone sent it, which `workerMain` handles and exits 0 (an exit by a signal
   it did not handle is a crash). After `ready` its exit is a stop: `worker_link_lost { address, error }`, and the held
   route resolves again, a new worker. A second within a minute of the address's last recovery fails it (public error
-  `worker lost its link`), as does one before `ready`.
+  `worker lost its link`), also when nobody held it in between (its record stays for that minute), as does one
+  before `ready`.
 - **Keep-alive:** the child reports when its idleness flips: `host.activity`'s `references`, `jobs` and `lingering` and
   the app's `busy` (a JSON watchable of a record of numbers) all zero, no reload running; local calls send nothing.
   The server stops a worker idle since `idleMs()` (checked every second, from `ready`). A stop: `shutdown`; the child

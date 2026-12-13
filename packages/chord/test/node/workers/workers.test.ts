@@ -448,6 +448,22 @@ describe("failures stay until retry or a rollout (R2)", () => {
 		control.release();
 	});
 
+	// Astra, ERNDL-1786 review round 1: the address went with its last holder, and its recovery with it.
+	it("a second lost link within a minute fails the address also when its last holder left after the first", async () => {
+		const { server, workers, starts, errors } = await fleet();
+		const first = await server.get(Control, { id: "S1" }, context);
+		await first.unlink(context).catch(() => null);
+		first.release();
+		await until(() => errors.length === 1);
+		expect(errors.map(({ kind }) => kind)).toEqual(["worker_link_lost"]);
+		const next = await server.get(Control, { id: "S1" }, context);
+		await next.unlink(context).catch(() => null);
+		await until(() => stateOf(workers.state.value, "S1")?.status === "failed");
+		expect(errors.map(({ kind }) => kind)).toEqual(["worker_link_lost", "worker_exited", "worker_failed"]);
+		expect(starts).toEqual(["session|S1", "session|S1"]);
+		next.release();
+	});
+
 	it("an exit before started fails the start; a worker that never connects is killed at the start timer", async () => {
 		const { server, workers, behaviours, errors } = await fleet();
 		behaviours.set("S1", { exit: 3 });

@@ -315,6 +315,8 @@ type Routed = {
 	recovering: readonly PluginScript[] | undefined;
 	/** When it last recovered from a lost link (`#recovers`). */
 	recovered: number | undefined;
+	/** Keeps it for the minute after that recovery, also with nothing else to keep it for; then it may go. */
+	keep: ReturnType<typeof setTimeout> | undefined;
 };
 
 /** What a start may take from the app's start hook until `started` (the hook, fork, lock, connect): 60 s. */
@@ -484,6 +486,10 @@ class WorkersComponent implements Workers<HostKind> {
 		if (!this.#closing.signal.aborted) this.#closing.abort(closed());
 		clearInterval(this.#idleTimer);
 		this.#idleTimer = undefined;
+		for (const routed of this.#addresses.values()) {
+			clearTimeout(routed.keep);
+			routed.keep = undefined;
+		}
 		// Each stop, then what its address queued behind it.
 		const stops = [...this.#addresses.values()].map((routed) =>
 			this.#enqueue(routed, () => this.#stop(routed)).then(() => routed.queue),
@@ -518,6 +524,7 @@ class WorkersComponent implements Workers<HostKind> {
 				starting: undefined,
 				recovering: undefined,
 				recovered: undefined,
+				keep: undefined,
 			};
 			this.#addresses.set(address.key, routed);
 		}
@@ -546,9 +553,10 @@ class WorkersComponent implements Workers<HostKind> {
 		if (routed.starting === starting) routed.starting = undefined;
 	}
 
-	/** Forgets an address with no operation, no child and no failure. */
+	/** Forgets an address with no operation, no child, no failure and no recovery within the last minute. */
 	#forget(routed: Routed): void {
-		if (routed.pending === 0 && routed.child === undefined && routed.failure === undefined) {
+		const { pending, child, failure, keep } = routed;
+		if (pending === 0 && child === undefined && failure === undefined && keep === undefined) {
 			this.#addresses.delete(routed.address.key);
 		}
 	}
@@ -835,6 +843,14 @@ class WorkersComponent implements Workers<HostKind> {
 		const now = Date.now();
 		if (routed.recovered !== undefined && now - routed.recovered < RECOVERY_WINDOW) return false;
 		routed.recovered = now;
+		// Its record stays for the minute, also once nobody holds it: a hold within it is bound by this recovery too.
+		clearTimeout(routed.keep);
+		routed.keep = setTimeout(() => {
+			routed.keep = undefined;
+			this.#forget(routed);
+		}, RECOVERY_WINDOW);
+		// It keeps no process alive.
+		routed.keep.unref();
 		return true;
 	}
 

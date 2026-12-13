@@ -5326,5 +5326,8 @@ Refines "A lost worker link is recovered from" above.
   asked for: a `SIGTERM` or `SIGINT` someone sent the child (`workerMain` handles them and exits 0) and the app's own
   `process.exit(0)`; each is recovered from the same way, once a minute. A non-zero exit, or an exit by a signal the
   child did not handle, stays a crash; a child exiting before `ready` stays a failed start.
-- **How:** `#exited` records the lost link's cause before it reads what the child's events recorded
-  (`node/workers/workers.ts`). Design §23 "Workers".
+- **The minute holds across holders** (Astra, code review round 1): the address's record, which keeps its last
+  recovery, went with its last holder, so a new hold within the minute recovered again. The record now stays for the
+  minute after a recovery (one unreferenced timer per recovered address), then goes as before.
+- **How:** `#exited` records the lost link's cause before it reads what the child's events recorded; `#recovers` keeps
+  the address for the minute (`node/workers/workers.ts`). Design §23 "Workers".

@@ -4487,8 +4487,8 @@ without polling).
   this side, the worker killed after a 5 s grace; or by the worker itself, which then exits 0 unasked: decision "A
   running worker's own close of its link is a lost link"; any exit 0 of a running worker nobody asked for counts so,
   a handled `SIGTERM` too) is a stop its holders start a new worker after (`worker_link_lost`); a second within a
-  minute of the last recovery fails the address (`worker lost its link`; decision "A lost worker link is recovered
-  from").
+  minute of the last recovery fails the address (`worker lost its link`), also when nobody held it in between
+  (decision "A lost worker link is recovered from").
 - **A worker's exit** (decision "A worker's exit is published after its link's work ended", 2026-11-15): when a
   worker process exits, its link is closed first (what it sent and was not handled yet is dropped; the calls it made
   are aborted, so a transaction under a call's `ctx` not yet at its commit is refused), then the commits those calls
