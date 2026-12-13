@@ -9,12 +9,12 @@
 // Settings (`MachineSettingsExtras`). One column, desktop and phone alike.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import { type WithTicks, withTicks } from "@earendil-works/p4/v1";
 import {
+	type Access,
+	type Held,
 	type ThingSettingsProps,
 	useAction,
 	useHeld,
-	useLive,
 	useMessages,
 	useMessageText,
 	useWatch,
@@ -28,12 +28,12 @@ import { SshDraft, type TestArgs } from "./own.ts";
 import { freshSignIn, PublicKey, readySignIn, SignInFields, signInComplete } from "./sign-in-fields.tsx";
 import { Details, TestPanel } from "./test-panel.tsx";
 
-/** The host's reference with Edit. */
-type Editing = WithTicks<typeof SshHost.contract, ["edit"]>;
+/** The host as Edit gives it. */
+type Editing = Access<typeof SshHost.contract, "edit">;
 
 /** The Settings part: see the file's head. */
-export function SshHostSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof SshHost>) {
-	const edit = withTicks(ref, "edit");
+export function SshHostSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof SshHost>) {
+	const edit = held.can.edit;
 	const address = useWatch(edit?.address);
 	const signIn = useWatch(edit?.signIn);
 	const hostKey = useWatch(edit?.hostKey);
@@ -43,13 +43,11 @@ export function SshHostSettings({ workspace, thing, ref, readOnly }: ThingSettin
 			{!editable ? null : readOnly ? (
 				<ReadHost address={address} edit={edit} hostKey={hostKey} signIn={signIn} />
 			) : (
-				// Keyed by the thing: a host that shows another thing in the same place gets new forms, never this one's
-				// drafts.
 				<HostSettings
 					address={address}
 					edit={edit}
+					held={held}
 					hostKey={hostKey}
-					key={thing}
 					signIn={signIn}
 					thing={thing}
 					workspace={workspace}
@@ -64,6 +62,7 @@ export function SshHostSettings({ workspace, thing, ref, readOnly }: ThingSettin
 function HostSettings({
 	workspace,
 	thing,
+	held,
 	edit,
 	address,
 	signIn,
@@ -71,15 +70,17 @@ function HostSettings({
 }: {
 	readonly workspace: ThingSettingsProps<typeof SshHost>["workspace"];
 	readonly thing: ThingSettingsProps<typeof SshHost>["thing"];
+	readonly held: Held<typeof SshHost.contract>;
 	readonly edit: Editing;
 	readonly address: SshAddress;
 	readonly signIn: SignInView;
 	readonly hostKey: readonly HostKey[];
 }) {
 	const { t } = useMessages(messages);
-	const draft = useLive(useHeld(SshDraft, { workspace }));
-	const run = useWatch(draft?.run);
-	const action = useAction();
+	const drafting = useHeld(SshDraft, { workspace }, RUN);
+	const draft = drafting.kind === "ready" ? drafting.held : undefined;
+	const run = draft?.data.run;
+	const action = useAction(held);
 	const saved: AddressDraft = {
 		host: address.host,
 		port: address.port === undefined ? "" : String(address.port),
@@ -105,7 +106,9 @@ function HostSettings({
 			if (draft === undefined || checked === undefined) return;
 			const ticket = ++newest.current;
 			const prepared =
-				replacing !== undefined && signInComplete(replacing) ? await readySignIn(replacing, draft, ctx) : undefined;
+				replacing !== undefined && signInComplete(replacing)
+					? await readySignIn(replacing, draft.plain, ctx)
+					: undefined;
 			// Overtaken while its sign-in was staged: never sent, so the server's last test stays the newest one's.
 			if (ticket !== newest.current) return;
 			if (prepared !== undefined) setReplacing(prepared.draft);
@@ -119,13 +122,14 @@ function HostSettings({
 				...(choice === undefined ? {} : { signIn: choice }),
 				...(prepared?.install === undefined ? {} : { install: prepared.install }),
 			};
-			const started = await draft.test(args, ctx);
+			const started = await draft.plain.test(args, ctx);
 			if (ticket === newest.current) setCurrent(started);
 		});
 	const saveAddress = () =>
 		action.run(async (ctx) => {
 			if (checked === undefined || draft === undefined) return;
-			const fresh = needsSecret && replacing !== undefined ? await readySignIn(replacing, draft, ctx) : undefined;
+			const fresh =
+				needsSecret && replacing !== undefined ? await readySignIn(replacing, draft.plain, ctx) : undefined;
 			const withSignIn = fresh === undefined ? {} : { signIn: fresh.choice };
 			await edit.setAddress({ address: checked, hostKeys: [...trusted], ...withSignIn }, ctx);
 			setTrusted([]);
@@ -134,14 +138,14 @@ function HostSettings({
 	const saveSignIn = () =>
 		action.run(async (ctx) => {
 			if (draft === undefined || replacing === undefined) return;
-			const prepared = await readySignIn(replacing, draft, ctx);
+			const prepared = await readySignIn(replacing, draft.plain, ctx);
 			await edit.setSignIn({ signIn: prepared.choice }, ctx);
 			setReplacing(undefined);
 		});
 	const stageManaged = () =>
 		action.run(async (ctx) => {
 			if (draft === undefined) return;
-			const managed = await draft.stageManagedKey(ctx);
+			const managed = await draft.plain.stageManagedKey(ctx);
 			setReplacing((now) => (now === undefined ? now : { ...now, managed }));
 		});
 	return (
@@ -240,6 +244,9 @@ function HostSettings({
 		</Stack>
 	);
 }
+
+/** What the person's test draft is read for: their last test's run. */
+const RUN = ["run"] as const;
 
 /** The part where it is read only: how the host stands, its address, its sign-in and its host key, as words. */
 function ReadHost({

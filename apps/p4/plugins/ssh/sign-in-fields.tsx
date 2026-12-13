@@ -18,8 +18,8 @@ import {
 	Text,
 	TextArea,
 } from "@earendil-works/elanor-react";
-import type { Context, Reference } from "@earendil-works/p4/v1";
-import { useMe, useMessages } from "@earendil-works/p4/v1/web";
+import type { Context } from "@earendil-works/p4/v1";
+import { type PlainAccess, useMe, useMessages } from "@earendil-works/p4/v1/web";
 import type { SignInChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { SshDraft, TestArgs } from "./own.ts";
@@ -85,12 +85,12 @@ export function signInComplete(draft: SignInDraft): boolean {
 }
 
 /**
- * Stages what `draft` typed through `draft`'s person's `SshDraft` (`ref`): the choice a make or `setSignIn` hands over
+ * Stages what `draft` typed through the person's `SshDraft` (`staging`): the choice a make or `setSignIn` hands over
  * (handles only), Pi's key to install first, and the draft with its handles (typed secrets cleared).
  */
 export async function readySignIn(
 	draft: SignInDraft,
-	ref: Reference<typeof SshDraft>,
+	staging: PlainAccess<typeof SshDraft>,
 	ctx: Context,
 ): Promise<{
 	readonly choice: SignInChoice;
@@ -99,7 +99,7 @@ export async function readySignIn(
 }> {
 	switch (draft.method) {
 		case "password": {
-			const handle = draft.passwordHandle ?? (await ref.stagePassword({ password: draft.password }, ctx));
+			const handle = draft.passwordHandle ?? (await staging.stagePassword({ password: draft.password }, ctx));
 			return {
 				choice: { kind: "password", handle },
 				install: undefined,
@@ -107,11 +107,11 @@ export async function readySignIn(
 			};
 		}
 		case "managed": {
-			const managed = draft.managed ?? (await ref.stageManagedKey(ctx));
+			const managed = draft.managed ?? (await staging.stageManagedKey(ctx));
 			const installHandle =
 				!draft.install || draft.installPassword === ""
 					? draft.installHandle
-					: await ref.stagePassword({ password: draft.installPassword }, ctx);
+					: await staging.stagePassword({ password: draft.installPassword }, ctx);
 			const install =
 				draft.install && installHandle !== undefined ? { key: managed.handle, password: installHandle } : undefined;
 			return {
@@ -123,7 +123,7 @@ export async function readySignIn(
 		case "pasted": {
 			const pastedKey =
 				draft.pastedKey ??
-				(await ref.stageKey(
+				(await staging.stageKey(
 					{ key: draft.pasted, ...(draft.passphrase === "" ? {} : { passphrase: draft.passphrase }) },
 					ctx,
 				));

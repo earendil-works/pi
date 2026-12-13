@@ -6,7 +6,7 @@
 // "Add to Pi" for one not in Pi yet. One column on a phone and a desktop alike.
 
 import { Button } from "@earendil-works/elanor-react";
-import { formatTime, type WithTicks } from "@earendil-works/p4/v1";
+import { formatTime } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	ErrorLine,
@@ -16,33 +16,39 @@ import {
 	SwitchRow,
 	useAction,
 	useHeld,
-	useLive,
 	useMessages,
 	useSheet,
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { memo, useMemo, useState } from "react";
-import type { AccountMachine, RadiusAccount } from "./contract.ts";
+import type { HeldAccount, Managed } from "./account-settings.tsx";
+import type { AccountMachine } from "./contract.ts";
 import { EnrollmentSheet } from "./enrollment-sheet.tsx";
 import { messages } from "./messages.ts";
 import { type Enrollment, RadiusMachines } from "./own.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
 import styles from "./settings.module.css";
 
-/** The Radius thing as Manage gives it. */
-type Managed = WithTicks<typeof RadiusAccount.contract, ["manage"]>;
-
 /** The machines: see the file's head. `owner`: the reader is an owner. */
-export function AccountMachines({ manage, owner }: { readonly manage: Managed; readonly owner: boolean }) {
+export function AccountMachines({
+	held,
+	manage,
+	owner,
+}: {
+	readonly held: HeldAccount;
+	readonly manage: Managed;
+	readonly owner: boolean;
+}) {
 	const { t } = useMessages(messages);
 	const sync = useWatch(manage.sync);
 	const listing = useWatch(manage.machines);
-	const action = useAction();
+	const action = useAction(held);
 	const sheet = useSheet();
 	// The owner's machines at Radius: an enrollment is the owner's alone.
-	const radius = useLive(useHeld(RadiusMachines, owner ? {} : undefined));
-	const enrolling = useAction();
+	const hold = useHeld(RadiusMachines, owner ? {} : undefined, NO_READ);
+	const radius = hold.kind === "ready" ? hold.held : undefined;
+	const enrolling = useAction(radius);
 	const [enrollment, setEnrollment] = useState<Enrollment | undefined>(undefined);
 	// Built once, so a changed listing draws only the changed rows.
 	const add = useMemo(
@@ -53,10 +59,11 @@ export function AccountMachines({ manage, owner }: { readonly manage: Managed; r
 		[owner, action.run, manage],
 	);
 	if (sync === undefined || listing === undefined) return null;
-	const enroll = () =>
-		enrolling.run(async (ctx) => {
-			if (radius !== undefined) setEnrollment(await radius.enroll({}, ctx));
-		});
+	const enroll = async () => {
+		if (radius === undefined) return;
+		const asked = await enrolling.run((ctx) => radius.plain.enroll({}, ctx));
+		if (asked.kind === "done") setEnrollment(asked.value);
+	};
 	return (
 		<>
 			<RowHeading>{t("machines")}</RowHeading>
@@ -107,6 +114,9 @@ export function AccountMachines({ manage, owner }: { readonly manage: Managed; r
 
 /** The enrollment sheet. */
 const ENROLL = "enroll";
+
+/** The owner's machines at Radius are called, not read. */
+const NO_READ = [] as const;
 
 /**
  * One machine Radius lists: its name over its state and where it is in Pi; `onAdd` adds one not in Pi (an owner's,

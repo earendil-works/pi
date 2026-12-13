@@ -10,11 +10,13 @@
 // with Sign in again, no machines.
 
 import { CopyButton, InlineCode, Link, Notice } from "@earendil-works/elanor-react";
-import { formatTime, type WithTicks, withTicks } from "@earendil-works/p4/v1";
+import { formatTime } from "@earendil-works/p4/v1";
 import {
+	type Access,
 	ActionRow,
 	ConfirmSheet,
 	ErrorLine,
+	type Held,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -35,12 +37,15 @@ import { ProblemNotice } from "./problem-notice.tsx";
 import styles from "./settings.module.css";
 
 /** The Radius thing as Manage gives it. */
-type Managed = WithTicks<typeof RadiusAccount.contract, ["manage"]>;
+export type Managed = Access<typeof RadiusAccount.contract, "manage">;
+
+/** The Radius thing as the Settings part holds it: what its calls act on. */
+export type HeldAccount = Held<typeof RadiusAccount.contract>;
 
 /** The Settings part: see the file's head. */
-export function RadiusAccountSettings({ ref, readOnly }: ThingSettingsProps<typeof RadiusAccount>) {
+export function RadiusAccountSettings({ held, readOnly }: ThingSettingsProps<typeof RadiusAccount>) {
 	const { t } = useMessages(messages);
-	const manage = withTicks(ref, "manage");
+	const manage = held.can.manage;
 	const account = useWatch(manage?.account);
 	const me = useMe();
 	// Signing in, Cancel and Sign out are an owner's, and nobody's where the part is read only.
@@ -49,13 +54,13 @@ export function RadiusAccountSettings({ ref, readOnly }: ThingSettingsProps<type
 	return (
 		<div className={styles.part} data-radius-account={account.status}>
 			<RowHeading>{t("signInHeading")}</RowHeading>
-			<SignIn account={account} manage={manage} owner={owner} readOnly={readOnly} />
+			<SignIn account={account} held={held} manage={manage} owner={owner} readOnly={readOnly} />
 			{account.status === "signedIn" ? (
 				<>
-					<AccountModels manage={manage} owner={owner} />
-					<AccountTools manage={manage} owner={owner} />
-					<AccountRemote manage={manage} owner={owner} />
-					<AccountMachines manage={manage} owner={owner} />
+					<AccountModels held={held} manage={manage} owner={owner} />
+					<AccountTools held={held} manage={manage} owner={owner} />
+					<AccountRemote held={held} manage={manage} owner={owner} />
+					<AccountMachines held={held} manage={manage} owner={owner} />
 				</>
 			) : null}
 		</div>
@@ -65,16 +70,18 @@ export function RadiusAccountSettings({ ref, readOnly }: ThingSettingsProps<type
 /** The sign-in's rows for `account`, with the owner's buttons and Sign out's confirm (`readOnly`: see the file's head). */
 function SignIn({
 	account,
+	held,
 	manage,
 	owner,
 	readOnly,
 }: {
 	readonly account: AccountState;
+	readonly held: HeldAccount;
 	readonly manage: Managed;
 	readonly owner: boolean;
 	readonly readOnly: boolean;
 }) {
-	const action = useAction();
+	const action = useAction(held);
 	const { t } = useMessages(messages);
 	// Out of the rows: the confirm stays drawn while signing out turns them to the signed-out ones, until it closes.
 	const [confirming, setConfirming] = useState(false);

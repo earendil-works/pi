@@ -27,15 +27,15 @@ export function OpenSheet({
 	const [name, setName] = useState("");
 	const [open, setOpen] = useState(false);
 	const [invalid, setInvalid] = useState(false);
-	const forward = () => {
+	const forward = async () => {
 		const number = portOf(port);
 		setInvalid(number === undefined);
 		if (number === undefined) return;
-		action.run(async (ctx) => {
-			const named = name.trim().slice(0, NAME_MAX);
-			await manage.open({ machine, port: number, public: open, ...(named === "" ? {} : { name: named }) }, ctx);
-			onClose();
-		});
+		const named = name.trim().slice(0, NAME_MAX);
+		const opened = await action.run((ctx) =>
+			manage.open({ machine, port: number, public: open, ...(named === "" ? {} : { name: named }) }, ctx),
+		);
+		if (opened.kind === "done") onClose();
 	};
 	return (
 		<SheetFrame onClose={onClose} title={t("forwardPort")}>

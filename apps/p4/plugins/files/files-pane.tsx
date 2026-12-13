@@ -15,21 +15,21 @@
 // The tree's open folders, their listings, its root and its current row stay while the pane moves between its spots.
 
 import { Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type Context, type Reference, type SessionId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Context, type SessionId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import { type SidePartProps, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Answered, HeldPart, Spot, useAnswer } from "./answer.tsx";
-import type { FileEntry, Files } from "./contract.ts";
+import type { FileEntry } from "./contract.ts";
 import { FilePane } from "./contract.web.ts";
 import { Crumbs } from "./crumbs.tsx";
 import styles from "./files.module.css";
 import { FilesRows } from "./files-rows.tsx";
 import { FilesTree, FolderMenu } from "./files-tree.tsx";
 import { type Folders, useFolders } from "./folders.ts";
-import { useMachineFiles } from "./machine-files.ts";
+import { type FilesAccess, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import type { FilesSpot } from "./spot.ts";
 import { useConversationStart } from "./start.ts";
@@ -83,12 +83,12 @@ function MachineFiles({
 	readonly path: string | undefined;
 	readonly go: Go;
 }) {
-	const held = useMachineFiles(session, machine);
+	const hold = useMachineFiles(session, machine);
 	const side = useSessionSide();
 	const toFolder = useCallback((to: string) => go({ machine, path: to }), [go, machine]);
 	const toFile = useCallback((to: string) => side?.open(FilePane, { machine, path: to }), [side, machine]);
 	return (
-		<HeldPart held={held}>{(files) => <Browser files={files} go={toFolder} onFile={toFile} path={path} />}</HeldPart>
+		<HeldPart hold={hold}>{(files) => <Browser files={files} go={toFolder} onFile={toFile} path={path} />}</HeldPart>
 	);
 }
 
@@ -99,7 +99,7 @@ function Browser({
 	go,
 	onFile,
 }: {
-	readonly files: Reference<typeof Files>;
+	readonly files: FilesAccess;
 	readonly path: string | undefined;
 	readonly go: (path: string) => void;
 	readonly onFile: (path: string) => void;

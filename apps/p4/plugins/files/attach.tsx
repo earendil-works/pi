@@ -5,21 +5,14 @@
 // name of it, never the stored one), which a send expands for the agent as any file mention (an image as an image
 // block). Outside a session, with nowhere to start, or for a reader without Use on that machine, nothing attaches.
 
-import {
-	BACKGROUND_CONTEXT,
-	type FacetSelf,
-	type Reference,
-	type SessionId,
-	withAbortSignal,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type FacetSelf, type SessionId, withAbortSignal } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { useErrorText, useMessages } from "@earendil-works/p4/v1/web";
 import { type Attach, type AttacherProps, composerPart } from "@earendil-works/p4/v1/web/transcript";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import type { Files } from "./contract.ts";
 import { FileMention } from "./file-mention.ts";
-import { useMachineFiles } from "./machine-files.ts";
+import { type FilesAccess, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import { filesPlugin } from "./plugin.ts";
 import { putFile, SendFailed } from "./send.ts";
@@ -50,8 +43,8 @@ function ConversationAttacher(props: {
 	const { session, conversation, report } = props;
 	const start = useConversationStart(session, conversation);
 	const machine = start.kind === "at" ? start.machine : undefined;
-	const held = useMachineFiles(session, machine);
-	const files = held.kind === "ready" ? held.files : undefined;
+	const hold = useMachineFiles(session, machine);
+	const files = hold.kind === "ready" ? hold.held.plain : undefined;
 	const why = useWhy();
 	const attach = useMemo(
 		() => (files === undefined || machine === undefined ? undefined : uploads(files, machine, why)),
@@ -81,7 +74,7 @@ function useWhy(): (error: unknown) => string {
 }
 
 /** Uploads into the uploads folder of `files`' workspace on `machine`; a failure said by `why`. */
-function uploads(files: Reference<typeof Files>, machine: MachineId, why: (error: unknown) => string): Attach {
+function uploads(files: FilesAccess, machine: MachineId, why: (error: unknown) => string): Attach {
 	return {
 		upload: async (file, progress, signal) => {
 			try {

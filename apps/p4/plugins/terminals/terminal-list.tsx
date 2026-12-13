@@ -22,7 +22,7 @@ import { TerminalMarkIcon, UnseenMarker, useTerminalNames } from "./terminal-mar
 export type TerminalListProps = {
 	readonly controls: PaneControls;
 	readonly rows: readonly TerminalRow[];
-	readonly screens: readonly TerminalScreen[] | undefined;
+	readonly screens: readonly TerminalScreen[];
 	readonly shown: TerminalRow;
 	readonly unseen: ReadonlySet<TerminalId>;
 };

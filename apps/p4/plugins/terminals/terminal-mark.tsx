@@ -14,12 +14,12 @@ import styles from "./pane.module.css";
 /** Each listed terminal's name (see the file's head), by id. */
 export function useTerminalNames(
 	rows: readonly TerminalRow[],
-	screens: readonly TerminalScreen[] | undefined,
+	screens: readonly TerminalScreen[],
 ): ReadonlyMap<TerminalId, string> {
 	const { t } = useMessages(messages);
 	// The titles seen, by terminal: the pane's memory, never stored (a reload starts from the screens it gets).
 	const titles = useRef(new Map<TerminalId, string>()).current;
-	for (const screen of screens ?? []) if (screen.title !== "") titles.set(screen.terminal, screen.title);
+	for (const screen of screens) if (screen.title !== "") titles.set(screen.terminal, screen.title);
 	const base = rows.map((row) => row.name || (titles.get(row.terminal) ?? ""));
 	const counts = new Map<string, number>();
 	for (const name of base) counts.set(name, (counts.get(name) ?? 0) + 1);
