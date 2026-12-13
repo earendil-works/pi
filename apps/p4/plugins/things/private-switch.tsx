@@ -1,7 +1,8 @@
 // Share's Private switch (target §11, §18): a switch row with what it means under it, for a Share holder of a
 // workspace: rows from above stop at a private place (an Admin row from above still passes). Switching it on first
 // shows who stops coming in (`leavingOnPrivate`: the World's answer on each row, what it would keep were the place
-// Private) and asks, waiting for the list rather than saying "nobody" before it came; switching it off writes at once.
+// Private) and asks, waiting for the list rather than saying "nobody" before it came: without the list (loading, or
+// refused: Share says why) it can't be switched on; switching it off writes at once.
 
 import type { ShareRow, WorkspaceId } from "@earendil-works/p4/v1";
 import { ConfirmSheet, RowNote, useAction, useMessages, ValueRow } from "@earendil-works/p4/v1/web";
@@ -22,7 +23,7 @@ export function PrivateSwitch({
 }: {
 	readonly workspace: WorkspaceId;
 	readonly share: ShareTicks;
-	/** The share list's rows (`undefined` while it loads). */
+	/** The share list's rows (`undefined` while it loads or once it was refused). */
 	readonly rows: readonly ShareRow[] | undefined;
 }) {
 	const { t } = useMessages(page);
@@ -38,7 +39,7 @@ export function PrivateSwitch({
 					checked={info.private}
 					data={{ "data-things-private": "" }}
 					description={t("privateHint")}
-					disabled={action.pending}
+					disabled={action.pending || (!info.private && rows === undefined)}
 					label={t("privateLabel")}
 					onChange={(on) =>
 						on ? setAsking(true) : action.run((ctx) => share.setPrivate({ private: false }, ctx))
@@ -46,7 +47,9 @@ export function PrivateSwitch({
 				/>
 			</RowList>
 			<ErrorLine text={action.error} />
-			{asking ? <PrivateConfirm onClose={() => setAsking(false)} rows={rows} share={share} /> : null}
+			{asking && rows !== undefined ? (
+				<PrivateConfirm onClose={() => setAsking(false)} rows={rows} share={share} />
+			) : null}
 		</>
 	);
 }
@@ -57,13 +60,13 @@ function PrivateConfirm({
 	share,
 	onClose,
 }: {
-	readonly rows: readonly ShareRow[] | undefined;
+	readonly rows: readonly ShareRow[];
 	readonly share: ShareTicks;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
 	const label = usePartyLabel();
-	const leaving = rows === undefined ? undefined : leavingOnPrivate(rows);
+	const leaving = leavingOnPrivate(rows);
 	return (
 		<ConfirmSheet
 			act={t("privateGo")}
@@ -71,19 +74,17 @@ function PrivateConfirm({
 			data={{ "data-things-private-confirm": "" }}
 			onClose={onClose}
 			onConfirm={(ctx) => share.setPrivate({ private: true }, ctx)}
-			text={
-				leaving === undefined ? t("privateAdmins") : leaving.length === 0 ? t("privateNobody") : t("privateLeaving")
-			}
+			text={leaving.length === 0 ? t("privateNobody") : t("privateLeaving")}
 			title={t("privateTitle")}
 		>
-			{leaving === undefined || leaving.length === 0 ? null : (
+			{leaving.length === 0 ? null : (
 				<RowList>
 					{leaving.map((row) => (
 						<PartyLeaving key={row.partyKey} name={label(row.party, row.name)} row={row} />
 					))}
 				</RowList>
 			)}
-			{leaving === undefined ? null : <RowNote>{t("privateAdmins")}</RowNote>}
+			<RowNote>{t("privateAdmins")}</RowNote>
 		</ConfirmSheet>
 	);
 }

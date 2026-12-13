@@ -75,7 +75,13 @@ export function LinkRows({
 				))}
 			</RowList>
 			{open === undefined ? null : (
-				<LinkSheet link={link} onClose={() => setOpen(undefined)} share={share} workspace={workspace} />
+				<LinkSheet
+					gone={link === undefined}
+					link={link}
+					onClose={() => setOpen(undefined)}
+					share={share}
+					workspace={workspace}
+				/>
 			)}
 		</>
 	);
@@ -139,16 +145,19 @@ export function LinkRowView({ link, onOpen }: { readonly link: LinkRow; readonly
 }
 
 /**
- * A link's sheet over the live `link` (`undefined` once it is gone: revoked elsewhere, used up or expired; the sheet
- * closes), for Share holder `share` of `workspace`, where the link was made (see the file's head).
+ * A link's sheet over the live `link` (`undefined` while its list doesn't say: drawn as last seen), closing once it is
+ * `gone` (its ready list leaves it out: revoked elsewhere, used up or expired), for Share holder `share` of `workspace`,
+ * where the link was made (see the file's head).
  */
 export function LinkSheet({
 	link,
+	gone,
 	workspace,
 	share,
 	onClose,
 }: {
 	readonly link: LinkRow | undefined;
+	readonly gone: boolean;
 	readonly workspace: WorkspaceId;
 	readonly share: ShareTicks | undefined;
 	readonly onClose: () => void;
@@ -174,7 +183,7 @@ export function LinkSheet({
 		>
 			{({ close }) => (
 				<>
-					<GoneCloses close={close} gone={link === undefined} />
+					<GoneCloses close={close} gone={gone} />
 					<RowList>
 						<ValueRow
 							label={t("linkPointsTo")}

@@ -8,7 +8,6 @@
 
 import {
 	compareNames,
-	type GroupId,
 	type PersonId,
 	type PiGroupRow,
 	type PiLinkRow,
@@ -88,6 +87,8 @@ function AllPeopleSheet({ onClose }: { readonly onClose: () => void }) {
 			</RowList>
 			{shown === undefined ? null : (
 				<PersonSheet
+					// Gone only from a ready list: a refused one says so above and keeps the sheet.
+					gone={listed.kind === "ready" && row === undefined}
 					onClose={() => setShown(undefined)}
 					row={row}
 					signIns={row === undefined ? undefined : signIns.get(row.person)}
@@ -140,15 +141,17 @@ function PersonRowView({
 }
 
 /**
- * A person's sheet over their live row (`undefined` once they are gone: removed here or elsewhere; the sheet closes):
- * their rows for an owner (`PersonManageRows`).
+ * A person's sheet over their live row (`undefined` while the list doesn't say: drawn as last seen), closing once they
+ * are `gone` (removed here or elsewhere): their rows for an owner (`PersonManageRows`).
  */
 function PersonSheet({
 	row,
+	gone,
 	signIns,
 	onClose,
 }: {
 	readonly row: PiPersonRow | undefined;
+	readonly gone: boolean;
 	readonly signIns: PersonSignIns | undefined;
 	readonly onClose: () => void;
 }) {
@@ -157,7 +160,7 @@ function PersonSheet({
 	if (row !== undefined && row !== last) setLast(row);
 	const shown = row ?? last;
 	if (shown === undefined) return null;
-	return <PersonSheetFrame gone={row === undefined} onClose={onClose} shown={shown} signIns={signIns} />;
+	return <PersonSheetFrame gone={gone} onClose={onClose} shown={shown} signIns={signIns} />;
 }
 
 /** The person's sheet for their row `shown` (`gone`: their row left the list; the sheet closes). */
@@ -244,7 +247,7 @@ function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly on
 						Icon={GroupIcon}
 						key={row.group}
 						label={row.name}
-						href={links.href({ kind: "group", workspace: at(row), group: row.group as GroupId })}
+						href={links.href({ kind: "group", workspace: at(row), group: row.group })}
 						value={manager(row)}
 					/>
 				))}
@@ -298,7 +301,13 @@ function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 				</div>
 			))}
 			{shown === undefined ? null : (
-				<PlacedLinkSheet onClose={() => setShown(undefined)} row={row} workspace={row?.workspace} />
+				<PlacedLinkSheet
+					// Gone only from a ready list: a refused one says so above and keeps the sheet.
+					gone={listed.kind === "ready" && row === undefined}
+					onClose={() => setShown(undefined)}
+					row={row}
+					workspace={row?.workspace}
+				/>
 			)}
 		</SheetFrame>
 	);
@@ -307,10 +316,12 @@ function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 /** A link's sheet, Revoke through the Share of the workspace it was made in. */
 function PlacedLinkSheet({
 	row,
+	gone,
 	workspace,
 	onClose,
 }: {
 	readonly row: PiLinkRow | undefined;
+	readonly gone: boolean;
 	readonly workspace: WorkspaceId | undefined;
 	readonly onClose: () => void;
 }) {
@@ -319,7 +330,7 @@ function PlacedLinkSheet({
 	const held = useWorkspace(at, NO_READ);
 	const share = held.kind === "ready" ? held.held.can.share : undefined;
 	if (at === undefined) return null;
-	return <LinkSheet link={row?.link} onClose={onClose} share={share} workspace={at} />;
+	return <LinkSheet gone={gone} link={row?.link} onClose={onClose} share={share} workspace={at} />;
 }
 
 /** The links by place: places by name as `placeAt` names them, each place's links soonest to expire first. */
