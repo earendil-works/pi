@@ -96,10 +96,12 @@ held.can.write?.add; // a tick's snapshot: its members and methods, undefined wi
 held.plain.more; // what no tick gives, for anyone let in
 ```
 
-- **One reference per object per page**, shared by every component of every plugin: `useHeld(Type, params, read)`,
-  `useHeldEach(Type, params[], read)` for a set that changes (one answer per params, the same array while every answer
-  is), and the things layer's `useThing`, `useWorkspace`, `useThingAs`, `usePerson` over it; each takes
-  `undefined` for "nothing yet" (no params, no id) and answers `loading` then.
+- **One reference per object per page**, shared by every component that holds it through the same contract:
+  `useHeld(Type, params, read)`, `useHeldEach(Type, params[], read)` for a set that changes (one answer per params,
+  the same array while every answer is), and the things layer's `useThing`, `useWorkspace`, `useThingAs`, `usePerson`
+  over it; each takes `undefined` for "nothing yet" (no params, no id) and answers `loading` then. The page keys a
+  reference by its contract, and each plugin bundles its own copy of a contract it imports: two plugins holding one
+  object share Chord's one synced object and one wire hold, but each copy has its own page snapshot (`heldA !== heldB`).
 - **`read` names the state members the component shows.** Its hold follows the followed ones (`listOf`,
   `whileFollowed`), so the first answer carries them, and `held.data` has each one's value whenever the hold is ready:
   no loading branch for them. A member `read` names that the reader's grant doesn't give makes the hold `unavailable`;
