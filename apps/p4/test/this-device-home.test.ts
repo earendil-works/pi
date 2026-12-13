@@ -166,6 +166,11 @@ describe("Files at This device's home", () => {
 			assert.equal((await files.info({ path: app }, ctx)).kind, "file");
 			const completed = await files.complete({ folder: src, prefix: "ap" }, ctx);
 			assert.deepEqual(completed.entries, [{ name: "app.ts", kind: "file" }]);
+			// Astra B, round 1: a folder typed in another spelling completes as the machine's (on Windows and macOS its
+			// case too: `C:/…/SRC/`), so the chips' paths and keys are one folder's.
+			const typed = [`${t.home}/./src//`, ...(process.platform === "linux" ? [] : [`${t.home}/SRC/`])];
+			for (const folder of typed)
+				assert.equal((await files.complete({ folder, prefix: "ap" }, ctx)).folder, src, folder);
 		});
 	});
 });
