@@ -685,6 +685,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/mentions/test/mention-search.test.ts"],
 		fails: "the plans are away",
 	},
+	{
+		rule: "the text viewer colors a file in the language its name says",
+		file: "plugins/files/text-viewer.tsx",
+		find: "<CodeText code={text} language={codeLanguage(file.name)} />",
+		replace: "<CodeText code={text} language={undefined} />",
+		tests: ["plugins/files/test/text-viewer.test.tsx"],
+		fails: "the file's keywords in the keyword color",
+	},
 ];
 
 await mutate(MUTATIONS);

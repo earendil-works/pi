@@ -58,8 +58,12 @@ export type FilesWorld = {
  */
 export type Start = "at" | "nowhere" | "hidden";
 
-/** The world at `viewport` with its session started as `start`, its page recording history. */
-export async function filesWorld(viewport: Viewport, start: Start = "at"): Promise<FilesWorld> {
+/** The world at `viewport` in `colorScheme` with its session started as `start`, its page recording history. */
+export async function filesWorld(
+	viewport: Viewport,
+	start: Start = "at",
+	colorScheme: "light" | "dark" = "light",
+): Promise<FilesWorld> {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-files-pane-")));
 	await writeFile(join(dir, "a.txt"), "first line");
 	await mkdir(join(dir, "src"));
@@ -70,6 +74,7 @@ export async function filesWorld(viewport: Viewport, start: Start = "at"): Promi
 		{
 			plugins: [TEST_MODEL_PROVIDER, ANSWER],
 			viewport,
+			colorScheme,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
 					const store = await thingsStore(server.host, rctx);
