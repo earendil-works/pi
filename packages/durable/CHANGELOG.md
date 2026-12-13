@@ -14,6 +14,7 @@
 ### Fixed
 
 - Fixed the `read`, `edit` and `write` tools dropping a leading `@` from paths, so `@types/global.d.ts` resolved to `types/global.d.ts` ([#12758](https://github.com/earendil-works/pi/issues/12758))
+- Fixed the `read`, `edit` and `write` tools turning Unicode spaces in a path into plain ones, so a file whose name holds one could not be read or written: `会議　メモ.md` (U+3000) became `会議 メモ.md`. Paths are taken as written; `write` never rewrites the name, and `read` and `edit` try the path as written first, then its macOS variants (U+202F before AM/PM, NFD, a curly apostrophe), then the path with plain spaces and its variants. `edit` now also finds those variants
 
 ## [1.10.0] - 2026-12-11
 

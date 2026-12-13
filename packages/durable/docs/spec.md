@@ -4718,6 +4718,20 @@ with all four, and `createCodingTools({ images })`, the same with an image
 processor for `read`. They use only `api.env`; nothing installs them
 automatically.
 
+A tool's `path` is placed by `env.absolutePath()` as written: a leading `@`,
+Unicode spaces (U+00A0, U+2000-U+200A, U+202F, U+205F, U+3000) and the
+Unicode form are kept, since a name may really hold them (`会議　メモ.md`).
+`write` creates or replaces exactly that file, even when a file spelled
+otherwise exists. `read` and `edit` need an existing file and try, in order,
+the path as written, then its variants (a narrow no-break space before AM/PM
+as in macOS screenshot names, the NFD form, a curly apostrophe, NFD with a
+curly apostrophe), then the path with its Unicode spaces as plain ones and
+that path's variants; the first that `exists()` wins, so a model that typed
+`Screenshot 2024-01-01 at 10.00.00 AM.png` with a plain space still reads the
+file macOS named with U+202F, and one that typed U+00A0 for a plain space
+still finds it. Without a match, the path as written, so the error names it.
+NFD is only looked up, never written.
+
 `read` returns an image file, detected by content, as one image block with an
 `info` diagnostic (code `image`) saying its type and what was done to it, so
 programs get a bare `ImageContent`. An image must be read whole: unlike text,

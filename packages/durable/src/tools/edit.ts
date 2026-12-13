@@ -14,7 +14,7 @@ import {
 } from "./edit-diff.ts";
 import { requireEnv } from "./env.ts";
 import { withFileMutationQueue } from "./file-mutation-queue.ts";
-import { resolveToolPath } from "./path-utils.ts";
+import { resolveReadToolPath } from "./path-utils.ts";
 
 const replaceEditSchema = obj(
 	{
@@ -103,7 +103,7 @@ export function createEditTool(): ToolRegistration<typeof editSchema, EditToolDe
 		async execute(args, api, context) {
 			const { path, edits } = validateEditInput(args);
 			const env = requireEnv(api);
-			const absolutePath = await resolveToolPath(env, path, context);
+			const absolutePath = await resolveReadToolPath(env, path, context);
 			return withFileMutationQueue(
 				env,
 				absolutePath,

@@ -4,7 +4,7 @@ import { defineTool } from "../harness/define.ts";
 import type { ToolRegistration } from "../harness/types.ts";
 import { requireEnv } from "./env.ts";
 import { withFileMutationQueue } from "./file-mutation-queue.ts";
-import { resolveToolPath } from "./path-utils.ts";
+import { resolveWriteToolPath } from "./path-utils.ts";
 
 const writeSchema = obj(
 	{
@@ -25,7 +25,7 @@ export function createWriteTool(): ToolRegistration<typeof writeSchema> {
 		async execute(args, api, context) {
 			const { path, content } = args;
 			const env = requireEnv(api);
-			const absolutePath = await resolveToolPath(env, path, context);
+			const absolutePath = await resolveWriteToolPath(env, path, context);
 			return withFileMutationQueue(
 				env,
 				absolutePath,
