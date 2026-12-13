@@ -3,8 +3,8 @@
 // Remove from this Pi, each through its question; an owner's sheet without them, their roles words that remove nothing;
 // Make owner and Remove as owner, each through its question naming the person, live, none on one's own row, the
 // machine's owner's a line saying they stay one, the question gone with the reader's flag; This Pi's group coming and
-// going live on the open page of a person made an owner; a link's Revoke naming who leaves the Pi with it. Skipped
-// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// going live on the open page of a person made an owner; a link's Revoke naming who leaves the Pi with it; a person's
+// role rows hold no place, a role's question holds its own. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -196,6 +196,40 @@ for (const [form, viewport] of [
 				await w.store((s, ctx) => s.setOwner({ person: me, owner: false }, ctx));
 				await w.page.browser.wait(`document.querySelector("[data-things-all-people-open]") === null`);
 				await w.shows("[data-things-workspace-settings]");
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Page audit (things.md, "unbounded grant probes"): each role row held its place to know whether it removes.
+		it("a person's roles hold no place until one is pressed: its question holds that one and removes it", async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
+			try {
+				const leo = await w.person("Leo");
+				const places = [];
+				for (const name of ["Alpha", "Beta", "Gamma"]) {
+					const place = await w.workspace(name, w.pi);
+					await w.role({ kind: "person", person: leo }, "viewer", { workspace: place });
+					places.push(place);
+				}
+				const [alpha] = places;
+				const heldPlaces = async () =>
+					(await w.holds()).filter(
+						({ contract, params }) =>
+							contract === "pi.things.workspace" && places.some((place) => params.includes(place)),
+					);
+				await w.recordFrames();
+				await openAllPeople(w);
+				await press(w, `[data-things-all-person="${leo}"]`);
+				const role = `[data-things-person-sheet="${leo}"] [data-things-person-role="${alpha}/"]`;
+				await w.shows(role);
+				assert.deepEqual(await heldPlaces(), [], "no place held for its role row");
+				await press(w, role);
+				await w.shows(`[data-things-remove-role="${alpha}/"]`);
+				assert.equal((await heldPlaces()).length, 1, "the question holds its place alone");
+				await press(w, "[data-things-confirm-go]");
+				await w.page.browser.wait(`document.querySelector(${JSON.stringify(role)}) === null`);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

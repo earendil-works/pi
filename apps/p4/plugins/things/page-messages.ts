@@ -270,6 +270,8 @@ export const page = thingsPlugin.messages(
 			roleHere: "Role here",
 			// Made, its role here refused: the group's page, where its role row sets one.
 			openGroup: "Open the group",
+			// A role's removal where the reader has no Share (`person-manage.tsx`).
+			noShareHere: "You can't change roles there.",
 			// The invite sheet (target §10, §18).
 			inviteRole: "Their role",
 			inviteTarget: "To",

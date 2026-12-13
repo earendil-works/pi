@@ -240,8 +240,8 @@ export function MachineOwnerLine({ person }: { readonly person: PersonId }) {
 }
 
 /**
- * One role of the person's: the place (and thing) and the role; for a person who is no owner, where the reader holds
- * Share there, pressing it asks whether to remove the role there.
+ * One role of the person's: the place (and thing) and the role; for a person who is no owner, pressing it asks whether
+ * to remove the role there (the reader's Share there read by the question alone: no hold per role).
  */
 function RoleValueRow({
 	role,
@@ -255,8 +255,6 @@ function RoleValueRow({
 	readonly removable: boolean;
 }) {
 	const { t } = useMessages(page);
-	const held = useWorkspace(removable ? role.workspace : undefined, NO_READ);
-	const share = held.kind === "ready" ? held.held.can.share : undefined;
 	const [asking, setAsking] = useState(false);
 	const place = role.thing === null ? role.place : t("roleOnThing", role.place, role.thing.name);
 	const thing = role.thing?.thing;
@@ -265,21 +263,53 @@ function RoleValueRow({
 			<ValueRow
 				data={{ "data-things-person-role": `${role.workspace}/${thing ?? ""}` }}
 				label={place}
-				onChoose={share === undefined ? undefined : () => setAsking(true)}
+				onChoose={removable ? () => setAsking(true) : undefined}
 				value={role.role === "none" ? t("roleNone") : t(RUNG_WORD[role.role])}
 			/>
-			{asking && share !== undefined ? (
-				<ConfirmSheet
-					act={t("removeAct")}
-					data={{ "data-things-remove-role": `${role.workspace}/${thing ?? ""}` }}
-					onClose={() => setAsking(false)}
-					onConfirm={(ctx) =>
-						share.unsetRole({ party: { kind: "person", person }, ...(thing === undefined ? {} : { thing }) }, ctx)
-					}
-					text={t("removeFromPlaceText", name)}
-					title={t("removeFromPlace", name, place)}
-				/>
+			{asking ? (
+				<RemoveRole name={name} onClose={() => setAsking(false)} person={person} place={place} role={role} />
 			) : null}
 		</>
+	);
+}
+
+/**
+ * The question removing `person`'s role `role` through the place's Share, shown once that place is held; where the
+ * reader has no Share there (or the place is gone), its act says why instead.
+ */
+function RemoveRole({
+	role,
+	person,
+	name,
+	place,
+	onClose,
+}: {
+	readonly role: RoleRow;
+	readonly person: PersonId;
+	readonly name: string;
+	readonly place: string;
+	readonly onClose: () => void;
+}) {
+	const { t } = useMessages(page);
+	const held = useWorkspace(role.workspace, NO_READ);
+	if (held.kind === "loading") return null;
+	const share = held.kind === "ready" ? held.held.can.share : undefined;
+	const why = held.kind === "unavailable" ? held.why : held.kind === "failed" ? held.error : undefined;
+	const thing = role.thing?.thing;
+	return (
+		<ConfirmSheet
+			act={t("removeAct")}
+			data={{ "data-things-remove-role": `${role.workspace}/${thing ?? ""}` }}
+			onClose={onClose}
+			onConfirm={async (ctx) => {
+				if (share === undefined) throw new Error(why ?? t("noShareHere"));
+				await share.unsetRole(
+					{ party: { kind: "person", person }, ...(thing === undefined ? {} : { thing }) },
+					ctx,
+				);
+			}}
+			text={t("removeFromPlaceText", name)}
+			title={t("removeFromPlace", name, place)}
+		/>
 	);
 }
