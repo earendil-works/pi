@@ -229,7 +229,7 @@ export const catalog = {
 		removeOwner: "Als Eigentümer entfernen",
 		removeOwnerTitle: (name: string) => `${name} als Eigentümer entfernen?`,
 		removeOwnerText: (name: string) =>
-			`${name} verliert die Befugnisse eines Eigentümers und die Admin-Rolle in Pi, die dazugehört. Die Rollen an Orten bleiben.`,
+			`${name} verliert die Befugnisse eines Eigentümers und die Admin-Rolle in Global, die dazugehört. Die Rollen an Orten bleiben.`,
 		removeOwnerAct: "Als Eigentümer entfernen",
 		machineOwnerLine: "Der Eigentümer dieses Rechners: immer Eigentümer.",
 		removeFromGroup: (group: string) => `Aus ${group} entfernen`,

@@ -185,7 +185,9 @@ for (const [form, viewport] of [
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const me = w.page.as.person;
-				await w.role(w.party, "viewer", { workspace: w.pi });
+				// Present at Pi through a group, so the face stays once the flag's own row there goes.
+				const crew = await w.group("Crew", w.pi);
+				await w.store((s, ctx) => s.addToGroup({ group: crew, person: me, source: { kind: "manual" } }, ctx));
 				await w.probe("settings", { w: w.pi });
 				await w.shows("[data-things-workspace-settings]");
 				assert.ok(await w.gone("[data-things-all-people-open]"));
@@ -193,6 +195,7 @@ for (const [form, viewport] of [
 				await w.shows("[data-things-all-people-open]");
 				await w.store((s, ctx) => s.setOwner({ person: me, owner: false }, ctx));
 				await w.page.browser.wait(`document.querySelector("[data-things-all-people-open]") === null`);
+				await w.shows("[data-things-workspace-settings]");
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

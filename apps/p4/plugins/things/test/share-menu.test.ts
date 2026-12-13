@@ -2,8 +2,8 @@
 // store, at both widths (a menu on a desktop, a small sheet on a phone; the same choices): a rung changed here; a row
 // from above changed by writing one here; Use inherited; Remove from here; the owner's row locked (Owner, no Role pick,
 // no removal) and Use inherited offered only with a row here; for an owner reader Make owner and Remove as owner on a
-// person's sheet, the row turning Owner (owners first) and back, live. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// person's sheet, the row turning Owner (owners first) and back, live, and nothing held for it on their own row.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -101,6 +101,24 @@ for (const [form, viewport] of [
 				await w.shows(`[data-things-set-owner="remove"]`);
 				await press(w, "[data-things-confirm-go]");
 				await reads(w, kimKey, "Editor");
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("holds no All people for an owner's own row, where no owner act is offered", async () => {
+			// Astra, ERNDL-1787 round 1: opening one's own row held the whole Pi's people for an act never offered.
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
+			try {
+				await w.recordFrames();
+				await w.probe("share");
+				await holder(w);
+				const allPeople = async () =>
+					(await w.holds()).filter(({ contract }) => contract === "pi.things.all-people").length;
+				await openParty(w, partyKey(w.party));
+				assert.ok(await w.gone("[data-things-person-owner]"));
+				assert.equal(await allPeople(), 0, "no All people held for an act never offered");
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

@@ -40,7 +40,7 @@ export const messages = thingsPlugin.messages({
 		fromAboveOnly: "Only inherited things can be disabled or enabled here.",
 		// Target §11: a workspace whose agents hold a role outside it stays Private until those rows are gone.
 		staysPrivate: "This stays Private while its agents have a role outside it.",
-		ownerRow: "An owner's role in Pi comes with being an owner: it can't be changed here.",
+		ownerRow: "An owner's role in Global comes with being an owner: it can't be changed here.",
 		leafHoldsNoWorkspaces: "This holds no workspaces.",
 		appliesOnlyBelow: "This only applies to workspaces made below it, and this place holds none.",
 		mayNotMake: "You may not make this here.",

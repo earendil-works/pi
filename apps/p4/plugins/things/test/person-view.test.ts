@@ -1,11 +1,11 @@
-// The person page (`person-view.tsx`, the view `pi.things.person`) in a browser, hosted as a host's tab
-// shows it (the components probe's `person`, by the view order), on the real store and the World's `Locate`: anyone who
-// sees a person in Team's people sees their name and where they come from, an owner marked Owner (also on their own
-// page, once); the person themself and the owners see their details (`PersonDetails`), an owner on another's page
-// Make owner (`OwnerAct`), the header marked Owner live once made; a guest (a Viewer by invite)
-// sees a member through a group as anyone present does; on their own page the person gets "You", Rename (the header
-// follows by key) and the way to `/me`; the page holds `Person` only for the person themself or an owner. At both widths, light and dark. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The person page (`person-view.tsx`, the view `pi.things.person`) in a browser, hosted as a host's tab shows it (the
+// components probe's `person`, by the view order), on the real store and the World's `Locate`: anyone who sees a person
+// in Team's people sees their name and where they come from, an owner marked Owner (also on their own page, once); the
+// person themself and the owners see their details (`PersonDetails`), an owner on another's page Make owner
+// (`OwnerAct`), the header marked Owner live once made; a guest (a Viewer by invite) sees a member through a group as
+// anyone present does; on their own page the person gets "You", Rename (the header follows by key) and the way to
+// `/me`; the page holds `Person` only for the person themself or an owner. At both widths, light and dark. Skipped
+// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

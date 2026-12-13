@@ -1,7 +1,8 @@
 // The owner's Plugins chip (`plugins-chip.tsx`) in a browser, on p4's real `pi.control.plugins`: a
 // loaded plugin of the user root edited shows "1 plugin changed" to the owner, an apply that builds it clears the chip,
 // a failed build shows "Apply failed", its accessible name; a person who isn't an owner sees no chip and never holds
-// `pi.control.plugins` (the page's link frames); under a framing host's link base the chip's `href` is under it.
+// `pi.control.plugins` (the page's link frames); a person made an owner sees it live on their open page, and it goes
+// live when the flag is taken; under a framing host's link base the chip's `href` is under it.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -10,7 +11,17 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, owner } from "@earendil-works/p4/v1/testing";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
+	type OpenedPage,
+	openPage,
+	owner,
+	type PagePerson,
+	person,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
 import { recordFrames, sentHolds } from "../../../test/page-tools.ts";
 import { hrefIs } from "../../../test/plugins/framing-host/href-is.ts";
 import { LINK_BASE } from "../../../test/plugins/framing-host/link-base.ts";
@@ -96,6 +107,39 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await page.browser.evaluate(`${CHIP} === null`), true);
 			// Me is in (the account menu shows): the page decided, and asked for no pi.control.plugins.
 			assert.equal(await heldPlugins(page), false);
+			assert.deepEqual(page.browser.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	it("shows a person made an owner the chip live, and takes it away live with the flag", async () => {
+		let kim: PagePerson | undefined;
+		const page = await openPage(
+			{
+				plugins: [],
+				as: async (server, ctx) => {
+					const { pi } = await thingsStore(server.host, ctx);
+					kim = await person(server, { name: "Kim", in: [pi], role: "viewer" }, ctx);
+					return kim;
+				},
+				viewport: DESKTOP,
+			},
+			context,
+		);
+		try {
+			// A plugin of the user root whose web facet fails to build: an owner's chip says Apply failed.
+			await mkdir(page.server.userRoot, { recursive: true });
+			await writeFile(join(page.server.userRoot, "probe.web.tsx"), "export const broken = ;\n");
+			await page.server.apply(context);
+			await page.open("/");
+			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+			assert.ok(await page.browser.evaluate(`${CHIP} === null`), "no chip while Kim is no owner");
+			const things = await thingsStore(page.server.host, context);
+			await things.setOwner({ person: kim!.person, owner: true }, context);
+			await page.browser.wait(`${CHIP}?.textContent === "Apply failed"`);
+			await things.setOwner({ person: kim!.person, owner: false }, context);
+			await page.browser.wait(`${CHIP} === null`);
 			assert.deepEqual(page.browser.errors, []);
 		} finally {
 			await page.close(context);

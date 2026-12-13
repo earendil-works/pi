@@ -137,7 +137,7 @@ export const page = thingsPlugin.messages(
 			whereThing: "on this thing",
 			whereAt: (name: string) => `at ${name}`,
 			byRemoved: "someone removed",
-			bySystemOwner: "the system, as the owner",
+			bySystemOwner: "the system, as an owner",
 			bySystemMaker: "the system, as its maker",
 			bySystemOwnAgents: "the system, as this place's own agents",
 			byPlugin: (name: string) => `the plugin ${name}`,
@@ -250,7 +250,7 @@ export const page = thingsPlugin.messages(
 			removeOwner: "Remove as owner",
 			removeOwnerTitle: (name: string) => `Remove ${name} as owner?`,
 			removeOwnerText: (name: string) =>
-				`${name} loses the owner's powers and the Admin role in Pi that comes with them. Their roles in places stay.`,
+				`${name} loses the owner's powers and the Admin role in Global that comes with them. Their roles in places stay.`,
 			removeOwnerAct: "Remove as owner",
 			machineOwnerLine: "The owner of this machine: always an owner.",
 			// The group page (`group-view.tsx`).
