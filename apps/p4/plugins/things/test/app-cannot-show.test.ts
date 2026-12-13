@@ -77,9 +77,9 @@ describe("an app that can't show a place", { skip: BROWSER_SKIP }, () => {
 					await page.browser.wait(`${tiles} === "p4-test-app.global p4-test-app.nested p4-test-home.launcher"`);
 					const moves = (await historyMoves(page)).length;
 					await page.browser.click(`${CANNOT} [data-app-tile="p4-test-home.launcher"]`);
-					// A tile is the switcher's entry: `?app=`.
+					// A tile is the switcher's entry: the thing's arrival address with `?app=`, replaced in place by the full one.
 					await at(page, pathTo([pi, place], `/t/${plans}?app=p4-test-home.launcher`));
-					assert.deepEqual((await historyMoves(page)).slice(moves), ["pushState"]);
+					assert.deepEqual((await historyMoves(page)).slice(moves), ["pushState", "replaceState"]);
 					await page.browser.back();
 					await at(page, start);
 					await page.browser.wait(`document.querySelector(${JSON.stringify(CANNOT)}) !== null`);
