@@ -26,6 +26,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { type ComponentType, useState } from "react";
 import type { ModelInfo } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -105,7 +106,7 @@ function ModelProviderSettings({
 		<Stack data-providers-settings gap="xxSmall">
 			<RowList>
 				<ValueRow
-					data={{ "data-providers-models-open": "" }}
+					data={{ ...PANE_OPENS, "data-providers-models-open": "" }}
 					label={t("models")}
 					onChoose={() => sheet.open(MODELS_SHEET)}
 					value={String(info.models.length)}
@@ -113,7 +114,7 @@ function ModelProviderSettings({
 				{source.kind === "radius" ? <GlobalRadius /> : null}
 				{again === undefined ? null : (
 					<ActionRow
-						data={{ "data-providers-sign-in-again": "" }}
+						data={{ ...PANE_OPENS, "data-providers-sign-in-again": "" }}
 						Icon={RefreshIcon}
 						label={t("signInAgain")}
 						onChoose={() => sheet.open(SIGN_IN_SHEET)}

@@ -78,7 +78,8 @@ export type RouteOf<K extends Route["kind"]> = Extract<Route, { readonly kind: K
 
 /**
  * What a view or an app gets from its host: its own segments parsed (`value`), what follows them (`inner`: the piece of
- * a view it hosts), and the two ways to change them: a history entry, or in place. `inner` left out is `[]`.
+ * a view it hosts), and the two ways to change them: a history entry, or in place. `inner` left out is `[]`. A control
+ * calling `go` inside a pane carries the layout's `PANE_OPENS` (target §21, "The pane grid").
  */
 export type ViewRoute<R> = {
 	readonly value: R;

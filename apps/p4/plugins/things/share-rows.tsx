@@ -36,6 +36,7 @@ import {
 	usePeople,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { type ComponentType, createElement, memo, useMemo, useState } from "react";
 import { AddPeople } from "./add-people.tsx";
 import { ErrorLine } from "./error-line.tsx";
@@ -103,21 +104,21 @@ export const ShareRows = memo(function ShareRows({
 			{share === undefined ? null : (
 				<RowList data={{ "data-things-share-actions": thing ?? workspace }}>
 					<ActionRow
-						data={{ "data-things-add-people": "" }}
+						data={{ ...PANE_OPENS, "data-things-add-people": "" }}
 						Icon={AddIcon}
 						label={t("addPeople")}
 						onChoose={() => setOpen("add")}
 					/>
 					{thing === undefined ? (
 						<ActionRow
-							data={{ "data-things-make-group-open": "" }}
+							data={{ ...PANE_OPENS, "data-things-make-group-open": "" }}
 							Icon={GroupIcon}
 							label={t("makeGroup")}
 							onChoose={() => setOpen("group")}
 						/>
 					) : null}
 					<ActionRow
-						data={{ "data-things-invite-open": "" }}
+						data={{ ...PANE_OPENS, "data-things-invite-open": "" }}
 						Icon={LinkIcon}
 						label={t("inviteLinkOpen")}
 						onChoose={() => setOpen("invite")}
@@ -209,7 +210,11 @@ function PartyRow({
 	const own = row.party.kind === "person" && row.party.person === reader;
 	return (
 		<ValueRow
-			data={{ "data-things-share-row": row.partyKey, ...(here ? { "data-things-share-here": "" } : {}) }}
+			data={{
+				...PANE_OPENS,
+				"data-things-share-row": row.partyKey,
+				...(here ? { "data-things-share-here": "" } : {}),
+			}}
 			Icon={useHereMark(usePartyMark(row.party, name), here ? t("hereNow") : undefined)}
 			label={own ? t("partyYou", name) : name}
 			onChoose={onOpen}

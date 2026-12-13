@@ -5,6 +5,7 @@
 
 import { Button, EmptyState, Menu, Text } from "@earendil-works/elanor-react";
 import { AddIcon, useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { messages } from "./messages.ts";
 import { MachineItems, useHereWords } from "./new-terminal.tsx";
 import styles from "./pane.module.css";
@@ -35,6 +36,7 @@ export function EmptyPane({ controls }: { readonly controls: PaneControls }) {
 				<EmptyState.Actions>
 					{nowhere ? null : (
 						<Button
+							{...PANE_OPENS}
 							className={styles.wide}
 							data-narrow={narrow ? "" : undefined}
 							data-terminals-new=""

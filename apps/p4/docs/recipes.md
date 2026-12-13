@@ -927,6 +927,9 @@ self.contribute(SessionParts, [
   thing by its id: `useSessionSide()?.open(thing)`; `{ focus: false }` places it without moving the person's focus.
   `useSessionSide()` is `undefined` where a session shows without an area (its own view, a hosted view): offer
   nothing there.
+- A control in the entry that opens something (`route.go`, `useSessionSide()?.open`, a link's `open`, a first sheet)
+  is a link or carries `PANE_OPENS` (`/v1/web/layout`, spread on it): a press on it in a pane not focused is then that
+  open alone. Unmarked, the press focuses the entry's pane first, and Back from the open skips the view shown before.
 
 See: target [§18](target-api.md#18-reusing-built-ins) (`SessionParts`), [§20](target-api.md#20-writing-an-app-the-coding-app)
 ("The session frame", "The session's area").
@@ -1676,6 +1679,7 @@ import {
   useThings,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useMemo } from "react";
 import { InviteButton } from "./invite-button.tsx";
 import { messages } from "./messages.ts";
@@ -1695,6 +1699,7 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
         <NewNotebook workspace={workspace} />
         <InviteButton workspace={workspace} />
         <IconButton
+          {...PANE_OPENS}
           aria-label={t("settings")}
           data-team-settings=""
           onClick={() => links.open({ kind: "workspace", workspace }, { kind: "settings" })}
@@ -2501,6 +2506,7 @@ export const TallyRoute: RouteShape<TallyMode> = {
 // rc-tally/tally-view.tsx
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { type ThingViewProps, useAction, useEvents, useMessages } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useState } from "react";
 import type { TallyKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -2537,6 +2543,7 @@ export function TallyScreen({ held, route }: ThingViewProps<typeof TallyKind, ty
         </Button>
       )}
       <Button
+        {...PANE_OPENS}
         hierarchy="tertiary"
         data-tally-mode
         onClick={() => route.go(route.value === "goal" ? "count" : "goal")}
@@ -2560,6 +2567,9 @@ export function TallyScreen({ held, route }: ThingViewProps<typeof TallyKind, ty
   never throws, and its `pending` and `error` belong to this thing, so a late answer for another tally shows nothing
   here.
 - A malformed piece (parse answers `undefined`) falls back to the view's start with a replace.
+- A control that opens something (a `route.go`, `useSessionSide()?.open`, a link's `open`, a first sheet) is a link or
+  carries `PANE_OPENS` (`/v1/web/layout`): in a session's area, where any kind's view can show, a press on it is then
+  that open alone. Unmarked, the press focuses its pane first, and Back from the open skips the view shown before.
 - `data-<plugin>…` attributes on what a test finds.
 
 Test: `rc-tally/test/tally-route.test.ts`.

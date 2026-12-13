@@ -25,6 +25,7 @@ import {
 	useMessages,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useEffect, useMemo, useState } from "react";
 import styles from "./link-rows.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
@@ -115,7 +116,7 @@ export function LinkRowView({ link, onOpen }: { readonly link: LinkRow; readonly
 	const line = useLinkLine();
 	return (
 		<ValueRow
-			data={{ "data-things-link": link.invite }}
+			data={{ ...PANE_OPENS, "data-things-link": link.invite }}
 			Icon={LinkIcon}
 			label={
 				<span className={styles.lines}>

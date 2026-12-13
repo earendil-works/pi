@@ -436,7 +436,8 @@ manifest without them, and iOS fetches the touch icon on its own.
 - **Sheets**: `useSheet()` gives `open(id, { ended? })`, `close()`, `isOpen(id)` (ids per hook). `open` and `close`
   are one function each for the component's life; the object is new when this component's open sheets change (not
   another's), so a memo keyed on it reads `isOpen` again. Open sheets are one history entry at the same address; Back
-  closes the stack first. Render from `isOpen`:
+  closes the stack first; a control inside a pane that opens the first one carries `PANE_OPENS` ("Back and history"
+  below). Render from `isOpen`:
 
 ```tsx
 // plugins/chrome/corner-button.tsx, PhoneCorner (excerpt); AppsSheet draws in SheetFrame with onClose={() => sheet.close()}

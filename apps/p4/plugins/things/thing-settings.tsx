@@ -21,7 +21,7 @@
 // The face shows at once, whole: hidden while its parts load (the kind's part and status line, each drawn by its own
 // plugin once its hold answers, and Share's list), at most `DRAW_WAIT_MS`, so it never arrives in stages.
 
-import { Button, Switch, Text } from "@earendil-works/elanor-react";
+import { Button, ButtonLink, Switch, Text } from "@earendil-works/elanor-react";
 import type { Context, ManagedRow, PathRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
@@ -51,6 +51,7 @@ import {
 	useWorkspace,
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { type RefObject, useContext, useLayoutEffect, useRef, useState } from "react";
 import { SettingsNavigation } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
@@ -331,8 +332,8 @@ function FromLine({
 }
 
 /**
- * "Edit where it lives ›": opens thing `thing`'s Settings face at `from`, the place it lives (through the view host: in
- * the app drawing the page, one history step), shown where the reader may see it there.
+ * "Edit where it lives ›": a link to thing `thing`'s Settings face at `from`, the place it lives (followed through the
+ * view host: in the app drawing the page, one history step), shown where the reader may see it there.
  */
 function EditWhereItLives({ from, thing }: { readonly from: WorkspaceId; readonly thing: ThingId }) {
 	const { t } = useMessages(page);
@@ -340,15 +341,15 @@ function EditWhereItLives({ from, thing }: { readonly from: WorkspaceId; readonl
 	const home = useLocate({ workspace: from, thing });
 	if (home.kind !== "ready") return null;
 	return (
-		<Button
+		<ButtonLink
 			className={styles.whereItLives}
 			data-things-where-it-lives=""
 			density="compact"
 			hierarchy="tertiary"
-			onClick={() => links.open({ kind: "thing", workspace: from, thing }, SETTINGS)}
+			href={links.href({ kind: "thing", workspace: from, thing }, SETTINGS)}
 		>
 			{t("editWhereItLives")}
-		</Button>
+		</ButtonLink>
 	);
 }
 
@@ -410,7 +411,7 @@ function Manage({
 				) : null}
 				{moves ? (
 					<ActionRow
-						data={{ "data-things-move-open": "" }}
+						data={{ ...PANE_OPENS, "data-things-move-open": "" }}
 						label={t("moveOpen")}
 						onChoose={() => setOpen("move")}
 						plain
@@ -419,7 +420,7 @@ function Manage({
 				{deletes ? (
 					<ActionRow
 						danger
-						data={{ "data-things-delete": "" }}
+						data={{ ...PANE_OPENS, "data-things-delete": "" }}
 						label={t("delete")}
 						onChoose={() => setOpen("delete")}
 					/>

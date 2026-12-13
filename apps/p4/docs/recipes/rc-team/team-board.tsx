@@ -12,6 +12,7 @@ import {
 	useThings,
 	type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useMemo } from "react";
 import { InviteButton } from "./invite-button.tsx";
 import { messages } from "./messages.ts";
@@ -32,6 +33,7 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
 				<NewNotebook workspace={workspace} />
 				<InviteButton workspace={workspace} />
 				<IconButton
+					{...PANE_OPENS}
 					aria-label={t("settings")}
 					data-team-settings=""
 					onClick={() => links.open({ kind: "workspace", workspace }, { kind: "settings" })}

@@ -31,6 +31,7 @@ import {
 	useMessages,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Unavailable } from "./answer.tsx";
 import type { FileEntry, FilesCursor } from "./contract.ts";
@@ -56,7 +57,13 @@ export function FolderBrowseButton({ workspace, machine, start, onPick }: Browse
 	const sheet = useSheet();
 	return (
 		<>
-			<Button data-files-browse="" hierarchy="secondary" onClick={() => sheet.open(PICKER)} type="button">
+			<Button
+				{...PANE_OPENS}
+				data-files-browse=""
+				hierarchy="secondary"
+				onClick={() => sheet.open(PICKER)}
+				type="button"
+			>
 				{t("browse")}
 			</Button>
 			{sheet.isOpen(PICKER) ? (

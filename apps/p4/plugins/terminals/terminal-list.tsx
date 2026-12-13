@@ -9,6 +9,7 @@
 
 import { FileTree } from "@earendil-works/elanor-react";
 import { CloseIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { type CSSProperties, memo, useMemo, useRef } from "react";
 import type { TerminalId } from "./contract.ts";
 import { useListWidth } from "./list-width.ts";
@@ -108,6 +109,7 @@ const TerminalListRow = memo(function TerminalListRow({
 	const { t } = useMessages(messages);
 	return (
 		<FileTree.Item
+			{...PANE_OPENS}
 			className={styles.row}
 			data-terminals-ended={row.run.kind === "ended" ? "" : undefined}
 			data-terminals-item={row.terminal}

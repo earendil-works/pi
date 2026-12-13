@@ -2,10 +2,10 @@
 // stand-ins with the layout's real page facet on a desktop, two panes side by side: a press in another pane's body or
 // header focuses it by press (the host moves the focus in place), a press on another pane's tab by tab (a step, and no
 // press before it: the band is the tabs' own), and a press in the focused pane calls nothing. A press on an open in
-// another pane (a control marked `PANE_OPENS`, a link) calls nothing: it is that open alone; one on any other button
-// there focuses by press; a middle or right press calls nothing. The history moves a host
-// makes of them: `pane-layout.test.ts`, in a browser. A group whose active pane the host gives no `Pane` (its body
-// blank) focuses nothing; nested in a pane, a press there focuses that pane only.
+// another pane (a control marked `PANE_OPENS`, a link) calls nothing: it is that open alone; one on a plain button
+// there focuses by press; a middle or right press calls nothing. The history moves a host makes of them:
+// `pane-layout.test.ts`, in a browser. A group whose active pane the host gives no `Pane` (its body blank) focuses
+// nothing; nested in a pane, a press there focuses that pane only.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -140,7 +140,7 @@ describe("a pane's focus by press and by tab", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("focuses by press at a press on any other button in another pane", async () => {
+	it("focuses by press for a press on a plain button in another pane", async () => {
 		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
 		const calls: [PaneId, PaneFocus["by"]][] = [];
 		page.render(<Host calls={calls} />);

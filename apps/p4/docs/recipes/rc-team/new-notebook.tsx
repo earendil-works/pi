@@ -11,6 +11,7 @@ import {
 	useSheet,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useState } from "react";
 import { messages } from "./messages.ts";
 
@@ -42,7 +43,7 @@ function NewNotebookSheet({ workspace }: { readonly workspace: WorkspaceId }) {
 		});
 	return (
 		<>
-			<Button data-team-new onClick={() => sheet.open("new-notebook")}>
+			<Button {...PANE_OPENS} data-team-new onClick={() => sheet.open("new-notebook")}>
 				{t("newNotebook")}
 			</Button>
 			{sheet.isOpen("new-notebook") && (

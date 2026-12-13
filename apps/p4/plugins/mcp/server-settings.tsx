@@ -31,6 +31,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useMemo, useState } from "react";
 import type { McpServerKind, McpStatus, McpTool, McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -116,7 +117,7 @@ export function McpServerSettings({ workspace, thing, held, readOnly }: ThingSet
 			{problem === null ? null : <ProblemLines problem={problem} retrying={status.kind === "failed"} />}
 			<RowList>
 				<ValueRow
-					data={{ "data-mcp-tools-open": "" }}
+					data={{ ...PANE_OPENS, "data-mcp-tools-open": "" }}
 					label={t("tools")}
 					onChoose={() => sheet.open(TOOLS_SHEET)}
 					value={String(tools.length)}
@@ -240,7 +241,7 @@ function Editing({
 			<RowList>
 				{signIn === "none" ? null : (
 					<ActionRow
-						data={{ "data-mcp-sign-in": signIn }}
+						data={{ ...PANE_OPENS, "data-mcp-sign-in": signIn }}
 						Icon={KeyIcon}
 						label={t(signIn === "ask" ? "signInAction" : "signInAgainAction")}
 						onChoose={onSignIn}

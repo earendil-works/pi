@@ -32,6 +32,7 @@ import {
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { memo, useState } from "react";
 import styles from "./backup.module.css";
@@ -110,7 +111,7 @@ export function BackupSettings({ workspace, thing, held, readOnly }: ThingSettin
 			<RowList>
 				{STATES.map((each) => (
 					<ValueRow
-						data={{ "data-backup-state": each }}
+						data={{ ...PANE_OPENS, "data-backup-state": each }}
 						key={each}
 						label={t(each)}
 						onChoose={

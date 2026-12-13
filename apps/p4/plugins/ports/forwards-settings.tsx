@@ -28,6 +28,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useState } from "react";
 import { type Forward, ForwardsOn, type Opened, type PortsId, type PortsKind } from "./contract.ts";
 import { ForwardSheet } from "./forward-sheet.tsx";
@@ -115,7 +116,7 @@ function MachineForwards({
 				))}
 				{manage !== undefined && state.status.kind === "ready" && session === null ? (
 					<ActionRow
-						data={{ "data-ports-forward-port": machine }}
+						data={{ ...PANE_OPENS, "data-ports-forward-port": machine }}
 						label={t("forwardPort")}
 						onChoose={() => sheet.open(OPEN)}
 					/>
@@ -154,7 +155,7 @@ const ForwardRow = memo(function ForwardRow({
 	const { t } = useMessages(messages);
 	return (
 		<ValueRow
-			data={{ "data-ports-forward": row.forward, "data-ports-public": row.public ? "" : undefined }}
+			data={{ ...PANE_OPENS, "data-ports-forward": row.forward, "data-ports-public": row.public ? "" : undefined }}
 			label={
 				<span className={styles.lines}>
 					<span>{row.name === "" ? t("portOf", row.port) : row.name}</span>

@@ -8,7 +8,7 @@
 // thing is focused is that card's open alone (the card marked `PANE_OPENS`: one push, no focus of the transcript before
 // it), so Back returns to the thing, and a press in the transcript that opens nothing focuses it in place (a replace);
 // a view's open pressed while a press's move waits behind a traversal is that open alone too, Back returning where the
-// press left the page; a press waiting behind a traversal composes with the view's replace after it (also across a
+// press left the page, and so is a sheet opened from a thing's Settings face (a kind with no view of its own); a press waiting behind a traversal composes with the view's replace after it (also across a
 // render in between), and a press whose move Back dropped or the browser refused never
 // keeps the next press of that view from moving; a press folding onto a deep link's entry below keeps the document; the
 // agent's open (no focus; its card pressed from the keyboard, as the agent's own open comes with no press) moves no
@@ -25,6 +25,7 @@ import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf } from "@earendil-works/p4/v1";
+import { InstructionsKind } from "@earendil-works/p4/v1/prompt";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import {
@@ -273,6 +274,43 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			// The held traversal is made once released, then the open.
 			await moved(page, seen, ["traverseTo", "pushState"], "the open alone, after the traversal");
 			await page.browser.back();
+			await at(page, address(deployFix));
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, ERNDL-1770 review round 2: a sheet opened from a thing's Settings face (its kind has no view) focused the
+	// pane first, so Back closing the sheet landed on the thing instead of the transcript.
+	it("takes a sheet opened from a thing's Settings face in a pane not focused as that open alone", async () => {
+		const { w, deployFix } = await areaWorld(DESKTOP);
+		try {
+			const { page } = w;
+			const rules = await w.store((store, ctx) =>
+				store.make(
+					{
+						kind: InstructionsKind.name,
+						workspace: w.deployFix,
+						name: "Rules",
+						input: { text: "A rule." },
+						by: BY,
+					},
+					ctx,
+				),
+			);
+			await page.open(address(deployFix, ["~thing", rules]));
+			await page.browser.wait(`document.querySelector("[data-instructions-text]") !== null`);
+			await settledArea(page);
+			await page.browser.click(`[data-coding-area] [data-pane-tab='${TRANSCRIPT}'] [role='tab']`);
+			await at(page, address(deployFix));
+			await settledArea(page);
+			const seen = (await historyMoves(page)).length;
+			await page.browser.click("[data-instructions-text]");
+			await page.browser.wait(`document.querySelector("[data-instructions-editor]") !== null`);
+			await moved(page, seen, ["pushState"], "the sheet's step alone");
+			await page.browser.back();
+			await gone(page, "[data-instructions-editor]");
 			await at(page, address(deployFix));
 			noErrors(w);
 		} finally {

@@ -20,6 +20,7 @@ import {
 	useSheet,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { InstructionsKind } from "./contract.ts";
 import styles from "./instructions.module.css";
@@ -51,7 +52,7 @@ export function InstructionsSettings({ held, readOnly }: ThingSettingsProps<type
 		<>
 			<RowList>
 				<TextRow
-					data={{ "data-instructions-text": "" }}
+					data={{ ...PANE_OPENS, "data-instructions-text": "" }}
 					empty={t("empty")}
 					onChoose={() => sheet.open(EDITOR)}
 					text={text}
