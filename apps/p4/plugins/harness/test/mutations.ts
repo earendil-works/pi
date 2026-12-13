@@ -862,8 +862,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "code mode: a tool behind it must declare structuredOutputSchema (the type)",
 		file: "plugins/harness/harness-part.ts",
-		find: "\treadonly direct?: undefined;\n\treadonly structuredOutputSchema: object;",
-		replace: "\treadonly direct?: undefined;\n\treadonly structuredOutputSchema?: object;",
+		find: "\treadonly direct?: undefined;\n\treadonly structuredOutputSchema: S;",
+		replace: "\treadonly direct?: undefined;\n\treadonly structuredOutputSchema?: S;",
 		tests: ["test/things/contract.worker.test.ts"],
 		types: true,
 	},
@@ -884,8 +884,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "code mode: a tool gives neither deferred nor callers (the type)",
 		file: "plugins/harness/harness-part.ts",
-		find: 'Omit<ToolRegistration<P, D, C>, "deferred" | "callers"> & {\n\treadonly scope?: "main";\n\treadonly direct?: undefined;',
-		replace: 'ToolRegistration<P, D, C> & {\n\treadonly scope?: "main";\n\treadonly direct?: undefined;',
+		find: 'Omit<ToolRegistration<P, D, C>, "deferred" | "callers" | "execute"> & {\n\treadonly scope?: "main";',
+		replace: 'Omit<ToolRegistration<P, D, C>, "execute"> & {\n\treadonly scope?: "main";',
 		tests: ["test/things/contract.worker.test.ts"],
 		types: true,
 	},
