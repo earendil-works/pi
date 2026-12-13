@@ -1344,7 +1344,7 @@ import { messages } from "./messages.ts";
 
 - The badge (`rc-team/badge.tsx`) reads their row with `useLocate({ workspace, person })`; one present only
   through a group is located through it (`located.through`).
-- `usePerson(person)` is the person's own object (`info`, `groups`, `renamePerson`) for themself and the owners; hold
+- `usePerson(person, read)` is the person's own object (`info`, `groups`, `renamePerson`) for themself and the owners; hold
   it only for them (`useMe()`), as `PersonDetails` does.
 
 See: target [§10](target-api.md#10-people-persons-groups-invites).
@@ -2935,7 +2935,7 @@ function CountIt({ insert, focus }: ComposerButtonProps) {
 
 - On a phone a row shows two buttons and puts the rest in More: keep a button one icon or a short word.
 - `insert` takes text or words and mention chips (`ComposerSegment`); a completion at a typed character is the
-  `suggestions` slot (`{ kind: "text", title, Source }` inserts text, `{ kind: "mentions", types }` mention chips).
+  `suggestions` slot (`{ kind: "text", title, source }` inserts text, `{ kind: "mentions", types }` mention chips).
 
 Test: `apps/p4/plugins/mentions/test/web.test.ts`, "the composer's parts". See: target
 [§18](target-api.md#18-reusing-built-ins).
