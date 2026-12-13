@@ -1,7 +1,7 @@
 // The files plugin's own names, which its facets share: not its public API (its contract files), so no other plugin
 // imports them.
 
-import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { pathSegments, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { filesPlugin } from "./plugin.ts";
 
@@ -32,9 +32,12 @@ export function uploadPath(workspace: WorkspaceId, machine: MachineId, path: str
 	return transferPath(UPLOAD_PATH, workspace, machine, path);
 }
 
-/** Route `route`'s address of file `path` of `machine` from `workspace`: each id, then each name, a segment. */
+/**
+ * Route `route`'s address of file `path` of `machine` from `workspace`: each id, then each of the path's segments
+ * (`pathSegments`: its names, a Windows root first).
+ */
 function transferPath(route: string, workspace: WorkspaceId, machine: MachineId, path: string): string {
-	return [route, workspace, machine, ...path.split("/").filter((name) => name !== "")]
+	return [route, workspace, machine, ...pathSegments(path)]
 		.map((segment, at) => (at === 0 ? segment : encodeURIComponent(segment)))
 		.join("/");
 }

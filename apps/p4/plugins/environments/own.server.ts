@@ -10,8 +10,9 @@ import { environmentsPlugin } from "./plugin.ts";
  * `reconnectMachine` call.
  */
 export const MachineKeeper = environmentsPlugin.local("keeper", {
-	// 2: `home`. 3: `machine` checked as `MachineId` (1 to 200 characters).
-	version: 3,
+	// 2: `home`. 3: `machine` checked as `MachineId` (1 to 200 characters). 4: `home` in either system's spelling
+	// (`FolderPath`: a Windows folder too).
+	version: 4,
 	params: {},
 	members: {
 		/**

@@ -3,7 +3,7 @@
 // text a transport shows as (`draftOf`), and the name a transport suggests for a new server (`nameOf`). A command line
 // is quoted as a shell reads it (`command-line.ts`).
 
-import type { FolderPath } from "@earendil-works/p4/v1";
+import { type FolderPath, isFullPath, lastName } from "@earendil-works/p4/v1";
 import { formatCommandLine, parseCommandLine } from "./command-line.ts";
 import type { McpTransport } from "./contract.ts";
 
@@ -46,7 +46,7 @@ export function checkedTransport(draft: TransportDraft): Checked {
 			const words = parseCommandLine(draft.command);
 			if (words === undefined) return { kind: "missing", key: "missingCommand" };
 			const folder = draft.folder.trim();
-			if (folder !== "" && !folder.startsWith("/")) return { kind: "missing", key: "badFolder" };
+			if (folder !== "" && !isFullPath(folder)) return { kind: "missing", key: "badFolder" };
 			// A full path, the brand's value (the server checks it against its schema).
 			const at = folder === "" ? {} : { folder: folder as FolderPath };
 			return { kind: "ready", transport: { kind: "stdio", command: words.command, args: [...words.args], ...at } };
@@ -71,12 +71,7 @@ export function nameOf(transport: McpTransport): string {
 		}
 		case "stdio": {
 			const named = transport.args.find((arg) => !arg.startsWith("-")) ?? transport.command;
-			return (
-				named
-					.split("/")
-					.filter((part) => part !== "")
-					.at(-1) ?? named
-			);
+			return lastName(named) || named;
 		}
 	}
 }

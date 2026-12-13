@@ -3,16 +3,24 @@
 // agents' tools take it (`pi__sessions__session__edit`, the subagent tool's spawn and configure; `/v1/worker`), and its
 // resolution to a `Location` with the machine's name. The server's checks decide the rest (Work there).
 
-import { type Ctx, invalid, nul, obj, opt, type P4Principal, type Static, str, union } from "@earendil-works/p4/v1";
+import {
+	type Ctx,
+	FolderPath,
+	invalid,
+	nul,
+	obj,
+	opt,
+	type P4Principal,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/p4/v1";
 import { Machines } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import type { SessionObjects } from "@earendil-works/p4/v1/worker/harness";
 
 /** Where an agent asks to work: a full path and a machine's id or name (left out: the one it works on); `null`: nowhere. */
-export const PlaceInput = union([
-	obj({ folder: str({ min: 1, max: 4096, pattern: "^/" }), machine: opt(str({ min: 1, max: 200 })) }),
-	nul(),
-]);
+export const PlaceInput = union([obj({ folder: FolderPath, machine: opt(str({ min: 1, max: 200 })) }), nul()]);
 
 /** Where an agent asks to work (see `PlaceInput`). */
 export type PlaceInput = Static<typeof PlaceInput>;
@@ -46,5 +54,5 @@ export async function placeOf(
 		);
 	const { machine, name } = named[0]!;
 	// A full path the schema checked: the server's checks decide the rest (Work there).
-	return { location: { machine, folder: to.folder as Location["folder"] }, name };
+	return { location: { machine, folder: to.folder }, name };
 }

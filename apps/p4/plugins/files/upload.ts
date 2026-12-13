@@ -18,7 +18,9 @@ import {
 	contribute,
 	type FacetHost,
 	isChordError,
+	lastName,
 	type P4Principal,
+	parentPath,
 	type Reference,
 	reportError,
 	uuidv7,
@@ -59,10 +61,9 @@ async function upload(
 	if (started.kind === "refused") return started.response;
 	const { at, machine, path, lost, working, release } = started.transfer;
 	// The address names the new file: its folder and its name (the router refuses `.`, `..` and `/` in a name).
-	const slash = path.lastIndexOf("/");
-	const folder = slash === 0 ? "/" : path.slice(0, slash);
-	const name = path.slice(slash + 1);
-	if (name === "") {
+	const folder = parentPath(path);
+	const name = lastName(path);
+	if (folder === undefined || name === "") {
 		release();
 		return { kind: "error", status: 400 };
 	}

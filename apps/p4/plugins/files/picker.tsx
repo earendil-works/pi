@@ -20,7 +20,14 @@
 // popover or sheet holds it.
 
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, matchesWords, type WorkspaceId, withAbortSignal, withCancel } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT,
+	isFullPath,
+	matchesWords,
+	type WorkspaceId,
+	withAbortSignal,
+	withCancel,
+} from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	CheckIcon,
@@ -118,7 +125,7 @@ function PickerBody({
 	const home = homeRead?.kind === "found" ? homeRead.home : undefined;
 	const failureText = useFailureText();
 	// The caller's text: the start when it is a full path (the server checks it again).
-	const fromStart = start?.startsWith("/") === true ? start : undefined;
+	const fromStart = start !== undefined && isFullPath(start) ? start : undefined;
 	const [place, setPlace] = useState<Place>(
 		fromStart === undefined ? { kind: "home" } : { kind: "start", path: fromStart },
 	);

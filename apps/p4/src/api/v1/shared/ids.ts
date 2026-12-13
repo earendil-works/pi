@@ -5,6 +5,7 @@
 // The base declares them, as its principals and the page's address hold them; `/v1` exports this module's names.
 
 import { type Brand, int, str } from "@earendil-works/chord";
+import { FULL_PATH_PATTERN } from "./full-paths.ts";
 
 /** A workspace's id. Made by the things layer's make (a workspace's line) and the page's address parser. */
 export type WorkspaceId = Brand<string, "workspace">;
@@ -102,9 +103,12 @@ export function epochPlus(at: EpochMs, ms: number): EpochMs {
 /** No time: a time column's value while nothing happened yet (0, before every real time; never `NULL`). */
 export const NO_TIME = 0 as EpochMs;
 
-/** A full folder path on a machine (POSIX: starting with `/`), checked by its schema at the wire. */
+/**
+ * A full folder path on a machine, in its system's spelling (`/home/anna`, `C:\Users\anna`: `full-paths.ts`), checked by
+ * its schema at the wire.
+ */
 export type FolderPath = Brand<string, "folder">;
-export const FolderPath = str<FolderPath>({ min: 1, max: 4096, pattern: "^/" });
+export const FolderPath = str<FolderPath>({ min: 1, max: 4096, pattern: FULL_PATH_PATTERN });
 
 /** A sign-in's id: made only by the sign-in plugin's `issue`, read off a token by its parse (`signInOf`). */
 export type SignInId = Brand<string, "signIn">;

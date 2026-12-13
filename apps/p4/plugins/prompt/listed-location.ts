@@ -2,7 +2,7 @@
 // folder on it or the machine's home; and a location's key, for the worker's maps of what it keeps per location. Data
 // only: the server, the worker and the page import it.
 
-import { type FolderPath, str } from "@earendil-works/p4/v1";
+import { type FolderPath, FULL_PATH_PATTERN, str } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 
@@ -10,7 +10,7 @@ import type { Location } from "@earendil-works/p4/v1/harness";
 export const ListedMachine = MachineId;
 
 /** A location's folder in params: a full path, or `""` for the machine's home (where a new session starts there). */
-export const ListedFolder = str<FolderPath | "">({ max: 4096, pattern: "^(/|$)" });
+export const ListedFolder = str<FolderPath | "">({ max: 4096, pattern: `^$|${FULL_PATH_PATTERN}` });
 
 /** The machine's home as a `ListedFolder`. */
 export const HOME_FOLDER = "";

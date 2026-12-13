@@ -634,6 +634,27 @@ export { NAME_MAX, Pi, Workspace, type WorkspaceKind } from "../../things/worksp
 export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./shared/agent-names.ts";
 export { checkValue } from "./shared/check-value.ts";
 export { described } from "./shared/described.ts";
+// Full paths on a machine by its system's rules (POSIX, Windows): taken apart, joined, shortened alike everywhere.
+export {
+	FULL_PATH_PATTERN,
+	fileUrlPath,
+	fromHome,
+	isFullPath,
+	lastName,
+	normalPath,
+	type PathParts,
+	type PathRules,
+	POSIX_PATHS,
+	parentPath,
+	pathBelow,
+	pathOf,
+	pathParts,
+	pathRules,
+	pathSegments,
+	resolvedPath,
+	segmentsPath,
+	WINDOWS_PATHS,
+} from "./shared/full-paths.ts";
 export {
 	CallerKey,
 	EpochMs,
