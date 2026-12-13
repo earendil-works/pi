@@ -4751,8 +4751,9 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   took ("exit 1 · 2.3s"), and its `description` (left out: why it failed, else the first line of the card's `input`),
   opening to its `input` (left out: the arguments as JSON) and its `output` (left out: its text, in the card's
   `outputLanguage` when it gives one, or for a failure without text its error diagnostics' words; `null`: nothing;
-  `detail` in its place where the card has one; an image result as its images), as code with a copy button, code in a
-  language colored where it shows (`CodeText`; a failure's error and a command's output plain); under them Durable's warnings ("Output truncated…") and a read cut
+  `detail` in its place where the card has one; an image result as its images), as code with a copy button, its lines
+  whole (a long one scrolls sideways inside the block, never wrapped), the first 12 of longer code until Show more,
+  code in a language colored where it shows (`CodeText`; a failure's error and a command's output plain); under them Durable's warnings ("Output truncated…") and a read cut
   short ("Showing lines 1-2000 of 5000", an info note coded `truncated`, its hint to the model left out), each a quiet
   line, its other info notes left out. A picture (a result's, a message's) opens the transcript's viewer (Elanor's
   `ImageViewer`) as a sheet, Back closing it, stepping through all of that result's or message's pictures. Its piece

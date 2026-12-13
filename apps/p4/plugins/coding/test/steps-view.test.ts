@@ -6,8 +6,8 @@
 // opened; the line keeps `aria-expanded` while the view shows its run, and drops it once the view closes; a line turned
 // back to a step opens the view at that step, opened (`/<step>` in the address); a step opens to its Input and Output as
 // code (a tool without a card: its arguments as JSON, its text), a failed one marked failed and opening to its Error
-// (marked as one), described by its failure's first line; a long output wraps its lines, cut to its first ones until Show more opens it, nothing in it
-// scrolling; while the run goes on, its new steps come into the open view. Skipped without `P4_BROWSER_TESTS=1` and
+// (marked as one), described by its failure's first line; a long output keeps its lines whole, a long one scrolling
+// sideways in its block (never wrapped, nothing scrolling down), cut to its first 12 until Show more opens it; while the run goes on, its new steps come into the open view. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -247,6 +247,10 @@ for (const { name, viewport, phone } of LOOKS) {
 					opened[1]?.startsWith("Output") && opened[1].includes("building\n2 passed"),
 					`its output: ${opened[1]}`,
 				);
+				// The first panel opened for good: while it grows, the second step's button moves under the click.
+				await page.browser.wait(
+					`document.querySelector("[data-transcript-steps]").getAnimations({ subtree: true }).length === 0`,
+				);
 				await page.browser.click(`${item(failed)} button`);
 				await page.browser.wait(
 					`${sections(failed!)}.some((text) => text.startsWith("Error") && text.includes("lint: 3 problems"))`,
@@ -264,7 +268,7 @@ for (const { name, viewport, phone } of LOOKS) {
 			}
 		});
 
-		it("a long output wraps its lines and shows its first ones until Show more, scrolling nowhere", async () => {
+		it("a long output keeps its lines whole, scrolling sideways in its block, its first ones until Show more", async () => {
 			const { w } = await areaWorld(viewport);
 			try {
 				const { page } = w;
@@ -282,21 +286,26 @@ for (const { name, viewport, phone } of LOOKS) {
 				await page.browser.wait(
 					`document.querySelector("[data-transcript-steps]").getAnimations({ subtree: true }).length === 0`,
 				);
-				// Nothing in the output scrolls, sideways or down: the long line wraps, the rest is cut.
-				const scrolls = `[...document.querySelectorAll('${output} *')].some((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== "visible" && getComputedStyle(e).overflowX !== "hidden" || e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== "visible" && getComputedStyle(e).overflowY !== "hidden")`;
-				assert.equal(await page.browser.evaluate(scrolls), false, "nothing scrolls in the output");
+				// Its long line whole: the code's scroller goes sideways, nothing scrolls down, nothing else sideways.
+				const sideways = `[...document.querySelectorAll('${output} *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && !["visible", "hidden", "clip"].includes(getComputedStyle(e).overflowX))`;
+				assert.equal(
+					await page.browser.evaluate(
+						`${sideways}.every((e) => e.closest("[data-code-snippet]") !== null) && ${sideways}.length > 0`,
+					),
+					true,
+					"the long line scrolls sideways inside its block",
+				);
+				const down = `[...document.querySelectorAll('${output} *')].some((e) => e.scrollHeight > e.clientHeight + 1 && !["visible", "hidden", "clip"].includes(getComputedStyle(e).overflowY))`;
+				assert.equal(await page.browser.evaluate(down), false, "nothing scrolls down in the output");
+				const code = `document.querySelector('${output} code')`;
+				const drawn = `${code}.textContent.split("\\n").length`;
+				assert.equal(await page.browser.evaluate(drawn), 12, "its first lines only");
 				const box = `document.querySelector('${output} [data-step-code]')`;
-				const cutHeight = await page.browser.evaluate<number>(`${box}.clientHeight`);
-				assert.ok(cutHeight < (await page.browser.evaluate<number>(`${box}.scrollHeight`)), "its first lines only");
 				const toggle = `${output} button[aria-expanded]`;
 				assert.equal(await page.browser.text(toggle), "Show more");
 				await page.browser.click(toggle);
 				await page.browser.wait(`${box}.dataset.stepCode === "open"`);
-				assert.equal(
-					await page.browser.evaluate(`${box}.clientHeight === ${box}.scrollHeight`),
-					true,
-					"opened, all of it",
-				);
+				assert.equal(await page.browser.evaluate(drawn), 41, "opened, all of it");
 				assert.equal(await page.browser.text(toggle), "Show less");
 				await page.browser.click(toggle);
 				await page.browser.wait(`${box}.dataset.stepCode === "cut"`);
