@@ -3,8 +3,9 @@
 // at the gesture's first measured move (`drag-gesture.ts`), drags the drawer open once it is `SHOW` past that,
 // following the finger 1:1 from there; on release it settles by fling velocity, else by position (past half open),
 // with a duration that continues the finger's speed. Settled open, it opens through the frame's sheet (`onOpen`, as
-// ☰ does: `sheet.open("rail")`), so Back closes it as after ☰; settled back, it goes. While the finger drags it the
-// drawer is mounted (`swiping`) and moved by inline styles over its CSS; they go once it has settled. A drag that
+// ☰ does: `sheet.open("rail")`), so Back closes it as after ☰; settled back, it closes. While the finger drags it the
+// drawer is open (`swiping`; it stays mounted, hidden, while closed) and moved by inline styles over its CSS; they go
+// once it has settled open, or, settled back, at its next open. A drag that
 // ends otherwise (`touchcancel`: the system took the touch, the page hidden or navigating) puts it back at once, no
 // frame drawn.
 //
@@ -15,7 +16,7 @@
 // while text is selected. A drag the browser scrolls anyway (one that interrupts a fling has no cancelable move) gives
 // the touch up.
 
-import { type RefCallback, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type RefCallback, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FLING, SETTLE_EASING, settleDuration, trackDrags } from "./drag-gesture.ts";
 
 /** Fields where a horizontal drag moves a caret, selects text or moves a slider. */
@@ -70,7 +71,7 @@ function ownsDrags(target: Element): boolean {
 
 /**
  * The swipe (see the file's head) while `enabled` (a phone), never while the drawer's sheet is `open`. `main` goes on
- * the main area, `popup` and `backdrop` (ref callbacks) on the drawer's; `swiping`: mount the drawer.
+ * the main area, `popup` and `backdrop` (ref callbacks) on the drawer's; `swiping`: open the drawer.
  */
 export function useRailSwipe({
 	enabled,
@@ -98,8 +99,8 @@ export function useRailSwipe({
 	/** A settled-open drawer waiting for its sheet: hands back once it is open. */
 	const waiting = useRef<(() => void) | undefined>(undefined);
 
-	// The drawer mounted for a swipe: painted where the finger is as it attaches, before the browser draws it (else it
-	// shows open for a frame); the backdrop attaches first.
+	// The drawer attached during a swipe: painted where the finger is, before the browser draws it (else it shows open
+	// for a frame); the backdrop attaches first.
 	const popupRef = useCallback((element: HTMLDivElement | null) => {
 		popup.current = element;
 		paint(active.current, element, backdrop.current);
@@ -108,9 +109,20 @@ export function useRailSwipe({
 		backdrop.current = element;
 	}, []);
 
-	// The sheet open: a drawer settled open hands back to its CSS.
+	// The drawer shown for a swipe (kept mounted, it was hidden, so a paint before measured nothing): painted where the
+	// finger is before the browser draws it.
+	useLayoutEffect(() => {
+		if (swiping) paint(active.current, popup.current, backdrop.current);
+	}, [swiping]);
+
+	// The sheet open: a drawer settled open hands back to its CSS; one opened by ☰ drops what a swipe settled back left.
 	useEffect(() => {
-		if (open) waiting.current?.();
+		if (!open) return;
+		if (waiting.current !== undefined) {
+			waiting.current();
+			return;
+		}
+		if (active.current === undefined) unstyled(popup.current, backdrop.current);
 	}, [open]);
 
 	useEffect(() => {
@@ -128,16 +140,12 @@ export function useRailSwipe({
 		/** A drawer settled open: its inline styles go, it is its CSS's again (the sheet's open drawer). */
 		const handBack = () => {
 			finish();
-			for (const element of [popup.current, backdrop.current]) {
-				element?.style.removeProperty("transition");
-				element?.style.removeProperty("transform");
-				element?.style.removeProperty("opacity");
-			}
+			unstyled(popup.current, backdrop.current);
 			setSwiping(false);
 		};
 		/**
-		 * The drawer back where it was, at once: held out of sight until it unmounts (its CSS would draw it open for the
-		 * frame before).
+		 * The drawer back where it was, at once: held out of sight until its next open (its CSS would draw it open for
+		 * the frame before it is hidden).
 		 */
 		const putBack = () => {
 			const sign = active.current?.sign ?? 1;
@@ -245,10 +253,21 @@ export function useRailSwipe({
 	return { swiping, main, popup: popupRef, backdrop: backdropRef };
 }
 
-/** Paints the drawer `swipe.dragged` px open; nothing before it is mounted (its mount paints it then). */
+/** The drawer's popup and backdrop as their CSS draws them: a swipe's inline styles gone. */
+function unstyled(popup: HTMLElement | null, backdrop: HTMLElement | null): void {
+	for (const element of [popup, backdrop]) {
+		element?.style.removeProperty("transition");
+		element?.style.removeProperty("transform");
+		element?.style.removeProperty("opacity");
+	}
+}
+
+/** Paints the drawer `swipe.dragged` px open; nothing while it is hidden or detached (showing it paints it then). */
 function paint(swipe: Swipe | undefined, popup: HTMLElement | null, backdrop: HTMLElement | null): void {
 	if (swipe === undefined || popup === null) return;
 	const width = popup.getBoundingClientRect().width;
+	// Hidden (closed, kept mounted): nothing to measure; painted once it shows.
+	if (width === 0) return;
 	const progress = Math.min(1, Math.max(0, swipe.dragged / width));
 	popup.style.transition = "none";
 	popup.style.transform = `translateX(${(progress - 1) * width * swipe.sign}px)`;

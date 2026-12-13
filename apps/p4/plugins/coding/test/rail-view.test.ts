@@ -4,13 +4,13 @@
 // call, a rail without the coding plugin's sections); one header row (+ New and the rail's ⋯), no headings, each
 // session once, sessions then places then things; + New opens the add sheet at once (Recommended first), Back closes
 // it; levels' places by name and sessions by newest activity, a level
-// made appearing live; a click pushes the row's full path with the app kept and Back steps back; a place's Settings
-// from its ⋯ in one push; a project's + with Session opening the start screen there, Back returning; on a phone ☰ opens
+// made appearing live; a click steps to the row's full path with the app kept (its arrival address pushed, then
+// replaced) and Back steps back; a place's Settings from its ⋯ in one step; a project's + with Session opening the start screen there, Back returning; on a phone ☰ opens
 // the drawer as one entry, Back closes it, a pick navigates leaving no drawer entry; a guest of one session sees the
 // levels above it as text and no + New; the row menu on right click and ⋯ (desktop) and from its ⋯ as the row's sheet
 // (phone; Back closes it first), its Rename in place (no Save) and Archive; a place opening with another app: its icon
-// labelled, a click on it leaves the coding app for that app in one push, Back returns, a session below it stays in the
-// coding app with no "Open in" in its ⋯, and no link while that place's Opens with is on its way; a place
+// labelled, a click on it leaves the coding app for that app in one step, Back returns, a session below it stays in the
+// coding app with no "Open in" in its ⋯, its link by id at once and its mark once its own facts are in; a place
 // opening with Home: its name whole or cut but always shown, Home's small mark after it in its link, a tap on the mark
 // opening Home there, its ⋯ "Open in Coding" showing it in the coding app once; a plugin's section, its rows open and
 // have their menus, the main area's gear opens the Settings face and Back returns; a plugin's thing rows and sessions
@@ -83,12 +83,12 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(await browser.evaluate(itemsAt(w.pi)), [w.loose, later, alpha, w.p3]);
 			await browser.click(`[data-coding-fold='${w.p3}']`);
 			await browser.wait(`document.querySelector("[data-coding-row='${w.deployFix}']") !== null`);
-			// One push straight to the app's address: no address without the app replaced in place after it.
+			// One step: the row's arrival address pushed, replaced in place by the app's full address once it is located.
 			await browser.evaluate(RECORD_NAVS);
 			await browser.click(`[data-coding-row='${w.deployFix}']`);
 			await browser.wait(`${HERE} === ${JSON.stringify(w.at([w.pi, w.p3, w.deployFix]))}`);
 			await browser.wait(`document.querySelector("[data-coding-session='${w.deployFix}']") !== null`);
-			assert.deepEqual(await browser.evaluate("window.navs"), ["push"]);
+			assert.deepEqual(await browser.evaluate("window.navs"), ["push", "replace"]);
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(w.at([w.pi]))}`);
 			assert.deepEqual(browser.errors, []);
@@ -98,7 +98,7 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("opens a place's Settings from its ⋯ in one push (desktop)", async () => {
+	it("opens a place's Settings from its ⋯ in one step (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
@@ -110,7 +110,8 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate(RECORD_NAVS);
 			await browser.click('[data-coding-action="pi.coding.settings"]');
 			await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, w.p3], "/-/~settings?app=pi.coding.app"))}`);
-			assert.deepEqual(await browser.evaluate("window.navs"), ["push"], "Settings opens in one push");
+			// Its arrival address pushed, then replaced by the full address: one step.
+			assert.deepEqual(await browser.evaluate("window.navs"), ["push", "replace"], "Settings opens in one step");
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -370,13 +371,10 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 				const settings = "[data-coding-action='pi.coding.settings']";
 				await browser.wait(shows(settings));
 				await browser.click(settings);
-				await browser.wait("window.calls.some((call) => call.act === 'navigate')");
+				await browser.wait("window.calls.some((call) => call.act === 'open')");
 				const calls = await browser.evaluate<{ act: string; arg: unknown }[]>("window.calls");
-				assert.equal(calls[0]?.act, "openMenu", "the menu asks the model it is given for what it needs");
-				assert.deepEqual(
-					calls.filter((call) => call.act === "navigate"),
-					[{ act: "navigate", arg: `/w/${RAIL.pi}/${RAIL.project}/-/~settings?app=pi.coding.app` }],
-				);
+				// The menu read the levels of the model it was given (the fixture's source), the move through its call.
+				assert.deepEqual(calls, [{ act: "open", arg: { kind: "workspace", workspace: RAIL.project } }]);
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await page.close(context);
@@ -525,7 +523,7 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("a place opening with another app in the rail", { skip: BROWSER_SKIP }, () => {
-	it("draws its icon, its row leaves the coding app in one push, a session below it stays; Back returns (desktop)", async () => {
+	it("draws its icon, its row leaves the coding app in one step, a session below it stays; Back returns (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/test-app"]);
 		try {
 			const { browser } = w.page;
@@ -552,7 +550,7 @@ describe("a place opening with another app in the rail", { skip: BROWSER_SKIP },
 			await browser.click(`[data-coding-row='${w.p3}']`);
 			await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, w.p3], `?app=${board}`))}`);
 			await browser.wait(shows(`[data-app="${board}"]`));
-			assert.deepEqual(await browser.evaluate("window.navs"), ["push"]);
+			assert.deepEqual(await browser.evaluate("window.navs"), ["push", "replace"]);
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
 			// A session below it stays in the coding app (only the place's own Opens with leaves), without the icon, and its
@@ -683,7 +681,8 @@ describe("a plugin's section in the rail", { skip: BROWSER_SKIP }, () => {
 				const start = w.at([w.pi, w.p3]);
 				await w.page.open(start);
 				const rail = viewport.phone ? "[data-coding-drawer]" : "[data-coding-sidebar]";
-				// The section's Hold is the frame's: it holds with the drawer never opened.
+				// The rail stays mounted (the phone's drawer keeps it while closed): the section holds with the drawer
+				// never opened.
 				await browser.wait("window.pinnedHeld !== undefined");
 				if (viewport.phone) {
 					await browser.wait(shows("[data-coding-rail-open]"));
@@ -806,7 +805,9 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 				await browser.wait(shows(`[data-coding-row='${w.loose}'][href]`));
 				await browser.wait(`${href} != null`);
 				const shown = await browser.evaluate<string>(href);
-				assert.ok(shown.startsWith(pathTo([w.pi, w.loose], "/t/")) && shown.endsWith("?app=pi.coding.app"), shown);
+				// Its target by id from the coding app: the page resolves it on arrival.
+				assert.ok(shown.endsWith(`/at/w/${w.loose}/t/${shown.split("/t/")[1]}`), shown);
+				assert.ok(shown.includes("/at/w/") && shown.endsWith("?from=pi.coding.app"), shown);
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await w.close();
@@ -829,9 +830,10 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 	});
 });
 
-// Astra, 4b round 1: a place opening with another app, its own Workspace still on its way, linked into the coding app.
-describe("a rail link before the app it opens in is known", { skip: BROWSER_SKIP }, () => {
-	it("gives no link until the place's Opens with is in, then the other app's (desktop)", async () => {
+// A place opening with another app links by its id at once (the page resolves the app on arrival); its mark waits for
+// its own facts.
+describe("a rail link before the place's own facts are in", { skip: BROWSER_SKIP }, () => {
+	it("links the place by id at once, draws its app's mark once its facts are in, and its tap opens that app (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/test-app"]);
 		try {
 			const { browser } = w.page;
@@ -855,11 +857,12 @@ describe("a rail link before the app it opens in is known", { skip: BROWSER_SKIP
 			const early = await browser.evaluate<string | null>(
 				`document.querySelector("[data-coding-row='${blog}']").getAttribute("href")`,
 			);
-			assert.equal(early, null, "no link while Blog's Opens with isn't in");
+			assert.ok(early?.endsWith(`/at/w/${blog}?from=pi.coding.app`), `a link by id at once: ${early}`);
+			assert.equal(await browser.evaluate(none(`[data-coding-row='${blog}'] [data-coding-opens-in]`)), true);
 			await releaseFrames(w.page);
-			await browser.wait(
-				`document.querySelector("[data-coding-row='${blog}']")?.getAttribute("href")?.endsWith("?app=${app}") === true`,
-			);
+			await browser.wait(shows(`[data-coding-row='${blog}'] [data-coding-opens-in]`));
+			await browser.click(`[data-coding-row='${blog}']`);
+			await browser.wait(`location.search === ${JSON.stringify(`?app=${app}`)}`);
 		} finally {
 			await w.close();
 		}

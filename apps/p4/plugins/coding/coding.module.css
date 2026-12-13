@@ -271,6 +271,11 @@
 	border-radius: 0;
 }
 
+/* Closed, the drawer stays mounted (`keepMounted`) and Base UI marks it `hidden`: the flex above would draw it anyway. */
+.drawer[hidden] {
+	display: none;
+}
+
 /* The drawer's head (app-frame.tsx): the chrome's app switcher, a row's height. */
 .railHead {
 	display: flex;
