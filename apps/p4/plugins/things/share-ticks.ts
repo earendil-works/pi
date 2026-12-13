@@ -5,7 +5,7 @@
 // are those the kinds here name in a tick (a thing's Share: its kind's), for people and for a session's agents apart,
 // each with its label from the kind's data (`KindView.roles`).
 
-import type { KindName, RoleValue, ThingId, WithTicks, WorkspaceId } from "@earendil-works/p4/v1";
+import type { KindName, RoleValue, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type Audience,
 	covers,
@@ -14,24 +14,23 @@ import {
 	NO_KIND,
 	ThingKindsView,
 	type Workspace,
-	withTicks,
 } from "@earendil-works/p4/v1";
-import { locatedThing, useHeld, useLocate, useThingHold, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { type Access, locatedThing, useHeld, useLocate, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 
 /**
  * The reference's methods Share holders call (setRole, unsetRole, setPrivate, invite, revokeInvite, makeGroup,
  * removeGroup).
  */
-export type ShareTicks = WithTicks<typeof Workspace, ["share"]>;
+export type ShareTicks = Access<typeof Workspace, "share">;
 
 /**
  * `workspace`'s Share where the reader may change roles of `thing` there (of the workspace itself when `thing` is
  * undefined): Share at `workspace`, and for a thing its row's `shares`; else `undefined`.
  */
 export function useShareTicks(workspace: WorkspaceId, thing: ThingId | undefined): ShareTicks | undefined {
-	const held = useWorkspace(workspace);
-	const here = withTicks(held.kind === "ready" ? held.ref : undefined, "share");
+	const held = useWorkspace(workspace, NO_READ);
+	const here = held.kind === "ready" ? held.held.can.share : undefined;
 	const located = useLocate(thing === undefined ? undefined : { workspace, thing });
 	if (here === undefined || thing === undefined) return here;
 	return locatedThing(located)?.shares === true ? here : undefined;
@@ -48,14 +47,15 @@ export type PluginRoles = Readonly<Record<Audience, readonly RoleValue[]>>;
 export function usePluginRoles(
 	at: { readonly workspace: WorkspaceId; readonly kind: KindName | undefined } | undefined,
 ): PluginRoles {
-	const kinds = useWatch(useHeld(ThingKindsView, at === undefined ? undefined : {})?.kinds);
+	const view = useHeld(ThingKindsView, at === undefined ? undefined : {}, KINDS);
+	const kinds = view.kind === "ready" ? view.held.data.kinds : undefined;
 	// The management listing (a place's Share): a thing the reader manages without being let in on has its roles too.
-	const listed = useThingHold(
+	const listed = useHeld(
 		ManagedThingsList,
 		at === undefined || at.kind !== undefined ? undefined : { workspace: at.workspace, kind: NO_KIND, from: "" },
 		LIST,
 	);
-	const rows = useWatch(listed.kind === "ready" ? listed.ref.list : undefined)?.rows;
+	const rows = listed.kind === "ready" ? listed.held.data.list.rows : undefined;
 	const kind = at?.kind;
 	return useMemo(() => {
 		if (kinds === undefined) return NO_ROLES;
@@ -78,8 +78,14 @@ function rolesOf(kind: KindView | undefined, audience: Audience): readonly RoleV
 	return kind.roles.filter((role) => named.has(role.name));
 }
 
-/** The management listing's hold names its list: the first answer carries it. */
-const LIST = { follow: ["list"] } as const;
+/** The management listing's hold reads its list: the first answer carries it. */
+const LIST = ["list"] as const;
+
+/** What the roles read of the kinds' data. */
+const KINDS = ["kinds"] as const;
+
+/** A hold reading no member. */
+const NO_READ = [] as const;
 
 /** No plugin roles: one shared empty answer. */
 const NO_ROLES: PluginRoles = { people: [], agents: [] };

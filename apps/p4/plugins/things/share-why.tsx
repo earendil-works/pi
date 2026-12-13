@@ -7,7 +7,8 @@
 import { Text } from "@earendil-works/elanor-react";
 import type { RoleValue, ShareRow, ShareSetter, WorkspaceId } from "@earendil-works/p4/v1";
 import { thingsMessages as messages, Workspace } from "@earendil-works/p4/v1";
-import { useMessages, useMessageText, useNames, useThingHold, useWatch } from "@earendil-works/p4/v1/web";
+import { useMessages, useMessageText, useNames } from "@earendil-works/p4/v1/web";
+import { useWorkspaceInfo } from "./workspace-info.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { roleText } from "./share.ts";
@@ -49,8 +50,7 @@ export function WhyLine({
 function useWhere(from: WorkspaceId | null, onThing: boolean): string | undefined {
 	const { t } = useMessages(page);
 	const names = useNames();
-	const held = useThingHold(Workspace, from === null ? undefined : { workspace: from });
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const info = useWorkspaceInfo(from);
 	if (from === null) return onThing ? t("whereThing") : t("whereHere");
 	return info === undefined ? undefined : t("whereAt", names.place(info.kind, info.name));
 }

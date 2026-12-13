@@ -80,6 +80,9 @@ function MeHold() {
 
 /** Pi, held for the page's life (an app drawn at home, with no path, reads it there). */
 function PiHold() {
-	useWorkspace(PI_WORKSPACE);
+	useWorkspace(PI_WORKSPACE, NO_READ);
 	return null;
 }
+
+/** A hold reading no member. */
+const NO_READ = [] as const;

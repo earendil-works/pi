@@ -63,7 +63,10 @@ export type ThingViewProps<K extends AnyKind = AnyKind, R extends Read<K["contra
  * (`readOnly`: the screen showing it writes elsewhere, as a level's settings screen does for a thing from above, target
  * §20 rule 2).
  */
-export type ThingSettingsProps<K extends AnyKind = AnyKind> = ThingViewProps<K> & { readonly readOnly: boolean };
+export type ThingSettingsProps<
+	K extends AnyKind = AnyKind,
+	R extends Read<K["contract"]> = readonly [],
+> = ThingViewProps<K, R> & { readonly readOnly: boolean };
 
 /**
  * One way to look at things of a kind: its id, its title under "Open with", where it sits, its component, the state
@@ -122,15 +125,26 @@ type IdAt<W extends readonly ViewId[], I> = I extends keyof W ? W[I] & ViewId : 
 
 /**
  * What `thingPage` takes: the kind's title and icon, its views (exactly the ids the kind declares, in its order: the
- * first is the default), its Settings part and make step.
+ * first is the default), its Settings part and its status line, each with the members it reads (`settingsRead`,
+ * `statusRead`: members every reader of the part has; a member only some readers have a tick for is watched through
+ * `held.can.<tick>?.member`), and its make step.
  */
-export type ThingPageParts<K extends AnyKind, Vs extends readonly AnyThingView[] = readonly AnyThingView[]> = {
+export type ThingPageParts<
+	K extends AnyKind,
+	Vs extends readonly AnyThingView[] = readonly AnyThingView[],
+	SR extends Read<K["contract"]> = readonly [],
+	TR extends Read<K["contract"]> = readonly [],
+> = {
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
 	readonly views: Vs & ThingViews<K, Vs>;
-	readonly Settings?: ComponentType<ThingSettingsProps<K>>;
+	readonly Settings?: ComponentType<ThingSettingsProps<K, NoInfer<SR>>>;
+	/** The members the Settings part reads, its `held.data`. */
+	readonly settingsRead?: SR;
 	/** A one-line status under the thing's name on its Settings face ("Signed in", "Last backup 5 min ago"). */
-	readonly Status?: ComponentType<ThingSettingsProps<K>>;
+	readonly Status?: ComponentType<ThingSettingsProps<K, NoInfer<TR>>>;
+	/** The members the status line reads, its `held.data`. */
+	readonly statusRead?: TR;
 	readonly Make?: ComponentType<MakeProps<InputOf<K>>>;
 	/**
 	 * An `override` kind's words for what hiding one from above means at a place: none of the kind from above applies
@@ -252,18 +266,19 @@ export const PluginTitles = thingsPlugin.registry<PluginTitle, ReadonlyMap<Plugi
  * its views get the thing held with what they read. Without `parts` the kind is registered only (a kind with no UI of
  * its own).
  */
-export function thingPage<K extends AnyKind, const Vs extends readonly AnyThingView[]>(
-	self: FacetSelf,
-	Kind: K,
-	parts?: ThingPageParts<K, Vs>,
-): void {
+export function thingPage<
+	K extends AnyKind,
+	const Vs extends readonly AnyThingView[],
+	const SR extends Read<K["contract"]> = readonly [],
+	const TR extends Read<K["contract"]> = readonly [],
+>(self: FacetSelf, Kind: K, parts?: ThingPageParts<K, Vs, SR, TR>): void {
 	if (parts === undefined) {
 		collect(self, ThingPages, [
 			{ kind: Kind.name, info: Kind.info, contract: Kind.contract, reads: NO_READS, views: [] },
 		]);
 		return;
 	}
-	const { title, Icon, Settings, Status, Make, hiddenLine, face } = parts;
+	const { title, Icon, Settings, settingsRead, Status, statusRead, Make, hiddenLine, face } = parts;
 	// `ThingViews` checked each entry against its own piece and read set.
 	const views = parts.views as unknown as readonly ThingView<K, unknown>[];
 	checkViews(Kind.name, "thingPage", Kind.info.views, views);
@@ -277,8 +292,8 @@ export function thingPage<K extends AnyKind, const Vs extends readonly AnyThingV
 		title,
 		Icon,
 		views: views.map((view) => hostedEntry({ ...view, View: holding(Kind, view.View, view.read ?? NO_READ) })),
-		...(Settings === undefined ? {} : { Settings: holdingSettings(Kind, Settings) }),
-		...(Status === undefined ? {} : { Status: holdingSettings(Kind, Status) }),
+		...(Settings === undefined ? {} : { Settings: holdingSettings(Kind, Settings, settingsRead) }),
+		...(Status === undefined ? {} : { Status: holdingSettings(Kind, Status, statusRead) }),
 		// The page hands a kind's make step only input of the kind's own schema.
 		...(Make === undefined ? {} : { Make: Make as ComponentType<MakeProps<unknown>> }),
 		...(hiddenLine === undefined ? {} : { hiddenLine }),
@@ -374,17 +389,24 @@ function holding<K extends AnyKind, P>(
 }
 
 /**
- * A kind's Settings part, holding the thing: it has no piece of its own, so it gets the route of no segments; and
- * whether its embedding shows its values only. Keyed by the thing, as a view.
+ * A kind's Settings part (or its status line), holding the thing with what it reads: it has no piece of its own, so it
+ * gets the route of no segments; and whether its embedding shows its values only. Keyed by the thing, as a view. It
+ * draws nothing while it loads and where the reader can't read the thing (a Settings face shows its own rows around it:
+ * no "Not available" inside them), the failure's words when failed.
  */
-function holdingSettings<K extends AnyKind>(
+function holdingSettings<K extends AnyKind, R extends Read<K["contract"]>>(
 	Kind: K,
-	Settings: ComponentType<ThingSettingsProps<K>>,
+	Settings: ComponentType<ThingSettingsProps<K, R>>,
+	given: R | undefined,
 ): ComponentType<SettingsPartTarget> {
+	// No read set: the part's `held.data` is empty, as its type (the default `readonly []`) says.
+	const read = given ?? (NO_READ as Read<K["contract"]> as R);
 	return function HeldSettings({ workspace, thing, readOnly }: SettingsPartTarget) {
 		// A kind's Settings part is drawn only for a thing of that kind.
 		const own = thing as IdOf<K>;
-		return drawn(useThing(Kind, workspace, own, NO_READ), (held) =>
+		const hold = useThing(Kind, workspace, own, read);
+		if (hold.kind === "unavailable") return null;
+		return drawn(hold, (held) =>
 			createElement(Settings, {
 				key: targetKey({ kind: "thing", workspace, thing: own }),
 				workspace,

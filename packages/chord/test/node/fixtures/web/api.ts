@@ -1,5 +1,6 @@
 // The web API of the browser tests (`@test/app/v1/web`): the `Panels` and `Parts` registries web plugins contribute,
-// the page's counter and beats, local objects of the page, and the server's desk, read or edited by admission.
+// `Late`, a registry only a test's plugin serves, the page's counter and beats, local objects of the page, and the
+// server's desk, read or edited by admission.
 
 import { defineRegistry, event, hostKind, int, local, method, remote, str } from "../../../../src/index.ts";
 
@@ -8,6 +9,9 @@ export const Panels = defineRegistry<string, readonly string[]>("test.panels", {
 
 /** Parts of the page: components (a function making an element), in plugin-name order. */
 export const Parts = defineRegistry<() => unknown, readonly (() => unknown)[]>("test.parts", { version: 1 });
+
+/** Titles in plugin-name order, served by no core facet: a test's plugin serves it once the page runs. */
+export const Late = defineRegistry<string, readonly string[]>("test.late", { version: 1 });
 
 /** The page's counter. */
 export const Counter = local("test.counter", {

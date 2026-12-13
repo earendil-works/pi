@@ -49,6 +49,7 @@ import {
 	grantOf,
 	linked,
 	loaded,
+	metered,
 	NOTES_EDITS,
 	NOTES_GRANTED,
 	Notes,
@@ -1029,6 +1030,177 @@ describe("host.registry and the host's close (fix round 1)", () => {
 		await host.close(context);
 		await flushed();
 		expect(outcome).toMatchObject({ code: "released", reason: "closed" });
+	});
+});
+
+describe("host.usableRegistry: the synchronous read (ERNDL-1744)", () => {
+	const Sum = defineRegistry<number, number>("app.sum", { version: 1 });
+	const SumV2 = defineRegistry<number, number>("app.sum", { version: 2 });
+	const Absent = defineRegistry<number, number>("app.absent", { version: 1 });
+	/** A host-lifetime contributor of `Sum` whose contribution `set` changes. */
+	const Term = local("app.term", { version: 1, params: {}, members: { set: method(int()) } });
+	/** `Sum`'s provider: the sum of its table; a negative entry makes `compose` throw. */
+	const summing = defineFacet((h) => {
+		h.serve(Sum, {
+			compose: (table) => {
+				if (table.some(({ value }) => value < 0)) throw new Error("negative");
+				return table.reduce((sum, { value }) => sum + value, 0);
+			},
+		});
+	});
+	const term = (initial: number) =>
+		defineFacet((h) =>
+			h.serve(Term, (_params, self) => {
+				const value = self.writable(initial);
+				self.contribute(Sum, value);
+				return {
+					set: async (next) => {
+						value.set(next);
+						return null;
+					},
+				};
+			}),
+		);
+
+	/**
+	 * Expects the synchronous read of `R` and `host.registry` to agree now: the same value object when it is usable,
+	 * else `undefined` and a rejection (its wait ends at a short deadline).
+	 */
+	async function agrees(host: ReturnType<typeof createHost>, R: typeof Sum): Promise<unknown> {
+		const now = host.usableRegistry(R);
+		const waited = host.registry(R, context, { readyTimeout: 20 });
+		if (now === undefined) {
+			await expect(waited).rejects.toBeDefined();
+			return undefined;
+		}
+		expect(await waited).toBe(now);
+		return now.value;
+	}
+
+	it("answers nothing before the publication, also before load and inside a setup", async () => {
+		const host = createHost(noErrors);
+		expect(host.usableRegistry(Sum)).toBeUndefined();
+		await expect(host.registry(Sum, context)).rejects.toMatchObject({ code: "not_ready" });
+		const inSetup: unknown[] = [];
+		await host.load(
+			[
+				{ name: "@app/sum", facet: summing },
+				{ name: "@app/probe", facet: defineFacet(() => void inSetup.push(host.usableRegistry(Sum))) },
+			],
+			context,
+		);
+		expect(inSetup).toEqual([undefined]);
+		expect(host.usableRegistry(Sum)?.value).toBe(0);
+		await host.close(context);
+	});
+
+	it("agrees with host.registry: served, not served, a version not served, a first compose that threw", async () => {
+		const host = createHost(noErrors);
+		await host.load(
+			[
+				{ name: "@app/sum", facet: summing },
+				{ name: "@app/term", facet: term(2) },
+			],
+			context,
+		);
+		expect(await agrees(host, Sum)).toBe(2);
+		expect(await agrees(host, Absent)).toBeUndefined();
+		// A reader newer than the provider: `contract_mismatch`, no value.
+		expect(await agrees(host, SumV2)).toBeUndefined();
+		await host.close(context);
+		// A facet's contribution is in the publication's first `compose`, which throws: no last good value.
+		const constantTerm = (value: number) => defineFacet((_h, self) => self.contribute(Sum, value));
+		const failing = createHost(noErrors);
+		await failing.load(
+			[
+				{ name: "@app/sum", facet: summing },
+				{ name: "@app/term", facet: constantTerm(-1) },
+			],
+			context,
+		);
+		expect(await agrees(failing, Sum)).toBeUndefined();
+		// It heals: the read answers the value at once.
+		await failing.reload(
+			[
+				{ name: "@app/sum", facet: summing },
+				{ name: "@app/term", facet: constantTerm(5) },
+			],
+			context,
+		);
+		expect(await agrees(failing, Sum)).toBe(5);
+		await failing.close(context);
+	});
+
+	it("keeps the last good value through a throwing compose, as host.registry does", async () => {
+		const host = createHost(noErrors);
+		await host.load(
+			[
+				{ name: "@app/sum", facet: summing },
+				{ name: "@app/term", facet: term(3) },
+			],
+			context,
+		);
+		expect(await agrees(host, Sum)).toBe(3);
+		await (await host.get(Term, {}, context)).set(-1, context);
+		expect(await agrees(host, Sum)).toBe(3);
+		await host.close(context);
+	});
+
+	it("follows a reload: recomposed, removed (nothing), served again; nothing after close", async () => {
+		const host = createHost(noErrors);
+		await host.load(
+			[
+				{ name: "@app/sum", facet: summing },
+				{ name: "@app/term", facet: term(1) },
+			],
+			context,
+		);
+		const first = host.usableRegistry(Sum);
+		expect(first?.value).toBe(1);
+		await host.reload(
+			[
+				{ name: "@app/sum", facet: summing },
+				{ name: "@app/term", facet: term(4) },
+			],
+			context,
+		);
+		await flushed();
+		// The same value object, at the new composition.
+		expect(host.usableRegistry(Sum)).toBe(first);
+		expect(await agrees(host, Sum)).toBe(4);
+		await host.reload([{ name: "@app/term", facet: term(4) }], context);
+		expect(await agrees(host, Sum)).toBeUndefined();
+		await host.reload(
+			[
+				{ name: "@app/sum", facet: summing },
+				{ name: "@app/term", facet: term(4) },
+			],
+			context,
+		);
+		expect(await agrees(host, Sum)).toBe(4);
+		// From the close's start, while its teardowns still run, as `host.registry` rejects then.
+		const closing = host.close(context);
+		expect(host.usableRegistry(Sum)).toBeUndefined();
+		await closing;
+		expect(host.usableRegistry(Sum)).toBeUndefined();
+		await expect(host.registry(Sum, context)).rejects.toMatchObject({ code: "released", reason: "closed" });
+	});
+
+	it("composes nothing more for reads of an unchanged registry (cost)", async () => {
+		const { telemetry, counts } = await metered();
+		const host = createHost({ ...noErrors, telemetry });
+		await host.load(
+			[
+				{ name: "@app/sum", facet: summing },
+				{ name: "@app/term", facet: term(1) },
+			],
+			context,
+		);
+		const value = host.usableRegistry(Sum);
+		const composes = counts()["chord.registry.composes"];
+		for (let index = 0; index < 100; index++) expect(host.usableRegistry(Sum)).toBe(value);
+		expect(counts()["chord.registry.composes"]).toBe(composes);
+		await host.close(context);
 	});
 });
 

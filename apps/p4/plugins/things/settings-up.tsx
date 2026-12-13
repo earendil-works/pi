@@ -21,8 +21,7 @@ export function SettingsUp({ to }: { readonly to: WorkspaceId | null | undefined
 	const { t } = useMessages(page);
 	const names = useNames();
 	const host = useViewHost();
-	const held = useWorkspaceIf(to);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const info = useWorkspaceInfo(to);
 	if (to === null || to === undefined || info?.present !== true) return null;
 	return (
 		<Button

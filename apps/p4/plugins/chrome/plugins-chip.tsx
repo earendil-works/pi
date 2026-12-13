@@ -7,43 +7,44 @@
 // owner never holds the object (the frame's page hold asks only for an owner).
 
 import { Chip, Link } from "@earendil-works/elanor-react";
-import type { Reference } from "@earendil-works/p4/v1";
 import { CodingApp } from "@earendil-works/p4/v1/coding";
 import { ControlPlugins } from "@earendil-works/p4/v1/control";
 import {
 	ErrorIcon,
+	type Hold,
 	homePath,
+	type Read,
 	useHeld,
 	useLinkHref,
-	useLive,
 	useMe,
 	useMessages,
-	useWatch,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
 import { type ChipState, chipState } from "./chip-state.ts";
 import { messages } from "./messages.ts";
 
 /**
- * The owner's `pi.control.plugins`, the page's one reference; `undefined` for anyone else and while it
- * loads.
+ * The owner's `pi.control.plugins`, the page's one reference, reading what `read` names; loading for anyone else (nothing
+ * held).
  */
-export function useOwnerPlugins(): Reference<typeof ControlPlugins> | undefined {
+export function useOwnerPlugins<const R extends Read<typeof ControlPlugins>>(read: R): Hold<typeof ControlPlugins, R> {
 	const me = useMe();
 	const owner = me?.kind === "person" && me.owner;
 	// Only an owner asks: the object admits nobody else, and a refused hold would be one more round trip per page.
-	const ref = useHeld(ControlPlugins, owner ? {} : undefined);
-	return useLive(ref);
+	return useHeld(ControlPlugins, owner ? {} : undefined, read);
 }
+
+/** What the chip reads. */
+const CHIP = ["marks", "failures"] as const;
 
 /** The chip's state for the page: none for anyone but an owner. */
 export function usePluginsChip(): ChipState {
-	const plugins = useOwnerPlugins();
-	const marks = useWatch(plugins?.marks);
-	const failures = useWatch(plugins?.failures);
-	if (marks === undefined || failures === undefined) return { kind: "none" };
-	return chipState(marks, failures);
+	const plugins = useOwnerPlugins(CHIP);
+	if (plugins.kind !== "ready") return NO_CHIP;
+	return chipState(plugins.held.data.marks, plugins.held.data.failures);
 }
+
+const NO_CHIP = { kind: "none" } as const;
 
 /** The coding app's Plugins page, in the home form (the app's id and its piece are the coding app's). */
 export const PLUGINS_PAGE = homePath(["~plugins"], { kind: "app", app: CodingApp });
@@ -100,6 +101,6 @@ export function PluginsChip({
  * at once.
  */
 export function OwnerPluginsHold() {
-	useOwnerPlugins();
+	useOwnerPlugins(CHIP);
 	return null;
 }

@@ -12,7 +12,7 @@
 
 import { useHost, watchStore } from "@earendil-works/chord/react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useErrorText } from "../../../things/texts.ts";
+import { messageOf, useErrorText } from "../../../things/texts.ts";
 import {
 	BACKGROUND_CONTEXT,
 	type Contract,
@@ -38,7 +38,8 @@ export const HELD_LINGER_CAP = 32;
 
 /**
  * One hold's answer: loading (its first load, a transient failure, no params or no id), unavailable (denied, revoked,
- * gone, or a member its holder reads not given by its grant: nothing of it is shown), failed (the host refused the
+ * gone, or a member its holder reads not given by its grant: nothing of it is shown; `why`, the refusal's words in the
+ * reader's language where the host refused with a message, as the machine rule does), failed (the host refused the
  * hold, the object is broken, or a member its holder reads failed: `error` in the reader's words), or ready with its
  * snapshot and whether its connection is current (`reconnecting`: a link drop or a rebind under way; the snapshot is
  * the last one, calls wait). A new object when its state, its rights or a read member's value changes, so it may be a
@@ -46,7 +47,7 @@ export const HELD_LINGER_CAP = 32;
  */
 export type Hold<C extends Contract, R extends Read<C> = readonly []> =
 	| { readonly kind: "loading" }
-	| { readonly kind: "unavailable" }
+	| { readonly kind: "unavailable"; readonly why: string | undefined }
 	| { readonly kind: "failed"; readonly error: string }
 	| { readonly kind: "ready"; readonly held: Held<C, R>; readonly connection: "current" | "reconnecting" };
 
@@ -275,13 +276,13 @@ function notReady(state: RefState, errorText: (error: unknown) => string): Hold<
 				case "waiting":
 					return LOADING;
 				case "denied":
-					return UNAVAILABLE;
+					return unavailableOf(state.cause.error, errorText);
 				case "broken":
 					return failedOf(state.cause.error, errorText);
 			}
 			break;
 		case "ended":
-			return UNAVAILABLE;
+			return unavailableOf(state.error, errorText);
 	}
 }
 
@@ -290,7 +291,13 @@ type Member = NativeWatchable<unknown> & { readonly value: unknown };
 
 const LOADING = { kind: "loading" } as const;
 
-const UNAVAILABLE = { kind: "unavailable" } as const;
+/** Unavailable with no words: a read member the grant doesn't give. */
+const UNAVAILABLE = { kind: "unavailable", why: undefined } as const;
+
+/** Unavailable by `error`: its message's words where it carries one (`messageOf`), else none; one per error and words. */
+const unavailableOf = answerCache((error: object, errorText: (error: unknown) => string) =>
+	messageOf(error) === undefined ? UNAVAILABLE : { kind: "unavailable" as const, why: errorText(error) },
+);
 
 /** A failure as a hold answers it: one answer per error and words. */
 function failedOf(error: unknown, errorText: (error: unknown) => string): Hold<Contract, Read<Contract>> {
