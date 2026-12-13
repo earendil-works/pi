@@ -273,15 +273,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a command's own text is never an exit",
 	},
 	{
-		rule: "a written file's chip is named without the tools' `@` spelling",
-		file: `${T}/coding-cards.tsx`,
-		find: 'label={path.replace(/^@/, "")}',
-		replace: "label={path}",
-		// The result after the answer, with the files plugin's chip and File pane, in a browser.
-		tests: ["plugins/files/test/pane.test.ts"],
-		fails: "@@a.txt",
-	},
-	{
 		rule: "a diff's context line is colored as the new side has it",
 		file: `${T}/diff-lines.tsx`,
 		find: "if (line.new !== undefined) return added.lines[line.new - added.from];",

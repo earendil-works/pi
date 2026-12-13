@@ -221,12 +221,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "No machine is available to you here.",
 	},
 	{
-		rule: "a tool card's path is spelled as the coding tools read it",
+		rule: "a tool card's file URL names its path",
 		file: `${F}/spot.ts`,
-		find: 'const named = spaced.startsWith("@") ? spaced.slice(1) : spaced;',
-		replace: "const named = spaced;",
+		find: "return decodeURIComponent(new URL(path).pathname);",
+		replace: "return path;",
 		tests: SPOT,
-		fails: "a tool's `@` path",
+		fails: "a file URL's path",
 	},
 	{
 		rule: "a cancelled upload lands nothing",

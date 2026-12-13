@@ -98,15 +98,14 @@ async function framedPage(w: FilesWorld, name: string): Promise<string | undefin
 }
 
 /**
- * A turn that wrote two files, `notes.md` (made here: a write's file exists) and `a.txt` in the tool's own spelling
- * (`@` before a path relative to the location), then answered.
+ * A turn that wrote two files, `notes.md` (made here: a write's file exists) and `a.txt`, then answered.
  */
 async function written(w: FilesWorld): Promise<void> {
 	await writeFile(join(w.dir, "notes.md"), "# Notes");
 	await w.page.server.host.root(async (ctx) => {
 		const answer = await ctx.get(TranscriptAnswer, { session: w.session });
 		await answer.call({ tool: "write", what: "notes", path: "notes.md", result: "Wrote notes.md" }, ctx);
-		await answer.call({ tool: "write", what: "a", path: "@a.txt", result: "Wrote a.txt" }, ctx);
+		await answer.call({ tool: "write", what: "a", path: "a.txt", result: "Wrote a.txt" }, ctx);
 		await answer.answer({ text: "Done." }, ctx);
 	}, context);
 }

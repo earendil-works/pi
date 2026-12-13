@@ -39,8 +39,7 @@ function FileResult({ call }: { readonly call: ToolCall }) {
 	const path = pathOf(call) ?? "";
 	return (
 		<div className={styles.result}>
-			{/* The coding tools' `@` before a path is a spelling (Durable's `normalizeToolPath`), not the file's name. */}
-			<PathChip label={path.replace(/^@/, "")} path={path} />
+			<PathChip label={path} path={path} />
 			{call.status === "done" ? <FilePreview path={path} session={call.session} /> : null}
 		</div>
 	);
