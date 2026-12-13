@@ -4,4 +4,4 @@
 // that its model is one a new session's agents there are offered (`modelOfferedCheck`, target §8).
 
 export { modelOfferedCheck } from "./choice-checks.ts";
-export { nearestDefaults } from "./defaults.ts";
+export { nearestDefaults } from "./defaults-store.ts";

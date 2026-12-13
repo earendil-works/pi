@@ -4,7 +4,9 @@
 // several processes at once;
 // `allocatedPerCall`, in a fresh process (its first measurement would count the JIT's first use), reads a few bytes at
 // most for a call that allocates nothing and about 32 for a call that keeps one small object, already at 10,000 calls:
-// the median of 5 readings, as `allocated` records it, since one reading can be off by tens of bytes either way.
+// the median of 5 readings, as `allocated` records it, since one reading can be off by tens of bytes either way;
+// `allocatedPerAwaitedCall` reads an awaited async call one after another: an async no-op's promise, and about 32 bytes
+// more for one that keeps one small object.
 
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
@@ -124,5 +126,24 @@ describe("allocatedPerCall", () => {
 		const { none, one } = JSON.parse(stdout) as { none: number; one: number };
 		assert.ok(none < 8, `${none} bytes per call allocating nothing`);
 		assert.ok(one > 16 && one < 64, `${one} bytes per call keeping one object`);
+	});
+});
+
+describe("allocatedPerAwaitedCall", () => {
+	it("reads an awaited async call's own allocation, and about 32 bytes more for one small object kept", async () => {
+		const script = [
+			`import { allocatedPerAwaitedCall } from ${JSON.stringify(MEMORY)};`,
+			"let sink = 0;",
+			"const kept = [];",
+			"const median = async (read) => { const all = []; for (let i = 0; i < 5; i++) all.push(await read()); return all.sort((a, b) => a - b)[2]; };",
+			// 100,000 calls: below that a reading may still count the unoptimized call's own frames.
+			"const none = await median(() => allocatedPerAwaitedCall(async () => { sink += 1; }, 100_000));",
+			"const one = await median(() => allocatedPerAwaitedCall(async () => { kept[0] = { sink }; }, 100_000));",
+			"console.log(JSON.stringify({ none, one }));",
+		].join("\n");
+		const { stdout } = await run(process.execPath, ["--input-type=module", "--conditions=source", "-e", script]);
+		const { none, one } = JSON.parse(stdout) as { none: number; one: number };
+		assert.ok(none < 200, `${none} bytes per awaited async no-op`);
+		assert.ok(one - none > 16 && one - none < 64, `${one - none} bytes more per call keeping one object`);
 	});
 });

@@ -1,6 +1,6 @@
-# shellcheck shell=sh # sourced by sh scripts only (measure.sh, ui-test-pi.sh)
+# shellcheck shell=sh # sourced by sh scripts only (measure.sh)
 # The Node the scripts run p4 and the stand-in Pi with (sourced, sets `node`): the one on the PATH (Node 26.3.1 or
-# newer), else nvm's default or Homebrew's, since Xcode's scheme actions run without a login shell.
+# newer), else nvm's default or Homebrew's.
 node=$(command -v node || true)
 if [ -z "$node" ] && [ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then
 	# shellcheck disable=SC1091

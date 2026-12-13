@@ -92,7 +92,8 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	// view, so the chrome puts its own into the bar while the failure shows.
 	const [failed, setFailed] = useState(false);
 	const own = !whole && !failed && page.kind === "app" && page.app.frame === "own";
-	// What an app's own bar gets: one object while the chip's state is the same, so its menu renders only for a change.
+	// What an app placing the chrome's items gets: one object while the chip's state is the same, so its menu renders
+	// only for a change.
 	const ownBar = useMemo(() => ({ chip }), [chip]);
 	// The chrome's own items, but for an app that places them itself.
 	const items = own

@@ -9,7 +9,7 @@
 // up).
 
 import { IconButton } from "@earendil-works/elanor-react";
-import { SettingsIcon, TitleRow, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { SettingsIcon, type TitleGear, TitleRow, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import { ChromeMenu, TitleBarItem, TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
 import { createContext, type ReactNode, useContext } from "react";
 import styles from "./coding.module.css";
@@ -42,9 +42,9 @@ export function MainHeader(props: HeaderProps) {
 /** The header in the window's title bar: its title, and its buttons, ⚙ and (on a phone) the statuses at the end. */
 function BarHeader({ mark, name, title, line, actions, gear, data }: HeaderProps) {
 	const { t } = useMessages(messages);
-	const settings = useContext(SettingsRoute);
 	const narrow = useNarrowViewport();
-	const on = gear === "only" || settings.shown;
+	const settingsGear = useTitleGear(name, gear);
+	const on = settingsGear !== undefined && (settingsGear.shown || settingsGear.only);
 	return (
 		<>
 			<TitleBarTitle
@@ -53,22 +53,22 @@ function BarHeader({ mark, name, title, line, actions, gear, data }: HeaderProps
 				title={
 					<>
 						<span className={styles.titleName}>{title ?? name}</span>
-						{on && gear !== "none" ? <span className={styles.titleFace}>{` · ${t("settings")}`}</span> : null}
+						{on ? <span className={styles.titleFace}>{` · ${t("settings")}`}</span> : null}
 					</>
 				}
 			/>
 			<TitleBarItem slot="trailing">
 				<span className={styles.barItems} {...data}>
 					{actions}
-					{gear === "none" ? null : (
+					{settingsGear === undefined ? null : (
 						<IconButton
-							aria-disabled={gear === "only" ? true : undefined}
-							aria-label={name === undefined ? t("settings") : t("settingsOf", name)}
+							aria-disabled={settingsGear.only ? true : undefined}
+							aria-label={settingsGear.label}
 							aria-pressed={on}
 							className={styles.gear}
-							data-coding-settings-gear={on ? "on" : "off"}
 							hierarchy="tertiary"
-							onClick={gear === "only" ? undefined : settings.shown ? settings.close : () => settings.open()}
+							onClick={settingsGear.only ? undefined : settingsGear.onToggle}
+							{...settingsGear.data}
 						>
 							<SettingsIcon />
 						</IconButton>
@@ -82,25 +82,13 @@ function BarHeader({ mark, name, title, line, actions, gear, data }: HeaderProps
 
 /** The header at the top of a frame another app places: one `TitleRow` in the band of the frame's tabs. */
 function FrameHeader({ mark, name, title, line, actions, gear, data }: HeaderProps) {
-	const { t } = useMessages(messages);
-	const settings = useContext(SettingsRoute);
-	const on = gear === "only" || settings.shown;
+	const settingsGear = useTitleGear(name, gear);
 	return (
 		<div className={styles.frameHead}>
 			<TitleRow
 				actions={actions}
 				data={data}
-				gear={
-					gear === "none"
-						? undefined
-						: {
-								label: name === undefined ? t("settings") : t("settingsOf", name),
-								shown: settings.shown,
-								only: gear === "only",
-								onToggle: settings.shown ? settings.close : () => settings.open(),
-								data: { "data-coding-settings-gear": on ? "on" : "off" },
-							}
-				}
+				gear={settingsGear}
 				level={2}
 				line={line}
 				mark={mark}
@@ -109,4 +97,19 @@ function FrameHeader({ mark, name, title, line, actions, gear, data }: HeaderPro
 			/>
 		</div>
 	);
+}
+
+/** The ⚙ of a header naming `name`, from the main area's Settings (`SettingsRoute`); none for `gear` "none". */
+function useTitleGear(name: string | undefined, gear: HeaderProps["gear"]): TitleGear | undefined {
+	const { t } = useMessages(messages);
+	const settings = useContext(SettingsRoute);
+	if (gear === "none") return undefined;
+	const on = gear === "only" || settings.shown;
+	return {
+		label: name === undefined ? t("settings") : t("settingsOf", name),
+		shown: settings.shown,
+		only: gear === "only",
+		onToggle: settings.shown ? settings.close : () => settings.open(),
+		data: { "data-coding-settings-gear": on ? "on" : "off" },
+	};
 }

@@ -52,7 +52,7 @@ import {
 	RunState as RunStateSchema,
 	SessionDefaultsKind,
 } from "../contract.ts";
-import { DefaultsStore } from "../defaults.ts";
+import { DefaultsStore } from "../defaults-store.ts";
 import type { Report } from "../own.ts";
 import { sessionsPlugin } from "../plugin.ts";
 import sessionsFacet from "../server.ts";

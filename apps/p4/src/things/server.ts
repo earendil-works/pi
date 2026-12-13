@@ -5,12 +5,13 @@
 // installed interface's owner and history), and the registries kinds and admissions meet in: `ThingKinds` (each kind's
 // data), `WorkspaceKinds` (each workspace kind's), `KindHooks` (their hooks), `ThingInterfaces` (each interface's owner
 // registration), `AccessHandles` (the store's index, decision 84), `PersonsRemoved` (the plugins' steps for removed
-// persons), `ThingCleanups` (the records' owners' steps for a deleted thing) and `ThingValueWriters` (each thing
-// value's owner's writer, `thing-value.ts`); and the things layer's workspace kind
-// `pi.things.pi`, the root.
+// persons), `ThingCleanups` (the records' owners' steps for a deleted thing), `ThingValueWriters` (each thing
+// value's owner's writer, `thing-value.ts`) and `ThingCalls` (the process's one count of running calls, `calls.ts`);
+// and the things layer's workspace kind `pi.things.pi`, the root.
 
 import { defineFacet, type KindName, keyedEntries, type TableItem } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";
+import { RunningCalls, ThingCalls } from "./calls.ts";
 import {
 	AccessHandles,
 	KindHooks,
@@ -46,6 +47,9 @@ import { Pi } from "./workspace.ts";
 import { serveWorkspace } from "./workspace-object.ts";
 
 export default defineFacet((host) => {
+	// The one count of running calls for the process (target §22): `pi.things` is the base's, never reloaded live.
+	const calls = new RunningCalls();
+	host.serve(ThingCalls, { compose: () => calls });
 	host.serve(ThingKinds, {
 		compose: (table, { report }) => byKind(keyedEntries(table, (info) => ({ [info.name]: info }), report)),
 	});

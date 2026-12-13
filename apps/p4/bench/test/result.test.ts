@@ -58,6 +58,7 @@ describe("metrics", () => {
 		printed(t);
 		const result = await written((results) => {
 			results.time("a time", [3, 1, 2]);
+			results.nanoseconds("a time per call", [95]);
 			results.opsPerSecond("a rate", [1000]);
 			results.memory("a memory", [1024 * 1024, 3 * 1024 * 1024]);
 			results.size("a size", [10]);
@@ -68,6 +69,7 @@ describe("metrics", () => {
 			result.metrics.map((metric) => [metric.name, metric.unit, metric.better, metric.threshold]),
 			[
 				["a time", "ms", "lower", { kind: "relative", share: 0.1 }],
+				["a time per call", "ns", "lower", { kind: "relative", share: 0.1 }],
 				["a rate", "ops/s", "higher", { kind: "relative", share: 0.1 }],
 				["a memory", "MiB", "lower", { kind: "absolute", amount: 0.5 }],
 				["a size", "bytes", "lower", { kind: "relative", share: 0.1 }],
@@ -79,7 +81,7 @@ describe("metrics", () => {
 			[result.metrics[0]!.median, result.metrics[0]!.min, result.metrics[0]!.max, result.metrics[0]!.n],
 			[2, 1, 3, 3],
 		);
-		assert.deepEqual([result.metrics[2]!.median, result.metrics[2]!.max], [3, 3]);
+		assert.deepEqual([result.metrics[3]!.median, result.metrics[3]!.max], [3, 3]);
 	});
 
 	it("keep a declared threshold, budget and cold run", async (t) => {

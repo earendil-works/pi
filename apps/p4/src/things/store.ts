@@ -42,6 +42,7 @@ import { ArchiveWrites } from "./archive.ts";
 import { archivedRows } from "./archived-lists.ts";
 import { openCaches } from "./caches.ts";
 import { callerOfKey } from "./callers.ts";
+import { ThingCalls } from "./calls.ts";
 import {
 	allOf,
 	type Checked,
@@ -196,6 +197,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const interfaces = self.registry(ThingInterfaces);
 		const personsRemovedSteps = self.registry(PersonsRemoved);
 		const cleanups = self.registry(ThingCleanups);
+		const runningCalls = self.registry(ThingCalls);
+		const calls = () => runningCalls.value;
 		// The machine's user names the owner's person at the first start.
 		const runtime = self.registry(ServerRuntime);
 		// Pi's id, for a group row's home: the queries run once the store is live, when `open` has made the World.
@@ -430,6 +433,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				[...hooks.value].filter(([, { value }]) => value.workspaceGone !== undefined).map(([name]) => name),
 			workspaceGoneOf: (kind) => hooks.value.get(kind)?.value.workspaceGone,
 			incarnation,
+			calls,
 		});
 		const lifecycle = serveLifecycle(self, {
 			hooks,
@@ -437,6 +441,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			cleanups,
 			recordOwners: (thing, ctx) => self.tx((tx) => records.owners(tx, thing), ctx),
 			incarnation,
+			calls,
 		});
 		const pendingRun = new PendingMakesRun(self, {
 			// A workspace's make stands once its line is there; a thing's once its row is.
@@ -450,6 +455,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			// Under the store's own context: a cancelled make's request still leaves its cleanup due.
 			retire: (row) => lifecycle.retire(row, live!),
 			incarnation,
+			calls,
 			// A job's finish runs on the live store (`live` set as it went live), under no context of its own.
 			count: (name) => live!.telemetry.metrics?.counter(name).add(1),
 		});

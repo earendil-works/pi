@@ -16,6 +16,8 @@ import {
 	deny,
 	type FacetHost,
 	type P4Principal,
+	PI_WORKSPACE,
+	type Reference,
 	type Static,
 	type ThingId,
 	ticksOf,
@@ -38,8 +40,8 @@ type Decision = Admission<ThingAdmitted>;
 
 /**
  * The admission of a kind's object (contract `contract`):
- * - the server is granted every tick of the contract while the thing exists (target §22: a gone thing's row denies
- *   server code that holds an old reference);
+ * - the server is granted every tick of the contract while the thing and the workspace it is held in exist (target
+ *   §22: a gone thing's row, or a gone holder workspace's line, denies server code that holds an old reference);
  * - anyone else what their answer for the thing in the workspace gives (through `Gives`, live), or denied with
  *   `notGiven` when they get nothing there or the thing is of another kind (an id held under the wrong contract);
  * - while the index reads the thing at another version of the kind than this contract's (its plugin just reloaded),
@@ -55,8 +57,9 @@ export function admitThing(contract: Contract) {
 		self: AdmitSelf,
 	): Watchable<Decision> => {
 		if (principal.kind === "server") {
-			return self.derive([serverRow(thing, self)], ([found]) =>
-				serverDecision(found, contract, () => allow({ granted: all, caller: SERVER })),
+			const store = self.get(ThingsStore, {});
+			return self.derive([serverRow(store, thing, self), holderLine(store, workspace, self)], ([found, holder]) =>
+				holder ? serverDecision(found, contract, () => allow({ granted: all, caller: SERVER })) : DENIED,
 			);
 		}
 		const caller = callerOfPrincipal(principal);
@@ -69,9 +72,24 @@ export function admitThing(contract: Contract) {
 }
 
 /** The server's admission reads the thing's row (target §22: a gone thing's row denies server code that holds it). */
-function serverRow(thing: ThingId, self: AdmitSelf): Watchable<Static<typeof ThingRow> | undefined> {
-	const row = self.liveQuery(self.get(ThingsStore, {}).things.one, { thing }, { first: 1 });
+function serverRow(
+	store: Reference<typeof ThingsStore>,
+	thing: ThingId,
+	self: AdmitSelf,
+): Watchable<Static<typeof ThingRow> | undefined> {
+	const row = self.liveQuery(store.things.one, { thing }, { first: 1 });
 	return self.derive([row], ([{ rows }]) => rows[0]);
+}
+
+/**
+ * Whether the workspace a server reference is held in still has its line (target §22: once it is gone, its kinds were
+ * told and its cleanup ran; a reference held there to a thing that lives on elsewhere starts no call writing for it).
+ */
+function holderLine(store: Reference<typeof ThingsStore>, workspace: WorkspaceId, self: AdmitSelf): Watchable<boolean> {
+	// Pi's alias names no stored line, and Pi is never removed.
+	if (workspace === PI_WORKSPACE) return constant(true);
+	const line = self.liveQuery(store.workspaces.one, { workspace }, { first: 1 });
+	return self.derive([line], ([{ rows }]) => rows.length > 0);
 }
 
 /**
@@ -155,6 +173,7 @@ export function thingName(
 	principal: P4Principal,
 	self: AdmitSelf,
 ): Watchable<string> {
-	if (principal.kind === "server") return self.derive([serverRow(thing, self)], ([found]) => found?.name ?? "");
+	if (principal.kind === "server")
+		return self.derive([serverRow(self.get(ThingsStore, {}), thing, self)], ([found]) => found?.name ?? "");
 	return self.derive([givesOf(workspace, principal, self)], ([answers]) => answers[thing]?.name ?? "");
 }

@@ -84,10 +84,12 @@ export function TextSizeHold() {
 		};
 		window.addEventListener("keydown", onKey, { capture: true });
 		window.addEventListener("storage", onStorage);
+		// The size stays at the unmount: an apply of the chrome mounts the next hold, which sets it again, and the frame
+		// takes the main area's position after this cleanup, so a size undone here would rewrap the content first and lose
+		// the person's place (`test/entry-scroll-apply.test.ts`). A chrome gone for good leaves it until the page reloads.
 		return () => {
 			window.removeEventListener("keydown", onKey, { capture: true });
 			window.removeEventListener("storage", onStorage);
-			document.documentElement.style.removeProperty("font-size");
 		};
 	}, []);
 	return null;

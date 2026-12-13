@@ -28,7 +28,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { assertPlans, pages, recorded } from "../../../test/things/plans.ts";
 import { THINGS } from "../../../test/things/world.ts";
 import { AgentKind, SessionDefaultsKind } from "../contract.ts";
-import { DefaultsStore } from "../defaults.ts";
+import { DefaultsStore } from "../defaults-store.ts";
 import { sessionChoices } from "../references.ts";
 import sessionsFacet from "../server.ts";
 import { AgentStore } from "../store.ts";

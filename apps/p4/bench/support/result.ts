@@ -20,7 +20,7 @@ import { allocatedPerCall } from "./memory.ts";
 export type Unit = (typeof UNITS)[number];
 
 /** Every unit a metric may count in. */
-const UNITS = ["ms", "ops/s", "MiB", "bytes", "bytes/op", "count"] as const;
+const UNITS = ["ms", "ns", "ops/s", "MiB", "bytes", "bytes/op", "count"] as const;
 
 /** Which way a metric gets better. */
 export type Better = "lower" | "higher";
@@ -78,6 +78,8 @@ export type BenchResults = {
 	runs(full: number, quick: number): number;
 	/** Times in milliseconds; lower is better. */
 	time(name: string, samples: readonly number[], options?: MetricOptions): void;
+	/** Times per call in nanoseconds (what a wrapper adds to a call); lower is better. */
+	nanoseconds(name: string, samples: readonly number[], options?: MetricOptions): void;
 	/** Operations per second; higher is better. */
 	opsPerSecond(name: string, samples: readonly number[], options?: MetricOptions): void;
 	/** Memory read in bytes (as `memory.ts` reads it), recorded in MiB; lower is better. */
@@ -106,6 +108,7 @@ export type BenchResults = {
  */
 const DEFAULT_THRESHOLDS: Record<Unit, Threshold> = {
 	ms: { kind: "relative", share: 0.1 },
+	ns: { kind: "relative", share: 0.1 },
 	"ops/s": { kind: "relative", share: 0.1 },
 	MiB: { kind: "absolute", amount: 0.5 },
 	bytes: { kind: "relative", share: 0.1 },
@@ -151,6 +154,7 @@ export function benchResults(bench: string): BenchResults {
 	return {
 		runs,
 		time: (name, samples, options = {}) => record(name, "ms", "lower", samples, options),
+		nanoseconds: (name, samples, options = {}) => record(name, "ns", "lower", samples, options),
 		opsPerSecond: (name, samples, options = {}) => record(name, "ops/s", "higher", samples, options),
 		memory: (name, bytes, options = {}) => record(name, "MiB", "lower", bytes.map(toMib), options),
 		size: (name, samples, options = {}) => record(name, "bytes", "lower", samples, options),

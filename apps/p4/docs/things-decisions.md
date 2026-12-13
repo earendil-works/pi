@@ -3323,9 +3323,55 @@ builds it.
        its `Locate` (one per rendered row), a link filled on hover (no case needs it yet).
      - **Names** (Mario): `appOfLink`, `AppLinkTo`, `useAppLinks`, `useOpenAppLink`; "app link" in names.md.
 
+## Deleting a thing: the running calls (ERNDL-1251, 2026-12-13)
+
+263. DECIDED (the main session, Mario leaving both to it, then Mario asking for it built: [ERNDL-1251 Deleting a
+     thing: option R in the things layer](https://linear.app/earendil/issue/ERNDL-1251)): **165's running calls, built
+     (target §22 step 3).**
+     - **Counted per thing and per workspace.** Every method of a kind's object counts under its thing and under the
+       workspace it is held in, and the things store's `made` calls the same way; a removed thing's retirement, a
+       removed workspace's own `deleted` and its `workspaceGone` telling run again after the calls under their id that
+       ran beside them, until a run had none. Rejected: per thing only, leaving the per-workspace writes (a session's
+       agent thing writing its session's row, a kind's per-workspace rows written through a call on a thing held there)
+       to the "update existing rows" rule: a call inserting such a row is not covered by it. The cost: one more map
+       update per call: about 95 ns per call for both, 24 ns of it the workspace's, within the budget of 150 ns
+       (`bench/deletion.ts`, idle machine); per call about 360 bytes over the call unwrapped (the reaction to its
+       answer that ends the count, and each id's map entry added and dropped), no entry object (a count is a number per
+       id while calls run under it); per held object one wrapper per method (about 380 bytes for 6 methods,
+       `bench/things.ts`); per server reference one live read of its holder workspace's line. Rejected: keeping ids
+       whose calls ended for reuse (it saved about 160 bytes per call repeating one thing but cost about 120 more going
+       round many, measured with the bench's rotating calls), and an `async` wrapper (about 430 bytes per call). An
+       older holder's replacement of a removed method counts from its entry until it settles, however many current
+       methods it awaits.
+     - **One set per server process**, made and served (base-internal, `pi.things.calls`) by the things layer's facet,
+       base code never reloaded live: a kind plugin's reload keeps the counts, so a call draining on the old code is
+       still waited for. Rejected: counts per kind plugin generation, which lose a draining call when the things layer
+       and the kind reload together, and a separate base registry beside it (the things layer is the base now). Only a
+       test reloading `pi.things` starts fresh counts.
+     - **Each kind's contributor object reads the counts' registry, once per load of its plugin**, and that load's
+       thing objects use its reference, reading its value at each call: the contributor reloads with the kind's
+       plugin, so the reference never outlives the objects using it. Rejected: a registry read in each thing object's
+       factory (a declared dependency per attempt: about 780 bytes per held object, measured), and one count at module
+       level (outside the facet that serves it). Chord exposes no host to key a table of its own by.
+     - **A spared call is why the count follows the handler, not the abort:** a call that committed before the removal
+       is spared by the denial (Chord's "a call that committed answers"), its context not aborted, so its later writes
+       land after the clear; the count holds the run until its handler settles. A call that had not committed is
+       rejected and aborted, its writes cancelled.
+     - **Long calls are a limit, accepted:** a long call on a thing held in a workspace holds the workspace's cleanup
+       until it ends (the job waits; nothing blocks). Rule: a method never waits for its own thing's or workspace's
+       retirement.
+     - **A gone holder workspace denies the server**: a server reference held in workspace W to a thing living
+       elsewhere is denied once W's line is gone, so no call writes for W after its cleanup. Rejected: counting alone
+       (W's jobs have finished; a later call starts a new write).
+     - **`made`'s writes are a rule, not machinery**: `made` writes rows keyed by its thing and touches
+       per-workspace rows only as updates of rows still there; it is retried, also after its thing moved out of a
+       workspace that went since. Rejected: holding a workspace's cleanup for the pending makes of things that lived
+       there (their retries and restarts too): machinery for a case no kind needs. `making` likewise prepares only rows
+       keyed by its thing: a refused make clears by the thing's id, never a workspace-only row.
+
 ## Kinds declare no view ids; one rule for registration fields (ERNDL-1404, ERNDL-1744, 2026-12-13)
 
-263. DECIDED (Mario, 2026-12-02, "yes", on [ERNDL-1404 Kinds declare no view ids; the page's registration is the one
+264. DECIDED (Mario, 2026-12-02, "yes", on [ERNDL-1404 Kinds declare no view ids; the page's registration is the one
      list](https://linear.app/earendil/issue/ERNDL-1404); folded into [ERNDL-1744 The page API at its seam with
      React](https://linear.app/earendil/issue/ERNDL-1744)): **a kind's page registration is the one list of its views.**
      - `defineThing` and `defineWorkspace` take no `views`; nothing on the server read them, and the declared list

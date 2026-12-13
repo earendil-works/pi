@@ -1,0 +1,52 @@
+{
+	"documents": {},
+	"jobs": {},
+	"tables": {
+		"pi.notes.orders": {
+			"1": {
+				"columns": {
+					"notebook": {
+						"type": "str"
+					},
+					"order": {
+						"fingerprint": "8c296eb2e01c8805",
+						"type": "json",
+						"version": 1
+					}
+				},
+				"fingerprint": "0fd9cd37e34c66c8",
+				"indexes": {},
+				"key": ["notebook"]
+			}
+		},
+		"pi.notes.rows": {
+			"1": {
+				"columns": {
+					"author": {
+						"fingerprint": "3c89648a16531927",
+						"type": "json",
+						"version": 1
+					},
+					"note": {
+						"type": "str"
+					},
+					"notebook": {
+						"type": "str"
+					},
+					"text": {
+						"type": "str"
+					},
+					"writtenAt": {
+						"type": "int"
+					}
+				},
+				"fingerprint": "72e25d1957c08868",
+				"indexes": {
+					"by_time": ["notebook", "writtenAt"]
+				},
+				"key": ["notebook", "note"]
+			}
+		}
+	},
+	"values": {}
+}

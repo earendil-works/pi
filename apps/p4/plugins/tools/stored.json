@@ -1,0 +1,24 @@
+{
+	"documents": {},
+	"jobs": {},
+	"tables": {
+		"pi.tools.coding": {
+			"1": {
+				"columns": {
+					"codingTools": {
+						"type": "str"
+					},
+					"disabled": {
+						"fingerprint": "70294cf0afb05293",
+						"type": "json",
+						"version": 1
+					}
+				},
+				"fingerprint": "28dadbc5fc5e9704",
+				"indexes": {},
+				"key": ["codingTools"]
+			}
+		}
+	},
+	"values": {}
+}

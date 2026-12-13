@@ -1,0 +1,93 @@
+{
+	"documents": {
+		"pi.backup.counts": {
+			"1": "40d3bafeffbb6caf"
+		},
+		"pi.backup.settings": {
+			"1": "cb100252bc1eeb95"
+		}
+	},
+	"jobs": {},
+	"tables": {
+		"pi.backup.caught-up": {
+			"1": {
+				"columns": {
+					"done": {
+						"type": "bool"
+					},
+					"failures": {
+						"type": "int"
+					},
+					"firstFailedAt": {
+						"type": "num"
+					},
+					"givenUp": {
+						"type": "bool"
+					},
+					"retryAt": {
+						"type": "num"
+					},
+					"session": {
+						"type": "str"
+					},
+					"target": {
+						"type": "str"
+					}
+				},
+				"fingerprint": "f5c0e81e64166aa1",
+				"indexes": {},
+				"key": ["session"]
+			}
+		},
+		"pi.backup.sessions": {
+			"1": {
+				"columns": {
+					"changedAt": {
+						"type": "int"
+					},
+					"kind": {
+						"type": "str"
+					},
+					"session": {
+						"type": "str"
+					},
+					"state": {
+						"fingerprint": "b5c4c13af98bee71",
+						"optional": true,
+						"type": "json",
+						"version": 1
+					}
+				},
+				"fingerprint": "a28dbfed44e8a846",
+				"indexes": {
+					"by_state": ["kind", "changedAt"]
+				},
+				"key": ["session"]
+			}
+		},
+		"pi.backup.target": {
+			"1": {
+				"columns": {
+					"settings": {
+						"fingerprint": "c23ed8f0cea7ec19",
+						"type": "json",
+						"version": 1
+					},
+					"slot": {
+						"type": "str"
+					},
+					"target": {
+						"type": "str"
+					},
+					"type": {
+						"type": "str"
+					}
+				},
+				"fingerprint": "40316d893aeb3fc8",
+				"indexes": {},
+				"key": ["slot"]
+			}
+		}
+	},
+	"values": {}
+}

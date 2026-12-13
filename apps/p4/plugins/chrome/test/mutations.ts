@@ -1565,10 +1565,19 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the title bar: an item in a hosted view renders nothing",
 		file: `${C}/title-bar-items.tsx`,
-		find: "return hosted || target === null ? null : createPortal(children, target);",
-		replace: "return target === null ? null : createPortal(children, target);",
+		find: "return hosted || target === null\n\t\t? null",
+		replace: "return target === null\n\t\t? null",
 		tests: [`${C}/test/title-bar-items.test.ts`],
 		fails: "no item or title of a hosted view in the bar",
+	},
+	{
+		rule: "the title bar: an item's changing content keeps its place among the slot's items",
+		file: `${C}/title-bar-items.tsx`,
+		find: '<div className={styles.item} data-title-bar-item="">\n\t\t\t\t\t{children}\n\t\t\t\t</div>,',
+		// The children straight in the slot, beside a wrapper of their own (non-empty: the slot still shows).
+		replace: "<>\n\t\t\t\t\t<div className={styles.item}> </div>\n\t\t\t\t\t{children}\n\t\t\t\t</>,",
+		tests: [`${C}/test/title-bar-items.test.ts`],
+		fails: "the first item's new content before the second item",
 	},
 	{
 		rule: "the title bar: the latest title mounted shows, alone",

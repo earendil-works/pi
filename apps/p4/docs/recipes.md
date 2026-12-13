@@ -319,8 +319,8 @@ export default defineFacet((host) => {
 
 - Names, builders, where `self.get` goes: [`plugins.md`](plugins.md) §2-3.
 - `deleted` may run again: make it safe to repeat. A call still under way can write after it and bring a row back (here
-  `add`'s `put`); rerunning `deleted` after such calls is planned. A background write updates only what still exists:
-  [`things.md`](things.md) "Footguns".
+  `add`'s `put`); the things layer runs `deleted` again once such calls ended (target §22). A background write (outside
+  a call) updates only what still exists: [`things.md`](things.md) "Footguns".
 
 Test it: [a kind's server side](#i-want-to-test-my-kinds-server-side). See: target
 [§3](target-api.md#3-things-definething),
