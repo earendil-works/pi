@@ -126,6 +126,9 @@ plugin's contract.
    `plugins/sessions/test/web.test.ts`).
 3. **No deadlines.** A wait has no timeout of its own: on a loaded machine a correct wait takes many times as long.
    The case timeout (`--test-timeout=120000`) is the one hang guard, and a timed-out case prints the waits it began.
+   It prints them at the timeout, before the case's teardown runs, so a teardown that fails then (the hooks world's
+   `closeChecked`, finding the page's errors) hides nothing; a browser wait is read on the page before the teardown
+   leaves or closes it.
    A timed rule (a debounce, an idle stop) paces its steps by what the code did; elapsed time is only a lower bound.
    - A client's `get` waits the host's default 60 s: across slow work (an apply, a runner reload, a worker's start
      under load) use `client.hold(…)` plus `until(ref.state, (s) => s.kind === "live", within(…))`
@@ -157,7 +160,8 @@ plugin's contract.
     - The runner applies it in the copy (`find` exactly once) and runs `tests` (type-checks them for `types: true`);
       one must fail and print `fails`, the rule's own assertion message (`"the workspace's Settings shows its
       General"`); a failure elsewhere counts as `ELSEWHERE`, not caught. A `fails` text the passing run prints is refused.
-    - Each case times out at two minutes, as in `npm test`: a mutant that hangs a wait prints its failure.
+    - Each case times out at two minutes, as in `npm test`: a mutant that hangs a wait prints the wait it stopped in;
+      its expression is the rule's `fails` (`'[data-action][data-pending=\\"true\\"]") !== null'`), not the case's title.
     - A rule's `find` stays in its file exactly once: a change that moves the code updates the rule in the same commit.
       `--check` checks every rule's `find` and runs nothing; `test/mutation-paths.test.ts` runs it over every runner.
 

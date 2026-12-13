@@ -553,9 +553,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "return draw(hold.held);",
 		replace: "return draw(undefined as never);",
 		tests: [HOOKS.page],
-		// The case's own failure: its wait for the bell is never named (the world's close hangs on the gated frames
-		// before the browser driver's hook can say what the case stopped in).
-		fails: "✖ draws nothing while the thing loads, then the kind's view with the live reference",
+		fails: '[data-bell][data-rings=\\"0\\"]") !== null',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a hold stays ready while it loads again after it was live",
@@ -637,8 +635,7 @@ const MOVED_IN: readonly Mutation[] = [
 		replace:
 			"? { ...before, running: before.running, error: undefined }\n\t\t\t\t\t: { owner, group, running: 0, error: undefined },",
 		tests: [HOOKS.action],
-		// The case's own failure, as above: its wait for `pending` is never named.
-		fails: "✖ is pending while a call runs",
+		fails: '[data-action][data-pending=\\"true\\"]") !== null',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAction's error is the refusal's message as text",
@@ -662,8 +659,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "? { ...before, running: before.running + 1, error: undefined }",
 		replace: "? { ...before, running: before.running + 1 }",
 		tests: [HOOKS.action],
-		// The case's own failure: its wait is never named (see the rule on `pending` above).
-		fails: "✖ is pending while a call runs",
+		fails: '[data-action][data-pending=\\"true\\"][data-error=\\"\\"]") !== null',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAction answers one run per language (a row's callbacks stay)",
@@ -727,9 +723,8 @@ const MOVED_IN: readonly Mutation[] = [
 		find: CHORD_REACT_EXPORTS,
 		replace: brokenUseEvents({ guard: "" }),
 		tests: [HOOKS.events],
-		// The probe holding no member breaks (`member.on` of none); the case's own failure, its wait never named (see the
-		// rule on `useAction`'s `pending`).
-		fails: "✖ does nothing for an undefined member",
+		// The probe holding no member breaks (`member.on` of none).
+		fails: '[data-listener=\\"a\\"][data-member=\\"false\\"]") !== null',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: unmounting stops useEvents",

@@ -4,24 +4,36 @@
 // a file). No wait has a deadline of its own: a deadline races the machine's speed; the case's timeout is the hang
 // guard, and a case that times out prints the waits it began, the last one where it stopped.
 
-import { afterEach, type TestContext } from "node:test";
+import { afterEach, beforeEach, type TestContext } from "node:test";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 
 /** The waits the running case began, in order, each with what ends it once the case timed out. */
 const begun: { readonly what: () => string; readonly end: AbortController }[] = [];
 
 // Under the test runner (`node --test` runs each file with NODE_TEST_CONTEXT set; a bench importing this file is not
-// one): after each case the waits it began are forgotten; a case that timed out prints them, and those still under way end.
+// one): a case that timed out prints the waits it began, and those still under way end. A case's signal aborts when it
+// ended: a timeout's before the case's afterEach hooks, any other end after them, so the print happens at the abort when
+// this file's afterEach, which forgets the case's waits, has not run yet. It runs after a suite's own afterEach, and one
+// that fails skips it: a case that passed and whose teardown failed prints its waits too.
 if (process.env.NODE_TEST_CONTEXT !== undefined) {
-	afterEach((context) => {
-		// A hook after each case: its context is the case's, its signal aborted when the case timed out.
+	beforeEach((context) => {
+		// A hook before each case: its context is the case's.
 		const test = context as TestContext;
-		const waits = begun.splice(0);
-		if (!test.signal.aborted || waits.length === 0) return;
-		for (const { what, end } of waits) end.abort(new Error(`${what()}: the case ended`));
-		console.error(
-			`${test.name}: the waits it began, the last where it stopped:\n${waits.map(({ what }) => `  ${what()}`).join("\n")}`,
+		test.signal.addEventListener(
+			"abort",
+			() => {
+				const waits = begun.splice(0);
+				if (waits.length === 0) return;
+				for (const { what, end } of waits) end.abort(new Error(`${what()}: the case ended`));
+				console.error(
+					`${test.name}: the waits it began, the last where it stopped:\n${waits.map(({ what }) => `  ${what()}`).join("\n")}`,
+				);
+			},
+			{ once: true },
 		);
+	});
+	afterEach(() => {
+		begun.length = 0;
 	});
 }
 
