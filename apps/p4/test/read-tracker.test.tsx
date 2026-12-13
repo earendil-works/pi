@@ -199,6 +199,24 @@ describe("a hook call's tracker", () => {
 		assert.equal(resourceOf((wrapped as typeof first).held as AnyHeld), resourceOf(first.held));
 	});
 
+	it("checks nothing for a remount in one commit (an unmount and a mount before the microtask)", async () => {
+		const tracker = new ReadTracker({}, namedHolder("remounted"));
+		tracker.wrap([answer({ name: "Pi" })]);
+		const unmount = tracker.mount();
+		unmount();
+		tracker.mount();
+		const written: unknown[] = [];
+		const warn = console.warn;
+		console.warn = (...args: unknown[]) => void written.push(args);
+		try {
+			await Promise.resolve();
+			await Promise.resolve();
+		} finally {
+			console.warn = warn;
+		}
+		assert.deepEqual(written, [], "no warning for a remount in one commit");
+	});
+
 	it("passes loading, unavailable and failed answers as they are", () => {
 		const tracker = new ReadTracker({}, namedHolder("probe"));
 		const holds = [{ kind: "loading" }, { kind: "unavailable", why: undefined }, { kind: "failed", error: "x" }];
@@ -229,7 +247,7 @@ describe("a member read and never used", () => {
 		await ready();
 		assert.deepEqual(page.warnings, [], "nothing while mounted");
 		await unmounted(page);
-		assert.equal(page.warnings.length, 1, page.warnings.join("\n"));
+		assert.equal(page.warnings.length, 1, "one warning for the member never used");
 		assert.match(page.warnings[0]!, unused("Unused"));
 	});
 
@@ -244,7 +262,7 @@ describe("a member read and never used", () => {
 			render(page, <Probe />);
 			await ready();
 			await unmounted(page);
-			assert.deepEqual(page.warnings, []);
+			assert.deepEqual(page.warnings, [], "no warning for a member used");
 		});
 	}
 
@@ -260,7 +278,7 @@ describe("a member read and never used", () => {
 		fireEvent.click(document.querySelector("[data-probe]")!);
 		await waitFor(() => assert.equal((document.querySelector("[data-probe]") as HTMLElement).dataset.name, "Root"));
 		await unmounted(page);
-		assert.deepEqual(page.warnings, []);
+		assert.deepEqual(page.warnings, [], "no warning for a member a handler used after a remount");
 	});
 
 	it("is none for a hold never ready", async () => {
