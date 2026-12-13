@@ -48,6 +48,8 @@ describe("the rail's foot, in a browser", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi]));
 			await browser.click("[data-coding-rail-open]");
+			// The drawer slides in: a tap aimed while it moves lands elsewhere.
+			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector(${JSON.stringify(GEAR)}) !== null`);
 			await browser.evaluate(RECORD_NAVS);
 			await browser.click(GEAR);

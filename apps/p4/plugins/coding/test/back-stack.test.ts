@@ -66,6 +66,8 @@ async function rail(w: CodingWorld, viewport: Viewport): Promise<void> {
 	if (!viewport.phone) return;
 	await w.page.browser.wait(shows("[data-coding-rail-open]"));
 	await w.page.browser.click("[data-coding-rail-open]");
+	// The drawer slides in: a tap aimed while it moves lands elsewhere.
+	await w.page.browser.settled("[data-coding-drawer]");
 	await w.page.browser.wait(shows("[data-coding-drawer] [data-coding-rail]"));
 	// Its slide in ended: a tap aimed while it moves lands elsewhere.
 	await w.page.browser.settled("[data-coding-drawer]");

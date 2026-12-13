@@ -157,11 +157,15 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
 			const before = (await browser.history()).index;
 			await browser.click("[data-coding-rail-open]");
+			// The drawer slides in: a tap aimed while it moves lands elsewhere.
+			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
 			await browser.back();
 			await browser.wait(`document.querySelector("[data-coding-drawer]") === null`);
 			assert.equal(await browser.evaluate(HERE), start);
 			await browser.click("[data-coding-rail-open]");
+			// The drawer slides in: a tap aimed while it moves lands elsewhere.
+			await browser.settled("[data-coding-drawer]");
 			await browser.wait(
 				`document.querySelector("[data-coding-drawer] [data-coding-row='${w.deployFix}']") !== null`,
 			);
@@ -221,6 +225,8 @@ describe("the rail's one header row", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shows(`[data-coding-session='${w.loose}']`));
 				if (viewport.phone) {
 					await browser.click("[data-coding-rail-open]");
+					// The drawer slides in: a tap aimed while it moves lands elsewhere.
+					await browser.settled("[data-coding-drawer]");
 					await browser.wait(shows("[data-coding-drawer] [data-coding-rail]"));
 				}
 				const rail = viewport.phone
@@ -267,6 +273,8 @@ describe("the rail's one header row", { skip: BROWSER_SKIP }, () => {
 				if (viewport.phone) {
 					await browser.wait(shows("[data-coding-rail-open]"));
 					await browser.click("[data-coding-rail-open]");
+					// The drawer slides in: a tap aimed while it moves lands elsewhere.
+					await browser.settled("[data-coding-drawer]");
 				}
 				const plus = `[data-coding-rail='${w.pi}'] > div [data-coding-new]`;
 				await browser.wait(shows(plus));
@@ -399,6 +407,8 @@ describe("the rail's Archive", { skip: BROWSER_SKIP }, () => {
 				if (viewport.phone) {
 					await browser.wait(shows("[data-coding-rail-open]"));
 					await browser.click("[data-coding-rail-open]");
+					// The drawer slides in: a tap aimed while it moves lands elsewhere.
+					await browser.settled("[data-coding-drawer]");
 				}
 				await browser.wait(shows("[data-coding-archive-fold]"));
 				await browser.click("[data-coding-archive-fold]");
@@ -503,6 +513,8 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 			// The rail is the drawer's on a phone.
 			await browser.wait(shows("[data-coding-rail-open]"));
 			await browser.click("[data-coding-rail-open]");
+			// The drawer slides in: a tap aimed while it moves lands elsewhere.
+			await browser.settled("[data-coding-drawer]");
 			const line = `[data-coding-row='${w.loose}']`;
 			await browser.wait(shows(line));
 			const before = await browser.evaluate<string>("location.href");
@@ -606,6 +618,8 @@ describe("a place opening with Home in the rail", { skip: BROWSER_SKIP }, () => 
 					if (!viewport.phone) return;
 					await browser.wait(shows("[data-coding-rail-open]"));
 					await browser.click("[data-coding-rail-open]");
+					// The drawer slides in: a tap aimed while it moves lands elsewhere.
+					await browser.settled("[data-coding-drawer]");
 				};
 				const start = w.at([w.pi]);
 				await w.page.open(start);
@@ -687,6 +701,8 @@ describe("a plugin's section in the rail", { skip: BROWSER_SKIP }, () => {
 				if (viewport.phone) {
 					await browser.wait(shows("[data-coding-rail-open]"));
 					await browser.click("[data-coding-rail-open]");
+					// The drawer slides in: a tap aimed while it moves lands elsewhere.
+					await browser.settled("[data-coding-drawer]");
 				}
 				await browser.wait(shows(`${rail} [data-test-pinned] [data-coding-row='${w.loose}']`));
 				await browser.click(`${rail} [data-test-pinned] [data-coding-row='${w.loose}']`);
@@ -695,6 +711,8 @@ describe("a plugin's section in the rail", { skip: BROWSER_SKIP }, () => {
 				if (viewport.phone) {
 					await browser.wait(shows("[data-coding-rail-open]"));
 					await browser.click("[data-coding-rail-open]");
+					// The drawer slides in: a tap aimed while it moves lands elsewhere.
+					await browser.settled("[data-coding-drawer]");
 				}
 				await browser.wait(shows(`${rail} [data-test-pinned] [data-coding-more]`));
 				await browser.click(`${rail} [data-test-pinned] [data-coding-more]`);
@@ -740,6 +758,8 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 				if (viewport.phone) {
 					await browser.wait(shows("[data-coding-rail-open]"));
 					await browser.click("[data-coding-rail-open]");
+					// The drawer slides in: a tap aimed while it moves lands elsewhere.
+					await browser.settled("[data-coding-drawer]");
 				}
 				await browser.wait(shows(`[data-coding-fold='${w.p3}'][aria-expanded='false']`));
 				const thing = "[data-test-deep-things='place'] [data-test-pin-from='here'] [data-coding-more]";
@@ -768,6 +788,8 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 				if (viewport.phone) {
 					await browser.wait(shows("[data-coding-rail-open]"));
 					await browser.click("[data-coding-rail-open]");
+					// The drawer slides in: a tap aimed while it moves lands elsewhere.
+					await browser.settled("[data-coding-drawer]");
 				}
 				const more = `[data-coding-item='${w.loose}'] [data-coding-more]`;
 				await browser.wait(shows(more));
@@ -798,6 +820,8 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 				if (viewport.phone) {
 					await browser.wait(shows("[data-coding-rail-open]"));
 					await browser.click("[data-coding-rail-open]");
+					// The drawer slides in: a tap aimed while it moves lands elsewhere.
+					await browser.settled("[data-coding-drawer]");
 				}
 				const thing = "[data-test-deep-things='session'] [data-test-pin-from='here'] [data-coding-thing]";
 				const href = `document.querySelector(${JSON.stringify(thing)})?.getAttribute("href")`;

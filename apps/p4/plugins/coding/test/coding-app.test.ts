@@ -47,6 +47,8 @@ describe("the coding app", { skip: BROWSER_SKIP }, () => {
 					await w.page.open(w.at([w.pi, w.p3]));
 					await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
 					await browser.click("[data-coding-rail-open]");
+					// The drawer slides in: a tap aimed while it moves lands elsewhere.
+					await browser.settled("[data-coding-drawer]");
 					await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-row]") !== null`);
 					await browser.screenshot(join(SHOTS, `coding-drawer-${form}.png`));
 				}
