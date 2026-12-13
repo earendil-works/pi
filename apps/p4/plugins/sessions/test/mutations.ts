@@ -810,9 +810,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1417: the main agent's move moves the session's default too",
-		file: `${S}/move-work.ts`,
-		find: "const andDefault = conversation === configure.main.value ? { andDefault: true } : {};",
-		replace: "const andDefault = {};",
+		file: `${S}/store.ts`,
+		find: "if (conversation === undefined || conversation === row.main)",
+		replace: "if (conversation === undefined)",
 		tests: [`${S}/test/session-tools.test.ts`],
 		fails: "the default and the main conversation",
 	},
@@ -842,11 +842,11 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "who is main: a move of the main conversation the agent thing names moves the session's default",
-		file: `${S}/move-work.ts`,
-		find: "conversation === configure.main.value ? { andDefault: true }",
-		replace: 'conversation === "1" ? { andDefault: true }',
-		tests: [`${S}/test/move-work.test.ts`],
-		fails: "the session's default moves with the main conversation",
+		file: `${S}/store.ts`,
+		find: "|| conversation === row.main)",
+		replace: '|| conversation === "1")',
+		tests: STORE,
+		fails: "the main conversation's move is the session's",
 	},
 	{
 		rule: "who is main: setMain moves A's main conversation",
@@ -959,20 +959,12 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "one move, one placing: the main move is one call",
-		file: `${S}/move-work.ts`,
-		find: "return configure.moveLocation({ conversation, location, ...andDefault }, context);",
+		file: `${S}/agent-thing.ts`,
+		find: "const placed = location === null ? null : await placedMove(session, location, caller, ctx);",
 		replace:
-			"if (conversation === configure.main.value) await configure.moveLocation({ location }, context);\n\treturn configure.moveLocation({ conversation, location }, context);",
+			"if (location !== null) await placedMove(session, location, caller, ctx);\n\t\t\t\t\tconst placed = location === null ? null : await placedMove(session, location, caller, ctx);",
 		tests: THING,
 		fails: "placed once",
-	},
-	{
-		rule: "one move, one placing: `andDefault` writes the session's default in the same transaction",
-		file: `${S}/store.ts`,
-		find: "if (conversation === undefined || andDefault === true)",
-		replace: "if (conversation === undefined)",
-		tests: THING,
-		fails: "the default moved in the one move",
 	},
 	{
 		rule: "the agents' Defaults make places its location before it makes",

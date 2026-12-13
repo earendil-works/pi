@@ -547,6 +547,21 @@ describe("choices", () => {
 		);
 	});
 
+	it("move the session's default with the main conversation, as A's row names it in the write; another alone", async () => {
+		// Opus, ERNDL-1769 round 2: the store decides by the row's `main`, never a caller's copy of it.
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const [main, sub] = [ids.conversation("7"), ids.conversation("8")];
+		await s.store.setMain({ agentThing: agent, conversation: main }, context);
+		await s.store.addAgent({ agentThing: agent, agent: { conversation: sub, name: "reviewer" } }, context);
+		const at = (folder: string) => ({ machine: ids.thing("m1", MachineV1), folder: ids.folder(folder) });
+		const defaultOf = async () => (await row(agent))?.location;
+		await s.store.moveLocation({ agentThing: agent, conversation: main, location: at("/main") }, context);
+		assert.deepEqual(await defaultOf(), at("/main"), "the main conversation's move is the session's");
+		await s.store.moveLocation({ agentThing: agent, conversation: sub, location: at("/sub") }, context);
+		assert.deepEqual(await defaultOf(), at("/main"), "a subagent's move is its own");
+	});
+
 	it("drop a conversation's move with null: it follows its owner again", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
@@ -708,18 +723,21 @@ describe("the things a choice names", () => {
 			["a s1 location m2", "a s1 model p2"],
 			"A's defaults name the machine and the provider they were set to",
 		);
-		// A conversation's own choices: a compaction set later keeps the names its location and model stored.
-		await s.store.moveLocation({ agentThing: A1, conversation: ROOT_CONVERSATION, location: at("m1") }, context);
-		await s.store.setModel({ agentThing: A1, conversation: ROOT_CONVERSATION, model: model("p1") }, context);
-		await s.store.setCompaction({ agentThing: A1, conversation: ROOT_CONVERSATION, compaction: null }, context);
+		// A conversation's own choices (a subagent's: the main one's move would move the defaults too): a compaction set
+		// later keeps the names its location and model stored.
+		const sub = ids.conversation("2");
+		await s.store.addAgent({ agentThing: A1, agent: { conversation: sub, name: "reviewer" } }, context);
+		await s.store.moveLocation({ agentThing: A1, conversation: sub, location: at("m1") }, context);
+		await s.store.setModel({ agentThing: A1, conversation: sub, model: model("p1") }, context);
+		await s.store.setCompaction({ agentThing: A1, conversation: sub, compaction: null }, context);
 		assert.deepEqual(
 			await naming(["m1", "p1"]),
 			["c s1 location m1", "c s1 model p1"],
 			"a conversation's own choices name their machine and provider",
 		);
 		// A dropped move and a cleared model name nothing.
-		await s.store.moveLocation({ agentThing: A1, conversation: ROOT_CONVERSATION, location: null }, context);
-		await s.store.setModel({ agentThing: A1, conversation: ROOT_CONVERSATION, model: null }, context);
+		await s.store.moveLocation({ agentThing: A1, conversation: sub, location: null }, context);
+		await s.store.setModel({ agentThing: A1, conversation: sub, model: null }, context);
 		await s.store.setModel({ agentThing: A1, model: null }, context);
 		assert.deepEqual(await naming(["m1", "p1", "p2"]), []);
 		assert.deepEqual(await naming(["m2"]), ["a s1 location m2"]);

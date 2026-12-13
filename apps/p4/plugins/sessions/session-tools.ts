@@ -59,7 +59,6 @@ import {
 	SessionWorkspace,
 	ViewOrNull,
 } from "./contract.ts";
-import { moveWork } from "./move-work.ts";
 import { PlaceInput, placeOf } from "./place.ts";
 
 /** What the session's tools read of the worker's settings: the main conversation the agent thing names. */
@@ -288,7 +287,7 @@ async function applyEdit(
 	}
 	const moved =
 		configure !== undefined && to !== undefined
-			? await moveWork(configure, conversation, to.location, ctx)
+			? await configure.moveLocation({ conversation, location: to.location }, ctx)
 			: undefined;
 	if (rename !== undefined && name !== undefined) await rename.setName({ name }, ctx);
 	if (rename !== undefined && opensWith !== undefined)

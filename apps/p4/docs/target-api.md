@@ -2611,10 +2611,9 @@ export const AgentKindV1 = sessionsPlugin.thing("agent", {          // "pi.sessi
     addAgent: method(AddAgentInput),   // a spawned subagent with its name and first choices, one write (agents only)
     setTools: method(obj({ conversation: ConversationKey, tools: union([ToolsAllowlist, nul()]) })),   // agents only
     setModel: method(obj({ conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
-    // as typed (`LocationInputOrNull`), placed once for every write; `andDefault`: the session's default too (a move of
-    // the main conversation); answers what it wrote
-    moveLocation: method(obj({ conversation: opt(ConversationKey), location: LocationInputOrNull, andDefault: opt(bool()) }),
-                         LocationOrNull),
+    // as typed (`LocationInputOrNull`), placed once for every write; a move of the main conversation (A's `main`, read
+    // in the write) moves the session's default too; answers what it wrote
+    moveLocation: method(obj({ conversation: opt(ConversationKey), location: LocationInputOrNull }), LocationOrNull),
     setCompaction: method(obj({ conversation: ConversationKey, compaction: union([CompactionSettings, nul()]) })),
   },
   ticks: {
@@ -2858,7 +2857,7 @@ await topLevel(api, context)                          // "is the caller a subage
   models and locations: a send without a conversation goes to it, the session's model goes into it while it has none,
   the session's location is its, the reporter follows and reports it, and the session is named from its first input.
 - **On the server and the page** a choice for the main conversation is taken before any report names it, a move of it
-  moves the session's default (`moveWork`), and the session's views draw it (`useMainConversation`; their loading rows
+  moves the session's default (the store decides, by A's `main` in the write), and the session's views draw it (`useMainConversation`; their loading rows
   until A answers, so no other conversation's transcript is ever drawn in its place).
 - **Top-level by its record:** what only the session's top-level conversations may do (`scope: "main"`, the session's
   own fields of `pi__sessions__session__edit`) checks the calling conversation's record (`owner` unset), never its id.

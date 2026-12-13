@@ -36,7 +36,6 @@ import { LocationPicker } from "./contract.web.ts";
 import { useConversationLocation } from "./conversation-location.ts";
 import { HOME, type Home, shortened, useHome } from "./location-words.tsx";
 import { messages } from "./messages.ts";
-import { moveWork } from "./move-work.ts";
 import { type SessionAgent, useSessionAgent } from "./session-agent.ts";
 import styles from "./session-location.module.css";
 
@@ -91,7 +90,7 @@ const Movable = memo(function Movable({
 	// it; a subagent's moves alone. A pick while the one before is out goes too (the latest wins). One function while
 	// Configure, the conversation and the action stay.
 	const move = useMemo(
-		() => (location: Location) => void overlap((ctx) => moveWork(configure, conversation, location, ctx)),
+		() => (location: Location) => void overlap((ctx) => configure.moveLocation({ conversation, location }, ctx)),
 		[configure, conversation, overlap],
 	);
 	return (

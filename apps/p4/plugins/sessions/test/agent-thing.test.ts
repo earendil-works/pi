@@ -20,7 +20,6 @@ import { ids, ROOT_CONVERSATION, refused, testModelProvider, within } from "@ear
 import { TestBox } from "../../../test/test-machine.ts";
 import { collected } from "../../../test/until.ts";
 import { AgentKind, AgentKindV1, AgentKindV2, type ConversationInfo } from "../contract.ts";
-import { moveWork } from "../move-work.ts";
 import type { Report } from "../own.ts";
 import { SESSIONS, type SessionsServer, sessionsServer, withMachines, withModels } from "./sessions.ts";
 
@@ -451,12 +450,7 @@ describe("one move, one placing", () => {
 		const agentThing = await s.agentOf(session);
 		await s.n.role(session, agentThing, { kind: "person", person: ann.person }, "editor");
 		const moved = await s.n.holding(ann, session, agentThing, (agent, ctx) =>
-			moveWork(
-				{ main: agent.main, moveLocation: agent.moveLocation! },
-				agent.main.value!,
-				{ machine: device, folder: link },
-				ctx,
-			),
+			agent.moveLocation!({ conversation: agent.main.value!, location: { machine: device, folder: link } }, ctx),
 		);
 		const row = (await s.store.agents.one.page({ agentThing }, 1, context)).items[0];
 		const setting = (await s.store.settings.ofAgentThing.page({ agentThing }, 1, context)).items[0];
