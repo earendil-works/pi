@@ -85,7 +85,7 @@ export function AppFrame({
 			{narrow ? (
 				<Drawer.Root
 					onOpenChange={(open) => (open ? undefined : sheet.close())}
-					open={drawerOpen || swipe.swiping}
+					open={opening}
 					swipeDirection="left"
 				>
 					<Drawer.Portal keepMounted>
@@ -93,7 +93,9 @@ export function AppFrame({
 						<Drawer.Viewport>
 							<Drawer.Popup
 								className={styles.drawer}
-								data-coding-drawer=""
+								// The drawer while open; kept, hidden while closed (`data-coding-drawer-kept` either way).
+								data-coding-drawer={opening ? "" : undefined}
+								data-coding-drawer-kept=""
 								// Opened by a swipe, the focus stays where it was (the swipe dropped the keyboard's): a
 								// focus moved after a touch with no click would draw the popup's focus halo.
 								initialFocus={swipe.swiping ? false : undefined}

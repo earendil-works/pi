@@ -4868,14 +4868,14 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | worker | `MachineProcesses` (`pi.environments.processes`) | the machine part's one starter: a program with plain pipes where an environment it gave runs, while its machine lets the agents work there (new) | |
 | worker | `HarnessSettings` (`pi.harness.settings`) | Durable's run settings for the session (`RunSettings`: compaction, retries, ...), fixed or a watchable; each top-level field from the first contribution in plugin order that sets it, a second reported (an object field is one field, never merged); read at each use, so a change reaches the next decision without a commit (new) | |
 | worker | `SessionHarness` (`pi.harness.session`) | the open harness (`objects`, the session's objects, `undefined` while no holding is applied; `env(location)`, the environment the installed parts give at a location a caller read (a file mention reads through it); `submit` takes a send's `mentions` callback, called after its one `ready` with the send's deadline) | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter, the backup (its urgent commits), the mentions plugin's expansion and the harness's things tools' `where` section (`objects.here`: what the agents may make in the session, section 6) |
-| any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in its web contract, `/v1/web/coding`, with their entry types, so any plugin contributes): `CodingRailSections` (`pi.coding.rail-sections`: the rail's groups, by order, with an optional `Hold` the frame renders for the app's life), `CodingRailRows` (`pi.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`pi.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
+| any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in its web contract, `/v1/web/coding`, with their entry types, so any plugin contributes): `CodingRailSections` (`pi.coding.rail-sections`: the rail's groups, by order, each holding what it draws), `CodingRailRows` (`pi.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`pi.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
 
 The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`) and
 `pi.worker-runtime` (`WorkerRuntime`), which plugins read and never contribute to (a harness part holds session-scoped
 objects through `hold` (`/v1/worker`) instead; worker code that works with the session's store or directory, as the
 backup's, reads it), and `pi.worker-busy` (`WorkerBusy`), to which a plugin contributes its count of work keeping the
 worker up. Not for other plugins: the base's `pi.things.access`, `pi.page-root`, `pi.page-connection`;
-`pi.layout.grids` (the page's grid store, the layout plugin's own); `HeldThings` and `SessionSettings` (in the harness's
+`HeldThings` and `SessionSettings` (in the harness's
 worker contract for the sessions plugin: what the agent holds and what the session chose; the sessions plugin
 contributes them, the harness reads them, and the providers plugin
 reads `SessionSettings` for the models in use; `SessionSettings.ended` says the session's work ended, archived or
@@ -4921,29 +4921,29 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
 - **The backup restores only a new Pi** (a restore replaces the Pi whole), offered at the very start of its first use:
   new means no session anywhere, archived ones too (`Things.hasWorkspaceOfKind`); a workspace of another kind leaves
   it new.
-- **An app holds what its persistent chrome shows, at its root, for the app's whole life:** whatever stays on screen
-  across the app's navigations (the coding app's rail, on the desktop's sidebar or in the phone's drawer) is held by the
-  app's frame, not by the component that draws it, so a drawer closed and reopened, or a sidebar re-rendered by a
-  navigation, sends nothing and shows its rows at once. The coding app's frame (`RailProvider`, `coding/rail-data.tsx`)
-  holds the root's `Workspace` and, while the tree shows, every level row's below it (its `makes`, its ticks, its Opens
-  with), with an expanded level's `children` (an inert level's always: the way to the reader's places); with things on,
-  each expanded present level's management listing (`useManagedThings`) and an expanded session's `Workspace` and
-  listing; `ThingKindsView` while things show; while a row's menu, or a dialog it opened, is open, the `Workspace`s its
-  items read that no level holds (the row's own, its level's or its parent's: a session, a row a plugin's section draws
-  below a folded or hidden level) and `ThingKindsView` for a thing row; the Active Selection on the app's own screen
-  (`screen: codingPlugin.id("app")`, one list for the app's life); each plugin section's `Hold`; and the expansion state
-  (page state: a level on the address's path opens when the path first reaches it, then only the person's folds and
-  expansions decide; leaving the path folds nothing). The rail only renders from its model (`useRail()`). Built with the
-  existing hooks (`useWorkspace`, `useWatch`, `useManagedThings`, `useSelection`) in the frame, passed by context. The
-  page keeps the app drawn while the next address loads (section 21), so the frame survives every move inside the app;
-  another root starts a rail afresh. A level's `children` are watched (so followed) only while it is open: its hold
-  names none, since a held reference follows what its holds named until it is released, and a folded level's changes
-  would keep coming.
+- **An app's persistent chrome stays mounted for the app's whole life, each part holding what it draws:** whatever
+  stays on screen across the app's navigations (the coding app's rail, on the desktop's sidebar or in the phone's
+  drawer) is never unmounted while the app shows: a collapsed sidebar hides it, the phone's drawer keeps it while closed
+  (`Drawer.Portal keepMounted`, hidden and inert), so a drawer closed and reopened, or a sidebar re-rendered by a
+  navigation, sends nothing and shows its rows at once. The coding app's rail is plain recursion over the model's level
+  source (`coding/rail-data.tsx`, `FRAME_LEVELS`): the root's `Workspace` read with its `children`; each present place
+  row shown holds its own `Workspace` (`info` and `makes`: its "+" and the app it opens in), none per session row; an
+  open present place reads its `children` through its row's hold, watched (`useWatch(held.plain.children)`) while it is
+  open, so a fold stops them (a read would follow them as long as its row shows); an inert level, always open, its own
+  with its `children`; with things on, each open present level's management listing (`useManagedThings`) and an open
+  session's listing, and `ThingKindsView` (`useKindGrouping`) while things show; while a row's menu, or a dialog it
+  opened, is open, the `Workspace`s its items read (the row's own and its parent's, or a thing's level: shared with
+  the tree's where it holds them); each plugin section what it draws. The frame keeps what outlives the rail's parts:
+  the things switch and the expansion state (a level on the address's path opens when the path first reaches it, then
+  only the person's folds and expansions decide; leaving the path folds nothing), and makes the rail's model of them
+  (`useRailModel(root, choice, path, focus)`). The page keeps the app drawn while the next address loads (section 21),
+  so the frame survives every move inside the app; another root starts a rail afresh.
 - **Built so the look can change:** every rule of the rail lives in a headless model, a pure function of plain inputs
   (`railModelOf`: the coding plugin's own, its model's types `RailModel` and its parts in `/v1/web/coding`) the frame's
-  gathering hook feeds (`useRailModel(root, path, focus)`); the views only render the model they are given and call its
-  actions (a row's menu too: never the frame's), two component tokens a plugin replaces through `Components` with
-  `replaces`
+  hook feeds (`useRailModel`), with a level source (`RailModel.source`, `LevelSource`: the hooks a view calls to hold
+  what it draws; a fixture's answers its named state); the views only render the model they are given, hold through
+  its source and call its actions (a row's menu too: never the frame's), two component tokens a plugin replaces
+  through `Components` with `replaces`
   (`componentOf(RailView, MyRail, { replaces: true })`: the first declared replacement in plugin order wins):
 
   ```ts
@@ -4952,8 +4952,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly model: RailModel }>("rail-row-view");
   ```
 
-  Views never call `withTicks`, read `makes` or a registry: what a row's menu offers, what is hidden and every order
-  are the model's. Desktop and phone are two layouts of one model, chosen by the
+  Views never read a grant, `makes` or a registry themselves: what a row's menu offers (`RailModel.menus`), what is
+  hidden and every order are the model's. Desktop and phone are two layouts of one model, chosen by the
   view (`useNarrowViewport()`). Named states of the models' inputs (`coding/fixtures/`) are the models' tests and render
   a view over one state at both widths with no Pi behind it (apps.md, "Built so the look can change").
 - **The coding app's own registries** (`coding/contract.web.ts`, `/v1/web/coding`, so any plugin contributes;
@@ -4963,8 +4963,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   ```ts
   /** A group of the rail, in order: Active (10) and Places (50) are the coding plugin's own. */
   type CodingRailSection = { id: string; title?: MessageData; order: number;
-    Section: ComponentType<{ root: WorkspaceId; model: RailModel }>;   // draws rows through RailRowView
-    Hold?: ComponentType<{ root: WorkspaceId }> };                       // rendered by the frame for the app's life
+    Section: ComponentType<{ root: WorkspaceId; model: RailModel }> };  // holds what it draws, rows through RailRowView
   /** How rows of one kind look and what their menu adds (the first in plugin order wins a kind). */
   type CodingRailRow = { kind: KindName; Icon?: ComponentType<{ row: RailRow }>;
     Line?: ComponentType<{ row: RailRow }>; actions?: readonly RailAction[] };
@@ -5002,8 +5001,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   the newest archived first, a page at a time with More: each its name and, where it isn't right below the root, its
   place ("Deploy fix · in p3", the place's own hold, one per distinct place among the loaded rows), with Restore and
   Delete (its one question, `ConfirmSheet`) for a Move holder at that place. An inert level is text, expanded by
-  itself. Every row opens something: a workspace's link is its full path naming the app (`targetPath`; the base follows it: one push,
-  no `Locate`), a thing let in its view in the app, a thing only managed its Settings face in the app (`~settings`). A
+  itself. Every row opens something: its link is its target by id from the app drawing the rail (`useLinks().href`, an
+  arrival address the page resolves by the target's `Locate` and replaces with its full path: one step), a thing let in
+  its view in the app, a thing only managed its Settings face in the app (`~settings`). A
   row's menu (right click or ⋯ on a desktop; on a phone ⋯ only, no long press, as the row's `RowSheet`): "Open in
   Coding" where it applies (below); for a place New in W…, Settings, Rename (in place: the sheet's head on a phone, a
   rename-only `RowSheet` on a desktop), Copy link, Share…, Move…, Archive; for a thing Settings, Rename, Move… (never
@@ -5034,11 +5034,11 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   session, a thing) stays in the coding app. Example: the game lab's row opens the lab in Game lab; the lab's robot
   session's row opens the session in the coding app. Such a row's link shows that app's icon small after the name,
   labelled "Opens in <App>" (the name always shown, truncating first; a tap on the icon is the link's); a view Opens
-  with, or one naming an app no plugin registers, passes; Back returns to the coding app. A place row whose own
-  `Workspace` is held, or about to be, with its Opens with not in yet has no link until it is: one given before would
-  name the wrong app. This is the rule of every app's links and moves (`appOfLink`, section 21, "Where a move inside
-  an app goes"), a session counted as having none of its own (the tree never holds a session's `Workspace`); a typed
-  address naming no app is drawn by the path's app. The row's menu offers a view in the coding app only where the tap
+  with, or one naming an app no plugin registers, passes; Back returns to the coding app. A row's link names its
+  target by id, so it is there at once and the page resolves the app on arrival; the icon shows once the place's own
+  facts are in. This is the rule of every app's links and moves (section 21, "Where a move inside an app goes"), a
+  session counted as having none of its own (its row holds no `Workspace`); a typed address naming no app is drawn by
+  the path's app. The row's menu offers a view in the coding app only where the tap
   leaves it: "Open in Coding" on a row whose tap leaves the coding app (`?app=`, a push). A session below the lab is
   reached in Game lab by opening the lab: under the one rule nothing else opens a place in the app its path inherits,
   so its row's menu offers no "Open in Game lab".
@@ -5356,11 +5356,10 @@ export const ActiveSessions = codingPlugin.selection("active-sessions", {
 });
 serveSelections(host, [ActiveSessions]);                          // coding/server.ts
 
-// coding/rail-data.tsx: held by the app's frame on the app's own screen, so one list serves the app's whole life
+// a rail section (it stays mounted for the app's life) on the app's own screen, so one list serves the app's whole life
 const active = useSelection(ActiveSessions, { workspace: root, screen: codingPlugin.id("app") });
-// coding/rail-sections.tsx: SessionMark looked up once per list (a token per row subscribes to the registry per row)
-const Mark = useComponent(SessionMark);
-if (active.kind === "ready") active.rows.map((row) => Mark && <Mark row={row} />);
+// the mark's token per row: a token reads the registry in its first render
+if (active.kind === "ready") active.rows.map((row) => <SessionMark row={row} />);
 ```
 
 More groups are planned as their own items: pins (an app's own mark, `codingPlugin.mark("pinned", bool(), false)`, read
@@ -5390,12 +5389,12 @@ sidebar is [ERNDL-1656](https://linear.app/earendil/issue/ERNDL-1656), built: "T
 
 ### The view
 
-`CodingAppView` (`AppProps`: `{ choice, root, path, focus, route }`) holds the rail's data in its frame and draws the
+`CodingAppView` (`AppProps`: `{ choice, root, path, focus, route }`) keeps the rail's state in its frame and draws the
 rail beside what `focus` names. With no focus (the app's start) the main area is the start screen: the start composer,
 its Where preset to the root, with no title and no gear (the place is its Where pill; Pi's Settings is the rail foot's
 ⚙, a place's its row's ⋯, "A place's Settings", below); on a phone only the ☰ opening the rail stands above it. A rail
-row is a link to the row's full path in the app its tap opens ("The rail's links", above; the rail knows every row's
-path), so Back steps through the sessions clicked inside the app. "+ New"'s sheet (`useSheet`) opens what it made while
+row is a link to the row's target by id, resolved on arrival to its full path in the app its tap opens ("The rail's
+links", above), one step, so Back steps through the sessions clicked inside the app. "+ New"'s sheet (`useSheet`) opens what it made while
 it is open, whose entry takes the entry of the open sheets (section 21), so Back from the new session lands where the
 person was.
 
@@ -6073,14 +6072,15 @@ shows its active pane only (another tab mounts when chosen); a pane whose group 
 split closed, a split made around it) stays mounted, its view's state kept.
 
 A grid's layout is the person's, per device and host: a session's area per session (dropped when the session is met
-archived or gone), in page state and one browser-storage record per grid (`pi.layout.grid:<person>:<key>`, `{ lastUse,
-grid }`, `grid` the host's own JSON, read back through the host's `parse`: `useStoredGrid(key, { parse, initial })`,
-read in the render that first meets its key, so a host never shows or writes `initial` over a stored grid; a change
-before the record is known is dropped; met again after another key, the record is read again, also when another browser
-tab wrote it meanwhile). A record whose target is denied when met is dropped; on a quota failure the person's records
-are evicted least recently used first until the write fits, and if it never fits they are written back and the grid
-stays in page state. Nothing else bounds the records: a host drops a record whose target it meets denied, and the
-eviction bounds the rest (a session never opened again).
+archived or gone). Each grid is a part of the layout plugin's stored page slot `pi.layout.grids` (section 18, page
+slots), its key the part: in page state for the page's life (a plugin reload keeps it) and one browser-storage record
+per grid (`pi.page-slot:<person>:pi.layout.grids:<key>`, the host's own JSON, read back through the host's `parse`:
+`useStoredGrid(key, { parse, initial })`, read in the render that first meets its key once the person is known, so a
+host never shows `initial` over a stored grid; met again on a key, the page's value, another browser tab's later write
+counting from the next page). A record whose target is denied when met is dropped (the part removed); on a quota
+failure the person's records are evicted least recently used first until the write fits, and if it never fits they are
+written back and the grid stays in page state. Nothing else bounds the records: a host drops a record whose target it
+meets denied, and the eviction bounds the rest (a session never opened again).
 
 ### Plugins
 

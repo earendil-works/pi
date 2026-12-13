@@ -1,6 +1,6 @@
 // A host's grid (`useStoredGrid`, `grid-store.ts`) on page stand-ins: one stored page slot per key, its record
 // `pi.page-slot:<person>:pi.layout.grids:<key>`; a stored record read back through the host's `parse` in the first
-// render that meets the key (never `initial` before it), `initial` where the host refuses it or none is stored; a
+// render that meets the key once the person is known (never `initial` before it), `initial` where the host refuses it or none is stored; a
 // change written through, two keys apart; a drop back to `initial`, its record gone; met again on a key, the page's
 // value, another browser tab's later write counting from the next page. The quota's eviction and the record's format
 // are the base's page slots' (`test/page-slot.test.tsx`).
@@ -10,6 +10,7 @@ import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PersonId } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
+import { useMe } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { useStoredGrid } from "../grid-store.ts";
@@ -55,11 +56,16 @@ function Probe() {
 	);
 }
 
+/** The probe once the page knows who reads it, as a host drawn after the page's first wave (the frame). */
+function Signed() {
+	return useMe() === undefined ? null : <Probe />;
+}
+
 /** A page stand-in as Anna, `storage` its device's storage at the start, with the probe drawn. */
 async function opened(storage: Readonly<Record<string, string>> = {}): Promise<PageStandIns> {
 	shown.length = 0;
 	const page = await pageStandIns({ as: { person: anna, name: "Anna" }, storage }, context);
-	page.render(<Probe />);
+	page.render(<Signed />);
 	return page;
 }
 
@@ -86,10 +92,10 @@ describe("a host's stored grid", () => {
 		page = await opened({ [recordOf(anna, "B")]: stored(7) });
 		await waitFor(() => assert.equal(showing(), "A:initial"));
 		await page.user.click(page.screen.getByText("Toggle"));
-		await waitFor(() => assert.equal(showing(), "B:initial"), "a record its parse refuses");
+		await waitFor(() => assert.equal(showing(), "B:initial", "a record its parse refuses"));
 		await page.close(context);
 		page = await opened({ [recordOf(anna, "A")]: stored("old", 0) });
-		await waitFor(() => assert.equal(showing(), "A:initial"), "a record of another version");
+		await waitFor(() => assert.equal(showing(), "A:initial", "a record of another version"));
 	});
 
 	it("writes a change through, each key its own record; a drop goes back to the initial, its record gone", async () => {
@@ -101,7 +107,7 @@ describe("a host's stored grid", () => {
 			assert.equal(JSON.parse(localStorage.getItem(recordOf(anna, "A")) ?? "{}").value, "written-A"),
 		);
 		await page.user.click(page.screen.getByText("Toggle"));
-		await waitFor(() => assert.equal(showing(), "B:initial"), "another key apart");
+		await waitFor(() => assert.equal(showing(), "B:initial", "another key apart"));
 		await page.user.click(page.screen.getByText("Toggle"));
 		await waitFor(() => assert.equal(showing(), "A:written-A"));
 		await page.user.click(page.screen.getByText("Drop"));
@@ -120,10 +126,10 @@ describe("a host's stored grid", () => {
 		// Another browser tab writes A while this page shows B.
 		localStorage.setItem(recordOf(anna, "A"), stored("newer"));
 		await page.user.click(page.screen.getByText("Toggle"));
-		await waitFor(() => assert.equal(showing(), "A:written-A"), "the page's own value");
+		await waitFor(() => assert.equal(showing(), "A:written-A", "the page's own value"));
 		const newer = localStorage.getItem(recordOf(anna, "A"))!;
 		await page.close(context);
 		page = await opened({ [recordOf(anna, "A")]: newer });
-		await waitFor(() => assert.equal(showing(), "A:newer"), "the next page reads it");
+		await waitFor(() => assert.equal(showing(), "A:newer", "the next page reads it"));
 	});
 });
