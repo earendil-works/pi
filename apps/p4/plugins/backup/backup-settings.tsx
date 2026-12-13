@@ -5,7 +5,8 @@
 // target at once, the folder checked and opened, a refusal saying why), or the owner's Radius account (a row choosing
 // it, the organization the Pi is signed in to completed on the server; refused while signed out), with Clear (nowhere)
 // while one is chosen and a note that another place is a new backup; then Sessions, how many are in each state, each opening the sessions in it
-// in a sheet (the longest in it first, a page at a time, named through their own holds). How the server's own store
+// in a sheet (the longest in it first, a page at a time, named by one names hold per page of them, `useTargetNames`: a
+// session the reader may not hold keeps the generic label). How the server's own store
 // stands is the thing's status line (`BackupStatusLine`). One column on a phone and a desktop alike. Nothing without
 // Manage. Read only (shown from above), the same rows with nothing to change: the switch drawn disabled, where backups
 // go as words, no Use Radius or Clear.
@@ -28,13 +29,13 @@ import {
 	useMessages,
 	useScreenId,
 	useSheet,
+	useTargetNames,
 	useWatch,
-	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import styles from "./backup.module.css";
 import type { BackupId, BackupKind, BackupState, BackupStatus, ChosenTarget } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -160,9 +161,11 @@ function folderOf(target: ChosenTarget | null): Location | undefined {
 type Place = { readonly workspace: WorkspaceId; readonly backup: BackupId };
 
 /**
- * The sessions in `state`, the longest in it first, a page at a time (`BackupsList`, one per screen and state).
- * Memoized, as its lines: the Settings part's changes (its counts, a call pending) don't draw the open sheet again, and
- * a change of one row draws that row's line alone (a list keeps an unchanged row's object).
+ * The sessions in `state`, the longest in it first, a page at a time (`BackupsList`, one per screen and state), named
+ * by one names hold per page of them (`useTargetNames` over the loaded rows' sessions). Memoized, as its lines: the
+ * Settings part's changes (its counts, a call pending) don't draw the open sheet again, and a change of one row, or of
+ * one session's name, draws that row's line alone (a list keeps an unchanged row's object; a line takes its name as
+ * text).
  */
 const SessionsIn = memo(function SessionsIn({ state, workspace, backup }: Place & { readonly state: StateKind }) {
 	const { t } = useMessages(messages);
@@ -171,13 +174,16 @@ const SessionsIn = memo(function SessionsIn({ state, workspace, backup }: Place 
 	const hold = useHeld(BackupsList, { workspace, backup, screen, state }, LIST);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const action = useAction(held);
-	if (held === undefined) return null;
+	const rows = held?.data.list.rows;
+	const sessions = useMemo(() => rows?.map((row) => row.session), [rows]);
+	const names = useTargetNames({ workspaces: sessions });
+	if (held === undefined || rows === undefined) return null;
 	const { list } = held.data;
 	return (
 		<Stack gap="xSmall">
 			<ul className={styles.rows}>
-				{list.rows.map((row) => (
-					<SessionLine key={row.session} row={row} />
+				{rows.map((row) => (
+					<SessionLine key={row.session} name={names.workspaces.get(row.session)?.name} row={row} />
 				))}
 			</ul>
 			{list.moreAfter ? (
@@ -197,11 +203,15 @@ const SessionsIn = memo(function SessionsIn({ state, workspace, backup }: Place 
 /** What `SessionsIn` reads of its list: the rows. */
 const LIST = ["list"] as const;
 
-/** One session in a state: its name (through its own hold), why when it has a reason, and since when. */
-const SessionLine = memo(function SessionLine({ row }: { readonly row: SessionBackupRow }) {
+/** One session in a state: its name (none: the generic label), why when it has a reason, and since when. */
+const SessionLine = memo(function SessionLine({
+	row,
+	name,
+}: {
+	readonly row: SessionBackupRow;
+	readonly name: string | undefined;
+}) {
 	const { t } = useMessages(messages);
-	const hold = useWorkspace(row.session, INFO);
-	const name = hold.kind === "ready" ? hold.held.data.info.name : undefined;
 	return (
 		<li className={styles.row} data-backup-session={row.session}>
 			<Text>{name ?? t("aSession")}</Text>
@@ -212,9 +222,6 @@ const SessionLine = memo(function SessionLine({ row }: { readonly row: SessionBa
 		</li>
 	);
 });
-
-/** What `SessionLine` reads of a session: its info (the name). */
-const INFO = ["info"] as const;
 
 /** A status's text: `uploading`, or its state's. */
 function StatusText({ status }: { readonly status: BackupStatus }) {

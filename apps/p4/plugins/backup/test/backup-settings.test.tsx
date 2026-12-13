@@ -1,11 +1,21 @@
 // The backup thing's Settings part (`backup-settings.tsx`) on page stand-ins, its sessions' sheet open over 20
 // sessions synced: the counts changing draws neither the sheet's list nor its lines again, and one session's row
-// changing draws that session's line alone (the list keeps an unchanged row's object). The part in a browser on the
-// real server: `web.test.ts`.
+// changing draws that session's line alone (the list keeps an unchanged row's object). Each loaded session named by one
+// names hold per page (`useTargetNames`), none holding a `Workspace`: one the reader may not hold keeps the generic
+// label, a rename draws its line alone, More to 100 and 150 names every row in the list's order. The part in a browser
+// on the real server: `web.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, type EpochMs, ordered } from "@earendil-works/p4/v1";
+import {
+	allow,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	type EpochMs,
+	ordered,
+	TargetNames,
+	Workspace,
+} from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -44,59 +54,101 @@ const row = (n: number, at = n): SessionBackupRow => ({
 	changedAt: at as EpochMs,
 });
 
+/** Sessions `s0` to `s<n-1>` right below Pi, named `Session <n>`; the reader stands in none of `hidden`. */
+const sessionPlaces = (n: number, hidden: readonly number[] = []) =>
+	Array.from({ length: n }, (_, at) => ({
+		workspace: ids.workspace(`s${at}`),
+		kind: ids.kind("pi.sessions.session"),
+		name: `Session ${at}`,
+		...(hidden.includes(at) ? { ticks: "none" as const } : {}),
+	}));
+
+/**
+ * The part on page stand-ins over `n` synced sessions (`hidden`: those the reader may not hold), its synced sheet open
+ * once its count is in; `rows` the list's source.
+ */
+async function sheetOver(n: number, hidden: readonly number[] = []) {
+	const counts = standInValue<Counts>({ synced: n, retrying: 0, paused: 0, stopped: 0 });
+	const rows = standInRows(
+		"backups",
+		RowOrder,
+		Array.from({ length: n }, (_, at) => row(at)),
+	);
+	const page = await pageStandIns(
+		{
+			builtIns: ["things"],
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Pi",
+				things: [{ thing: backup, kind: BackupKind.name, name: "Backup", ticks: ["manage"] }],
+				children: sessionPlaces(n, hidden),
+			},
+			serve: [
+				rows,
+				standIn(BackupKind, ({ self, answer }) => ({
+					enabled: () => constant(true),
+					target: () => constant(null),
+					server: () => constant(null),
+					counts: () => counts.watch(self),
+					setEnabled: (args, ctx) => answer("setEnabled", args, ctx),
+					setTarget: (args, ctx) => answer("setTarget", args, ctx),
+					isNew: (args, ctx) => answer("isNew", args, ctx),
+					backupsIn: (args, ctx) => answer("backupsIn", args, ctx),
+					restore: (args, ctx) => answer("restore", args, ctx),
+				})),
+				{
+					serve: (host) =>
+						host.serve(
+							BackupsList,
+							(_params, _principal, _admitted, self) => {
+								const list = rows.list(self, "list", { first: 50 });
+								return { list: list.value, more: (ctx) => list.more(ctx) };
+							},
+							{ admit: () => constant(allow({})) },
+						),
+				},
+			],
+		},
+		context,
+	);
+	// Every hold the page takes, by contract name (the held store takes each through its host's `hold`).
+	const held: string[] = [];
+	const hold = page.host.hold.bind(page.host);
+	Object.assign(page.host, {
+		hold: (...args: Parameters<typeof hold>) => {
+			held.push(args[0].name);
+			return hold(...args);
+		},
+	});
+	page.render(<Part />);
+	await waitFor(() => assert.equal(document.querySelector('[data-backup-count="synced"]')?.textContent, `${n}`));
+	await page.user.click(document.querySelector('[data-backup-state="synced"]')!);
+	return { page, counts, rows, held };
+}
+
+/** The lines drawn, in order: each session's id and the name it shows. */
+const lines = () =>
+	[...document.querySelectorAll("[data-backup-session]")].map(
+		(line) => `${line.getAttribute("data-backup-session")}=${line.querySelector("span, p, div")?.textContent}`,
+	);
+
+/** Session `s<at>`'s line's name, as drawn. */
+const nameOf = (at: number) =>
+	lines()
+		.find((line) => line.startsWith(`s${at}=`))
+		?.split("=")[1];
+
 describe("the backup's sessions sheet on the page", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
 
 	it("draws no line again for the counts, and only the line of the session that changed", async () => {
-		const counts = standInValue<Counts>({ synced: 20, retrying: 0, paused: 0, stopped: 0 });
-		const rows = standInRows(
-			"backups",
-			RowOrder,
-			Array.from({ length: 20 }, (_, n) => row(n)),
-		);
-		page = await pageStandIns(
-			{
-				builtIns: ["things"],
-				tree: {
-					workspace: pi,
-					kind: ids.kind("pi.things.pi"),
-					name: "Pi",
-					things: [{ thing: backup, kind: BackupKind.name, name: "Backup", ticks: ["manage"] }],
-				},
-				serve: [
-					rows,
-					standIn(BackupKind, ({ self, answer }) => ({
-						enabled: () => constant(true),
-						target: () => constant(null),
-						server: () => constant(null),
-						counts: () => counts.watch(self),
-						setEnabled: (args, ctx) => answer("setEnabled", args, ctx),
-						setTarget: (args, ctx) => answer("setTarget", args, ctx),
-						isNew: (args, ctx) => answer("isNew", args, ctx),
-						backupsIn: (args, ctx) => answer("backupsIn", args, ctx),
-						restore: (args, ctx) => answer("restore", args, ctx),
-					})),
-					{
-						serve: (host) =>
-							host.serve(
-								BackupsList,
-								(_params, _principal, _admitted, self) => {
-									const list = rows.list(self, "list", { first: 50 });
-									return { list: list.value, more: (ctx) => list.more(ctx) };
-								},
-								{ admit: () => constant(allow({})) },
-							),
-					},
-				],
-			},
-			context,
-		);
-		page.render(<Part />);
-		// The synced row opens its sheet once its count is in.
-		await waitFor(() => assert.equal(document.querySelector('[data-backup-count="synced"]')?.textContent, "20"));
-		await page.user.click(document.querySelector('[data-backup-state="synced"]')!);
+		const opened = await sheetOver(20);
+		page = opened.page;
+		const { counts, rows } = opened;
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-backup-session]").length, 20));
+		await waitFor(() => assert.equal(nameOf(19), "Session 19"));
 		page.rendered("SessionLine");
 		page.rendered("SessionsIn");
 		page.rendered("BackupSettings");
@@ -113,6 +165,30 @@ describe("the backup's sessions sheet on the page", () => {
 			assert.doesNotMatch(document.querySelector('[data-backup-session="s3"]')?.textContent ?? "", /Backed up/),
 		);
 		assert.deepEqual(page.rendered("SessionLine"), [ids.session("s3")], "only the changed session's line");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("names every loaded session through one names hold per page: hidden ones keep the label, a rename one line", async () => {
+		const opened = await sheetOver(150, [5]);
+		page = opened.page;
+		await waitFor(() => assert.equal(nameOf(49), "Session 49"));
+		assert.equal(nameOf(5), "A session", "a session the reader may not hold keeps the generic label");
+		// More to 100 and 150: every row named, in the list's order.
+		for (const shown of [100, 150]) {
+			await page.user.click(document.querySelector("[data-backup-more]")!);
+			await waitFor(() => assert.equal(nameOf(shown - 1), `Session ${shown - 1}`));
+		}
+		assert.deepEqual(
+			lines(),
+			Array.from({ length: 150 }, (_, at) => `s${at}=${at === 5 ? "A session" : `Session ${at}`}`),
+		);
+		// No `Workspace` held for a line; one names hold per page of 50.
+		assert.equal(opened.held.filter((name) => name === Workspace.name).length, 0);
+		assert.equal(opened.held.filter((name) => name === TargetNames.name).length, 3);
+		page.rendered("SessionLine");
+		page.behavior.rename(ids.workspace("s120"), "Renamed");
+		await waitFor(() => assert.equal(nameOf(120), "Renamed"));
+		assert.deepEqual(page.rendered("SessionLine"), [ids.session("s120")], "only the renamed session's line");
 		assert.deepEqual(page.errors, []);
 	});
 });
