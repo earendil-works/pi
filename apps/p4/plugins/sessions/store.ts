@@ -166,14 +166,15 @@ export const AgentStore = sessionsPlugin.local("store", {
 		/** Sets the session's default model (no `conversation`) or a conversation's own. */
 		setModel: method(obj({ agentThing: AgentThingId, conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
 		/**
-		 * Sets the session's default location (no `conversation`) or moves a conversation (`null`: its move dropped); a
-		 * person's move (`person`) is their recent folder there.
+		 * Sets the session's default location (no `conversation`) or moves a conversation (`null`: its move dropped), with
+		 * `andDefault` the default too, in one transaction; a person's move (`person`) is their recent folder there.
 		 */
 		moveLocation: method(
 			obj({
 				agentThing: AgentThingId,
 				conversation: opt(ConversationKey),
 				location: LocationOrNull,
+				andDefault: opt(bool()),
 				person: opt(PersonId),
 			}),
 		),
@@ -350,15 +351,15 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					},
 					ctx,
 				),
-			moveLocation: ({ agentThing, conversation, location, person }, ctx) =>
+			moveLocation: ({ agentThing, conversation, location, andDefault, person }, ctx) =>
 				onRow(
 					agentThing,
 					async (tx, row) => {
 						if (person !== undefined && location !== null) await used(tx, person, location, epochNow());
-						if (conversation === undefined)
+						if (conversation === undefined || andDefault === true)
 							tx.update(agents, { agentThing }, { location, machine: machineOf(location) });
 						// A dropped move: the conversation follows its owner again.
-						else
+						if (conversation !== undefined)
 							await choose(tx, row, conversation, {
 								location: location === null ? UNSET : { kind: "set", value: location },
 							});

@@ -2,7 +2,8 @@
 // session's too (its default, which new conversations start from), so a person's pick in the header, the agents' edit
 // of their session and a moved session following its new place's folder move both; a subagent's conversation moves
 // alone. Every side's code moves through here (the page's header, the worker's tools, the server's move follower). The
-// location goes as typed; the server places it (the machine's spelling), and the move answers what it wrote.
+// location goes as typed; the server places it once (the machine's spelling) for both writes, in one move, and the
+// move answers what it wrote.
 
 import type { Context } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location, LocationInput } from "@earendil-works/p4/v1/harness";
@@ -11,7 +12,11 @@ import type { ConversationKey, Location, LocationInput } from "@earendil-works/p
 type Configure = {
 	readonly main: { readonly value: ConversationKey | null };
 	moveLocation(
-		args: { readonly conversation?: ConversationKey; readonly location: LocationInput | null },
+		args: {
+			readonly conversation?: ConversationKey;
+			readonly location: LocationInput | null;
+			readonly andDefault?: boolean;
+		},
 		context: Context,
 	): Promise<Location | null>;
 };
@@ -26,6 +31,6 @@ export async function moveWork(
 	location: LocationInput | null,
 	context: Context,
 ): Promise<Location | null> {
-	if (conversation === configure.main.value) await configure.moveLocation({ location }, context);
-	return configure.moveLocation({ conversation, location }, context);
+	const andDefault = conversation === configure.main.value ? { andDefault: true } : {};
+	return configure.moveLocation({ conversation, location, ...andDefault }, context);
 }

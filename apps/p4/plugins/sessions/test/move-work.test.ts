@@ -1,6 +1,7 @@
 // Where a session's work moves (`moveWork`, target §9, "Models and locations: one writer"; "Who is main"): a move of the
-// main conversation, the one the agent thing's `main` names now, moves the session's default with it; any other
-// conversation (the root once main moved off it, a subagent's) moves alone.
+// main conversation, the one the agent thing's `main` names now, moves the session's default with it, in one move (the
+// server places the folder once for both writes); any other conversation (the root once main moved off it, a
+// subagent's) moves alone.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -33,8 +34,8 @@ describe("moveWork", () => {
 		await moveWork(configure, moved, AT, context);
 		assert.deepEqual(
 			moves,
-			[{ location: AT }, { conversation: moved, location: AT }],
-			"the session's default moves with the main conversation",
+			[{ conversation: moved, location: AT, andDefault: true }],
+			"the session's default moves with the main conversation, in the one move",
 		);
 	});
 

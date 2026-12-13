@@ -47,9 +47,9 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 					if (args.model !== null) await checkModel(runtime.value.host, session, args.model, ctx);
 					return store.setModel({ agentThing, ...args }, ctx);
 				},
-				moveLocation: async ({ conversation, location }, ctx) => {
+				// Placed once: every write of the move stores the same spelling.
+				moveLocation: async ({ location, ...at }, ctx) => {
 					const placed = location === null ? null : await placedMove(session, location, caller, ctx);
-					const at = conversation === undefined ? {} : { conversation };
 					await store.moveLocation({ agentThing, ...at, location: placed, ...personOf(caller) }, ctx);
 					return placed;
 				},

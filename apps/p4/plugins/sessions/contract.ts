@@ -196,10 +196,14 @@ export const AgentKindV1 = sessionsPlugin.thing("agent", {
 		 */
 		setModel: method(obj({ conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
 		/**
-		 * Moves a conversation (`null`: it follows its owner again), or the session's default (no `conversation`), to the
-		 * folder the machine places the one asked at; answers the location written.
+		 * Moves a conversation (`null`: it follows its owner again), or the session's default (no `conversation`), and
+		 * with `andDefault` the session's default too (a move of the main conversation), to the folder the machine places
+		 * the one asked at, placed once for every write; answers the location written.
 		 */
-		moveLocation: method(obj({ conversation: opt(ConversationKey), location: LocationInputOrNull }), LocationOrNull),
+		moveLocation: method(
+			obj({ conversation: opt(ConversationKey), location: LocationInputOrNull, andDefault: opt(bool()) }),
+			LocationOrNull,
+		),
 		/** Chooses a conversation's compaction (`null`: cleared, back to the run settings). */
 		setCompaction: method(obj({ conversation: ConversationKey, compaction: CompactionOrNull })),
 	},
