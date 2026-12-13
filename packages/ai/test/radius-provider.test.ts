@@ -7,6 +7,7 @@ import { createModels } from "../src/models.ts";
 import { InMemoryModelsStore } from "../src/models-store.ts";
 import { radiusProvider } from "../src/providers/radius.ts";
 import {
+	DEFAULT_RADIUS_GATEWAY,
 	getRadiusAllModelsFromConfig,
 	getRadiusModelsFromConfig,
 	type RadiusGatewayConfig,
@@ -81,11 +82,34 @@ describe("Radius provider catalogs", () => {
 		expect(models.getModels("radius").map((model) => model.id)).toEqual(["balanced", "organization-only"]);
 	});
 
+	it("refuses to load the catalog with another gateway's credential", async () => {
+		const fetchMock = vi.spyOn(globalThis, "fetch");
+		const credentials = new InMemoryCredentialStore();
+		await credentials.modify("radius", async () => ({
+			type: "oauth",
+			access: "secret-access",
+			refresh: "secret-refresh",
+			expires: Date.now() + 60 * 60_000,
+			gateway: "https://other-radius.example",
+		}));
+		const models = createModels({ credentials });
+		models.setProvider(radiusProvider({ gateway: "https://radius.example" }));
+
+		const result = await models.refresh({ providers: ["radius"] });
+
+		expect(result.errors.get("radius")).toMatchObject({
+			code: "oauth",
+			message: expect.stringContaining("Sign in to Radius again"),
+		});
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
 	it("replaces the static public catalog with a cached catalog without network access", async () => {
 		const store = new InMemoryModelsStore();
 		await store.write("radius", {
 			models: getRadiusModelsFromConfig("radius", radiusConfig()),
 			checkedAt: Date.now(),
+			source: DEFAULT_RADIUS_GATEWAY,
 		});
 		const models = createModels({ modelsStore: store });
 		models.setProvider(radiusProvider());
@@ -95,6 +119,46 @@ describe("Radius provider catalogs", () => {
 		expect(models.getModel("radius", "balanced")?.name).toBe("Fresh Balanced");
 		expect(models.getModel("radius", "organization-only")).toBeDefined();
 		expect(models.getModels("radius").map((model) => model.id)).toEqual(["balanced", "organization-only"]);
+	});
+
+	it("records the gateway with the catalog and restores only that gateway's catalog", async () => {
+		vi.spyOn(globalThis, "fetch").mockResolvedValue(
+			new Response(JSON.stringify(radiusConfig()), {
+				status: 200,
+				headers: { "content-type": "application/json" },
+			}),
+		);
+		const store = new InMemoryModelsStore();
+		const credentials = new InMemoryCredentialStore();
+		await credentials.modify("radius", async () => ({ type: "api_key", key: "radius-key" }));
+		const atA = createModels({ credentials, modelsStore: store });
+		atA.setProvider(radiusProvider({ gateway: "https://radius-a.example/" }));
+		await atA.refresh({ providers: ["radius"] });
+		expect((await store.read("radius"))?.source).toBe("https://radius-a.example");
+
+		// Gateway B, offline: A's catalog (its baseUrl) is not restored, so B's bearer never goes there.
+		const atB = createModels({ credentials, modelsStore: store });
+		atB.setProvider(radiusProvider({ gateway: "https://radius-b.example" }));
+		await atB.refresh({ providers: ["radius"], allowNetwork: false });
+		expect(atB.getAllModels("radius")).toEqual([]);
+
+		const atAAgain = createModels({ credentials, modelsStore: store });
+		atAAgain.setProvider(radiusProvider({ gateway: "https://radius-a.example" }));
+		await atAAgain.refresh({ providers: ["radius"], allowNetwork: false });
+		expect(atAAgain.getModels("radius").map((model) => model.id)).toEqual(["balanced", "organization-only"]);
+	});
+
+	it("discards a catalog cached without its gateway", async () => {
+		// Cached unmarked by an older version: its baseUrl may be any gateway's.
+		const store = new InMemoryModelsStore();
+		await store.write("radius", {
+			models: getRadiusModelsFromConfig("radius", radiusConfig()),
+			checkedAt: Date.now(),
+		});
+		const models = createModels({ modelsStore: store });
+		models.setProvider(radiusProvider({ gateway: "https://radius.example" }));
+		await models.refresh({ providers: ["radius"], allowNetwork: false });
+		expect(models.getAllModels("radius")).toEqual([]);
 	});
 
 	it("exposes no models when the organization disabled all of them", async () => {

@@ -751,8 +751,9 @@ export const SITES: readonly Site[] = [
 	},
 	{
 		file: `${A}radius.ts`,
-		source: 'interaction.notify({ type: "progress", message: `Listening for OAuth callback on ${REDIRECT_URI}` });',
-		said: "Listening for OAuth callback on http://127.0.0.1:1456/callback",
+		source:
+			'if (!caught) interaction.notify({ type: "progress", message: `Listening for OAuth callback on ${redirectUri}` });',
+		said: "Listening for OAuth callback on http://127.0.0.1:1456/oauth/callback",
 		kind: "note",
 		key: "waitingForYou",
 	},
@@ -765,10 +766,32 @@ export const SITES: readonly Site[] = [
 	},
 	{
 		file: `${A}radius.ts`,
-		source: 'if (!credential) throw new Error("OAuth callback did not complete.");',
-		said: "OAuth callback did not complete.",
+		source:
+			'"Continue in your browser. If the browser is on another machine, paste the final address from its address bar here:",',
+		said: "Continue in your browser. If the browser is on another machine, paste the final address from its address bar here:",
+		kind: "question",
+		key: "pasteAddress",
+	},
+	{
+		file: `${A}callback-server.ts`,
+		source: 'throw new Error("Expected the full address from the browser\'s address bar");',
+		said: "Expected the full address from the browser's address bar",
 		kind: "failure",
-		key: "noReturn",
+		key: "wholeAddress",
+	},
+	{
+		file: `${A}callback-server.ts`,
+		source: 'if (state !== undefined && url.searchParams.get("state") !== state) throw new Error("State mismatch");',
+		said: "State mismatch",
+		kind: "failure",
+		key: "olderAddress",
+	},
+	{
+		file: `${A}callback-server.ts`,
+		source: 'if (!code) throw new Error("Missing authorization code");',
+		said: "Missing authorization code",
+		kind: "failure",
+		key: "noCodeInAddress",
 	},
 	{
 		file: `${A}radius.ts`,
@@ -1139,6 +1162,11 @@ export const DYNAMIC: readonly (readonly [file: string, made: string, why: strin
 		`${A}callback-server.ts`,
 		"new Error(String(error))",
 		"a value thrown that is no Error, which the server says in general words",
+	],
+	[
+		`${A}callback-server.ts`,
+		'new Error(interaction.signal.aborted ? "Login cancelled" : "OAuth redirect closed")',
+		"the app's redirect wait ending: a cancel, or once the flow is done with the app's redirect",
 	],
 	[
 		`${A}callback-server.ts`,

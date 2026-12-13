@@ -1,0 +1,12 @@
+/*
+ * Home's Radius card (`setup-card.tsx`): a step put off or the Pi's page at Radius as one line, its words then its
+ * button or link, wrapping under each other where the card is narrow (a phone). Elanor's tokens only.
+ */
+
+.line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}

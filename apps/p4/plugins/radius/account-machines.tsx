@@ -1,4 +1,4 @@
-// The Radius thing's machines, below its sign-in in its Settings part while the Pi is signed in, as rows: the switch
+// The Radius thing's machines, below its connection in its Settings part while the Pi is connected, as rows: the switch
 // "Add my Radius machines to Pi" (an owner's to turn; anyone else reads it), saying that each machine shows in Pi by
 // itself and that one deleted in Pi stays out until added back; for an owner "Add a machine" (`enrollment-sheet.tsx`);
 // then the owner's machines Radius lists, each its name over its state (online, or offline and when last seen) and
@@ -6,7 +6,7 @@
 // "Add to Pi" for one not in Pi yet. One column on a phone and a desktop alike.
 
 import { Button } from "@earendil-works/elanor-react";
-import { formatTime, type WithTicks } from "@earendil-works/p4/v1";
+import { formatTime } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	ErrorLine,
@@ -23,15 +23,12 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { memo, useMemo, useState } from "react";
-import type { AccountMachine, RadiusAccount } from "./contract.ts";
+import type { AccountMachine } from "./contract.ts";
 import { EnrollmentSheet } from "./enrollment-sheet.tsx";
 import { messages } from "./messages.ts";
-import { type Enrollment, RadiusMachines } from "./own.ts";
+import { type Enrollment, type Managed, RadiusMachines } from "./own.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
 import styles from "./settings.module.css";
-
-/** The Radius thing as Manage gives it. */
-type Managed = WithTicks<typeof RadiusAccount.contract, ["manage"]>;
 
 /** The machines: see the file's head. `owner`: the reader is an owner. */
 export function AccountMachines({ manage, owner }: { readonly manage: Managed; readonly owner: boolean }) {

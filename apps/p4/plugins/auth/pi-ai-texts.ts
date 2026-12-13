@@ -88,6 +88,7 @@ export const QUESTIONS: readonly QuestionRule[] = [
 			"Complete login in your browser, or paste the authorization code / redirect URL here:",
 			"Complete login in your browser, or paste the final redirect URL here:",
 			"Complete sign-in in your browser, or paste the authorization code / redirect URL here:",
+			"Continue in your browser. If the browser is on another machine, paste the final address from its address bar here:",
 		],
 		as: () => messages.message("pasteAddress"),
 	},
@@ -161,7 +162,11 @@ export const FAILURES: readonly FailureRule[] = [
 		retry: "same",
 	},
 	{
-		said: ["Paste the full callback URL from the browser", "Missing OAuth state"],
+		said: [
+			"Paste the full callback URL from the browser",
+			"Missing OAuth state",
+			"Expected the full address from the browser's address bar",
+		],
 		as: () => messages.message("wholeAddress"),
 		detail: "hidden",
 		retry: "same",
@@ -223,12 +228,6 @@ export const FAILURES: readonly FailureRule[] = [
 	{
 		said: ["OpenRouter sign-in timed out", "OpenRouter OAuth token exchange timed out"],
 		as: (provider) => messages.message("slowAnswer", provider),
-		detail: "hidden",
-		retry: "choose",
-	},
-	{
-		said: ["OAuth callback did not complete."],
-		as: (provider) => messages.message("noReturn", provider),
 		detail: "hidden",
 		retry: "choose",
 	},

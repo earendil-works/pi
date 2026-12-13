@@ -3,6 +3,9 @@
 		"pi.radius.account": {
 			"1": "152da35494a94b85"
 		},
+		"pi.radius.account-sign-in": {
+			"1": "20769604ba346c29"
+		},
 		"pi.radius.machines": {
 			"1": "396d64ec6fd77d4b"
 		},

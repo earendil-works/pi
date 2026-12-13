@@ -125,7 +125,16 @@ export type AuthType = "api_key" | "oauth";
 export type AuthPrompt = { signal?: AbortSignal } & (
 	| { type: "text"; message: string; placeholder?: string }
 	| { type: "secret"; message: string; placeholder?: string }
-	| { type: "select"; message: string; options: readonly { id: string; label: string; description?: string }[] }
+	| {
+			type: "select";
+			message: string;
+			options: readonly { id: string; label: string; description?: string }[];
+			/**
+			 * The option an app may pick without asking (one of `options`' ids), e.g. a browser login over a headless
+			 * one; a CLI may preselect it. Apps that ignore it ask as before.
+			 */
+			default?: string;
+	  }
 	| { type: "manual_code"; message: string; placeholder?: string }
 );
 
@@ -150,6 +159,41 @@ export type AuthEvent =
 	  }
 	| { type: "progress"; message: string };
 
+/** Addresses a login flow can send the browser back to, as its provider accepts them. */
+export type AuthRedirectAccepts =
+	/** Only this address, e.g. `http://localhost:1455/auth/callback` registered for OpenAI Codex. */
+	| { type: "exact"; uri: string }
+	/** Any `http://localhost` or `http://127.0.0.1` address with an explicit port; with `path`, only that path. */
+	| { type: "loopback"; path?: string }
+	/** Any `https` address, or a loopback address as for `loopback`. */
+	| { type: "any" };
+
+/** A login flow's request to the app to catch the browser's redirect for it. */
+export interface AuthRedirectRequest {
+	accepts: AuthRedirectAccepts;
+	/**
+	 * The `state` the redirect carries; absent when the provider sends none. The app catches only a redirect with
+	 * this `state`; the flow checks it again.
+	 */
+	state?: string;
+	/**
+	 * Aborted once the flow no longer waits for the redirect (it arrived, the code was pasted, the login failed or was
+	 * cancelled): stop catching.
+	 */
+	signal: AbortSignal;
+}
+
+/** A redirect the app catches for a login flow. */
+export interface AuthRedirect {
+	/** The address the flow puts into the authorization request; one of the request's `accepts`. */
+	uri: string;
+	/**
+	 * Resolves with the full address the browser reached (with `code` and `state`, or `error`), as a pasted redirect
+	 * URL would give it. Rejects when the app can no longer catch it; the login then fails.
+	 */
+	wait(): Promise<string>;
+}
+
 /**
  * Login interaction callbacks serving both api-key and OAuth flows.
  *
@@ -162,6 +206,13 @@ export interface AuthInteraction {
 
 	prompt(prompt: AuthPrompt): Promise<string>;
 	notify(event: AuthEvent): void;
+
+	/**
+	 * Optional: the app catches the browser's redirect for a browser sign-in itself, e.g. on its own web server when
+	 * the browser cannot reach the flow's loopback listener. Answers undefined when it cannot for this request; the
+	 * flow then listens itself, as without this member. Pasting the redirect URL stays possible either way.
+	 */
+	catchRedirect?(request: AuthRedirectRequest): Promise<AuthRedirect | undefined>;
 }
 
 /** Normalized interaction passed to provider login implementations. */

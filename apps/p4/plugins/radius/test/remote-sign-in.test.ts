@@ -17,8 +17,8 @@ import {
 	webSocketLink,
 } from "@earendil-works/p4/v1";
 import { owner as machineOwner, within } from "@earendil-works/p4/v1/testing";
+import { ORGANIZATION } from "../../../test/radius-stand-in.ts";
 import { named, OWNER, PUBLIC_ORIGIN, SHELL } from "./fake-relay.ts";
-import { ORGANIZATION } from "./oauth-stand-in.ts";
 import { type RemoteWorld, remoteWorld, SIGN_IN_ROUTE } from "./remote-world.ts";
 
 let w: RemoteWorld;
@@ -66,7 +66,7 @@ describe("the sign-in through Radius", () => {
 	}
 
 	it("signs the owner in through a relayed visit of its route", async () => {
-		await w.connected();
+		await w.online();
 		const owner = await machineOwner(w.t, context);
 		const nobody = await principal();
 		assert.equal(nobody.kind === "response" && nobody.status, 401);
@@ -81,7 +81,7 @@ describe("the sign-in through Radius", () => {
 	});
 
 	it("refuses its route to a request not relayed: direct, or forwarded without the secret", async () => {
-		await w.connected();
+		await w.online();
 		// Marks without the relay's admission: a request on loopback carrying them is no relayed one.
 		const marks = { "x-pi-radius-principal": OWNER.id, "x-pi-radius-organization": ORGANIZATION };
 		const forwarded = {
@@ -99,7 +99,7 @@ describe("the sign-in through Radius", () => {
 	});
 
 	it("keeps the owner's /chord link open as the owner, and ends it when the host link drops", async () => {
-		await w.connected();
+		await w.online();
 		const token = await relayedSignIn();
 		const client = createHost<P4Principal>({ onError: (error) => console.error(error) });
 		try {

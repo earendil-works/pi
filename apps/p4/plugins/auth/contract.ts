@@ -51,7 +51,10 @@ export const LoginSource = union([obj({ kind: lit("stored") }), obj({ kind: lit(
 /** The source attached to a held login (see `LoginSource`). */
 export type LoginSource = Static<typeof LoginSource>;
 
-/** A question a sign-in waits for: text, a secret, one of some options, or a code pasted from the provider's page. */
+/**
+ * A question a sign-in waits for: text, a secret, one of some options (perhaps with the one to pick without asking), or
+ * a code pasted from the provider's page.
+ */
 export const Prompt = union([
 	obj({ prompt: PromptId, type: lit("text"), message: str(), placeholder: opt(str()) }),
 	obj({ prompt: PromptId, type: lit("secret"), message: str(), placeholder: opt(str()) }),
@@ -61,6 +64,8 @@ export const Prompt = union([
 		message: str(),
 		// An option's `option` is what an answer to it sends (pi-ai's option id).
 		options: arr(obj({ option: str(), label: str(), description: opt(str()) })),
+		// The option the form picks without asking (pi-ai's `default`); the others stay offered under "Doesn't work?".
+		default: opt(str()),
 	}),
 	obj({ prompt: PromptId, type: lit("manual_code"), message: str(), placeholder: opt(str()) }),
 ]);
@@ -123,8 +128,11 @@ export const Attempt = union([
 /** A person's sign-in (see `Attempt`). */
 export type Attempt = Static<typeof Attempt>;
 
-/** A sign-in flow a person may start, and how it signs in. */
-const FlowChoice = obj({ flow: FlowName, methods: arr(obj({ method: str(), label: MessageSchema })) });
+/** A sign-in flow a person may start, and how it signs in (`browser`: by the provider's page first). */
+const FlowChoice = obj({
+	flow: FlowName,
+	methods: arr(obj({ method: str(), label: MessageSchema, browser: opt(lit(true)) })),
+});
 
 /**
  * Signing in, on the person's own page, for any person: the flows there are, the caller's current sign-in and its
@@ -132,8 +140,9 @@ const FlowChoice = obj({ flow: FlowName, methods: arr(obj({ method: str(), label
  * credential stays on the server, with the person who signed in, until then.
  */
 export const CredentialSignIn = authPlugin.remote("credential-sign-in", {
-	// 2: an attempt's `thing` (a sign-in its kind started for it); a page from before reloads.
-	version: 2,
+	// 2: an attempt's `thing` (a sign-in its kind started for it); 3: a choice's `default`, a method's `browser`. A page
+	// from before reloads.
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

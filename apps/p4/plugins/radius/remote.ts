@@ -1,15 +1,15 @@
-// This Pi's registration with Radius (`RadiusRemote`, server code of this plugin only): while the Radius thing's switch
-// is on (off until an owner turns it on: it opens the Pi to its owner through Radius) and the Pi is signed in, the
-// host link (`remote-link.ts`) keeps the Pi connected to Radius's relay as a server, so it is in the owner's Pi list
-// at Radius and opens at `<shell>/pi/<organization>/<server id>`. Turning the switch off, signing out, or signing in to
-// another account closes the link (and its channels; Radius has no way for a Pi to remove its registration: Radius
-// drops a registration offline for 30 days). The server id is a random UUID made once and kept, a new one only when
-// another account or gateway connects: Radius derives the Pi's origin from the organization, the principal and the
-// server id, so a new id is a new origin, without the pages' storage and sign-ins of the old one. Its object
-// contributes the relay that admits the link's loopback requests and the `radius` sign-in provider, with the secret
-// they share (`remote-mark.ts`), and This device's forward carrier (`device-carrier.ts`): the link carries this
-// device's forwards (`device-forwards.ts`), at the origins its relay named (`relay-origins.ts`). A contribution holds it
-// for the plugin's life.
+// This Pi's remote access through Radius (`RadiusRemote`, server code of this plugin only): while the Radius thing's
+// switch is on (off until an owner turns it on: it opens the Pi to its owner through Radius) and the Pi is signed in,
+// the host link (`remote-link.ts`) keeps the Pi connected to Radius's relay as a server, so it is in the owner's Pi
+// list at Radius and opens at `<shell>/pi/<organization>/<server id>`; `status` says how it stands (off, connecting,
+// online, offline and trying again). Turning the switch off, signing out, or signing in to another account closes the
+// link (and its channels; Radius has no way for a Pi to remove its registration: Radius drops a registration offline
+// for 30 days). The server id is a random UUID made once and kept, a new one only when another account or gateway signs
+// in: Radius derives the Pi's origin from the organization, the principal and the server id, so a new id is a new
+// origin, without the pages' storage and sign-ins of the old one. Its object contributes the relay that admits the
+// link's loopback requests and the `radius` sign-in provider, with the secret they share (`remote-mark.ts`), and This
+// device's forward carrier (`device-carrier.ts`): the link carries this device's forwards (`device-forwards.ts`), at
+// the origins its relay named (`relay-origins.ts`). A contribution holds it for the plugin's life.
 
 import {
 	bool,
@@ -31,11 +31,12 @@ import type { MachineForwards } from "@earendil-works/p4/v1/ports";
 import { Http, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
-import { RadiusServerId, RemoteLink } from "./contract.ts";
+import { RadiusServerId, RemoteStatus } from "./contract.ts";
 import { deviceCarrier, forwardOf } from "./device-carrier.ts";
 import { DeviceForwardsStore, MAX_FORWARDS } from "./device-forwards.ts";
+import { shellOf } from "./gateway.ts";
+import type { Principal } from "./identity.ts";
 import { messages } from "./messages.ts";
-import { type Principal, shellOf } from "./oauth.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { problemOf, REMOTE_OFF_FIX, SIGNED_OUT_FIX } from "./problems.ts";
 import { NO_ORIGINS, type RemoteOrigins } from "./relay-origins.ts";
@@ -43,13 +44,13 @@ import { keepLink } from "./remote-link.ts";
 import { RemoteMark } from "./remote-mark.ts";
 import { serveRemoteSignIn } from "./remote-sign-in.ts";
 
-/** The registration: whether it is `on`, how its `link` stands, and `setOn` (answered once stored; the link follows). */
+/** Remote access: whether it is `on`, how it stands (`status`), and `setOn` (answered once stored; the link follows). */
 export const RadiusRemote = radiusPlugin.local("remote", {
 	version: 1,
 	params: {},
 	members: {
 		on: bool(),
-		link: RemoteLink,
+		status: RemoteStatus,
 		setOn: method(obj({ on: bool() })),
 	},
 });
@@ -67,18 +68,18 @@ const Remote = radiusPlugin.document("remote", {
 	checkpointWhen: () => true,
 });
 
-const OFF: RemoteLink = { status: "off" };
+const OFF: RemoteStatus = { status: "off" };
 
 /** This device forwards. */
 const READY: MachineForwards["status"] = { kind: "ready" };
 
-/** This device can't forward: the Pi is signed out of Radius. */
+/** This device can't forward: the Pi isn't signed in to Radius. */
 const SIGNED_OUT: MachineForwards["status"] = {
 	kind: "unavailable",
 	problem: { message: messages.message("forwardsSignedOut"), details: SIGNED_OUT_FIX },
 };
 
-/** This device can't forward: the Pi is not registered with Radius (the switch is off). */
+/** This device can't forward: remote access is off. */
 const REMOTE_OFF: MachineForwards["status"] = {
 	kind: "unavailable",
 	problem: { message: messages.message("forwardsRemoteOff"), details: REMOTE_OFF_FIX },
@@ -90,7 +91,7 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		const remote = self.document(Remote);
 		const access = self.registry(RadiusAccess);
 		const runtime = self.registry(ServerRuntime);
-		const link = self.writable<RemoteLink>(OFF);
+		const status = self.writable<RemoteStatus>(OFF);
 		const mark = new RemoteMark();
 		self.contribute(Http, { relays: [mark.relay] });
 		const store = self.get(DeviceForwardsStore, {});
@@ -99,7 +100,7 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		const stored = self.derive([rows], ([{ rows: now }]) => now);
 		const origins = self.writable<RemoteOrigins>(NO_ORIGINS);
 		serveRemoteSignIn(self, () => remote.value.registration ?? undefined);
-		// The access to connect with: the sign-in while the switch is on, none otherwise; a new one is a new link.
+		// The access to connect with: the sign-in's while the switch is on, none otherwise; a new one is a new link.
 		const on = self.derive([remote], ([{ on }]) => on);
 		const forwards = self.derive(
 			[stored, on, access, origins],
@@ -114,7 +115,7 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		const want = () => wanted.set(on.value ? access.value : undefined);
 		self.on(on, want);
 		self.on(access, want);
-		/** The server id for `owner` at `gateway`: the one kept, or a new one when another account or gateway connects. */
+		/** The server id for `owner` at `gateway`: the one kept, or a new one when another account or gateway signs in. */
 		const serverOf = async (gateway: string, owner: Principal, context: Context) => {
 			const kept = remote.value.registration;
 			if (
@@ -132,8 +133,8 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		};
 		/** Keeps the link of `current` until `context` aborts; a configuration that stops it is reported. */
 		const keep = async (current: RadiusAccessValue, context: Context) => {
-			const show = (now: RemoteLink) => {
-				if (!context.abortSignal?.aborted) link.set(now);
+			const show = (now: RemoteStatus) => {
+				if (!context.abortSignal?.aborted) status.set(now);
 			};
 			try {
 				await keepLink(
@@ -154,7 +155,7 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 					context,
 				);
 			} catch (error) {
-				show({ status: "retrying", problem: problemOf(error, messages.message("remoteFailed")) });
+				show({ status: "offline", problem: problemOf(error, messages.message("remoteFailed")) });
 				reportError("radius: the link to Radius stopped", error, context);
 			}
 		};
@@ -173,14 +174,14 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 					return;
 				} finally {
 					stop.abort();
-					if (!ctx.abortSignal?.aborted) link.set(OFF);
+					if (!ctx.abortSignal?.aborted) status.set(OFF);
 					await running;
 				}
 			}
 		});
 		return {
 			on,
-			link: self.derive([link], ([now]) => now),
+			status: self.derive([status], ([now]) => now),
 			setOn: async ({ on: next }, ctx) => {
 				await remote.change((draft) => {
 					draft.on = next;

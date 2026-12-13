@@ -1,18 +1,16 @@
-// The mutation check (testing.md rule 12; `test/mutate.ts`) for the Radius plugin's rules. The sign-in: signing the Pi
-// in is an owner's, anyone but an owner sees no device code, an expired access token is refreshed once for every caller
-// asking meanwhile, a rotated credential is saved though the plugin reloads mid-refresh (its successor waiting out the
-// refresh's lease), a refused refresh asks to sign in again, signing out removes the credential from the vault; the Radius model provider is an owner's to make, and a
-// request goes with the sign-in's access token at the signed-in gateway. The machines: nobody makes one by hand, the
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the Radius plugin's rules. The sign-in: signing the
+// Pi in is an owner's, only a finished OAuth sign-in of a Radius account signs it in, an account by API key can't sign
+// it in, only what authorize answered as an OAuth credential is a bearer, deleting its account signs the Pi out,
+// another person's account behind it asks for a sign-in again, an old access's tokens are refused, the commands'
+// sign-in writes nothing once the object ended. A new choice ends the commands' sign-in under way. The machines: nobody makes one by hand, the
 // sync makes a machine Radius lists, deletes one removed there, follows a rename unless renamed in Pi, changes nothing
 // with the sync off, leaves another organization's machines, remembers a hand delete until an owner adds it back (only
 // a machine Radius lists), syncs at once after an enrollment, a removal and the switch turned on, keeps what it knows
-// across a reload; the switch and adding back are an owner's; the plugin keeps one Radius model provider in Pi while
-// signed in with its switch on, deletes it when turned off, remembers a hand delete as the switch off, leaves one made
-// by hand alone, and its switch is an owner's; Radius's answers are wire input, a refused upgrade says
+// across a reload; the switch and adding back are an owner's; Radius's answers are wire input, a refused upgrade says
 // why from its own status, no Radius body reaches a problem or the relay's answer and the log holds no bearer, a
 // worker's target is the session's agent's only, the relay refuses an unknown or revoked ticket, Work is checked at
 // each open and its loss, a delete and a sign-out close open channels, and each channel's outcome is the machine's last
-// problem. The registration: it is off until an owner turns it on, an owner's, closed when turned off, its server id
+// problem. Remote access: it is off until an owner turns it on, an owner's, closed when turned off, its server id
 // new only for another account; only the owner's channels (by principal id and organization, whatever kind) are
 // opened; once replaced the link connects without `replace=1`; a response body goes within the relay's credit, a
 // request body's parts are credited once p4 took them, a head the relay would refuse fails only its channel; only the
@@ -20,8 +18,8 @@
 // device's forwards: a private one looks unknown to visitors and every one to anyone but the owner, p4's own port is
 // never reached, another page's WebSocket gets no owner's access, visitors hold at most so many channels and theirs
 // end once the forward is private, a redirect to the program's address points at the forward, and the device forwards
-// only while registered. A Radius machine's forwards: only this Pi's tag makes a forward its, opening a port forwarded
-// already changes that forward, an agent without the feature can't forward. The
+// only while remote access is on. A Radius machine's forwards: only this Pi's tag makes a forward its, opening a port
+// forwarded already changes that forward, an agent without the feature can't forward. The
 // channel, revocation and end-to-end cases need a pi-env daemon (`P4_PI_ENV_DAEMONS` in a copy, which has
 // no cargo build).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
@@ -32,7 +30,6 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const R = "plugins/radius";
 const SERVER = [`${R}/test/server.test.ts`];
 const SYNC = [`${R}/test/sync.test.ts`];
-const PROVIDER = [`${R}/test/provider-sync.test.ts`];
 const MACHINE = [`${R}/test/machine.test.ts`];
 const CHANNEL = [`${R}/test/channel.test.ts`];
 const E2E = [`${R}/test/e2e.test.ts`];
@@ -49,74 +46,74 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "signing the Pi in is an owner's",
 		file: `${R}/account.ts`,
-		find: "await owners(SIGN_IN_OWNER_ONLY, ctx);\n\t\t\t\t\treturn signIn.start({}, ctx);",
-		replace: "return signIn.start({}, ctx);",
+		find: "signIn.signIn({ person: await owner(SIGN_IN_OWNER_ONLY, ctx), attempt }, ctx)",
+		replace: "signIn.signIn({ person: person!, attempt }, ctx)",
 		tests: SERVER,
 		fails: "only an owner signs the Pi in",
 	},
 	{
-		rule: "an expired access token is refreshed once for every caller asking meanwhile",
-		file: `${R}/sign-in.ts`,
-		find: "if (this.#refreshing?.token !== kept.token) {",
-		replace: "if (this.#refreshing?.token !== kept.token || true) {",
+		rule: "only a finished OAuth sign-in of a Radius account signs the Pi in",
+		file: `${R}/account-sign-in.ts`,
+		find: "shown.method !== OAUTH",
+		replace: "false",
 		tests: SERVER,
-		fails: "one refresh for every caller asking meanwhile",
+		fails: "no account made",
 	},
 	{
-		rule: "a refused refresh asks to sign in again",
-		file: `${R}/sign-in.ts`,
-		find: "if (draft.kept?.signIn === kept.signIn) draft.kept.refused = true;",
+		rule: "a Radius account by API key can't sign the Pi in",
+		file: `${R}/account-sign-in.ts`,
+		find: 'if (answered.kind === "apiKey") {\n\t\t\t\tthrow invalid(',
+		replace: "if (false) {\n\t\t\t\tthrow invalid(",
+		tests: SERVER,
+		fails: "an account by API key is refused",
+	},
+	{
+		rule: "only what authorize answered as an OAuth credential is a bearer",
+		file: `${R}/account-sign-in.ts`,
+		find: 'if (answered.source !== OAUTH_SOURCE) return { kind: "apiKey" };',
 		replace: "",
 		tests: SERVER,
-		fails: "the refused sign-in shown",
+		fails: "did not pass",
 	},
 	{
-		rule: "signing out removes the credential from the vault",
-		file: `${R}/sign-in.ts`,
-		find: "draft.kept = null;\n\t\t\t}, context);\n\t\t\tawait this.#removeSecret(previous.token, context);",
-		replace: "draft.kept = null;\n\t\t\t}, context);",
-		tests: SERVER,
-		fails: "the vault keeps no credential once signed out",
-	},
-	{
-		rule: "the Radius model provider is an owner's to make",
-		file: `${R}/model-provider.ts`,
-		find: 'if (by.kind === "person") await ownerOnly(by.person, messages.message("ownerOnlyProvider"), ctx);',
+		rule: "deleting the sign-in's account signs the Pi out",
+		file: `${R}/account-sign-in.ts`,
+		find: "await this.#clear(pointer.signIn, context);",
 		replace: "",
 		tests: SERVER,
-		fails: "only an owner makes the Radius model provider",
+		fails: "signed out once the account went",
 	},
 	{
-		rule: "a request goes with the sign-in's access token at the signed-in gateway",
-		file: `${R}/model-provider.ts`,
-		find: "access.gateway === DEFAULT_GATEWAY ?",
-		replace: "true ?",
+		rule: "another person's account behind the sign-in asks for a sign-in again",
+		file: `${R}/account-sign-in.ts`,
+		find: "if (who.principal === pointer.principal && who.organization === pointer.organization) {",
+		replace: "if (true) {",
 		tests: SERVER,
-		fails: "a request goes with the sign-in's token, at the signed-in gateway",
+		fails: "refused for another account",
 	},
 	{
-		rule: "anyone but an owner sees no device code",
-		file: `${R}/account.ts`,
-		find: 'if (owner || account.status !== "signingIn") return account;',
-		replace: "return account;",
+		rule: "an old access's tokens are refused",
+		file: `${R}/server.ts`,
+		find: "token: (ctx) => signIn.token({ signIn: value.signIn }, ctx),",
+		replace: "token: (ctx) => signIn.token({ signIn: signIn.access.value?.signIn ?? value.signIn }, ctx),",
 		tests: SERVER,
-		fails: "no code for an Admin",
+		fails: "the old access's tokens are refused",
 	},
 	{
-		rule: "a rotated credential is saved though the plugin reloads during its refresh",
-		file: `${R}/sign-in.ts`,
-		find: "await this.#save(kept.token, refreshed.credential);",
-		replace: "",
+		rule: "the commands' sign-in writes nothing once the object ended",
+		file: `${R}/command-sign-in.ts`,
+		find: "const current = () => this.#running === controller && !signal.aborted;",
+		replace: "const current = () => this.#running === controller && !controller.signal.aborted;",
 		tests: SERVER,
-		fails: "the rotated credential was saved",
+		fails: "code: 'released'",
 	},
 	{
-		rule: "a reload's successor waits out a refresh under way before refreshing",
-		file: `${R}/sign-in.ts`,
-		find: "await this.#othersRefresh();",
-		replace: "",
+		rule: "a new choice ends the commands' sign-in under way",
+		file: `${R}/account-sign-in.ts`,
+		find: "signInWith: async ({ person, provider }, ctx) => {\n\t\t\t\tcommand.stop();",
+		replace: "signInWith: async ({ person, provider }, ctx) => {",
 		tests: SERVER,
-		fails: "the rotated credential was saved",
+		fails: "the commands' sign-in ended",
 	},
 	{
 		rule: "nobody makes a Radius machine by hand",
@@ -225,7 +222,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the sync's switch is an owner's",
 		file: `${R}/account.ts`,
-		find: "await owners(MACHINES_OWNER_ONLY, ctx);\n\t\t\t\t\treturn sync.setOn(args, ctx);",
+		find: "await owner(MACHINES_OWNER_ONLY, ctx);\n\t\t\t\t\treturn sync.setOn(args, ctx);",
 		replace: "return sync.setOn(args, ctx);",
 		tests: SYNC,
 		fails: "the switch is an owner's",
@@ -233,43 +230,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "adding a machine back is an owner's",
 		file: `${R}/account.ts`,
-		find: "await owners(MACHINES_OWNER_ONLY, ctx);\n\t\t\t\t\treturn sync.add(args, ctx);",
+		find: "await owner(MACHINES_OWNER_ONLY, ctx);\n\t\t\t\t\treturn sync.add(args, ctx);",
 		replace: "return sync.add(args, ctx);",
 		tests: SYNC,
 		fails: "adding back is an owner's",
-	},
-	{
-		rule: "no Radius model provider is made with the switch off",
-		file: `${R}/kept-thing.ts`,
-		find: "if (!on) {",
-		replace: "if (false) {",
-		tests: PROVIDER,
-		fails: "none with the switch off",
-	},
-	{
-		rule: "turning the model switch off deletes the plugin's provider",
-		file: `${R}/kept-thing.ts`,
-		find: "await things.remove({ thing: place.thing }, ctx);",
-		replace: "",
-		tests: PROVIDER,
-		fails: "deleted when turned off",
-	},
-	{
-		rule: "a provider deleted by hand turns the model switch off",
-		file: `${R}/kept-thing.ts`,
-		find: "await write({ on: false, place: NONE }, ctx);",
-		replace: "await write({ place: NONE }, ctx);",
-		tests: PROVIDER,
-		// The case waits for the switch off: the mutant never turns it, and the wait it began is printed.
-		fails: "the switch turned off by the delete",
-	},
-	{
-		rule: "the model switch is an owner's",
-		file: `${R}/account.ts`,
-		find: "await owners(MODELS_OWNER_ONLY, ctx);",
-		replace: "",
-		tests: PROVIDER,
-		fails: "the model switch is an owner's",
 	},
 	{
 		rule: "Radius's answers are wire input",
@@ -375,7 +339,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: E2E,
 	},
 	{
-		rule: "the registration is off until an owner turns it on",
+		rule: "remote access is off until an owner turns it on",
 		file: `${R}/remote.ts`,
 		find: "initial: () => ({ on: false, registration: null }),",
 		replace: "initial: () => ({ on: true, registration: null }),",
@@ -383,15 +347,15 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the switch reads off at first",
 	},
 	{
-		rule: "registering the Pi is an owner's",
+		rule: "turning remote access on is an owner's",
 		file: `${R}/account.ts`,
-		find: "await owners(REMOTE_OWNER_ONLY, ctx);",
+		find: "await owner(REMOTE_OWNER_ONLY, ctx);",
 		replace: "",
 		tests: REMOTE,
 		fails: "only an owner registers the Pi",
 	},
 	{
-		rule: "turning the registration off closes the link",
+		rule: "turning remote access off closes the link",
 		file: `${R}/remote.ts`,
 		find: "wanted.set(on.value ? access.value : undefined)",
 		replace: "wanted.set(access.value)",
@@ -528,12 +492,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the redirect at the forward's origin",
 	},
 	{
-		rule: "this device forwards only while the Pi is registered with Radius",
+		rule: "this device forwards only while remote access is on",
 		file: `${R}/remote.ts`,
 		find: "isOn ? READY : REMOTE_OFF",
 		replace: "READY",
 		tests: CARRIER,
-		fails: "unavailable while registration is off",
+		fails: "unavailable while remote access is off",
 	},
 	{
 		rule: "only forwards tagged with this Pi's id are opened by it",

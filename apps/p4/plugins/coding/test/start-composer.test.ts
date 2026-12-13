@@ -187,6 +187,7 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-coding-start-composer] [data-sessions-sign-in]");
 				await browser.click('[data-things-make="pi.providers.anthropic"]');
 				await browser.click('[data-providers-method-item="api_key"]');
+				await browser.click("[data-providers-start]");
 				await browser.wait(`document.querySelector('[data-providers-prompt="secret"]') !== null`);
 				await browser.type("[data-providers-prompt]", "sk-test-no-network");
 				await gateFrames(w.page, "");

@@ -1,8 +1,8 @@
 // The Radius machine's connector on the server (`MachineHosts`, target §7): the keeper calls it for a machine's first
 // reach and after each drop. A pi-env connection whose byte stream goes through the server's relay
 // (`machine-channels.ts`, the server's own ticket, asked anew at each start: a relay that restarted gives another), so
-// every channel opens in one place, where its outcome becomes the machine's last problem and a sign-out closes it. The
-// connect waits for the agent's `hello`, so a machine that can't be reached now (signed out, offline, removed at
+// every channel opens in one place, where its outcome becomes the machine's last problem and a disconnect closes it.
+// The connect waits for the agent's `hello`, so a machine that can't be reached now (not connected, offline, removed at
 // Radius) makes it unavailable (`machineStatus`). The host is the whole machine from `/`, its platform the system
 // pi-env reports, its kept terminals through the same connection, which `connections` keeps by host for the machine's
 // forward carrier (`machine-forwards.ts`). The keeper closes what a connect opened.

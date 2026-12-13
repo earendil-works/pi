@@ -306,6 +306,7 @@ describe("the entry points", () => {
 			"piEnvDaemons",
 			"processLock",
 			"pullSession",
+			"radiusGateway",
 			"runsAll",
 			"sameStart",
 			"scanHostKey",

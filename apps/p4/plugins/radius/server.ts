@@ -1,19 +1,20 @@
-// The Radius plugin on the server: the Pi's one Radius sign-in (`sign-in.ts`), the Radius thing that shows it to the
-// owner (`account.ts`), and the sign-in as server code uses it: `RadiusAccess` (`contract.server.ts`: the gateway, the
-// organization and a fresh access token, `undefined` while signed out or refused, changing live) and the sign-in's
-// commands (`commands.ts`). On it: the Radius machines (the kind `machine.ts` over its store `store.ts`, the sync of
-// the owner's machines at Radius into Pi `sync.ts`, the owner's machines for their pages `machines.ts` over Radius's
-// API `radius-api.ts`, every channel to a machine through the server's relay `machine-channels.ts`, its connector for
-// the keeper `connector.ts`, its forward carrier `machine-forwards.ts`, and its workers' way to their machines
-// `targets.ts`), the Radius model provider (`model-provider.ts`, its models `models.ts`, the one the plugin keeps in
-// Pi `provider-sync.ts`), and this Pi's registration with Radius: its link to Radius's relay and its sign-in through
-// it (`remote.ts`), with This device's port forwards it carries (`device-forwards.ts`, `device-carrier.ts`).
+// The Radius plugin on the server: the Pi's one sign-in to Radius (`account-sign-in.ts`: a pointer at a Radius account,
+// a `pi.providers.radius` model provider, with the commands' sign-in `command-sign-in.ts`), the Radius thing that shows
+// it to the owner (`account.ts`), and the sign-in as server code uses it: `RadiusAccess` (`contract.server.ts`: the
+// gateway, the organization and a fresh access token, `undefined` while signed out or asked to sign in again, changing
+// live) and the sign-in's commands (`commands.ts`). On it: the Radius machines (the kind `machine.ts` over its store
+// `store.ts`, the sync of the owner's machines at Radius into Pi `sync.ts`, the owner's machines for their pages
+// `machines.ts` over Radius's API `radius-api.ts`, every channel to a machine through the server's relay
+// `machine-channels.ts`, its connector for the keeper `connector.ts`, its forward carrier `machine-forwards.ts`, and
+// its workers' way to their machines `targets.ts`), Radius's MCP server kept in Pi (`mcp-sync.ts`), and remote access:
+// this Pi's link to Radius's relay and its sign-in through it (`remote.ts`), with This device's port forwards it
+// carries (`device-forwards.ts`, `device-carrier.ts`).
 
 import { contribute, defineFacet, type Reference } from "@earendil-works/p4/v1";
 import { type Connection, ServerCommands } from "@earendil-works/p4/v1/server";
 import { type MachineHost, MachineHosts } from "@earendil-works/p4/v1/server/environments";
-import { ModelDefinitions } from "@earendil-works/p4/v1/server/providers";
 import { serveAccount } from "./account.ts";
+import { type AccountAccess, RadiusAccountSignIn, serveAccountSignIn } from "./account-sign-in.ts";
 import { RADIUS_COMMANDS, runCommand } from "./commands.ts";
 import { radiusConnector } from "./connector.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
@@ -23,19 +24,15 @@ import { RadiusChannels, serveChannels } from "./machine-channels.ts";
 import { serveMachineForwards } from "./machine-forwards.ts";
 import { serveMachines } from "./machines.ts";
 import { serveMcpSync } from "./mcp-sync.ts";
-import { radiusModelDefinitions, serveModelProvider } from "./model-provider.ts";
-import { serveModels } from "./models.ts";
 import { radiusPlugin } from "./plugin.ts";
-import { serveProviderSync } from "./provider-sync.ts";
 import { serveApi } from "./radius-api.ts";
 import { serveRemote } from "./remote.ts";
-import { RadiusSignIn, type SignedIn, serveSignIn } from "./sign-in.ts";
 import { serveStore } from "./store.ts";
 import { serveSync } from "./sync.ts";
 import { serveTargets } from "./targets.ts";
 
-export default defineFacet((host, self) => {
-	serveSignIn(host);
+export default defineFacet((host) => {
+	serveAccountSignIn(host);
 	serveAccount(host);
 	serveApi(host);
 	serveSync(host);
@@ -50,13 +47,9 @@ export default defineFacet((host, self) => {
 		object.contribute(MachineHosts, radiusConnector(object.get(RadiusChannels, {}), connections));
 	});
 	contribute(host, radiusPlugin.id("machine-forwards"), (object) => serveMachineForwards(object, connections));
-	serveModels(host);
-	serveModelProvider(host);
-	serveProviderSync(host);
 	serveMcpSync(host);
 	serveDeviceForwards(host);
 	serveRemote(host);
-	self.contribute(ModelDefinitions, [radiusModelDefinitions]);
 	host.serve(RadiusAccess, {
 		compose: ([first, ...others], { report }) => {
 			for (const other of others)
@@ -65,12 +58,12 @@ export default defineFacet((host, self) => {
 		},
 	});
 	contribute(host, radiusPlugin.id("access-source"), (object) => {
-		const signIn = object.get(RadiusSignIn, {});
+		const signIn = object.get(RadiusAccountSignIn, {});
 		const access = object.writable<RadiusAccessValue | undefined>(undefined);
 		let shown: string | undefined;
-		// A new value for each sign-in (its id is new), the same one while it lasts: readers tell an access that is gone by
-		// identity, and its tokens are that sign-in's only.
-		const follow = (value: SignedIn) => {
+		// A new value for each sign-in (its id is new), the same one while it lasts: readers tell an access that is
+		// gone by identity, and its tokens are that sign-in's only.
+		const follow = (value: AccountAccess) => {
 			if (value?.signIn === shown) return;
 			shown = value?.signIn;
 			access.set(value === null ? undefined : accessOf(value, signIn));
@@ -86,16 +79,17 @@ export default defineFacet((host, self) => {
 	// One contribution per object and registry: an object per command.
 	for (const command of RADIUS_COMMANDS) {
 		contribute(host, radiusPlugin.id(command.name), (object) => {
-			const signIn = object.get(RadiusSignIn, {});
+			const signIn = object.get(RadiusAccountSignIn, {});
 			object.contribute(ServerCommands, { name: command.name, run: (ctx) => runCommand(command, signIn, ctx) });
 		});
 	}
 });
 
 /** Sign-in `value` as `RadiusAccess` gives it: its gateway, its organization, and its fresh access tokens. */
-function accessOf(value: NonNullable<SignedIn>, signIn: Reference<typeof RadiusSignIn>): RadiusAccessValue {
+function accessOf(value: NonNullable<AccountAccess>, signIn: Reference<typeof RadiusAccountSignIn>): RadiusAccessValue {
 	return {
 		gateway: value.gateway,
+		principal: value.principal,
 		organization: value.organization,
 		token: (ctx) => signIn.token({ signIn: value.signIn }, ctx),
 	};

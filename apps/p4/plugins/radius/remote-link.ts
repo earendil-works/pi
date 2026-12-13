@@ -1,8 +1,8 @@
 // The host link: this Pi as a server at Radius's relay (relay protocol v5, `remote-protocol.ts`), one outbound
 // WebSocket at a time to `wss://<gateway>/v1/servers/<server id>/connect` with the owner's bearer (fresh at each
 // connect), its name and `bridge=pi-host`, kept up until its context aborts (the switch turned off, a sign-out, a
-// sign-in to another account). Each loss closes its channels and is retried after 1 s, doubling to 30 s (reset once a
-// connect held); a refused handshake says why from its status (401 the sign-in, 403 the account lacks Radius's
+// sign-in to another account). Each loss closes its channels and is retried after 1 s, doubling to 30 s (reset once
+// a connect held); a refused handshake says why from its status (401 the bearer, 403 the account lacks Radius's
 // `pi_shell`, 409 another host holds the server, 429 too many connects: retried after its `Retry-After`). It connects
 // replacing a host left behind (`replace=1`: the relay keeps a lost host until its own heartbeat expires, and refuses
 // another meanwhile), except after another host with this server id replaced it (1012 "Server host replaced"): then it
@@ -21,10 +21,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { type Context, type Problem, reportError, type Watchable, withAbortSignal } from "@earendil-works/p4/v1";
 import { WebSocket } from "@earendil-works/p4/v1/server";
 import type { RadiusAccessValue } from "./contract.server.ts";
-import type { RemoteLink } from "./contract.ts";
+import type { RemoteStatus } from "./contract.ts";
 import type { StoredForward } from "./device-forwards.ts";
+import type { Principal } from "./identity.ts";
 import { messages } from "./messages.ts";
-import { type Principal, principalOf } from "./oauth.ts";
 import { problemOf, redacted } from "./problems.ts";
 import { originsOf, type RemoteOrigins } from "./relay-origins.ts";
 import type { Channel, ChannelSink } from "./remote-channel.ts";
@@ -48,7 +48,7 @@ import { MESSAGE_MAX_BYTES, type SocketOpen, socketChannel } from "./remote-sock
 
 /** What the link works with besides its context. */
 export type LinkParts = {
-	/** The owner's Radius sign-in it connects with. */
+	/** The owner's sign-in to Radius it connects with. */
 	readonly access: RadiusAccessValue;
 	readonly mark: RemoteMark;
 	/** The Radius shell that may frame the page (`undefined`: none). */
@@ -59,8 +59,8 @@ export type LinkParts = {
 	port(): number | undefined;
 	/** The server id this Pi is registered as for `owner` at the access's gateway. */
 	serverOf(owner: Principal, context: Context): Promise<string>;
-	/** Shows how the link stands. */
-	show(link: RemoteLink): void;
+	/** Shows how remote access stands. */
+	show(status: RemoteStatus): void;
 	/** This device's forwards, live. */
 	readonly forwards: Watchable<readonly StoredForward[]>;
 	/** Takes the forwards' origins the relay named at a connect. */
@@ -71,22 +71,19 @@ const RETRY_MIN_MS = 1_000;
 
 const RETRY_MAX_MS = 30_000;
 
-const CONNECTING: RemoteLink = { status: "connecting" };
+const CONNECTING: RemoteStatus = { status: "connecting" };
 
 /** Keeps the host link up until `context` aborts (see the file's head); resolves then. */
 export async function keepLink(parts: LinkParts, context: Context): Promise<void> {
 	const signal = context.abortSignal ?? NEVER;
 	let backoff = RETRY_MIN_MS;
 	let claim: Claim = "replace";
-	// Whom the access is: the same for the sign-in's life, asked once it connected.
-	let owner: Principal | undefined;
-	const ownerOf = async (bearer: string) => {
-		owner ??= await principalOf(parts.access.gateway, bearer, signal);
-		return owner;
-	};
+	// Whom the access is: the principal its sign-in verified, pinned for the sign-in's life (every bearer it answers
+	// is that principal's).
+	const owner: Principal = { principal: parts.access.principal, organization: parts.access.organization };
 	parts.show(CONNECTING);
 	for (;;) {
-		const ended: Ended = await connectOnce(parts, claim, ownerOf, context).catch(
+		const ended: Ended = await connectOnce(parts, claim, owner, context).catch(
 			(error: unknown): Ended => ({ kind: "failed", problem: problemOf(error, FAILED), waitMs: 0 }),
 		);
 		if (signal.aborted) return;
@@ -95,7 +92,7 @@ export async function keepLink(parts: LinkParts, context: Context): Promise<void
 			// Once it held the server, a host left behind is its own; replaced, the server is the other's until it leaves.
 			claim = ended.kind === "replaced" ? "wait" : "replace";
 		}
-		parts.show({ status: "retrying", problem: ended.problem });
+		parts.show({ status: "offline", problem: ended.problem });
 		const waitMs = ended.kind === "failed" ? Math.max(backoff, ended.waitMs) : backoff;
 		await sleep(waitMs, undefined, { signal }).catch(() => {});
 		if (signal.aborted) return;
@@ -127,15 +124,9 @@ const HANDSHAKE_MS = 30_000;
 /** A data frame's envelope, which the relay's limit on a message leaves room for. */
 const FRAME_HEADER_BYTES = 18;
 
-/** One connection: a fresh bearer, whom it is, the server id, then the host socket until it closes. */
-async function connectOnce(
-	parts: LinkParts,
-	claim: Claim,
-	ownerOf: (bearer: string) => Promise<Principal>,
-	context: Context,
-): Promise<Ended> {
+/** One connection as `owner`: a fresh bearer, the server id, then the host socket until it closes. */
+async function connectOnce(parts: LinkParts, claim: Claim, owner: Principal, context: Context): Promise<Ended> {
 	const bearer = await parts.access.token(context);
-	const owner = await ownerOf(bearer);
 	const server = await parts.serverOf(owner, context);
 	context.abortSignal?.throwIfAborted();
 	const url = relayUrl(parts.access.gateway, `/v1/servers/${server}/connect`);
@@ -215,7 +206,7 @@ class HostLink implements ChannelSink {
 			this.#opened = true;
 			this.#heard = Date.now();
 			beat = setInterval(() => this.#beat(), BEAT_MS);
-			parts.show({ status: "connected", url: this.#shellUrl() });
+			parts.show({ status: "online", url: this.#shellUrl() });
 		});
 		// With this listener `ws` leaves a refused handshake open: its status says why, its body goes to the log.
 		socket.on("unexpected-response", (_request, response) => {
@@ -529,7 +520,7 @@ function lost(details: string): Problem {
 /** A refused handshake's problem, from its status alone. */
 function refusal(status: number): Problem {
 	const details = `Radius answered ${status}`;
-	if (status === 401) return { message: messages.message("signInRefused"), details };
+	if (status === 401) return { message: messages.message("sessionEnded"), details };
 	if (status === 403) return { message: messages.message("remoteNotEnabled"), details };
 	if (status === 409) return { message: messages.message("remoteTaken"), details };
 	if (status === 429) return { message: messages.message("remoteRateLimited"), details };

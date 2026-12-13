@@ -21,6 +21,10 @@ export const catalog = {
 		otherWay: "Auf andere Weise anmelden",
 		cancel: "Abbrechen",
 		noSignIn: "Bei diesem Anbieter kannst du dich hier nicht anmelden.",
+		signIn: "Anmelden",
+		doesntWork: "Klappt nicht?",
+		pasteEndedOn: "Füge die Adresse ein, auf der du gelandet bist",
+		startFailed: "Anmelden konnte nicht starten. Versuche es erneut.",
 		chooseMethod: "Wie möchtest du dich anmelden?",
 		withBrowser: "Mit dem Browser anmelden",
 		pasteCode: "Stattdessen einen Code einfügen",
@@ -58,7 +62,6 @@ export const catalog = {
 		declined: (provider: string) => `Anmelden bei ${provider} wurde abgelehnt. Melde dich erneut an.`,
 		cancelled: "Anmelden wurde abgebrochen.",
 		slowAnswer: (provider: string) => `${provider} hat zu lange nicht geantwortet. Melde dich erneut an.`,
-		noReturn: (provider: string) => `Pi hat von ${provider} nichts zurückbekommen. Melde dich erneut an.`,
 		noCodeSignIn: (provider: string) =>
 			`Bei ${provider} kannst du dich hier nicht mit einem Code anmelden. Melde dich stattdessen mit dem Browser an.`,
 		noApiKey: (provider: string) =>

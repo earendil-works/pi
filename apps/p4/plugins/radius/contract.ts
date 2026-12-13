@@ -1,11 +1,11 @@
 // The Radius plugin's contract (`@earendil-works/p4/v1/radius`, target §7, §15): the Pi's one Radius sign-in, the
-// owner's, as the thing seeded in Pi (`RadiusAccount`: Manage, an Admin's, shows it, signs in and out, the owner's
-// machines at Radius with whether each is in Pi, and this Pi's registration with Radius), what its page shows of it
-// (`AccountState`, `MachineListing`, `RemoteLink`), the Radius machine (`RadiusMachine`, a machine running `pi-env
-// agent` enrolled with that Radius, implementing `pi.environments.machine`, made only by this plugin's sync), and the
-// Radius model provider that uses the sign-in (`RadiusModelProvider`, a model provider kind with no sign-in of its
-// own). The owner's machines at Radius (list, enroll, remove) and a session's worker's way to a Radius machine (the
-// server's relay: the worker never gets the bearer) are the plugin's own (`own.ts`).
+// owner's, as the thing seeded in Pi (`RadiusAccount`, shown as Settings → Radius: Manage, an Admin's, shows it; only
+// an owner signs it in with a Radius account, which is a `pi.providers.radius` model provider, or out; the owner's
+// machines at Radius with whether each is in Pi, and this Pi's remote access through Radius), what its page shows of it
+// (`AccountState`, `MachineListing`, `RemoteStatus`), and the Radius machine (`RadiusMachine`, a machine running
+// `pi-env agent` enrolled with that Radius, implementing `pi.environments.machine`, made only by this plugin's sync).
+// The owner's machines at Radius (list, enroll, remove) and a session's worker's way to a Radius machine (the server's
+// relay: the worker never gets the bearer) are the plugin's own (`own.ts`).
 
 import {
 	arr,
@@ -24,32 +24,14 @@ import {
 	str,
 	union,
 } from "@earendil-works/p4/v1";
+import { AttemptId } from "@earendil-works/p4/v1/auth";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ProviderId } from "@earendil-works/p4/v1/providers";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
-
-/** The account as Radius names it: the gateway, its organization and the person signed in (names, ids without). */
-const Account = { gateway: str(), organization: str(), user: str() };
-
-/**
- * The Pi's Radius sign-in as its page shows it: signed out (why the last attempt failed, `null`: it didn't), signing
- * in (the device code the owner enters at `uri` before `expiresAt`; `null` for anyone but an owner, who could approve
- * it with their own Radius account), signed in, or signed in but refused by Radius (its refresh was refused or its
- * credential can't be read: sign in again).
- */
-export const AccountState = union([
-	obj({ status: lit("signedOut"), problem: union([Problem, nul()]) }),
-	obj({ status: lit("signingIn"), code: union([str(), nul()]), uri: union([str(), nul()]), expiresAt: EpochMs }),
-	obj({ status: lit("signedIn"), ...Account }),
-	obj({ status: lit("signInAgain"), ...Account }),
-]);
-
-/** The Pi's Radius sign-in as its page shows it (see `AccountState`). */
-export type AccountState = Static<typeof AccountState>;
 
 /** A machine's Radius server id (a UUID, as Radius gives it). */
 export const RadiusServerId = str({
@@ -97,6 +79,18 @@ export const MachineListing = union([
 export type MachineListing = Static<typeof MachineListing>;
 
 /**
+ * The Pi's own Radius sign-in as versions 1 to 3 showed it (the plugin signed in by device code then): signed out (why
+ * the last attempt failed), signing in (the device code; `null` for anyone but an owner), signed in, or refused by
+ * Radius. Kept for those versions' history.
+ */
+const AccountStateV1 = union([
+	obj({ status: lit("signedOut"), problem: union([Problem, nul()]) }),
+	obj({ status: lit("signingIn"), code: union([str(), nul()]), uri: union([str(), nul()]), expiresAt: EpochMs }),
+	obj({ status: lit("signedIn"), gateway: str(), organization: str(), user: str() }),
+	obj({ status: lit("signInAgain"), gateway: str(), organization: str(), user: str() }),
+]);
+
+/**
  * Version 1 of the Pi's Radius sign-in: one in Pi, seeded, fixed there. Manage (people, an Admin's) shows it, whether
  * the owner's machines at Radius are added to Pi by themselves (`sync`, on until an owner turns it off), and those
  * machines with where each is in Pi, and whether a Radius model provider is kept in Pi while signed in (`models`, on
@@ -107,7 +101,7 @@ const RadiusAccountV1 = radiusPlugin.thing("account", {
 	version: 1,
 	seed: { name: "Radius", input: {} },
 	input: obj({}),
-	state: { account: AccountState, sync: bool(), machines: MachineListing, models: bool() },
+	state: { account: AccountStateV1, sync: bool(), machines: MachineListing, models: bool() },
 	methods: {
 		/** Starts a device-code sign-in, ending one under way; the code shows in `account`. */
 		signIn: method(obj({})),
@@ -176,30 +170,23 @@ const RadiusAccountV2 = RadiusAccountV1.evolve((e) =>
 		}),
 );
 
-/**
- * The Pi's registration with Radius as the Radius thing shows it: off (the switch is off, or the Pi is signed out),
- * connecting, connected (the Pi's page in the Radius shell, `null` while the shell of the gateway is unknown), or
- * retrying after a failure (why).
- */
-export const RemoteLink = union([
+/** The Pi's registration with Radius as version 3 showed it (`link`); kept for that version's history. */
+const RemoteLinkV3 = union([
 	obj({ status: lit("off") }),
 	obj({ status: lit("connecting") }),
 	obj({ status: lit("connected"), url: union([str(), nul()]) }),
 	obj({ status: lit("retrying"), problem: Problem }),
 ]);
 
-/** The Pi's registration with Radius as the Radius thing shows it (see `RemoteLink`). */
-export type RemoteLink = Static<typeof RemoteLink>;
-
 /**
  * The Pi's Radius sign-in (see versions 1 and 2 above), version 3: also whether this Pi is registered with Radius
  * (`remote`, off until an owner turns it on: it opens the Pi to the owner through Radius; `setRemote`, an owner's) and
  * how its link to Radius stands (`link`). Version 2's holders are refused (a page from before reloads).
  */
-export const RadiusAccount = RadiusAccountV2.evolve((e) =>
+const RadiusAccountV3 = RadiusAccountV2.evolve((e) =>
 	e
 		.addState("remote", bool())
-		.addState("link", RemoteLink)
+		.addState("link", RemoteLinkV3)
 		/** Turns registering this Pi with Radius on or off: on, it connects to Radius's relay; off, it disconnects. */
 		.addMethod("setRemote", obj({ on: bool() }), nul())
 		.changeTick("manage", {
@@ -223,7 +210,89 @@ export const RadiusAccount = RadiusAccountV2.evolve((e) =>
 		}),
 );
 
-/** The Radius sign-in's id: the one thing of `RadiusAccount` in Pi. */
+/**
+ * Why the Pi must sign in to Radius again: its Radius account's session ended (Radius no longer refreshes it:
+ * `sessionEnded`), its Radius account signs in to a different Radius account now (`otherAccount`) or by an API key
+ * (`apiKey`), or Radius changed for this Pi (it uses another gateway than the one it signed in through:
+ * `otherGateway`).
+ */
+export const SignInAgainWhy = oneOf("sessionEnded", "otherAccount", "apiKey", "otherGateway");
+
+/** Why the Pi must sign in to Radius again (see `SignInAgainWhy`). */
+export type SignInAgainWhy = Static<typeof SignInAgainWhy>;
+
+/** Whom the Pi is signed in to Radius as: its Radius account (`provider`), the gateway, the organization and the person. */
+const SignedInFields = { provider: ProviderId, gateway: str(), organization: str(), user: str() };
+
+/**
+ * The Pi's Radius sign-in as the Radius thing shows it: signed out (`last`: the account it was last signed in with,
+ * offered first, never by whom it signed in as then: someone may have signed it in again since; `null`: none), signed in (with its Radius account, a `pi.providers.radius` model provider, and who it is: the
+ * gateway, the organization's and the person's names), or to sign in again (`why`, with whom it was signed in as).
+ */
+export const AccountState = union([
+	obj({ status: lit("signedOut"), last: union([ProviderId, nul()]) }),
+	obj({ status: lit("signedIn"), ...SignedInFields }),
+	obj({ status: lit("signInAgain"), why: SignInAgainWhy, ...SignedInFields }),
+]);
+
+/** The Pi's Radius sign-in as the Radius thing shows it (see `AccountState`). */
+export type AccountState = Static<typeof AccountState>;
+
+/**
+ * Remote access as the Radius thing shows it: off (the switch is off, or the Pi is signed out), connecting, online (the
+ * Pi's page in Radius, `null` while the gateway's Radius page is unknown), or offline and trying again (why).
+ */
+export const RemoteStatus = union([
+	obj({ status: lit("off") }),
+	obj({ status: lit("connecting") }),
+	obj({ status: lit("online"), url: union([str(), nul()]) }),
+	obj({ status: lit("offline"), problem: Problem }),
+]);
+
+/** Remote access as the Radius thing shows it (see `RemoteStatus`). */
+export type RemoteStatus = Static<typeof RemoteStatus>;
+
+/**
+ * The Pi's Radius sign-in (see versions 1 to 3 above), version 4: the plugin keeps no credential of its own any more.
+ * The Pi is signed in with a Radius account, a `pi.providers.radius` model provider in Pi (`account`: whom it is signed
+ * in as); only an owner signs it in with a finished sign-in by browser or code of that provider's flow (`signIn`: the
+ * plugin makes the Radius account, named "Radius", in the owner's name), with a Radius account in Pi the owner manages
+ * (`signInWith`), or signs it out (`signOut`: the Radius account stays). Remote access says how it stands
+ * (`remoteStatus`, in place of `link`). The device-code sign-in's Cancel and the switch keeping a model provider of the
+ * plugin's own in Pi (`models`, `setModels`) are gone. Version 3's holders are refused (a page from before reloads).
+ */
+export const RadiusAccount = RadiusAccountV3.evolve((e) =>
+	e
+		.state("account", AccountState)
+		/** Signs the Pi in with the caller's finished sign-in `attempt` (by browser or code) of a Radius account. */
+		.args("signIn", obj({ attempt: AttemptId }))
+		.removeState("models")
+		.removeState("link")
+		.removeMethod("cancel")
+		.removeMethod("setModels")
+		.addState("remoteStatus", RemoteStatus)
+		/** Signs the Pi in with Radius account `provider`, one in Pi the caller manages, signed in by browser or code. */
+		.addMethod("signInWith", obj({ provider: ProviderId }), nul())
+		.changeTick("manage", {
+			gives: [
+				"account",
+				"sync",
+				"machines",
+				"tools",
+				"remote",
+				"remoteStatus",
+				"signIn",
+				"signInWith",
+				"signOut",
+				"setSync",
+				"addMachine",
+				"setTools",
+				"setRemote",
+			],
+		}),
+);
+
+/** The Radius thing's id: the one thing of `RadiusAccount` in Pi. */
 export type RadiusAccountId = IdOf<typeof RadiusAccount>;
 
 /** The machine a Radius machine is: its Radius server id. */
@@ -255,20 +324,3 @@ export const RadiusMachine = radiusPlugin.thing("machine", {
 /** A Radius machine's id. */
 export type RadiusMachineId = IdOf<typeof RadiusMachine>;
 export const RadiusMachineId = str<RadiusMachineId>();
-
-/**
- * The Radius model provider: Radius's models through the Pi's Radius sign-in, no credential of its own. Made by an
- * owner (its requests bill the owner's organization), by hand or by this plugin's provider sync (`provider-sync.ts`) in
- * the owner's name; the interface's ticks only.
- */
-export const RadiusModelProvider = radiusPlugin.thing("model-provider", {
-	implements: ModelProviderV1,
-	version: 1,
-	make: { atLeast: editor, for: "people" },
-	ticks: {},
-	input: obj({}),
-});
-
-/** A Radius model provider's id. */
-export type RadiusModelProviderId = IdOf<typeof RadiusModelProvider>;
-export const RadiusModelProviderId = str<RadiusModelProviderId>();

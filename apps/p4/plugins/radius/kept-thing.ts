@@ -1,11 +1,11 @@
-// One thing the Radius plugin keeps in Pi while the Pi is signed in to Radius (`keepOne`): the Radius model provider
-// (`provider-sync.ts`) and Radius's MCP server (`mcp-sync.ts`) are each kept so. While signed in and its switch is on
-// (it is until an owner turns it off), exactly one such thing made by the plugin lives in Pi: made at a sign-in, when
-// the switch is turned on, and at the start when it is missing. Turned off, the plugin deletes the one it made; on
-// again, it makes one again. Deleted by hand, it is remembered by turning the switch off, so it isn't made again;
-// each pass checks the thing it names is still there (a deletion it didn't hear of counts the same). Moved by an owner
-// (into a project, to narrow who gets it), it stays the plugin's. Signed out, it stays. Only the plugin's own one is
-// tracked: one an owner made by hand is left alone. Passes run one after another. Server code of this plugin only.
+// One thing the Radius plugin keeps in Pi while the Pi is signed in to Radius (`keepOne`): Radius's MCP server
+// (`mcp-sync.ts`) is kept so. While signed in and its switch is on (it is until an owner turns it off), exactly one
+// such thing made by the plugin lives in Pi: made at a sign-in, when the switch is turned on, and at the start when it
+// is missing. Turned off, the plugin deletes the one it made; on again, it makes one again. Deleted by hand, it is
+// remembered by turning the switch off, so it isn't made again; each pass checks the thing it names is still there (a
+// deletion it didn't hear of counts the same). Moved by an owner (into a project, to narrow who gets it), it stays the
+// plugin's. Signed out, it stays. Only the plugin's own one is tracked: one an owner made by hand is left alone.
+// Passes run one after another. Server code of this plugin only.
 
 import {
 	bool,
@@ -112,7 +112,7 @@ export function keepOne(
 		await reconcile(ctx);
 	};
 
-	/** Makes Pi follow the switch: on and signed in, one thing; off, none of the plugin's. */
+	/** Makes Pi follow the switch: on and connected, one thing; off, none of the plugin's. */
 	const follow = async (ctx: Ctx<P4Principal>) => {
 		await reconcile(ctx);
 		const { on, place } = kept.value;
@@ -135,7 +135,7 @@ export function keepOne(
 		return run;
 	};
 
-	// The access's first value (the start) and each change (a sign-in): a pass.
+	// The access's first value (the start) and each change (a connect): a pass.
 	self.on(access, async (_call, ctx) => {
 		await pass(ctx).catch((error: unknown) => {
 			if (ctx.abortSignal?.aborted !== true) reportError(`radius: the ${what} was not made`, error, ctx);

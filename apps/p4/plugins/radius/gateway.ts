@@ -1,0 +1,24 @@
+// The Radius shell that frames this Pi's page at a gateway (`shellOf`). Which gateway this Pi uses is the base's one
+// rule (`radiusGateway`, `/v1/server`), shared with pi-ai's Radius provider.
+
+/** Radius's own gateway, whose shell is Radius's own (`DEFAULT_SHELL`). */
+const DEFAULT_GATEWAY = "https://radius.pi.dev";
+
+/** The Radius shell of the default gateway: the origin that frames a Pi's page there (cortex's `RADIUS_UI_ORIGIN`). */
+const DEFAULT_SHELL = "https://radius.earendil.com";
+
+/**
+ * The origin of the Radius shell that frames this Pi's page when it is connected through `gateway`: Radius's own for
+ * the default gateway, else `P4_RADIUS_SHELL` when set (another Radius, a test's stand-in); `undefined` when unknown, so
+ * nothing may frame the page. Radius names no shell of a gateway, so the Pi knows it this way.
+ */
+export function shellOf(gateway: string): string | undefined {
+	if (gateway === DEFAULT_GATEWAY) return DEFAULT_SHELL;
+	// A trust boundary: the server's environment.
+	const configured = process.env.P4_RADIUS_SHELL;
+	if (configured === undefined || configured === "") return undefined;
+	if (!URL.canParse(configured) || new URL(configured).origin !== configured) {
+		throw new Error(`radius: P4_RADIUS_SHELL must be an origin, not ${configured}`);
+	}
+	return configured;
+}
