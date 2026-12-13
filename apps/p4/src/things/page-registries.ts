@@ -40,9 +40,12 @@ export const thingsPageFacet = defineFacet((host, self) => {
 	pageHold(self, PageHostBinding);
 });
 
-/** The install's default app, held for the page's life (home's pick, the switcher's owner item). */
+/**
+ * The install's default app, held for the page's life (home's pick, the switcher's owner item): it reads nothing
+ * itself, so its value's changes render only the components that read it.
+ */
 function DefaultAppHold(): null {
-	useHeld(DefaultApp, {}, APP);
+	useHeld(DefaultApp, {}, NO_READ);
 	return null;
 }
 
@@ -74,5 +77,5 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 	self.contribute(Translations, messages.translations);
 }
 
-/** What the page reads of the install's default. */
-const APP = ["app"] as const;
+/** Nothing read: a hold kept for its readers. */
+const NO_READ = [] as const;

@@ -67,6 +67,8 @@ export async function paging(
 		readonly name?: string;
 		/** The system's colour scheme the page sees; the browser's default (light) without it. */
 		readonly colorScheme?: "light" | "dark";
+		/** Why this test lets the page warn: without it, a warning is an error (`openPage`'s `allowWarnings`). */
+		readonly allowWarnings?: string;
 		/** Built-in plugins left out besides the world's own (`WITHOUT_APPS`: home's global apps the test app's). */
 		readonly leaveOut?: readonly string[];
 	} = {},
@@ -99,6 +101,7 @@ export async function paging(
 			},
 			viewport,
 			colorScheme: options.colorScheme,
+			allowWarnings: options.allowWarnings,
 		},
 		context,
 	);
@@ -107,6 +110,8 @@ export async function paging(
 		const made = tree!;
 		await seeded(page);
 		await fn(page, made, storeWrites(page, { workspace: made.A }));
+		// The page hides: what its mounted components read and never used is reported before the look at the errors.
+		await page.browser.leave();
 		assert.deepEqual(page.browser.errors, []);
 	} finally {
 		await page.close(context);

@@ -3255,6 +3255,12 @@ builds it.
        The Invite link row waits, disabled, until the group's role at that place is known.
      - **Nothing stored changes:** the rename writes the groups table's `name`; the contracts move (`Group` 4,
        `Workspace` 3, the things store's 10).
+     - **A thing's name too** (ERNDL-1744): a thing's name is read live as a group's, never admitted
+       (`ThingAdmission` is `{ caller }`; the object's `name` derives from what its admission reads already: the
+       caller's answer in `Gives`, which a rename patches, and the server's thing row). With the name in the admitted
+       value a rename changed every holder's admission, so Chord rebuilt the object: its factory ran again, its calls
+       not committed were refused `unavailable`, and its holders were re-bound, every row of their lists a new object.
+       A rename now re-admits nobody.
 
 ## Every group has a home (ERNDL-1723, 2026-12-11)
 
