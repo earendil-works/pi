@@ -14,13 +14,13 @@ import { toolsPlugin } from "./plugin.ts";
 import { CodingToolsMake, CodingToolsSettings } from "./switches.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: toolsPlugin.name, title: messages.message("plugin"), Icon: TerminalIcon });
+	pluginTitle(self, { plugin: toolsPlugin.name, title: messages.message("plugin"), icon: TerminalIcon });
 	thingPage(self, CodingToolsKind, {
 		title: messages.message("kindTitle"),
-		Icon: BuildIcon,
+		icon: BuildIcon,
 		views: [],
-		Make: CodingToolsMake,
-		Settings: CodingToolsSettings,
+		make: { component: CodingToolsMake },
+		settings: { component: CodingToolsSettings },
 		hiddenLine: messages.message("hiddenLine"),
 	});
 	for (const { tool, card } of CODING_CARDS) toolCard(self, tool, card);

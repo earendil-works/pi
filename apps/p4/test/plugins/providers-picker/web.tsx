@@ -47,10 +47,10 @@ const ROWS = [
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
-		app: providersPickerPlugin.app("home"),
+		id: providersPickerPlugin.app("home"),
 		title: messages.message("home"),
-		Icon: FolderIcon,
-		View: Pickers,
+		icon: FolderIcon,
+		component: Pickers,
 	});
 });
 

@@ -2,17 +2,26 @@
 // its piece, so its start replaces it) changes the address only from the page decided for it (`current`); a page only
 // still drawn while the next address loads (`current={false}`) leaves the address as it is, whatever asks, and asks
 // again once it turns current, still mounted (`PageCurrent`), once only when its piece turns unreadable in the very
-// render it turns current. In a browser, the kept page while a real move waits:
-// `test/drawn-page.test.ts`.
+// render it turns current. The app renders again only for its props (the frame's own renders draw it not), and its
+// `choice` is one object while it names the same app (a move inside it keeps it). In a browser, the kept page while a
+// real move waits: `test/drawn-page.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { appView, FolderIcon, navigate, PageView, usePageView, useRoute } from "@earendil-works/p4/v1/web";
-import { waitFor } from "@testing-library/dom";
-import { useEffect } from "react";
+import {
+	type AppProps,
+	appView,
+	FolderIcon,
+	navigate,
+	PageView,
+	usePageView,
+	useRoute,
+} from "@earendil-works/p4/v1/web";
+import { fireEvent, waitFor } from "@testing-library/dom";
+import { useEffect, useState } from "react";
 
 const pi = ids.workspace("pi");
 
@@ -29,7 +38,7 @@ const pieceWeb = defineFacet((_host, self) => {
 		app: probe.app("app"),
 		title: messages.message("app"),
 		Icon: FolderIcon,
-		View: () => <p data-piece-app="" />,
+		View: PieceApp,
 		route: {
 			parse: (piece) =>
 				piece.length === 0 || (piece.length === 1 && piece[0] === "ok")
@@ -39,6 +48,28 @@ const pieceWeb = defineFacet((_host, self) => {
 		},
 	});
 });
+
+/** Every `choice` the probe app was rendered with, in order. */
+const choices: unknown[] = [];
+
+/** The probe app: its mark, each render's `choice` kept. */
+function PieceApp({ choice }: AppProps<string | undefined>) {
+	choices.push(choice);
+	return <p data-piece-app="" />;
+}
+
+/** The page as a frame draws it, current, renders again (with nothing of the page changed) at each press of its bump. */
+function Bumping() {
+	const [bumps, setBumps] = useState(0);
+	return (
+		<>
+			<button data-bump="" onClick={() => setBumps(bumps + 1)} type="button">
+				{bumps}
+			</button>
+			<PageView current={true} page={usePageView()} />
+		</>
+	);
+}
 
 /** The page as a frame draws it, `current` as given; after it, a mark its effect sets once the page's effects ran. */
 function Frame({ current }: { readonly current: boolean }) {
@@ -148,6 +179,42 @@ describe("a piece's correction", () => {
 			page.log.moves.filter((move) => move.to !== START),
 			[],
 			"no replace of the next address's entry",
+		);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("the app's renders", () => {
+	let page: PageStandIns | undefined;
+	afterEach(async () => {
+		await page?.close(context);
+		choices.length = 0;
+	});
+
+	it("render it again only for its props, not at the frame's own renders", async () => {
+		page = await opened(`/w/${pi}?app=${APP}`);
+		page.render(<Bumping />);
+		await waitFor(() => assert.ok(document.querySelector("[data-piece-app]") !== null));
+		page.rendered("PieceApp");
+		for (let bump = 1; bump <= 3; bump++) {
+			fireEvent.click(document.querySelector("[data-bump]")!);
+			await waitFor(() => assert.equal(document.querySelector("[data-bump]")?.textContent, String(bump)));
+		}
+		assert.deepEqual(page.rendered("PieceApp"), [], "the frame's renders draw the app not");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("give it one choice object while it names the same app, across a move inside it", async () => {
+		page = await opened(`/w/${pi}?app=${APP}`);
+		page.render(<Bumping />);
+		await waitFor(() => assert.ok(document.querySelector("[data-piece-app]") !== null));
+		const [first] = choices;
+		navigate(`/w/${pi}/-/ok?app=${APP}`);
+		await waitFor(() => assert.equal(location.pathname + location.search, `/w/${pi}/-/ok?app=${APP}`));
+		await waitFor(() => assert.ok(choices.length > 1, "the app rendered for its new piece"));
+		assert.ok(
+			choices.every((choice) => choice === first),
+			"the same choice object for the same app",
 		);
 		assert.deepEqual(page.errors, []);
 	});

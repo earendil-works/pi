@@ -111,7 +111,7 @@ function Focused({ target, route }: { readonly target: Target; readonly route: V
 		return (
 			<HostedView
 				target={target}
-				view={pick.shown.entry.view}
+				view={pick.shown.entry.id}
 				piece={route.inner}
 				onPiece={(piece, how) => (how === "push" ? route.go("main", piece) : route.replace("main", piece))}
 			/>

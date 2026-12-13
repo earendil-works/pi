@@ -200,6 +200,12 @@ const helds = new WeakMap<
 /** The reference each `Held` was made of: what `useAction` owns its state by. */
 const resources = new WeakMap<AnyHeld, object>();
 
+/** Files `wrapper` (a hook call's recording copy of `held`, `read-tracker.ts`) under `held`'s reference. */
+export function registerResource(wrapper: AnyHeld, held: AnyHeld): void {
+	// Every `Held` is filed at its making (`heldOf`).
+	resources.set(wrapper, resources.get(held)!);
+}
+
 /** The reference `held` was made of (`useAction`'s resource). */
 export function resourceOf(held: AnyHeld): object | undefined {
 	return resources.get(held);

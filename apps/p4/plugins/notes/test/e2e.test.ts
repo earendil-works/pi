@@ -3,12 +3,14 @@
 // open, Ann writes and Ben sees her note live, named, with no writing members of his own (`withTicks(ref, "write")` is
 // `undefined`). A reload of the notes plugin (a real edit of its server facet, applied as `p4 apply` does, restarting
 // both callers' objects) while both hold it keeps the notes and both holds: Ann writes again and Ben sees it; a second
-// edit reloads again. The agent's tools are the worker test's (`giving`).
+// edit reloads again. A rename of the notebook keeps its holder bound (no re-bind: the name is no part of the
+// admission) and every row object of its list, and a call sent right before it answers. The agent's tools are the
+// worker test's (`giving`).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Reference, until, withTicks } from "@earendil-works/p4/v1";
-import { within } from "@earendil-works/p4/v1/testing";
+import { thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { type KindE2E, kindE2E, restarted } from "../../../test/things/kind-e2e.ts";
 import { NotesKind } from "../contract.ts";
 
@@ -80,4 +82,41 @@ describe("the notes end to end", () => {
 			assert.deepEqual(e.t.errors, []);
 		},
 	);
+});
+
+describe("a notebook renamed", () => {
+	it("keeps its holder bound and its list's row objects, and a call sent right before it answers", async () => {
+		const e = await kindE2E(context);
+		running = e;
+		const ann = await e.person("Ann");
+		const thing = await e.thingIn(NotesKind.name, "Plan");
+		const anns = await (await e.client(ann)).get(NotesKind.contract, { workspace: e.pi, thing }, context);
+		(await anns.list!.watch(context)).start(async () => {});
+		const write = withTicks(anns, "write")!;
+		for (const text of ["one", "two", "three"]) await write.add({ text }, context);
+		await until(anns.list!, (list) => list.rows.length === 3, within("three notes", context));
+		const rows = anns.list!.value.rows;
+		const states: string[] = [];
+		(await anns.state.watch(context)).start(async (call) => {
+			if (call.kind === "value") states.push(call.value.kind);
+		});
+		const added = write.add({ text: "four" }, context);
+		const store = await thingsStore(e.t.host, context);
+		await store.rename({ thing, name: "Plan B" }, context);
+		await until(anns.name, (name) => name === "Plan B", within("the new name", context));
+		// A rebuilt object re-binds its holders: its new name would come with a fresh snapshot, after a `loading`.
+		assert.deepEqual(
+			states.filter((kind) => kind !== "live"),
+			[],
+			"no re-bind",
+		);
+		const now = anns.list!.value.rows;
+		assert.ok(
+			rows.every((row) => now.includes(row)),
+			"every row object kept",
+		);
+		await added;
+		assert.equal(withTicks(anns, "write"), write);
+		assert.deepEqual(e.t.errors, []);
+	});
 });

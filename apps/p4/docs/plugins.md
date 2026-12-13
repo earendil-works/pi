@@ -173,7 +173,6 @@ export const NotesKind = notesPlugin.thing("notes", {
 | `override` | only when not `false`; `override: true`: one per place, the nearest shown applies; hiding one from above at a place hides every one of the kind from above there and below (none applies, no fallback), as a quiet place does with everything; showing one there brings it back |
 | `input` | what a make hands over, checked on the server; never a secret |
 | `seed` | `{ name, input }`: the plugin seeds one in Pi, fixed there (the only one without `make`); server code finds it with `OneThing { kind }` |
-| `views` | the view ids its `thingPage` registers, exactly, in order, each a token from the plugin's `contract.ts` (`views: [NotesView]`), until [ERNDL-1404 p4: kinds declare no view ids](https://linear.app/earendil/issue/ERNDL-1404) |
 
 - **One tick lets a party in;** a member no tick gives is there for everyone let in. Put every member under a tick or
   say in a comment why it is plain.
@@ -332,7 +331,7 @@ set per place. To put a kind first in "+ New" at a place, contribute it to `Reco
 self.contribute(Recommended, [{ place: Project, app: CodingApp, kinds: [NotesKind] }]);   // web.tsx; no app: every app
 ```
 
-A kind whose input needs a form registers it (`thingPage`'s or `workspacePage`'s `Make`): it gets `MakeProps` (whether
+A kind whose input needs a form registers it (`thingPage`'s or `workspacePage`'s `make: { component }`): it gets `MakeProps` (whether
 a make is out, the thing it overrides for Override here) and draws only its rows, as its Settings part does; the add
 sheet draws the name (the title, renamed in place) and the one Make. At each change the form tells the sheet how it
 stands through `onState`: ready with its input, missing something (the line shown over Make), or waiting on what it
@@ -368,8 +367,7 @@ input, by }, ctx)`, the page `useMakeIn()`, the agents `makeAsAgents` and `makeW
 **Workspace kinds** are data plus hooks, unversioned ([things.md](things.md)):
 
 ```ts
-export const Project = codingPlugin.workspace("project", { leaf: false, make: { atLeast: editor }, input: ProjectInput,
-	views: [ProjectView] });
+export const Project = codingPlugin.workspace("project", { leaf: false, make: { atLeast: editor }, input: ProjectInput });
 workspaceServer(host, Project, {
 	making: async ({ input }) => ({ private: input.private ?? false,
 		things: [{ kind: SessionDefaultsKind, name: "Defaults", input: { defaults: /* from the input */ }, fixed: true }] }),
@@ -405,7 +403,8 @@ function noNote(notebook: NotebookId, note: NoteId) {
 ```
 
 `invalid("args", …)` for a bad argument or a refusing state; `forbidden(…)` for a caller who may not use another thing;
-`reportError("<plugin>: …", error, ctx)` for a failure nobody awaits. Texts start with `<plugin>: `. Secrets never
+`reportError("<plugin>: …", error, ctx)` for a failure nobody awaits; `reportWarning("<plugin>: …", ctx)` for code
+that works but costs or misleads (the page's tests fail on one). Texts start with `<plugin>: `. Secrets never
 reach an error, log or state. Tests assert the code and the key.
 
 **Routes** carry bytes a browser reads or sends directly (downloads, uploads, streams); everything else is a member.
@@ -470,8 +469,8 @@ host closed. Nothing prevents it, so:
 - **events stop**, with no end marker;
 - **`ref.state` says why** (`failed { denied }`, `ended`); a link down is `loading`: reads work, calls wait.
 
-Your code decides when to let go of the reference: a page through `useLive` (`undefined` once it isn't live;
-`useRefState` says why), the harness by rerunning its parts without the thing, server code where it holds one. A
+Your code decides when to let go of the reference: a page through its hold (`unavailable` or `failed` once it isn't
+live, `held` gone with it), the harness by rerunning its parts without the thing, server code where it holds one. A
 grant is a last state too: a flag tick (§2) gates work that is no call on the reference, which nothing rejects, so an
 action a flag tick gates waits out `loading` and runs only while the reference is `live` and grants the tick.
 

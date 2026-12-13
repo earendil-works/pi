@@ -336,6 +336,20 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${P}/test/credential-sign-ins.test.ts`],
 	},
 	{
+		rule: "a model unchanged keeps its listed object: a change renders only its own row",
+		file: `${P}/model-picker.tsx`,
+		find: "listed: listedProviders(models, listing.listed)",
+		replace: "listed: listedProviders(models)",
+		tests: [`${P}/test/model-picker.test.tsx`],
+	},
+	{
+		rule: "a provider joining is left out while its hold loads: the rows shown stay, an open list stays open",
+		file: `${P}/contract.web.ts`,
+		find: "const shown = complete && (settled || answered === of);",
+		replace: "const shown = complete && settled;",
+		tests: [`${P}/test/contract.web.test.tsx`, `${P}/test/model-picker.test.tsx`],
+	},
+	{
 		rule: "a session's model rows are named as its list names them",
 		file: `${P}/contract.web.ts`,
 		find: "name: list.names[provider] ?? providerName,",

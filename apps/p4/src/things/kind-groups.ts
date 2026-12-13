@@ -52,7 +52,7 @@ export function kindGrouping(inputs: KindGroupingInputs): KindGrouping {
 			const group: KindGroup =
 				heading === undefined
 					? { kind: "kind", key, title: inputs.kindTitle(kind), Icon: inputs.kindIcon(kind) }
-					: { kind: "interface", key, title: inputs.text(heading.title), Icon: heading.Icon };
+					: { kind: "interface", key, title: inputs.text(heading.title), Icon: heading.icon };
 			made.set(key, group);
 			return group;
 		},

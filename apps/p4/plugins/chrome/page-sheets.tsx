@@ -44,7 +44,7 @@ export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly pag
 	const text = useMessageText();
 	const linkHref = useLinkHref();
 	const action = useAction();
-	const drawing = page.kind === "app" ? page.app.app : undefined;
+	const drawing = page.kind === "app" ? page.app.id : undefined;
 	return (
 		<SheetFrame onClose={() => sheet.close()} title={t("menu")}>
 			<div className={styles.groups} data-apps-sheet="">
@@ -59,12 +59,12 @@ export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly pag
 						/>
 						{switcher.entries.map((entry) => (
 							<ChoiceRow
-								current={entry.app.app === drawing}
-								data={{ "data-switcher-app": entry.app.app }}
-								end={entry.app.app === drawing ? <CheckIcon /> : undefined}
+								current={entry.app.id === drawing}
+								data={{ "data-switcher-app": entry.app.id }}
+								end={entry.app.id === drawing ? <CheckIcon /> : undefined}
 								href={entry.href}
-								Icon={entry.app.Icon}
-								key={entry.app.app}
+								Icon={entry.app.icon}
+								key={entry.app.id}
 								name={text(entry.app.title)}
 							/>
 						))}

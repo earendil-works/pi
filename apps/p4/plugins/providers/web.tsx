@@ -15,11 +15,11 @@ import { providersPlugin } from "./plugin.ts";
 import { signInMake } from "./sign-in-make.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: providersPlugin.name, title: messages.message("plugin"), Icon: KeyIcon });
+	pluginTitle(self, { plugin: providersPlugin.name, title: messages.message("plugin"), icon: KeyIcon });
 	// A login is configuration: shared through its place, never on its own (no Share on its face, no invite to it).
 	interfaceHeading(self, ModelProviderV1, {
 		title: messages.message("modelProvider"),
-		Icon: KeyIcon,
+		icon: KeyIcon,
 		face: { share: false },
 	});
 	for (const [at, Kind] of BUILT_IN_MODEL_PROVIDERS.entries()) {
@@ -27,13 +27,11 @@ export default defineFacet((_host, self) => {
 		const { name } = BUILT_IN_PROVIDERS[at]!;
 		thingPage(self, Kind, {
 			title: messages.message("providerText", name),
-			Icon: KeyIcon,
+			icon: KeyIcon,
 			views: [],
-			Make: signInMake(flowOf(Kind), name),
-			Settings: modelProviderSettings(flowOf(Kind)),
-			settingsRead: SETTINGS_READ,
-			Status: ModelProviderStatus,
-			statusRead: STATUS_READ,
+			make: { component: signInMake(flowOf(Kind), name) },
+			settings: { component: modelProviderSettings(flowOf(Kind)), read: SETTINGS_READ },
+			status: { component: ModelProviderStatus, read: STATUS_READ },
 		});
 	}
 	self.contribute(Components, [componentOf(ModelPicker, ModelPickerView)]);

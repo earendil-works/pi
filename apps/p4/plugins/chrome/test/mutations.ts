@@ -737,14 +737,14 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 the address: a person or a group has no Settings face",
 		file: "src/api/v1/web/route.ts",
-		find: '\tif (settings && (target.kind === "person" || target.kind === "group")) return UNKNOWN;\n',
+		find: '\tif (settings && (target.kind === "person" || target.kind === "group")) return undefined;\n',
 		replace: "",
 		tests: ["test/route.test.ts"],
 	},
 	{
 		rule: "ERNDL-1409 the address: only a choice is a Settings face's stray query",
 		file: "src/api/v1/web/route.ts",
-		find: "stray: settings && named",
+		find: "stray: settings && (asked.app !== null || asked.view !== null)",
 		replace: "stray: settings",
 		tests: ["test/route.test.ts"],
 	},

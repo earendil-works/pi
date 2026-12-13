@@ -19,7 +19,7 @@ An app draws where the address names it (`?app=`), where a place on the path ope
 
 ```tsx
 // coding/web.tsx: Pi opens with it (its starter pass sets Pi's Opens with once), so it draws Pi and below
-appView(self, { app: CodingApp, title: messages.message("app"), Icon: CodeIcon, View: CodingAppView,
+appView(self, { id: CodingApp, title: messages.message("app"), icon: CodeIcon, component: CodingAppView,
   route: codingRoute });
 
 // apps.ts: what the app gets
@@ -110,7 +110,7 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   tiles name an app whatever the target says.
 
   ```tsx
-  const links = useLinks();                // once per list; the same object while the drawing app and link base stay
+  const links = useLinks();                // the same object while the drawing app and link base stay
   rows.map((row) => <a key={row.workspace} href={links.href({ kind: "workspace", workspace: row.workspace })}>{row.name}</a>);
   <a href={links.href(space, { kind: "piece", piece: route.format({ kind: "space", tab }) })}>{name}</a>; // stays here
   links.open({ kind: "workspace", workspace: session });  // a session known by id alone: a move, the same rule
@@ -119,7 +119,7 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   A link carrying your piece (`{ kind: "piece", piece }`) stays in your app; `{ kind: "app", app }` names another
   outright ("Open in Coding"); `{ kind: "default" }` leaves your app for the target's defaults.
 - **Settings stay in your app.** Declare the piece that shows the focus's Settings face, `appView(self, { ..., route,
-  settings: SETTINGS })` (the coding app's `{ kind: "settings" }`, `~settings`), and draw `<Settings target={focus}
+  settingsPiece: SETTINGS })` (the coding app's `{ kind: "settings" }`, `~settings`), and draw `<Settings target={focus}
   titled="host" />` there. Then `links.open(target, { kind: "settings" })` (and its `href`) from your app (your ⚙,
   the Settings face's own rows) stays in it. Without it the base's full-page Settings face shows, no app drawing it
   ("Apps ▾"); a `/settings` address is always that generic face.
@@ -193,7 +193,7 @@ Its test hooks: [testing.md "UI tests"](testing.md#ui-tests); the entry `[data-s
 
 ### An app that can't show a place
 
-Any app may draw any place (the switcher's view, a place opening with it). Decide in your `View` what you handle and
+Any app may draw any place (the switcher's view, a place opening with it). Decide in your `component` what you handle and
 render the base's `AppCannotShow` for anything else: "<App> can't show <place>.", **Open with its default** (the
 target's own view, a replace) and the other apps as tiles.
 
@@ -210,7 +210,7 @@ Never send the reader to the address without `?app=` yourself: the path's Opens 
 ### Settings screens
 
 An app's settings are best the base's Settings face (`Settings`, target §18; §20 "A place's Settings"): an app that
-declares its Settings piece (`appView`'s `settings`) draws every Settings face opened while it shows in its own main
+declares its Settings piece (`appView`'s `settingsPiece`) draws every Settings face opened while it shows in its own main
 area, as the coding app does. **An app with Move, Archive and Delete of its own** (a rail's ⋯, row sheets) passes the
 Manage rows it still wants on the face: `<Settings target={target} manage={["opensWith", "inheritThings"]} />` (the
 coding app's `CODING_MANAGE`), so the face doesn't repeat them; an app with no other way to archive or delete (a game
@@ -227,7 +227,7 @@ the things layer's rule set, `overrideStateOf` and `onePerPlaceStateOf` (`/v1/we
 3. **A kind in `makes` with none applying is still listed,** so Make one here stays offered; the disabled ones from above
    get Enable; a shown one from above gets Disable here too, which disables its kind from above at the level and below.
 4. **Things from above get Hide switches:** the listing's rows from above (bare rows too), `hideThing`.
-5. **Each control needs its tick** (`withTicks`, `mayMake`): nothing is offered and then refused; without it a section
+5. **Each control needs its tick** (`held.can.<tick>`, `mayMake`): nothing is offered and then refused; without it a section
    is read only, never hidden.
 6. **A place opens with an app** where its Manage's Opens with names one (`{ kind: "app", app }`): the app draws the
    place and everything below it ("Which app draws").
@@ -329,7 +329,7 @@ if (pick.kind === "settings" && (focus.kind === "workspace" || focus.kind === "t
   return <Settings target={focus} />;
 if (pick.kind === "loading") return null;
 if (pick.kind !== "view") return <Empty text={t("notAvailable")} />;   // denied, or nothing offered
-return <HostedView target={focus} view={pick.shown.entry.view} piece={route.inner} onPiece={onPiece} />;
+return <HostedView target={focus} view={pick.shown.entry.id} piece={route.inner} onPiece={onPiece} />;
 ```
 
 **A workspace gear that leaves the app.**

@@ -528,7 +528,7 @@ function ownApp(own: OpensWith, inputs: Pick<RailInputs, "apps" | "choice">): Vi
 /** The registered app `app` as a row names it (title and icon), if registered. */
 function appOf(app: ViewId, inputs: Pick<RailInputs, "apps">): OpensInApp | undefined {
 	const found = inputs.apps?.byId.get(app)?.value;
-	return found === undefined ? undefined : { app: found.app, title: found.title, Icon: found.Icon };
+	return found === undefined ? undefined : { app: found.id, title: found.title, Icon: found.icon };
 }
 
 /** `row`'s menu (target §20's table), loading until the levels it reads are in. */

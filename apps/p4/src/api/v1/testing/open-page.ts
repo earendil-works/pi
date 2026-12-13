@@ -29,6 +29,8 @@ export type OpenPageOptions = {
 	readonly viewport: Viewport;
 	/** The system's colour scheme the page sees; the browser's default (light) without it. */
 	readonly colorScheme?: "light" | "dark";
+	/** Why this test lets the page warn (`Browser.allowWarnings`): without it, each warning is one of its errors. */
+	readonly allowWarnings?: string;
 };
 
 /** A started page test: its server, its browser, a way to open one of the server's paths, and the close of both. */
@@ -72,6 +74,7 @@ export async function openPage(options: OpenPageOptions, context: Context): Prom
 		browser = await Browser.start();
 		await browser.size(options.viewport);
 		if (options.colorScheme !== undefined) await browser.colorScheme(options.colorScheme);
+		if (options.allowWarnings !== undefined) browser.allowWarnings(options.allowWarnings);
 		const origin = `http://127.0.0.1:${server.port}`;
 		// Storage is the origin's: one document of the origin keeps the token, then every page there signs in with it.
 		await browser.open(`${origin}/_p4/signed-in`);

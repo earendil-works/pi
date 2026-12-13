@@ -15,13 +15,13 @@ export const PickView = hostedPick.view("pick");
 
 export default defineFacet((_host, self) => {
 	workspaceView(self, {
-		view: PickView,
+		id: PickView,
 		title: messages.message("title"),
 		route: {
 			parse: ([first, ...inner]) => ({ value: first, inner }),
 			format: (page: string | undefined) => (page === undefined ? [] : [page]),
 		},
-		View: Pick,
+		component: Pick,
 	});
 });
 

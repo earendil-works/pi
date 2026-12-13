@@ -74,7 +74,7 @@ export function useKindIcon(): (kind: KindName) => ComponentType {
 	const workspaces = useRegistry(WorkspacePages);
 	// One function while the registries stay: lists memoize their rows on it.
 	return useCallback(
-		(kind: KindName) => things?.get(kind)?.value.Icon ?? workspaces?.get(kind)?.value.Icon ?? DescriptionIcon,
+		(kind: KindName) => things?.get(kind)?.value.icon ?? workspaces?.get(kind)?.value.icon ?? DescriptionIcon,
 		[things, workspaces],
 	);
 }

@@ -1,6 +1,6 @@
 // The model picker's list (`model-list.ts`; Ramiz's model list tests from p3's max-roam, moved with it): the listed
 // providers (each provider thing its own, its models by name with their words folded once, a provider offering none
-// left out), the groups' order (the one in use, the recently chosen on this device, the rest nearest first), the
+// left out, an unchanged model keeping its listed object across new rows), the groups' order (the one in use, the recently chosen on this device, the rest nearest first), the
 // search's matches by rank with `search.ts`'s rule, equal ranks in the groups' order, no model folded again while
 // searching, and the device's record of the providers chosen (a broken record is none).
 
@@ -81,6 +81,35 @@ describe("listedProviders", () => {
 		assert.deepEqual(listed.at(-1)!.providerWords, ["personal", "anthropic"]);
 		const keys = listed.flatMap((group) => group.models.map((each) => each.key));
 		assert.equal(new Set(keys).size, keys.length);
+	});
+
+	it("keeps each model's listed object while the model and its provider's name say the same, whatever objects carry them", () => {
+		const copied = ROWS.map((row) => ({
+			...row,
+			models: row.models.map((each) => ({ ...each, cost: { ...COST } })),
+		}));
+		const opus = LISTED[0]!.models[0]!;
+		const again = listedProviders(copied, LISTED);
+		assert.deepEqual(
+			again.flatMap((group) =>
+				group.models.filter((each, at) => each !== LISTED.find((g) => g.provider === group.provider)!.models[at]),
+			),
+			[],
+			"every model kept",
+		);
+		const renamed = listedProviders(
+			[
+				{
+					...copied[0]!,
+					models: [model("sonnet-5", "Claude Sonnet 5"), model("opus-4-1", "Claude Opus 4.1 (new)")],
+				},
+			],
+			LISTED,
+		);
+		assert.notEqual(renamed[0]!.models[0], opus, "a renamed model listed anew");
+		assert.equal(renamed[0]!.models[1], LISTED[0]!.models[1], "the other one kept");
+		const relabelled = listedProviders([{ ...copied[0]!, name: "Work Anthropic" }], LISTED);
+		assert.notEqual(relabelled[0]!.models[0], opus, "a provider renamed lists its models anew");
 	});
 });
 

@@ -10,7 +10,7 @@ import { PaneLayout as PaneLayoutImpl } from "./pane-layout.tsx";
 import { layoutPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: layoutPlugin.name, title: messages.message("plugin"), Icon: DockToRightIcon });
+	pluginTitle(self, { plugin: layoutPlugin.name, title: messages.message("plugin"), icon: DockToRightIcon });
 	self.contribute(Components, [componentOf(PaneLayout, PaneLayoutImpl)]);
 	self.contribute(Translations, messages.translations);
 });

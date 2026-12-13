@@ -223,7 +223,7 @@ function HostedFocus({ target, route }: { readonly target: Target; readonly rout
 					// The settings sheet's piece names nothing of the hosted view's: it starts while the sheet is open.
 					piece={route.value.kind === "main" ? route.inner : []}
 					target={target}
-					view={pick.shown.entry.view}
+					view={pick.shown.entry.id}
 				/>
 			</div>
 		</div>

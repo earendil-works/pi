@@ -308,7 +308,7 @@ function Choices({
 										row(choice.offer)
 									) : (
 										<GroupRow
-											Icon={headingFor(choice.name)?.Icon ?? icon(choice.name)}
+											Icon={headingFor(choice.name)?.icon ?? icon(choice.name)}
 											group={choice}
 											key={choice.name}
 											onGroup={onGroup}
@@ -467,7 +467,7 @@ function MakeStep({
 	const form =
 		things === undefined || workspaces === undefined
 			? undefined
-			: (things.get(offer.kind)?.value.Make ?? workspaces.get(offer.kind)?.value.Make) !== undefined;
+			: (things.get(offer.kind)?.value.make ?? workspaces.get(offer.kind)?.value.make) !== undefined;
 	const [name, setName] = useState(offer.title);
 	// Once the person edits the name, a form's proposals no longer replace it.
 	const [named, setNamed] = useState(false);
