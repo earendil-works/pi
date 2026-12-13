@@ -279,9 +279,9 @@ refused by TypeScript where another brand belongs. Each is a type and a schema c
   - Ids are opaque: the UUIDv4s stored before stay as they are, and nothing migrates.
   - `randomUUID` stays where a value must be unguessable, which a UUIDv7 is not (its sequence is a counter): the login
     shell's marker (`shell-env`). Test code standing in for another service mints that service's ids (the fake Radius
-    relay's channel ids are UUIDv4s, as `remote-protocol.ts` checks them). The page's own ids (history entries' keys,
-    a composer's request ids, chips' ids) are still `randomUUID` until [ERNDL-1744 The page API at its seam with
-    React](https://linear.app/earendil/issue/ERNDL-1744) changes them (planned).
+    relay's channel ids are UUIDv4s, as `remote-protocol.ts` checks them). The page's own keys stay `randomUUID` too
+    (a history entry's key, a send's request id, an editor's chip id): no store or other page reads or compares them,
+    so a UUIDv7's index locality, the reason ids are made v7, never reaches them.
 - Contract params stay generic (`THING_PARAMS = { workspace: WorkspaceId, thing: ThingId }`); the typed entry points
   narrow: `useThing(Kind, workspace, thing: IdOf<typeof Kind>)`, `useThingAs`, `thingAs`, a kind's `implement` and
   hooks (`thing: IdOf<typeof Kind>`).
