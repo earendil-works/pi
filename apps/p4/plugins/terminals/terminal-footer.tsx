@@ -36,7 +36,7 @@ const FooterLine = memo(function FooterLine({
 	reachable,
 }: TerminalFooterProps & { readonly reachable: boolean }) {
 	const { t } = useMessages(messages);
-	const connected = useConnectionOf(connection, row.terminal) === "connected";
+	const told = useConnectionOf(connection, row.terminal);
 	const narrow = useNarrowViewport();
 	const where = useLocationWords(controls.session, row.location, controls.machines);
 	const { run } = row;
@@ -47,9 +47,11 @@ const FooterLine = memo(function FooterLine({
 				: t("exited", run.exitCode)
 			: !reachable
 				? t("unreachable")
-				: connected
-					? t("running")
-					: t("connecting");
+				: told === "failed"
+					? t("cantShow")
+					: told === "connected"
+						? t("running")
+						: t("connecting");
 	return (
 		<div className={styles.footer} data-terminals-footer={row.terminal}>
 			{where === undefined ? null : (

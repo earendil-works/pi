@@ -64,6 +64,8 @@ export const messages = terminalsPlugin.messages({
 		killKeptText: "Its program ends.",
 		killKeptSession: (session: string) => `Its program ends, and it leaves ${session}.`,
 		connecting: "Connecting…",
+		/** The footer, once the terminal can't be shown here (the view says why). */
+		cantShow: "Can't be shown here.",
 		unreachable: "The machine can't be reached now.",
 		/** The hidden field that takes the terminal's keys, named for screen readers. */
 		input: "Terminal input",

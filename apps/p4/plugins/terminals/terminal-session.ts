@@ -31,6 +31,11 @@ export type TerminalSessionOptions = {
 	readonly modifiers: () => StickyModifiers;
 	/** The connection as the view shows it: `connected` once the socket's snapshot is in the terminal. */
 	readonly onState: (state: ConnectionState) => void;
+	/**
+	 * The terminal can't be shown, for good: libghostty-vt didn't load (nothing can draw it), or its attach was refused
+	 * (no Use on its machine, the terminal gone). The session stopped connecting.
+	 */
+	readonly onFailed: (error: unknown) => void;
 };
 
 /** Lines of scrollback the page's terminal keeps. */
@@ -90,6 +95,7 @@ export class TerminalSession {
 				this.#socketState = state;
 				this.#emitState();
 			},
+			onRefused: options.onFailed,
 		});
 		const send = (bytes: Uint8Array) => this.#send(bytes);
 		this.#keyboard = new KeyboardInput(options.field, {
@@ -144,8 +150,12 @@ export class TerminalSession {
 				this.#ghostty = ghostty;
 				this.#pump.resume();
 			},
-			// Without libghostty nothing can be drawn: the view says it can't connect.
-			() => this.#options.onState("waiting"),
+			// Without libghostty nothing can be drawn: the socket stops, the view says why.
+			(error: unknown) => {
+				if (this.#stopped) return;
+				this.#socket.stop();
+				this.#options.onFailed(error);
+			},
 		);
 		this.#socket.start();
 	}

@@ -50,6 +50,7 @@ export const catalog = {
 		killKeptText: "Sein Programm wird beendet.",
 		killKeptSession: (session: string) => `Sein Programm wird beendet, und es verlässt ${session}.`,
 		connecting: "Verbinde…",
+		cantShow: "Kann hier nicht angezeigt werden.",
 		unreachable: "Der Rechner ist gerade nicht erreichbar.",
 		input: "Terminaleingabe",
 		keys: "Zusätzliche Tasten",
