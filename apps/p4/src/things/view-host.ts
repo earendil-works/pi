@@ -6,14 +6,15 @@
 // nearest view host: a host showing targets in its own parts (an app's panes) provides one (`ViewHostProvider`),
 // else the page's host moves the page: to the full address at once where the target's workspace is on the path the
 // page shows (no read: the same rule the arrival applies, `arrivalOf`), else to the arrival address. A target denied
-// there shows "Not available" at that address, a history entry Back leaves. The page's host is one per Chord host,
-// bound to what the page still draws (`PageHostBinding`, a page hold), which also tells the app drawing the page.
-// Named apart from Chord React's `useHost`/`HostProvider`, which `/v1/web` exports too and which mean a Chord host
-// (where code runs). Browser only, in the base's page code (`/v1/web`): the one copy the page's view and every part
-// share.
+// there shows "Not available" at that address, a history entry Back leaves. `replace` is `open` in place of the
+// current entry (an app correcting an arriving address into its own form, which a push would leave as a wrong Back
+// step). The page's host is one per Chord host, bound to what the page still draws (`PageHostBinding`, a page hold),
+// which also tells the app drawing the page. Named apart from Chord React's `useHost`/`HostProvider`, which `/v1/web`
+// exports too and which mean a Chord host (where code runs). Browser only, in the base's page code (`/v1/web`): the one
+// copy the page's view and every part share.
 
 import type { PathRow, ViewId } from "@earendil-works/p4/v1";
-import { navigate, type Target, useHost, useLinkHref, useRegistry } from "@earendil-works/p4/v1/web";
+import { navigate, redirect, type Target, useHost, useLinkHref, useRegistry } from "@earendil-works/p4/v1/web";
 import { createContext, useContext, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { atPath, type RouteOf, targetPath } from "../api/v1/web/route.ts";
 import { arrivalOf } from "./app-order.ts";
@@ -25,14 +26,21 @@ import type { PageShown } from "./page-view.ts";
 export type Links = {
 	/** A link's `href` to `target` going to `to` (left out: its own app, else the drawing app); reads nothing. */
 	href(target: Target, to?: Destination): string;
-	/** Moves to `target` going to `to`, through the nearest view host (never while rendering). */
+	/** Moves to `target` going to `to`, through the nearest view host (never while rendering): a history step. */
 	open(target: Target, to?: Destination): void;
+	/**
+	 * `open` in place of the current entry, no history step (an app correcting an arriving address into its own form):
+	 * the nearest view host's `replace`, else its `open`; the page's host by the same rule as `open`.
+	 */
+	replace(target: Target, to?: Destination): void;
 };
 
 /** What a view host does for the parts it shows: shows another target there, going to `to`. */
 export type ViewHost = {
 	/** Shows `target` where this host shows targets, going to `to` (left out: as the host resolves it). */
 	open(target: Target, to?: Destination): void;
+	/** `open` in place of what shows, where the host keeps a history of its own; without, `open` serves. */
+	replace?(target: Target, to?: Destination): void;
 };
 
 const ViewHostContext = createContext<ViewHost | undefined>(undefined);
@@ -54,6 +62,10 @@ export function useLinks(): Links {
 			href: (target: Target, to?: Destination) => based(atPath(arrivalAt(target, to, drawing))),
 			open: (target: Target, to?: Destination) =>
 				provided === undefined ? page.open(arrivalAt(target, to, drawing)) : provided.open(target, to),
+			replace: (target: Target, to?: Destination) =>
+				provided === undefined
+					? page.replace(arrivalAt(target, to, drawing))
+					: (provided.replace ?? provided.open)(target, to),
 		}),
 		[provided, page, drawing, based],
 	);
@@ -112,20 +124,26 @@ class PageHost {
 	#shown: ShownPage = NOTHING_SHOWN;
 	readonly #listeners = new Set<() => void>();
 
+	/** Moves the page to the arrival `at` names, a history step (see `#move`). A property: `useLinks` keeps it. */
+	readonly open = (at: RouteOf<"at">): void => this.#move(at, navigate);
+
+	/** `open` in place of the current entry, no history step. A property, as `open`. */
+	readonly replace = (at: RouteOf<"at">): void => this.#move(at, redirect);
+
 	/**
-	 * Moves the page to the arrival `at` names: its full address at once where its target's workspace is on the shown
-	 * path (no read), else the arrival address. A property: `useLinks` keeps it.
+	 * Moves the page by `step` (a push or a replace) to the arrival `at` names: its full address at once where its
+	 * target's workspace is on the shown path (no read), else the arrival address, which the page resolves in place.
 	 */
-	readonly open = (at: RouteOf<"at">): void => {
+	#move(at: RouteOf<"at">, step: (path: string) => void): void {
 		const { path, apps } = this.#shown;
 		const end = path.findIndex((row) => row.workspace === at.target.workspace);
 		if (end === -1 || apps === undefined) {
-			navigate(atPath(at));
+			step(atPath(at));
 			return;
 		}
 		const route = arrivalOf(at, path.slice(0, end + 1), apps);
-		navigate(targetPath(route.path, route.target, route.face, route.piece));
-	};
+		step(targetPath(route.path, route.target, route.face, route.piece));
+	}
 
 	/** Moves from `shown` from now on; a change of the app drawing tells the readers. */
 	show(shown: ShownPage): void {
