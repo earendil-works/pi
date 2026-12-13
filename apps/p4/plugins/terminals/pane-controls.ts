@@ -41,11 +41,10 @@ export type PaneControls = {
 };
 
 /**
- * What the pane's hold reads of the session's `Terminals`: the list. The running terminals' screens are no part of it:
- * they change all the time and only the pane's parts show them (`PaneScreens` follows them), so a screen update never
- * renders the pane's holder.
+ * What the pane's hold reads of the session's `Terminals`: the list and the running terminals' screens, both in its
+ * first answer. The holder tells the screens to the pane's `PaneScreens`; the pane itself reads none of them.
  */
-export const PANE_READ = ["terminals"] as const;
+export const PANE_READ = ["terminals", "screens"] as const;
 
 /** The session's `Terminals` as the pane calls them: every member plain. */
 export type PaneTerminals = PlainAccess<typeof Terminals>;

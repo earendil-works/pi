@@ -32,7 +32,7 @@ import { messages } from "./messages.ts";
 import { type TerminalRow, Terminals } from "./own.ts";
 import styles from "./pane.module.css";
 import { PANE_READ, type PaneTerminals, usePaneControls } from "./pane-controls.ts";
-import { usePaneScreens } from "./pane-screens.ts";
+import { type PaneScreens, usePaneScreens, useShownScreens } from "./pane-screens.ts";
 import { useSessionWhere } from "./session-location.ts";
 import { TerminalFooter } from "./terminal-footer.tsx";
 import { TerminalList } from "./terminal-list.tsx";
@@ -57,6 +57,8 @@ function SessionTerminals({
 	const { t } = useMessages(messages);
 	const hold = useHeld(Terminals, { session }, PANE_READ);
 	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
+	// The screens go to the parts that show them: a screen update renders this holder (a switch), never the pane.
+	const screens = usePaneScreens(hold.kind === "ready" ? hold.held.data.screens : undefined);
 	switch (hold.kind) {
 		case "loading":
 			return <Text className={styles.faded}>{t("loading")}</Text>;
@@ -77,12 +79,12 @@ function SessionTerminals({
 				</Text>
 			);
 		case "ready":
-			// The rows and the calls; the parts read the screens themselves.
 			return (
 				<Pane
 					action={action}
 					route={route}
 					rows={hold.held.data.terminals.rows}
+					screens={screens}
 					session={session}
 					terminals={hold.held.plain}
 				/>
@@ -95,12 +97,14 @@ const Pane = memo(function Pane({
 	session,
 	terminals,
 	rows,
+	screens,
 	action,
 	route,
 }: {
 	readonly session: SessionId;
 	readonly terminals: PaneTerminals;
 	readonly rows: readonly TerminalRow[];
+	readonly screens: PaneScreens;
 	readonly action: Action;
 	readonly route: ViewRoute<TerminalId | undefined>;
 }) {
@@ -110,7 +114,7 @@ const Pane = memo(function Pane({
 	const narrow = useNarrowViewport();
 	const body = useRef<HTMLDivElement>(null);
 	const shown = shownOf(rows, route.value);
-	const screens = usePaneScreens(terminals.screens, rows, shown?.terminal);
+	useShownScreens(screens, rows, shown?.terminal);
 	const { controls, error, busy, answered } = usePaneControls({
 		session,
 		terminals,
