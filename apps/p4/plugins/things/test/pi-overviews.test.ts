@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type PersonId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type PersonId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import {
@@ -207,7 +207,7 @@ for (const [form, viewport] of [
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
 			try {
 				const leo = await w.person("Leo");
-				const places = [];
+				const places: WorkspaceId[] = [];
 				for (const name of ["Alpha", "Beta", "Gamma"]) {
 					const place = await w.workspace(name, w.pi);
 					await w.role({ kind: "person", person: leo }, "viewer", { workspace: place });
