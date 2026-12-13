@@ -20,8 +20,8 @@
 import { useHost } from "@earendil-works/chord/react";
 import { useMemo, useSyncExternalStore } from "react";
 import { Me, type MeValue } from "../../../things/me.ts";
-import { BACKGROUND_CONTEXT, checkValue, type Host, type PersonId, type Schema } from "../index.ts";
-import { heldStoreOf } from "./held.ts";
+import { BACKGROUND_CONTEXT, checkValue, type Host, type PersonId, type Principal, type Schema } from "../index.ts";
+import { type HoldingHost, heldStoreOf } from "./held.ts";
 
 /** What a page slot holds: data only, so a reload never keeps a function of old code. */
 export type SlotValue =
@@ -81,19 +81,25 @@ export function usePageSlot<T extends SlotValue>(
 }
 
 /** `slot`'s value at `part` on `host`, outside React (see `SlotHandle`): one handle per host, slot and part. */
-export function slotOf<T extends SlotValue>(host: Host, slot: PageSlot<T>, part = ""): SlotHandle<T> {
+export function slotOf<T extends SlotValue, P extends Principal>(
+	host: Host<P>,
+	slot: PageSlot<T>,
+	part = "",
+): SlotHandle<T> {
 	return slotsOf(host).handle(slot, part);
 }
 
 /** The slots of one page host, made at their first use, gone with the host. */
-const pages = new WeakMap<Host, Slots>();
+const pages = new WeakMap<Host<Principal>, Slots>();
 
 /** `host`'s slots. */
-function slotsOf(host: Host): Slots {
-	let slots = pages.get(host);
+function slotsOf<P extends Principal>(host: Host<P>): Slots {
+	// A host of any principal: the slots use it to hold `Me` alone.
+	const any = host as unknown as Host<Principal>;
+	let slots = pages.get(any);
 	if (slots === undefined) {
-		slots = new Slots(host, browserStorage(), Date.now);
-		pages.set(host, slots);
+		slots = new Slots(any, browserStorage(), Date.now);
+		pages.set(any, slots);
 	}
 	return slots;
 }
@@ -109,7 +115,7 @@ const RECORD = "pi.page-slot";
 
 /** One page host's slots: each part's handle, and the stored ones' records. */
 export class Slots {
-	readonly #host: Host;
+	readonly #host: HoldingHost;
 	readonly #storage: SlotStorageArea | undefined;
 	readonly #now: () => number;
 	/** Each slot's values by part, by the slot's name: a plugin reload's new declaration finds them. */
@@ -121,7 +127,7 @@ export class Slots {
 	/** The stored parts met before the person was known, met once it is. */
 	#waiting: (() => void)[] | undefined;
 
-	constructor(host: Host, storage: SlotStorageArea | undefined, now: () => number) {
+	constructor(host: HoldingHost, storage: SlotStorageArea | undefined, now: () => number) {
 		this.#host = host;
 		this.#storage = storage;
 		this.#now = now;
@@ -202,15 +208,16 @@ export class Slots {
 			made.kept.set(value);
 			this.#write(name, part, stored.version, value);
 		};
+		// The first stored part follows the page's `Me`; who it is may be known at once (`Me` live already).
+		if (this.#person === undefined && this.#waiting === undefined) {
+			this.#waiting = [];
+			this.#followPerson();
+		}
 		if (this.#person !== undefined) {
 			met();
 			return;
 		}
-		if (this.#waiting === undefined) {
-			this.#waiting = [];
-			this.#followPerson();
-		}
-		this.#waiting.push(met);
+		this.#waiting?.push(met);
 	}
 
 	/** Follows the page's `Me` (held for the page's life, shared with every other holder) until a value tells who. */
@@ -230,6 +237,9 @@ export class Slots {
 			}
 			this.#known(value.kind === "person" ? value.person : null);
 		};
+		// `Me` live already (the page holds it from its start): known now, so a part met in this render reads its
+		// record in this render, never `initial` first.
+		told();
 		void me
 			.watch(BACKGROUND_CONTEXT)
 			.then((watch) => {
