@@ -26,7 +26,8 @@ import {
 } from "react";
 import { KnownMentionsContext } from "./answer-chips.tsx";
 import { Arrivals } from "./arrivals.ts";
-import { resultPlacement, standaloneTools } from "./cards.ts";
+import { standaloneTools } from "./cards.ts";
+import { sharedRows } from "./committed-rows.ts";
 import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
 import { type Quote, type ToolCardEntry, ToolCards, type TranscriptProps, useSessionSide } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
@@ -44,13 +45,10 @@ import { ConversationPathReader } from "./path-reader.tsx";
 import { PictureUrls } from "./picture-urls.ts";
 import { PictureViewer } from "./picture-viewer.tsx";
 import { openedTexts, Reveals } from "./reveals.ts";
-import { RowCache } from "./row-cache.ts";
 import { RowView } from "./rows/row-view.tsx";
 import {
 	type AnyRow,
-	CallCache,
 	type CallRef,
-	committedRows,
 	goingIndex,
 	goingRow,
 	type Row,
@@ -175,15 +173,13 @@ function Conversation(props: HeldProps) {
 	const { t } = useMessages(messages);
 	const { model, parts, session, conversation, withdraw } = props;
 	const items = useSyncExternalStore(model.subscribe, () => model.items());
-	const caches = useRef<{ rows: RowCache<Row>; calls: CallCache } | undefined>(undefined);
-	caches.current ??= { rows: new RowCache(), calls: new CallCache() };
 	const cards = useRegistry(ToolCards);
 	const standalone = useMemo(() => standaloneTools(cards), [cards]);
-	const placement = useMemo(() => resultPlacement(cards, session), [cards, session]);
 	const [detail] = usePreference(DetailLevel);
+	// Shared with the steps view at the same level: one build per commit.
 	const committed = useMemo(
-		() => committedRows(items, caches.current!.rows, caches.current!.calls, standalone, placement, detail),
-		[items, standalone, placement, detail],
+		() => sharedRows(model, items, cards, session, detail),
+		[model, items, cards, session, detail],
 	);
 	// One per shown conversation (`Conversation` is keyed by it): the texts there as it opens show at once.
 	const [reveals] = useState(() => new Reveals(openedTexts(committed, model.live.get("answer"))));
