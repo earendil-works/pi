@@ -46,9 +46,6 @@ function spellings(path: string): string[] {
 	return [...new Set(urls === undefined ? forms(path) : [path, ...urls])];
 }
 
-/** How many spellings `forms` gives every path. */
-const FORMS = 10;
-
 /**
  * The changed spellings of file URL `href`: the forms of its decoded path, name by name, each name written back
  * percent-encoded, so its `%`, `\`, `?`, `#`, tab or an encoded `/` stays part of it, and the host and a drive (`C:`)
@@ -64,7 +61,7 @@ function urlForms(href: string): string[] | undefined {
 		return undefined;
 	}
 	const changed: string[] = [];
-	for (let form = 1; form < FORMS; form++) {
+	for (let form = 1; form < names[0].length; form++) {
 		if (names.every((name) => name[form] === name[0])) continue;
 		const varied = new URL(url);
 		varied.pathname = names.map((name) => encodeURIComponent(name[form]).replace(/%3A/gi, ":")).join("/");
@@ -76,7 +73,7 @@ function urlForms(href: string): string[] | undefined {
 const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
 
 /**
- * `path`'s variants, then those of `path` with its Unicode spaces as plain ones: always `FORMS` of them, in that
+ * `path`'s variants, then those of `path` with its Unicode spaces as plain ones: as many for every path, in that
  * order (repeats included), so a file URL's names are varied alike, form by form. Callers drop the repeats.
  */
 function forms(path: string): string[] {
