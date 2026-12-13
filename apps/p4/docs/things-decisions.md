@@ -3322,3 +3322,19 @@ builds it.
        host's pending open joins a repeat of the same target, for `openTarget` too). Rejected: a hook per target holding
        its `Locate` (one per rendered row), a link filled on hover (no case needs it yet).
      - **Names** (Mario): `appOfLink`, `AppLinkTo`, `useAppLinks`, `useOpenAppLink`; "app link" in names.md.
+
+## Kinds declare no view ids; one rule for registration fields (ERNDL-1404, ERNDL-1744, 2026-12-13)
+
+263. DECIDED (Mario, 2026-12-02, "yes", on [ERNDL-1404 Kinds declare no view ids; the page's registration is the one
+     list](https://linear.app/earendil/issue/ERNDL-1404); folded into [ERNDL-1744 The page API at its seam with
+     React](https://linear.app/earendil/issue/ERNDL-1744)): **a kind's page registration is the one list of its views.**
+     - `defineThing` and `defineWorkspace` take no `views`; nothing on the server read them, and the declared list
+       existed only to type `ThingPart`'s `part`, whose one caller passed `"Settings"`. `thingPage`'s and
+       `workspacePage`'s `views` are the list, the first the default. `ThingPart`'s `part` is `"Settings"`, `"Status"`
+       or any view id: a typo renders an empty part, as a wrong id did at runtime. Rejected: keeping the declaration
+       for the type (the ids twice, a load check that only compared the two lists).
+     - **One rule for registration fields** (Mario, 2026-12-13): ids are `id`, components `component`, icons `icon`,
+       and a part's `read` sits beside its component: `settings: { component, read? }`, `status: { component, read? }`,
+       `make: { component }`, `appView`'s Settings piece `settingsPiece` (its `settings` would clash with the part's
+       name). The registries keep the same names. Tokens keep their JSX names (`<Settings target />`). Rejected:
+       separate `settingsRead`, `statusRead` fields beside capitalised components (two places to keep in step).

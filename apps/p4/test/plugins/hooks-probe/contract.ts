@@ -35,7 +35,6 @@ export const PARTIAL: readonly Translation[] = [
 export const BellKind = hooksProbePlugin.thing("bell", {
 	make: { atLeast: "editor" },
 	version: 1,
-	views: [hooksProbePlugin.view("bell")],
 	state: {
 		/** How many times the caller's binding rang. */
 		rings: int(),

@@ -1,6 +1,6 @@
 // Workspaces (target §8): every workspace is held through one contract, `Workspace` (params `{ workspace }`), served by
 // the things layer with one admission; a session, a project and the coding app differ only in their workspace kind
-// (`defineWorkspace`: `leaf`, `agent`, `make`, `input`, `showsThings`, `views`, `summary`), its hooks
+// (`defineWorkspace`: `leaf`, `agent`, `make`, `input`, `showsThings`, `summary`), its hooks
 // (`workspaceServer`) and its look (`workspacePage`). A workspace is no thing: its own line in `pi.things.workspaces`
 // holds its kind, name, what it opens with, whether it is Private, and its maker beside its place in the tree. Roles
 // decide (target §11): a party with a rung at a workspace is present there and below, and the contract's ticks name the
@@ -273,8 +273,8 @@ export function isInternalTick(tick: string): boolean {
 	return INTERNAL_TICKS.has(tick);
 }
 
-/** What a workspace kind declares (target §8): its one input `I`, its views' ids `W`. */
-export type WorkspaceDeclaration<I extends Schema = Schema, W extends readonly ViewId[] = readonly ViewId[]> = {
+/** What a workspace kind declares (target §8): its one input `I`. */
+export type WorkspaceDeclaration<I extends Schema = Schema> = {
 	/** `true`: it holds things and people, never workspaces (a session). */
 	readonly leaf: boolean;
 	/**
@@ -288,11 +288,6 @@ export type WorkspaceDeclaration<I extends Schema = Schema, W extends readonly V
 	readonly input: I;
 	/** Whether things from above show at first (`true` when left out). */
 	readonly showsThings?: boolean;
-	/**
-	 * The ids of its own views, in order (the first is its default; an all-workspace view named by id counts as one):
-	 * what its `workspacePage` registers, exactly (target §8). None when left out.
-	 */
-	readonly views?: W;
 	/** Its rows' summary (`defineSummary`, target §14): a session's, shown to anyone who sees it. */
 	readonly summary?: SummaryDeclaration;
 };
@@ -310,24 +305,21 @@ export type WorkspaceKindInfo = Omit<WorkspaceDeclaration, "make"> & {
  * A workspace kind (target §8): its name and its data; its input `I` rides on it in the types (what its `making` gets,
  * what its make step hands over).
  */
-export type WorkspaceKind<I = unknown, W extends readonly ViewId[] = readonly ViewId[]> = {
+export type WorkspaceKind<I = unknown> = {
 	readonly name: KindName;
 	readonly info: WorkspaceKindInfo;
 	/** The input's type (type only: absent at runtime). */
 	readonly "~input"?: I;
-	/** Its view ids, in order (type only: `info.views` at runtime), which type its `workspacePage`. */
-	readonly "~views"?: W;
 };
 
 /**
  * Declares workspace kind `name` (`<plugin>.<name>`, target §8): whether it is a leaf (a session), has a session's
- * agents, who may make one, its make input, whether things from above show at first, its own views' ids and its rows'
- * summary. Data only; its hooks come with `workspaceServer`, its look with `workspacePage`.
+ * agents, who may make one, its make input, whether things from above show at first and its rows' summary. Data only; its hooks come with `workspaceServer`, its look with `workspacePage`.
  */
-export function defineWorkspace<const I extends Schema, const W extends readonly ViewId[] = readonly []>(
+export function defineWorkspace<const I extends Schema>(
 	name: string,
-	declaration: WorkspaceDeclaration<I, W>,
-): WorkspaceKind<Static<I>, W> {
+	declaration: WorkspaceDeclaration<I>,
+): WorkspaceKind<Static<I>> {
 	// A workspace kind's name is made here.
 	const kind = name as KindName;
 	return { name: kind, info: { ...declaration, name: kind, make: makeOf(declaration.make, name) } };
@@ -358,7 +350,6 @@ const WORKSPACE_INFO: Omit<KindInfo, "table"> = {
 	onePerPlace: false,
 	input: obj({}),
 	seed: undefined,
-	views: [],
 	interface: undefined,
 	summary: undefined,
 	versions: [{ contract: Workspace, implements: undefined, changes: new Set() }],

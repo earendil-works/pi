@@ -28,7 +28,6 @@ export const TestChild = testAppPlugin.workspace("child", {
 	make: { atLeast: "editor", for: "people" },
 	leaf: false,
 	input: obj({}),
-	views: [testAppPlugin.view("child")],
 });
 
 /** A kind with no views of its own. */

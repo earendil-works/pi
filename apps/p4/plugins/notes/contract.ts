@@ -78,7 +78,6 @@ export const NotesKind = notesPlugin.thing("notes", {
 	version: 1,
 	make: { atLeast: editor },
 	// Its one view (`web.tsx` registers exactly these: target §5).
-	views: [NotesView],
 	state: {
 		/** The notebook's order: its stored one, `newest` while none was set; live for every reader, watched or not. */
 		order: NotesOrder,

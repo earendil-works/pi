@@ -48,7 +48,7 @@ import { TitleBarItemPart, TitleBarTitlePart } from "./title-bar-items.tsx";
 import { TopBarSlotPart } from "./top-bar-slot.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: chromePlugin.name, title: messages.message("plugin"), Icon: MenuIcon });
+	pluginTitle(self, { plugin: chromePlugin.name, title: messages.message("plugin"), icon: MenuIcon });
 	self.contribute(PageRoot, Frame);
 	self.contribute(Components, [
 		componentOf(TitleBarItem, TitleBarItemPart),
@@ -62,7 +62,7 @@ export default defineFacet((_host, self) => {
 		componentOf(PluginsPage, PluginsPagePart),
 	]);
 	self.contribute(Translations, messages.translations);
-	self.contribute(PiSettings, { key: "plugins", order: 10, Row: PluginsSettingRow });
+	self.contribute(PiSettings, { key: "plugins", order: 10, component: PluginsSettingRow });
 	pageHold(self, MeHold);
 	pageHold(self, PiHold);
 	pageHold(self, OwnerPluginsHold);

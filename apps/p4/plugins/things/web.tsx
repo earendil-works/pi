@@ -126,8 +126,8 @@ export default defineFacet((_host, self) => {
 		componentOf(ChoiceRow, rows.ChoiceRow),
 		componentOf(SearchField, rows.SearchField),
 	]);
-	personView(self, { view: PersonView, title: page.message("personView"), View: PersonScreen });
-	groupView(self, { view: GroupView, title: page.message("groupView"), View: GroupScreen });
+	personView(self, { id: PersonView, title: page.message("personView"), component: PersonScreen });
+	groupView(self, { id: GroupView, title: page.message("groupView"), component: GroupScreen });
 });
 
 /** `Share`: the Settings faces' Share rows, without their heading (the sheet that shows them is titled Share). */

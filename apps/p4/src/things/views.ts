@@ -50,9 +50,9 @@ export type GroupViewProps<R = undefined> = {
  * page) and whether it may run inside another view (`nests: false`: never).
  */
 export type ViewOf<P, R> = {
-	readonly view: ViewId;
+	readonly id: ViewId;
 	readonly title: MessageData;
-	readonly View: ComponentType<P>;
+	readonly component: ComponentType<P>;
 	readonly route?: RouteShape<R>;
 	readonly area?: "main" | "page";
 	readonly nests?: boolean;
@@ -68,9 +68,9 @@ export type WorkspaceView<R = undefined> = ViewOf<WorkspaceViewProps<R>, R> & {
 
 /** A view as its host keeps it, its piece's type erased: what the view order picks and `HostedView` renders. */
 export type HostedEntry<P> = {
-	readonly view: ViewId;
+	readonly id: ViewId;
 	readonly title: MessageData;
-	readonly View: ComponentType<P>;
+	readonly component: ComponentType<P>;
 	readonly route: RouteShape<unknown> | undefined;
 	readonly area: "main" | "page";
 	readonly nests: boolean;
@@ -142,10 +142,10 @@ export function hostedEntry<P extends { readonly route: ViewRoute<R> }, R>(
 	view: ViewOf<P, R>,
 ): HostedEntry<WithRoute<P>> {
 	return {
-		view: view.view,
+		id: view.id,
 		title: view.title,
 		// The host parses the piece with this entry's own shape, so the view only ever gets values of `R`.
-		View: view.View as unknown as ComponentType<WithRoute<P>>,
+		component: view.component as unknown as ComponentType<WithRoute<P>>,
 		route: view.route as RouteShape<unknown> | undefined,
 		area: view.area ?? "main",
 		nests: view.nests ?? true,
@@ -158,10 +158,10 @@ export type WithRoute<P> = Omit<P, "route"> & { readonly route: ViewRoute<unknow
 /** Serves the view registries of this file on the page (the things layer's web facet). */
 export function serveViewRegistries(host: FacetHost<P4Principal>): void {
 	host.serve(WorkspaceViews, {
-		compose: (table, { report }) => registeredWorkspaceViews(collectedByKey(table, (entry) => entry.view, report)),
+		compose: (table, { report }) => registeredWorkspaceViews(collectedByKey(table, (entry) => entry.id, report)),
 	});
-	host.serve(PersonViews, { compose: (table, { report }) => collectedByKey(table, (entry) => entry.view, report) });
-	host.serve(GroupViews, { compose: (table, { report }) => collectedByKey(table, (entry) => entry.view, report) });
+	host.serve(PersonViews, { compose: (table, { report }) => collectedByKey(table, (entry) => entry.id, report) });
+	host.serve(GroupViews, { compose: (table, { report }) => collectedByKey(table, (entry) => entry.id, report) });
 }
 
 /** The all-workspace views `byId` (in plugin order) with their lists by kind and for every kind. */

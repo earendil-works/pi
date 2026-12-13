@@ -23,12 +23,12 @@ import { appOfLink, arrivalOf, pickApp, pickHomeApp } from "../../src/things/app
 /** An app with id `id`. */
 function app(id: string): RegisteredApp {
 	return {
-		app: ids.view(id),
+		id: ids.view(id),
 		title: { namespace: "test", key: id, params: [] },
-		Icon: () => null,
-		View: () => null,
+		icon: () => null,
+		component: () => null,
 		route: undefined,
-		settings: undefined,
+		settingsPiece: undefined,
 		frame: undefined,
 		listed: true,
 	};
@@ -36,7 +36,7 @@ function app(id: string): RegisteredApp {
 
 /** The apps as the registry composes them, in plugin order. */
 function registered(...apps: readonly RegisteredApp[]): RegisteredApps {
-	return { byId: new Map(apps.map((value) => [value.app, { value, plugin: "test" }])), first: apps[0] };
+	return { byId: new Map(apps.map((value) => [value.id, { value, plugin: "test" }])), first: apps[0] };
 }
 
 /** A path row. */
@@ -72,7 +72,7 @@ const BLOG = [opening(row("pi", PI), "pi.coding.app"), opening(row("blog", TEAM)
 
 /** What a pick names: an app with its root, `none` or `loading`. */
 function named(pick: ReturnType<typeof pickApp>): string {
-	return pick.kind === "app" ? `${pick.app.app}@${pick.root ?? "-"}` : pick.kind;
+	return pick.kind === "app" ? `${pick.app.id}@${pick.root ?? "-"}` : pick.kind;
 }
 
 /** `?app=<id>`. */
@@ -145,10 +145,10 @@ describe("which app draws a target", () => {
 });
 
 describe("where a move or a link from an app goes", () => {
-	const opened = (app: RegisteredApp) => ({ kind: "app", app: app.app }) as const;
+	const opened = (app: RegisteredApp) => ({ kind: "app", app: app.id }) as const;
 	const lab = { kind: "workspace", workspace: ids.workspace("lab") } as const;
 	const robot = { kind: "thing", workspace: ids.workspace("lab"), thing: ids.thing("robot") } as const;
-	const opensBoard = { kind: "app", app: BOARD.app } as const;
+	const opensBoard = { kind: "app", app: BOARD.id } as const;
 
 	// One rule for moves and links; only workspaces open with an app.
 	it("a workspace whose own Opens with names a registered app opens in that app", () => {
@@ -178,7 +178,7 @@ describe("where an arrival address lands", () => {
 	const labBoard = opening(lab, "acme.board.app");
 	const target = { kind: "workspace", workspace: lab.workspace } as const;
 	const robot = { kind: "thing", workspace: lab.workspace, thing: ids.thing("robot") } as const;
-	const WITH_SETTINGS: RegisteredApp = { ...app("acme.herd.app"), settings: ["~settings"] };
+	const WITH_SETTINGS: RegisteredApp = { ...app("acme.herd.app"), settingsPiece: ["~settings"] };
 	const WITH = registered(CODING, BOARD, WITH_SETTINGS);
 	/** An arrival address's route. */
 	const at = (fields: Partial<RouteOf<"at">> = {}): RouteOf<"at"> => ({
@@ -194,19 +194,19 @@ describe("where an arrival address lands", () => {
 		const { path, face, piece, stray } = arrivalOf(arrival, rows, WITH);
 		return { path, face, piece, stray };
 	};
-	const coding = { kind: "app", app: CODING.app } as const;
-	const board = { kind: "app", app: BOARD.app } as const;
-	const herd = { kind: "app", app: WITH_SETTINGS.app } as const;
+	const coding = { kind: "app", app: CODING.id } as const;
+	const board = { kind: "app", app: BOARD.id } as const;
+	const herd = { kind: "app", app: WITH_SETTINGS.id } as const;
 
 	it("from an app: the place's own registered app, else the app it was made in", () => {
-		assert.deepEqual(lands(at({ from: CODING.app }), [pi, lab]), {
+		assert.deepEqual(lands(at({ from: CODING.id }), [pi, lab]), {
 			path: ["pi", "lab"],
 			face: coding,
 			piece: [],
 			stray: false,
 		});
-		assert.deepEqual(lands(at({ from: CODING.app }), [pi, labBoard]).face, board);
-		assert.deepEqual(lands(at({ target: robot, from: CODING.app }), [pi, labBoard]).face, coding);
+		assert.deepEqual(lands(at({ from: CODING.id }), [pi, labBoard]).face, board);
+		assert.deepEqual(lands(at({ target: robot, from: CODING.id }), [pi, labBoard]).face, coding);
 	});
 
 	it("from an app no plugin registers: nothing named, the page resolving the target's defaults", () => {
@@ -215,13 +215,13 @@ describe("where an arrival address lands", () => {
 
 	it("a Settings face from an app: its declared Settings piece in it, else the generic face", () => {
 		const settings = { kind: "settings" } as const;
-		assert.deepEqual(lands(at({ face: settings, from: WITH_SETTINGS.app }), [pi, labBoard]), {
+		assert.deepEqual(lands(at({ face: settings, from: WITH_SETTINGS.id }), [pi, labBoard]), {
 			path: ["pi", "lab"],
 			face: herd,
 			piece: ["~settings"],
 			stray: false,
 		});
-		assert.deepEqual(lands(at({ face: settings, from: CODING.app }), [pi, lab]).face, settings);
+		assert.deepEqual(lands(at({ face: settings, from: CODING.id }), [pi, lab]).face, settings);
 		assert.deepEqual(lands(at({ face: settings }), [pi, lab]).face, settings);
 	});
 

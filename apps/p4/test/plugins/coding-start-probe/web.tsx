@@ -33,10 +33,10 @@ function StartProbe({ path }: AppProps) {
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
-		app: StartProbeApp,
+		id: StartProbeApp,
 		title: messages.message("app"),
-		Icon: FolderIcon,
-		View: StartProbe,
+		icon: FolderIcon,
+		component: StartProbe,
 		listed: false,
 	});
 });

@@ -60,7 +60,7 @@ export type ThingViewProps<K extends AnyKind = AnyKind, R extends Read<K["contra
 };
 
 /**
- * What a kind's Settings part (and its `Status` line) gets: a view's props, and whether to show the values only
+ * What a kind's Settings part (and its status line) gets: a view's props, and whether to show the values only
  * (`readOnly`: the screen showing it writes elsewhere, as a level's settings screen does for a thing from above, target
  * §20 rule 2).
  */
@@ -77,14 +77,13 @@ export type ThingSettingsProps<
 export type ThingView<
 	K extends AnyKind = AnyKind,
 	P = undefined,
-	Id extends ViewId = ViewId,
 	R extends Read<K["contract"]> = Read<K["contract"]>,
 > = {
-	readonly view: Id;
+	readonly id: ViewId;
 	readonly title: MessageData;
 	/** `main`: beside the navigation; `page`: the whole page (it may draw its own navigation). */
 	readonly area: "main" | "page";
-	readonly View: ComponentType<ThingViewProps<K, R, P>>;
+	readonly component: ComponentType<ThingViewProps<K, R, P>>;
 	readonly route?: RouteShape<P>;
 	/** The state members the view reads; none, `held.data` is empty. */
 	readonly read?: R;
@@ -92,8 +91,8 @@ export type ThingView<
 
 /** A kind's view as `thingPage` takes it before its types are checked against its component (`ThingViews`). */
 export type AnyThingView = {
-	readonly view: ViewId;
-	readonly View: ComponentType<never>;
+	readonly id: ViewId;
+	readonly component: ComponentType<never>;
 	// biome-ignore lint/suspicious/noExplicitAny: any piece: `ThingViews` infers each view's own.
 	readonly route?: RouteShape<any>;
 	readonly read?: readonly string[];
@@ -101,15 +100,14 @@ export type AnyThingView = {
 
 /**
  * A kind's views `Vs`, each checked as a `ThingView` of its own piece (its `route`'s) and read set (its `read`), so a
- * view's component, its shape and what it reads agree, and by the id its kind declares at that place: one per declared
- * id, in order; any ids for a kind typed loosely.
+ * view's component, its shape and what it reads agree.
  */
 type ThingViews<K extends AnyKind, Vs extends readonly AnyThingView[]> = {
-	readonly [I in keyof Vs]: CheckedView<K, Vs[I], IdAt<ViewIdsOf<K>, I>>;
-} & { readonly length: ViewIdsOf<K>["length"] };
+	readonly [I in keyof Vs]: CheckedView<K, Vs[I]>;
+};
 
-/** View entry `V` as the `ThingView` its `route` and `read` make it, of id `Id`. */
-type CheckedView<K extends AnyKind, V, Id extends ViewId> = ThingView<K, PieceOf<V>, Id, ViewRead<K, V>>;
+/** View entry `V` as the `ThingView` its `route` and `read` make it. */
+type CheckedView<K extends AnyKind, V> = ThingView<K, PieceOf<V>, ViewRead<K, V>>;
 
 /** The piece of a view entry: its `route`'s value, none without one. */
 type PieceOf<V> = V extends { readonly route: RouteShape<infer P> } ? P : undefined;
@@ -121,14 +119,22 @@ type ViewRead<K extends AnyKind, V> = V extends { readonly read: infer R extends
 		: never
 	: readonly [];
 
-/** The id `W` declares at place `I`. */
-type IdAt<W extends readonly ViewId[], I> = I extends keyof W ? W[I] & ViewId : never;
+/**
+ * A part of a kind's Settings face (its Settings part, its status line): its component, and the state members it reads
+ * (`read`, its `held.data`: members every reader of the part has; a member only some readers have a tick for is watched
+ * through `held.can.<tick>?.member`).
+ */
+export type SettingsPart<K extends AnyKind, R extends Read<K["contract"]> = readonly []> = {
+	readonly component: ComponentType<ThingSettingsProps<K, NoInfer<R>>>;
+	readonly read?: R;
+};
+
+/** A make step as a page registration takes it: its component, typed by the kind's input `I`. */
+export type MakePart<I> = { readonly component: ComponentType<MakeProps<I>> };
 
 /**
- * What `thingPage` takes: the kind's title and icon, its views (exactly the ids the kind declares, in its order: the
- * first is the default), its Settings part and its status line, each with the members it reads (`settingsRead`,
- * `statusRead`: members every reader of the part has; a member only some readers have a tick for is watched through
- * `held.can.<tick>?.member`), and its make step.
+ * What `thingPage` takes: the kind's title and icon, its views (the page's one list of them: the first is the
+ * default), its Settings part and its status line, each with what it reads, and its make step.
  */
 export type ThingPageParts<
 	K extends AnyKind,
@@ -137,16 +143,12 @@ export type ThingPageParts<
 	TR extends Read<K["contract"]> = readonly [],
 > = {
 	readonly title: MessageData;
-	readonly Icon: ComponentType;
+	readonly icon: ComponentType;
 	readonly views: Vs & ThingViews<K, Vs>;
-	readonly Settings?: ComponentType<ThingSettingsProps<K, NoInfer<SR>>>;
-	/** The members the Settings part reads, its `held.data`. */
-	readonly settingsRead?: SR;
+	readonly settings?: SettingsPart<K, SR>;
 	/** A one-line status under the thing's name on its Settings face ("Signed in", "Last backup 5 min ago"). */
-	readonly Status?: ComponentType<ThingSettingsProps<K, NoInfer<TR>>>;
-	/** The members the status line reads, its `held.data`. */
-	readonly statusRead?: TR;
-	readonly Make?: ComponentType<MakeProps<InputOf<K>>>;
+	readonly status?: SettingsPart<K, TR>;
+	readonly make?: MakePart<InputOf<K>>;
 	/**
 	 * An `override` kind's words for what hiding one from above means at a place: none of the kind from above applies
 	 * there and below (target §8, Hide), shown as the note of a from-above row's sheet ("Hidden here: agents here and
@@ -187,7 +189,7 @@ export type WorkspaceFaceShown = { readonly share: boolean; readonly manage: rea
  */
 export function thingFaceOf(page: ThingPage | undefined, heading: InterfaceHeading | undefined): ThingFaceShown {
 	return {
-		share: page?.face?.share ?? heading?.face?.share ?? (page?.info.views.length ?? 0) > 0,
+		share: page?.face?.share ?? heading?.face?.share ?? (page?.views.length ?? 0) > 0,
 		manage:
 			page?.face?.manage ?? heading?.face?.manage ?? (page?.info.override === true ? DELETE_ONLY : MOVE_AND_DELETE),
 	};
@@ -215,9 +217,6 @@ export function useThingFaces(): (kind: KindName) => ThingFaceShown {
 	);
 }
 
-/** A kind's view ids as its declaration typed them (any ids for a kind typed loosely, as `AnyKind`). */
-export type ViewIdsOf<K> = K extends { readonly "~views"?: infer W extends readonly ViewId[] } ? W : readonly ViewId[];
-
 /** Where a thing shows on the page, without its reference: what the page's views host renders. */
 export type ThingTarget = { readonly workspace: WorkspaceId; readonly thing: ThingId };
 
@@ -230,7 +229,7 @@ export type HostedThingProps = ThingTarget & { readonly route: ViewRoute<unknown
 /**
  * A kind's page entry as `pi.things.pages` holds it: the kind's data with its version chain (what a
  * holder through an interface selects a binding from), its contract and, where it gives a look, its title, icon, views
- * and Settings (holding the thing themselves) with what each view reads (`reads`, by view id), and its make step.
+ * and Settings parts (holding the thing themselves) with what each view reads (`reads`, by view id), and its make step.
  */
 export type ThingPage = {
 	readonly kind: KindName;
@@ -239,11 +238,11 @@ export type ThingPage = {
 	/** Each view's read set, by view id (a view reading nothing has no entry). */
 	readonly reads: ReadonlyMap<string, readonly string[]>;
 	readonly title?: MessageData;
-	readonly Icon?: ComponentType;
+	readonly icon?: ComponentType;
 	readonly views: readonly HostedEntry<HostedThingProps>[];
-	readonly Settings?: ComponentType<SettingsPartTarget>;
-	readonly Status?: ComponentType<SettingsPartTarget>;
-	readonly Make?: ComponentType<MakeProps<unknown>>;
+	readonly settings?: ComponentType<SettingsPartTarget>;
+	readonly status?: ComponentType<SettingsPartTarget>;
+	readonly make?: ComponentType<MakeProps<unknown>>;
 	readonly hiddenLine?: MessageData;
 	readonly face?: ThingFace;
 };
@@ -255,7 +254,7 @@ export const ThingPages = thingsPlugin.registry<readonly ThingPage[], ReadonlyMa
 );
 
 /** A plugin's title and icon, by its name as it declares it: the add dialog's heading for its kinds. */
-export type PluginTitle = { readonly plugin: PluginName; readonly title: MessageData; readonly Icon: ComponentType };
+export type PluginTitle = { readonly plugin: PluginName; readonly title: MessageData; readonly icon: ComponentType };
 
 /** The plugins' titles by plugin name (`pluginTitle`); of two for one name, the later contribution's. */
 export const PluginTitles = thingsPlugin.registry<PluginTitle, ReadonlyMap<PluginName, PluginTitle>>("plugin-titles", {
@@ -279,33 +278,28 @@ export function thingPage<
 		]);
 		return;
 	}
-	const { title, Icon, Settings, settingsRead, Status, statusRead, Make, hiddenLine, face } = parts;
+	const { title, icon, settings, status, make, hiddenLine, face } = parts;
 	// `ThingViews` checked each entry against its own piece and read set.
 	const views = parts.views as unknown as readonly ThingView<K, unknown>[];
-	checkViews(Kind.name, "thingPage", Kind.info.views, views);
 	const reads = new Map<string, readonly string[]>();
-	for (const view of views) if (view.read !== undefined && view.read.length > 0) reads.set(view.view, view.read);
+	for (const view of views) if (view.read !== undefined && view.read.length > 0) reads.set(view.id, view.read);
 	const entry: ThingPage = {
 		kind: Kind.name,
 		info: Kind.info,
 		contract: Kind.contract,
 		reads,
 		title,
-		Icon,
+		icon,
 		views: views.map((view) =>
 			hostedEntry({
 				...view,
-				View: holding(Kind, view.View, view.read ?? NO_READ, `${Kind.name}'s view ${view.view}`),
+				component: holding(Kind, view.component, view.read ?? NO_READ, `${Kind.name}'s view ${view.id}`),
 			}),
 		),
-		...(Settings === undefined
-			? {}
-			: { Settings: holdingSettings(Kind, Settings, settingsRead, `${Kind.name}'s Settings part`) }),
-		...(Status === undefined
-			? {}
-			: { Status: holdingSettings(Kind, Status, statusRead, `${Kind.name}'s Status part`) }),
+		...(settings === undefined ? {} : { settings: holdingSettings(Kind, settings, `${Kind.name}'s Settings part`) }),
+		...(status === undefined ? {} : { status: holdingSettings(Kind, status, `${Kind.name}'s status line`) }),
 		// The page hands a kind's make step only input of the kind's own schema.
-		...(Make === undefined ? {} : { Make: Make as ComponentType<MakeProps<unknown>> }),
+		...(make === undefined ? {} : { make: make.component as ComponentType<MakeProps<unknown>> }),
 		...(hiddenLine === undefined ? {} : { hiddenLine }),
 		...(face === undefined ? {} : { face }),
 	};
@@ -317,24 +311,6 @@ const NO_READS: ReadonlyMap<string, readonly string[]> = new Map();
 
 /** A read set naming nothing. */
 const NO_READ = [] as const;
-
-/**
- * Declaration policy the types check too (a JavaScript caller, a cast): a kind's page (`call`: `thingPage` or
- * `workspacePage`) registers exactly the views the kind declares, in that order, so a part typed by the declaration
- * finds each.
- */
-function checkViews(
-	kind: KindName,
-	call: "thingPage" | "workspacePage",
-	declared: readonly string[],
-	views: readonly { readonly view: string }[],
-): void {
-	if (views.length === declared.length && views.every(({ view }, i) => view === declared[i])) return;
-	const ids = (list: readonly string[]) => `[${list.join(", ")}]`;
-	throw new Error(
-		`${kind}: ${call}'s views ${ids(views.map(({ view }) => view))} are not the kind's declared views ${ids(declared)}`,
-	);
-}
 
 /**
  * Gives the add dialog the heading of plugin `title.plugin`'s kinds (`<plugin>Plugin.name`): its title and icon, also
@@ -408,19 +384,18 @@ function holding<K extends AnyKind, P>(
  */
 function holdingSettings<K extends AnyKind, R extends Read<K["contract"]>>(
 	Kind: K,
-	Settings: ComponentType<ThingSettingsProps<K, R>>,
-	given: R | undefined,
+	part: SettingsPart<K, R>,
 	name: string,
 ): ComponentType<SettingsPartTarget> {
 	// No read set: the part's `held.data` is empty, as its type (the default `readonly []`) says.
-	const read = given ?? (NO_READ as Read<K["contract"]> as R);
+	const read = part.read ?? (NO_READ as Read<K["contract"]> as R);
 	return function HeldSettings({ workspace, thing, readOnly }: SettingsPartTarget) {
 		// A kind's Settings part is drawn only for a thing of that kind.
 		const own = thing as IdOf<K>;
 		const hold = useNamedHeld(name, Kind.contract, paramsOf<K>(workspace, own), read);
 		if (hold.kind === "unavailable") return null;
 		return drawn(hold, (held) =>
-			createElement(Settings, {
+			createElement(part.component, {
 				key: targetKey({ kind: "thing", workspace, thing: own }),
 				workspace,
 				thing: own,
@@ -463,30 +438,24 @@ function paramsOf<K extends AnyKind>(workspace: WorkspaceId, thing: ThingId): Pa
 }
 
 /**
- * One of a workspace kind's own views, of id `Id`: as an all-workspace view registers (`ViewOf`); or an all-workspace
- * view named by id as this kind's own (`{ view: "<plugin>.<view>" }`).
+ * One of a workspace kind's own views: as an all-workspace view registers (`ViewOf`); or an all-workspace view named by
+ * id as this kind's own (`{ id: "<plugin>.<view>" }`).
  */
-export type WorkspaceKindView<R = undefined, Id extends ViewId = ViewId> =
-	| (ViewOf<WorkspaceViewProps<R>, R> & { readonly view: Id })
-	| { readonly view: Id; readonly View?: undefined };
+export type WorkspaceKindView<R = undefined> =
+	| ViewOf<WorkspaceViewProps<R>, R>
+	| { readonly id: ViewId; readonly component?: undefined };
 
-/**
- * A workspace kind's own views, each typed by its own piece `Rs[I]` and by the id the kind declares at that place: one
- * per declared id, in order; any ids for a kind typed loosely.
- */
-type WorkspaceKindViews<W extends WorkspaceKind, Rs extends readonly unknown[]> = {
-	readonly [I in keyof Rs]: WorkspaceKindView<Rs[I], IdAt<ViewIdsOf<W>, I>>;
-} & { readonly length: ViewIdsOf<W>["length"] };
+/** A workspace kind's own views, each typed by its own piece `Rs[I]`. */
+type WorkspaceKindViews<Rs extends readonly unknown[]> = { readonly [I in keyof Rs]: WorkspaceKindView<Rs[I]> };
 
 /**
  * What `workspacePage` takes: the workspace kind's title and icon, its make step (typed by its input) and its own
- * views (exactly the ids the kind declares, in its order: the first is its default). A kind declaring no views may
- * leave `views` out.
+ * views (the page's one list of them: the first is its default; none when left out).
  */
 export type WorkspacePageParts<W extends WorkspaceKind, Rs extends readonly unknown[] = readonly unknown[]> = {
 	readonly title: MessageData;
-	readonly Icon: ComponentType;
-	readonly Make?: ComponentType<MakeProps<InputOf<W>>>;
+	readonly icon: ComponentType;
+	readonly make?: MakePart<InputOf<W>>;
 	/**
 	 * The line a fixed thing's Settings shows under its name, saying why it can't be removed, moved or linked elsewhere
 	 * ("Part of this session: ..."; target §8, "Things a workspace is made with"); the things layer's generic line when
@@ -495,21 +464,20 @@ export type WorkspacePageParts<W extends WorkspaceKind, Rs extends readonly unkn
 	readonly fixedLine?: MessageData;
 	/** What its Settings face shows (see `WorkspaceFace`); left out, everything. */
 	readonly face?: WorkspaceFace;
-} & (ViewIdsOf<W>["length"] extends 0
-	? { readonly views?: WorkspaceKindViews<W, Rs> }
-	: { readonly views: WorkspaceKindViews<W, Rs> });
+	readonly views?: WorkspaceKindViews<Rs>;
+};
 
 /** A workspace kind's own view as its page entry keeps it: its own, or an all-workspace view named by id. */
 export type OwnView =
 	| { readonly kind: "own"; readonly entry: WorkspaceEntry }
-	| { readonly kind: "named"; readonly view: ViewId };
+	| { readonly kind: "named"; readonly id: ViewId };
 
 /** A workspace kind's page entry as `pi.things.workspace-pages` holds it. */
 export type WorkspacePage = {
 	readonly kind: KindName;
 	readonly title: MessageData;
-	readonly Icon: ComponentType;
-	readonly Make?: ComponentType<MakeProps<unknown>>;
+	readonly icon: ComponentType;
+	readonly make?: ComponentType<MakeProps<unknown>>;
 	readonly fixedLine?: MessageData;
 	readonly face?: WorkspaceFace;
 	readonly views: readonly OwnView[];
@@ -530,16 +498,14 @@ export function workspacePage<W extends WorkspaceKind, const Rs extends readonly
 	Kind: W,
 	parts: WorkspacePageParts<W, Rs>,
 ): void {
-	const { title, Icon, Make, fixedLine, face } = parts;
-	const given = (parts.views ?? []) as readonly WorkspaceKindView<unknown>[];
-	checkViews(Kind.name, "workspacePage", Kind.info.views ?? [], given);
-	const views = given.map(ownView);
+	const { title, icon, make, fixedLine, face } = parts;
+	const views = ((parts.views ?? []) as readonly WorkspaceKindView<unknown>[]).map(ownView);
 	// The page hands a workspace kind's make step only input of the kind's own schema.
 	const entry: WorkspacePage = {
 		kind: Kind.name,
 		title,
-		Icon,
-		...(Make === undefined ? {} : { Make: Make as ComponentType<MakeProps<unknown>> }),
+		icon,
+		...(make === undefined ? {} : { make: make.component as ComponentType<MakeProps<unknown>> }),
 		...(fixedLine === undefined ? {} : { fixedLine }),
 		...(face === undefined ? {} : { face }),
 		views,
@@ -549,7 +515,7 @@ export function workspacePage<W extends WorkspaceKind, const Rs extends readonly
 
 /** A workspace kind's view as its page entry keeps it. */
 function ownView(view: WorkspaceKindView<unknown>): OwnView {
-	if (view.View === undefined) return { kind: "named", view: view.view };
+	if (view.component === undefined) return { kind: "named", id: view.id };
 	return { kind: "own", entry: { ...hostedEntry(view), kinds: undefined } };
 }
 
@@ -560,7 +526,7 @@ function ownView(view: WorkspaceKindView<unknown>): OwnView {
 export type InterfaceHeading = {
 	readonly interface: InterfaceIdentity;
 	readonly title: MessageData;
-	readonly Icon: ComponentType;
+	readonly icon: ComponentType;
 	readonly face?: ThingFace;
 };
 
@@ -578,10 +544,10 @@ export const InterfaceHeadings = thingsPlugin.registry<
 export function interfaceHeading(
 	self: FacetSelf,
 	Interface: ThingInterface,
-	{ title, Icon, face }: { readonly title: MessageData; readonly Icon: ComponentType; readonly face?: ThingFace },
+	{ title, icon, face }: { readonly title: MessageData; readonly icon: ComponentType; readonly face?: ThingFace },
 ): void {
 	collect(self, InterfaceHeadings, [
-		{ interface: Interface.identity, title, Icon, ...(face === undefined ? {} : { face }) },
+		{ interface: Interface.identity, title, icon, ...(face === undefined ? {} : { face }) },
 	]);
 }
 
@@ -644,10 +610,10 @@ export type InterfaceView<
 	P = undefined,
 	R extends Read<I["contract"]> = Read<I["contract"]>,
 > = {
-	readonly view: ViewId;
+	readonly id: ViewId;
 	readonly title: MessageData;
 	readonly area: "main" | "page";
-	readonly View: ComponentType<InterfaceViewProps<I, R, P>>;
+	readonly component: ComponentType<InterfaceViewProps<I, R, P>>;
 	readonly route?: RouteShape<P>;
 	readonly read?: R;
 };
@@ -691,7 +657,7 @@ export function interfaceViews<I extends ThingInterface, const Vs extends readon
 ): void {
 	// `InterfaceViewList` checked each entry against its own piece and read set.
 	const held = (views as unknown as readonly InterfaceView<I, unknown>[]).map((view) =>
-		hostedEntry({ ...view, View: holdingAs(Interface, view.View, view.read ?? NO_READ) }),
+		hostedEntry({ ...view, component: holdingAs(Interface, view.component, view.read ?? NO_READ) }),
 	);
 	collect(self, InterfaceViews, [{ interface: Interface.identity, views: held }]);
 }

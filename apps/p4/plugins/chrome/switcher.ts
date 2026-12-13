@@ -43,7 +43,7 @@ export function useSwitcher(page: PageShown): Switcher {
 	const apps = useRegistry(Apps);
 	// An app whose plugin left (an uninstall) is gone from the registry, its texts with it, before the page host
 	// draws what comes in its place: named as no app until then.
-	const gone = page.kind === "app" && apps !== undefined && !apps.byId.has(page.app.app);
+	const gone = page.kind === "app" && apps !== undefined && !apps.byId.has(page.app.id);
 	return {
 		current: gone ? t("apps") : currentOf(page, t("home"), t("apps"), text),
 		entries: useSwitcherEntries(page),
@@ -80,13 +80,13 @@ const NO_ENTRIES: readonly never[] = [];
 /** The entries for `apps` (in plugin order), each with its link's `href` and its `open` (`wayOf` an app's id). */
 function entriesOf(
 	apps: RegisteredApps,
-	wayOf: (app: RegisteredApp["app"]) => Omit<SwitcherEntry, "app">,
+	wayOf: (app: RegisteredApp["id"]) => Omit<SwitcherEntry, "app">,
 ): SwitcherEntry[] {
 	const entries: SwitcherEntry[] = [];
 	for (const { value: app } of apps.byId.values()) {
 		// An app not listed is reached another way.
 		if (!app.listed) continue;
-		entries.push({ app, ...wayOf(app.app) });
+		entries.push({ app, ...wayOf(app.id) });
 	}
 	return entries;
 }

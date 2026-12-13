@@ -17,7 +17,6 @@ export const TallyView = tallyPlugin.view("tally");
 export const TallyKind = tallyPlugin.thing("tally", {
 	version: 1,
 	make: { atLeast: editor },
-	views: [TallyView],
 	state: { count: int(), goal: int() },
 	methods: {
 		/** Adds `by` to the count; answers the new count. */

@@ -14,7 +14,7 @@ export default defineFacet((_host, self) => {
 	// Shared on its own though it has no view (a configuration kind's default is no Share): the Share tests' fixture.
 	thingPage(self, KitKind, {
 		title: messages.message("kit"),
-		Icon: DescriptionIcon,
+		icon: DescriptionIcon,
 		views: [],
 		face: { share: true },
 	});

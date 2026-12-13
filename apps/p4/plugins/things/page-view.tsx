@@ -56,7 +56,7 @@ function App({
 	readonly current: boolean;
 }) {
 	const route = useHostedRoute(page.app.route, page.piece, usePageStep(page, current));
-	const { View } = page.app;
+	const { component: View } = page.app;
 	const { choice, focus, path, root } = page;
 	// The frame renders this at every change of its own (its bar, a sheet): the app renders again only for its props.
 	return useMemo(

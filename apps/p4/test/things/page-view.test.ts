@@ -15,12 +15,12 @@ import { drawnPage } from "../../src/things/page-view.ts";
 /** An app with id `id`, a registration of its own each call. */
 function app(id: string): RegisteredApp {
 	return {
-		app: ids.view(id),
+		id: ids.view(id),
 		title: { namespace: "test", key: id, params: [] },
-		Icon: () => null,
-		View: () => null,
+		icon: () => null,
+		component: () => null,
 		route: undefined,
-		settings: undefined,
+		settingsPiece: undefined,
 		frame: undefined,
 		listed: true,
 	};
@@ -28,7 +28,7 @@ function app(id: string): RegisteredApp {
 
 /** The apps as the registry composes them, in plugin order. */
 function registered(...apps: readonly RegisteredApp[]): RegisteredApps {
-	return { byId: new Map(apps.map((value) => [value.app, { value, plugin: "test" }])), first: apps[0] };
+	return { byId: new Map(apps.map((value) => [value.id, { value, plugin: "test" }])), first: apps[0] };
 }
 
 const PI = ids.workspace("pi");
@@ -45,7 +45,7 @@ const ROWS: readonly PathRow[] = [PI, LAB].map((workspace) => ({
 
 /** An app page of `drawn` among `apps`, at the lab. */
 function appPage(drawn: RegisteredApp, apps: RegisteredApps): PageShown {
-	const choice = { kind: "app", app: drawn.app } as const;
+	const choice = { kind: "app", app: drawn.id } as const;
 	return {
 		kind: "app",
 		app: drawn,
@@ -66,7 +66,7 @@ function routeOf(app: RegisteredApp): Route {
 		kind: "target",
 		path: [PI, LAB],
 		target: TARGET,
-		face: { kind: "app", app: app.app },
+		face: { kind: "app", app: app.id },
 		piece: [],
 		stray: false,
 	};

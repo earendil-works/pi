@@ -32,7 +32,6 @@ export const Team = teamPlugin.workspace("team", {
 	make: { atLeast: editor, for: "people" },
 	input: obj({ quiet: opt(bool()) }),
 	showsThings: true,
-	views: [BoardView],
 });
 
 /** The message of the day: one in Pi, seeded when the kind registers, fixed there. */

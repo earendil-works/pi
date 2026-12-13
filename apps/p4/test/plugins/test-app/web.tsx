@@ -103,67 +103,67 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	// An app no switcher, tile or Opens with lists, registered first: home's first app is the first listed one.
 	appView(self, {
-		app: testAppPlugin.app("unlisted"),
+		id: testAppPlugin.app("unlisted"),
 		title: title("unlisted"),
-		Icon: FolderIcon,
-		View: UnlistedApp,
+		icon: FolderIcon,
+		component: UnlistedApp,
 		route: ONE,
 		listed: false,
 	});
 	// The global app: home's first app by plugin name.
 	appView(self, {
-		app: testAppPlugin.app("global"),
+		id: testAppPlugin.app("global"),
 		title: title("global"),
-		Icon: FolderIcon,
-		View: GlobalApp,
+		icon: FolderIcon,
+		component: GlobalApp,
 		route: ONE,
 	});
-	appView(self, { app: TestAppApp, title: title("app"), Icon: FolderIcon, View: KindApp, route: ONE });
+	appView(self, { id: TestAppApp, title: title("app"), icon: FolderIcon, component: KindApp, route: ONE });
 	// The nested app shows a Settings face in its own piece (`settings`), so an open of one stays in it.
 	appView(self, {
-		app: TestNestedApp,
+		id: TestNestedApp,
 		title: title("nested"),
-		Icon: FolderIcon,
-		View: NestedApp,
+		icon: FolderIcon,
+		component: NestedApp,
 		route: ONE,
-		settings: "settings",
+		settingsPiece: "settings",
 	});
 	// It decides on the chrome by its piece; not listed, so no switcher or tile of another test shows it.
 	appView(self, {
-		app: TestKioskApp,
+		id: TestKioskApp,
 		title: title("kiosk"),
-		Icon: FolderIcon,
-		View: KioskApp,
+		icon: FolderIcon,
+		component: KioskApp,
 		route: ONE,
 		listed: false,
 		frame: "app",
 	});
 	// It places the chrome's items in the title bar itself at both widths.
 	appView(self, {
-		app: TestOwnApp,
+		id: TestOwnApp,
 		title: title("own"),
-		Icon: FolderIcon,
-		View: OwnBar,
+		icon: FolderIcon,
+		component: OwnBar,
 		route: ONE,
 		listed: false,
 		frame: "own",
 	});
-	workspacePage(self, TestApp, { title: title("app"), Icon: FolderIcon });
-	workspacePage(self, TestNested, { title: title("nested"), Icon: FolderIcon });
+	workspacePage(self, TestApp, { title: title("app"), icon: FolderIcon });
+	workspacePage(self, TestNested, { title: title("nested"), icon: FolderIcon });
 	workspacePage(self, TestChild, {
 		title: title("child"),
-		Icon: FolderIcon,
-		views: [{ view: testAppPlugin.view("child"), title: title("child"), View: ChildOwn }],
+		icon: FolderIcon,
+		views: [{ id: testAppPlugin.view("child"), title: title("child"), component: ChildOwn }],
 	});
-	workspacePage(self, TestOther, { title: title("other"), Icon: FolderIcon });
-	workspaceView(self, { view: testAppPlugin.view("wide"), title: title("wide"), View: Wide });
-	workspaceView(self, { view: testAppPlugin.view("items"), title: title("items"), View: Items, route: ONE });
-	workspaceView(self, { view: testAppPlugin.view("tabs"), title: title("tabs"), View: Tabs, route: TAB });
-	workspaceView(self, { view: testAppPlugin.view("solo"), title: title("solo"), View: Wide, nests: false });
-	workspaceView(self, { view: testAppPlugin.view("sheets"), title: title("sheets"), View: Sheets, route: ONE });
-	workspaceView(self, { view: testAppPlugin.view("whole"), title: title("whole"), View: Whole, area: "page" });
-	workspaceView(self, { view: testAppPlugin.view("throws"), title: title("throws"), View: Throws });
-	workspaceView(self, { view: testAppPlugin.view("kids"), title: title("kids"), View: Kids, kinds: [TestChild] });
+	workspacePage(self, TestOther, { title: title("other"), icon: FolderIcon });
+	workspaceView(self, { id: testAppPlugin.view("wide"), title: title("wide"), component: Wide });
+	workspaceView(self, { id: testAppPlugin.view("items"), title: title("items"), component: Items, route: ONE });
+	workspaceView(self, { id: testAppPlugin.view("tabs"), title: title("tabs"), component: Tabs, route: TAB });
+	workspaceView(self, { id: testAppPlugin.view("solo"), title: title("solo"), component: Wide, nests: false });
+	workspaceView(self, { id: testAppPlugin.view("sheets"), title: title("sheets"), component: Sheets, route: ONE });
+	workspaceView(self, { id: testAppPlugin.view("whole"), title: title("whole"), component: Whole, area: "page" });
+	workspaceView(self, { id: testAppPlugin.view("throws"), title: title("throws"), component: Throws });
+	workspaceView(self, { id: testAppPlugin.view("kids"), title: title("kids"), component: Kids, kinds: [TestChild] });
 });
 
 /** One optional segment of an id's characters: a focused pane, a selected item. */
