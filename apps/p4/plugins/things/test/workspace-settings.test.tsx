@@ -6,9 +6,10 @@
 // Settings face in one push, let in or not, its ⋯ its sheet with no Settings row; a row the reader isn't let in on has
 // a ⋯ only where its sheet holds an action for them (Delete here, Hide here from above), none over an empty sheet (a
 // fixed thing here), and loses it live with the ticks that gave the action. The browser look, both widths and the
-// inherited rows: `workspace-settings.test.ts`. A thing's row sheet goes with its row (moved or deleted elsewhere) instead of showing it as
-// it was (page audit, things.md React 4). Pi's Start app: a pick answered after its sheet was closed and opened again
-// closes nothing of the new opening (page audit, things.md React 3).
+// inherited rows: `workspace-settings.test.ts`. A thing's row sheet goes with its row (moved or deleted elsewhere)
+// instead of showing it as it was (page audit, things.md React 4). Pi's Start app: a pick answered after its sheet was
+// closed and opened again closes nothing of the new opening (page audit, things.md React 3). A place's Archive takes
+// one press while its call is out, and so does a row's Hide here (page audit round 2, things-b P4).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -355,6 +356,67 @@ describe("Pi's Start app", () => {
 		page.screen.getByRole("button", { name: "Ping", hidden: true }).click();
 		await waitFor(() => assert.ok(page.screen.queryByText("pinged") !== null));
 		assert.ok(shows("[data-things-start-app-choice]"), "the sheet opened since stays");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+/** Team's things as Settings groups them, Pi's coming down among them. */
+function TeamHere() {
+	const managed = useManagedThings(team);
+	return managed.kind === "ready" ? <HereRowsView rows={managed.rows} workspace={team} /> : null;
+}
+
+describe("a place's Archive, a row's Hide here", () => {
+	let page: PageStandIns;
+	let answer = () => {};
+
+	beforeEach(async () => {
+		const archived = new Promise<void>((resolve) => {
+			answer = resolve;
+		});
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					things: [thing(plan, "Plan")],
+					children: [{ workspace: team, kind: ids.kind("p4-test.place"), name: "Team" }],
+				},
+				builtIns: ["things"],
+				answers: async ({ method }) => {
+					if (method !== "archiveWorkspace" && method !== "hideThing") return undefined;
+					await archived;
+					return null;
+				},
+			},
+			context,
+		);
+	});
+
+	afterEach(() => page.close(context));
+
+	it("takes one press while its call is out", async () => {
+		page.render(<Settings target={{ kind: "workspace", workspace: team }} />);
+		await press(page, "[data-things-archive]");
+		await page.user.click(document.querySelector("[data-things-archive]")!);
+		answer();
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-things-archive]")?.hasAttribute("disabled") === false),
+		);
+		assert.equal(page.log.calls.filter(({ method }) => method === "archiveWorkspace").length, 1);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("Hide here takes one press while its call is out", async () => {
+		page.render(<TeamHere />);
+		await press(page, `[data-things-row-more="${plan}"]`);
+		await press(page, `[data-things-row-hide="${plan}"]`);
+		await page.user.click(document.querySelector(`[data-things-row-hide="${plan}"]`)!);
+		answer();
+		// Hidden, the sheet closes: every call it sent was made by then.
+		await waitFor(() => assert.ok(document.querySelector("[data-things-thing-sheet]") === null));
+		assert.equal(page.log.calls.filter(({ method }) => method === "hideThing").length, 1);
 		assert.deepEqual(page.errors, []);
 	});
 });

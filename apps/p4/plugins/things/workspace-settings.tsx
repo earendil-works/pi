@@ -783,6 +783,7 @@ function Manage({
 							<ActionRow
 								danger
 								data={{ "data-things-archive": "archive" }}
+								disabled={action.pending}
 								Icon={ArchiveIcon}
 								label={t("archive")}
 								onChoose={() => action.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))}

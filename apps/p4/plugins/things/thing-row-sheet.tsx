@@ -165,6 +165,7 @@ export function ThingRowSheet({
 							<ActionRow
 								danger
 								data={{ "data-things-row-hide": row.thing }}
+								disabled={action.pending}
 								Icon={VisibilityOffIcon}
 								label={t("hideHere")}
 								onChoose={() =>

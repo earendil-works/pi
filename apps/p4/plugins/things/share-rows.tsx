@@ -311,8 +311,10 @@ function PartySheet({
 	const inheritFrom = useFromText(inherit?.from ?? null);
 	const target = row.opens ? targetOf(row.party, workspace) : undefined;
 	const editable = share !== undefined && !row.owner;
+	// One write at a time: each is built from the row as last drawn, so a second one sent before the first's answer
+	// would undo it (a second extra role dropping the first).
 	const choose = (choice: RoleChoice) =>
-		share === undefined ? undefined : action.run((ctx) => write(share, row, choice, thing, ctx));
+		share === undefined || action.pending ? undefined : action.run((ctx) => write(share, row, choice, thing, ctx));
 	const labels = labelsOf(roles);
 	const role = row.owner ? t("owner") : roleText(row, labels, t(RUNG_WORD[row.role]), text);
 	const line = row.from === null ? t("roleIn", role, placeName) : `${role} · ${from}`;
@@ -354,8 +356,13 @@ function PartySheet({
 							<PickRow
 								data={{ "data-things-party-role": row.partyKey }}
 								label={t("roleLabel")}
-								onPick={(value) =>
-									choose(value === INHERIT ? { kind: "inherit" } : { kind: "rung", role: value as Rung })
+								onPick={
+									action.pending
+										? undefined
+										: (value) =>
+												choose(
+													value === INHERIT ? { kind: "inherit" } : { kind: "rung", role: value as Rung },
+												)
 								}
 								options={[
 									...RUNGS.map((rung) => ({ value: rung as string, label: t(RUNG_WORD[rung]) })),
@@ -394,6 +401,7 @@ function PartySheet({
 							<ActionRow
 								danger
 								data={{ "data-things-party-remove": row.partyKey }}
+								disabled={action.pending}
 								label={removal === "remove" ? t(onThing ? "removeFromThing" : "remove") : t("notHere")}
 								onChoose={() => choose({ kind: "remove" })}
 							/>
