@@ -667,7 +667,7 @@ describe("page stand-ins: a thing's grant", () => {
 		page.render(<Bell />);
 		await page.screen.findByText("ready 1 true 2");
 		page.behavior.setTicks(bell, []);
-		await page.screen.findByText("denied 0 false 0");
+		await page.screen.findByText("unavailable 0 false 0");
 		page.behavior.setTicks(bell, ["hear"]);
 		await page.screen.findByText("ready 1 true 1");
 		assert.deepEqual(page.errors, []);

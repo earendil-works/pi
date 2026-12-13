@@ -80,23 +80,26 @@ type AnyRef = Readonly<Record<string, unknown>> & { readonly granted?: ReadonlyS
 /**
  * The `Access` objects of `ref` (of contract `Type`) under grant `granted` (`undefined` for a local contract's, which
  * has no ticks): `plain`, and one per granted tick. One answer per reference and grant set (Chord makes a new set per
- * grant change), shared by every read set.
+ * grant change), shared by every read set. A grant change keeps `plain` and the snapshot of every tick still granted
+ * (a reference's member handles and methods are its own for its life), so a `memo` child given one renders again only
+ * when its own tick came or went.
  */
 export function accessOf(
 	Type: Contract,
 	ref: object,
 	granted: ReadonlySet<string> | undefined,
 ): { readonly plain: object; readonly can: object } {
-	const byGrant = accesses.get(ref);
-	if (byGrant !== undefined && byGrant.granted === granted) return byGrant.access;
+	const last = accesses.get(ref);
+	if (last !== undefined && last.granted === granted) return last.access;
 	const shape = shapeOf(Type);
 	const members = ref as AnyRef;
 	const pick = (names: readonly string[]): object => Object.fromEntries(names.map((name) => [name, members[name]]));
+	const before = last?.access.can as Readonly<Record<string, object>> | undefined;
 	const can: Record<string, object> = {};
 	for (const [tick, given] of shape.ticks) {
-		if (granted?.has(tick) === true) can[tick] = pick([...shape.plain, ...given]);
+		if (granted?.has(tick) === true) can[tick] = before?.[tick] ?? pick([...shape.plain, ...given]);
 	}
-	const access = { plain: pick(shape.plain), can };
+	const access = { plain: last?.access.plain ?? pick(shape.plain), can };
 	accesses.set(ref, { granted, access });
 	return access;
 }
