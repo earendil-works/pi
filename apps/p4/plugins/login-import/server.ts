@@ -7,6 +7,7 @@
 // commit on), one from auth.json as a copy. The object lives while the page holds it (the card on screen), so
 // what `find` read goes with the card. The page then makes each login with its attempt, as after any sign-in.
 
+import { randomUUID } from "node:crypto";
 import { defineFacet, type P4Principal } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import {
@@ -29,18 +30,20 @@ export default defineFacet((host) => {
 	host.serve(
 		LoginImport,
 		(_params, principal) => {
-			// The last `find`'s rows and their credentials.
-			let kept: Deduped | undefined;
+			// The last `find`'s id, rows and credentials.
+			let kept: { readonly find: string; readonly found: Deduped } | undefined;
 			return {
 				find: async (_args, ctx) => {
 					const shell = await ctx.get(ShellEnv, {});
-					kept = dedupe(await readLogins(PROVIDER_TYPES, (names) => shell.read({ names }, ctx)));
-					return [...kept.rows];
+					const found = dedupe(await readLogins(PROVIDER_TYPES, (names) => shell.read({ names }, ctx)));
+					kept = { find: randomUUID(), found };
+					return { find: kept.find, rows: [...found.rows] };
 				},
-				hold: async ({ rows }, ctx) => {
-					const found = kept;
+				hold: async ({ find, rows }, ctx) => {
+					// Picks of another find (an older one, another tab's) take nothing, and leave the latest as it is.
+					const found = kept?.find === find ? kept.found : undefined;
 					// Used once: what was read goes now, picked or not.
-					kept = undefined;
+					if (found !== undefined) kept = undefined;
 					// Admitted by `admitOwner`: the caller is a person.
 					const { person } = principal as Extract<P4Principal, { kind: "person" }>;
 					const signIns = await ctx.get(CredentialSignIns, { person });

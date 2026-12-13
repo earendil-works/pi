@@ -48,21 +48,31 @@ export const Held = union([
 export type Held = Static<typeof Held>;
 
 /**
+ * What a `find` answers: its id (`find`, which a `hold` names), and its rows.
+ */
+export const Found = obj({ find: str(), rows: arr(FoundRow) });
+
+/** What a `find` answers (see `Found`). */
+export type Found = Static<typeof Found>;
+
+/**
  * The owner's login import. `find` reads the server's machine and answers rows without credentials, keeping the
- * credentials in this object's memory while the caller holds it (the card on screen). `hold` turns the picked rows
- * into the caller's finished sign-ins (one attempt each), the credentials then dropped; a pick of nothing `find` kept
- * answers a refusal. A login made from a variable is followed by the providers plugin from its commit on.
+ * credentials in this object's memory while the caller holds it (the card on screen), under the find's id: a later
+ * find (another tab of the owner's) replaces them. `hold` turns the picked rows of find `find` into the caller's
+ * finished sign-ins (one attempt each), the credentials then dropped; a pick of nothing that find kept, or of a find
+ * replaced since, answers a refusal and leaves the latest find's as they are. A login made from a variable is followed by the providers plugin from its commit on.
  */
 export const LoginImport = loginImportPlugin.remote("import", {
 	// 2: rows are keys only (no subscriptions, no `method`); 3: no `made` (the providers plugin follows the logins'
-	// variables itself), the server's own variables a place of their own; a page from before reloads.
+	// variables itself), the server's own variables a place of their own, a hold names its find; a page from before
+	// reloads.
 	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	// An owner-only object's admission carries no data.
 	admission: obj({}),
 	methods: {
-		find: method(obj({}), arr(FoundRow)),
-		hold: method(obj({ rows: arr(str()) }), arr(Held)),
+		find: method(obj({}), Found),
+		hold: method(obj({ find: str(), rows: arr(str()) }), arr(Held)),
 	},
 });

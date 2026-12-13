@@ -5,7 +5,8 @@
 // credential is pi-ai's API key found, the login shell's variable's with that variable as its source, one only in the
 // server's own environment a copy; the login made from a variable follows it from its commit on (once the Pi's file
 // vault is seeded): a new value in the startup file replaces its key (the log names the variable, never a value); what
-// `find` read is used once, and gone after a restart; anyone but the owner (a person, a session's agent) is refused.
+// `find` read is used once and only by a pick of that find (another tab's later find replaces it), and gone after a
+// restart; anyone but the owner (a person, a session's agent) is refused.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -81,7 +82,7 @@ function kindOf(providerType: string) {
 
 describe("finding logins", POSIX, () => {
 	it("names where each key was, never the key, and offers no subscription", async () => {
-		const found = await asCaller(theOwner, (i, ctx) => i.find({}, ctx));
+		const { rows: found } = await asCaller(theOwner, (i, ctx) => i.find({}, ctx));
 		assert.deepEqual(
 			found.map(({ providerType, last4, sources }) => [providerType, last4, sources]),
 			[
@@ -98,10 +99,10 @@ describe("finding logins", POSIX, () => {
 describe("holding picks", POSIX, () => {
 	it("makes a variable's key the owner's sign-in with the variable as its source", async () => {
 		const held = await asCaller(theOwner, async (i, ctx) => {
-			const rows = await i.find({}, ctx);
+			const { find, rows } = await i.find({}, ctx);
 			const anthropic = rows.find((row) => row.providerType === "anthropic");
 			assert.ok(anthropic !== undefined, "anthropic found");
-			return i.hold({ rows: [anthropic.row] }, ctx);
+			return i.hold({ find, rows: [anthropic.row] }, ctx);
 		});
 		const first = held[0];
 		assert.ok(first?.kind === "held", "a pick held gives an attempt");
@@ -120,10 +121,10 @@ describe("holding picks", POSIX, () => {
 
 	it("makes a key from auth.json the owner's sign-in, a copy with no source", async () => {
 		const held = await asCaller(theOwner, async (i, ctx) => {
-			const rows = await i.find({}, ctx);
+			const { find, rows } = await i.find({}, ctx);
 			const openai = rows.find((row) => row.providerType === "openai");
 			assert.ok(openai !== undefined, "openai found");
-			return i.hold({ rows: [openai.row] }, ctx);
+			return i.hold({ find, rows: [openai.row] }, ctx);
 		});
 		const first = held[0];
 		assert.ok(first?.kind === "held");
@@ -139,10 +140,10 @@ describe("holding picks", POSIX, () => {
 		// Exported where the server started, which no login shell has.
 		process.env.GEMINI_API_KEY = "gemini-server-4321";
 		const held = await asCaller(theOwner, async (i, ctx) => {
-			const rows = await i.find({}, ctx);
+			const { find, rows } = await i.find({}, ctx);
 			const google = rows.find((row) => row.providerType === "google");
 			assert.deepEqual(google?.sources, [{ kind: "server", variable: "GEMINI_API_KEY" }]);
-			return i.hold({ rows: [google?.row ?? ""] }, ctx);
+			return i.hold({ find, rows: [google?.row ?? ""] }, ctx);
 		});
 		const first = held[0];
 		assert.ok(first?.kind === "held");
@@ -156,10 +157,10 @@ describe("holding picks", POSIX, () => {
 
 	it("uses what find read once", async () => {
 		const second = await asCaller(theOwner, async (i, ctx) => {
-			const rows = await i.find({}, ctx);
+			const { find, rows } = await i.find({}, ctx);
 			const pick = rows[0]?.row ?? "";
-			await i.hold({ rows: [pick] }, ctx);
-			return i.hold({ rows: [pick] }, ctx);
+			await i.hold({ find, rows: [pick] }, ctx);
+			return i.hold({ find, rows: [pick] }, ctx);
 		});
 		assert.deepEqual(
 			second,
@@ -168,11 +169,33 @@ describe("holding picks", POSIX, () => {
 		);
 	});
 
+	it("refuses a pick of an older find, another tab's, and leaves the latest find's for its own pick", async () => {
+		const [stale, held] = await asCaller(theOwner, async (i, ctx) => {
+			const older = await i.find({}, ctx);
+			const latest = await i.find({}, ctx);
+			const pick = older.rows.find((row) => row.providerType === "anthropic")?.row ?? "";
+			return [
+				await i.hold({ find: older.find, rows: [pick] }, ctx),
+				await i.hold({ find: latest.find, rows: [pick] }, ctx),
+			];
+		});
+		assert.deepEqual(
+			stale.map(({ kind }) => kind),
+			["refused"],
+			"the older find's pick takes nothing",
+		);
+		assert.deepEqual(
+			held.map(({ kind }) => kind),
+			["held"],
+			"the latest find's rows are still there",
+		);
+	});
+
 	it("finds nothing kept after a restart: what find read lives in memory only", async () => {
-		const rows = await asCaller(theOwner, (i, ctx) => i.find({}, ctx));
+		const { find, rows } = await asCaller(theOwner, (i, ctx) => i.find({}, ctx));
 		t = await t.restart(context);
 		const pick = rows[0]?.row ?? "";
-		const after = await asCaller(theOwner, (i, ctx) => i.hold({ rows: [pick] }, ctx));
+		const after = await asCaller(theOwner, (i, ctx) => i.hold({ find, rows: [pick] }, ctx));
 		assert.deepEqual(after, [{ kind: "refused", row: "0", reason: "gone" }], "a hold after a restart finds nothing");
 	});
 });
@@ -182,9 +205,9 @@ describe("a login made from a variable", POSIX, () => {
 		const logged: string[] = [];
 		mock.method(console, "info", (line: string) => logged.push(line));
 		const attempt = await asCaller(theOwner, async (i, ctx) => {
-			const rows = await i.find({}, ctx);
+			const { find, rows } = await i.find({}, ctx);
 			const anthropic = rows.find((row) => row.providerType === "anthropic");
-			const held = await i.hold({ rows: [anthropic?.row ?? ""] }, ctx);
+			const held = await i.hold({ find, rows: [anthropic?.row ?? ""] }, ctx);
 			assert.ok(held[0]?.kind === "held");
 			return held[0].attempt;
 		});

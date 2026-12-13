@@ -15,7 +15,7 @@ import { useAction, useHeld, useMakeIn, useMe, useMessages, useWatch, useWorkspa
 import { memo, useCallback, useState } from "react";
 import styles from "./import-logins.module.css";
 import { messages } from "./messages.ts";
-import { type FoundRow, type FoundSource, LoginImport } from "./own.ts";
+import { type Found, type FoundRow, type FoundSource, LoginImport } from "./own.ts";
 
 /** The card, for Pi's owner; nothing for anyone else or while Pi loads. */
 export function ImportLoginsCard() {
@@ -36,7 +36,7 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 	const action = useAction();
 	const importer = useHeld(LoginImport, {});
 	const makeIn = useMakeIn();
-	const [found, setFound] = useState<readonly FoundRow[]>();
+	const [found, setFound] = useState<Found>();
 	// The owner's changes to each row's tick, by row: every row comes ticked.
 	const [changed, setChanged] = useState<ReadonlyMap<string, boolean>>(new Map());
 	const [outcome, setOutcome] = useState<Outcome>();
@@ -52,7 +52,7 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 	);
 	const onTick = useCallback((row: string, ticked: boolean) => setChanged((now) => new Map(now).set(row, ticked)), []);
 	const tickedOf = (row: FoundRow) => changed.get(row.row) ?? true;
-	const picked = (found ?? []).filter(tickedOf);
+	const picked = (found?.rows ?? []).filter(tickedOf);
 	const look = () =>
 		action.run(async (ctx) => {
 			if (importer === undefined) return;
@@ -62,8 +62,8 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 		});
 	const importPicked = () =>
 		action.run(async (ctx) => {
-			if (importer === undefined) return;
-			const held = await importer.hold({ rows: picked.map(({ row }) => row) }, ctx);
+			if (importer === undefined || found === undefined) return;
+			const held = await importer.hold({ find: found.find, rows: picked.map(({ row }) => row) }, ctx);
 			let made = 0;
 			for (const result of held) {
 				const row = picked.find((p) => p.row === result.row);
@@ -83,11 +83,11 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 					{t("title")}
 				</Heading>
 				<Text>{t("why")}</Text>
-				{found === undefined ? null : found.length === 0 ? (
+				{found === undefined ? null : found.rows.length === 0 ? (
 					<Text data-login-import-nothing="">{t("nothing")}</Text>
 				) : (
 					<Stack className={styles.rows} gap="small">
-						{found.map((row) => (
+						{found.rows.map((row) => (
 							<FoundRowView key={row.row} onTick={onTick} place={place} row={row} ticked={tickedOf(row)} />
 						))}
 					</Stack>
@@ -97,7 +97,7 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 				)}
 				{action.error === undefined ? null : <Text data-login-import-error="">{action.error}</Text>}
 				<Stack align="start" direction="row" gap="small">
-					{found === undefined || found.length === 0 ? (
+					{found === undefined || found.rows.length === 0 ? (
 						<Button data-login-import-look="" disabled={action.pending} onClick={look}>
 							{action.pending ? t("looking") : t("look")}
 						</Button>
