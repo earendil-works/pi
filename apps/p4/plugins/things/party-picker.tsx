@@ -137,8 +137,10 @@ function AgentRows({
 	readonly query: string;
 	readonly render: (row: PickerRow) => ReactNode;
 }) {
-	const agents = useAgentsPicker(workspace, { query: useDebounced(query) });
-	return <Rows hold={agents} more={agents.kind === "ready" ? agents : undefined} render={render} />;
+	const asked = useDebounced(query);
+	const agents = useAgentsPicker(workspace, { query: asked });
+	// Each query's More its own: a query's refusal or pending page never shows under the next one's rows.
+	return <Rows hold={agents} key={asked} more={agents.kind === "ready" ? agents : undefined} render={render} />;
 }
 
 /** `hold`'s rows as choices, More while a paged list's rows follow, a failed list's reason, or "Nothing matches.". */
