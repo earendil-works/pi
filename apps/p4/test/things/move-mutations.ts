@@ -165,7 +165,7 @@ export const MOVES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1343: a paged window told empty while more follow asks its next page itself",
 		file: "src/things/lists-page.ts",
-		find: "if (ref === undefined || list === undefined || !empty) return;",
+		find: "if (more === undefined || list === undefined || !empty) return;",
 		replace: "return;",
 		tests: ["plugins/things/test/lists-page.test.ts"],
 		fails: 'a.rows[0].name === "m0"',

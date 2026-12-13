@@ -244,8 +244,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a run queued the same way shares one note, on its last",
 		file: `${T}/rows/live-rows.tsx`,
-		find: "const shared = next !== undefined && next.mode === queued.mode && sameAuthor(",
-		replace: "const shared = false && sameAuthor(",
+		find: "\treturn sameAuthor(saidOf(queued.entry, queued.content).author, inputAuthor(next.entry));",
+		replace: "\treturn false;",
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "the run's note only on its last",
 	},
@@ -396,8 +396,8 @@ const MUTATIONS: readonly Mutation[] = [
 		// The view's host keys it by its target: the session view keeps no key of its own.
 		rule: "the session view starts over with the workspace",
 		file: "plugins/things/hosted-view.tsx",
-		find: "return <shown.entry.View key={key} workspace={target.workspace} route={route} />;",
-		replace: "return <shown.entry.View workspace={target.workspace} route={route} />;",
+		find: "return <shown.entry.component key={key} workspace={target.workspace} route={route} />;",
+		replace: "return <shown.entry.component workspace={target.workspace} route={route} />;",
 		tests: [`${T}/test/session-view.test.ts`],
 		fails: "A's refusal shows on B",
 	},
@@ -468,8 +468,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: a queued run is one sender's",
 		file: `${T}/rows/live-rows.tsx`,
-		find: "&& sameAuthor(author, inputAuthor(next.entry))",
-		replace: "",
+		find: "\treturn sameAuthor(saidOf(queued.entry, queued.content).author, inputAuthor(next.entry));",
+		replace: "\treturn true;",
 		tests: PAGE,
 		fails: "a note at the end of each sender's run",
 	},

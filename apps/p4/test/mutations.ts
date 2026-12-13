@@ -245,8 +245,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1539 r1 recheck: a choice on Settings is stray as written",
 		file: "src/api/v1/web/route.ts",
-		find: "const named = asked.app !== null || asked.view !== null;",
-		replace: "const named = app !== undefined || view !== undefined;",
+		find: "stray: settings && (asked.app !== null || asked.view !== null) };",
+		replace: "stray: settings && (app !== undefined || view !== undefined) };",
 		tests: ["test/route.test.ts"],
 		fails: "a malformed choice on Settings is stray",
 	},
@@ -725,7 +725,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1599: sign-in links and plugin routes are the network's",
 		file: "src/web/public/sw.js",
-		find: "/^\\/(?:-(?:\\/.*)?|me\\/*|w\\/+[^/].*)?$/",
+		find: "/^\\/(?:-(?:\\/.*)?|me\\/*|w\\/+[^/].*|at\\/+w\\/+[^/].*)?$/",
 		replace: "/^\\/.*$/",
 		tests: ["test/service-worker.test.ts"],
 		fails: "/_p4/sign-in/owner/ is the network's",
@@ -741,8 +741,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1599: a bare /w names no workspace",
 		file: "src/web/public/sw.js",
-		find: "|w\\/+[^/].*)",
-		replace: "|w(?:\\/.*)?)",
+		find: "|w\\/+[^/].*|at",
+		replace: "|w(?:\\/.*)?|at",
 		tests: ["test/service-worker.test.ts"],
 		fails: "/w is not an app page",
 	},

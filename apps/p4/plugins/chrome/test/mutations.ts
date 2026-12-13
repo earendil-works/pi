@@ -34,7 +34,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 the app tiles leave the drawing app out",
 		file: `${C}/app-tiles.tsx`,
-		find: ".filter((entry) => entry.app.app !== drawing)",
+		find: ".filter((entry) => entry.app.id !== drawing)",
 		replace: "",
 		tests: [`${C}/test/app-tiles.test.ts`],
 	},
@@ -656,8 +656,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 the switcher lists every app in plugin order",
 		file: `${C}/switcher.ts`,
-		find: "\t\tentries.push({ app, ...wayOf(app.app) });",
-		replace: "\t\tentries.unshift({ app, ...wayOf(app.app) });",
+		find: "\t\tentries.push({ app, ...wayOf(app.id) });",
+		replace: "\t\tentries.unshift({ app, ...wayOf(app.id) });",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
 	},
 	{
