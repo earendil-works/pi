@@ -28,10 +28,13 @@ import {
 	type KindView,
 	type ManagedRow,
 	type OpensWith,
+	type ThingId,
 	ThingKindsView,
+	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
+	type Access,
 	ActionRow,
 	AddIcon,
 	AddThing,
@@ -48,6 +51,7 @@ import {
 	type More,
 	MoveDialog,
 	PiSettings,
+	type RegisteredApp,
 	type RowData,
 	RowHeading,
 	RowList,
@@ -57,6 +61,7 @@ import {
 	SheetFrame,
 	SwitchRow,
 	useAction,
+	useDialog,
 	useHeld,
 	useKindGrouping,
 	useKindIcon,
@@ -69,7 +74,6 @@ import {
 	useOpenThing,
 	usePathRows,
 	useRegistry,
-	useSheet,
 	useWorkspace,
 	ValueRow,
 	VisibilityOffIcon,
@@ -183,6 +187,11 @@ function Face({
 					{hidden.length === 0 ? null : <HiddenHere rows={hidden} workspace={workspace} />}
 				</>
 			)}
+			{/* The things' listing or the kinds' data refused: their words where the list would be. */}
+			<ErrorLine
+				failure={managed.kind === "failed" ? managed.error : undefined}
+				text={kindsView.kind === "failed" ? kindsView.error : undefined}
+			/>
 			{pi && owner ? <ThisPi pi={workspace} /> : null}
 			{face.share ? <ShareRows workspace={workspace} /> : null}
 			<Manage offered={offered} workspace={workspace} />
@@ -303,8 +312,8 @@ const KindGroups = memo(function KindGroups({
 	const openThing = useOpenThing();
 	const links = useLinks();
 	const grouping = useKindGrouping();
-	// The thing whose row's sheet is open.
-	const [chosen, setChosen] = useState<ManagedRow | undefined>(undefined);
+	// The thing whose row's sheet is open, by its id: its row read live, the sheet gone with it (moved, deleted).
+	const [chosen, setChosen] = useState<ThingId | undefined>(undefined);
 	// The groups folded open, by key.
 	const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(NONE_UNFOLDED);
 	// The rows not let in on get a ⋯ only where their sheet holds an action: theirs are the only actions asked.
@@ -316,7 +325,11 @@ const KindGroups = memo(function KindGroups({
 			: links.open({ kind: "thing", workspace, thing: row.thing }, SETTINGS);
 	const more = (row: ManagedRow, name: string): More | undefined =>
 		tap === "open" || row.letIn || Object.values(actionsOf(row)).includes(true)
-			? { label: t("rowActions", name), onChoose: () => setChosen(row), data: { "data-things-row-more": row.thing } }
+			? {
+					label: t("rowActions", name),
+					onChoose: () => setChosen(row.thing),
+					data: { "data-things-row-more": row.thing },
+				}
 			: undefined;
 	const toggle = (key: string) =>
 		setUnfolded((was) => {
@@ -325,7 +338,7 @@ const KindGroups = memo(function KindGroups({
 			return next;
 		});
 	if (grouping === undefined) return null;
-	const selected = chosen === undefined ? undefined : (rows.find((row) => row.thing === chosen.thing) ?? chosen);
+	const selected = chosen === undefined ? undefined : rows.find((row) => row.thing === chosen);
 	const label: RowLabel = (name, from) => {
 		if (from === null) return name;
 		const source = origins?.get(from);
@@ -611,8 +624,7 @@ function StartAppRow() {
 	const held = useHeld(DefaultApp, {}, APP);
 	const current = held.kind === "ready" ? held.held.data.app : undefined;
 	const setter = held.kind === "ready" ? held.held.can.set : undefined;
-	const action = useAction(held.kind === "ready" ? held.held : undefined);
-	const sheet = useSheet();
+	const [picking, setPicking] = useState(false);
 	const listed = [...(apps?.byId.values() ?? [])].map(({ value }) => value).filter((app) => app.listed);
 	const app = listed.find((each) => each.id === current);
 	return (
@@ -620,44 +632,63 @@ function StartAppRow() {
 			<ValueRow
 				data={{ "data-things-start-app": "" }}
 				label={t("startApp")}
-				onChoose={setter === undefined ? undefined : () => sheet.open(START_APP)}
+				onChoose={setter === undefined ? undefined : () => setPicking(true)}
 				value={app === undefined ? "" : text(app.title)}
 			/>
-			{sheet.isOpen(START_APP) ? (
-				<SheetFrame onClose={sheet.close} title={t("startApp")}>
-					<Stack gap="small">
-						<Text>{t("startAppLine")}</Text>
-						<ChoiceList>
-							{listed.map((each) => (
-								<ChoiceRow
-									current={each.id === current}
-									data={{ "data-things-start-app-choice": each.id }}
-									end={each.id === current ? <CheckIcon /> : undefined}
-									Icon={each.icon}
-									key={each.id}
-									name={text(each.title)}
-									onChoose={
-										setter === undefined || each.id === current
-											? undefined
-											: () =>
-													action.run(async (ctx) => {
-														await setter.setApp({ app: each.id }, ctx);
-														sheet.close();
-													})
-									}
-								/>
-							))}
-						</ChoiceList>
-						<ErrorLine text={action.error} />
-					</Stack>
-				</SheetFrame>
+			{picking && setter !== undefined ? (
+				<StartAppSheet current={current} listed={listed} onClose={() => setPicking(false)} setter={setter} />
 			) : null}
 		</>
 	);
 }
 
-/** The start app's sheet. */
-const START_APP = "start-app";
+/**
+ * The start app's sheet, one per opening: a pick closes this opening's sheet once the server took it (never one opened
+ * since), the picks held while one is out.
+ */
+function StartAppSheet({
+	current,
+	listed,
+	setter,
+	onClose,
+}: {
+	readonly current: ViewId | null | undefined;
+	readonly listed: readonly RegisteredApp[];
+	readonly setter: Access<typeof DefaultApp, "set">;
+	readonly onClose: () => void;
+}) {
+	const { t } = useMessages(page);
+	const text = useMessageText();
+	const { sheet, open } = useDialog(onClose);
+	const action = useAction();
+	if (!open) return null;
+	const pick = async (app: ViewId) => {
+		const result = await action.run((ctx) => setter.setApp({ app }, ctx));
+		if (result.kind === "done") sheet.close();
+	};
+	return (
+		<SheetFrame onClose={sheet.close} title={t("startApp")}>
+			<Stack gap="small">
+				<Text>{t("startAppLine")}</Text>
+				<ChoiceList>
+					{listed.map((each) => (
+						<ChoiceRow
+							current={each.id === current}
+							data={{ "data-things-start-app-choice": each.id }}
+							disabled={action.pending}
+							end={each.id === current ? <CheckIcon /> : undefined}
+							Icon={each.icon}
+							key={each.id}
+							name={text(each.title)}
+							onChoose={each.id === current ? undefined : () => pick(each.id)}
+						/>
+					))}
+				</ChoiceList>
+				<ErrorLine text={action.error} />
+			</Stack>
+		</SheetFrame>
+	);
+}
 
 /**
  * Inherit things (Hide, below Pi): whether the things of the places above reach here; nothing without Hide or at Pi.
