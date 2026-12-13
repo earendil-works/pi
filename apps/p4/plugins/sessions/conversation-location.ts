@@ -6,7 +6,7 @@
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { useSessionAgent } from "./session-agent.ts";
 
 /** Where a conversation works (see the file's head). */
@@ -37,10 +37,7 @@ export function useConversationLocation(
 	const own = data?.location;
 	// The main conversation: a switch of the session's tree moves it; `null` until A's row is read.
 	const main = data?.main ?? undefined;
-	// The answer before, kept while it says the same: any conversation's activity changes `conversations`, and only
-	// this one's running location shows.
-	const kept = useRef<ConversationLocation | undefined>(undefined);
-	return useMemo(() => {
+	const found = useMemo(() => {
 		if (settings === undefined || conversations === undefined || own === undefined || main === undefined)
 			return undefined;
 		const key = conversation ?? main;
@@ -50,26 +47,36 @@ export function useConversationLocation(
 		const sessions = mainOwn === undefined ? own : mainOwn;
 		const keyOwn = key === main ? undefined : ownOf(key);
 		const shown = conversations.rows.find((row) => row.conversation === key);
-		const next: ConversationLocation = {
+		return {
 			key,
 			chosen: keyOwn === undefined ? sessions : keyOwn,
 			running: shown?.run.kind === "busy" ? (shown.location ?? undefined) : undefined,
 		};
-		const before = kept.current;
-		if (
-			before !== undefined &&
-			before.key === next.key &&
-			sameWhere(before.chosen, next.chosen) &&
-			sameWhere(before.running, next.running)
-		)
-			return before;
-		kept.current = next;
-		return next;
 	}, [settings, conversations, own, main, conversation]);
+	// One answer while it says the same, made of its fields: any conversation's activity changes `conversations` (new
+	// row objects each time), and only this one's running location shows.
+	const key = found?.key;
+	const chosenMachine = found?.chosen?.machine;
+	const chosenFolder = found?.chosen?.folder;
+	const runningMachine = found?.running?.machine;
+	const runningFolder = found?.running?.folder;
+	return useMemo(
+		() =>
+			key === undefined
+				? undefined
+				: {
+						key,
+						chosen: whereOf(chosenMachine, chosenFolder) ?? null,
+						running: whereOf(runningMachine, runningFolder),
+					},
+		[key, chosenMachine, chosenFolder, runningMachine, runningFolder],
+	);
 }
 
-/** Whether two locations (each maybe none) are the same folder on the same machine, field by field. */
-function sameWhere(a: Location | null | undefined, b: Location | null | undefined): boolean {
-	if (a == null || b == null) return a === b;
-	return a.machine === b.machine && a.folder === b.folder;
+/** The location on `machine` at `folder`; none without a machine. */
+function whereOf(
+	machine: Location["machine"] | undefined,
+	folder: Location["folder"] | undefined,
+): Location | undefined {
+	return machine === undefined || folder === undefined ? undefined : { machine, folder };
 }

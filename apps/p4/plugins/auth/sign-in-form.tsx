@@ -31,10 +31,10 @@ import {
 	useMessages,
 	useMessageText,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AttemptSteps } from "./attempt-steps.tsx";
 import { pastedReturn, reachesReturn } from "./browser-return.ts";
-import { type Attempt, type AttemptId, CredentialSignIn, type Prompt, type PromptId } from "./contract.ts";
+import { type AttemptId, CredentialSignIn, type Prompt, type PromptId } from "./contract.ts";
 import type { SignInFormProps } from "./contract.web.ts";
 import { DoesntWork, type OtherOption } from "./doesnt-work.tsx";
 import { messages } from "./messages.ts";
@@ -187,21 +187,12 @@ export function SignInFormView({
 		action.run((ctx) => sign!.answer({ prompt: asked.prompt, value: own }, ctx));
 	}, [shown, asked, own, sign, action]);
 	// A running attempt is cancelled when the form goes (Cancel, Escape, Back); a finished one stays for the make.
-	const running = useRef<{ readonly attempt: Attempt | undefined; readonly cancel: (id: AttemptId) => void }>(
-		undefined,
-	);
-	running.current = {
-		attempt: mine,
+	const cancelRunning = useEffectEvent(() => {
 		// The cancel at unmount outlives the component: no context of its own.
-		cancel: (id) => void sign?.cancel({ attempt: id }, BACKGROUND_CONTEXT).catch(() => undefined),
-	};
-	useEffect(
-		() => () => {
-			const now = running.current;
-			if (now?.attempt?.status === "working") now.cancel(now.attempt.attempt);
-		},
-		[],
-	);
+		if (mine?.status === "working")
+			void sign?.cancel({ attempt: mine.attempt }, BACKGROUND_CONTEXT).catch(() => undefined);
+	});
+	useEffect(() => () => cancelRunning(), []);
 	// The finished attempt handed on last: only the one shown counts (its method the chosen one).
 	const handed = useRef<AttemptId | undefined>(undefined);
 	const finished = shown?.status === "done" ? shown.attempt : undefined;

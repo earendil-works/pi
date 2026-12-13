@@ -205,3 +205,18 @@ describe(`"Doesn't work?"'s paste`, () => {
 		assert.deepEqual(on.errors, []);
 	});
 });
+
+describe("leaving the form", () => {
+	it("cancels the attempt it shows running, the one committed last", async () => {
+		const on = await pressed("http://localhost:8788/");
+		await on.screen.findByText("Waiting for you to sign in…");
+		on.render(null);
+		await waitFor(() =>
+			assert.deepEqual(
+				on.log.calls.filter(({ method }) => method === "cancel").map(({ args }) => args),
+				[{ attempt: ATTEMPT }],
+			),
+		);
+		assert.deepEqual(on.errors, []);
+	});
+});
