@@ -126,9 +126,10 @@ plugin's contract.
    `plugins/sessions/test/web.test.ts`).
 3. **No deadlines.** A wait has no timeout of its own: on a loaded machine a correct wait takes many times as long.
    The case timeout (`--test-timeout=120000`) is the one hang guard, and a timed-out case prints the waits it began.
-   It prints them at the timeout, before the case's teardown runs, so a teardown that fails then (the hooks world's
-   `closeChecked`, finding the page's errors) hides nothing; a browser wait is read on the page before the teardown
-   leaves or closes it.
+   Their description starts at the timeout, before the case's teardown runs, so a teardown that fails then (the hooks
+   world's `closeChecked`, finding the page's errors) hides nothing; a browser wait is read on the page, and printed,
+   before the teardown leaves or closes it. A case names and ends only the waits its own body began, never those of a
+   case running beside it (`concurrency: true`).
    A timed rule (a debounce, an idle stop) paces its steps by what the code did; elapsed time is only a lower bound.
    - A client's `get` waits the host's default 60 s: across slow work (an apply, a runner reload, a worker's start
      under load) use `client.hold(…)` plus `until(ref.state, (s) => s.kind === "live", within(…))`

@@ -15,6 +15,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, afterEach, beforeEach, type TestContext } from "node:test";
+import { CaseWaits } from "./case-waits.ts";
 import { WARNING_LINE } from "./warning-line.ts";
 
 /**
@@ -43,14 +44,17 @@ export const PHONE: Viewport = { width: 390, height: 844, phone: true };
 /** The desktop's viewport. */
 export const DESKTOP: Viewport = { width: 1280, height: 900, phone: false };
 
-/** The waits under way in the running case: what describes each once the case timed out, and what ends it then. */
-const waits = new Map<() => Promise<string>, AbortController>();
+/** A browser wait under way: what describes it once its case timed out, and what ends it then. */
+type Wait = { readonly describe: () => Promise<string>; readonly end: AbortController };
+
+/** The browser waits under way in each running case (each leaves its case's set when it settles). */
+const waits = new CaseWaits<Wait>();
 
 /**
- * The description of the waits the last case stopped in, from its end until printed: the page's navigations and its
- * close wait for it, so the case's teardown leaves or closes the page only once what it showed was read.
+ * The descriptions of the waits cases stopped in, from their cases' ends until printed: the page's navigations and its
+ * close wait for them, so a case's teardown leaves or closes the page only once what it showed was read.
  */
-let stopping: Promise<void> = Promise.resolve();
+let stopping: Promise<unknown> = Promise.resolve();
 
 // Under the test runner (`node --test` runs each file with NODE_TEST_CONTEXT set): a case that timed out prints the waits
 // it stopped in, each with what the page showed then. A process a test starts inherits the variable: one importing
@@ -58,36 +62,37 @@ let stopping: Promise<void> = Promise.resolve();
 if (process.env.NODE_TEST_CONTEXT !== undefined) {
 	beforeEach((context) => {
 		// A hook before each case: its context is the case's. Its signal aborts when the case ended: a timeout's before
-		// the case's afterEach hooks, any other end after them, its waits settled (each leaves the list when it does). So
-		// the description starts at the abort, not in this driver's afterEach: a suite's own afterEach runs before it,
-		// and one that fails (a teardown asserting the page logged no error) skips it.
+		// the case's afterEach hooks, any other end after them. So the description starts at the abort, not in this
+		// driver's afterEach: a suite's own afterEach runs before it, and one that fails (a teardown asserting the page
+		// logged no error) skips it. At any other end a wait of the case still under way (one it did not await, beside a
+		// failure) is described and ended too.
 		const test = context as TestContext;
+		waits.start(test);
 		test.signal.addEventListener(
 			"abort",
 			() => {
-				if (waits.size > 0) stopping = describeStopped(test.name);
+				const stopped = [...(waits.end(test) ?? [])];
+				if (stopped.length > 0) stopping = Promise.all([stopping, describeStopped(test.name, stopped)]);
 			},
 			{ once: true },
 		);
 	});
-	// The next case starts once the description was printed.
+	// The next case starts once the descriptions were printed.
 	afterEach(() => stopping);
 }
 
 /**
- * Prints the waits under way, with what the page shows, read while the case's page is still open (its navigations and
- * close wait for `stopping`): a page that does not answer within 10 s (a DevTools call among the waits may be what
- * hung) is said so, a report's bound, not a test's wait. Then the waits end, and with them the case's code after its
- * wait.
+ * Prints the waits `stopped` of case `name`, with what the page shows, read while the case's page is still open (its
+ * navigations and close wait for `stopping`): a page that does not answer within 10 s (a DevTools call among the waits
+ * may be what hung) is said so, a report's bound, not a test's wait. Then the waits end, and with them the case's code
+ * after its wait.
  */
-async function describeStopped(name: string): Promise<void> {
-	const stopped = [...waits];
-	waits.clear();
+async function describeStopped(name: string, stopped: readonly Wait[]): Promise<void> {
 	const unanswered = new Promise<string>((resolve) =>
 		setTimeout(() => resolve("  (the page did not answer)"), 10_000).unref(),
 	);
-	const described = await Promise.all(stopped.map(([describe]) => Promise.race([describe(), unanswered])));
-	for (const [, end] of stopped) end.abort(new Error("the case ended"));
+	const described = await Promise.all(stopped.map(({ describe }) => Promise.race([describe(), unanswered])));
+	for (const { end } of stopped) end.abort(new Error("the case ended"));
 	console.error(`${name}: stopped waiting in the browser for:\n${described.join("\n")}`);
 }
 
@@ -785,16 +790,17 @@ function argText(arg: ConsoleArg): string {
 }
 
 /**
- * `wait`'s promise, under way among the case's waits until it settles: `describe` says what it waits for; the signal it
- * gets aborts when the case timed out meanwhile.
+ * `wait`'s promise, under way among its case's waits until it settles (a wait begun in a hook is no case's):
+ * `describe` says what it waits for; the signal it gets aborts when the case timed out meanwhile.
  */
 async function waiting<T>(describe: () => Promise<string>, wait: (signal: AbortSignal) => Promise<T>): Promise<T> {
-	const end = new AbortController();
-	waits.set(describe, end);
+	const underWay: Wait = { describe, end: new AbortController() };
+	const ofCase = waits.current();
+	ofCase?.add(underWay);
 	try {
-		return await wait(end.signal);
+		return await wait(underWay.end.signal);
 	} finally {
-		waits.delete(describe);
+		ofCase?.delete(underWay);
 	}
 }
 
