@@ -17,6 +17,7 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
+	type OpenedPage,
 	openPage,
 	owner,
 	PHONE,
@@ -29,7 +30,7 @@ import { pathTo, recordFrames, sentHolds } from "../../../test/page-tools.ts";
 import { starterOpensWith } from "../../../test/starter-coding.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { Terminals } from "../own.ts";
-import { killKept } from "./server-world.ts";
+import { closeTerminalTest } from "./kept-terminals.ts";
 
 describe("a kept terminal's session the reader can't see", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
@@ -40,10 +41,11 @@ describe("a kept terminal's session the reader can't see", { skip: BROWSER_SKIP 
 			process.env.ENV = "";
 			const dir = await mkdtemp(join(tmpdir(), "p4-kept-hidden-"));
 			let pi: WorkspaceId | undefined;
+			let page: OpenedPage | undefined;
 			let hidden = "";
 			let settings = "";
 			try {
-				const page = await openPage(
+				page = await openPage(
 					{
 						plugins: [TEST_MODEL_PROVIDER],
 						viewport,
@@ -100,32 +102,25 @@ describe("a kept terminal's session the reader can't see", { skip: BROWSER_SKIP 
 					},
 					context,
 				);
-				try {
-					await recordFrames(page);
-					await page.open(settings);
-					const row = `[data-terminals-kept-group="session"] [data-terminals-kept]`;
-					await page.browser.wait(`document.querySelector(${JSON.stringify(row)}) !== null`);
-					assert.match(
-						await page.browser.evaluate<string>(`document.querySelector(${JSON.stringify(row)}).textContent`),
-						/a session you can't see/,
-					);
-					assert.equal(
-						await page.browser.evaluate(`document.querySelector("[data-terminals-kept-session]") === null`),
-						true,
-						"nothing to press for a session the reader can't see",
-					);
-					const locates = (await sentHolds(page)).filter((hold) => hold.contract === "pi.things.locate");
-					assert.equal(
-						locates.filter((hold) => hold.params.includes(hidden)).length,
-						0,
-						"no Locate for the session",
-					);
-					assert.deepEqual(page.browser.errors, []);
-				} finally {
-					await page.close(context);
-				}
+				await recordFrames(page);
+				await page.open(settings);
+				const row = `[data-terminals-kept-group="session"] [data-terminals-kept]`;
+				await page.browser.wait(`document.querySelector(${JSON.stringify(row)}) !== null`);
+				assert.match(
+					await page.browser.evaluate<string>(`document.querySelector(${JSON.stringify(row)}).textContent`),
+					/a session you can't see/,
+				);
+				assert.equal(
+					await page.browser.evaluate(`document.querySelector("[data-terminals-kept-session]") === null`),
+					true,
+					"nothing to press for a session the reader can't see",
+				);
+				const locates = (await sentHolds(page)).filter((hold) => hold.contract === "pi.things.locate");
+				assert.equal(locates.filter((hold) => hold.params.includes(hidden)).length, 0, "no Locate for the session");
+				assert.deepEqual(page.browser.errors, []);
 			} finally {
-				if (pi !== undefined) await killKept(pi);
+				// The page and its server, then this Pi's kept terminals (testing.md, rule 10).
+				if (pi !== undefined) await closeTerminalTest(pi, ...(page === undefined ? [] : [page]));
 				await rm(dir, { recursive: true, force: true });
 			}
 		});
