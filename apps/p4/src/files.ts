@@ -2,7 +2,8 @@
 // each platform, its kept port (`pi.json`), and private files and stores. Every directory of a Pi and its stores are
 // made private at every open (directories 0700, files 0600): the data directory holds the sign-ins and the sockets
 // (`local-socket.ts`), the config directory plugin code the server runs, the state directory the server's log, the
-// cache directory code Node runs. The modes protect on POSIX only.
+// cache directory code Node runs. The modes protect on POSIX only; on Windows the profile's access list does
+// (`warnOutsideProfile`).
 //
 // Where each kind goes is the platform's convention, stated once for every Pi tool in pi-env's `docs/paths.md`, whose
 // `piFoldersOn` gives the family folders a Pi's go in, and pinned by its fixture `docs/platform-paths.json`
@@ -178,7 +179,30 @@ export async function openPiDirs(dirs: PiDirs): Promise<PiDirs> {
 export async function openDataDir(path: string): Promise<string> {
 	const dataDir = await openPrivateDir(path);
 	await checkSocketPaths(dataDir);
+	await warnOutsideProfile(dataDir);
 	return dataDir;
+}
+
+/**
+ * On Windows, warns when the data directory `dataDir` is outside the user's profile (`%USERPROFILE%`, Node's
+ * `homedir()`): modes protect nothing there and p4 sets no access list, so a directory elsewhere may let other users
+ * read it, the keys that prove its channels' holders included (`local-pipe.ts`). Inside the profile, its access list
+ * keeps it to the user, SYSTEM and Administrators. A warning, not a refusal: the owner may have restricted it.
+ */
+async function warnOutsideProfile(dataDir: string): Promise<void> {
+	if (process.platform !== "win32") return;
+	const profile = await realpath(homedir());
+	if (insideFolder(dataDir, profile)) return;
+	console.error(
+		`p4: the data directory ${dataDir} is outside your profile (${profile}); Windows may let other users read it, the keys that prove this Pi's server included; keep it in your profile, or restrict it yourself (icacls)`,
+	);
+}
+
+/** Whether the Windows path `path` is inside the folder `folder` (not the folder itself), whatever the letters' case. */
+export function insideFolder(path: string, folder: string): boolean {
+	// `win32.relative` compares case-insensitively, as Windows names files.
+	const relative = win32.relative(folder, path);
+	return relative !== "" && !relative.startsWith("..") && !win32.isAbsolute(relative);
 }
 
 /** The real path of the Pi's directory `path`, made private and made when missing; refused as `checkOwnDir` says. */
@@ -269,6 +293,7 @@ export async function existingDataDir(path: string): Promise<string | undefined>
 	if (dataDir === undefined) return undefined;
 	const { mode } = await checkOwnDir(dataDir);
 	await checkSocketPaths(dataDir);
+	await warnOutsideProfile(dataDir);
 	if ((mode & 0o077) !== 0) {
 		const shown = (mode & 0o777).toString(8);
 		throw new Error(
@@ -287,8 +312,10 @@ async function checkOwnDir(dir: string): Promise<{ readonly mode: number }> {
 	if (dir === home || dir === parse(dir).root) {
 		throw new Error(`p4: the directory ${dir} must be a directory of p4's own`);
 	}
+	// Windows has no owner or mode Node can read (`stat` answers 0o666 for every file): a Pi's directories are private
+	// through the profile's access list (`warnOutsideProfile`), so they count as the owner's and private here.
+	if (process.platform === "win32") return { mode: 0o700 };
 	const { uid, mode } = await stat(dir);
-	// POSIX: `p4` refuses Windows (`bin.ts`).
 	const own = process.getuid!();
 	if (uid !== own) throw new Error(`p4: the directory ${dir} belongs to another user (uid ${uid})`);
 	await checkParent(dir, own);

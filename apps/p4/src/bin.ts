@@ -36,11 +36,14 @@ import {
 	applyNotDone,
 	askServer,
 	askSupervisor,
+	channelName,
 	type NoAnswer,
 	type Reply,
 	type ServerAnswer,
 	type ServerStatus,
 	type SupervisorAnswer,
+	serverSocket,
+	supervisorSocket,
 } from "./local-socket.ts";
 import { type RunningServer, type ServerEnd, startServer } from "./server.ts";
 
@@ -161,7 +164,7 @@ function commandLine() {
 
 /** Runs `command` (plain `p4` is `start`) on the Pi `flags` names; a failure is one line and exit 1. */
 async function run([command = "start", ...rest]: readonly string[], flags: Flags): Promise<void> {
-	// The data directory's sockets would be named pipes there, which authenticate nobody.
+	// Its stop and its supervisor still need POSIX signals and process groups; its channels are ready (`local-pipe.ts`).
 	if (process.platform === "win32") {
 		console.error("p4 does not run on Windows yet (ERNDL-1059)");
 		process.exit(1);
@@ -303,6 +306,7 @@ async function startedOn(
 	let supervisor: ChildProcess | undefined;
 	const server = await serverOn(dataDir);
 	if (server.kind === "silent") throw new Error(`p4: the server on ${dataDir} does not answer`);
+	if (server.kind === "unproven") throw new Error(notThisPi(serverSocket(dataDir)));
 	if (server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") {
 		const command = [...COMMAND, "server", ...(port === undefined ? [] : ["--port", String(port)])];
 		supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dirs.state, ...command], {
@@ -334,6 +338,7 @@ async function untilRunning(dirs: PiDirs, spawned: ChildProcess | undefined): Pr
 	for (;;) {
 		const server = await serverOn(dataDir);
 		if (server.kind === "running") return server;
+		if (exited && server.kind === "unproven") throw new Error(notThisPi(serverSocket(dataDir)));
 		if (exited && server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") {
 			throw new Error(`p4: the server did not start: it exited; see ${log}`);
 		}
@@ -397,6 +402,9 @@ async function kill(dataDir: string): Promise<void> {
 	}
 	const supervisor = await supervisorOn(dataDir);
 	if (supervisor.kind === "supervising") signal(-supervisor.pid, "SIGKILL");
+	if (supervisor.kind === "unproven") throw new Error(notThisPi(supervisorSocket(dataDir)));
+	if (server.kind === "unproven" && supervisor.kind !== "supervising")
+		throw new Error(notThisPi(serverSocket(dataDir)));
 	if (supervisor.kind === "silent" || (server.kind === "silent" && supervisor.kind !== "supervising")) {
 		const who = supervisor.kind === "silent" ? "supervisor" : "server";
 		throw new Error(
@@ -719,9 +727,11 @@ async function rowOf(name: string, dirs: PiDirs): Promise<string[] | undefined> 
  */
 async function stateOf(dataDir: string, server: ServerStatus | NoAnswer): Promise<string> {
 	if (server.kind === "silent") return "not answering";
+	if (server.kind === "unproven") return "held by another process";
 	if (server.kind !== "none") return server.kind;
 	const supervisor = await supervisorOn(dataDir);
 	if (supervisor.kind === "silent") return "supervisor not answering";
+	if (supervisor.kind === "unproven") return "supervisor's pipe held by another process";
 	return supervisor.kind === "supervising" ? "starting" : "stopped";
 }
 
@@ -773,9 +783,19 @@ function described(reply: Reply<ServerAnswer | SupervisorAnswer>): string {
 			return "nobody holds its socket";
 		case "silent":
 			return "it does not answer";
+		case "unproven":
+			return "a process that is not this Pi's holds its pipe";
 		case "answered":
 			return JSON.stringify(reply.answer).slice(0, 200);
 	}
+}
+
+/**
+ * The error for a channel at socket path `path` whose holder could not prove it is this Pi's (Windows: another process
+ * holds the pipe's name, `local-pipe.ts`): nothing it says is believed, and no process of its is signalled.
+ */
+function notThisPi(path: string): string {
+	return `p4: ${channelName(path)} is held by a process that is not this Pi's; stop that process, then start the Pi again`;
 }
 
 /** Sends `name` to `pid` (a process group for a negative one); one that left meanwhile is fine. */

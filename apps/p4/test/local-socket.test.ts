@@ -3,7 +3,10 @@
 // nothing behind; `exchange` gets the holder's answer, nothing when nobody holds it, and `silent` once its deadline
 // passed; neither end fails on what is no JSON or on a character split between reads; a path too long for a socket is
 // bound and asked through a short link to its directory, made again when missing or wrong, and refused where no link
-// can be made or its folder is not the user's alone.
+// can be made or its folder is not the user's alone. On Windows (those cases run there only), a channel is its pipe: held
+// by its first taker, which proves itself and answers, with a new key at each take that only its own release removes;
+// unproven while another process holds the name, which then receives nonces only, never a request; and a connection
+// whose first line is no nonce is ended unanswered.
 
 import assert from "node:assert/strict";
 import {
@@ -12,6 +15,7 @@ import {
 	mkdir,
 	mkdtemp,
 	readdir,
+	readFile,
 	readlink,
 	realpath,
 	rename,
@@ -25,6 +29,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/chord/context";
 import { processLock } from "@earendil-works/chord/workers/child";
+import { pipeOf } from "../src/local-pipe.ts";
 import {
 	askServer,
 	askSupervisor,
@@ -372,6 +377,65 @@ async function staleAt(path: string): Promise<void> {
 	await new Promise((resolve) => server.close(resolve));
 	assert.ok((await lstat(path)).isSocket());
 }
+
+describe("a channel on Windows", { skip: process.platform !== "win32" }, () => {
+	it("is held by its first taker, which proves itself and answers; the name is free again once it is released", async () => {
+		const path = join(dir, "server.sock");
+		const first = await takeSocket(path, context, async (request) => ({ echo: request }));
+		assert.equal(first.kind, "taken");
+		assert.deepEqual(await takeSocket(path, context), { kind: "held" });
+		assert.deepEqual(await answerOf(path, { kind: "status" }), { echo: { kind: "status" } });
+		if (first.kind === "taken") await first.socket.release();
+		assert.deepEqual(await exchange(path, {}), { kind: "none" }, "nobody holds the pipe once released");
+		const second = releasedAfter(await takeSocket(path, context, async () => "second"));
+		assert.equal(second.kind, "taken");
+		assert.equal(await answerOf(path, {}), "second");
+	});
+
+	it("writes a new key at each take, and its release removes only its own", async () => {
+		const path = join(dir, "server.sock");
+		const first = await takeSocket(path, context);
+		const key = await readFile(join(dir, "server.key"), "utf8");
+		if (first.kind === "taken") await first.socket.release();
+		await assert.rejects(readFile(join(dir, "server.key"), "utf8"), { code: "ENOENT" });
+		releasedAfter(await takeSocket(path, context));
+		assert.notEqual(await readFile(join(dir, "server.key"), "utf8"), key);
+	});
+
+	it("is unproven when another process holds its name: the take is held, and no request reaches that process", async () => {
+		const path = join(dir, "server.sock");
+		const lines: string[] = [];
+		await rawHolder(pipeOf(path), (socket) => {
+			socket.setEncoding("utf8");
+			socket.on("data", (chunk: string) => {
+				lines.push(...chunk.split("\n").filter((line) => line !== ""));
+				socket.write(`${"0".repeat(64)}\n`);
+			});
+		});
+		await writeFile(join(dir, "server.key"), "a".repeat(64));
+		assert.deepEqual(await takeSocket(path, context), { kind: "held" });
+		assert.deepEqual(await exchange(path, { kind: "command", name: "owner-link" }), { kind: "unproven" });
+		assert.equal(lines.length, 2, "a nonce for the first try and one for the try after reading the key again");
+		for (const line of lines) assert.match(line, /^[0-9a-f]{32}$/, "only nonces: the request was never sent");
+	});
+
+	it("ends a connection whose first line is no nonce, unanswered", async () => {
+		const path = join(dir, "server.sock");
+		releasedAfter(await takeSocket(path, context, async () => "answer"));
+		const said = await new Promise<string>((resolve) => {
+			const socket = connect(pipeOf(path));
+			let text = "";
+			socket.setEncoding("utf8");
+			socket.on("data", (chunk: string) => {
+				text += chunk;
+			});
+			socket.once("connect", () => socket.write(`${JSON.stringify({ kind: "status" })}\n`));
+			socket.on("error", () => {});
+			socket.once("close", () => resolve(text));
+		});
+		assert.equal(said, "");
+	});
+});
 
 /** `taken`, released after the case. */
 function releasedAfter(taken: Taken): Taken {
