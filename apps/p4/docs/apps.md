@@ -94,8 +94,10 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   by the order (`useViewOrder(target, { where: "tab" })`), hosted with `HostedView` and `route.inner`. Where the order
   ends at Settings (a kind with no view), the app renders `<Settings target />` in its main area (a test finds it
   by `[data-things-settings="thing"]`). The base's full-page Settings face is never inside an app.
-- **The frame holds the persistent chrome** (a rail, a drawer, header data): the app's root component holds it with
-  the ordinary hooks and passes it down by context; the component that draws it only renders.
+- **Persistent chrome stays mounted** (a rail, a drawer, header data): each component holds what it draws with the
+  ordinary hooks, and the chrome is never unmounted while the app shows: a collapsed sidebar hides it, a phone's drawer
+  keeps it while closed (`Drawer.Portal keepMounted`, hidden and inert), so its holds, folds and scroll position wait
+  for its return and reopening sends nothing.
 - **The app owns its piece, never the address.** It declares a `RouteShape`, reads `route.value`, moves with
   `route.go` (a history step) or `route.replace`, and hands `route.inner` to what it hosts. `parse` is a trust
   boundary: what it can't read is `undefined`, and the host falls back to the start. Prefix segments with `~`
@@ -244,16 +246,23 @@ Settings face"); an install-wide setting of Pi's own is a `PiSettings` row in Th
 The coding app's rail keeps every rule in a headless model and draws it with replaceable views, so a
 redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the data or a plugin's contribution:
 - **Model:** `railModelOf(inputs)` (`coding/rail-model.ts`; its types in `/v1/web/coding`, the function the coding plugin's),
-  a pure function of plain inputs (the frame's holds, the composed registries, the tick sets as booleans,
-  callbacks); the gathering hook (`coding/rail-data.tsx`) feeds it. It answers everything a view needs: sections in
-  order, rows with their looks, links (`hrefOf` the address, `linkOf` its `href` under the link base), menus
-  (`menu(row)`, `openMenu` holding what it needs), `newIn`, `settingsOf`.
+  pure functions of plain inputs (the composed registries, the frame's state: the things switch and which levels are
+  open, the page's lookups, callbacks); the frame's hook (`coding/rail-data.tsx`, `useRailModel`) feeds it. What it
+  shows of each level comes from its level source (`model.source`, a `LevelSource`): hooks a view calls where it draws,
+  each holding what it reads (`useLevel` for an open level no row holds, the root's and an inert one's; `useRowLevel`
+  for an open place its row holds; `useFacts` for a place row's own facts and an open menu's levels; `useThings`,
+  `useGrouping` with things on), so the rail is plain recursion: a component per open level, a fold unmounting it. The
+  model turns their answers into everything a view needs: sections in order, a level's rows (`level(held)`), its
+  things (`things(...)`), looks, links (`linkOf`: the row's target by id, `useLinks().href`), the app a place opens in
+  (`opensIn(row, facts)`), `newIn`, `settingsOf`, and the menus (`model.menus`: `levelsOf(row)` names what an open
+  menu holds, `menu(row, levels)` its items, each call the granted tick's own).
 - **Views:** `RailView`, `RailRowView`, component tokens; a plugin replaces one
   with `self.contribute(Components, [componentOf(RailView, MyRail, { replaces: true })])` (a declared replacement wins
   over the built-in one, the first in plugin order among replacements; without `replaces` the coding plugin's own,
   first in plugin order, stays and a second is reported: `test/plugins/coding-rail-replaced`). A view renders the
-  model it is given and calls its actions, a row's menu included (so a view over a fixture has its menus); it never
-  calls `withTicks`, reads `makes` or a registry. Elanor and design tokens
+  model it is given, holds through its level source and calls its actions, a row's menu included (so a view over a
+  fixture has its menus: the fixture's source answers its levels); it never reads a grant, `makes` or a registry
+  itself. Elanor and design tokens
   only, texts from `messages.ts`, a CSS module per view; desktop and phone are two layouts of one model by
   `useNarrowViewport()`.
 - **Fixtures:** `railFixtures` (`coding/fixtures/rail.ts`, the coding plugin's) are named states of the inputs
@@ -268,10 +277,9 @@ redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the da
 
 ### The rail's extension points
 
-- **A group of your own:** `CodingRailSections`, `{ id, title?, order, Section, Hold? }`; Active is 10, Places 50. Its
-  `Section` gets `{ root, model }` and draws rows through `RailRowView` (so they open and have the menu); its `Hold`
-  is rendered by the frame for the app's life, so what it holds stays held while a phone's drawer is closed (hold in
-  `Hold`, read the same hold in `Section`).
+- **A group of your own:** `CodingRailSections`, `{ id, title?, order, Section }`; Active is 10, Places 50. Its
+  `Section` gets `{ root, model }`, holds what it draws (the rail stays mounted for the app's life, a phone's drawer
+  keeping it while closed, so its holds stay) and draws rows through `RailRowView` (so they open and have the menu).
 - **How your kind's rows look:** `CodingRailRows`, `{ kind, Icon?, Line?, actions? }` (the first in plugin order wins
   a kind).
 - **A menu item:** `CodingRailActions`, `{ id, title, order, appliesTo?, run }` on rows of any kind (50-89 sit between
@@ -290,8 +298,9 @@ redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the da
 
 ## Latency and cost
 
-- **Holds name their follow sets; token components once per list** ([page.md](page.md#holds-and-follow-sets)). A
-  rail level once opened keeps following while the frame holds it, so it reopens at once.
+- **Holds name what they read** ([page.md](page.md)). The rail holds one `Workspace` per open level and per present
+  place row shown, none per session row; a folded level's children stop (its row watches them only while it is open),
+  and a fold within the linger reopens at once.
 - **Paged lists in chrome take the app's screen:** `useSelection(ActiveSessions, { workspace: root, screen:
   codingPlugin.id("app") })` is one list for the app's life; without `screen` it belongs to the history entry.
 - **Page-wide holds belong in the first wave.** A page hold that walks levels adds a wave per level to every reload;
@@ -299,18 +308,14 @@ redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the da
 
 ## Footguns
 
-**Chrome held where it is drawn.** A closed drawer unmounts; a reopening after its holds' linger ended fetches again
-and waits.
+**Chrome unmounted while hidden.** A drawer that unmounts its content when it closes lets go of what it holds; a
+reopening after the linger fetches again and waits.
 
 ```tsx
-// wrong: the drawer's rail holds its own levels
-function Rail({ root }: { readonly root: WorkspaceId }) {
-  const held = useWorkspace(root, { follow: ["children"] });
-  ...
-// right: the frame holds them for the app's life; the rail reads its model, useRail()
-<RailProvider choice={choice} focus={focus} key={root} path={path} root={root}>
-  <AppFrame rail={<Rail />} start={start} startActions={actions}>{main}</AppFrame>
-</RailProvider>
+// wrong: the closed drawer unmounts the rail
+{drawerOpen ? <Drawer.Root open><Drawer.Portal>…{rail}…</Drawer.Portal></Drawer.Root> : null}
+// right: the drawer keeps the rail mounted, hidden and inert while closed; the rail holds what it draws
+<Drawer.Root open={drawerOpen}><Drawer.Portal keepMounted>…{rail}…</Drawer.Portal></Drawer.Root>
 ```
 
 **A focus with no view left empty.** The behaviour to match: `coding/coding-app.tsx` (`HostedFocus`).
@@ -346,17 +351,18 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 - Registration: `coding/web.tsx` (its own registries served by `compose` from
   `coding/registries.ts`, its own entries contributed like any plugin's).
 - `AppProps` dispatch: `coding/coding-app.tsx` (`CodingAppView`: the rail's root from `root`, the path or Pi's hold, its
-  links from `choice`; `Frame`: one provider keyed by root; `Main`: the focus, or its Settings face at `~settings`;
+  links from `choice`; `Frame`: keyed by root, its rail's model (`useRailModel`); `Main`: the focus, or its Settings face at `~settings`;
   `HostedFocus`: the order's view hosted, its Settings face where the order ends there).
 - Route shapes: `coding/app-route.ts` (a tagged piece with a section id checked at the boundary, `parse` as trust
   boundary).
-- The frame: `coding/app-frame.tsx`; `coding/rail-data.tsx` (`useRailModel`: holders publishing into the frame's maps,
-  each publish copying the map: fine for a rail, not for a big tree; a menu's row held while it is open).
-- Models and views: `coding/rail-model.ts` (rules as a pure function; rows kept by their held level, so memoized lines
-  draw again only for their change), `coding/rail-row-view.tsx` (`RowLine`: the model's derived values as memo props),
-  `coding/fixtures/`.
-- Lists: `coding/rail-sections.tsx` (Active: a paged Selection, its rows linked by id, `useLinks`; Places: the
-  levels).
+- The frame: `coding/app-frame.tsx` (the drawer kept mounted); `coding/rail-data.tsx` (`useRailModel`: the frame's
+  state and the model; `FRAME_LEVELS`: the level source, each hook a hold of what its caller draws).
+- Models and views: `coding/rail-model.ts` (rules as pure functions per level; rows kept by their held level, so
+  memoized lines draw again only for their change), `coding/rail-row-view.tsx` (`RowLine`: the model's derived values
+  as memo props, the menus apart so a fold or a move renders no line), `coding/rail-menu.tsx` (an open menu holding
+  its levels), `coding/fixtures/` (a level source answering a named state).
+- Lists: `coding/rail-sections.tsx` (Places: plain recursion, `OwnLevel`, `RowLevel` and `LevelView`, a component
+  per open level holding what it draws; the root's Archive).
 - `coding/session-frame.tsx` (composer only with `send`; `SessionParts` picked by `session-parts.ts`); its area
   `coding/area-grid.ts` (the stored area and the placement rule), `coding/area-moves.ts` (the address and history),
   `coding/session-area.tsx` and `coding/session-strip.tsx` (desktop grid, phone strip); `things/add-thing.tsx` (`AddThing`'s `added`: a late make opens nothing).

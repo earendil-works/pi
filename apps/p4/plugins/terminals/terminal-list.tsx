@@ -3,36 +3,37 @@
 // icon row at its top (`new-terminal.tsx`), then each terminal as a quiet row of Elanor's tree (one level, compact,
 // the shown one selected): its icon and name, a small marker while it has news (`terminal-mark.tsx`), an ended one
 // muted with a stop mark, and its × on hover and on the selected row (kill; the busy confirm is the pane's; an ended
-// one is removed). A row is a step to its terminal.
+// one is removed). A row is a step to its terminal. Rows are memo components: a screen update renders only the row
+// whose name or marker it changed (the list reads the titles and the markers from `PaneScreens`).
 
 import { FileTree } from "@earendil-works/elanor-react";
 import { CloseIcon, useMessages } from "@earendil-works/p4/v1/web";
-import { type CSSProperties, useMemo, useRef } from "react";
-import type { TerminalId } from "./contract.ts";
+import { type CSSProperties, memo, useMemo, useRef } from "react";
 import { useListWidth } from "./list-width.ts";
 import { messages } from "./messages.ts";
 import { NewButton } from "./new-terminal.tsx";
-import type { TerminalRow, TerminalScreen } from "./own.ts";
+import type { TerminalRow } from "./own.ts";
 import styles from "./pane.module.css";
 import { PaneButton } from "./pane-button.tsx";
 import type { PaneControls } from "./pane-controls.ts";
+import { type PaneScreens, useTitles, useUnseen } from "./pane-screens.ts";
 import { TerminalMarkIcon, UnseenMarker, useTerminalNames } from "./terminal-mark.tsx";
 
-/** What the pane's terminal lists show: the session's terminals, their screens, the shown one, the ones unseen. */
+/** What the pane's terminal lists show: the session's terminals, what their screens say, the shown one. */
 export type TerminalListProps = {
 	readonly controls: PaneControls;
 	readonly rows: readonly TerminalRow[];
-	readonly screens: readonly TerminalScreen[];
+	readonly screens: PaneScreens;
 	readonly shown: TerminalRow;
-	readonly unseen: ReadonlySet<TerminalId>;
 };
 
 /** The list and its splitter (see the file's head). */
-export function TerminalList({ controls, rows, screens, shown, unseen }: TerminalListProps) {
+export function TerminalList({ controls, rows, screens, shown }: TerminalListProps) {
 	const { t } = useMessages(messages);
 	const list = useRef<HTMLElement>(null);
 	const width = useListWidth(list);
-	const names = useTerminalNames(rows, screens);
+	const names = useTerminalNames(rows, useTitles(screens));
+	const unseen = useUnseen(screens);
 	// The tree's items, the same array while the rows are (Elanor's tree asks for a stable one).
 	const items = useMemo(() => rows.map((row) => ({ id: row.terminal, name: String(row.number) })), [rows]);
 	return (
@@ -81,7 +82,7 @@ export function TerminalList({ controls, rows, screens, shown, unseen }: Termina
 }
 
 /** One terminal's row: its icon, its name, its marker, its ×. */
-function TerminalListRow({
+const TerminalListRow = memo(function TerminalListRow({
 	controls,
 	row,
 	name,
@@ -126,4 +127,4 @@ function TerminalListRow({
 			</span>
 		</FileTree.Item>
 	);
-}
+});

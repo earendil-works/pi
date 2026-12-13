@@ -19,18 +19,11 @@
 // message back to the field with its reason.
 
 import { Heading } from "@earendil-works/elanor-react";
-import {
-	awaitWithContext,
-	type Context,
-	type SessionId,
-	sessionOf,
-	type WorkspaceId,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { awaitWithContext, type Context, type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { Location, ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import { AgentConversation, type SendPart, SessionWorkspace, type WhenBusy } from "@earendil-works/p4/v1/sessions";
-import { PiMark, useHeld, useLive, useMessages, useViewHost, useWorkspace } from "@earendil-works/p4/v1/web";
+import { PiMark, useHeld, useLinks, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import {
 	FirstLogin,
@@ -54,6 +47,9 @@ type FirstMessage = {
 	readonly done: (outcome: { readonly ok: true } | { readonly ok: false; readonly error: unknown }) => void;
 };
 
+/** The place's and the conversation's holds read nothing: what the reader may do there (Make, Send). */
+const NO_READ = [] as const;
+
 /** The start composer, its Where preset to `place` (see the file's head): `StartComposer`'s implementation. */
 export function StartComposerImpl({ place, onStarted }: StartComposerProps) {
 	const { t } = useMessages(messages);
@@ -62,8 +58,7 @@ export function StartComposerImpl({ place, onStarted }: StartComposerProps) {
 	const root = useRailRoot() ?? place;
 	// Where the session is made: the screen's place until the person picks another.
 	const [where, setWhere] = useState(place);
-	const held = useWorkspace(where);
-	const ref = held.kind === "ready" ? held.ref : undefined;
+	const held = useWorkspace(where, NO_READ);
 	const models = useSessionModels(where, "new");
 	const { defaults, known } = useNearestDefaults(where);
 	// Untouched, the model shows the nearest readable Defaults' one, else the first one the nearest provider offers, and
@@ -80,7 +75,12 @@ export function StartComposerImpl({ place, onStarted }: StartComposerProps) {
 	const start =
 		held.kind === "loading" || !known || models === undefined
 			? undefined
-			: { make: withTicks(ref, "make"), model: shownModel, shared: defaults?.shared !== false, location };
+			: {
+					make: held.kind === "ready" ? held.held.can.make : undefined,
+					model: shownModel,
+					shared: defaults?.shared !== false,
+					location,
+				};
 	const whenKnown = useWhenKnown(start);
 	// A session not made yet has no run to steer or wait for: `whenBusy` means nothing here.
 	const send = async (parts: readonly SendPart[], _whenBusy: WhenBusy, context: Context) => {
@@ -191,29 +191,32 @@ function FirstSend({
 	readonly onEnd: () => void;
 	readonly onStarted: StartComposerProps["onStarted"];
 }) {
-	const host = useViewHost();
+	const links = useLinks();
 	// The new session's main conversation, once A answers it.
 	const main = useMainConversation(first.session);
-	const live = useLive(
-		useHeld(AgentConversation, main === undefined ? undefined : { session: first.session, conversation: main }),
+	const feed = useHeld(
+		AgentConversation,
+		main === undefined ? undefined : { session: first.session, conversation: main },
+		NO_READ,
 	);
-	const sender = withTicks(live, "send");
+	const sender = feed.kind === "ready" ? feed.held.can.send : undefined;
 	const sent = useRef(false);
 	useEffect(() => {
 		if (sender === undefined || sent.current) return;
 		sent.current = true;
 		sender
-			// The first input of a new conversation starts its run, steering or not.
+			// The first input of a new conversation starts its run, steering or not. Its request id only makes a retried
+			// send count once: a key, never a row's id, so a random one serves.
 			.submit({ parts: [...first.parts], whenBusy: "steer", requestId: crypto.randomUUID() }, first.context)
 			.then(
 				() => {
 					first.done({ ok: true });
-					if (onStarted === undefined) host.openTarget({ kind: "workspace", workspace: first.session });
+					if (onStarted === undefined) links.open({ kind: "workspace", workspace: first.session });
 					else onStarted(first.session);
 				},
 				(error: unknown) => first.done({ ok: false, error }),
 			)
 			.finally(onEnd);
-	}, [sender, first, host, onEnd, onStarted]);
+	}, [sender, first, links, onEnd, onStarted]);
 	return null;
 }

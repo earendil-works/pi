@@ -6,14 +6,18 @@
 // the page's light or dark, and shows (a step); a switch is a step too, so Back returns to the terminal shown before.
 // Kill asks first while a job runs in front of the shell (`ConfirmSheet`, its own history entry); an ended terminal
 // keeps its screen until removed. No terminal: one New (`empty-pane.tsx`). The pane says when the session works nowhere,
-// and shows why the session's terminals can't be held, or an action's refusal.
+// and shows why the session's terminals can't be held, or an action's refusal. A screen update renders only the parts
+// whose answer it changed (`pane-screens.ts`): the pane takes only what stays while screens change (the list, the
+// calls), and its parts are memo components with stable props.
 
 import { Text } from "@earendil-works/elanor-react";
-import type { ConnectionState, SessionId } from "@earendil-works/p4/v1";
+import type { SessionId } from "@earendil-works/p4/v1";
 import {
+	type Action,
 	ConfirmSheet,
 	ErrorLine,
 	NotAvailable,
+	useAction,
 	useHeld,
 	useMessages,
 	useNarrowViewport,
@@ -21,19 +25,20 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import type { SidePartProps } from "@earendil-works/p4/v1/web/transcript";
-import { useRef, useState } from "react";
+import { memo, useRef } from "react";
 import type { TerminalId } from "./contract.ts";
 import { EmptyPane } from "./empty-pane.tsx";
 import { messages } from "./messages.ts";
 import { type TerminalRow, Terminals } from "./own.ts";
 import styles from "./pane.module.css";
-import { PANE_READ, type PaneHeld, usePaneControls } from "./pane-controls.ts";
+import { PANE_READ, type PaneTerminals, usePaneControls } from "./pane-controls.ts";
+import { usePaneScreens } from "./pane-screens.ts";
 import { useSessionWhere } from "./session-location.ts";
 import { TerminalFooter } from "./terminal-footer.tsx";
 import { TerminalList } from "./terminal-list.tsx";
 import { Switcher } from "./terminal-switcher.tsx";
 import { TerminalView } from "./terminal-view.tsx";
-import { useUnseen } from "./unseen.ts";
+import { useViewConnection } from "./view-connection.ts";
 
 /** The pane for session `session` at its route's terminal (none: the newest running). */
 export function TerminalsPane({ session, route }: SidePartProps<TerminalId | undefined>) {
@@ -51,6 +56,7 @@ function SessionTerminals({
 }) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(Terminals, { session }, PANE_READ);
+	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
 	switch (hold.kind) {
 		case "loading":
 			return <Text className={styles.faded}>{t("loading")}</Text>;
@@ -71,34 +77,51 @@ function SessionTerminals({
 				</Text>
 			);
 		case "ready":
-			return <Pane held={hold.held} route={route} session={session} />;
+			// What stays while screens change: the rows, the calls; the parts read the screens themselves.
+			return (
+				<Pane
+					action={action}
+					route={route}
+					rows={hold.held.data.terminals.rows}
+					session={session}
+					terminals={hold.held.plain}
+				/>
+			);
 	}
 }
 
 /** The pane over the session's held `Terminals` (see the file's head). */
-function Pane({
+const Pane = memo(function Pane({
 	session,
-	held,
+	terminals,
+	rows,
+	action,
 	route,
 }: {
 	readonly session: SessionId;
-	readonly held: PaneHeld;
+	readonly terminals: PaneTerminals;
+	readonly rows: readonly TerminalRow[];
+	readonly action: Action;
 	readonly route: ViewRoute<TerminalId | undefined>;
 }) {
 	const { t } = useMessages(messages);
-	const { terminals: list, screens } = held.data;
-	const terminals = held.plain;
 	const where = useSessionWhere(session);
 	const machines = useMachines(session);
 	const narrow = useNarrowViewport();
 	const body = useRef<HTMLDivElement>(null);
-	const { rows } = list;
 	const shown = shownOf(rows, route.value);
-	const unseen = useUnseen(rows, screens, shown?.terminal);
-	const { controls, error, busy, answered } = usePaneControls({ session, held, route, body, where, machines });
-	const [connection, setConnection] = useState<{ readonly terminal: TerminalId; readonly state: ConnectionState }>();
-	const screen = shown === undefined ? undefined : screens.find((each) => each.terminal === shown.terminal);
-	const listed = shown === undefined ? undefined : { controls, rows, screens, shown, unseen };
+	const screens = usePaneScreens(terminals.screens, rows, shown?.terminal);
+	const { controls, error, busy, answered } = usePaneControls({
+		session,
+		terminals,
+		action,
+		route,
+		body,
+		where,
+		machines,
+	});
+	const connection = useViewConnection();
+	const listed = shown === undefined ? undefined : { controls, rows, screens, shown };
 	return (
 		<section className={styles.pane} data-narrow={narrow ? "" : undefined} data-terminals-pane="">
 			{narrow && listed !== undefined ? <Switcher {...listed} /> : null}
@@ -111,7 +134,7 @@ function Pane({
 						) : (
 							<TerminalView
 								key={shown.terminal}
-								onState={(state) => setConnection({ terminal: shown.terminal, state })}
+								onState={connection.tell}
 								run={shown.run}
 								terminal={shown.terminal}
 								terminals={terminals}
@@ -122,12 +145,7 @@ function Pane({
 				{!narrow && listed !== undefined ? <TerminalList {...listed} /> : null}
 			</div>
 			{shown === undefined ? null : (
-				<TerminalFooter
-					connection={connection?.terminal === shown.terminal ? connection.state : "connecting"}
-					controls={controls}
-					reachable={screen?.reachable ?? true}
-					row={shown}
-				/>
+				<TerminalFooter connection={connection} controls={controls} row={shown} screens={screens} />
 			)}
 			{busy === undefined ? null : (
 				<ConfirmSheet
@@ -141,7 +159,7 @@ function Pane({
 			)}
 		</section>
 	);
-}
+});
 
 /** The terminal the pane shows: the one `wanted` names while it is listed, else the newest running, else the newest. */
 function shownOf(rows: readonly TerminalRow[], wanted: TerminalId | undefined): TerminalRow | undefined {
