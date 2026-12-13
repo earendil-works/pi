@@ -26,7 +26,7 @@ import {
 import { gatedFrames, gateFrames, LOOKS, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { eventually } from "../../../test/until.ts";
 import { type SessionDefaultsId, SessionDefaultsKind } from "../contract.ts";
-import { DefaultsStore } from "../defaults.ts";
+import { DefaultsStore } from "../defaults-store.ts";
 
 /** The one thing of `kind` in `w`'s Pi, once made. */
 async function one<K extends typeof SessionDefaultsKind | typeof ThisDevice>(w: PageWorld, Kind: K): Promise<IdOf<K>> {

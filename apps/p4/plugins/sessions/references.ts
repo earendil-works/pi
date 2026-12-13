@@ -10,7 +10,7 @@ import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ProviderId } from "@earendil-works/p4/v1/providers";
 import { type Subtree, serveThingReferences } from "@earendil-works/p4/v1/server";
 import { type AgentThingId, type SessionDefaultsId, SessionDefaultsKind } from "./contract.ts";
-import { DefaultsStore } from "./defaults.ts";
+import { DefaultsStore } from "./defaults-store.ts";
 import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import { AgentStore } from "./store.ts";
