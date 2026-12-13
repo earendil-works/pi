@@ -56,7 +56,7 @@ export type WatchTimers = {
  * What a watch uses: reading the variables, watching a folder for the entries `names` (`undefined`: every one; no
  * event after a `gone` or `failed` one), watching
  * Windows' registry (its helper), a path's stamp (a regular file's size, time and content hash; a folder's: its
- * entries'; `""` when missing or anything else), a path's target (itself when it is no link), its settle timer and its
+ * entries' names; `""` when missing or anything else), a path's target (itself when it is no link), its settle timer and its
  * log.
  */
 export type WatchDeps = {
@@ -571,19 +571,17 @@ function codeOf(error: unknown): string {
 }
 
 /**
- * A path's stamp: a regular file's size, time and content hash; a folder's, its entries' with theirs; `""` when missing
- * or anything else. Only a regular file is read, through the one handle its kind was checked on: opened without
+ * A path's stamp: a regular file's size, time and content hash; a folder's, its entries' names; `""` when missing or
+ * anything else. Only a regular file is read, through the one handle its kind was checked on: opened without
  * blocking (`O_NONBLOCK`: a pipe's open waits for a writer otherwise), its kind read from the open file (`fstat`), so a
  * path replaced by a pipe, a socket or a device after any check is never read (a read of one may never end, holding a
  * thread of libuv's pool for good: with all four held no file or crypto work of the server runs).
  */
 async function stampOf(path: string): Promise<string> {
 	try {
-		if ((await stat(path)).isDirectory()) {
-			const entries = (await readdir(path)).toSorted();
-			const stamps = await Promise.all(entries.map((entry) => stampOf(join(path, entry))));
-			return entries.map((entry, at) => `${entry}=${stamps[at]}`).join("\n");
-		}
+		// A folder's entries come and go; what they hold the read's files cover (each snippet is one): nothing below it
+		// is read, so a tree the shell never loads costs nothing.
+		if ((await stat(path)).isDirectory()) return (await readdir(path)).toSorted().join("\n");
 		// Windows has no O_NONBLOCK (undefined there) and no pipes at a path.
 		const file = await open(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
 		try {

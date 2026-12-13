@@ -4,14 +4,15 @@
 // environment, so its own exports mask no startup file), values alone read untraced, only the variables asked for kept
 // and what the startup files print before the marker skipped; the files to watch from zsh's and bash's traces (never a
 // traced command, which holds expanded values; never a pipe under `/proc` or `/dev`, which `source <(…)` traces) and
-// each shell's own and fish's files and folders, never Linux's session environment; nushell not run; Windows' registry,
+// each shell's own and fish's files and folders (each `*.fish` snippet of `conf.d` a file), never Linux's session
+// environment; nushell not run; Windows' registry,
 // the user's over the system's, with `%VAR%` expanded; and a real `/bin/sh` reading a startup file, killed when it runs
 // too long, dropped whole (a descendant holding its output stops printing); a real zsh and bash reading a value from `source <(…)`, watching no pipe; a real bash startup file sending
 // its errors to a file, which gets no expanded value.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -410,6 +411,29 @@ describe("on this machine", { skip: process.platform === "win32" }, () => {
 				else process.env[name] = value;
 			}
 		}
+	});
+
+	it("watches each fish snippet in conf.d as a file, never a subfolder's or another entry", async () => {
+		const confD = join(home, ".config", "fish", "conf.d");
+		await mkdir(join(confD, "sub"), { recursive: true });
+		await writeFile(join(confD, "keys.fish"), "set -gx OPENAI_API_KEY sk-fish\n");
+		await writeFile(join(confD, "notes.txt"), "not sourced\n");
+		await writeFile(join(confD, "sub", "deep.fish"), "not sourced either\n");
+		const shell = standIn((_run, marker) => printed(marker, {}));
+		const read = await readLoginShell(ASKED, {
+			platform: "linux",
+			shell: "/usr/bin/fish",
+			home,
+			env: {},
+			run: shell.run,
+		});
+		assert.ok(read.kind === "shell");
+		assert.ok(read.files.includes(join(confD, "keys.fish")), "the snippet, watched as a file");
+		assert.deepEqual(
+			read.files.filter((file) => file.startsWith(confD)),
+			[join(confD, "keys.fish")],
+			"no other entry, nothing below a subfolder",
+		);
 	});
 
 	it("lets a bash startup file that sends its errors to a file get no expanded value from a read", async () => {

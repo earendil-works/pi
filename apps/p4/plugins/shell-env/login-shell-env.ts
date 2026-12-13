@@ -14,6 +14,7 @@
 
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readdir } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import type { Readable } from "node:stream";
@@ -90,7 +91,25 @@ export async function readLoginShell(names: ReadonlySet<string>, setup: ShellSet
 				? bashSourced(output.trace.toString("utf8"), setup.home)
 				: [];
 	const known = knownFiles(kind, setup);
-	return { kind: "shell", values, files: [...new Set([...traced, ...known.files])], folders: known.folders };
+	const snippets = (await Promise.all(known.folders.map(fishSnippets))).flat();
+	return {
+		kind: "shell",
+		values,
+		files: [...new Set([...traced, ...known.files, ...snippets])],
+		folders: known.folders,
+	};
+}
+
+/**
+ * The snippets fish sources from folder `folder` (a `conf.d`): its `*.fish` entries, not those in a folder below it;
+ * each watched as a file, a linked one's target too. None when it is missing.
+ */
+async function fishSnippets(folder: string): Promise<string[]> {
+	try {
+		return (await readdir(folder)).filter((name) => name.endsWith(".fish")).map((name) => join(folder, name));
+	} catch {
+		return [];
+	}
 }
 
 /** How a read traces the files the shell sources: zsh's source trace, bash's command trace, or not at all. */

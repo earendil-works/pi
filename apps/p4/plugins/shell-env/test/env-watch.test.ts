@@ -15,7 +15,7 @@
 // On this machine, a folder's real watch (`fs.watch`) tells an entry's change, a missing folder as missing, and its
 // folder removed as gone (each once the watch is live: on macOS a folder's watch misses what changed before); a file
 // it names changed right after it started (on macOS through the file's own watch), and after an editor replaced it by a
-// rename; a pipe's stamp is nothing, never read (a read of one may never end), also one the path became after its
+// rename; a folder's stamp is its entries' names (nothing below it read); a pipe's stamp is nothing, never read (a read of one may never end), also one the path became after its
 // check.
 
 import assert from "node:assert/strict";
@@ -704,6 +704,17 @@ describe("a folder's watch on this machine", () => {
 			}
 		},
 	);
+
+	it("stamps a folder by its entries' names alone, reading nothing below it", async () => {
+		const folder = join(root, "conf.d");
+		await mkdir(join(folder, "sub"), { recursive: true });
+		await writeFile(join(folder, "keys.fish"), "set -gx A 1\n");
+		const stamp = await systemWatchDeps().stamp(folder);
+		assert.equal(stamp, "keys.fish\nsub");
+		await writeFile(join(folder, "keys.fish"), "set -gx A 2\n");
+		await writeFile(join(folder, "sub", "deep.fish"), "set -gx A 3\n");
+		assert.equal(await systemWatchDeps().stamp(folder), stamp, "a snippet's content is its own file's stamp");
+	});
 
 	it("says a missing folder is missing", () => {
 		assert.deepEqual(watched(join(root, "none"), undefined).start, { kind: "missing" });
