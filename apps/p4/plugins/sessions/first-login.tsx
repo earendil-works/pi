@@ -18,7 +18,7 @@ import { messages } from "./messages.ts";
 
 /**
  * The ask for `workspace` while no model reaches a new session there, with `importCard` as its second way in;
- * once one does, `importCard` alone (and nothing while loading).
+ * once one does, `importCard` alone, in the same place (and nothing while loading).
  */
 export function FirstLogin({
 	workspace,
@@ -35,42 +35,60 @@ export function FirstLogin({
 	const makes = useWatch(held.kind === "ready" ? held.ref.makes : undefined);
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
 	const [adding, setAdding] = useState(false);
-	if (complete === true && providers !== undefined && providers.length > 0) return importCard ?? null;
-	if (complete !== true || providers === undefined) return null;
-	if (makes === undefined || kinds === undefined) return null;
-	if (!makes.some((kind) => kinds[kind]?.implements === ModelProviderV1.name))
-		return (
-			<EmptyState.Root data-sessions-first-login="member">
-				<EmptyState.Body>
-					<EmptyState.Copy>
-						<EmptyState.Description>{t("noModelMember")}</EmptyState.Description>
-					</EmptyState.Copy>
-				</EmptyState.Body>
-			</EmptyState.Root>
-		);
+	// A provider listed reaches them: the list keeps it while a provider coming makes the list incomplete again.
+	const reached = providers !== undefined && providers.length > 0;
+	// Once asked, the ask stays while the list is incomplete (a provider coming, its rows loading): it goes only once
+	// one is listed. Hiding it meanwhile would mount the import card anew mid-import.
+	const [asked, setAsked] = useState(false);
+	if (!reached && complete === true && !asked) setAsked(true);
+	if (reached) {
+		if (importCard === undefined) return null;
+	} else {
+		if (complete !== true && !asked) return null;
+		if (makes === undefined || kinds === undefined) return null;
+		if (!makes.some((kind) => kinds[kind]?.implements === ModelProviderV1.name))
+			return (
+				<EmptyState.Root data-sessions-first-login="member">
+					<EmptyState.Body>
+						<EmptyState.Copy>
+							<EmptyState.Description>{t("noModelMember")}</EmptyState.Description>
+						</EmptyState.Copy>
+					</EmptyState.Body>
+				</EmptyState.Root>
+			);
+	}
+	// One shape whether or not a provider reaches them: the import card keeps its place, so it is not mounted anew (and
+	// its outcome lost) when its own import makes the first login. Once one does, the wrappers draw no box.
 	return (
 		<>
-			<section className={styles.area} data-sessions-first-login="owner">
-				<Stack gap="small">
-					<Heading level={2} size={4}>
-						{t("loginTitle")}
-					</Heading>
-					<Text>{t("noModelYet")}</Text>
-				</Stack>
-				<div className={styles.ways}>
-					<Card data-sessions-first-login-way="sign-in">
-						<Stack gap="medium">
-							<Heading level={3} size={5}>
-								{t("waySignIn")}
-							</Heading>
-							<Text>{t("waySignInWhy")}</Text>
-							<Stack align="start" direction="row">
-								<Button data-sessions-sign-in="" onClick={() => setAdding(true)}>
-									{t("signIn")}
-								</Button>
+			<section
+				className={reached ? styles.kept : styles.area}
+				data-sessions-first-login={reached ? undefined : "owner"}
+			>
+				{reached ? null : (
+					<Stack gap="small">
+						<Heading level={2} size={4}>
+							{t("loginTitle")}
+						</Heading>
+						<Text>{t("noModelYet")}</Text>
+					</Stack>
+				)}
+				<div className={reached ? styles.kept : styles.ways}>
+					{reached ? null : (
+						<Card data-sessions-first-login-way="sign-in">
+							<Stack gap="medium">
+								<Heading level={3} size={5}>
+									{t("waySignIn")}
+								</Heading>
+								<Text>{t("waySignInWhy")}</Text>
+								<Stack align="start" direction="row">
+									<Button data-sessions-sign-in="" onClick={() => setAdding(true)}>
+										{t("signIn")}
+									</Button>
+								</Stack>
 							</Stack>
-						</Stack>
-					</Card>
+						</Card>
+					)}
 					{importCard}
 				</div>
 			</section>
