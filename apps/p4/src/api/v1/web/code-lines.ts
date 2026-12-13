@@ -69,7 +69,7 @@ export const CodeLines = memo(function CodeLines({ lines, colors, onShown, line 
 		parts.push(
 			createElement(
 				"span",
-				{ key: block, "data-code-block": block },
+				{ key: block, "data-code-block": block, "data-code-look": look },
 				createElement(Block, { key: look, lines, colors: own, block, line, held: held.has(block) }),
 			),
 		);
@@ -164,7 +164,7 @@ function useSelectedBlocks(root: { readonly current: HTMLSpanElement | null }): 
 			const ends = new Map<number, Look>();
 			for (const node of [selection.anchorNode, selection.focusNode]) {
 				const block = blockOf(element, node);
-				if (block !== undefined) ends.set(block.index, block.colored ? "colored" : "plain");
+				if (block !== undefined) ends.set(block.index, block.look);
 			}
 			setHeld((before) =>
 				before.size === ends.size && [...ends].every(([block, look]) => before.get(block) === look) ? before : ends,
@@ -178,17 +178,13 @@ function useSelectedBlocks(root: { readonly current: HTMLSpanElement | null }): 
 
 const NONE: ReadonlyMap<number, Look> = new Map();
 
-/** The block under `root` that `node` is in, and whether it shows colors; `undefined` for a node outside them. */
-function blockOf(
-	root: HTMLElement,
-	node: Node | null,
-): { readonly index: number; readonly colored: boolean } | undefined {
+/** The block under `root` that `node` is in, and how it looks as drawn; `undefined` for a node outside them. */
+function blockOf(root: HTMLElement, node: Node | null): { readonly index: number; readonly look: Look } | undefined {
 	if (node === null || !root.contains(node)) return undefined;
 	const element = node instanceof Element ? node : node.parentElement;
 	const block = element?.closest("[data-code-block]");
 	if (block === null || block === undefined) return undefined;
-	return {
-		index: Number(block.getAttribute("data-code-block")),
-		colored: block.querySelector("span[style]") !== null,
-	};
+	// As drawn, never read from its spans: a line past Shiki's length limit is colored as one token without a color.
+	const look = block.getAttribute("data-code-look") === "colored" ? "colored" : "plain";
+	return { index: Number(block.getAttribute("data-code-block")), look };
 }

@@ -1255,7 +1255,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "code colors: code whose grammar is loaded colors its first block at once",
 		file: "src/api/v1/web/code-colors.ts",
-		find: 'if (grammar.kind === "ready") start(grammar.tokenize, BLOCK_LINES);',
+		find: 'if (grammar.kind === "ready") start(grammar.tokenize, fresh ? BLOCK_LINES : 0);',
 		replace: 'if (grammar.kind === "ready") start(grammar.tokenize, 0);',
 		tests: ["test/code-colors.test.tsx"],
 		fails: "each code's first block at once, nothing past it in the page task they share",
@@ -1315,6 +1315,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "\t\t\tbreak;",
 		tests: ["test/engines.test.ts"],
 		fails: "b, used least lately, dropped",
+	},
+	{
+		rule: "code colors: another window of the same code takes the page tasks' shared time",
+		file: "src/api/v1/web/code-colors.ts",
+		find: 'if (grammar.kind === "ready") start(grammar.tokenize, fresh ? BLOCK_LINES : 0);',
+		replace: 'if (grammar.kind === "ready") start(grammar.tokenize, BLOCK_LINES);',
+		tests: ["test/code-colors.test.tsx"],
+		fails: "slices before the page's turn",
+	},
+	{
+		rule: "code lines: a block's look is read as drawn, never from its spans",
+		file: "src/api/v1/web/code-lines.ts",
+		find: 'const look = block.getAttribute("data-code-look") === "colored" ? "colored" : "plain";',
+		replace: 'const look = block.querySelector("span[style]") !== null ? "colored" : "plain";',
+		tests: ["test/code-lines.test.ts"],
+		fails: "the selection kept in the long JSON",
 	},
 ];
 

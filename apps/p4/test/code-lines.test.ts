@@ -1,8 +1,8 @@
 // The page's code colors in Chromium (`src/api/v1/web/code-lines.ts`, `code-colors.ts`), on the code probe
 // (`test/plugins/code-probe/`): a block scrolled away keeps no colors of the windows shown before it (only the last
-// two windows' tokens live after a GC); a selection in a block scrolled away and back stays; and a view warming the
-// code colors (`useWarmCodeColors`) loads Shiki and its grammars at an idle moment, so code mounted then is colored on
-// its first paint, where code mounted on a cold page paints plain first. The warm-up's bytes and the cold page's plain
+// two windows' tokens live after a GC); a selection in a block scrolled away and back stays, and one in a line past
+// Shiki's length limit; and a view warming the code colors (`useWarmCodeColors`) loads Shiki and its grammars at an idle
+// moment, so code mounted then is colored on its first paint, where code mounted on a cold page paints plain first. The warm-up's bytes and the cold page's plain
 // time are printed. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -76,6 +76,36 @@ describe("the page's code colors in a browser", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate(`document.querySelector('[data-code-probe="scroll"]').scrollTop = 0; true`);
 			await browser.wait(colored(0));
 			assert.equal(await browser.evaluate("String(getSelection())"), "v4", "and back");
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	// Astra, round 2: a line past Shiki's length limit is one token without a color, so a block read as plain from its
+	// spans was drawn again and the selection in it dropped.
+	it("a selection in short JSON and in one line past Shiki's length limit stays", async () => {
+		const page = await probe("/probe?probe=json");
+		const { browser } = page;
+		try {
+			await browser.wait(
+				`document.querySelector('[data-code-probe="short"] span[style]') !== null && document.querySelector('[data-code-probe="long"] [data-code-look="colored"]') !== null`,
+			);
+			for (const which of ["short", "long"]) {
+				const selected = await browser.evaluate<string>(`(() => {
+					const span = [...document.querySelectorAll('[data-code-probe="${which}"] [data-code-block] span span')]
+						.find((each) => each.textContent.includes("name"));
+					const word = span.firstChild;
+					const at = word.textContent.indexOf("name");
+					getSelection().setBaseAndExtent(word, at, word, at + 4);
+					return String(getSelection());
+				})()`);
+				assert.equal(selected, "name");
+				const after = await browser.evaluate<string>(
+					"new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done(String(getSelection()))))))",
+				);
+				assert.equal(after, "name", `the selection kept in the ${which} JSON`);
+			}
+			assert.deepEqual(browser.errors, []);
 		} finally {
 			await page.close(context);
 		}

@@ -10,8 +10,8 @@
 // still tokenizes every line above (a grammar reads code from its start), with where the grammar stood kept every
 // `BLOCK_LINES` lines, so a later window starts from the nearest one above it, also in code that grew since above that
 // line. The work runs about `TASK_MS` of each page task, shared by every code on the page, then the page gets its turn;
-// only the first block of code whose grammar is loaded colors at once, before the page paints, so a step opened or
-// mounted again shows no plain frame.
+// only the first block of code new to it whose grammar is loaded colors at once, before the page paints, so a step
+// opened or mounted again shows no plain frame.
 
 import type { HighlightedLines } from "@earendil-works/elanor-react";
 import { createContext, use, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -87,8 +87,11 @@ export function useLineColors(
 			void colorCode(run, tokenize, free, kept, show).catch((error: unknown) =>
 				reportError("p4 web: code could not be colored", error, BACKGROUND_CONTEXT),
 			);
+		// The first block at once only for code not colored before: other lines shown of the same code (a scroll, a jump
+		// to a hunk) take the page tasks' shared time, the lines above them unpainted work.
+		const fresh = kept.current?.code !== code || kept.current.language !== name;
 		const grammar = tokenizer.grammar(name);
-		if (grammar.kind === "ready") start(grammar.tokenize, BLOCK_LINES);
+		if (grammar.kind === "ready") start(grammar.tokenize, fresh ? BLOCK_LINES : 0);
 		else if (grammar.kind === "loading")
 			tokenizer.load(name).then(
 				(loaded) => {

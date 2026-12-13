@@ -13,6 +13,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { type CodeColors, CodeText, type ShownLines, useCodeColors } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { useLayoutEffect } from "react";
 import { type CodeTokenizer, CodeTokenizerContext, type Tokenize } from "../src/api/v1/web/code-colors.ts";
 
 /** The spans `root` colors in the code theme's `role` (`keyword`, `string`), by their text. */
@@ -165,6 +166,27 @@ function standInTokenizer(options: { readonly costMs?: number; readonly failLoad
 function Probe(props: { readonly code: string; readonly shown?: ShownLines; readonly answers: CodeColors[] }) {
 	const colors = useCodeColors(props.code, "x", props.shown);
 	if (props.answers.at(-1) !== colors) props.answers.push(colors);
+	return null;
+}
+
+/** Records the clock and the calls made when its layout effect runs: after its siblings' before it. */
+function Mark(props: {
+	readonly at: number;
+	readonly marks: { readonly clock: number; readonly calls: number }[];
+	readonly clock: () => number;
+	readonly calls: readonly unknown[];
+}) {
+	const { at, marks, clock, calls } = props;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a mark per window asked for, `at` its one input.
+	useLayoutEffect(() => {
+		marks.push({ clock: clock(), calls: calls.length });
+	}, [at]);
+	return null;
+}
+
+/** Calls `replace` in its layout effect, after its siblings' first coloring. */
+function Replace({ replace }: { readonly replace: () => void }) {
+	useLayoutEffect(replace, []);
 	return null;
 }
 
@@ -321,6 +343,91 @@ describe("useCodeColors' tokenizing", () => {
 				"each code's first block at once, nothing past it in the page task they share",
 			);
 		} finally {
+			await page.close(context);
+		}
+	});
+
+	// Astra, round 2: a jump to a distant hunk of a warm diff colored 64 unpainted lines per side before any yield.
+	it("colors another window of the same code in the page tasks' shared time only", async (t) => {
+		const page = await pageStandIns({}, context);
+		let clock = 0;
+		const calls: string[] = [];
+		const tokenize: Tokenize = (code) => {
+			clock += 10;
+			calls.push(code.split("\n")[0] ?? "");
+			return { kind: "tokens", lines: code.split("\n").map((line) => [{ content: line, color: "red" }]), state: 1 };
+		};
+		const tokenizer: CodeTokenizer = {
+			grammar: () => ({ kind: "ready", tokenize }),
+			load: async () => ({ kind: "ready", tokenize }),
+			warm: async () => {},
+		};
+		const marks: { readonly clock: number; readonly calls: number }[] = [];
+		const answers: CodeColors[] = [];
+		const render = (from: number) =>
+			page.render(
+				<CodeTokenizerContext value={tokenizer}>
+					<Probe code={linesTo(64 * 24)} shown={{ from, to: from + 64 }} answers={answers} />
+					<Probe code={linesTo(64 * 24)} shown={{ from, to: from + 64 }} answers={[]} />
+					<Mark at={from} marks={marks} clock={() => clock} calls={calls} />
+				</CodeTokenizerContext>,
+			);
+		t.mock.method(performance, "now", () => clock);
+		try {
+			render(0);
+			await waitFor(() => assert.equal(marks.length, 1));
+			await waitFor(() => assert.equal(answers.at(-1)?.lines.length, 64));
+			const before = { clock, calls: calls.length };
+			render(64 * 20);
+			await waitFor(() => assert.equal(marks.length, 2));
+			assert.ok(
+				(marks[1]?.calls ?? 0) - before.calls <= 1,
+				`slices before the page's turn: ${(marks[1]?.calls ?? 0) - before.calls}`,
+			);
+			await waitFor(() => assert.equal(answers.at(-1)?.from, 64 * 20));
+		} finally {
+			t.mock.restoreAll();
+			await page.close(context);
+		}
+	});
+
+	// Astra, round 2: a grammar replaced while a coloring waits for its next task.
+	it("starts over once the grammar was replaced across a wait for the next task", async (t) => {
+		const page = await pageStandIns({}, context);
+		let clock = 0;
+		let grammar = 1;
+		const calls: (readonly [number, string])[] = [];
+		const tokenize: Tokenize = (code, state) => {
+			if (state !== undefined && state !== grammar) return { kind: "replaced" };
+			clock += 10;
+			calls.push([grammar, code.split("\n")[0] ?? ""]);
+			const color = grammar === 1 ? "red" : "blue";
+			return { kind: "tokens", lines: code.split("\n").map((line) => [{ content: line, color }]), state: grammar };
+		};
+		const tokenizer: CodeTokenizer = {
+			grammar: () => ({ kind: "ready", tokenize }),
+			load: async () => ({ kind: "ready", tokenize }),
+			warm: async () => {},
+		};
+		const answers: CodeColors[] = [];
+		t.mock.method(performance, "now", () => clock);
+		try {
+			page.render(
+				<CodeTokenizerContext value={tokenizer}>
+					<Probe code={linesTo(64 * 24)} shown={{ from: 0, to: 128 }} answers={answers} />
+					<Replace
+						replace={() => {
+							grammar = 2;
+						}}
+					/>
+				</CodeTokenizerContext>,
+			);
+			await waitFor(() => assert.equal(answers.at(-1)?.lines.length, 128));
+			// The first block at once with grammar 1; replaced before the next task: from the start with grammar 2.
+			assert.deepEqual(calls[8], [2, "l0"], "replaced across a wait: from the start");
+			assert.equal(answers.at(-1)?.lines[0]?.[0]?.color, "blue");
+		} finally {
+			t.mock.restoreAll();
 			await page.close(context);
 		}
 	});
