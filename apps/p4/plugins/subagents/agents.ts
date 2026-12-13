@@ -7,7 +7,7 @@
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { type SessionAgent, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 
 /** What the subagents read of A: its choices, its conversations, its main one. */
 const AGENTS_READ = ["settings", "conversations", "main"] as const;
@@ -43,25 +43,46 @@ export function useAgents(session: SessionId): Agents | undefined {
 	const settings = agent?.data.settings;
 	const conversations = agent?.data.conversations;
 	const main = agent?.data.main ?? undefined;
-	// The lists' part, made again only when A's lists or its main conversation change (not at a grant change), so the
-	// subagents keep one array while they do.
+	// The subagents of the last answer: a subagent whose rows didn't change keeps its object, and the list its array
+	// while none changed (the main conversation's activity changes `conversations`, no subagent), so memo rows and the
+	// bar's measure skip them.
+	const kept = useRef<readonly Subagent[]>(NO_SUBAGENTS);
 	const listed = useMemo(() => {
 		if (settings === undefined || conversations === undefined || main === undefined) return undefined;
 		const named = new Map<ConversationKey, SettingRow>();
 		for (const row of settings.rows) if (row.name !== undefined) named.set(row.conversation, row);
-		const subagents = conversations.rows
-			.flatMap((row) => {
-				const own = named.get(row.conversation);
-				// `named` holds the rows with a name.
-				return own === undefined ? [] : [{ name: own.name!, own, row }];
-			})
-			.sort(byWork);
+		const subagents = keptSubagents(kept.current, conversations.rows, named);
+		kept.current = subagents;
 		return { main, mainRow: conversations.rows.find((row) => row.conversation === main), subagents, named };
 	}, [settings, conversations, main]);
 	return useMemo(
 		() => (agent === undefined || listed === undefined ? undefined : { agent, ...listed }),
 		[agent, listed],
 	);
+}
+
+const NO_SUBAGENTS: readonly Subagent[] = [];
+
+/**
+ * The subagents among `rows` (those `named` names), running first, then by last activity: each of `before` whose
+ * rows are the same objects kept, and `before` itself when every one is, in its order.
+ */
+function keptSubagents(
+	before: readonly Subagent[],
+	rows: readonly ConversationRow[],
+	named: ReadonlyMap<ConversationKey, SettingRow>,
+): readonly Subagent[] {
+	const was = new Map(before.map((each) => [each.row.conversation, each]));
+	const made = rows
+		.flatMap((row) => {
+			const own = named.get(row.conversation);
+			if (own === undefined) return [];
+			const old = was.get(row.conversation);
+			// `named` holds the rows with a name.
+			return [old !== undefined && old.own === own && old.row === row ? old : { name: own.name!, own, row }];
+		})
+		.sort(byWork);
+	return made.length === before.length && made.every((each, at) => each === before[at]) ? before : made;
 }
 
 /** Running first, then the newest activity first. */
