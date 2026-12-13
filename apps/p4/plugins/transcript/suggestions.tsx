@@ -330,6 +330,7 @@ const isMention = (item: Item): item is MentionItem => item.kind === "mention";
 
 /** A new chip of the mention `item`. */
 function chipOf({ label, type, subject }: MentionItem): MessageChip {
+	// The editor's id of the chip: a key within the draft, never sent nor a stored record's id.
 	return { kind: "mention", id: crypto.randomUUID(), label, type, subject };
 }
 

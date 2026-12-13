@@ -9,7 +9,7 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 | --- | --- |
 | your `web.tsx` | `defineFacet((host, self) => …)`: `thingPage`, `workspacePage`, `workspaceView`, `appView`, `toolCard`, `pageHold`, `Components`, `Translations` |
 | `src/web/page.tsx` (base) | starts the history owner, follows the links to the page's own addresses (`followLinks`), renders `PageRoot` (the chrome's `frame.tsx`: every `pageHold`, the bars, `PageView`) |
-| `src/things/page-view.ts`, `view-host.ts` | the page host: which app or view draws the address; `openTarget` |
+| `src/things/page-view.ts`, `view-host.ts` | the page host: which app or view draws the address, an arrival address resolved; links and moves to a target (`useLinks`) |
 | `src/api/v1/web/{held,route,links,sheet,page-history,popup,viewport}.ts` (base) | holds, the address, the link base and the links' listener, sheets, history, menus, the phone form |
 
 - Imports and host packages: [plugins.md](plugins.md) §1. Icons come from `/v1/web`. A contract is bundled into each
@@ -107,11 +107,11 @@ linger 0.
 - Page-wide data (the person, Pi, the owner's plugins) is a `pageHold(self, Hold)`: a component that holds through
   `useHeld` and renders nothing, rendered by the frame from the page's start. It goes out in the first wave.
 - A hold whose params come from another answer is a wave later: hold side by side what needs no answer.
-- **A thing's address names its view to open in one wave.** With `?view=<id>` the page host holds that view's object,
-  with its registered `read`, beside `Locate`; a bare `/t/<thing>` waits for `Locate` to pick the view, then holds
-  it: two waves. A row that knows its view opens it naming it (`useLinks().open(target, { kind: "view", view })`; a
-  place's Settings face and a thing's row sheet do it through the internal `useOpenThing`,
-  `src/things/use-view-order.ts`).
+- **A thing's address names its view to open in one wave.** With `?view=<id>` (also on its arrival address) the page
+  host holds that view's object, with its registered `read`, beside `Locate`; a bare `/t/<thing>` waits for `Locate` to
+  pick the view, then holds it: two waves. A row that knows its view opens it with
+  `useLinks().open(target, { kind: "view", view })` (a place's Settings face and a thing's row sheet do it through the
+  internal `useOpenThing`, `src/things/use-view-order.ts`).
 - An app's persistent chrome (rail, header data) is held at the app's frame for its whole life, passed down by
   context; a drawer holding its own lists fetches again on an open after the linger let them go
   ([apps.md](apps.md)).
@@ -187,7 +187,9 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
 ## Memo and keys
 
 - Rows are `memo` components keyed by the row's id. The server keeps an unchanged row's object, so a note added
-  renders one row, if the props are stable: callbacks built once (`useMemo`), never inline in the `map`.
+  renders one row, if the props are stable: callbacks built once (`useMemo`), never inline in the `map`; what a list's
+  hooks answer (`useLinks()`, `useLinkHref()`, a token's implementation from `useComponent`) is one object while what
+  it acts on stays, so rows may take it as it is.
 - **The host keys every view by its target** (`thingPage`'s views and Settings parts, `HostedView`, the page's own
   view): a new target is a new mount, so a view's state never reaches the next target. Key a component of your own that
   shows one of several targets inside a view (a session's composer in a frame that switches sessions itself).
@@ -369,55 +371,72 @@ const sheet = useSheet();
 
 - From a sheet, navigate while it is open: the page takes the sheet's entry. From `ended` it goes back, then pushes.
 - A menu's root takes `usePopup()`, so it closes on Back and Forward.
-- A link to an address of the page's own is `<a href={href(path)}>` (`useLinkHref()`), or that `href` on Elanor's link
-  parts, and nothing else: no `onClick`. The base's one listener follows a plain click on it in place (`navigate`), a
+- A link to a target is `<a href={links.href(target, to?)}>` (`useLinks()`, "The address and links" below); a link to
+  another address of the page's own (home, `/me`) is `<a href={href(path)}>` (`useLinkHref()`); either `href` on
+  Elanor's link parts, and nothing else: no `onClick`. The base's one listener follows a plain click on it in place (`navigate`), a
   link under the host's link base too; a click with a modifier key or another button, a link with a `target` or
   `download`, a fragment of this page and an address the router doesn't read (`/x/…`, `/_p4/…`) stay the browser's.
-  A button that goes somewhere (not a link) calls `navigate(path)`.
+  A button that goes to a target (not a link) calls `links.open(target, to?)`; to another address, `navigate(path)`.
 - An address elsewhere (a provider's sign-in, a site's page) is `<a href={url} target="_blank" rel="noopener">`
   (`rel="noreferrer noopener"` to send no referrer), not a button calling `window.open`: a link can be copied and
   opened as the person likes, and opens in the browser in every host (`plugins/auth/sign-in-form.tsx`,
   `StepLink`). The Mac app opens no `window.open` for a new window: SwiftUI's `WebPage` gives it no hook for one, so
   WebKit drops the call and the page gets `null`.
-- Steps: opening or focusing a tab, switching view or app, the first sheet. Replaced: closing a tab or pane. No step:
+- Steps: opening or focusing a tab, switching view or app, the first sheet, a link or `open` to a target (its arrival
+  address replaced in place by the full one: one step, Back one step). Replaced: closing a tab or pane,
+  `links.replace`. No step:
   a navigation to the address shown (the entry renewed in place, a new screen; an open sheet closes instead). A
   replace that would repeat the entry below goes back to it, so no two entries in a row show one screen; a place gone
   while shown is replaced by the nearest place above. Full table: target-api §21 "Back, reload, links".
 
-## The address and openTarget
+## The address and links
 
 ```text
 /w/<pi>/<…>/<ws>[/t/<thing> | /p/<person> | /g/<group>][/settings][/-/<piece>][?app=<app> | ?view=<view>]
+/at/w/<ws>[/t/<thing> | /p/<person> | /g/<group>][/settings][/-/<piece>][?from=<app> | ?app=<app> | ?view=<view>]
 ```
 
-`?app=` names the app drawing the main area (target §21): a workspace whose own Opens with names an app opens in that
-app; anything else (another workspace, a thing, a Settings face) stays in the app you're in ("Where a move inside an
-app goes"); the switcher's and the tiles' `?app=` lasts until a move reaches a workspace whose own Opens with names
-another registered app.
+The first is the full address: `?app=` names the app drawing the main area (target §21), `?view=` a view and no app;
+the path is every workspace id from Pi down, any other path is "Not available" (never `/w/<id>` for anything below
+Pi; `/w/<pi>` is Pi's own path). `/settings` is the generic Settings face, whatever app the path picks. The second is
+a target's **arrival address**: its ids alone, what a link names. The page holds the target's `Locate` (the one it
+holds for any address of the target), and once it answers it replaces the arrival address in place with the full one
+(one history step for the click; the same `Locate`, never a second): "Not available" at the arrival address where it
+is denied, Back returning.
 
-- **The path is every workspace id from Pi down**; any other path is "Not available". Never `/w/<id>` for anything below Pi (`/w/<pi>` is Pi's own path).
-- Code holding only ids (a tool card, a notification) calls `useViewHost().openTarget(target, face?)`: it looks up the
-  path, names the app the move goes to (`appOfLink`: a workspace's own Opens with's app, else the drawing app), and
-  inside a host (an app's own parts, `ViewHostProvider`) opens it there.
-- **An app's links never read while they render** (target-api §21, "An app's links"). A link in a list takes its
-  address from the rows the caller holds: `useAppLinks()` once per list, `linkTo({ target, path, opensWith, piece? })`
-  per row (the drawing app kept, a workspace's own app taken, a piece kept in the drawing app). A target known by id
-  alone opens at the person's action: a button calling `useOpenAppLink()(target)`, one `Locate` per click (clicks on one
-  target while it waits share it). That is the page's `openTarget` for an app's link: always the page's host (never a
-  `ViewHostProvider`'s), with the drawing app's piece if given; code asking a face (a view, Settings) or its host's own
-  handling (an app's panes) calls `useViewHost().openTarget`. Why: a hold per rendered row is one server object per row, and nothing bounds them
-  (one reference per object per page is shared, but references in use are never capped, and the server admits every
-  hold): a naive or broken list would flood the server. An id-only target so has no `href` (no new tab, no Copy link):
-  a list that needs them holds its rows.
-- Code holding the full path links to `targetPath(path, target, face?, piece?)` or `homePath(piece, app?)`: one push,
-  no lookup; its `href` from `useLinkHref()` (see "Back and history"); an app's link to another target, through
-  `useAppLinks`.
+**Links and moves to a target are `useLinks()`**, by the target's ids and where it should go:
+
+```tsx
+const links = useLinks(); // one object while the drawing app, the link base and the nearest view host stay
+<a href={links.href({ kind: "workspace", workspace: row.workspace })}>{row.name}</a>; // /at/w/<id>?from=<app>, no read
+<a href={links.href(space, { kind: "piece", piece: herdRoute.format({ kind: "space", tab }) })}>{name}</a>; // pins Herd
+<Button onClick={() => links.open(pi, { kind: "settings" })}>Settings</Button>; // a move, the same rule
+```
+
+| `to` | Where it goes |
+| --- | --- |
+| left out | a workspace's own app (its own Opens with names a registered app), else the drawing app (`?from=`); a thing, a person or a group in the drawing app; with no app drawing, the target's defaults |
+| `{ kind: "piece", piece }` | the drawing app at its own piece (an empty one too: its start); with no app drawing the piece is dropped and the target's defaults apply |
+| `{ kind: "settings" }` | the drawing app's declared Settings piece (`appView`'s `settings`), else the generic face; a person or a group, which have none, go as left out with no app |
+| `{ kind: "app", app, piece? }`, `{ kind: "view", view, piece? }` | that app or that view outright (`?app=`, `?view=`) |
+| `{ kind: "default" }` | the target's defaults, whatever draws (an app Opens with on the path, else the view order) |
+
+- **A link reads nothing while it renders:** `href` writes the arrival address from the target's ids, the drawing app
+  and the link base, so fifty rows are fifty strings and no hold. A copied link resolves for whoever opens it, by the
+  facts then (a target moved since is found where it is now). Why it matters: a hold per rendered row is one server
+  object per row, and nothing bounds the holds a page makes.
+- **`open`** moves through the nearest view host: a host showing targets in its own parts (an app's panes) provides
+  one (`ViewHostProvider`, `ViewHost { open, replace? }`); with none, the page navigates: straight to the full address
+  where the target's workspace is on the path the page shows (no read: the gear to Pi), else to the arrival address.
+  **`replace`** is the same in place of the current entry (an app correcting an arriving address into its own form:
+  a push would leave a wrong Back step); a host without `replace` gets `open`.
 - **Ids in the address** ([target-api.md](target-api.md) §2, "Names"): view and app ids are full names
-  (`pi.transcript.session`), as they are, in a query value (`?view=`, `?app=`) and inside a path segment (a
+  (`pi.transcript.session`), as they are, in a query value (`?view=`, `?app=`, `?from=`) and inside a path segment (a
   piece, a tab key: `~v.pi.transcript.session`): no name holds `/` or `~`. A segment read back is checked against its
   brand's schema (`checkValue(ViewId, segment)`) before it is taken as one.
 - **A view never writes the address.** Its host hands it its piece (after `-`) as `route: ViewRoute<R>`, parsed by
-  the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. A view hosting others passes `route.inner` on.
+  the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. A view hosting others passes `route.inner` on. A
+  `PageView` replacement maps its page's piece changes with `usePageStep(page, current)`.
 
 ## Browser tests
 
@@ -460,22 +479,18 @@ sheet.open("new", { ended: () => navigate(path) }); // wrong: goes back, then pu
 navigate(path); // right, from inside the open sheet
 ```
 
-**An app's link that reads while it renders:** one hold per row.
+**A link that reads while it renders:** one hold per row.
 
 ```tsx
 const located = usePathRows({ kind: "workspace", workspace: session }); // wrong, in each row: a Locate per row
-const linkTo = useAppLinks(); // right: from the rows held, once per list
-const to = linkTo({ target, path: [...space.path, session], opensWith: null });
-to === undefined ? <span>{name}</span> : <a href={href(to)}>{name}</a>; // no link until it's known
-const open = useOpenAppLink(); // right, an id alone: one read at the click
-<button onClick={() => open({ kind: "workspace", workspace: session })}>
+<a href={links.href({ kind: "workspace", workspace: session })}>{name}</a>; // right: the arrival address, no read
 ```
 
 **An address from an id.**
 
 ```tsx
 navigate(`/w/${session}`); // wrong: "Not available"
-useViewHost().openTarget({ kind: "workspace", workspace: session }); // right
+links.open({ kind: "workspace", workspace: session }); // right
 ```
 
 **An id packed into a piece:** a view id or a plugin's name holds `.` (`pi.notes.notes`, `acme.polls.results`), so a

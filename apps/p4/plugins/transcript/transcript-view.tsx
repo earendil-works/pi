@@ -9,18 +9,10 @@
 // `PathMentionsContext`). Without Read it says so; while the feed loads, a skeleton.
 
 import { ImageViewer, type ImageViewerItem, Message, Prose, SkeletonText, Text } from "@earendil-works/elanor-react";
-import { type Context, type SessionId, type TableItem, withTicks } from "@earendil-works/p4/v1";
+import type { Context, SessionId, TableItem } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
-import {
-	type AssistantMessage,
-	useHeld,
-	useLive,
-	useMe,
-	useMessages,
-	useRefState,
-	useRegistry,
-} from "@earendil-works/p4/v1/web";
+import { type AssistantMessage, useHeld, useMe, useMessages, useRegistry } from "@earendil-works/p4/v1/web";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import {
 	Fragment,
@@ -78,26 +70,29 @@ export type TranscriptParts = {
 	readonly estimator: RowEstimator;
 };
 
+/** A hold reading no member: the model follows the feed's view itself. */
+const NO_READ = [] as const;
+
 /** The transcript of a session's conversation (see the file's head). */
 export function TranscriptView(props: TranscriptProps & { readonly parts: TranscriptParts }) {
 	const { t } = useMessages(messages);
 	const { conversation } = props;
-	const ref = useHeld(
+	const feed = useHeld(
 		AgentConversation,
 		conversation === undefined ? undefined : { session: props.session, conversation },
+		NO_READ,
 	);
-	const live = useLive(ref);
-	const state = useRefState(ref);
-	const reader = withTicks(live, "read");
-	const sender = withTicks(live, "send");
-	const withdraw = useMemo(() => sender && ((item: number, ctx: Context) => sender.withdraw({ item }, ctx)), [sender]);
+	const reader = feed.kind === "ready" ? feed.held.can.read : undefined;
+	// Send's `withdraw`: the reference's own method, one function while Send stays.
+	const taker = feed.kind === "ready" ? feed.held.can.send?.withdraw : undefined;
+	const withdraw = useMemo(() => taker && ((item: number, ctx: Context) => taker({ item }, ctx)), [taker]);
 	// No conversation yet holds nothing: no reader, the loading rows.
 	if (reader !== undefined && conversation !== undefined) {
 		// Read gives `view`, `entries` and `image`: the parts of the feed the model uses.
 		const model = props.parts.models.of(reader as unknown as FeedRef);
 		return <Held {...props} conversation={conversation} model={model} withdraw={withdraw} />;
 	}
-	if (state?.kind === "failed" || (live !== undefined && reader === undefined)) {
+	if (feed.kind === "unavailable" || feed.kind === "failed" || feed.kind === "ready") {
 		return (
 			<Text className={styles.denied} data-transcript-denied="">
 				{t("denied")}

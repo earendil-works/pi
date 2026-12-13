@@ -15,16 +15,9 @@
 // picture viewer.
 
 import { ImageViewer, type ImageViewerItem, Text } from "@earendil-works/elanor-react";
-import { type SessionId, withTicks } from "@earendil-works/p4/v1";
+import type { SessionId } from "@earendil-works/p4/v1";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
-import {
-	type AssistantMessage,
-	type EntryRecord,
-	useHeld,
-	useLive,
-	useMessages,
-	useRegistry,
-} from "@earendil-works/p4/v1/web";
+import { type AssistantMessage, type EntryRecord, useHeld, useMessages, useRegistry } from "@earendil-works/p4/v1/web";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CallParts, DescriptionWords, OUTPUT_PART, StepEnd } from "./call-parts.tsx";
@@ -70,6 +63,9 @@ function Empty() {
 	);
 }
 
+/** A hold reading no member: the model follows the feed's view itself. */
+const NO_READ = [] as const;
+
 /** The run of `spot` once its conversation's feed is held (as the transcript holds it). */
 function HeldRun(props: {
 	readonly session: SessionId;
@@ -77,8 +73,8 @@ function HeldRun(props: {
 	readonly models: ConversationModels;
 }) {
 	const { session, spot } = props;
-	const live = useLive(useHeld(AgentConversation, { session, conversation: spot.conversation }));
-	const reader = withTicks(live, "read");
+	const feed = useHeld(AgentConversation, { session, conversation: spot.conversation }, NO_READ);
+	const reader = feed.kind === "ready" ? feed.held.can.read : undefined;
 	if (reader === undefined) return <Empty />;
 	// Read gives `view`, `entries` and `image`: the parts of the feed the model uses.
 	return <Run session={session} spot={spot} model={props.models.of(reader as unknown as FeedRef)} />;

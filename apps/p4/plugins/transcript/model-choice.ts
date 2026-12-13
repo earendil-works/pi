@@ -3,10 +3,10 @@
 // field says why, naming the thinking level when only it changed, else the model. The picker never hands over the
 // choice it shows (`ModelPicker`: picked again, it changes nothing).
 
-import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/p4/v1";
+import type { Context } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
-import { useErrorText, useMessages } from "@earendil-works/p4/v1/web";
+import { useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { ComposerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -53,13 +53,14 @@ export function useModelChoice(
 	if (pending !== undefined && showing === undefined) setPending(undefined);
 	const chosen = showing === undefined ? saved : showing.choice;
 	const dismiss = useCallback(() => setNotice(undefined), []);
-	// `useErrorText` and `t` may be new functions each render; read through a ref when a pick fails, so `choose` keeps
-	// its identity while an answer streams (the footer is memoized on it).
-	const errorText = useErrorText();
+	// A pick's call: its refusal in the reader's words.
+	const { run } = useAction();
+	// `t` may be a new function each render; read through a ref when a pick fails, so `choose` keeps its identity while
+	// an answer streams (the footer is memoized on it).
 	const { t } = useMessages(messages);
-	const latest = useRef({ errorText, t, models });
+	const latest = useRef({ t, models });
 	useLayoutEffect(() => {
-		latest.current = { errorText, t, models };
+		latest.current = { t, models };
 	});
 	const choose = useCallback(
 		(next: ModelChoice) => {
@@ -71,26 +72,25 @@ export function useModelChoice(
 			};
 			setPending(mine);
 			setNotice(undefined);
-			void setter(next, BACKGROUND_CONTEXT).then(
-				() => {
+			void run((ctx) => setter(next, ctx)).then((result) => {
+				if (result.kind === "done") {
 					// Taken: drop the pick's own choice from `over`. Else after picks medium, high, medium the pick stays
 					// pending while the row is medium and hides a later change back to high from outside.
 					setPending((now) =>
 						now === mine ? { ...mine, over: mine.over.filter((each) => !sameChoice(each, mine.choice)) } : now,
 					);
-				},
-				(error: unknown) => {
-					setPending((now) => (now === mine ? undefined : now));
-					// Names the pick: two picks in flight may both be refused, or one after a later pick was taken.
-					const { errorText, t, models } = latest.current;
-					const line = level
-						? t("levelRefused", next.thinking, errorText(error))
-						: t("modelRefused", modelName(models, next), errorText(error));
-					setNotice((now) => ({ text: now === undefined ? line : `${now.text}; ${line}`, onClose: dismiss }));
-				},
-			);
+					return;
+				}
+				setPending((now) => (now === mine ? undefined : now));
+				// Names the pick: two picks in flight may both be refused, or one after a later pick was taken.
+				const { t, models } = latest.current;
+				const line = level
+					? t("levelRefused", next.thinking, result.error)
+					: t("modelRefused", modelName(models, next), result.error);
+				setNotice((now) => ({ text: now === undefined ? line : `${now.text}; ${line}`, onClose: dismiss }));
+			});
 		},
-		[setter, chosen, saved, showing, dismiss],
+		[setter, chosen, saved, showing, dismiss, run],
 	);
 	return { chosen, notice, choose };
 }

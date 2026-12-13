@@ -1,7 +1,7 @@
 // The base probe's page: the page's one slot filled with what the base's page pieces' browser tests drive, chosen by
 // the address's `?probe=`: `component` (a component token rendered as written, one with no implementation rendering
 // nothing), `sheets` (two components opening sheets with one id, in `SheetFrame`; a sheet's address replaced in place
-// while it is open; two replaces or pushes in a row; the owners unmounted), `host` (`useLinks().open` under a view host provider),
+// while it is open; two replaces or pushes in a row; the owners unmounted), `host` (`useLinks().open` and `replace` under two providers, one with no `replace`),
 // `held` (two components holding one `Counter` through `useHeld`, unmounted and mounted again), `hosts` (one reader
 // moved from one Chord host to another: each render's host and value kept in `window.heldReads`), `refused` (two
 // readers of one hold the host refuses, its params outside the schema; hidden and one shown again), `viewport` (a
@@ -163,16 +163,23 @@ function SheetOwner({ name }: { readonly name: string }) {
 	);
 }
 
-/** A provider that records what its parts ask. */
+/** Two providers that record what their parts ask: one with `open` alone, one with `replace` too. */
 function HostProbe() {
 	const [recorded, setRecorded] = useState("");
-	const recording: ViewHost = {
-		open: (target, to) => setRecorded(`${target.workspace}:${to?.kind ?? "view"}`),
+	const opening: ViewHost = {
+		open: (target, to) => setRecorded(`open:${target.workspace}:${to?.kind ?? "view"}`),
+	};
+	const replacing: ViewHost = {
+		...opening,
+		replace: (target, to) => setRecorded(`replace:${target.workspace}:${to?.kind ?? "view"}`),
 	};
 	return (
 		<>
-			<ViewHostProvider value={recording}>
+			<ViewHostProvider value={opening}>
 				<OpenButton name="provided" />
+			</ViewHostProvider>
+			<ViewHostProvider value={replacing}>
+				<OpenButton name="replacing" />
 			</ViewHostProvider>
 			<p data-recorded>{recorded}</p>
 		</>
@@ -211,17 +218,19 @@ function ViewportReader() {
 	);
 }
 
-/** A button asking the nearest view host to open workspace `w2`'s Settings. */
+/** Buttons asking the nearest view host to open workspace `w2`'s Settings, and to replace what shows with it. */
 function OpenButton({ name }: { readonly name: string }) {
 	const links = useLinks();
+	const w2 = { kind: "workspace", workspace: "w2" as WorkspaceId } as const;
 	return (
-		<button
-			type="button"
-			data-open-target={name}
-			onClick={() => links.open({ kind: "workspace", workspace: "w2" as WorkspaceId }, { kind: "settings" })}
-		>
-			{name}
-		</button>
+		<>
+			<button type="button" data-open-target={name} onClick={() => links.open(w2, { kind: "settings" })}>
+				{name}
+			</button>
+			<button type="button" data-replace-target={name} onClick={() => links.replace(w2, { kind: "settings" })}>
+				{`${name} replace`}
+			</button>
+		</>
 	);
 }
 

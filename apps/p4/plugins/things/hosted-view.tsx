@@ -3,7 +3,7 @@
 // order where it resolves, `useViewOrder` with `where: "tab"`); here it is checked once more against what this reader
 // is offered, so a view not installed, not offered here or never nesting shows "Not available", naming nothing. A
 // hosted view never applies an app: apps draw the page's main area only. The view gets its route over the piece
-// (`useHostedRoute`). It renders inside the current `ViewHostProvider`, so a hosted part's `openTarget` reaches the
+// (`useHostedRoute`). It renders inside the current `ViewHostProvider`, so a hosted part's `useLinks().open` reaches the
 // nearest host, and inside `InHostedView`, so what belongs to the page's top view alone (the top bar's slot) knows it
 // is not. Each view is keyed by its target: a host showing another target remounts the view, so a draft, a selection
 // or an error of one target never shows for the next (the page's own view and every hosted pane alike).

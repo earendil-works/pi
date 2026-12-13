@@ -1,23 +1,25 @@
-// A person's unsent message (words and chips) per draft key, with the composer's notices about it. One store per
-// person and key (`DraftStore`) owns the draft. The store lives in page state, so a reload of this plugin finds it and
-// two composers of one draft (one transcript in two panes) show one value; the value is also in localStorage, so a
-// page load or a closed tab keeps it. A send refused after its composer went (a reload, a closed pane) still comes
-// back into the draft, before what was written since. After a reload of the plugin, an open draft keeps the old code's
-// store until the page loads again. Every change is written to localStorage at once: a 400 KB draft (a 5,000-line
-// paste) takes 1 ms to write, 2 ms with the CPU four times slower (Chrome), well inside a frame, so no write is
-// deferred and none is lost when the page goes. An emptied draft is removed from localStorage; an upload's chip is
-// never written (`uploads.ts`: a page load ends the upload).
+// A person's unsent message (words and chips) per draft key, with the composer's notices about it. Its data lives in a
+// page slot per person and key (`Drafts`), so a reload of this plugin finds it and new code acts on it, and two
+// composers of one draft (one transcript in two panes) show one value; what acts on it is this module's functions over
+// the slot (`DraftStore`, made per slot part by the running code). The value is also written to localStorage by this
+// plugin itself (its key per person and draft, never evicted for another's: an unsent draft is the person's), so a
+// page load or a closed tab keeps it, and a write storage refused is said (`unsaved`). Every change is written to
+// localStorage at once: a 400 KB draft (a 5,000-line paste) takes 1 ms to write, 2 ms with the CPU four times slower
+// (Chrome), well inside a frame, so no write is deferred and none is lost when the page goes. An emptied draft is
+// removed from localStorage; an upload's chip is never written (`uploads.ts`: a page load ends the upload). A send
+// refused after its composer went (a reload, a closed pane) still comes back into the draft, before what was written
+// since.
 //
 // p4 (Astra, round 2): refused sends come back in the order they were sent, also when answered out of order or with an
 // edit between them. A send not yet answered lives only in this page's memory: a page closed or loaded before it was
 // answered loses it, as p2 does.
 
-import { checkValue, type PersonId, type SessionId } from "@earendil-works/p4/v1";
+import { checkValue, type Host, type PersonId, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { usePageState } from "@earendil-works/p4/v1/web";
-import { useMemo } from "react";
+import { type SlotHandle, type SlotValue, slotOf, useHost } from "@earendil-works/p4/v1/web";
 import { Message } from "./chips.tsx";
 import { transcriptPlugin } from "./plugin.ts";
+import { transcriptWeb } from "./web-plugin.ts";
 
 /** A draft as the composer shows it. */
 export type Draft = {
@@ -61,20 +63,51 @@ export function conversationDraft(session: SessionId, conversation: Conversation
 	return `${session}/${conversation}`;
 }
 
-/** The store of `person`'s draft `draft`. */
+/** The store of `person`'s draft `draft` on this page: one per draft and running code. */
 export function useDraftStore(person: PersonId, draft: string): DraftStore {
-	const key = draftKey(person, draft);
-	// Each mount makes one (cheap: localStorage is read at the first `read`); page state keeps the first.
-	const made = useMemo(() => draftStore(key), [key]);
-	return usePageState(key, made)[0];
+	return draftStoreOf(useHost(), person, draft);
 }
+
+/** `person`'s draft `draft` on `host` (see `DraftStore`): one store per draft and running code. */
+function draftStoreOf(host: Host, person: PersonId, draft: string): DraftStore {
+	const key = draftKey(person, draft);
+	// See `Drafts`: a part only ever holds a `DraftData`, or nothing before its first read.
+	const handle = slotOf(host, Drafts, key) as unknown as SlotHandle<DraftData | undefined>;
+	let store = stores.get(handle);
+	if (store === undefined) {
+		store = draftStore(handle, key);
+		stores.set(handle, store);
+	}
+	return store;
+}
+
+/**
+ * Every draft's data, by person and draft key, from its first read on. Its messages are JSON (words, and chips whose
+ * mentions' subjects their types' schemas checked), which a mention's `unknown` subject hides from TypeScript: the slot
+ * is typed as any data, and read as `DraftData`.
+ */
+const Drafts = transcriptWeb.pageSlot<SlotValue>("drafts", { initial: undefined });
+
+/** One draft's data in `Drafts` (see the file's head). */
+type DraftData = Draft & {
+	/** What was put back since the last send (refused sends, messages taken back), in the order sent: the start. */
+	readonly restored: readonly Restored[];
+	/** How many sends were made: the next send's number is one more. */
+	readonly sends: number;
+};
+
+/**
+ * The stores of the running code, by slot part: made again by new code after a reload of the plugin, over the data
+ * the slot kept.
+ */
+const stores = new WeakMap<SlotHandle<DraftData | undefined>, DraftStore>();
 
 const COMPOSER = transcriptPlugin.id("composer");
 
 /**
- * The key of `person`'s draft `draft`, in page state and in localStorage, both shared by every plugin (of the page,
- * of the origin), so it starts with the plugin's name. A person's id (a UUID) holds no `:`; the draft's key, the
- * placing view's text, comes last, so whatever it holds the key stays one person's.
+ * The key of `person`'s draft `draft`, its slot part and its localStorage name (shared by every plugin of the origin,
+ * so it starts with the plugin's name). A person's id (a UUID) holds no `:`; the draft's key, the placing view's
+ * text, comes last, so whatever it holds the key stays one person's.
  */
 function draftKey(person: PersonId, draft: string): string {
 	return `${COMPOSER}:${person}:${draft}`;
@@ -86,59 +119,64 @@ const EMPTY: Message = [];
 type Restored = { readonly send: number; readonly message: Message };
 
 /**
- * A draft's store, starting from the draft stored under `storageKey`. localStorage is read at the first `read`, so a
- * store that page state does not keep (a remount's) never reads it.
+ * A draft's store over its slot part `handle`, starting from the draft stored under `storageKey` at its first read
+ * (localStorage is read only then: a store whose part the page has read before never reads it). The focus requests of
+ * a message taken back, and the sends started elsewhere already taken, are the running code's own, no data: a send
+ * started elsewhere and still unanswered across a reload of the plugin is taken again by a composer shown after it.
  */
-function draftStore(storageKey: string): DraftStore {
-	let kept: Draft | undefined;
-	let sends = 0;
-	/** What was put back since the last send (refused sends, messages taken back), in the order sent: the start. */
-	let restored: Restored[] = [];
-	const current = (): Draft => {
-		kept ??= { value: storedDraft(storageKey) ?? EMPTY, unsaved: false, failure: undefined };
-		return kept;
-	};
-	const subscribers = new Set<() => void>();
+function draftStore(handle: SlotHandle<DraftData | undefined>, storageKey: string): DraftStore {
 	const focusers = new Set<() => void>();
 	const taken = new WeakSet<Promise<unknown>>();
-	const change = (next: Draft) => {
-		kept = next;
-		for (const changed of subscribers) changed();
+	const current = (): DraftData => {
+		const kept = handle.read();
+		if (kept !== undefined) return kept;
+		const first: DraftData = {
+			value: storedDraft(storageKey) ?? EMPTY,
+			unsaved: false,
+			failure: undefined,
+			restored: [],
+			sends: 0,
+		};
+		// The part's first read, while nothing follows it yet (a reader reads before it subscribes): no one to tell.
+		handle.set(first);
+		return first;
 	};
-	const withValue = (value: Message): Draft => ({ ...current(), value, unsaved: !stored(storageKey, value) });
+	const change = (next: Partial<DraftData>) => handle.set({ ...current(), ...next });
+	/** `value`, written to localStorage: the change to the data. */
+	const withValue = (value: Message) => ({ value, unsaved: !stored(storageKey, value) });
 	/**
 	 * The draft with `message` put back at its start, among the messages put back still whole there in the order they
-	 * were sent (`send`: the number `sent` answered; 0: sent elsewhere, before them all).
+	 * were sent (`send`: the number `sent` answered; 0: sent elsewhere, before them all), and the messages put back now.
 	 */
-	const putBack = (message: Message, send: number): Message => {
+	const putBack = (message: Message, send: number): { readonly value: Message; readonly restored: Restored[] } => {
+		const draft = current();
 		// The messages put back before are kept in place while the draft still starts with them whole; an edit that
 		// changed them made them the person's own text.
-		const after = afterLines(current().value, restored);
-		if (after === undefined) restored = [];
-		const rest = after ?? current().value;
+		const after = afterLines(draft.value, draft.restored);
+		const restored = after === undefined ? [] : [...draft.restored];
+		const rest = after ?? draft.value;
 		const at = restored.findIndex((each) => each.send > send);
 		restored.splice(at === -1 ? restored.length : at, 0, { send, message });
-		return restored.reduceRight((below, each) => lines(each.message, below), rest);
+		return { value: restored.reduceRight((below, each) => lines(each.message, below), rest), restored };
 	};
 	return {
 		read: current,
-		subscribe: (changed) => {
-			subscribers.add(changed);
-			return () => {
-				subscribers.delete(changed);
-			};
-		},
+		subscribe: handle.subscribe,
 		edit: (value) => {
 			if (value !== current().value) change(withValue(value));
 		},
 		sent: () => {
-			restored = [];
-			change({ ...withValue(EMPTY), failure: undefined });
-			return ++sends;
+			const sends = current().sends + 1;
+			change({ ...withValue(EMPTY), failure: undefined, restored: [], sends });
+			return sends;
 		},
-		refused: (message, reason, send = 0) => change({ ...withValue(putBack(message, send)), failure: reason }),
+		refused: (message, reason, send = 0) => {
+			const { value, restored } = putBack(message, send);
+			change({ ...withValue(value), restored, failure: reason });
+		},
 		takenBack: (message) => {
-			change(withValue(putBack(message, 0)));
+			const { value, restored } = putBack(message, 0);
+			change({ ...withValue(value), restored });
 			for (const focus of focusers) focus();
 		},
 		onTakenBack: (focus) => {
@@ -147,9 +185,9 @@ function draftStore(storageKey: string): DraftStore {
 				focusers.delete(focus);
 			};
 		},
-		failed: (reason) => change({ ...current(), failure: reason }),
+		failed: (reason) => change({ failure: reason }),
 		dismiss: () => {
-			if (current().failure !== undefined) change({ ...current(), failure: undefined });
+			if (current().failure !== undefined) change({ failure: undefined });
 		},
 		take: (sent) => {
 			if (taken.has(sent)) return false;
