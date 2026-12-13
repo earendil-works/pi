@@ -3469,7 +3469,9 @@ builds it.
      - **The row with the flag:** being present everywhere and passing every Private place comes from the owner's
        Admin row at Pi, not the flag (the rules read rows only). So the row is written with the flag and removed with
        it in one commit; their other rows stay. Rejected: keeping the row on removal (a former owner would still pass
-       every Private place, and a row saying the owner flag set it would stand on a non-owner).
+       every Private place, and a row saying the owner flag set it would stand on a non-owner). Share and `Locate` show
+       an owner by that row (`from` Pi, set by the system as an owner), whatever nearer Admin row of theirs (a maker's,
+       a group's) gives the same rung; the rows stay as stored, so one taken off as owner shows that nearer row again.
      - **The machine's owner stays an owner** (`machineOwnerStays`), so the owner link always signs in an owner; since
        no owner is removed from the Pi, this one refusal is also the last-owner rule. The machine's owner's id is read
        from the owner mark once when the store opens: the mark never changes after the first start, so this is no
