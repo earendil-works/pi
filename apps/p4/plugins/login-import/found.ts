@@ -24,7 +24,7 @@ export type Deduped = { readonly rows: readonly FoundRow[]; readonly credentials
 type Row = Omit<Candidate, "source"> & { readonly sources: FoundSource[] };
 
 /** The order of places, among rows and in a row: the login shell's variable, the server's own, pi's `auth.json`. */
-const RANK = { env: 0, server: 1, pi: 2 } as const;
+const RANK = { shell: 0, server: 1, pi: 2 } as const;
 
 /** Deduplicates `candidates` into rows: one per provider and distinct key, the login shell's variable first. */
 export function dedupe(candidates: readonly Candidate[]): Deduped {
@@ -50,7 +50,7 @@ function samePlace(a: FoundSource, b: FoundSource): boolean {
 	switch (a.kind) {
 		case "pi":
 			return b.kind === "pi";
-		case "env":
+		case "shell":
 		case "server":
 			return b.kind === a.kind && b.variable === a.variable;
 	}

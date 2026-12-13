@@ -69,7 +69,7 @@ describe("the environment", () => {
 			[
 				{
 					providerType: "anthropic",
-					source: { kind: "env", variable: "ANTHROPIC_API_KEY" },
+					source: { kind: "shell", variable: "ANTHROPIC_API_KEY" },
 					secret: "sk-ant-env-1234",
 					credential: { type: "api_key", key: "sk-ant-env-1234" },
 				},
@@ -87,7 +87,7 @@ describe("the environment", () => {
 		assert.deepEqual(
 			(await readLogins(PROVIDERS, shell)).map(({ providerType, source, secret }) => [providerType, source, secret]),
 			[
-				["anthropic", { kind: "env", variable: "ANTHROPIC_API_KEY" }, "sk-ant-env-1234"],
+				["anthropic", { kind: "shell", variable: "ANTHROPIC_API_KEY" }, "sk-ant-env-1234"],
 				["openai", { kind: "server", variable: "OPENAI_API_KEY" }, "sk-oai-server-5555"],
 			],
 			"the login shell's, then the server's",
@@ -112,7 +112,7 @@ describe("the environment", () => {
 		assert.deepEqual(
 			(await readLogins(PROVIDERS, shell)).map(({ source, secret }) => [source, secret]),
 			[
-				[{ kind: "env", variable: "OPENAI_API_KEY" }, "sk-oai-shell-6666"],
+				[{ kind: "shell", variable: "OPENAI_API_KEY" }, "sk-oai-shell-6666"],
 				[{ kind: "server", variable: "OPENAI_API_KEY" }, "sk-oai-server-5555"],
 			],
 			"the login shell's key follows its variable; the server's other key is a place of its own",

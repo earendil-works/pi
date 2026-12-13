@@ -19,8 +19,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1564: an environment variable's place comes before auth.json",
 		file: `${L}/found.ts`,
-		find: '(source.kind === "env" ? 0 : 1);',
-		replace: '(source.kind === "env" ? 1 : 0);',
+		find: "const RANK = { shell: 0, server: 1, pi: 2 } as const;",
+		replace: "const RANK = { shell: 2, server: 1, pi: 0 } as const;",
 		tests: [`${L}/test/found.test.ts`],
 		fails: "the environment, then auth.json",
 	},
@@ -35,7 +35,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1564: what find read is used once",
 		file: `${L}/server.ts`,
-		find: "\t\t\t\t\tkept = undefined;\n",
+		find: "\t\t\t\t\tif (found !== undefined) kept = undefined;\n",
 		replace: "",
 		tests: [`${L}/test/server.test.ts`],
 		fails: "a second hold finds nothing, and says so",

@@ -31,7 +31,7 @@ function builtIn(id: string) {
 	return providerTypeOf(provider);
 }
 
-const env = (variable: string): FoundSource => ({ kind: "env", variable });
+const env = (variable: string): FoundSource => ({ kind: "shell", variable });
 const server = (variable: string): FoundSource => ({ kind: "server", variable });
 const PI: FoundSource = { kind: "pi" };
 

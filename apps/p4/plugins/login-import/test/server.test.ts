@@ -86,7 +86,7 @@ describe("finding logins", POSIX, () => {
 		assert.deepEqual(
 			found.map(({ providerType, last4, sources }) => [providerType, last4, sources]),
 			[
-				["anthropic", "1234", [{ kind: "env", variable: "ANTHROPIC_API_KEY" }]],
+				["anthropic", "1234", [{ kind: "shell", variable: "ANTHROPIC_API_KEY" }]],
 				["openai", "5678", [{ kind: "pi" }]],
 			],
 			"the login shell's key, then pi's key, each with where it was; pi's subscription not offered",

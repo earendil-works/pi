@@ -12,7 +12,7 @@ import { loginImportPlugin } from "./plugin.ts";
  * copy), or pi's `auth.json` (its login is a copy).
  */
 export const FoundSource = union([
-	obj({ kind: lit("env"), variable: str({ min: 1 }) }),
+	obj({ kind: lit("shell"), variable: str({ min: 1 }) }),
 	obj({ kind: lit("server"), variable: str({ min: 1 }) }),
 	obj({ kind: lit("pi") }),
 ]);

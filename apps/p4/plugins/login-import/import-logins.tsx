@@ -43,7 +43,7 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 	// Where a source is, as a row names it: a login shell's variable, one of Pi's own environment, or pi's auth.json.
 	const place = useCallback(
 		(source: FoundSource) =>
-			source.kind === "env"
+			source.kind === "shell"
 				? source.variable
 				: source.kind === "server"
 					? t("inServer", source.variable)
@@ -118,8 +118,8 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 
 /**
  * The name of the login row `row` makes: its provider's (`name`), and where it was first when another picked row is of
- * the same provider, so the two logins tell apart ("Anthropic · ANTHROPIC_API_KEY"); its key's last characters too
- * when that other row was first found at a place of the same name.
+ * the same provider, so the two logins tell apart ("Anthropic · ANTHROPIC_API_KEY"): two rows of one provider never
+ * share their first place (one value per variable per place, one key per provider in auth.json).
  */
 function loginName(
 	row: FoundRow,
@@ -128,12 +128,8 @@ function loginName(
 	place: (source: FoundSource) => string,
 ): string {
 	const first = row.sources[0];
-	if (first === undefined) return name;
-	const twins = picked.filter((other) => other.row !== row.row && other.providerType === row.providerType);
-	if (twins.length === 0) return name;
-	const where = place(first);
-	const same = twins.some((other) => other.sources[0] !== undefined && place(other.sources[0]) === where);
-	return same ? `${name} · ${where} · …${row.last4}` : `${name} · ${where}`;
+	const twin = picked.some((other) => other.row !== row.row && other.providerType === row.providerType);
+	return twin && first !== undefined ? `${name} · ${place(first)}` : name;
 }
 
 /**
@@ -162,8 +158,8 @@ const FoundRowView = memo(function FoundRowView(props: {
 			</SelectionControlAndLabel>
 			<div className={styles.detail}>
 				{first === undefined ? null : (
-					<Text data-login-import-follows={first.kind === "env" ? "" : undefined}>
-						{first.kind === "env"
+					<Text data-login-import-follows={first.kind === "shell" ? "" : undefined}>
+						{first.kind === "shell"
 							? `${t("keyEnding", row.last4)} · ${t("follows")}`
 							: first.kind === "server"
 								? `${t("keyEnding", row.last4)} · ${t("serverCopy")}`

@@ -28,7 +28,7 @@ export async function readLogins(providerTypes: readonly ProviderTypeId[], readS
 	const shell = await loginShellValues([...new Set([...variables.values()].flat())], readShell);
 	const found: Candidate[] = [];
 	for (const [values, kind] of [
-		[shell, "env"],
+		[shell, "shell"],
 		[process.env, "server"],
 	] as const) {
 		for (const [providerType, names] of variables) {
