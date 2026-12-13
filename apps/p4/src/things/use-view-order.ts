@@ -160,6 +160,9 @@ const LOADING = { kind: "loading" } as const;
 /** What the order reads of a workspace. */
 const INFO = ["info"] as const;
 
+/** What it reads of a bare row's workspace: nothing, its hold's ticks alone. */
+const TICKS_ONLY = [] as const;
+
 const DENIED = { kind: "denied" } as const;
 
 const SETTINGS = { kind: "settings" } as const;
@@ -173,10 +176,12 @@ const SETTINGS = { kind: "settings" } as const;
 function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 	const located = useLocate(owner === undefined || owner.kind === "workspace" ? undefined : locateOf(owner));
 	const bare = owner?.kind === "thing" && locatedThing(located)?.letIn === false;
-	// A workspace owner's own workspace; a bare row's, whose workspace ticks there decide its Settings face.
-	const workspace = owner?.kind === "workspace" || bare ? owner.workspace : undefined;
-	const hold = useWorkspace(workspace, INFO);
-	const info = hold.kind === "ready" && owner?.kind === "workspace" ? hold.held.data.info : undefined;
+	// A workspace owner's own workspace, read for its info; a bare row's, whose workspace ticks there decide its Settings
+	// face, read for nothing.
+	const ownHold = useWorkspace(owner?.kind === "workspace" ? owner.workspace : undefined, INFO);
+	const bareHold = useWorkspace(bare ? owner.workspace : undefined, TICKS_ONLY);
+	const held = (owner?.kind === "workspace" ? ownHold : bareHold).kind;
+	const info = ownHold.kind === "ready" ? ownHold.held.data.info : undefined;
 	const workspacePages = useRegistry(WorkspacePages);
 	const wide = useRegistry(WorkspaceViews);
 	const thingPages = useRegistry(ThingPages);
@@ -185,8 +190,8 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 	const groups = useRegistry(GroupViews);
 	const kind = owner?.kind;
 	return useMemo(
-		() => factsOf(kind, asked, located, hold, info, { workspacePages, wide, thingPages, shared, persons, groups }),
-		[kind, asked, located, hold, info, workspacePages, wide, thingPages, shared, persons, groups],
+		() => factsOf(kind, asked, located, held, info, { workspacePages, wide, thingPages, shared, persons, groups }),
+		[kind, asked, located, held, info, workspacePages, wide, thingPages, shared, persons, groups],
 	);
 }
 
@@ -205,7 +210,7 @@ function factsOf(
 	kind: Target["kind"] | undefined,
 	asked: string | undefined,
 	located: ReturnType<typeof useLocate>,
-	hold: Hold<typeof Workspace, typeof INFO>,
+	held: Hold<typeof Workspace>["kind"],
 	info: WorkspaceInfo | undefined,
 	{ workspacePages, wide, thingPages, shared, persons, groups }: OrderRegistries,
 ): Facts {
@@ -214,7 +219,7 @@ function factsOf(
 			return LOADING;
 		case "workspace": {
 			// An inert target (on the reader's path, not present there) shows no view: as denied.
-			if (hold.kind === "unavailable" || hold.kind === "failed" || info?.present === false) return DENIED;
+			if (held === "unavailable" || held === "failed" || info?.present === false) return DENIED;
 			if (info === undefined || workspacePages === undefined || wide === undefined) return LOADING;
 			const own = ownViews(workspacePages.get(info.kind)?.value.views ?? [], wide.byId);
 			return {
@@ -234,9 +239,9 @@ function factsOf(
 			const row = locatedThing(located);
 			if (row === undefined) return DENIED;
 			if (!row.letIn) {
-				if (hold.kind === "loading") return LOADING;
+				if (held === "loading") return LOADING;
 				// A bare row is only a manager's (Move, Hide or Share on it there: the management listing).
-				return { kind: "bare", manages: hold.kind === "ready" };
+				return { kind: "bare", manages: held === "ready" };
 			}
 			if (thingPages === undefined || shared === undefined) return LOADING;
 			return { kind: "thing", facts: thingFactsOf(row, asked, thingPages, shared) };

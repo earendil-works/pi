@@ -151,13 +151,16 @@ function nameOf(holder: Holder): string {
 	return caller.fn === "" ? caller.at : `${caller.fn} (${caller.at})`;
 }
 
-/** One frame of a V8 stack: its function's name (`""` for none), its file (no `file://`) and where in it. */
+/**
+ * One frame of a V8 stack: its function's name (`""` for none), its file (no `file://`) and where in it, line and column
+ * (a minified bundle's lines are long: the column finds the code).
+ */
 function frameOf(stackLine: string): { readonly fn: string; readonly file: string; readonly at: string } {
 	const line = stackLine.replace("file://", "");
 	const named = /^\s*at (?:async )?(\S+) \((.*):(\d+):(\d+)\)$/.exec(line);
-	if (named !== null) return { fn: named[1]!, file: named[2]!, at: `${named[2]}:${named[3]}` };
+	if (named !== null) return { fn: named[1]!, file: named[2]!, at: `${named[2]}:${named[3]}:${named[4]}` };
 	const bare = /^\s*at (?:async )?(.*):(\d+):(\d+)$/.exec(line);
-	if (bare !== null) return { fn: "", file: bare[1]!, at: `${bare[1]}:${bare[2]}` };
+	if (bare !== null) return { fn: "", file: bare[1]!, at: `${bare[1]}:${bare[2]}:${bare[3]}` };
 	return { fn: "", file: "", at: line.trim() };
 }
 
