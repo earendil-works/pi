@@ -6,9 +6,9 @@
 // the machine isn't given to), kept by the switches of the kind's thing in effect at the place (none in effect:
 // nothing).
 
-import { type Contract, idOf, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { type Contract, type IdOf, idOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";
-import { type HeldOutcome, useHeld, useLive, useRefState } from "@earendil-works/p4/v1/web";
+import { type Hold, useThing } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type ReactNode, useEffect } from "react";
 import type { SkillsKind, TemplatesKind } from "./contract.ts";
 import type { Switches } from "./offered.ts";
@@ -79,17 +79,17 @@ function Located<I>(
 /** What a server list at a location says: not read yet, failed, or found (`F`). */
 type ListState<F> = { readonly kind: "reading" } | { readonly kind: "failed" } | F;
 
-/** Whether the list at a location is refused the reader (no Use on the machine: refused, denied, withdrawn). */
-export function useRefused<C extends Contract>(held: HeldOutcome<C>): boolean {
-	const state = useRefState(held.kind === "held" ? held.ref : undefined);
-	return (
-		held.kind === "refused" || state?.kind === "ended" || (state?.kind === "failed" && state.cause.kind === "denied")
-	);
+/**
+ * Whether the list at a location is not the reader's to read (no Use on the machine: refused, denied, withdrawn) or
+ * can't be held: nothing is found there.
+ */
+export function refused(hold: { readonly kind: Hold<Contract>["kind"] }): boolean {
+	return hold.kind === "unavailable" || hold.kind === "failed";
 }
 
 /**
  * Reports, for the source's query, what `match` takes from the list `found` (kept by `switches`): nothing once it is
- * refused (`useRefused`) or failed, or no thing is in effect; still looking until both are in.
+ * `refused` or failed, or no thing is in effect; still looking until both are in.
  */
 export function useReportListed<I, F extends { readonly kind: "found" }>(
 	props: PlaceSourceProps<I>,
@@ -154,7 +154,11 @@ export function useSwitchesInEffect(
 ): Switches | null | undefined {
 	const row = useInEffect(workspace, kind);
 	const thing = row === undefined || row === null ? undefined : idOf(kind, row);
-	const ref = useLive(useHeld(kind.contract, thing === undefined ? undefined : { workspace, thing }));
-	const switches = useSwitches(ref === undefined ? undefined : withTicks(ref, "read"));
+	// Both kinds' contracts are one shape (Read gives `user` and `project`): held as the skills' for the types.
+	const hold = useThing(kind as typeof SkillsKind, workspace, thing as IdOf<typeof SkillsKind> | undefined, NO_READ);
+	const switches = useSwitches(hold.kind === "ready" ? hold.held.can.read : undefined);
 	return row === null ? null : switches;
 }
+
+/** The thing's hold reads no member: its switches are watched through Read. */
+const NO_READ = [] as const;

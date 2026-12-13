@@ -17,14 +17,7 @@
 // Anyone but an owner sees nothing (the object admits only an owner, so nobody else holds it).
 
 import { Button, Heading, InlineCode, Stack, Text } from "@earendil-works/elanor-react";
-import type {
-	ApplyRecord,
-	HostFailures,
-	PluginMarks,
-	PluginPath,
-	PluginRow,
-	RunningHost,
-} from "@earendil-works/p4/v1";
+import type { ApplyRecord, HostFailures, PluginMarks, PluginPath, PluginRow, RunningHost } from "@earendil-works/p4/v1";
 import { type ControlPlugins, failingPlugins, type PluginState, pluginState } from "@earendil-works/p4/v1/control";
 import {
 	ConfirmSheet,

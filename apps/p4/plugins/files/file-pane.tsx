@@ -33,11 +33,11 @@ export function FilePaneView({ session, route }: SidePartProps<FilesSpot | undef
 /** File `spot` of session `session`. */
 function SessionFile({ session, spot }: { readonly session: SessionId; readonly spot: FilesSpot }) {
 	const { t } = useMessages(messages);
-	const held = useMachineFiles(session, spot.machine);
+	const hold = useMachineFiles(session, spot.machine);
 	const side = useSessionSide();
 	return (
 		<section className={styles.pane} data-files-pane-file={spot.path}>
-			<HeldPart held={held}>
+			<HeldPart hold={hold}>
 				{(files) => (
 					<Spot files={files} path={spot.path}>
 						{(entry) =>

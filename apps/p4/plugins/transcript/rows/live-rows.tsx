@@ -3,18 +3,18 @@
 // ended for want of one), and an answer that failed.
 
 import { Notice } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type PersonId } from "@earendil-works/p4/v1";
+import type { PersonId } from "@earendil-works/p4/v1";
 import { inputAuthor, type SentMention } from "@earendil-works/p4/v1/harness";
 import {
 	type AssistantMessage,
 	CloseIcon,
 	EditIcon,
 	type EntryRecord,
-	useErrorText,
+	useAction,
 	useMe,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentProps, use, useState } from "react";
+import { type ComponentProps, use } from "react";
 import { saidValue } from "../chips.tsx";
 import { imagesOf, saidOf, textOf } from "../content.ts";
 import { conversationDraft, useDraftStore } from "../draft.ts";
@@ -74,33 +74,25 @@ function OwnQueued(props: {
 	readonly withdraw: NonNullable<TranscriptShared["withdraw"]>;
 }) {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
+	const action = useAction();
 	const { session, conversation } = useTranscript();
 	const draft = useDraftStore(props.person, conversationDraft(session, conversation));
-	const [taking, setTaking] = useState(false);
 	const { message, item, withdraw } = props;
-	const takeBack = (action: "edit" | "cancel") => {
-		setTaking(true);
-		withdraw(item, BACKGROUND_CONTEXT).then(
-			(result) => {
-				setTaking(false);
-				if (result === "gone") draft.failed(t("queuedGone"));
-				else if (action === "edit") draft.takenBack(saidValue(message.text, message.mentions ?? NO_MENTIONS));
-			},
-			(error: unknown) => {
-				setTaking(false);
-				draft.failed(errorText(error));
-			},
-		);
+	const takeBack = async (kind: "edit" | "cancel") => {
+		const result = await action.run((ctx) => withdraw(item, ctx));
+		if (result.kind === "failed") draft.failed(result.error);
+		else if (result.value === "gone") draft.failed(t("queuedGone"));
+		else if (kind === "edit") draft.takenBack(saidValue(message.text, message.mentions ?? NO_MENTIONS));
 	};
+	const taking = action.pending;
 	const actions: readonly MessageAction[] = [
-		{ key: "edit", label: t("editQueued"), icon: <EditIcon />, disabled: taking, onPress: () => takeBack("edit") },
+		{ key: "edit", label: t("editQueued"), icon: <EditIcon />, disabled: taking, onPress: () => void takeBack("edit") },
 		{
 			key: "cancel",
 			label: t("cancelQueued"),
 			icon: <CloseIcon />,
 			disabled: taking,
-			onPress: () => takeBack("cancel"),
+			onPress: () => void takeBack("cancel"),
 		},
 	];
 	return <UserMessage {...message} actions={actions} />;

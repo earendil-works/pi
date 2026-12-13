@@ -4,23 +4,15 @@
 // Private) and asks, waiting for the list rather than saying "nobody" before it came; switching it off writes at once.
 
 import type { ShareRow, WorkspaceId } from "@earendil-works/p4/v1";
-import {
-	ConfirmSheet,
-	RowNote,
-	useAction,
-	useMessages,
-	useWatch,
-	useWorkspace,
-	ValueRow,
-} from "@earendil-works/p4/v1/web";
+import { ConfirmSheet, RowNote, useAction, useMessages, ValueRow } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { useWorkspaceInfo } from "./workspace-info.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
 import { usePartyLabel, usePartyMark } from "./party-label.ts";
 import { RowList, SwitchRow } from "./rows.tsx";
 import { leavingOnPrivate } from "./share-order.ts";
 import type { ShareTicks } from "./share-ticks.ts";
+import { useWorkspaceInfo } from "./workspace-info.ts";
 
 /** `workspace`'s Private switch, `rows` its share list (see the file's head). */
 export function PrivateSwitch({

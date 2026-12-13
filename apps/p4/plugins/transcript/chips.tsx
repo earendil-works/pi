@@ -101,7 +101,8 @@ export function partsValue(parts: readonly SendPart[]): Message {
 	return parts.map((part) =>
 		typeof part === "string"
 			? part
-			: { kind: "mention", id: crypto.randomUUID(), label: part.label, type: part.type, subject: part.subject },
+			: // The editor's id of the chip: a key within the draft, never sent nor a stored record's id.
+				{ kind: "mention", id: crypto.randomUUID(), label: part.label, type: part.type, subject: part.subject },
 	);
 }
 
@@ -115,6 +116,7 @@ export function saidValue(text: string, mentions: readonly SentMention[]): Messa
 	for (const { type, subject, label, at, end } of mentions) {
 		if (at < from || text.slice(at, end) !== `@${label}`) continue;
 		if (at > from) value.push(text.slice(from, at));
+		// The editor's id of the chip: a key within the draft, never sent nor a stored record's id.
 		value.push({ kind: "mention", id: crypto.randomUUID(), label, type, subject });
 		from = end;
 	}
@@ -147,6 +149,7 @@ const MAX_PASTED_LINES = 10;
 export function pastedValue(text: string, label: (lines: number) => string): Message {
 	const lines = text.split("\n").length;
 	if (lines <= MAX_PASTED_LINES) return [text];
+	// The editor's id of the chip: a key within the draft, never sent nor a stored record's id.
 	return [{ kind: "paste", id: crypto.randomUUID(), label: label(lines), text }];
 }
 

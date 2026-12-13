@@ -336,11 +336,11 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${P}/test/credential-sign-ins.test.ts`],
 	},
 	{
-		rule: "the page keeps only the current references' rows",
+		rule: "a session's model rows are named as its list names them",
 		file: `${P}/contract.web.ts`,
-		find: "return new Map([...before].filter(([ref]) => current.has(ref)));",
-		replace: "return before;",
-		tests: [`${P}/test/contract.web.test.ts`],
+		find: "name: list.names[provider] ?? providerName,",
+		replace: "name: providerName,",
+		tests: [`${P}/test/contract.web.test.tsx`],
 	},
 	{
 		rule: "the search folds as names are",

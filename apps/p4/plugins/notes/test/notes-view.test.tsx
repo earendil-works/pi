@@ -19,7 +19,7 @@ import { type PageStandIns, pageStandIns, standIn, standInRows } from "@earendil
 import { useThing, type ViewRoute } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { Note, type NoteId, NotesKind } from "../contract.ts";
-import { NotesScreen } from "../notes-view.tsx";
+import { NOTES_READ, NotesScreen } from "../notes-view.tsx";
 
 const pi = ids.workspace("pi");
 const notebook = ids.thing("plans", NotesKind);
@@ -33,11 +33,11 @@ const NoteOrder = ordered(Note, { key: ["note"], order: ["writtenAt", "note"], d
 /** A view's route with no piece: `NotesScreen` has none. */
 const NO_ROUTE: ViewRoute<undefined> = { value: undefined, inner: [], go: () => {}, replace: () => {} };
 
-/** The notebook, held as its view's host holds it (its list followed), drawn by `NotesScreen`. */
+/** The notebook, held as its view's host holds it (reading its list), drawn by `NotesScreen`. */
 function Notebook() {
-	const held = useThing(NotesKind, pi, notebook, { follow: ["list"] });
-	return held.kind === "ready" ? (
-		<NotesScreen workspace={pi} thing={notebook} ref={held.ref} route={NO_ROUTE} />
+	const hold = useThing(NotesKind, pi, notebook, NOTES_READ);
+	return hold.kind === "ready" ? (
+		<NotesScreen workspace={pi} thing={notebook} held={hold.held} route={NO_ROUTE} />
 	) : null;
 }
 

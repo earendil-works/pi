@@ -16,13 +16,13 @@ export type Looked = { readonly at: EpochMs; readonly until: number };
 /** The terminals of `rows` but `shown` changed since the person last looked at them (see the file's head). */
 export function useUnseen(
 	rows: readonly TerminalRow[],
-	screens: readonly TerminalScreen[] | undefined,
+	screens: readonly TerminalScreen[],
 	shown: TerminalId | undefined,
 ): ReadonlySet<TerminalId> {
 	// The pane's memory: read while it renders, written once the render is in (`noteLooked`).
 	const looked = useRef(new Map<TerminalId, Looked>());
 	useEffect(() => {
-		if (screens !== undefined) noteLooked(looked.current, rows, screens, shown, performance.now());
+		noteLooked(looked.current, rows, screens, shown, performance.now());
 	}, [rows, screens, shown]);
 	return unseenOf(rows, screens, shown, looked.current, performance.now());
 }
@@ -33,7 +33,7 @@ export function useUnseen(
  */
 export function unseenOf(
 	rows: readonly TerminalRow[],
-	screens: readonly TerminalScreen[] | undefined,
+	screens: readonly TerminalScreen[],
 	shown: TerminalId | undefined,
 	looked: ReadonlyMap<TerminalId, Looked>,
 	now: number,
@@ -78,7 +78,7 @@ export function noteLooked(
 }
 
 /** When `row` last changed: its end once ended, else its program's last output (`undefined` without its screen). */
-function changedAt(row: TerminalRow, screens: readonly TerminalScreen[] | undefined): EpochMs | undefined {
+function changedAt(row: TerminalRow, screens: readonly TerminalScreen[]): EpochMs | undefined {
 	if (row.run.kind === "ended") return row.run.at;
-	return screens?.find((each) => each.terminal === row.terminal)?.outputAt;
+	return screens.find((each) => each.terminal === row.terminal)?.outputAt;
 }

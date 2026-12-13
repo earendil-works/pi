@@ -5,8 +5,9 @@
 // an unregistered app passes, another registered app ends it). `?app=`'s root: that run's top where the path picks the
 // same app, else none. Where a move or a link from an app goes (`appOfLink`): a workspace's own
 // registered Opens with's app, else the drawing app (none of its own, one naming a view or an unregistered app, a
-// thing); its address (`linkAddressOf`): a piece keeps the drawing app, no app drawing names none, no link while the
-// apps or a workspace's own Opens with aren't in.
+// thing). Where an arrival address lands (`arrivalOf`): `?from=` by that rule, an unregistered one naming none; with
+// the Settings face, `from`'s declared Settings piece, else the generic face; an app outright where registered (else
+// none, its piece dropped); a view and nothing named as they are; the path its rows' ids.
 // Home: `?app=` where registered, the install's default where registered, the first app, else none;
 // loading while the apps, or (with no registered choice) the install's default, are.
 
@@ -15,8 +16,9 @@ import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
 import "@earendil-works/p4/v1";
 import type { KindName, PathRow } from "@earendil-works/p4/v1";
-import { appOfLink, type RegisteredApp, type RegisteredApps } from "@earendil-works/p4/v1/web";
-import { linkAddressOf, pickApp, pickHomeApp } from "../../src/things/app-order.ts";
+import type { RegisteredApp, RegisteredApps } from "@earendil-works/p4/v1/web";
+import type { RouteOf } from "../../src/api/v1/web/route.ts";
+import { appOfLink, arrivalOf, pickApp, pickHomeApp } from "../../src/things/app-order.ts";
 
 /** An app with id `id`. */
 function app(id: string): RegisteredApp {
@@ -170,42 +172,83 @@ describe("where a move or a link from an app goes", () => {
 	});
 });
 
-describe("an app link's address", () => {
+describe("where an arrival address lands", () => {
+	const pi = row("pi", PI);
+	const lab = row("lab", TEAM);
+	const labBoard = opening(lab, "acme.board.app");
+	const target = { kind: "workspace", workspace: lab.workspace } as const;
+	const robot = { kind: "thing", workspace: lab.workspace, thing: ids.thing("robot") } as const;
+	const WITH_SETTINGS: RegisteredApp = { ...app("acme.herd.app"), settings: ["~settings"] };
+	const WITH = registered(CODING, BOARD, WITH_SETTINGS);
+	/** An arrival address's route. */
+	const at = (fields: Partial<RouteOf<"at">> = {}): RouteOf<"at"> => ({
+		kind: "at",
+		target,
+		face: NO_FACE,
+		from: undefined,
+		piece: [],
+		...fields,
+	});
+	/** The route `at` lands at over `rows`, as its full address's parts. */
+	const lands = (arrival: RouteOf<"at">, rows: readonly PathRow[]) => {
+		const { path, face, piece, stray } = arrivalOf(arrival, rows, WITH);
+		return { path, face, piece, stray };
+	};
 	const coding = { kind: "app", app: CODING.app } as const;
-	const pi = ids.workspace("pi");
-	const lab = ids.workspace("lab");
-	const path = [pi, lab];
-	const target = { kind: "workspace", workspace: lab } as const;
-	const opensBoard = { kind: "app", app: BOARD.app } as const;
+	const board = { kind: "app", app: BOARD.app } as const;
+	const herd = { kind: "app", app: WITH_SETTINGS.app } as const;
 
-	it("names the app the rule picks, the drawing app or the place's own", () => {
-		assert.equal(linkAddressOf({ target, path, opensWith: null }, coding, APPS), "/w/pi/lab?app=pi.coding.app");
-		assert.equal(
-			linkAddressOf({ target, path, opensWith: opensBoard }, coding, APPS),
-			"/w/pi/lab?app=acme.board.app",
-		);
+	it("from an app: the place's own registered app, else the app it was made in", () => {
+		assert.deepEqual(lands(at({ from: CODING.app }), [pi, lab]), {
+			path: ["pi", "lab"],
+			face: coding,
+			piece: [],
+			stray: false,
+		});
+		assert.deepEqual(lands(at({ from: CODING.app }), [pi, labBoard]).face, board);
+		assert.deepEqual(lands(at({ target: robot, from: CODING.app }), [pi, labBoard]).face, coding);
 	});
 
-	it("keeps a link carrying a piece in the drawing app, the piece being its own", () => {
-		const to = { target, path, opensWith: opensBoard, piece: ["~settings"] };
-		assert.equal(linkAddressOf(to, coding, APPS), "/w/pi/lab/-/~settings?app=pi.coding.app");
+	it("from an app no plugin registers: nothing named, the page resolving the target's defaults", () => {
+		assert.deepEqual(lands(at({ from: ids.view("gone.app") }), [pi, labBoard]).face, NO_FACE);
 	});
 
-	it("names no app where none draws: the page picks the path's app, the place's own first", () => {
-		assert.equal(linkAddressOf({ target, path, opensWith: opensBoard }, undefined, undefined), "/w/pi/lab");
+	it("a Settings face from an app: its declared Settings piece in it, else the generic face", () => {
+		const settings = { kind: "settings" } as const;
+		assert.deepEqual(lands(at({ face: settings, from: WITH_SETTINGS.app }), [pi, labBoard]), {
+			path: ["pi", "lab"],
+			face: herd,
+			piece: ["~settings"],
+			stray: false,
+		});
+		assert.deepEqual(lands(at({ face: settings, from: CODING.app }), [pi, lab]).face, settings);
+		assert.deepEqual(lands(at({ face: settings }), [pi, lab]).face, settings);
 	});
 
-	it("gives no link while the apps or the place's own Opens with aren't in", () => {
-		assert.equal(linkAddressOf({ target, path, opensWith: null }, coding, undefined), undefined);
-		assert.equal(linkAddressOf({ target, path, opensWith: undefined }, coding, APPS), undefined);
+	it("an app outright with its piece where registered, else nothing named and no piece", () => {
+		assert.deepEqual(lands(at({ face: board, piece: ["x"] }), [pi, lab]), {
+			path: ["pi", "lab"],
+			face: board,
+			piece: ["x"],
+			stray: false,
+		});
+		assert.deepEqual(lands(at({ face: { kind: "app", app: ids.view("gone.app") }, piece: ["x"] }), [pi, lab]), {
+			path: ["pi", "lab"],
+			face: NO_FACE,
+			piece: [],
+			stray: false,
+		});
 	});
 
-	it("names the drawing app for a thing, its Opens with not needed", () => {
-		const thing = { kind: "thing", workspace: lab, thing: ids.thing("robot") } as const;
-		assert.equal(
-			linkAddressOf({ target: thing, path, opensWith: undefined }, coding, APPS),
-			"/w/pi/lab/t/robot?app=pi.coding.app",
-		);
+	it("a view, and nothing named, as they are, with their piece", () => {
+		const view = { kind: "view", view: ids.view("pi.notes.notes") } as const;
+		assert.deepEqual(lands(at({ face: view, piece: ["n"] }), [pi, lab]).face, view);
+		assert.deepEqual(lands(at({ piece: ["n"] }), [pi, labBoard]), {
+			path: ["pi", "lab"],
+			face: NO_FACE,
+			piece: ["n"],
+			stray: false,
+		});
 	});
 });
 

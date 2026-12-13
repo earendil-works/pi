@@ -1,11 +1,12 @@
 // The notes kind's view (target §5, §24): a notebook's notes for every caller (each holds Read, which Write includes),
-// and for a writer an add box and each note's Edit and Delete, narrowed by tick (`withTicks`).
+// and for a writer an add box and each note's Edit and Delete, offered by tick (`held.can.write`). The view reads its
+// list (`read: ["list"]` on its registration), so its host draws it once the rows are in.
 // Authors show by name: a person's comes with the note, a session's agent is named under the hidden-names rule
 // (`useAgentName`, where an agent wrote it). A row renders again only when its note or the writer changes: the server
 // keeps an unchanged note's object, so a note added renders one row.
 
 import { Button, Form, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
-import { type EpochMs, type SessionId, withTicks } from "@earendil-works/p4/v1";
+import type { EpochMs, SessionId } from "@earendil-works/p4/v1";
 import {
 	DeleteIcon,
 	EditIcon,
@@ -14,22 +15,23 @@ import {
 	useAction,
 	useAgentName,
 	useMessages,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { memo, useMemo, useState } from "react";
 import type { Author, Note, NoteId, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./notes.module.css";
 
+/** What the view reads: its notes, in the hold's first answer. */
+export const NOTES_READ = ["list"] as const;
+
 /** The notebook: its notes for a reader, with an add box and each note's Edit and Delete for a writer. */
-export function NotesScreen({ ref }: ThingViewProps<typeof NotesKind>) {
-	// `read` is `undefined` without Read, `write` without Write (`withTicks` answers so, and while the hold fails). A
-	// caller let in holds a tick and Write gives Read, so a drawn view has `read`: the list needs no branch of its own.
-	const read = withTicks(ref, "read");
-	const write = withTicks(ref, "write");
-	// Watching starts the list read on the server.
-	const list = useWatch(read?.list);
-	const action = useAction();
+export function NotesScreen({ held }: ThingViewProps<typeof NotesKind, typeof NOTES_READ>) {
+	const { list } = held.data;
+	// `undefined` without Write: no add box, no Edit or Delete. A caller let in holds Read (Write gives it), whose
+	// `more` pages the list.
+	const write = held.can.write;
+	const more = held.can.read?.more;
+	const action = useAction(held);
 	const { run } = action;
 	const { t } = useMessages(messages);
 	// One function each while the writer and `run` stay: rows keep their props.
@@ -41,9 +43,7 @@ export function NotesScreen({ ref }: ThingViewProps<typeof NotesKind>) {
 	return (
 		<section className={styles.part}>
 			{write && <AddNote onAdd={(text) => action.run((ctx) => write.add({ text }, ctx))} />}
-			{list === undefined ? (
-				<Text className={styles.faded}>{t("loading")}</Text>
-			) : list.rows.length === 0 ? (
+			{list.rows.length === 0 ? (
 				<Text className={styles.faded}>{t("empty")}</Text>
 			) : (
 				<ul className={styles.rows}>
@@ -52,12 +52,12 @@ export function NotesScreen({ ref }: ThingViewProps<typeof NotesKind>) {
 					))}
 				</ul>
 			)}
-			{read && list?.moreAfter && (
+			{more && list.moreAfter && (
 				<Button
 					className={styles.more}
 					density="compact"
 					hierarchy="tertiary"
-					onClick={() => action.run((ctx) => read.more(ctx))}
+					onClick={() => action.run((ctx) => more(ctx))}
 				>
 					{t("more")}
 				</Button>

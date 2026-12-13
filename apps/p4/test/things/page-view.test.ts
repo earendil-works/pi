@@ -1,8 +1,8 @@
 // What the page still draws (`drawnPage`, `page-view.ts`): a decided page draws itself; while the next address loads,
 // the page drawn last, an app page only while the registry registers its app, re-resolved by id from the live
 // registry (a replaced registration draws the new one, a removed one nothing), never an older copy; while the address
-// an app page was drawn at turns unreadable in place, that app page the same way, but not for an open refused on the
-// screen; and the very same object back where nothing changed. In a browser: `test/drawn-page.test.ts`.
+// an app page was drawn at turns unreadable in place, that app page the same way, but not at another address (an arrival
+// address denied); and the very same object back where nothing changed. In a browser: `test/drawn-page.test.ts`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -106,12 +106,18 @@ describe("what the page still draws", () => {
 		assert.equal(drawnPage(LOADING, last, ELSEWHERE, registered()), LOADING);
 	});
 
-	it("keeps an app page while the address it was drawn at turns unreadable in place, not for a refused open", () => {
-		const unreadable: PageShown = { kind: "denied", refused: false };
+	it("keeps an app page while the address it was drawn at turns unreadable in place, not at another address", () => {
+		const unreadable: PageShown = { kind: "denied" };
 		assert.equal(drawnPage(unreadable, last, routeOf(lab), apps), last);
 		assert.equal(drawnPage(unreadable, last, ELSEWHERE, apps), unreadable, "another address: denied");
-		const refused: PageShown = { kind: "denied", refused: true };
-		assert.equal(drawnPage(refused, last, routeOf(lab), apps), refused);
+		const arrival: Route = {
+			kind: "at",
+			target: { kind: "workspace", workspace: ids.workspace("lab") },
+			face: { kind: "none" },
+			from: ids.view("acme.lab.app"),
+			piece: [],
+		};
+		assert.equal(drawnPage(unreadable, last, arrival, apps), unreadable, "an arrival address denied: Not available");
 	});
 
 	it("keeps what was drawn while the apps load", () => {

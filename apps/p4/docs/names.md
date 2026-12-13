@@ -56,9 +56,11 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | view | one way to show a target (thing, workspace, person, group); a kind has 0 to n | pane, panel |
 | app | draws the whole main area (`appView`) where the address names it or a place opens with it; a listed one (the default) is offered by the switcher, the app tiles and Opens with | view |
 | app choice | an app named in the address by `?app=<app>` (a switcher entry, a tile, a row's "Open in <App>"): moves from there stay in it until one reaches a workspace opening with another app | override, pick |
-| app link | a link an app builds to a target: in the app drawing the page, but a workspace whose own Opens with names another app opens in that app; moves go the same way (`appOfLink`, `useAppLinks`, `useOpenAppLink`) | |
+| app link | a link to a target from where it is drawn (`useLinks`): in the app drawing the page, but a workspace whose own Opens with names another app opens in that app; moves go the same way (`appOfLink`) | |
+| arrival address | a target's address by its ids alone, `/at/w/<ws>…` with `?from=<app>`, what a link writes; the page replaces it in place with the full address once the target's `Locate` answers | short link |
+| destination | where a link or a move to a target asks to go (`Destination`: the drawing app's piece, Settings, an app, a view, the target's defaults) | intent, face |
 | piece | a view's or app's own part of the address, after `/-/` | route state |
-| view host | the page part that resolves and draws a target's view (`useViewHost`, `HostedView`) | router |
+| view host | the page part that resolves and draws a target's view (`ViewHostProvider`, `HostedView`; `useLinks().open` asks the nearest) | router |
 | component | a React component offered to others (`<plugin>Web.component`), no `View` suffix (`PaneLayout`) | widget |
 | layout | the pane grid: splits, tabs, chips on a phone | |
 | chrome | the page's frame: title bar, app switcher, account, the phone's View sheet | shell |

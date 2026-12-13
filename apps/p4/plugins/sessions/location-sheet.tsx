@@ -24,10 +24,8 @@ import {
 	RowHeading,
 	useComponent,
 	useHeld,
-	useLive,
 	useMessages,
 	useThings,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { FolderPicker } from "@earendil-works/p4/v1/web/files";
@@ -83,6 +81,9 @@ export function LocationChoices({
 	);
 }
 
+/** What the choices read of the person's recent folders. */
+const FOLDERS = ["folders"] as const;
+
 /** The choosing state: the machines, then the chosen one's home, recent folders and Browse…. */
 function Choose({
 	workspace,
@@ -106,7 +107,8 @@ function Choose({
 	const { t } = useMessages(messages);
 	const machines = useMachines(workspace);
 	const home = useHome(workspace, machine);
-	const recent = useWatch(useLive(useHeld(RecentFolders, { machine }))?.folders);
+	const held = useHeld(RecentFolders, { machine }, FOLDERS);
+	const recent = held.kind === "ready" ? held.held.data.folders : undefined;
 	// This device first (it is the machine of a `null` value), then the others the person may use, by name.
 	const usable = (machines ?? []).filter((row) => row.usable);
 	const rows = [...usable.filter((row) => row.machine === device), ...usable.filter((row) => row.machine !== device)];

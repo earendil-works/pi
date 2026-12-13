@@ -11,7 +11,6 @@
 // effect, and none found. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
-import { withTicks } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	type MakeProps,
@@ -21,10 +20,7 @@ import {
 	type ThingSettingsProps,
 	useAction,
 	useHeld,
-	useLive,
 	useMessages,
-	useRefState,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { TemplatesKind, type TemplatesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -49,11 +45,11 @@ export function TemplatesMake(props: MakeProps<TemplatesSwitches>) {
  * The Settings part: the note and the switches, turned with Edit where the part isn't read-only, then the templates
  * they give at the place shown; nothing without Read.
  */
-export function TemplatesSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof TemplatesKind>) {
-	const action = useAction();
+export function TemplatesSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof TemplatesKind>) {
+	const action = useAction(held);
 	const { t } = useMessages(messages);
-	const switches = useSwitches(withTicks(ref, "read"));
-	const edit = readOnly ? undefined : withTicks(ref, "edit");
+	const switches = useSwitches(held.can.read);
+	const edit = readOnly ? undefined : held.can.edit;
 	if (switches === undefined) return null;
 	const set = edit?.set;
 	return (
@@ -86,10 +82,10 @@ function Templates({
 	heading,
 }: ListAt & { readonly switches: TemplatesSwitches }) {
 	const { t } = useMessages(messages);
-	const held = useHeld(TemplatesList, { workspace, machine, folder });
-	const state = useRefState(held);
-	const found = useWatch(useLive(held)?.templates);
-	if (state?.kind === "failed" && state.cause.kind === "denied") return <Line line="denied" />;
+	const hold = useHeld(TemplatesList, { workspace, machine, folder }, FOUND);
+	if (hold.kind === "unavailable") return <Line line="denied" />;
+	if (hold.kind === "failed") return <Line line="failed" />;
+	const found = hold.kind === "ready" ? hold.held.data.templates : undefined;
 	if (found === undefined || found.kind === "reading") return <Line line="reading" />;
 	if (found.kind === "failed") return <Line line="failed" />;
 	const { offered: templates, taken: skipped } = offered(found.templates, switches);
@@ -134,6 +130,9 @@ function TemplateRow({ template }: { readonly template: Template }) {
 	const lines = [template.name, template.description, hint, template.path].filter((line) => line !== "");
 	return <TextRow data={{ "data-templates-template": template.name }} empty="" text={lines.join("\n")} whole />;
 }
+
+/** What `Templates` reads of the list: what was found. */
+const FOUND = ["templates"] as const;
 
 /** Each heading's text. */
 const HEADINGS = { session: "templatesSession", new: "templatesNew" } as const;

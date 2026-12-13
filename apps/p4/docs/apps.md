@@ -7,10 +7,10 @@ Apps are page data: the server never reads them. Every app is global; a place pi
 | File (`apps/p4/`) | What it holds |
 | --- | --- |
 | `src/things/apps.ts` | `appView`, `AppProps`, the `Apps` registry (the base's, `/v1/web`) |
-| `src/things/app-order.ts` | `pickApp`, `pickHomeApp`, `appOfLink`, `linkAddressOf`: which app draws and where a move or a link goes, pure functions |
+| `src/things/app-order.ts` | `pickApp`, `pickHomeApp`, `appOfLink`, `arrivalOf`: which app draws and where a link or a move lands, pure functions |
 | `src/things/default-app.ts` | `DefaultApp`: the install's home app, set by an owner |
 | `src/things/page-view.ts` | the page host: resolves the address, writes what draws into it |
-| `src/things/view-host.ts` | `openTarget`, an app's links (`useAppLinks`) and an id-only target opened at the click (`useOpenAppLink`) |
+| `src/things/view-host.ts`, `src/things/destination.ts` | links and moves to a target (`useLinks`: `href`, `open`, `replace`; `Destination`) |
 | `plugins/chrome/switcher.ts` | the app switcher: Home and every listed app |
 | `plugins/things/app-cannot-show.tsx` | `AppCannotShow`: what an app shows for a place it can't show (the base's token, the things plugin's component) |
 | `plugins/coding/` | the app `pi.coding.app`, which Pi opens with (its starter pass) |
@@ -56,7 +56,7 @@ draws the first listed app (`pickHomeApp`); nothing to migrate.
 An app id is made by `<plugin>Plugin.app(name)` (`pi.coding.app`); a
 duplicate id is reported and stays with the first plugin by name (`src/things/apps.ts`; no registration checks whose
 name an id is: make yours unique with your plugin name), and the address carries it as page.md "The address and
-openTarget" says.
+links" says.
 
 ## Which app draws
 
@@ -74,7 +74,7 @@ First match (`pickApp`):
 /w/<pi>/<project>/<deploy-fix>/-/~settings?app=pi.coding.app             the app's piece: Deploy fix's Settings face
 /w/<pi>/<project>/<deploy-fix>?app=acme.board.app                       Board, from the switcher there
 /w/<pi>/<project>/<deploy-fix>?view=pi.transcript.session                the session's own view, no app
-/w/<pi>/<project>/<deploy-fix>/settings                                  the Settings face: replaced by the coding app's above
+/w/<pi>/<project>/<deploy-fix>/settings                                  the generic Settings face, no app
 ```
 
 The page host writes its pick into the address in place (no history step). Inert rows count: Kim, a guest of Deploy
@@ -102,36 +102,27 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   `route.go` (a history step) or `route.replace`, and hands `route.inner` to what it hosts. `parse` is a trust
   boundary: what it can't read is `undefined`, and the host falls back to the start. Prefix segments with `~`
   (`~settings`) so they never collide with an id that starts a hosted view's piece.
-- **Navigate by path** ([page.md "The address and openTarget"](page.md#the-address-and-opentarget)). Where a move or
-  a link from your app goes is one rule (`appOfLink`, below, "Where a move goes"): `openTarget` follows it, and so do
-  your links. Only the switcher and the tiles name an app whatever the target says.
-- **Links come from the rows you hold; a target known by id alone opens at the click.** Take `useAppLinks()` once per
-  list and give each row's link `linkTo({ target, path, opensWith, piece? })` from what you hold (a level's path and
-  children, a space's rows): it reads nothing. A row known by id alone (a toast's session, a kept terminal's session)
-  gets a button calling `useOpenAppLink()(target)`: one `Locate` at the click. That is the page's `openTarget` for an
-  app's link: always the page's host (never a `ViewHostProvider`'s), with your piece if you give one; code asking a
-  face (a view, Settings) or its host's own handling (an app's panes) calls `useViewHost().openTarget`. Why: a link that read while it renders would
-  hold one object per row, and nothing below the page bounds the holds a page makes, so a naive or broken list would
-  flood the server (target §21, "An app's links").
+- **Link and move by the target's ids** ([page.md "The address and links"](page.md#the-address-and-links)): `useLinks()`,
+  `links.href(target, to?)` for a link, `links.open(target, to?)` for a move, `links.replace(target, to?)` for a
+  correction in place. Where they go from your app is one rule (`appOfLink`, below, "Where a move goes"), applied when
+  the address arrives: a link reads nothing while it renders, so a list of links holds nothing (a hold per row would be
+  one server object per row, and nothing below the page bounds the holds a page makes). Only the switcher and the
+  tiles name an app whatever the target says.
 
   ```tsx
-  const linkTo = useAppLinks();            // once per list; the same function while the drawing app and the apps stay
-  const href = useLinkHref();
-  rows.map((row) => {
-    const to = linkTo({ target: row.target, path: row.path, opensWith: row.opensWith });
-    return to === undefined ? <span>{row.name}</span> : <a href={href(to)}>{row.name}</a>; // no link until it's known
-  });
-  const open = useOpenAppLink();           // a session known by id alone
-  <button onClick={() => open({ kind: "workspace", workspace: session })}>{name}</button>;
+  const links = useLinks();                // once per list; the same object while the drawing app and link base stay
+  rows.map((row) => <a key={row.workspace} href={links.href({ kind: "workspace", workspace: row.workspace })}>{row.name}</a>);
+  <a href={links.href(space, { kind: "piece", piece: route.format({ kind: "space", tab }) })}>{name}</a>; // stays here
+  links.open({ kind: "workspace", workspace: session });  // a session known by id alone: a move, the same rule
   ```
 
-  A link carrying your piece (`piece`) stays in your app; a session in a level passes `opensWith: null` (its own isn't
-  held there), as the coding rail does.
+  A link carrying your piece (`{ kind: "piece", piece }`) stays in your app; `{ kind: "app", app }` names another
+  outright ("Open in Coding"); `{ kind: "default" }` leaves your app for the target's defaults.
 - **Settings stay in your app.** Declare the piece that shows the focus's Settings face, `appView(self, { ..., route,
   settings: SETTINGS })` (the coding app's `{ kind: "settings" }`, `~settings`), and draw `<Settings target={focus}
-  titled="host" />` there. Then `openTarget(target, { kind: "settings" })` inside your app (your ⚙, the Settings face's
-  own rows) stays in it, and a `/settings` address of a place whose path picks your app is replaced in place by yours.
-  Without it the base's full-page Settings face shows, no app drawing it ("Apps ▾").
+  titled="host" />` there. Then `links.open(target, { kind: "settings" })` (and its `href`) from your app (your ⚙,
+  the Settings face's own rows) stays in it. Without it the base's full-page Settings face shows, no app drawing it
+  ("Apps ▾"); a `/settings` address is always that generic face.
 - **Where an app draws comes from Opens with:** `coding/starter.ts` sets Pi's Opens with to the coding app once per
   Pi, while it is `null`, and records that it decided, so an owner's later choice in Pi's Settings is never undone.
   Read then set, two steps: an owner changing it in the very instant of the plugin's first start is out of scope.
@@ -165,8 +156,9 @@ Two sentences:
   from them.
 
 In code: `appOfLink(choice, target, own, apps)` answers the app a move or a link goes to: the registered app a
-workspace's own Opens with names, else your `choice`. A target that moves under the page keeps its `?app=` (nobody
-moved the page). The coding rail's rows follow the same rule (target §20).
+workspace's own Opens with names, else your `choice`; the page applies it when a link's arrival address (`?from=` your
+app) lands, with the target's own Opens with from its `Locate` (`arrivalOf`). A target that moves under the page keeps
+its `?app=` (nobody moved the page). The coding rail's rows follow the same rule (target §20).
 
 ### The switcher
 
@@ -343,8 +335,8 @@ return <HostedView target={focus} view={pick.shown.entry.view} piece={route.inne
 **A workspace gear that leaves the app.**
 
 ```ts
-// wrong: the gear opens the full-page Settings face
-host.openTarget({ kind: "workspace", workspace: level }, { kind: "settings" });
+// wrong: the gear leaves the app for the place's defaults
+links.open({ kind: "workspace", workspace: level }, { kind: "default" });
 // right: the level's sheet in the app's piece ("All settings" leads to the face)
 route.go({ kind: "settings", section: undefined });
 ```

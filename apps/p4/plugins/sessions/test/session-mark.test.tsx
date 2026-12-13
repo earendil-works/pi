@@ -1,10 +1,10 @@
 // A session row's status mark (`session-mark.tsx`, `SessionMark`; target §20) on page stand-ins, in a Selection's rows
-// and a level's children as a sidebar draws them (the list takes the component once): each status drawn (failed before
-// working, working before unread, unread, idle as an empty slot), named by its status for assistive technology, a
-// failure's reason as its name and its tooltip under a pointer, nothing interactive in it; the reader's read mark set to
-// the newest answer turns unread to idle live; a list that takes the component once reads the components' registry
-// once however many rows it draws (Astra, round 1). Its look at both widths, light and dark, and the tooltip under a
-// real pointer: `session-mark.test.ts`, in a browser.
+// and a level's children as a sidebar draws them (the token per row): each status drawn (failed before working,
+// working before unread, unread, idle as an empty slot), named by its status for assistive technology, a failure's
+// reason as its name and its tooltip under a pointer, nothing interactive in it; the reader's read mark set to the
+// newest answer turns unread to idle live; a token per row draws at its row's first render, waiting on no read of the
+// components' registry however many rows come. Its look at both widths, light and dark, and the tooltip under a real
+// pointer: `session-mark.test.ts`, in a browser.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandInPlace } from "@earendil-works/p4/v1/testing/page";
-import { Components, componentOf, useComponent, useSelection, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { Components, componentOf, useSelection, useWorkspace } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { ReadAt, type SessionSummary, SessionWorkspace } from "../contract.ts";
 import { SessionMark } from "../contract.web.ts";
@@ -94,16 +94,15 @@ const TREE: StandInPlace = {
 	],
 };
 
-/** The Selection's rows under Team, each with its mark, the component taken once. */
+/** The Selection's rows under Team, each with its mark. */
 function Sessions() {
-	const Mark = useComponent(SessionMark);
 	const rows = useSelection(AllSessions, { workspace: team });
 	if (rows.kind !== "ready") return null;
 	return (
 		<ul data-rows="selection">
 			{rows.rows.map((row) => (
 				<li key={row.row} data-row={row.row}>
-					{Mark && <Mark row={row} />}
+					<SessionMark row={row} />
 					<span>{row.name}</span>
 				</li>
 			))}
@@ -111,18 +110,19 @@ function Sessions() {
 	);
 }
 
-/** Team's present children, each with its mark, the component taken once. */
+const CHILDREN = ["children"] as const;
+
+/** Team's present children, each with its mark. */
 function Children() {
-	const Mark = useComponent(SessionMark);
-	const held = useWorkspace(team, { follow: ["children"] });
-	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined);
-	if (children === undefined) return null;
+	const held = useWorkspace(team, CHILDREN);
+	if (held.kind !== "ready") return null;
+	const { children } = held.held.data;
 	return (
 		<ul data-rows="children">
 			{children.rows.map((child) =>
 				child.presence.kind === "present" ? (
 					<li key={child.workspace} data-row={child.workspace}>
-						{Mark && <Mark row={child.presence} />}
+						<SessionMark row={child.presence} />
 						<span>{child.name}</span>
 					</li>
 				) : null,
@@ -208,18 +208,18 @@ describe("a session row's status mark", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("reads the components' registry once for a list, not once per row (Astra, round 1)", async () => {
+	it("draws a token per row at the row's first render, waiting on no read of the components' registry", async () => {
 		const counted = countReads(page.host);
 		page.render(<Sessions />);
 		await waitFor(() => assert.ok(markIn("selection", working) !== undefined));
-		const before = counted.reads;
 		const more = ["s2", "s3", "s4"].map((id) => ids.workspace(id));
 		for (const [at, id] of more.entries()) {
 			page.behavior.addChild(team, { workspace: id, kind: SessionWorkspace.name, name: `More ${at}` });
 		}
 		page.behavior.setRows(AllSessions, team, [failed, failedUnread, idle, unread, working, ...more]);
 		await waitFor(() => assert.ok(more.every((id) => markIn("selection", id) !== undefined)));
-		assert.equal(counted.reads, before);
+		// Each row's token read the registry the page has already, in its first render: no asynchronous read.
+		assert.equal(counted.reads, 0);
 		assert.deepEqual(page.errors, []);
 	});
 });

@@ -62,6 +62,7 @@ import {
 	useHeld,
 	useKindGrouping,
 	useKindIcon,
+	useLinks,
 	useManagedThings,
 	useMe,
 	useMessages,
@@ -70,7 +71,6 @@ import {
 	useOpenThing,
 	useRegistry,
 	useSheet,
-	useLinks,
 	useWorkspace,
 	ValueRow,
 	VisibilityOffIcon,
@@ -87,9 +87,9 @@ import { ConfirmSheet } from "./row-sheet.tsx";
 import { SettingsUp } from "./settings-up.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";
-import { INFO, useWorkspaceInfo } from "./workspace-info.ts";
 import styles from "./thing-settings.module.css";
 import { PlaceName } from "./thing-title.tsx";
+import { INFO, useWorkspaceInfo } from "./workspace-info.ts";
 
 /** Workspace `workspace`'s Settings face, its Manage rows those `manage` names (see the file's head). */
 export function WorkspaceSettings({
