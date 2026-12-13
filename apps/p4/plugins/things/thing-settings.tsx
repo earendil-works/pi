@@ -531,6 +531,8 @@ function Confirm({
 			onClose={onClose}
 			onConfirm={async (ctx) => {
 				await onConfirm(ctx);
+				// The question ended under it (Back): the person is elsewhere now.
+				if (ctx.abortSignal?.aborted === true) return;
 				links.open({ kind: "workspace", workspace }, SETTINGS);
 			}}
 			text={t("deleteNote")}

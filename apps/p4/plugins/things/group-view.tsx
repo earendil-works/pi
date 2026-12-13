@@ -494,7 +494,8 @@ function DeleteGroup({
 					onClose={() => setAsking(false)}
 					onConfirm={async (ctx) => {
 						await share.removeGroup({ group: info.group }, ctx);
-						links.open({ kind: "workspace", workspace }, SETTINGS);
+						// The question ended under it (Back): the person is elsewhere now.
+						if (ctx.abortSignal?.aborted !== true) links.open({ kind: "workspace", workspace }, SETTINGS);
 					}}
 					text={t("deleteGroupText", info.name, count)}
 					title={t("deleteTitle", info.name)}

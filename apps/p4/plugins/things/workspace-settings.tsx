@@ -823,8 +823,9 @@ function Manage({
 					onConfirm={async (ctx) => {
 						const parent = info.parent;
 						await move.removeWorkspace({ workspace }, ctx);
-						// The place is gone: its Settings show the place above it.
-						if (parent !== null) links.open({ kind: "workspace", workspace: parent });
+						// The place is gone: its Settings show the place above it, unless the question ended under it (Back).
+						if (parent !== null && ctx.abortSignal?.aborted !== true)
+							links.open({ kind: "workspace", workspace: parent });
 					}}
 					text={t("deletePlaceText")}
 					title={t("deleteTitle", info.name)}
