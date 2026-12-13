@@ -22,8 +22,8 @@ cd "$(dirname "$0")/.."
 ./scripts/build-app.sh
 ./scripts/sign-app.sh build/Pi.app
 ./scripts/smoke-app.sh build/Pi.app
-# Derived data of its own, with no Debug products: XCTest points the app's DYLD_FRAMEWORK_PATH and DYLD_LIBRARY_PATH
-# at the products folder, and an ad hoc app without the hardened runtime honours them.
+# Derived data of its own, with no Debug products, besides the test emptying the DYLD_ paths XCTest points at them
+# (README, "Starting the Pi"). TEST_RUNNER_PI_APP names the app just built, also when the environment names another.
 TEST_RUNNER_PI_APP="$PWD/build/Pi.app" xcodebuild test -scheme Pi -testPlan PackagedApp \
 	-destination 'platform=macOS,arch=arm64' -derivedDataPath build/apptests
 du -sh build/Pi.app

@@ -6,15 +6,18 @@ import XCTest
 /// The packaged app (`build/Pi.app`, else the one `PI_APP` names) in a home of its own, and the Pi it starts there,
 /// which end with the test runner.
 ///
-/// The home is a short root `/private/tmp/p4app-XXXX`, as a socket's path has at most 103 bytes (`/tmp`'s resolved
-/// path, which the processes the app starts run from). The app is launched with `CFFIXED_USER_HOME` set to it, so
-/// its runtime copy and its WebKit data go there, and with `-PiDataDirectory <root>/pi`: its `p4 start` runs in the
-/// login shell's real `HOME`, and would start the person's own default Pi without it. So every process of the test
-/// names the root: the app by that argument, the Pi's Node, its supervisor, workers and a `p4 start` under way by
-/// their executable in the root's runtime copy.
+/// The home is a short root `/private/tmp/p4app-XXXX`, as a socket's path has at most 103 bytes. The app is launched
+/// with `CFFIXED_USER_HOME` set to it, so its runtime copy and its WebKit data go there, and with `-PiDataDirectory
+/// <root>/pi`: its `p4 start` runs in the login shell's real `HOME`, and would start the person's own default Pi
+/// without it. The root is `/tmp`'s real path because `proc_pidpath` gives a process's executable by its real path,
+/// which `server()` compares. The app names the root without `/private` (Foundation drops it from the home folder):
+/// what it runs from the copy (`p4 start`, `p4 status`, Node's first run) has `/tmp/…` as its first argument, what
+/// those start (the Pi's supervisor, server and workers, esbuild) `/private/tmp/…`.
 ///
 /// A bash wrapper whose stdin the runner holds ends them: when the runner closes the pipe or ends in any way, SIGKILL
-/// included, the wrapper kills every process that names the root and removes the root.
+/// included, the wrapper kills the root's own processes and removes the root. Those are the processes whose first
+/// argument is a path in the root, with or without `/private`, and the app launched with `-PiDataDirectory <root>/pi`;
+/// a person's `tail -f <root>/…` is left alone.
 @MainActor
 final class PackagedApp {
 	/// The home the app is launched in.
@@ -27,12 +30,6 @@ final class PackagedApp {
 		self.wrapper = wrapper
 		self.input = input
 	}
-
-	/// The app under test: `PI_APP` (to xcodebuild: `TEST_RUNNER_PI_APP`), else this checkout's `build/Pi.app`.
-	static let url = URL(
-		filePath: ProcessInfo.processInfo.environment["PI_APP"]
-			?? URL(filePath: #filePath).appending(path: "../../../build/Pi.app").standardized.path,
-		directoryHint: .isDirectory)
 
 	/// A new root (private to this user, as `mkdtemp` makes it), and the wrapper that removes it.
 	static func make() throws -> PackagedApp {
@@ -62,30 +59,49 @@ final class PackagedApp {
 		return PackagedApp(root: root, wrapper: wrapper, input: input)
 	}
 
-	/// The wrapper, run as `bash -c <script> p4app <root>`.
+	/// The wrapper, run as `bash -c <script> p4app <root>`; exits 1 when a process of the root or the root itself is
+	/// left.
 	///
-	/// Its own arguments name the root without the trailing slash, so `pkill` never matches the wrapper. It kills
-	/// until no process is left (a supervisor may start a server meanwhile), for 10 s at most; npm leaves read-only
-	/// folders (0555), which are made writable for the removal.
+	/// It kills until a round finds none (a supervisor may start a server meanwhile), for 10 s at most. While
+	/// `<root>/launching` is there, a launch was under way: its app may still come, so the wrapper sweeps until it came
+	/// and was killed, for 120 s at most, longer than XCUIAutomation waits for a launch. npm leaves read-only folders
+	/// (0555), which are made writable for the removal.
 	private static let wrapperScript = #"""
-		root=$1
+		root=$1 launching=$1/launching pi="^(/private)?${1#/private}/"
 		exec >/dev/null 2>&1
 		cat
+		limit=10
+		[ -e "$launching" ] && limit=120
 		SECONDS=0
-		while pkill -KILL -f -- "$root/" && [ $SECONDS -lt 10 ]; do
+		while [ $SECONDS -lt $limit ]; do
+			killed=no
+			pkill -KILL -U "$UID" -f -- "$pi" && killed=yes
+			pkill -KILL -U "$UID" -f -- "-PiDataDirectory $root/pi" && killed=yes && rm -f "$launching"
+			[ $killed = no ] && [ ! -e "$launching" ] && break
 			sleep 0.1
 		done
+		pgrep -U "$UID" -f -- "$pi|-PiDataDirectory $root/pi" && exit 1
 		find "$root" -type d ! -perm -u+w -exec chmod u+w {} +
 		rm -rf "$root"
+		[ ! -e "$root" ]
 		"""#
 
 	/// The app, set to launch in the root on its Pi there.
 	func application() -> XCUIApplication {
-		let app = XCUIApplication(url: Self.url)
+		let app = XCUIApplication(url: url)
 		app.launchEnvironment["CFFIXED_USER_HOME"] = root.path
+		// XCTest points these at the test products, and an ad hoc app without the hardened runtime honours them.
+		app.launchEnvironment["DYLD_FRAMEWORK_PATH"] = ""
+		app.launchEnvironment["DYLD_LIBRARY_PATH"] = ""
 		app.launchArguments = ["-PiDataDirectory", data, "-ApplePersistenceIgnoreState", "YES"]
 		return app
 	}
+
+	/// The app under test: `PI_APP` (to xcodebuild: `TEST_RUNNER_PI_APP`), else this checkout's `build/Pi.app`.
+	private let url = URL(
+		filePath: ProcessInfo.processInfo.environment["PI_APP"]
+			?? URL(filePath: #filePath).appending(path: "../../../build/Pi.app").standardized.path,
+		directoryHint: .isDirectory)
 
 	/// The Pi's data directory.
 	private var data: String { root.appending(path: "pi").path }
@@ -93,36 +109,40 @@ final class PackagedApp {
 	/// Launches `app` once no other app with its bundle id runs, and returns its instance's pid.
 	///
 	/// Another one would be ended by the launch when it is at the same path, and else make the launch fail after a
-	/// minute and a half ("does not have a process ID").
+	/// minute and a half ("does not have a process ID"). `<root>/launching` tells the wrapper while the launch is
+	/// under way.
 	///
-	/// - Throws: `Failure` naming the others, or unless exactly one instance runs on the root afterwards.
+	/// - Throws: `Failure` naming the others, or unless exactly one instance runs afterwards.
 	func launch(_ app: XCUIApplication) throws -> pid_t {
-		let others = NSRunningApplication.runningApplications(withBundleIdentifier: "com.earendil.pi.dev")
+		let id = try XCTUnwrap(Bundle(url: url)?.bundleIdentifier, "no bundle id in \(url.path)")
+		let others = Self.running(id)
 		guard others.isEmpty else {
 			let named = others.map { "\($0.processIdentifier) \($0.bundleURL?.path ?? "?")" }
-			throw Failure("quit the other com.earendil.pi.dev apps first: \(named.joined(separator: ", "))")
+			throw Failure("quit the other \(id) apps first: \(named.joined(separator: ", "))")
 		}
+		let launching = root.appending(path: "launching")
+		try Data().write(to: launching)
 		app.launch()
-		let pids = instances()
-		guard pids.count == 1 else { throw Failure("\(pids.count) instances of the app on \(data)") }
-		return pids[0]
+		// The list follows launches on the main run loop, which the wait runs.
+		let found = XCTNSPredicateExpectation(
+			predicate: NSPredicate { _, _ in Self.running(id).count == 1 }, object: nil)
+		_ = XCTWaiter.wait(for: [found], timeout: 10)
+		let launched = Self.running(id)
+		guard launched.count == 1 else { throw Failure("\(launched.count) instances of \(id) after the launch") }
+		try FileManager.default.removeItem(at: launching)
+		return launched[0].processIdentifier
 	}
 
-	/// The processes launched with `-PiDataDirectory <root>/pi`: the root is this run's, so only its app has it.
-	private func instances() -> [pid_t] {
-		var pids = [pid_t](repeating: 0, count: 16384)
-		let count = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size)))
-		return pids.prefix(max(count, 0)).filter { pid in
-			guard pid > 0, let arguments = arguments(of: pid) else { return false }
-			return zip(arguments, arguments.dropFirst()).contains { $0 == "-PiDataDirectory" && $1 == data }
-		}
+	/// The apps running with bundle id `id`; not one that ended, which the list can still show after a quit.
+	private nonisolated static func running(_ id: String) -> [NSRunningApplication] {
+		NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { kill($0.processIdentifier, 0) == 0 }
 	}
 
 	/// The server pid of the Pi on the root's data directory, once both it and its supervisor run the Node of the
 	/// runtime copy in the root.
 	///
 	/// - Throws: `Failure` when there is no copy, `p4 status` fails or names no supervisor, or one of them runs
-	///   another executable.
+	///   another executable; `Process.run()`'s error when the copy's Node does not start.
 	func server() throws -> pid_t {
 		let runtime = root.appending(path: "Library/Application Support/Pi/Runtime", directoryHint: .isDirectory)
 		let keys = (try? FileManager.default.contentsOfDirectory(atPath: runtime.path)) ?? []
@@ -163,10 +183,12 @@ final class PackagedApp {
 	/// The Pi's server log, if it wrote one.
 	var serverLog: String? { try? String(contentsOf: root.appending(path: "pi/logs/server.log"), encoding: .utf8) }
 
-	/// Ends every process of the root and returns once the wrapper removed it.
-	func end() {
+	/// Ends every process of the root and returns once the wrapper removed it; what is left, if anything.
+	func end() -> String? {
 		try? input.fileHandleForWriting.close()
 		wrapper.waitUntilExit()
+		guard wrapper.terminationStatus != 0 else { return nil }
+		return "the wrapper \(wrapper.processIdentifier) left a process of \(root.path) or the root itself"
 	}
 
 	/// Why the test cannot run the app.
@@ -185,21 +207,6 @@ private func path(of pid: pid_t) -> String? {
 	return String(decoding: buffer.prefix(Int(length)), as: UTF8.self)
 }
 
-/// The arguments `pid` runs with, its executable's path first (`KERN_PROCARGS2`); nil for a process this user may not
-/// read.
-private func arguments(of pid: pid_t) -> [String]? {
-	var size = 0
-	var name: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
-	guard sysctl(&name, 3, nil, &size, nil, 0) == 0, size > 4 else { return nil }
-	var buffer = [UInt8](repeating: 0, count: size)
-	guard sysctl(&name, 3, &buffer, &size, nil, 0) == 0, size > 4 else { return nil }
-	// argc, the executable's path, its padding, then argc strings, each ended by a NUL.
-	let count = Int(buffer.withUnsafeBytes { $0.load(as: Int32.self) })
-	let strings = buffer[4..<size].split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
-	guard strings.count > count else { return nil }
-	return Array(strings[1...count])
-}
-
 /// The app's log lines of its windows and its start, as `log stream` gives them, from when it started.
 @MainActor
 final class AppLog {
@@ -207,10 +214,11 @@ final class AppLog {
 	private let lines = Lines()
 
 	/// Starts the stream and waits until it streams.
-	init() async throws {
+	init() throws {
 		stream.executableURL = URL(filePath: "/usr/bin/log")
 		stream.arguments = [
-			"stream", "--style", "ndjson", "--level", "info", "--predicate",
+			// The timeout ends a stream whose runner was killed.
+			"stream", "--style", "ndjson", "--level", "info", "--timeout", "20m", "--predicate",
 			#"subsystem == "com.earendil.pi" AND (category == "window" OR category == "local-pi")"#,
 		]
 		let pipe = Pipe()
@@ -221,15 +229,24 @@ final class AppLog {
 			lines.read(data)
 		}
 		try stream.run()
-		guard await XCTWaiter.fulfillment(of: [lines.streaming], timeout: 30) == .completed else {
+		guard XCTWaiter.wait(for: [lines.streaming], timeout: 30) == .completed else {
 			stream.terminate()
 			throw PackagedApp.Failure("`log stream` did not start")
 		}
 	}
 
-	/// When `pid` first logged a message starting with `prefix`, if it did.
-	nonisolated func time(of prefix: String, by pid: pid_t) -> Date? {
-		lines.lines.first { $0.processID == pid && $0.eventMessage.hasPrefix(prefix) }?.at
+	/// Whether `pid` logged a message starting with `prefix`.
+	nonisolated func logged(_ prefix: String, by pid: pid_t) -> Bool {
+		line(prefix, by: pid) != nil
+	}
+
+	/// When `pid` first logged a message starting with `prefix`; nil when it did not, or its time does not parse.
+	func time(of prefix: String, by pid: pid_t) -> Date? {
+		line(prefix, by: pid)?.at
+	}
+
+	private nonisolated func line(_ prefix: String, by pid: pid_t) -> Lines.Line? {
+		lines.lines.first { $0.processID == pid && $0.eventMessage.hasPrefix(prefix) }
 	}
 
 	/// What the instances `pids` logged, for a failure's report.

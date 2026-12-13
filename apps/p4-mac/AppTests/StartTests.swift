@@ -16,23 +16,25 @@ final class StartTests: XCTestCase {
 	/// The instances this test launched, whose log lines a failure attaches.
 	private var launched: Set<pid_t> = []
 
+	// A failure recorded in an async method while `continueAfterFailure` is off hangs the run (Xcode 27.2): it is
+	// turned off only for the test, which is not async.
 	override func setUp() async throws {
-		continueAfterFailure = false
 		packaged = try PackagedApp.make()
-		log = try await AppLog()
+		log = try AppLog()
+		continueAfterFailure = false
 	}
 
 	override func tearDown() async throws {
+		continueAfterFailure = true
 		if testRun?.hasSucceeded == false {
 			add(XCTAttachment(string: log?.text(of: launched) ?? ""))
 			if let server = packaged?.serverLog { add(XCTAttachment(string: server)) }
 			add(XCTAttachment(screenshot: XCUIScreen.main.screenshot()))
 		}
 		log?.stop()
-		packaged?.end()
+		if let left = packaged?.end() { XCTFail(left) }
 	}
 
-	// Not async: an async test that fails with `continueAfterFailure` off never reaches its tearDown (Xcode 27.2).
 	func testTheAppStartsItsPiWhichOutlivesItsQuitAndServesItsNextLaunch() throws {
 		let packaged = try XCTUnwrap(packaged)
 		let log = try XCTUnwrap(log)
@@ -42,7 +44,7 @@ final class StartTests: XCTestCase {
 		let first = try packaged.launch(app)
 		launched.insert(first)
 		// A new Pi builds its page at its first request: up to minutes on a loaded machine.
-		let firstShown = pageShown(in: app, by: first, within: 300, log)
+		let firstShown = try pageShown(in: app, by: first, within: 300, log)
 		// The server's pid, once it and its supervisor are found running the Node of the copy in the root.
 		let server = try packaged.server()
 		print(
@@ -57,10 +59,10 @@ final class StartTests: XCTestCase {
 		let secondLaunch = Date()
 		let second = try packaged.launch(app)
 		launched.insert(second)
-		let secondShown = pageShown(in: app, by: second, within: 120, log)
+		let secondShown = try pageShown(in: app, by: second, within: 120, log)
 		// `p4 start` on a running Pi keeps its server too: the app's own log says it attached and started nothing.
-		XCTAssertNotNil(log.time(of: "local Pi: attached", by: second), "the second launch attached")
-		XCTAssertNil(log.time(of: "local Pi: starting", by: second), "the second launch started no Pi")
+		XCTAssertTrue(log.logged("local Pi: attached", by: second), "the second launch attached")
+		XCTAssertFalse(log.logged("local Pi: starting", by: second), "the second launch started no Pi")
 		XCTAssertEqual(try packaged.server(), server, "the second launch used the running Pi")
 		print(
 			"start: the second launch used the running Pi, the page shown "
@@ -71,15 +73,18 @@ final class StartTests: XCTestCase {
 	///
 	/// p4's page is in the accessibility tree only once the cover went; the log line comes after every other line of
 	/// the start.
-	private func pageShown(in app: XCUIApplication, by pid: pid_t, within seconds: TimeInterval, _ log: AppLog) -> Date
-	{
+	///
+	/// - Throws: when the line's time does not parse.
+	private func pageShown(
+		in app: XCUIApplication, by pid: pid_t, within seconds: TimeInterval, _ log: AppLog
+	) throws -> Date {
 		let logged = XCTNSPredicateExpectation(
-			predicate: NSPredicate { _, _ in log.time(of: "window: shown", by: pid) != nil }, object: nil)
+			predicate: NSPredicate { _, _ in log.logged("window: shown", by: pid) }, object: nil)
 		let shown =
 			app.windows.firstMatch.webViews["Pi"].waitForExistence(timeout: seconds)
 			&& XCTWaiter.wait(for: [logged], timeout: 10) == .completed
 		XCTAssertTrue(shown, "the page was never shown")
-		return log.time(of: "window: shown", by: pid) ?? Date()
+		return try XCTUnwrap(log.time(of: "window: shown", by: pid), "the time of `window: shown`")
 	}
 
 	/// Prints how long the start's steps took, from the log of the instance `pid`: the copy, Node's first run,

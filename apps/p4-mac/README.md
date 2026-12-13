@@ -217,16 +217,16 @@ the Windows app, and a start is the Pi's, which all its windows share.
   more).
 
 `AppTests/StartTests.swift` checks it end to end on the packaged app (the `PackagedApp` test plan, which
-`package-app.sh` runs; it takes the screen, as the UI tests do): launched in a home of its own, `/tmp/p4app-XXXX`
-(`CFFIXED_USER_HOME`), on a data directory there, the app copies its runtime into that home, starts p4 from the copy and
-shows the page; the Pi outlives its ⌘Q; the next launch uses it (its log says it attached). It prints how long each step
-took. When the test ends, also when its run is interrupted or killed, a wrapper kills every process of that home (the
-app, the Pi) and removes it (`AppTests/Support/PackagedApp.swift`). It refuses to run while another
-`com.earendil.pi.dev` app runs (a Debug build, another packaged one): the launch would end it or fail. It runs in
-derived data of its own (`build/apptests`), with no Debug products: XCTest points the app's `DYLD_FRAMEWORK_PATH` at
-the products folder, and an ad hoc app without the hardened runtime honours it. A window off screen (another app in
-full screen) shows no page, as WebKit draws nothing there: the wait fails, with the app's log, the Pi's server log and a
-screenshot attached.
+`package-app.sh` runs; it takes the screen, as the UI tests do): launched in a home of its own,
+`/private/tmp/p4app-XXXX` (`CFFIXED_USER_HOME`), on a data directory there, the app copies its runtime into that home,
+starts p4 from the copy and shows the page; the Pi outlives its ⌘Q; the next launch uses it (its log says it attached).
+It prints how long each step took. When the test ends, also when its run is interrupted or killed, a wrapper kills
+that home's own processes (the app, the Pi running from the copy) and removes it (`AppTests/Support/PackagedApp.swift`).
+It refuses to run while another app with the bundle id of the app under test runs (a Debug build, another packaged
+one): the launch would end it or fail. XCTest points the app's `DYLD_FRAMEWORK_PATH` and `DYLD_LIBRARY_PATH` at the
+test products, which an ad hoc app without the hardened runtime honours: the test empties both, and runs in derived
+data of its own (`build/apptests`), with no Debug products. A window off screen (another app in full screen) shows no
+page, as WebKit draws nothing there: the wait fails, with the app's log, the Pi's server log and a screenshot attached.
 
 ## CI
 
