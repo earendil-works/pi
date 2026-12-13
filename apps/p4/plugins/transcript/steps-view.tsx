@@ -19,11 +19,20 @@ import type { SessionId } from "@earendil-works/p4/v1";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import { type AssistantMessage, type EntryRecord, useHeld, useMessages, useRegistry } from "@earendil-works/p4/v1/web";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+	memo,
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { CallParts, DescriptionWords, OUTPUT_PART, StepEnd } from "./call-parts.tsx";
 import { stepInput, stepOutput, timelineStatus } from "./call-step.ts";
 import { CallIcon, CallWords, NoteIcon, NoteWords, ThoughtIcon, ThoughtWords, useFailureWord } from "./call-words.tsx";
-import { callFailed, callStatus, cardCallOf, resultPlacement, standaloneTools, toolCallOf } from "./cards.ts";
+import { callFailed, cardCallOf, resultPlacement, standaloneTools, toolCallOf } from "./cards.ts";
 import { answerOf, entryTime } from "./content.ts";
 import type { CardCall, SidePartProps, StepsSpot, ToolCall, ToolCard, ToolDiagnostic } from "./contract.web.ts";
 import { ToolCards } from "./contract.web.ts";
@@ -44,6 +53,7 @@ import { type StreamingStep, streamingCallPart, streamingId, useStreamingSteps }
 import {
 	TranscriptContext,
 	type TranscriptShared,
+	useCallStatus,
 	useLiveSelection,
 	useLiveSlice,
 	useTranscript,
@@ -128,9 +138,10 @@ function Run(props: { readonly session: SessionId; readonly spot: StepsSpot; rea
 
 /**
  * The run's committed steps (from the rows built as the transcript builds them) and, while it is the run going on, the
- * streaming answer's; nothing to show (`Empty`) for a run the loaded entries don't hold.
+ * streaming answer's; nothing to show (`Empty`) for a run the loaded entries don't hold. Exported for its stand-in
+ * test, which renders it inside a transcript's shared parts.
  */
-function Steps({ spot }: { readonly spot: StepsSpot }) {
+export function Steps({ spot }: { readonly spot: StepsSpot }) {
 	const { model, session } = useTranscript();
 	const items = useSyncExternalStore(model.subscribe, () => model.items());
 	const caches = useRef<{ rows: RowCache<Row>; calls: CallCache } | undefined>(undefined);
@@ -234,23 +245,29 @@ function useStepScroll(root: RefObject<HTMLDivElement | null>, step: string | un
 	}, [root, count]);
 }
 
-/** A committed call's step, its status and output live from its slot while it runs. */
-function CallStep({ call }: { readonly call: CallRef }) {
+/**
+ * A committed call's step, its status and output live from its slot while it runs (a settled one follows nothing
+ * live). Each step is a memo: a step appended or a run's start renders only what changed.
+ */
+const CallStep = memo(function CallStep({ call }: { readonly call: CallRef }) {
 	const { session } = useTranscript();
 	const slot = useLiveSlice(`slot:${call.toolCall}`);
 	const nested = useLiveSlice(`nested:${call.toolCall}`);
-	const busy = useLiveSlice("busy");
+	const status = useCallStatus(call);
 	const cards = useRegistry(ToolCards);
 	// A call known only by its result has no arguments its tool's card could read: the generic words.
 	const card = call.kind === "call" ? cards?.get(call.name)?.value.card : undefined;
-	const status = callStatus(call, slot, busy);
 	const cardCall = useMemo(() => cardCallOf(call, status, session), [call, status, session]);
 	const tool = useMemo(() => toolCallOf(call, slot, nested, status, session), [call, slot, nested, status, session]);
 	return <CallItem id={call.toolCall} card={card} call={cardCall} tool={tool} />;
-}
+});
 
 /** A call of the streaming answer, its arguments still streaming: running, its input from its arguments so far. */
-function StreamingCallStep({ step }: { readonly step: Extract<StreamingStep, { kind: "call" }> }) {
+const StreamingCallStep = memo(function StreamingCallStep({
+	step,
+}: {
+	readonly step: Extract<StreamingStep, { kind: "call" }>;
+}) {
 	const { session } = useTranscript();
 	// Its own part of the streaming answer: a token of another call's arguments renders nothing here.
 	const part = useLiveSelection("answer", (answer) => streamingCallPart(answer, step.at, step.toolCall));
@@ -268,7 +285,7 @@ function StreamingCallStep({ step }: { readonly step: Extract<StreamingStep, { k
 	}, [part, session, step.toolCall]);
 	if (calls === undefined) return null;
 	return <CallItem id={step.toolCall} card={cards?.get(step.name)?.value.card} call={calls.call} tool={calls.tool} />;
-}
+});
 
 /** A call's step: its words and description, opening to its input and its output. */
 function CallItem(props: {
@@ -347,7 +364,11 @@ function StepNotes({ diagnostics }: { readonly diagnostics: readonly ToolDiagnos
 }
 
 /** A committed thought's step: "Thought", its first line, opening to the whole of it. */
-function ThoughtStep(props: { readonly id: string; readonly text: string; readonly streaming: boolean }) {
+const ThoughtStep = memo(function ThoughtStep(props: {
+	readonly id: string;
+	readonly text: string;
+	readonly streaming: boolean;
+}) {
 	const { id, text, streaming } = props;
 	const first = firstLine(text);
 	return (
@@ -363,10 +384,10 @@ function ThoughtStep(props: { readonly id: string; readonly text: string; readon
 			</Timeline.Panel>
 		</Timeline.Item>
 	);
-}
+});
 
 /** A note's step (detail 1: a text calls follow): "Note", its first line, opening to the whole of it. */
-function NoteStep(props: { readonly id: string; readonly text: string }) {
+const NoteStep = memo(function NoteStep(props: { readonly id: string; readonly text: string }) {
 	const { id, text } = props;
 	const first = firstLine(text);
 	return (
@@ -382,14 +403,18 @@ function NoteStep(props: { readonly id: string; readonly text: string }) {
 			</Timeline.Panel>
 		</Timeline.Item>
 	);
-}
+});
 
 /** The streaming answer's thought, as it is written (only this re-renders per token). */
-function StreamingThoughtStep({ step }: { readonly step: Extract<StreamingStep, { kind: "thought" }> }) {
+const StreamingThoughtStep = memo(function StreamingThoughtStep({
+	step,
+}: {
+	readonly step: Extract<StreamingStep, { kind: "thought" }>;
+}) {
 	const answer = useLiveSlice("answer");
 	const text = answer?.timestamp === step.at ? answerOf(answer as unknown as AssistantMessage).thinking : "";
 	return <ThoughtStep id={streamingId(step)} text={text} streaming={step.streaming} />;
-}
+});
 
 /** A text's first non-empty line, trimmed, without Markdown's emphasis and code markers. */
 function firstLine(text: string): string {
