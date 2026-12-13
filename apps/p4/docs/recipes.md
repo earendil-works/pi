@@ -1056,14 +1056,15 @@ export const OPEN_BOARD: RailAction = {
 	title: messages.message("openBoard"),
 	order: 60,
 	appliesTo: (row) => row.kind === "workspace" && row.workspaceKind === Team.name,
-	run: async (row) =>
-		navigate(targetPath(row.path, { kind: "workspace", workspace: row.workspace }, { kind: "view", view: BoardView })),
+	run: async (row, _ctx, links) =>
+		links.open({ kind: "workspace", workspace: row.workspace }, { kind: "view", view: BoardView }),
 };
 // rc-team/web.tsx
 	self.contribute(CodingRailActions, [OPEN_BOARD]);
 ```
 
-- `run` gets the row and a context; a refusal it throws shows above the menu's items, the menu staying open.
+- `run` gets the row, a context and `links`, the rail's `useLinks().open` (`run` is no component: no hook of its own);
+  a refusal it throws shows above the menu's items, the menu staying open.
 - The menu's ticks are read when it opens: an item of yours checks its own (a call refused says so).
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The rail").
