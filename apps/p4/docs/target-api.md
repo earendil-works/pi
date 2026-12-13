@@ -5357,7 +5357,7 @@ Pi                      opens with the coding app; coding tools, Defaults (seede
 - **The app's piece** follows a `-` segment
   (`/w/<pi>/<webshop>/<deploy-fix>/-/<checklist>?app=pi.coding.app`): the app declares its
   shape with `appView`'s `route` and hands what follows its own segments to the view it hosts.
-- **Settings stay in the app:** the coding app declares its Settings piece (`appView`'s `settings: SETTINGS`, section
+- **Settings stay in the app:** the coding app declares its Settings piece (`appView`'s `settingsPiece: SETTINGS`, section
   21), so the focus's Settings face shows in its main area at `/w/<pi>/…/<deploy-fix>/-/~settings?app=pi.coding.app`
   (a history entry, Back returns; "A place's Settings", below), a place's and a thing's alike: its gears, a rail row's
   Settings or Open settings, and any link or move to a target's Settings from the app (`useLinks().href` or `open`
@@ -5944,7 +5944,7 @@ every piece, Back must step back through them, and the address pasted into anoth
   (`useLinks`, section 21, "Links to a target"): the arrival address resolves the path.
 - **What the page holds before `Locate` answers** (ERNDL-1476): `Locate` for the path rows, and the address's own object
   beside it, so neither waits for the other: a workspace's `Workspace` (what the view order reads; none where `?app=`
-  names an app), a thing's view object where `?view=` names a kind's view (with its `follow`, rendering nothing). The
+  names an app), a thing's view object where `?view=` names a kind's view (with its registered `read`, rendering nothing). The
   order and the view find them held; a path `Locate` rejects shows "Not available" as above, and the page lets go of
   them (they linger, as any reference no component uses).
 - **`?app=` or `?view=`,** one at most (both: no address, at home and on `/me` too): what draws the main area. Every
@@ -5994,7 +5994,7 @@ function usePageStep(page: AppOrTargetPage, current: boolean): OnPiece;   // a `
   with: What is here's rows, the management listing's) asks the view the order picks from them (`{ kind: "view", view
   }`: the asked view, its Opens with, its kind's first view, its interface's first view; else Settings), so the address
   names it (`?view=<view>`) and, while `Locate` loads, the page host holds the object of the kind's view that address
-  names (with that view's declared `follow`), rendering nothing and committing nothing of the address, so the hold
+  names (with that view's registered `read`), rendering nothing and committing nothing of the address, so the hold
   leaves with `Locate` and the view the order confirms finds it held; `Locate` decides: denied, "Not available",
   nothing of the view shown; another view, the address resolved and replaced in place, its piece kept for the
   confirmed view to read; inside an app the thing opens in the app (`useOpenThing`). Nothing is hidden: a reload, a
