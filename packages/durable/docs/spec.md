@@ -4029,8 +4029,8 @@ type NestedToolExecutionResult = {
   readonly diagnostics: readonly ToolDiagnostic[];
   readonly usage?: Usage;
   readonly durationMs?: number;
-  /** The tool's `summarize()` of the call's final arguments, for callers that list their calls (below). */
-  readonly summary?: JsonObject;
+  /** What the call acted on: its tool's `subject()` of its recorded final arguments, for callers that list calls (below). */
+  readonly subject?: JsonObject;
 };
 
 type ToolRegistration<
@@ -4044,8 +4044,8 @@ type ToolRegistration<
   prepareArguments?(args: unknown): Static<TParameters>;
   /** Schema of `structuredOutput`; omitted, programs get the bounded output, collapsed (section 7.3). */
   readonly structuredOutputSchema?: object;
-  /** What a caller listing its nested calls keeps of one: a small object from its final arguments (below). */
-  summarize?(args: Static<TParameters>): JsonObject;
+  /** What a call acts on, for a caller listing its nested calls: a small object from its final arguments (below). */
+  subject?(args: Static<TParameters>): JsonObject;
   /** Who may call the tool; default both. */
   readonly callers?: readonly ("model" | "tools")[];
   readonly outputLimits?: {
@@ -4113,28 +4113,37 @@ call, whose result is built from its slot, then has none of them. Programs
 never get the partial output of an interrupted or aborted call. Nothing bounds how
 deeply calls nest; `callers` keeps a tool from being called by tools at all.
 
-**Summaries.** A caller that lists its nested calls, as code mode does in its
+**Subjects.** A caller that lists its nested calls, as code mode does in its
 result's `details`, keeps each call's arguments only cut for display (code mode:
 200 characters of their JSON), so a call whose arguments start with a long
-value (`write`'s content before its path) loses what it acted on. A tool says
-what such a list should keep by declaring `summarize(args)`: a small object
-from the call's final arguments (after `prepareArguments`, validation, and
-`beforeTool`), such as the path a file tool acts on; `write` and `edit` declare
-`{ path }`. It is called once, outside the result commit, when a nested call
-that reached intent settles, whatever its ending (done, an error result, a
-throw, interrupted, cut off `restartLimit` times, aborted while running or
-parked), and becomes the nested result's `summary`, stored with it and kept
-whole. A call that never reached intent (unavailable, invalid, blocked) has
-none, and neither does a model-issued call, whose arguments its assistant entry
-keeps whole; no `summarize` runs when the tool no longer resolves or past the
-point where the hooks are skipped. Its compact JSON may have at most 1,024
-characters: every listed call of a script keeps its summary whole and a
-script's calls are not bounded in number, so each summary stays as small as the
-list's other fields (200 characters of arguments, 500 of error). A longer
-summary, a value that is not strict JSON, or a throw is dropped, never cut (a cut
-would not be JSON), and the nested result gets a `warn` diagnostic
-`summary_dropped` saying why. A stored result written before summaries existed
-has none; readers treat it as absent.
+value (`write`'s content before its path) loses what it acted on; and even whole,
+the listed arguments are the request, which `prepareArguments` and `beforeTool`
+may change. A tool says what such a list should keep by declaring
+`subject(args)`: a small object from the call's recorded final arguments (after
+`prepareArguments`, validation, and `beforeTool`, as the intent stores them,
+whatever `execute` or `cancel` later does to the object it gets), such as the
+path a file tool acts on; `write` and `edit` declare `{ path }`. It must be pure
+and fast. It is called outside the result commit when a nested call that reached
+intent settles, whatever its ending (done, an error result, a throw, an invalid
+park, interrupted, cut off `restartLimit` times, aborted while running or
+parked), once per settling attempt: an abort that wins before the result commit,
+or a crash between the call and the commit, settles again and calls it again.
+Only the committed result keeps a value, as the nested result's `subject`,
+stored with it and kept whole, and a stored result is never computed again (a
+keyed replay reads it). A call that never reached intent (unavailable, invalid,
+blocked, aborted at its gate) has none, and neither does a model-issued call,
+whose arguments its assistant entry keeps whole; none is computed when the tool
+no longer resolves or on an attempt that skips the hooks (past `restartLimit`,
+the last abort attempt), and a result synthesized for a faulted or orphaned task
+has none. Its compact JSON may have at most 1,024 characters (characters, not
+bytes): every listed call of a script keeps its subject whole and a script's
+calls are not bounded in number, so each stays small, with room for a long file
+path (1,024 is macOS's `PATH_MAX`) and its JSON quoting. A longer subject, a
+value that is not strict JSON, or a throw is dropped, never cut (a cut would not
+be JSON): the nested result gets a `warn` diagnostic `subject_dropped` saying
+why, and the Harness reports the tool's bug (`HarnessOptions.onReport`), as it
+does a tool's invalid `structuredOutput`. A stored result written before
+subjects existed has none; readers treat it as absent.
 
 The nested call's result does not go into its receipt, which stays
 `{ kind: "nested" }`. Its terminal commit writes the result as `result` into
@@ -5113,12 +5122,12 @@ received generated images and showed none gets a note in its result. The tool's
 declaration carries the Lark grammar of the script source as
 `constrainedSampling`, which pi-ai applies for models that support it.
 
-The result's \`details\` list the script's tool calls in call order
-(\`CodemodeToolDetails\`: id, name, cut arguments, status \`ok\`/\`error\`/
-\`cancelled\`, duration, cut error, and the tool's \`summary\` whole when its
+The result's `details` list the script's tool calls in call order
+(`CodemodeToolDetails`: id, name, cut arguments, status `ok`/`error`/
+`cancelled`, duration, cut error, and the call's `subject` whole when its
 result has one, section 7.3), written once with the result; a call still
-running or not yet launched when the script ended is \`cancelled\`, without a
-summary. A timed-out script's list takes each summary from its call's stored
+running or not yet launched when the script ended is `cancelled`, without a
+subject. A timed-out script's list takes each subject from its call's stored
 result, copied out of the transaction that reads it. While the
 script runs, UIs show its nested calls from \`pi.live.nestedTools\`.
 
@@ -5903,9 +5912,9 @@ because the terminal record keeps it; the call is read from the assistant
 entry. A nested call (section 7.3) carries its call, since no entry holds it,
 and settles differently: its result commit records the result's `usage`
 (section 8.6), writes its result for programs to the caller's
-`NestedCallDoc` (section 7.3), with the tool's `summarize()` of the call's
-final arguments when it reached intent (section 7.3, "Summaries"), marks its
-nested slot `done` with its status summary, appends no entry, and ends with `{ kind: "nested" }`; `control` does
+`NestedCallDoc` (section 7.3), with the tool's `subject()` of the call's
+final arguments when it reached intent (section 7.3, "Subjects"), marks its
+nested slot `done` with its summary, appends no entry, and ends with `{ kind: "nested" }`; `control` does
 not apply.
 Below, `{ entryId }` is a model-issued call's result.
 

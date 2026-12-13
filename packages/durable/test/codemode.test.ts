@@ -473,7 +473,7 @@ describe("durable code mode", () => {
 		await harness.close(context);
 	});
 
-	it("keeps each listed call's summary whole where its arguments are cut, also for a failed call", async () => {
+	it("keeps each listed call's subject whole where its arguments are cut, also for a failed call", async () => {
 		const chat = codemodeChat();
 		const Filed = obj({ path: opt(str()), content: opt(str()) });
 		const filed = (name: string, isError: boolean) =>
@@ -482,7 +482,7 @@ describe("durable code mode", () => {
 				description: name,
 				parameters: Filed,
 				execute: async ({ path }) => ({ output: [{ type: "text", text: `${name} ${path}` }], isError }),
-				summarize: ({ path }) => ({ path: path ?? "" }),
+				subject: ({ path }) => ({ path: path ?? "" }),
 			});
 		addTool(chat.setup.registry, filed("write", false));
 		addTool(chat.setup.registry, filed("refused", true));
@@ -498,17 +498,17 @@ describe("durable code mode", () => {
 		const entry = (await allEntries(root)).find((candidate) => ToolResultEntry.is(candidate))!;
 		const calls = (entry.model![0] as { details?: CodemodeToolDetails }).details!.calls;
 		expect(calls).toMatchObject([
-			{ id: 1, name: "write", status: "ok", summary: { path: "notes.md" } },
-			{ id: 2, name: "refused", status: "error", summary: { path: "ro.md" } },
+			{ id: 1, name: "write", status: "ok", subject: { path: "notes.md" } },
+			{ id: 2, name: "refused", status: "error", subject: { path: "ro.md" } },
 			{ id: 3, name: "echo", status: "ok" },
 		]);
 		expect(calls[0]!.args).toHaveLength(200);
 		expect(calls[0]!.args.endsWith("...")).toBe(true);
-		expect(calls[2]).not.toHaveProperty("summary");
+		expect(calls[2]).not.toHaveProperty("subject");
 		await harness.close(context);
 	});
 
-	it("keeps the summary of every one of a script's many calls, in call order", async () => {
+	it("keeps the subject of every one of a script's many calls, in call order", async () => {
 		const chat = codemodeChat();
 		addTool(
 			chat.setup.registry,
@@ -517,7 +517,7 @@ describe("durable code mode", () => {
 				description: "write",
 				parameters: obj({ path: str(), content: opt(str()) }),
 				execute: async ({ path }) => ({ output: [{ type: "text", text: `wrote ${path}` }] }),
-				summarize: ({ path }) => ({ path }),
+				subject: ({ path }) => ({ path }),
 			}),
 		);
 		chat.setup.faux.setResponses([
@@ -530,7 +530,7 @@ describe("durable code mode", () => {
 		await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
 		const entry = (await allEntries(root)).find((candidate) => ToolResultEntry.is(candidate))!;
 		const calls = (entry.model![0] as { details?: CodemodeToolDetails }).details!.calls;
-		expect(calls.map((each) => [each.id, each.summary?.path])).toEqual(
+		expect(calls.map((each) => [each.id, each.subject?.path])).toEqual(
 			Array.from({ length: 300 }, (_, at) => [at + 1, `f${at}.txt`]),
 		);
 		await harness.close(context);
@@ -1050,8 +1050,8 @@ describe("durable code mode output and tool search", () => {
 			chat,
 		);
 		expect(message.details?.calls).toMatchObject([
-			{ name: "write", status: "ok", summary: { path: "from-script.txt" } },
-			{ name: "edit", status: "ok", summary: { path: "from-script.txt" } },
+			{ name: "write", status: "ok", subject: { path: "from-script.txt" } },
+			{ name: "edit", status: "ok", subject: { path: "from-script.txt" } },
 		]);
 		expect(message.details?.calls.map((each) => each.args.endsWith("..."))).toEqual([true, true]);
 	});

@@ -193,10 +193,11 @@ export type CodemodeNestedCall = {
 	/** Error text, cut for display. */
 	error?: string;
 	/**
-	 * The tool's summary of the call (`ToolRegistration.summarize()`, such as a file tool's `{ path }`), kept whole where
-	 * `args` is cut; absent when the tool declares none, the call never reached intent, or it has no result yet.
+	 * What the call acted on (`NestedToolExecutionResult.subject`, from `ToolRegistration.subject()`: a file tool's
+	 * `{ path }`), kept whole where `args` is cut; absent when its result has none (see there) and for a call without a
+	 * result (`cancelled`).
 	 */
-	summary?: JsonObject;
+	subject?: JsonObject;
 };
 
 /**
@@ -1148,7 +1149,7 @@ class CodemodeCall {
 	}
 
 	/**
-	 * The call ended: its row gets its status, duration, error, and the tool's summary. An error result is an error row,
+	 * The call ended: its row gets its status, duration, error, and subject. An error result is an error row,
 	 * also when the script got its value (bash's nonzero exit).
 	 */
 	private finishRow(id: number, outcome: CodemodeOutcome, result: NestedToolExecutionResult): void {
@@ -1156,8 +1157,9 @@ class CodemodeCall {
 		if (row === undefined) return;
 		row.status = result.isError ? "error" : "ok";
 		if (result.durationMs !== undefined) row.durationMs = result.durationMs;
-		// A copy (at most 1 KiB): the timeout reads the result inside its transaction, which the row outlives.
-		if (result.summary !== undefined) row.summary = copyJson(result.summary) as JsonObject;
+		// A copy (at most 1,024 characters of JSON): the timeout reads the result inside its transaction, which the row
+		// outlives.
+		if (result.subject !== undefined) row.subject = copyJson(result.subject) as JsonObject;
 		const errors = result.diagnostics.filter((diagnostic) => diagnostic.severity === "error");
 		const error = !outcome.ok ? outcome.message : errors.map((diagnostic) => diagnostic.message).join("\n");
 		if (result.isError && error !== "") row.error = cut(error, ERROR_PREVIEW_CHARS);
