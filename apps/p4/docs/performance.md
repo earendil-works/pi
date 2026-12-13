@@ -19,8 +19,9 @@ profile or the counts that show it ([process.md](process.md), "Who decides").
 The benches on main, each with a header saying what it measures and how: `skeleton` (launch, worker start, apply,
 idle memory), `runner` (20 workers, rollouts), `apply`, `harness` (the worker's memory test), `codemode`, `things`
 (the access index, heap per held thing), `lists`, `archive`, `move`, `sessions`, `session-lists`, `environments`,
-`providers`, `route`, `backup`, `deletion` (what counting the calls running on a thing costs per call, deletes beside
-calls) and `transcript` (in a browser).
+`providers`, `route`, `backup`, `deletion` (what counting the calls running on a thing costs per awaited call, in
+time and heap, against the call unwrapped: the reaction ending the count, about 200 bytes; deletes beside calls) and
+`transcript` (in a browser).
 
 On a running Pi the server's and the workers' hosts are made with no telemetry adapter (`startServer` in
 `src/server.ts`, `open` in `src/worker.ts`), so Chord's NOOP adapter records nothing there. Counters are read only where

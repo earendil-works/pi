@@ -525,6 +525,66 @@ describe("a `made` running when its thing is removed (target §22)", () => {
 	});
 });
 
+describe("a `made` retried after its thing moved out of a removed workspace (target §4's rule)", () => {
+	it("writes its thing's rows, and per-workspace rows only as updates: the gone workspace's row stays gone", async (t) => {
+		t.mock.method(console, "error", () => {});
+		// The kind's store: rows keyed by its thing, and per-workspace rows its `making` puts and `workspaceGone` clears.
+		const own = new Set<string>();
+		const here = new Map<string, number>();
+		const entered = Promise.withResolvers<void>();
+		const fail = Promise.withResolvers<void>();
+		const told = Promise.withResolvers<void>();
+		let tries = 0;
+		const Mover = testNames.thing("mover", { version: 1, ticks: {} });
+		const mover = defineFacet((host) =>
+			thingServer(host, Mover, {
+				implement: () => ({}),
+				making: async ({ workspace }) => void here.set(workspace, 0),
+				made: async ({ thing, workspace }) => {
+					if (++tries === 1) {
+						entered.resolve();
+						await fail.promise;
+						throw new Error("try again");
+					}
+					own.add(thing);
+					// The rule: a per-workspace row is updated only while it is there, never put back.
+					const count = here.get(workspace);
+					if (count !== undefined) here.set(workspace, count + 1);
+				},
+				workspaceGone: async (workspace) => {
+					here.delete(workspace);
+					told.resolve();
+				},
+			}),
+		);
+		const first = w;
+		t.after(() => first.close(context));
+		await open(await world(context, [{ name: "test-mover", facet: mover }]));
+		const team = await store.makeWorkspace(
+			{ kind: TestArea.name, name: "Team", workspace: pi, input: {}, by: BY },
+			context,
+		);
+		const thing = await store.make({ kind: Mover.name, name: "m", workspace: team, input: {}, by: BY }, context);
+		await entered.promise;
+		await store.move({ workspace: pi, from: team, thing }, context);
+		await store.removeWorkspace({ workspace: team }, context);
+		// The workspace's kinds told it went (its row cleared), then the `made` fails once and is tried again.
+		await told.promise;
+		fail.resolve();
+		for (const job of ["pi.things.made", "pi.things.remove", "pi.things.gone", "pi.things.retire"])
+			await eventually(
+				() => w.runs(job),
+				(n) => n === 0,
+			);
+		// Its `made` succeeded for the thing that lives on; the workspace that went has no row again.
+		assert.deepEqual(
+			[own.has(thing), here.has(team)],
+			[true, false],
+			"a made after the move puts no workspace row back",
+		);
+	});
+});
+
 describe("`made` and the code that reads its stored input", () => {
 	it("waits, reported, while the kind's new code can't read its stored input; runs when code that can is back", async () => {
 		const Path = obj({ path: str() });

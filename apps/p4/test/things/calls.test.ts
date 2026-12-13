@@ -1,10 +1,11 @@
 // The running calls (`calls.ts`, target §22 step 3): a call is counted under its thing and its workspace (once when they
 // are one id) from its start until it settles, whatever it ends in; an id's entry lives only while a call runs under it
-// or a cleanup watches it (thousands of calls leave none); a watch pins the entry, so a call that starts after a run's
-// mark and ends before its check is still seen (the hole of an entry dropped at zero); `idle` resolves at the last
-// call's end and rejects on the context's abort; `untilQuiet` runs a cleanup once when no call ran beside it, again
-// after each round of calls beside it (counted), rethrows the abort and a cleanup's throw, and releases its watch
-// either way. The things facet serves one `RunningCalls` for the host, kept across a kind plugin's reload.
+// or a cleanup watches it (thousands of calls leave none busy, and at most 64 ids at rest kept for reuse), and calls one
+// after another make no entry object per call (a number per id); a watch counts the calls started while it watches, so a call that started and ended after a run's
+// mark is still seen; `idle` resolves at the last call's end and rejects on the context's abort; `untilQuiet` runs a
+// cleanup once when no call ran beside it, again after each round of calls beside it (counted), starts no run once its
+// context aborted, rethrows the abort and a cleanup's throw, and releases its watch either way. The things facet serves
+// one `RunningCalls` for the host, kept across a kind plugin's reload.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -16,6 +17,7 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { CLEANUP_RERUNS, RunningCalls, ThingCalls, untilQuiet } from "../../src/things/calls.ts";
+import { eventually } from "../until.ts";
 import { BOARD_PATH } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -78,6 +80,7 @@ describe("counting a call", () => {
 		const rejected = started(calls, "thing", "workspace");
 		rejected.reject(new Error("refused"));
 		await assert.rejects(rejected.answer, /refused/);
+		assert.equal(calls.size, 0, "a rejected call leaves its count");
 		const throwing = (): Promise<never> => {
 			throw new Error("at once");
 		};
@@ -97,6 +100,25 @@ describe("counting a call", () => {
 		assert.equal(answer, "1 ctx");
 	});
 
+	it("keeps a number per id, no entry object per call: calls one after another", async (t) => {
+		const calls = new RunningCalls();
+		const kept: unknown[] = [];
+		const set = Map.prototype.set;
+		t.mock.method(Map.prototype, "set", function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
+			if (key === "thing") kept.push(value);
+			return set.call(this, key, value);
+		});
+		for (let i = 0; i < 100; i++) await calls.run("thing", "workspace", async () => null, undefined, undefined);
+		t.mock.restoreAll();
+		// Its count set as each call starts and ends; the id kept at rest in between.
+		assert.equal(kept.length, 200);
+		assert.ok(
+			kept.every((value) => typeof value === "number"),
+			"a call one after another makes no object for its id",
+		);
+		assert.equal(calls.size, 0);
+	});
+
 	it("keeps no entry once its calls ended and nobody watches: 10,000 calls over 1,000 things", async () => {
 		const calls = new RunningCalls();
 		const running = [];
@@ -104,7 +126,8 @@ describe("counting a call", () => {
 		assert.equal(calls.size, 1010);
 		for (const each of running) each.resolve("ok");
 		await Promise.all(running.map((each) => each.answer));
-		assert.equal(calls.size, 0, "no entry is left once the calls ended");
+		assert.equal(calls.size, 0, "no id is busy once the calls ended");
+		assert.ok(calls.kept <= 64, `ids at rest are dropped past the floor: ${calls.kept} kept`);
 	});
 });
 
@@ -131,10 +154,10 @@ describe("a cleanup's watch", () => {
 		watch.release();
 	});
 
-	it("sees a call that started after the mark and ended before the check (the entry stays pinned)", async () => {
+	it("sees a call that started after the mark and ended before the check", async () => {
 		const calls = new RunningCalls();
 		const watch = calls.watch("thing");
-		// A call before the mark, ended: the watched entry outlives it.
+		// A call before the mark, ended: the watch outlives it.
 		const earlier = started(calls, "thing", "workspace");
 		earlier.resolve("ok");
 		await earlier.answer;
@@ -142,7 +165,6 @@ describe("a cleanup's watch", () => {
 		const brief = started(calls, "thing", "workspace");
 		brief.resolve("ok");
 		await brief.answer;
-		await turn();
 		assert.equal(watch.quietSince(mark), false, "a call started after the mark is seen");
 		assert.equal(calls.size, 1);
 		watch.release();
@@ -232,13 +254,41 @@ describe("untilQuiet", () => {
 		// No run while the call beside the first runs.
 		assert.deepEqual(runs, [1]);
 		beside.resolve("ok");
-		while (next === undefined) await turn();
+		const second = await eventually(
+			() => next,
+			(call) => call !== undefined,
+		);
 		assert.deepEqual(runs, [1, 2]);
-		next.resolve("ok");
+		second!.resolve("ok");
 		await done;
 		assert.deepEqual(runs, [1, 2, 3]);
 		assert.equal(w.count(CLEANUP_RERUNS) - reruns, 2);
 		assert.equal(calls.size, 0);
+	});
+
+	it("starts no run once its context aborted, also when the calls beside the last one ended already", async () => {
+		const calls = new RunningCalls();
+		const abort = new AbortController();
+		let runs = 0;
+		const outcome = await withCtx(
+			(ctx) =>
+				untilQuiet(
+					calls,
+					"thing",
+					async () => {
+						if (++runs > 1) return;
+						// A call starts and ends beside the run, then the job stops before the run returns.
+						await calls.run("thing", "workspace", async () => null, undefined, undefined);
+						abort.abort();
+					},
+					ctx,
+				),
+			abort.signal,
+		).then(
+			() => "done",
+			() => "aborted",
+		);
+		assert.deepEqual([runs, outcome, calls.size], [1, "aborted", 0], "a stopped job starts no further run");
 	});
 
 	it("rethrows the context's abort while it waits, and a cleanup's throw, releasing its watch", async () => {

@@ -117,7 +117,8 @@ parties, labels, presence), drops memos at and below changed workspaces, asks th
 workspaces at and below them (by key), patches by key what only changed a shown field, then settles the open views. A
 change that can't reach a watcher touches nothing.
 
-**Admission** (`admission.ts`): the server gets every tick while the thing's row exists, then is denied; anyone else
+**Admission** (`admission.ts`): the server gets every tick while the thing's row and the line of the workspace it holds
+it in exist, then is denied; anyone else
 gets their answer from `Gives`, else `notGiven`, or `catchingUp` while the answer was read at another contract version
 (right after a reload of the kind's plugin). `thing-server.ts` serves a kind's object with it and its `accepts`.
 `Workspace` admits present, inert (on a path to presence: `info` without facts, `children` toward it, nothing else) or
@@ -279,7 +280,7 @@ the last run. Write under the call's context too: a caller's cancel then reaches
 
 ```ts
 // wrong: answers at once; the write is nobody's call
-add: async ({ text }, ctx) => {
+add: async ({ text }, _ctx) => {
 	void store.add({ notebook: thing, text, author: caller }, BACKGROUND_CONTEXT);
 	return null;
 },
@@ -290,6 +291,21 @@ add: ({ text }, ctx) => store.add({ notebook: thing, text, author: caller }, ctx
 A long call holds the cleanup: a stream on a thing held in a workspace keeps the workspace's `deleted` and
 `workspaceGone` waiting until it ends (nothing blocks meanwhile; the job waits). So a method never waits for its own
 thing's or workspace's retirement (a keyed make of its own id, say): the retirement waits for the method.
+
+**A `made` that puts a workspace's row.** `made` is retried until it succeeds, also after its thing moved out of a
+workspace that went since; its `workspaceGone` ran already, so a put brings the gone workspace's row back for good.
+`made` writes rows keyed by its thing, and a per-workspace row only as an update of one still there.
+
+```ts
+// wrong
+made: async ({ thing, workspace }, ctx) => (await ctx.get(Store, {})).putShelf({ workspace, thing }, ctx),
+// right: the thing's own row; the workspace's only if it is still there
+made: async ({ thing, workspace }, ctx) => {
+	const store = await ctx.get(Store, {});
+	await store.putOwn({ thing }, ctx);
+	await store.bumpShelfIfThere({ workspace }, ctx);
+},
+```
 
 **The nearest row taken blindly.** A Hide holder's list carries hidden rows, which apply to nobody.
 

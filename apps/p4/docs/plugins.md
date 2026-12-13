@@ -315,9 +315,9 @@ thingServer(host, NotesKind, {
 | --- | --- | --- |
 | `implement` | per caller: `{ thing, workspace, caller, granted, self }` | given members are builders; `caller` is for authorship only |
 | `making` | before the make's commit: `{ thing, workspace, input, by }` | a throw makes nothing; a refused commit runs `deleted` |
-| `made` | after the commit | retried until it succeeds: idempotent |
-| `deleted` | after the thing went, or a refused make | retried, safe to repeat; runs once per delete |
-| `workspaceGone` | a workspace is gone | clears per-workspace data |
+| `made` | after the commit | retried until it succeeds: idempotent; writes rows keyed by its thing, per-workspace rows only as updates of rows still there |
+| `deleted` | after the thing went, or a refused make | retried, safe to repeat; runs again after the calls on the thing that ran beside it (target §22) |
+| `workspaceGone` | a workspace is gone | clears per-workspace data; retried, and runs again after the calls on things held in the workspace that ran beside it |
 
 - **No access check** in `implement`: what is not granted does not exist on the object. Only a method naming
   *another* thing (a machine) checks the caller there: `givesTo(self, workspace, caller)` or `things.answerOf(…)`.
@@ -452,7 +452,8 @@ It reads the definitions by running each facet's top-level code with its host's 
   (`read_after_bulk`).
 - A write under way in a call when the thing is deleted can land after `deleted`: the things layer runs `deleted`
   again once that call ended (target §22), so a method awaits what it starts. Background work (outside calls) is not
-  counted and updates only rows that exist, as notes' `edit` does.
+  counted and updates only rows that exist, as notes' `edit` does; so does a `made` hook for any row not keyed by its
+  thing (it is retried, also after its thing left a workspace that went since).
 
 **Lists**
 - A list member is `listOf(Row)`, backed by a `self.list` value only. It runs only while followed (a hold naming it, a

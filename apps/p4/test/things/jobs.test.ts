@@ -596,6 +596,8 @@ const LEDGER = {
 	entered: 0,
 	/** Which `deleted` call throws (1-based; 0: none). */
 	throwOn: 0,
+	/** Whether the ledger's `making` throws (its make refused after it started). */
+	refuse: false,
 	/** Runs inside the thing's `deleted`, after it cleared, on the call it is set for (1-based). */
 	during: undefined as { readonly run: number; readonly fn: (thing: string) => Promise<void> } | undefined,
 };
@@ -615,6 +617,9 @@ const LEDGER_PLUGIN = ids.plugin("ledger");
 const ledgerFacet = () =>
 	defineFacet((host) => {
 		thingServer(host, Ledger, {
+			making: async () => {
+				if (LEDGER.refuse) throw new Error("not this one");
+			},
 			implement: ({ thing, workspace }) => ({
 				write: async () => {
 					LEDGER.entered++;
@@ -644,6 +649,54 @@ const ledgerFacet = () =>
 		});
 	});
 
+/** The ledger's earlier version: `pair` writes twice (removed since: the ledger serves it by a replacement). */
+const LedgerPair = testNames.thing("ledger", {
+	version: 1,
+	methods: { pair: method(), write: method() },
+	ticks: { use: { label: label("use"), gives: ["pair", "write"] } },
+});
+
+/** What the ledger's replacement of `pair` waits for between its two writes, and whether it got there. */
+const PAIR = { gate: undefined as Promise<void> | undefined, between: false };
+
+/**
+ * The ledger at version 2 (`pair` removed): an older holder's `pair` is a replacement writing through `write` twice,
+ * waiting for `PAIR.gate` between (each write as `write` does: under its thing).
+ */
+const LedgerV2 = LedgerPair.evolve((e) => e.removeMethod("pair").changeTick("use", { gives: ["write"] }));
+
+const ledgerPairFacet = () =>
+	defineFacet((host) => {
+		workspaceServer(host, Ledgers, {});
+		thingServer(host, LedgerV2, {
+			implement: ({ thing }) => ({
+				write: async () => {
+					LEDGER.rows.add(thing);
+					return null;
+				},
+			}),
+			accepts: {
+				1: {
+					methods: {
+						pair: {
+							call: async (_args, ctx, current) => {
+								await current.write!(ctx);
+								PAIR.between = true;
+								await PAIR.gate;
+								await current.write!(ctx);
+								return null;
+							},
+						},
+					},
+				},
+			},
+			deleted: async (thing) => {
+				LEDGER.deleted.push(thing);
+				LEDGER.rows.delete(thing);
+			},
+		});
+	});
+
 describe("running calls beside a retirement or a telling (target §22)", () => {
 	afterEach(() => {
 		LEDGER.open?.();
@@ -657,12 +710,15 @@ describe("running calls beside a retirement or a telling (target §22)", () => {
 		LEDGER.gate = undefined;
 		LEDGER.entered = 0;
 		LEDGER.throwOn = 0;
+		LEDGER.refuse = false;
 		LEDGER.during = undefined;
+		PAIR.gate = undefined;
+		PAIR.between = false;
 	});
 
 	/** A world with the ledger (on `at` if given), a ledger workspace in Pi and `count` ledgers made in it. */
-	async function ledgers(count: number, at?: WorkspaceId) {
-		const w = await open(at, [{ name: LEDGER_PLUGIN, facet: ledgerFacet() }]);
+	async function ledgers(count: number, at?: WorkspaceId, facet = ledgerFacet()) {
+		const w = await open(at, [{ name: LEDGER_PLUGIN, facet }]);
 		const store = await w.host.get(ThingsStore, {}, context);
 		const space = await store.makeWorkspace(
 			{ kind: Ledgers.name, workspace: await piOf(w), name: "Books", input: {}, by: BY },
@@ -819,7 +875,7 @@ describe("running calls beside a retirement or a telling (target §22)", () => {
 		await reloaded;
 		await settled(w, "pi.things.retire");
 		assert.equal(LEDGER.rows.size, 0);
-		assert.ok(LEDGER.deleted.length >= 2);
+		assert.equal(LEDGER.deleted.length, 2);
 	});
 
 	it("a restart while the rerun waits: the run at the start is the last (the counts start empty)", async () => {
@@ -866,5 +922,61 @@ describe("running calls beside a retirement or a telling (target §22)", () => {
 		assert.deepEqual(LEDGER.ownDeleted, [space, space], "the workspace's delete runs again after a call held in it");
 		assert.deepEqual([LEDGER.rows.size, LEDGER.here.size, LEDGER.own.size], [0, 0, 0]);
 		assert.equal(calls.size, 0);
+	});
+
+	it("a refused make's undo: one run, no rerun", async () => {
+		const { w, store, space } = await ledgers(0);
+		const reruns = w.count(CLEANUP_RERUNS);
+		LEDGER.refuse = true;
+		await assert.rejects(
+			store.make({ kind: Ledger.name, name: "refused", workspace: space, input: {}, by: BY }, context),
+		);
+		await settled(w, "pi.things.retire");
+		assert.equal(LEDGER.deleted.length, 1);
+		assert.equal(w.count(CLEANUP_RERUNS) - reruns, 0);
+	});
+
+	it("a thing moved out of a removed workspace keeps its data: no delete runs for it", async () => {
+		const { w, store, space, things } = await ledgers(1);
+		const [thing] = things;
+		const call = await held(w, space, things);
+		call.open();
+		await call.ended();
+		const pi = await piOf(w);
+		await store.move({ workspace: pi, from: space, thing: thing! }, context);
+		await store.removeWorkspace({ workspace: space }, context);
+		await settled(w, "pi.things.remove");
+		await settled(w, "pi.things.gone");
+		await settled(w, "pi.things.retire");
+		assert.deepEqual(LEDGER.deleted, []);
+		assert.equal(LEDGER.rows.has(thing!), true);
+	});
+
+	it("an older holder's replacement writing after the clear: the run again removes it", async () => {
+		const reruns = (w: World) => w.count(CLEANUP_RERUNS);
+		const { w, store, space, things } = await ledgers(1, undefined, ledgerPairFacet());
+		const [thing] = things;
+		const before = reruns(w);
+		const old = await w.host.get(LedgerPair.contract, { workspace: space, thing: thing! }, context);
+		const go = Promise.withResolvers<void>();
+		LEDGER.open = () => go.resolve();
+		PAIR.gate = go.promise;
+		const pair = old.pair!(context).catch(() => null);
+		await eventually(
+			() => PAIR.between,
+			(between) => between,
+		);
+		assert.equal(LEDGER.rows.has(thing!), true);
+		await store.remove({ workspace: space, thing: thing! }, context);
+		await eventually(
+			() => LEDGER.rows.has(thing!),
+			(has) => !has,
+		);
+		go.resolve();
+		await pair;
+		await settled(w, "pi.things.retire");
+		assert.deepEqual(LEDGER.deleted, [thing, thing], "the delete runs again after the replacement beside it");
+		assert.equal(LEDGER.rows.size, 0);
+		assert.equal(reruns(w) - before, 1);
 	});
 });

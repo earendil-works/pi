@@ -17,6 +17,7 @@ import {
 	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	int,
 	method,
 	obj,
 	type P4Principal,
@@ -42,7 +43,7 @@ import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingCalls } from "../../src/things/calls.ts";
 import { KindHooks, ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { eventually } from "../until.ts";
+import { collected, eventually } from "../until.ts";
 import { DEVICES, Device, REMOTE, Remote } from "./devices.ts";
 import { BOARD_PATH, Board, FAIL, HOOKS, TestArea, TestLeaf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
@@ -167,7 +168,7 @@ describe("a kind's object's calls (target §22)", () => {
 		return watched.map((id) => calls.watch(id));
 	};
 
-	it("counts every method, for the server, a person and an agent, a method without arguments too; state not", async () => {
+	it("counts every method without arguments, for the server, a person and an agent; reading state is no call", async () => {
 		const thing = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
 		const ada = await person("Ada");
 		await store.setRole(
@@ -216,9 +217,12 @@ describe("a kind's object's calls (target §22)", () => {
 		}
 	});
 
-	it("counts an older holder's call through a removed method's replacement (it calls the current members)", async () => {
+	it("counts an older holder's replacement from its entry until it settles, as one call of its object", async () => {
 		const thing = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
 		const old = await w.host.get(Board.contract, { workspace: pi, thing }, context);
+		const between = Promise.withResolvers<void>();
+		const go = Promise.withResolvers<void>();
+		const names: WeakRef<object>[] = [];
 		const BoardV2 = Board.evolve((e) => e.removeMethod("doLook").changeTick("look", { gives: ["doRead"] }));
 		const v2 = defineFacet((host) =>
 			thingServer(host, BoardV2, {
@@ -234,8 +238,13 @@ describe("a kind's object's calls (target §22)", () => {
 				accepts: {
 					1: {
 						methods: {
+							// Two current calls with a wait between them: a write after the wait is the replacement's too.
 							doLook: {
 								call: async (_args, ctx, current) => {
+									names.push(new WeakRef(current.name));
+									await current.doRead!(ctx);
+									between.resolve();
+									await go.promise;
 									await current.doRead!(ctx);
 									return null;
 								},
@@ -249,11 +258,75 @@ describe("a kind's object's calls (target §22)", () => {
 		const [onThing] = await watching(thing);
 		try {
 			await until(old.state, (state) => state.kind === "live", within("the old holder bound to version 2", context));
-			await old.doLook!(context);
-			assert.deepEqual(onThing!.mark(), { running: 0, starts: 1 });
+			const call = old.doLook!(context);
+			await between.promise;
+			assert.equal(onThing!.mark().running, 1, "a replacement is counted from its entry until it settles");
+			go.resolve();
+			await call;
+			assert.equal(onThing!.mark().running, 0);
 		} finally {
+			go.resolve();
 			onThing!.release();
 			old.release();
+		}
+		// The object's entry in the kind's table of objects (keyed by its `name`) goes with the object.
+		await w.reload(BOARD_PATH, context);
+		assert.ok(await collected(names));
+	});
+
+	it("counts a method with arguments, passing them and its answer through", async () => {
+		const Tally = testNames.thing("tally", {
+			version: 1,
+			methods: { add: method(obj({ by: int() }), int()) },
+			ticks: { use: { label: label("use"), gives: ["add"] } },
+		});
+		let total = 0;
+		const tally = defineFacet((host) =>
+			thingServer(host, Tally, {
+				implement: () => ({
+					add: async ({ by }) => {
+						total += by;
+						return total;
+					},
+				}),
+			}),
+		);
+		const t = await world(context, [{ name: "test-tally", facet: tally }]);
+		try {
+			const things = await t.host.get(ThingsStore, {}, context);
+			const at = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+			const thing = await things.make({ kind: Tally.name, name: "t", workspace: at, input: {}, by: BY }, context);
+			const watch = (await t.host.registry(ThingCalls, context)).value.watch(thing);
+			const ref = await t.host.get(Tally.contract, { workspace: at, thing }, context);
+			assert.equal(await ref.add!({ by: 2 }, context), 2);
+			assert.equal(await ref.add!({ by: 3 }, context), 5);
+			assert.deepEqual(watch.mark(), { running: 0, starts: 2 });
+			watch.release();
+			ref.release();
+		} finally {
+			await t.close(context);
+		}
+	});
+
+	it("leaves a method's value that is no function to Chord's check: the object fails, as without counting", async () => {
+		const Odd = testNames.thing("odd", {
+			version: 1,
+			methods: { write: method() },
+			ticks: { use: { label: label("use"), gives: ["write"] } },
+		});
+		// A plugin in plain JavaScript, past the types.
+		const odd = defineFacet((host) => thingServer(host, Odd, { implement: () => ({ write: null as never }) }));
+		const t = await world(context, [{ name: "test-odd", facet: odd }]);
+		try {
+			const things = await t.host.get(ThingsStore, {}, context);
+			const at = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+			const thing = await things.make({ kind: Odd.name, name: "o", workspace: at, input: {}, by: BY }, context);
+			await assert.rejects(
+				t.host.get(Odd.contract, { workspace: at, thing }, context),
+				"a method that is no function fails the object",
+			);
+		} finally {
+			await t.close(context);
 		}
 	});
 });

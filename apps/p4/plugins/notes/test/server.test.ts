@@ -36,7 +36,7 @@ import {
 	within,
 } from "@earendil-works/p4/v1/testing";
 import { kindHooks } from "../../../test/things/kind-hooks.ts";
-import { BY, type Person } from "../../../test/things/kind-server.ts";
+import { BY, kindServerOn, type Person } from "../../../test/things/kind-server.ts";
 import { collected, eventually } from "../../../test/until.ts";
 import { type NotebookId, NotesKind } from "../contract.ts";
 import notesServer from "../server.ts";
@@ -564,13 +564,23 @@ describe("a released notebook", () => {
 
 /**
  * What the paused store's next `add` does (`undefined`: nothing special): it waits for `gate` before it writes, or, as
- * a write in two steps, writes its note, then waits, then writes `late` too; `entered` resolves once it waits.
+ * a write in two steps, writes its note, then waits, then writes `late` too; `entered` resolves once it waits, `done`
+ * with how its last write ended (`written`, or the refusal's code).
  */
 let pause:
-	| { readonly gate: Promise<void>; readonly steps: 1 | 2; readonly entered: PromiseWithResolvers<void> }
+	| {
+			readonly gate: Promise<void>;
+			readonly steps: 1 | 2;
+			readonly entered: PromiseWithResolvers<void>;
+			readonly done: PromiseWithResolvers<string>;
+	  }
 	| undefined;
 
-/** Serves `NotesStore` on `host` with its next `add` paused as `pause` says (a slow write; the store's line is free). */
+/**
+ * Serves `NotesStore` on `host` with its next `add` paused as `pause` says (a slow write; the store's line is free).
+ * The store is the plugin's own object, served inside its facet: no test kit hook reaches into it, so its `serve` is
+ * wrapped for this one member.
+ */
 function pausingAdd(host: FacetHost<P4Principal>): FacetHost<P4Principal> {
 	// The store's factory as `serveStore` passes it: its members' types are Chord's, generic here.
 	type Factory = (params: unknown, self: unknown) => Record<string, unknown>;
@@ -592,7 +602,14 @@ function pausingAdd(host: FacetHost<P4Principal>): FacetHost<P4Principal> {
 						if (now.steps === 2) await add(args, ctx);
 						now.entered.resolve();
 						await now.gate;
-						return add(now.steps === 2 ? { ...args, text: "late" } : args, ctx);
+						try {
+							const note = await add(now.steps === 2 ? { ...args, text: "late" } : args, ctx);
+							now.done.resolve("written");
+							return note;
+						} catch (error) {
+							now.done.resolve(`refused ${(error as { readonly code?: string }).code}`);
+							throw error;
+						}
 					},
 				};
 			},
@@ -608,23 +625,51 @@ function pausingAdd(host: FacetHost<P4Principal>): FacetHost<P4Principal> {
 const pausedNotes = defineFacet((host, self) => notesServer.setup(pausingAdd(host), self));
 
 describe("a write landing after its notebook went (target §22)", () => {
-	/** A notes server whose store's next `add` is paused (`steps`), a notebook in Pi, and that `add` started by the server. */
+	/**
+	 * A notes server whose store's next `add` is paused (`steps`), a notebook in Pi, and that `add` started by the
+	 * server; `settled` waits until the notebook's retirement ran to its end.
+	 */
 	async function racing(steps: 1 | 2) {
-		const m = await kindServer({ name: NOTES, root: ROOT, server: pausedNotes }, NotesKind, context);
+		const m = await kindServerOn(
+			{ name: NOTES, root: ROOT, server: pausedNotes },
+			NotesKind,
+			context,
+			[],
+			"recorded",
+		);
 		const notebook = await m.thingIn(m.pi);
 		const gate = Promise.withResolvers<void>();
-		pause = { gate: gate.promise, steps, entered: Promise.withResolvers<void>() };
-		const entered = pause.entered.promise;
+		const now = {
+			gate: gate.promise,
+			steps,
+			entered: Promise.withResolvers<void>(),
+			done: Promise.withResolvers<string>(),
+		};
+		pause = now;
 		const ref = await m.host.get(NotesKind.contract, { workspace: m.pi, thing: notebook }, context);
 		const answer = ref.add!({ text: "first" }, context).then(
 			() => "answered",
 			(error: { readonly code?: string }) => `refused ${error.code}`,
 		);
-		await entered;
+		await now.entered.promise;
 		const store = await m.host.get(NotesStore, {}, context);
 		const notes = async () =>
 			(await store.notes.ofNotebook.page({ notebook, order: "newest" }, 5, context)).items.map(({ text }) => text);
-		return { m, notebook, open: () => gate.resolve(), answer, notes, release: () => ref.release() };
+		const settled = () =>
+			eventually(
+				() => m.world.runs("pi.things.retire"),
+				(runs) => runs === 0,
+			);
+		return {
+			m,
+			notebook,
+			open: () => gate.resolve(),
+			answer,
+			done: now.done.promise,
+			notes,
+			settled,
+			release: () => ref.release(),
+		};
 	}
 
 	afterEach(() => {
@@ -640,13 +685,12 @@ describe("a write landing after its notebook went (target §22)", () => {
 			// The first run cleared the notebook while the call still runs.
 			await eventually(race.notes, (texts) => texts.length === 0);
 			race.open();
-			// Its later write committed: the call answers (the removal spared it, decision of Chord's "a call that
-			// committed answers").
+			// Its later write committed and the call answers: the removal spared it (Chord: "a call that committed
+			// answers").
+			assert.equal(await race.done, "written");
 			assert.equal(await race.answer, "answered");
-			await eventually(
-				() => race.m.count(CLEANUP_RERUNS) - reruns,
-				(count) => count === 1,
-			);
+			await race.settled();
+			assert.equal(race.m.count(CLEANUP_RERUNS) - reruns, 1);
 			assert.deepEqual(await race.notes(), []);
 		} finally {
 			race.open();
@@ -663,10 +707,9 @@ describe("a write landing after its notebook went (target §22)", () => {
 			// Not committed: the denial rejects it and aborts its context, so the store's write is cancelled.
 			assert.equal(await race.answer, "refused forbidden");
 			race.open();
-			await eventually(
-				() => race.m.count(CLEANUP_RERUNS) - reruns,
-				(count) => count === 0,
-			);
+			assert.match(await race.done, /^refused /);
+			await race.settled();
+			assert.equal(race.m.count(CLEANUP_RERUNS) - reruns, 0, "one run: no call ran beside it");
 			assert.deepEqual(await race.notes(), []);
 		} finally {
 			race.open();
@@ -682,10 +725,11 @@ describe("a write landing after its notebook went (target §22)", () => {
 			await eventually(race.notes, (texts) => texts.length === 0);
 			const reloaded = race.m.reload();
 			race.open();
+			await race.done;
 			await race.answer;
 			await reloaded;
-			// The call ended: a later write of it committed before, and the run again after it removes it.
-			await eventually(race.notes, (texts) => texts.length === 0);
+			await race.settled();
+			assert.deepEqual(await race.notes(), []);
 		} finally {
 			race.open();
 			race.release();

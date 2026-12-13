@@ -266,6 +266,26 @@ describe("calls after a thing went (target §22)", () => {
 			watch.release();
 		}
 	});
+
+	it("a server reference held in a workspace that went is denied, though its thing lives on elsewhere", async () => {
+		const team = await plain(pi, "Team");
+		const thing = await board(pi, "Shared");
+		const held = await w.host.get(Board.contract, { workspace: team, thing }, context);
+		const read = held.doRead!;
+		assert.equal(await read(context), "server");
+		await store.removeWorkspace({ workspace: team }, context);
+		await until(
+			held.state,
+			(state) => state.kind === "failed" && state.cause.kind === "denied",
+			within("denied once its workspace is gone", context),
+		);
+		await assert.rejects(read(context), "no call writes for a workspace that went");
+		// The thing lives on: held where it lives, it is let in.
+		const here = await w.host.get(Board.contract, { workspace: pi, thing }, context);
+		assert.equal(await here.doRead!(context), "server");
+		here.release();
+		held.release();
+	});
 });
 
 describe("a thing's name", () => {

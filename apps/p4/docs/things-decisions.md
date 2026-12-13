@@ -3328,7 +3328,12 @@ builds it.
        ran beside them, until a run had none. Rejected: per thing only, leaving the per-workspace writes (a session's
        agent thing writing its session's row, a kind's per-workspace rows written through a call on a thing held there)
        to the "update existing rows" rule: a call inserting such a row is not covered by it. The cost: one more map
-       update per call (measured by `bench/deletion.ts`, within about 150 ns per call for both).
+       update per call, within a budget of about 150 ns per call for both (`bench/deletion.ts` checks it before
+       landing); per call the reaction to its answer that ends the count (about 200 bytes), no entry object (a count is
+       a number per id, an id at rest kept for reuse up to 64 past the busy ones, since dropping and adding a map
+       entry per call cost about 100 ns and 150 bytes more); per held object its declared read of the counts'
+       registry and one wrapper per method. An older holder's replacement of a removed
+       method counts from its entry until it settles, however many current methods it awaits.
      - **One set per server process**, made and served (base-internal, `pi.things.calls`) by the things layer's facet,
        base code never reloaded live: a kind plugin's reload keeps the counts, so a call draining on the old code is
        still waited for. Rejected: counts per kind plugin generation, which lose a draining call when the things layer
@@ -3341,3 +3346,10 @@ builds it.
      - **Long calls are a limit, accepted:** a long call on a thing held in a workspace holds the workspace's cleanup
        until it ends (the job waits; nothing blocks). Rule: a method never waits for its own thing's or workspace's
        retirement.
+     - **A gone holder workspace denies the server**: a server reference held in workspace W to a thing living
+       elsewhere is denied once W's line is gone, so no call writes for W after its cleanup. Rejected: counting alone
+       (W's jobs have finished; a later call starts a new write).
+     - **`made`'s writes are a rule, not machinery**: `made` writes rows keyed by its thing and touches
+       per-workspace rows only as updates of rows still there; it is retried, also after its thing moved out of a
+       workspace that went since. Rejected: holding a workspace's cleanup for the pending makes of things that lived
+       there (their retries and restarts too): machinery for a case no kind needs.

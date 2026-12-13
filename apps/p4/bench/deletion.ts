@@ -1,9 +1,9 @@
 // Deleting a thing's numbers (target §22, option R): what counting the calls running on each thing costs, and how a
 // delete behaves beside calls.
 // - The count per call: a no-op call through the process's `RunningCalls` counted under a thing and its workspace,
-// under its thing alone, and through a plain async wrapper (the same frame, nothing counted), alternated over the
-// rounds; the time each adds over the plain wrapper, against the budget of about 150 ns per call (target §22), the
-// workspace's entry apart; the heap allocated per call of each.
+// under its thing alone, and unwrapped (the method called directly), each awaited one after another, alternated over
+// the rounds; the time counting adds over the unwrapped call, against the budget of about 150 ns per call (target
+// §22), the workspace's entry apart; the heap allocated per awaited call, counted and unwrapped.
 // - A no-op method on a server-held reference of a kind served by `thingServer` (counted): calls per second.
 // - A delete with no call beside it: its removal until its `deleted` ran (one run).
 // - Things deleted, each with a call beside it: `deleted` runs per thing once every call ended (two), and the entries
@@ -20,6 +20,7 @@ import { eventually } from "../src/api/v1/testing/waits.ts";
 import { type RunningCalls, ThingCalls } from "../src/things/calls.ts";
 import { ThingsStore } from "../src/things/contract.server.ts";
 import { NO_PARENT } from "../src/things/tables.ts";
+import { allocatedPerAwaitedCall } from "./support/memory.ts";
 import { benchResults } from "./support/result.ts";
 
 const results = benchResults("deletion");
@@ -27,8 +28,8 @@ const results = benchResults("deletion");
 /** Rounds of the per-call measures (the first one cold, apart). */
 const ROUNDS = results.runs(20, 4);
 
-/** Calls per round of a per-call measure. */
-const CALLS = results.runs(1_000_000, 50_000);
+/** Calls per round of a per-call measure (100,000 at least: fewer may still count an unoptimized call's frames). */
+const CALLS = results.runs(1_000_000, 100_000);
 
 /** Deletes timed one after another, and things deleted at once with a call beside each. */
 const DELETES = results.runs(20, 5);
@@ -73,9 +74,6 @@ const probeFacet = defineFacet((host) =>
 /** A no-op method as Chord calls one: with its arguments and a context. */
 const noop = async (_first: unknown, _second: unknown) => null;
 
-/** The plain wrapper the counted call is compared with: the same async frame around the same call, nothing counted. */
-const plain = async (first: unknown, second: unknown) => await noop(first, second);
-
 /** Nanoseconds per call of `call` over `CALLS` calls, one after another. */
 async function perCall(call: () => Promise<unknown>): Promise<number> {
 	const start = performance.now();
@@ -83,25 +81,28 @@ async function perCall(call: () => Promise<unknown>): Promise<number> {
 	return ((performance.now() - start) * 1e6) / CALLS;
 }
 
-/** The per-call measures, alternated: plain, thing alone, thing and workspace, each round in a new order. */
+/** Readings of a call's allocation (their median recorded). */
+const READINGS = results.runs(5, 3);
+
+/** The per-call measures, alternated: unwrapped, thing alone, thing and workspace, each round in a new order. */
 async function countCost(calls: RunningCalls): Promise<void> {
 	const sides = {
-		plain: () => plain(undefined, undefined),
+		unwrapped: () => noop(undefined, undefined),
 		thing: () => calls.run("thing", "thing", noop, undefined, undefined),
 		both: () => calls.run("thing", "workspace", noop, undefined, undefined),
 	};
 	const names = Object.keys(sides) as (keyof typeof sides)[];
-	const ns: Record<keyof typeof sides, number[]> = { plain: [], thing: [], both: [] };
+	const ns: Record<keyof typeof sides, number[]> = { unwrapped: [], thing: [], both: [] };
 	for (let round = 0; round < ROUNDS; round++) {
 		const order = names.map((_, i) => names[(i + round) % names.length]!);
 		for (const side of order) ns[side].push(await perCall(sides[side]));
 	}
 	const opsPerSecond = (samples: readonly number[]) => samples.map((each) => 1e9 / each);
-	const [plainCold, ...plainRest] = ns.plain;
+	const [unwrappedCold, ...unwrappedRest] = ns.unwrapped;
 	const [thingCold, ...thingRest] = ns.thing;
 	const [bothCold, ...bothRest] = ns.both;
-	results.opsPerSecond("a no-op call through a plain async wrapper", opsPerSecond(plainRest), {
-		cold: 1e9 / plainCold!,
+	results.opsPerSecond("a no-op call, unwrapped", opsPerSecond(unwrappedRest), {
+		cold: 1e9 / unwrappedCold!,
 	});
 	results.opsPerSecond("a no-op call counted under its thing alone", opsPerSecond(thingRest), {
 		cold: 1e9 / thingCold!,
@@ -110,13 +111,19 @@ async function countCost(calls: RunningCalls): Promise<void> {
 		cold: 1e9 / bothCold!,
 	});
 	const ms = (a: readonly number[], b: readonly number[]) => a.map((each, i) => (each - b[i]!) / 1e6);
-	results.time("added per call: thing and workspace counted", ms(bothRest, plainRest), { budget: ADDED_BUDGET_MS });
+	results.time("added per call: thing and workspace counted", ms(bothRest, unwrappedRest), {
+		budget: ADDED_BUDGET_MS,
+	});
 	results.time("added per call: the workspace's entry", ms(bothRest, thingRest));
-	results.allocated("heap allocated per call: plain async wrapper", () => void plain(undefined, undefined), CALLS);
-	results.allocated(
-		"heap allocated per call: counted under its thing and workspace",
-		() => void calls.run("thing", "workspace", noop, undefined, undefined),
-		CALLS,
+	const readings = async (fn: () => Promise<unknown>) => {
+		const values: number[] = [];
+		for (let i = 0; i < READINGS; i++) values.push(await allocatedPerAwaitedCall(fn, CALLS));
+		return values;
+	};
+	results.perOperation("heap allocated per awaited call: unwrapped", await readings(sides.unwrapped));
+	results.perOperation(
+		"heap allocated per awaited call: counted under its thing and workspace",
+		await readings(sides.both),
 	);
 }
 
