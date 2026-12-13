@@ -74,10 +74,14 @@ export function dropKey(path: string, key: string): void {
 	}
 }
 
-/** The key of the channel `path` as its holder wrote it, or `undefined` while there is none. */
+/**
+ * The key of the channel `path` as its holder wrote it, or `undefined` while there is none, or while it can't be read
+ * because a new holder renames its own over it (Windows answers a file being replaced with `EPERM` or `EBUSY`): the
+ * proof then fails, and the client's one retry reads the new key (`exchange`).
+ */
 export async function readKey(path: string): Promise<string | undefined> {
 	return readFile(keyFileOf(path), "utf8").catch((error: NodeJS.ErrnoException) => {
-		if (error.code === "ENOENT") return undefined;
+		if (error.code === "ENOENT" || error.code === "EPERM" || error.code === "EBUSY") return undefined;
 		throw error;
 	});
 }

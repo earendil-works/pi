@@ -100,7 +100,7 @@ export type Reply<A> =
 	| { readonly kind: "unproven" }
 	| { readonly kind: "answered"; readonly answer: A };
 
-/** A reply that is no answer: no holder, a hung one, or one that is not this Pi's. */
+/** A reply that is no answer: no holder, a hung one, or one that could not prove it is this Pi's. */
 export type NoAnswer = Exclude<Reply<never>, { readonly kind: "answered" }>;
 
 /**

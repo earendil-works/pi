@@ -28,7 +28,10 @@ public enum LocalPiFailure
 	/// <summary>The holder did not answer in time.</summary>
 	Silent,
 
-	/// <summary>The pipe's holder could not prove it is this Pi's server: another process holds its name.</summary>
+	/// <summary>
+	/// The pipe's holder could not prove it is this Pi's server: most likely another process holds its name, but this
+	/// Pi's own server whose key can't be read fails the proof too.
+	/// </summary>
 	Unproven,
 
 	/// <summary>An answer the app cannot use: one p4 does not give, or a refusal.</summary>
@@ -150,15 +153,25 @@ public sealed class LocalPiChannel(string dataDirectory, string key) : IPiChanne
 		return await ExchangeAsync(pipe, written, request, cancellation);
 	}
 
-	/// <summary>The key the server on <paramref name="dataDirectory"/> wrote, or none while there is none.</summary>
+	/// <summary>
+	/// The key the server on <paramref name="dataDirectory"/> wrote, or none while there is none or it is being replaced
+	/// (the proof then fails, and the one retry reads the new key). Read sharing write and delete, so a new server can
+	/// rename its key over this one while it is read: a share mode without delete would fail that server's start.
+	/// </summary>
 	static string? ReadKey(string dataDirectory)
 	{
 		try
 		{
-			return File.ReadAllText(Path.Join(dataDirectory, "server.key"), Encoding.UTF8);
+			using var file = new FileStream(
+				Path.Join(dataDirectory, "server.key"), FileMode.Open, FileAccess.Read,
+				FileShare.ReadWrite | FileShare.Delete);
+			using var reader = new StreamReader(file, Encoding.UTF8);
+			return reader.ReadToEnd();
 		}
-		catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+		catch (Exception error) when (error is IOException or UnauthorizedAccessException)
 		{
+			// None there (file or folder not found are IOExceptions), or replaced meanwhile (a file deleted while still open
+			// is refused as access denied).
 			return null;
 		}
 	}
@@ -178,7 +191,7 @@ public sealed class LocalPiChannel(string dataDirectory, string key) : IPiChanne
 			throw new LocalPiException(LocalPiFailure.NoPi, "the pipe's holder went away");
 		if (key is null || !CryptographicOperations.FixedTimeEquals(
 			Encoding.UTF8.GetBytes(proof), Encoding.UTF8.GetBytes(ProofOf(key, nonce))))
-			throw new LocalPiException(LocalPiFailure.Unproven, "the pipe's holder is not this Pi's server");
+			throw new LocalPiException(LocalPiFailure.Unproven, "the pipe's holder could not prove it is this Pi's server");
 		await WriteLineAsync(stream, request, cancellation);
 		string answer = await lines.ReadAsync(cancellation) ??
 			throw new LocalPiException(LocalPiFailure.NoPi, "the Pi's server went away before it answered");

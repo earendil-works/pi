@@ -310,7 +310,7 @@ async function startedOn(
 	let supervisor: ChildProcess | undefined;
 	const server = await serverOn(dataDir);
 	if (server.kind === "silent") throw new Error(`p4: the server on ${dataDir} does not answer`);
-	if (server.kind === "unproven") throw new Error(notThisPi(serverSocket(dataDir)));
+	if (server.kind === "unproven") throw new Error(unprovenHolder(serverSocket(dataDir)));
 	if (server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") {
 		const command = [...COMMAND, "server", ...(port === undefined ? [] : ["--port", String(port)])];
 		supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dirs.state, ...command], {
@@ -342,7 +342,7 @@ async function untilRunning(dirs: PiDirs, spawned: ChildProcess | undefined): Pr
 	for (;;) {
 		const server = await serverOn(dataDir);
 		if (server.kind === "running") return server;
-		if (exited && server.kind === "unproven") throw new Error(notThisPi(serverSocket(dataDir)));
+		if (exited && server.kind === "unproven") throw new Error(unprovenHolder(serverSocket(dataDir)));
 		if (exited && server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") {
 			throw new Error(`p4: the server did not start: it exited; see ${log}`);
 		}
@@ -406,9 +406,9 @@ async function kill(dataDir: string): Promise<void> {
 	}
 	const supervisor = await supervisorOn(dataDir);
 	if (supervisor.kind === "supervising") signal(-supervisor.pid, "SIGKILL");
-	if (supervisor.kind === "unproven") throw new Error(notThisPi(supervisorSocket(dataDir)));
+	if (supervisor.kind === "unproven") throw new Error(unprovenHolder(supervisorSocket(dataDir)));
 	if (server.kind === "unproven" && supervisor.kind !== "supervising")
-		throw new Error(notThisPi(serverSocket(dataDir)));
+		throw new Error(unprovenHolder(serverSocket(dataDir)));
 	if (supervisor.kind === "silent" || (server.kind === "silent" && supervisor.kind !== "supervising")) {
 		const who = supervisor.kind === "silent" ? "supervisor" : "server";
 		throw new Error(
@@ -731,11 +731,12 @@ async function rowOf(name: string, dirs: PiDirs): Promise<string[] | undefined> 
  */
 async function stateOf(dataDir: string, server: ServerStatus | NoAnswer): Promise<string> {
 	if (server.kind === "silent") return "not answering";
-	if (server.kind === "unproven") return "held by another process";
+	if (server.kind === "unproven") return "held by a process that could not prove it is this Pi's server";
 	if (server.kind !== "none") return server.kind;
 	const supervisor = await supervisorOn(dataDir);
 	if (supervisor.kind === "silent") return "supervisor not answering";
-	if (supervisor.kind === "unproven") return "supervisor's pipe held by another process";
+	if (supervisor.kind === "unproven")
+		return "supervisor's pipe held by a process that could not prove it is this Pi's";
 	return supervisor.kind === "supervising" ? "starting" : "stopped";
 }
 
@@ -788,18 +789,19 @@ function described(reply: Reply<ServerAnswer | SupervisorAnswer>): string {
 		case "silent":
 			return "it does not answer";
 		case "unproven":
-			return "a process that is not this Pi's holds its pipe";
+			return "its pipe's holder could not prove it is this Pi's";
 		case "answered":
 			return JSON.stringify(reply.answer).slice(0, 200);
 	}
 }
 
 /**
- * The error for a channel at socket path `path` whose holder could not prove it is this Pi's (Windows: another process
- * holds the pipe's name, `local-pipe.ts`): nothing it says is believed, and no process of its is signalled.
+ * The error for a channel at socket path `path` whose holder could not prove it is this Pi's (Windows, `local-pipe.ts`):
+ * nothing it says is believed, and no process of its is signalled. It says what is known, not more: most likely another
+ * process holds the pipe's name, but this Pi's own server whose key can't be read fails the proof too.
  */
-function notThisPi(path: string): string {
-	return `p4: ${channelName(path)} is held by a process that is not this Pi's; stop that process, then start the Pi again`;
+function unprovenHolder(path: string): string {
+	return `p4: ${channelName(path)} is held by a process that could not prove it is this Pi's; if this Pi isn't running, stop that process, then start the Pi again`;
 }
 
 /**
