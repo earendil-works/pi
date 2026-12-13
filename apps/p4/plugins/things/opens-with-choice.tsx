@@ -51,11 +51,11 @@ export function useOpensWithChoices(target: SettingsTarget, opensWith: OpensWith
 		registered === undefined
 			? []
 			: [...registered.byId.values()]
-					.filter(({ value: app }) => app.listed || (opensWith?.kind === "app" && opensWith.app === app.app))
+					.filter(({ value: app }) => app.listed || (opensWith?.kind === "app" && opensWith.app === app.id))
 					.map(({ value: app }) => ({
-						key: `app ${app.app}`,
+						key: `app ${app.id}`,
 						label: text(app.title),
-						value: { kind: "app", app: app.app },
+						value: { kind: "app", app: app.id },
 					}));
 	return [...views, ...apps];
 }

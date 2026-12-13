@@ -375,7 +375,7 @@ function Holds(): ReactNode {
 	return createElement(
 		Fragment,
 		null,
-		holds.map(({ key, Hold }) => createElement(Hold, { key })),
+		holds.map(({ key, component }) => createElement(component, { key })),
 	);
 }
 

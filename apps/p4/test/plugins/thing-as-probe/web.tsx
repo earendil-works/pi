@@ -20,13 +20,18 @@ import { thingAsProbePlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, Box);
-	workspaceView(self, { view: thingAsProbePlugin.view("answer"), title: label("answer"), View: Answer, route: ASKED });
+	workspaceView(self, {
+		id: thingAsProbePlugin.view("answer"),
+		title: label("answer"),
+		component: Answer,
+		route: ASKED,
+	});
 	interfaceViews(self, GaugeV1, [
 		{
-			view: thingAsProbePlugin.view("face"),
+			id: thingAsProbePlugin.view("face"),
 			title: label("face"),
 			area: "main",
-			View: Face,
+			component: Face,
 			route: NAME,
 			read: READING,
 		},

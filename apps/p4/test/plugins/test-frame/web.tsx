@@ -45,7 +45,7 @@ function Frame() {
 		(page.kind === "target" || page.kind === "app") && page.target !== undefined ? page.target : undefined;
 	return (
 		<>
-			{holds.map(({ key, Hold }) => (
+			{holds.map(({ key, component: Hold }) => (
 				<Hold key={key} />
 			))}
 			<main

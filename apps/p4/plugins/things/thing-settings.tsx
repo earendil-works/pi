@@ -118,15 +118,15 @@ function Face({
 			</div>
 			{titled === "host" ? (
 				row.letIn ? (
-					<Status awaits={page?.Status !== undefined} row={row} workspace={workspace} />
+					<Status awaits={page?.status !== undefined} row={row} workspace={workspace} />
 				) : null
 			) : (
-				<Head awaits={page?.Status !== undefined} path={path} row={row} workspace={workspace} />
+				<Head awaits={page?.status !== undefined} path={path} row={row} workspace={workspace} />
 			)}
 			{here && row.fixed ? <FixedLine workspace={workspace} /> : null}
 			{here ? null : <FromLine path={path} row={row} workspace={workspace} />}
 			{row.letIn ? (
-				<div className={styles.part} data-things-awaits={page?.Settings === undefined ? undefined : ""}>
+				<div className={styles.part} data-things-awaits={page?.settings === undefined ? undefined : ""}>
 					<ThingPart part="Settings" readOnly={!here} thing={thing} workspace={workspace} />
 				</div>
 			) : null}

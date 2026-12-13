@@ -52,10 +52,10 @@ import {
 import { createElement } from "react";
 export default defineFacet((_host, self) => {
 	appView(self, {
-		app: "later.app",
+		id: "later.app",
 		title: { namespace: "test-app", key: "other", params: [] },
-		Icon: () => null,
-		View: () => createElement("p", { "data-later-app": "" }),
+		icon: () => null,
+		component: () => createElement("p", { "data-later-app": "" }),
 	});
 });
 `;

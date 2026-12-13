@@ -26,43 +26,43 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	thingPage(self, CardKind, {
 		title: label("card"),
-		Icon: DescriptionIcon,
+		icon: DescriptionIcon,
 		views: [
 			{
-				view: chromeKindsPlugin.view("front"),
+				id: chromeKindsPlugin.view("front"),
 				title: label("front"),
 				area: "main",
 				route: {
 					parse: (piece: readonly string[]) => ({ value: piece[0] ?? "", inner: piece.slice(1) }),
 					format: (value: string) => (value === "" ? [] : [value]),
 				},
-				View: () => <p data-card="front" />,
+				component: () => <p data-card="front" />,
 			},
 			{
-				view: chromeKindsPlugin.view("poster"),
+				id: chromeKindsPlugin.view("poster"),
 				title: label("poster"),
 				area: "page",
-				View: () => <p data-card="poster" />,
+				component: () => <p data-card="poster" />,
 			},
 		],
 	});
-	thingPage(self, TagKind, { title: label("tag"), Icon: DescriptionIcon, views: [] });
+	thingPage(self, TagKind, { title: label("tag"), icon: DescriptionIcon, views: [] });
 	interfaceViews(self, ShapeV1, [
 		{
-			view: chromeKindsPlugin.view("outline"),
+			id: chromeKindsPlugin.view("outline"),
 			title: label("outline"),
 			area: "main",
-			View: () => <p data-card="outline" />,
+			component: () => <p data-card="outline" />,
 		},
 	]);
 	personView(self, {
-		view: chromeKindsPlugin.view("badge"),
+		id: chromeKindsPlugin.view("badge"),
 		title: label("badge"),
-		View: ({ person }) => <p data-badge={person} />,
+		component: ({ person }) => <p data-badge={person} />,
 	});
 	groupView(self, {
-		view: chromeKindsPlugin.view("badge"),
+		id: chromeKindsPlugin.view("badge"),
 		title: label("badge"),
-		View: ({ group }) => <p data-badge={group} />,
+		component: ({ group }) => <p data-badge={group} />,
 	});
 });

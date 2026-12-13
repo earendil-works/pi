@@ -193,7 +193,7 @@ export function drawnPage(page: PageShown, last: PageShown, route: Route, apps: 
 	const kept = page.kind === "loading" || (page.kind === "denied" && last.kind === "app" && drawsAt(last, route));
 	if (!kept) return page;
 	if (last.kind !== "app" || apps === undefined) return last;
-	const app = apps.byId.get(last.app.app)?.value;
+	const app = apps.byId.get(last.app.id)?.value;
 	if (app === undefined) return page;
 	if (app === last.app) return apps === last.apps ? last : { ...last, apps };
 	return { ...last, app, apps };
@@ -208,7 +208,7 @@ type AppPage = Extract<PageShown, { readonly kind: "app" }>;
  */
 function drawsAt(page: AppPage, route: Route): boolean {
 	if (route.kind !== "target" || page.target === undefined || !sameTarget(page.target, route.target)) return false;
-	if (appNamed(route.face)?.app !== page.app.app) return false;
+	if (appNamed(route.face)?.app !== page.app.id) return false;
 	return (
 		page.path.length === route.path.length &&
 		page.path.every(({ workspace }, at) => workspace === route.path[at]) &&
@@ -408,8 +408,8 @@ function fromHome(route: Extract<Route, { readonly kind: "home" }>, app: AppPick
 			return shown({ kind: "nothing" });
 		case "app": {
 			const choice = route.app;
-			if (choice?.app !== app.app.app)
-				return { kind: "replace", path: homePath(route.piece, { kind: "app", app: app.app.app }) };
+			if (choice?.app !== app.app.id)
+				return { kind: "replace", path: homePath(route.piece, { kind: "app", app: app.app.id }) };
 			return shown({
 				kind: "app",
 				app: app.app,
@@ -435,8 +435,8 @@ function fromApp(
 ): Decided {
 	const { target, piece } = route;
 	const choice = appNamed(route.face);
-	if (choice?.app !== app.app.app) {
-		return { kind: "replace", path: targetPath(route.path, target, { kind: "app", app: app.app.app }, piece) };
+	if (choice?.app !== app.app.id) {
+		return { kind: "replace", path: targetPath(route.path, target, { kind: "app", app: app.app.id }, piece) };
 	}
 	const start = target.kind === "workspace" && target.workspace === app.root;
 	const focus = start ? null : target;
@@ -498,15 +498,15 @@ function fromPick(
 			return shown({ kind: "target", target, path, end, face: NONE, area: "main", content: { kind: "none" } });
 		case "view": {
 			const { entry } = pick.shown;
-			if (!namesView(face, entry.view)) {
-				return { kind: "replace", path: targetPath(route.path, target, { kind: "view", view: entry.view }, piece) };
+			if (!namesView(face, entry.id)) {
+				return { kind: "replace", path: targetPath(route.path, target, { kind: "view", view: entry.id }, piece) };
 			}
 			return shown({
 				kind: "target",
 				target,
 				path,
 				end,
-				face: { kind: "view", view: entry.view },
+				face: { kind: "view", view: entry.id },
 				area: entry.area,
 				content: { kind: "view", shown: pick.shown, piece },
 			});

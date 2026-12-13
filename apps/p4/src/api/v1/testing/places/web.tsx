@@ -33,6 +33,6 @@ function PlaceMake({ onState }: MakeProps<{ readonly private?: boolean }>) {
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	workspacePage(self, Place, { title: messages.message("place"), Icon: FolderIcon, Make: PlaceMake });
+	workspacePage(self, Place, { title: messages.message("place"), icon: FolderIcon, make: { component: PlaceMake } });
 	self.contribute(Recommended, [{ place: Place, kinds: [NotesKind, SessionWorkspace, Place] }]);
 });

@@ -55,7 +55,9 @@ function App({
 	readonly current: boolean;
 }) {
 	const route = useHostedRoute(page.app.route, page.piece, usePageStep(page, current));
-	return <page.app.View choice={page.choice} focus={page.focus} path={page.path} root={page.root} route={route} />;
+	return (
+		<page.app.component choice={page.choice} focus={page.focus} path={page.path} root={page.root} route={route} />
+	);
 }
 
 /** A target's content with no app, its changes at the target's address in its face. */
