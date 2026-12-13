@@ -1,12 +1,6 @@
-/* The Pi Roam intro (intro.tsx): the canvas centered in the view, as wide as the column allows, in the page's text
- * color, with Radius's wordmark typeface (Marcellus, SIL OFL 1.1: `fonts/Marcellus-OFL.txt`) for "oam"; its fade at
- * the end drifts up and shrinks a little (opacity only with reduced motion). Elanor's tokens only. */
-
-@font-face {
-	font-family: "Marcellus";
-	src: url("./fonts/Marcellus-Regular.woff2") format("woff2");
-	font-display: block;
-}
+/* The Pi Roam intro (intro.tsx): the canvas centered in the view, as wide as the column allows; the drawing reads its
+ * colors from the canvas's style: the page's text, the brand's logo tokens (the Pi symbol's three, the wordmark's).
+ * Its fade at the end drifts up and shrinks a little (opacity only with reduced motion). Elanor's tokens only. */
 
 .intro {
 	display: flex;
@@ -31,7 +25,6 @@
 	inline-size: min(820px, 100%);
 	aspect-ratio: 26 / 17;
 	color: var(--semantic-color-text-primary);
-	font-family: "Marcellus", serif;
 }
 
 @media (prefers-reduced-motion: reduce) {
