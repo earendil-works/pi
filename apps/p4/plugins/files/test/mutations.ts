@@ -504,8 +504,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-710: a sent chip opens its side pane entry",
 		file: "plugins/transcript/mention-chip.tsx",
-		find: ": side !== undefined && at.show(side)",
-		replace: ": undefined",
+		find: "onClick={() => side !== undefined && at.show(side)}",
+		replace: "onClick={() => undefined}",
 		tests: MENTION_PAGE,
 		fails: "location.pathname",
 	},

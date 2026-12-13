@@ -108,7 +108,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an archived focus stays in the app, which shows it Not available",
 		file: "src/things/page-view.ts",
-		find: '(page.kind === "denied" && !page.refused && last.kind === "app" && drawsAt(last, route));',
+		find: '(page.kind === "denied" && last.kind === "app" && drawsAt(last, route));',
 		replace: "false;",
 		tests: APP,
 	},
@@ -129,11 +129,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a message sent before the place's Defaults have loaded waits for them",
 	},
 	{
-		rule: "an open is dropped at the first departure from the entry it was asked from",
-		file: "src/things/view-host.ts",
-		find: `window.navigation.addEventListener("currententrychange", left, { signal: stop.signal });`,
-		replace: "",
-		tests: ["plugins/things/test/view-host.test.ts"],
+		// ERNDL-1744: an open no longer waits for its target's path (it moves to the arrival address at once); what can
+		// still land late is the arrival's resolution, which the page writes only at the address it was decided for.
+		rule: "an open's late answer rewrites no entry the page moved on from",
+		file: "src/things/page-view.ts",
+		find: "if (to !== undefined && to !== address && location.pathname + location.search === address) redirect(to);",
+		replace: "if (to !== undefined && to !== address) redirect(to);",
+		tests: ["test/app-links.test.ts"],
+		fails: "the late answer rewrote no entry",
 	},
 	// No rule for an app kept only at the address it drew (`page-view.ts`'s `drawsAt`): a target gone while shown takes
 	// the page up at once, so another app at that address is never seen kept.
@@ -220,8 +223,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a from-above Settings part offers no Save",
 		file: "plugins/sessions/defaults-form.tsx",
-		find: 'readOnly ? undefined : withTicks(ref, "edit")',
-		replace: 'withTicks(ref, "edit")',
+		find: "const edit = readOnly ? undefined : held.can.edit;",
+		replace: "const edit = held.can.edit;",
 		tests: APP,
 	},
 	{
@@ -503,8 +506,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a thing the reader only manages opens its Settings face",
 		file: `${C}/rail-model.ts`,
-		find: 'linkOf: (row) => inputs.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS : undefined),',
-		replace: "linkOf: (row) => inputs.href(targetOf(row)),",
+		find: 'linkOf: (row) => inputs.links.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS : undefined),',
+		replace: "linkOf: (row) => inputs.links.href(targetOf(row)),",
 		tests: MODEL,
 	},
 
@@ -587,9 +590,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b no ⚙ on a session",
 		file: `${C}/rail-model.ts`,
-		find: 'row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name\n\t\t\t\t? inputs.href(targetOf(row), SETTINGS)',
+		find: 'row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name\n\t\t\t\t? inputs.links.href(targetOf(row), SETTINGS)',
 		replace:
-			'row.kind === "workspace" && row.presence.kind === "present"\n\t\t\t\t? inputs.href(targetOf(row), SETTINGS)',
+			'row.kind === "workspace" && row.presence.kind === "present"\n\t\t\t\t? inputs.links.href(targetOf(row), SETTINGS)',
 		tests: MODEL,
 	},
 
@@ -652,7 +655,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a level's things are held only while it is expanded",
 		file: `${C}/rail-sections.tsx`,
-		find: "\tif (!model.folds(row) || !model.expanded(row.workspace)) return null;\n",
+		find: '\tif (!model.folds(row) || opening === "folded") return null;\n',
 		replace: "\tif (!model.folds(row)) return null;\n",
 		tests: [`${C}/test/rail-data.test.ts`],
 	},
