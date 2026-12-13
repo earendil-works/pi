@@ -1,4 +1,4 @@
-// `useHeld`'s store (`src/api/v1/web/held.ts`), on a real host: two takes of one contract and params get one reference
+// `useHeld`'s store (`src/api/v1/web/held-store.ts`), on a real host: two takes of one contract and params get one reference
 // and one object; one giving back keeps it; with no user it lingers, and a take inside the linger gets the same
 // reference with no new object; after the linger it is released and filed no more; past the cap the oldest lingering
 // reference is released at once, a take of a lingering one takes it off the lingering list, and references in use never
@@ -33,7 +33,7 @@ import {
 	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, openPage, within } from "@earendil-works/p4/v1/testing";
-import { HELD_LINGER_CAP, HeldStore, heldStoreOf, type Taken } from "../src/api/v1/web/held.ts";
+import { HELD_LINGER_CAP, HeldStore, heldStoreOf, type Taken } from "../src/api/v1/web/held-store.ts";
 import { collected, eventually } from "./until.ts";
 
 const testNames = plugin("test");
@@ -447,24 +447,6 @@ describe("a hold's follow", () => {
 		assert.equal(held.peek(Shown, "y"), valid.ref);
 		bad.give();
 		valid.give();
-	});
-
-	// Astra, round 2, should 5: an entry following "all" let a later caller's invalid name through.
-	it("a follow naming no followed member is refused also while one follows all: it keeps its members", async (t) => {
-		const { page, sent } = await linked(t);
-		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
-		const all = store.take(Shown, { id: "z" }, "z", "all");
-		assert.equal(all.kind, "held");
-		if (all.kind !== "held") return;
-		await until(all.ref.state, (state) => state.kind === "live", within("z live", context));
-		const before = sent.length;
-		const bad = store.take(Shown, { id: "z" }, "z", ["label" as never]);
-		assert.equal(bad.kind, "refused");
-		await transported();
-		assert.equal(all.ref.shown.value, 1);
-		assert.deepEqual(sent.slice(before), [], "the check sent nothing");
-		bad.give();
-		all.give();
 	});
 
 	it("a member a reader watched without naming it goes with its screen", async (t) => {

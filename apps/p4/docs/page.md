@@ -132,7 +132,7 @@ const agent = useSessionAgent(session, ["main"]); // the composer: its conversat
   A method captured from a snapshot reaches the reference's binding at its call: the server refuses it once the tick is
   withdrawn.
 - A reference no component uses lingers 30 s, at most 32 at once (`HELD_LINGER_MS`, `HELD_LINGER_CAP` in
-  `src/api/v1/web/held.ts`), still following: Back within that time sends nothing.
+  `src/api/v1/web/held-store.ts`), still following: Back within that time sends nothing.
 - A hold the host refuses (params its schema refuses, a contract it doesn't know) is reported once, never thrown: the
   hook answers `failed`, the list hooks `failed`.
 
@@ -622,6 +622,6 @@ code: "Identity").
 - Planned (target-api): [ERNDL-1429 The session grid](https://linear.app/earendil/issue/ERNDL-1429) (§21).
 - The composer's parts (`composerPart`, buttons and completions) and mention types on the page (`mentionType`,
   `thingMention`): target-api §18; recipes "I want my kind to be mentionable", "I want a composer button".
-- Source: `src/api/v1/web/` (`held.ts`, `route.ts`, `links.ts`, `sheet.ts`, `page-history.ts`),
+- Source: `src/api/v1/web/` (`held.ts`, `held-store.ts`, `route.ts`, `links.ts`, `sheet.ts`, `page-history.ts`),
   `src/things/view-host.ts`, `page-view.ts`, `plugins/chrome/`, `plugins/layout/`. Chord's holds and follow sets:
   `packages/chord/docs/shared-holds/design.md`, `packages/chord/src/react/`.

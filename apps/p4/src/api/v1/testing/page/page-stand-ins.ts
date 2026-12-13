@@ -46,7 +46,7 @@ import { Pi } from "../../../../things/workspace.ts";
 import { markdownEngines } from "../../../../web/engines.ts";
 import { pageFacet } from "../../../../web/page-facet.ts";
 import { WEB_MODULES } from "../../../../web/web-modules.ts";
-import { heldStoreOf } from "../../web/held.ts";
+import { heldStoreOf } from "../../web/held-store.ts";
 import type { HistoryWindow } from "../../web/page-history.ts";
 import { startHistoryOf } from "../../web/route.ts";
 import { DESKTOP, type Viewport } from "../browser.ts";
