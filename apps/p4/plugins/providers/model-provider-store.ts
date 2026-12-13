@@ -3,12 +3,13 @@
 //
 // A login may follow an environment variable (its source, `LoginSource`; the login import makes such logins): its key
 // is pi-ai's API key like a typed one, and whoever follows the variable hands its new value (`keyChanged`), which
-// replaces the key at the row's token, as a rotation does, so a sign-in again that won meanwhile keeps its own. A
-// sign-in again sets the source anew: a typed key's ends the following. A stored key that can't be read (a restored
-// Pi's, sealed by the old machine's vault) counts as another: a new secret holds the variable's value, so the login
-// works again by itself. Keys are compared here only, never logged or answered; the log names the variable alone. The
-// variables whose changes are not picked up now (the follower's watch failed) are kept in memory (`notFollowed`), for
-// the logins' `source`: a restart of the server follows them again.
+// writes a new secret and selects it only while the row still selects the one it compared, so a sign-in again or a
+// newer value that won meanwhile keeps its own (never written over at the row's token: a store a reload replaced may
+// still be writing). A sign-in again sets the source anew: a typed key's ends the following. A stored key that can't be
+// read (a restored Pi's, sealed by the old machine's vault) counts as another: the login works again by itself. Keys are
+// compared here only, never logged or answered; the log names the variable alone. The variables whose changes are not
+// picked up now (the follower's watch failed) are kept in memory (`notFollowed`), for the logins' `source`: the shell
+// environment plugin's next start (a reload or the server's start) follows them again.
 //
 // A provider may refuse its old refresh token after rotating it. The row's lease serializes refresh across reloads,
 // and background writes outlive the caller and store object. A refresh updates only the secret it leased. Its
@@ -312,13 +313,13 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					return renew(row, next, context);
 				}
 				if (same) return false;
-				await replaceCredential(runtime.value.host, row, next);
-				// Counts only while the row still selects the secret written: a sign-in again meanwhile keeps its own.
-				return settle(provider, row.token, { failedAt: NO_TIME }, context);
+				// Never written over at the row's token: a store this one replaced (a reload) may still be writing there.
+				return renew(row, next, context);
 			};
 			/**
 			 * Selects a new secret holding `next` for `row`'s model provider while it still selects `row.token` and follows
-			 * `row.variable`, working again (`failedAt` cleared); the unusable one removed. Whether it did.
+			 * `row.variable` (whoever selected another meanwhile, a sign-in again or a newer rotation, keeps it), working
+			 * again (`failedAt` cleared); the replaced one removed, or the new one when it lost. Whether it did.
 			 */
 			const renew = async (row: ProviderRow, next: Credential, context: Context) => {
 				const { provider } = row;

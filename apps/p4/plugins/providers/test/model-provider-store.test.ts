@@ -1,10 +1,11 @@
 // The model providers' store: refresh leases, persisted rotation, sign-in selecting a new secret, stale refresh
 // results, cooling, an OAuth auth refused outside a refresh asking for a sign-in again, cancellation, interrupted token
 // switches and their recovery on activation, sanitized failures and the serialized credential bound; a login following
-// an environment variable: its key in Secrets as pi-ai's API key and its variable as the row's source
-// (`rows.following` answering it), a new key replacing it at the same token and logged by the variable's name
-// only, the same key or another variable's changing nothing, a stored key that can't be read (a restored Pi's) replaced
-// by a new secret, a sign-in again with a typed key ending the following; and rows version 1 wrote read as stored.
+// an environment variable: its key in Secrets as pi-ai's API key and its variable as the row's source (`rows.following`
+// answering it), a new key taken in a new secret selected under the compared token (a sign-in again meanwhile keeps its
+// own) and logged by the variable's name only, the same key or another variable's changing nothing, a stored key that
+// can't be read (a restored Pi's) replaced by a new secret, a sign-in again with a typed key ending the following; and
+// rows version 1 wrote read as stored.
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, rename } from "node:fs/promises";
@@ -929,12 +930,13 @@ describe("a login following an environment variable", () => {
 		assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "sk-env-1");
 	});
 
-	it("takes a variable's new key at the same token, logging the variable's name only", async () => {
+	it("takes a variable's new key in a new secret, never over the old one, logging the variable's name only", async () => {
 		await following(thing);
 		const token = tokenOf(thing);
 		assert.equal(await keyChanged("TEST_KEY", "sk-env-2"), true);
 		assert.equal(await keyOf(thing), "sk-env-2");
-		assert.equal(tokenOf(thing), token, "replaced at its token, as a rotation");
+		assert.notEqual(tokenOf(thing), token, "a new secret, selected under the old token");
+		assert.deepEqual(credentialCounts(thing), ONE_CREDENTIAL, "the old one removed");
 		assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "sk-env-2");
 		assert.ok(logged.some((line) => line.endsWith("providers: TEST_KEY changed")));
 		assert.equal(logged.join("\n").includes("sk-env"), false, "no key logged");
@@ -1000,34 +1002,18 @@ describe("a login following an environment variable", () => {
 		});
 	}
 
-	it("keeps a sign-in again made while it replaced the key", async (t) => {
+	it("keeps a sign-in again made while it compared the key: the new secret is selected under the old token only", async (t) => {
 		await following(thing);
 		const again = await holdSignIn(thing, { type: "api_key", key: "typed" });
-		const reached = Promise.withResolvers<void>();
-		const release = Promise.withResolvers<void>();
-		const root = s.host.root.bind(s.host);
-		// The variable's key is compared and about to be written at the row's token when the sign-in again lands.
-		const gate = t.mock.method(s.host, "root", async (...args: Parameters<typeof root>) => {
-			gate.mock.restore();
-			reached.resolve();
-			await release.promise;
-			return root(...args);
-		});
-		const changing = keyChanged("TEST_KEY", "sk-env-2");
-		try {
-			await reached.promise;
+		// The variable's key is about to be compared when the sign-in again lands.
+		gateKeyRead(t, async () => {
 			await store.replace(again, context);
-			const winner = tokenOf(thing);
-			release.resolve();
-			assert.equal(await changing, false, "the variable's key replaced nothing");
-			assert.equal(tokenOf(thing), winner);
-			assert.equal(await keyOf(thing), "typed", "the sign-in again's key stays");
-			assert.deepEqual((await rowOf(thing))?.source, { kind: "stored" });
-			assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "typed");
-		} finally {
-			release.resolve();
-			await changing.catch(() => {});
-		}
+		});
+		assert.equal(await keyChanged("TEST_KEY", "sk-env-2"), false, "the variable's key replaced nothing");
+		assert.equal(await keyOf(thing), "typed", "the sign-in again's key stays");
+		assert.deepEqual((await rowOf(thing))?.source, { kind: "stored" });
+		assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "typed");
+		assert.deepEqual(credentialCounts(thing), ONE_CREDENTIAL, "the losing secret removed");
 	});
 
 	it("answers each variable once, for every login following it", async () => {
