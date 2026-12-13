@@ -147,10 +147,10 @@ entry point exports a plugin's name.
 
 | Entry point | Holds |
 |---|---|
-| `@earendil-works/p4/v1` (shared) | every host: `plugin()` (the one way a plugin makes a name, "Names" below; no raw definer), `defineFacet` typed with p4's principals, the host kinds and typed ids, the things layer's shared names (kinds, interfaces, workspaces, roles and ticks, marks, Selections, the lists and objects it serves: sections 3 to 14), the page's sign-in constants and the base's addresses, the helpers for plugins (`withTicks`, `checkValue`, `described`, `contribute`, `until`, `reportError`). Re-exported: Chord's root less its raw definers (`local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`, `defineJob`, `defineMessages`, `defineColumns`, `hostKind`), pi-schema's root whole, pi-ai's provider and auth types, Durable's typed entry kinds. Its own names: `admin`, `advertisedKinds`, `agentKind`, `agentTool`, `allOf`, `AllPeople`, `anyOf`, `AppliedHost`, `ApplyRecord`, `ArchivedList`, `ArchivedRow`, `AssistantEntry`, `ATTENTION`, `attention`, `awaitWithContext`, `BACKGROUND_CONTEXT`, `BaseComparison`, `Caller`, `CallerKey`, `callerKeyOf`, `checkValue`, `ChildPresence`, `ChildRow`, `collect`, `collectedByKey`, `collectedByPlugin`, `CompactionEntry`, `compareNames`, `contribute`, `covers`, `DefaultApp`, `defineSummary`, `described`, `editor`, `EpochMs`, `epochNow`, `epochOf`, `epochPlus`, `evolveInterface`, `FailedPlugin`, `FolderPath`, `foldName`, `forgetSignIn`, `Group`, `GroupId`, `GroupMember`, `GroupView`, `HostFailures`, `idOf`, `INVITE_PATH`, `InviteUses`, `ItemKey`, `KindName`, `kindOfAgent`, `KindView`, `LINK_PROTOCOL`, `LinkRow`, `Locate`, `LocateAnswer`, `ManagedBy`, `ManagedByKey`, `ManagedRow`, `ManagedThingsList`, `marked`, `matches`, `matchesWords`, `mayMake`, `Me`, `MyMarks`, `NAME_MAX`, `NO_KIND`, `NO_TIME`, `NOT_ASKED`, `OpensWith`, `P4Principal`, `PAGE_SIGN_IN_STORAGE`, `pageBinding`, `participant`, `Party`, `PartyKey`, `partyKey`, `PathRow`, `Person`, `PersonGroup`, `PersonId`, `PersonView`, `Pi`, `PI_WORKSPACE`, `PickerRow`, `PiGroupRow`, `PiLinkRow`, `PiPersonRow`, `plugin`, `PluginMarks`, `PluginName`, `PluginPath`, `PluginRow`, `Problem`, `ProblemRow`, `QUERY_MAX`, `reaches`, `reportError`, `ResetEntry`, `Role`, `RolePlaceRow`, `RolePlaces`, `RoleValue`, `Rung`, `RUNGS`, `RunningHost`, `selectBinding`, `SelectionList`, `SelectionRow`, `SelectionRowKey`, `SelectionSpec`, `Server`, `ServerBase`, `Session`, `SessionId`, `sessionOf`, `ShareRow`, `ShareSetter`, `SIGN_IN_STORAGE`, `SIGN_OUT_PATH`, `SignInId`, `Source`, `sourceKey`, `SourceKey`, `SystemEntry`, `ThingId`, `ThingKindsView`, `ThingListRow`, `ThingOrWorkspaceId`, `ThingPlace`, `ThingsList`, `thingsMessages`, `TOKEN_PROTOCOL`, `toolOfAgent`, `ToolResultEntry`, `touchedWithin`, `UNINSTALLED`, `unread`, `until`, `UserEntry`, `VIEW_ID_PATTERN`, `viewer`, `ViewId`, `withAbortSignal`, `withCancel`, `withTicks`, `wordsOf`, `Workspace`, `WorkspaceId`, `WorkspacePath`. |
+| `@earendil-works/p4/v1` (shared) | every host: `plugin()` (the one way a plugin makes a name, "Names" below; no raw definer), `defineFacet` typed with p4's principals, the host kinds and typed ids, the things layer's shared names (kinds, interfaces, workspaces, roles and ticks, marks, Selections, the lists and objects it serves: sections 3 to 14), the page's sign-in constants and the base's addresses, the helpers for plugins (`withTicks` for server, worker and test code, never a page component, which reads `held.can`: `test/api-surface.test.ts`; `checkValue`, `described`, `contribute`, `until`, `reportError`). Re-exported: Chord's root less its raw definers (`local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`, `defineJob`, `defineMessages`, `defineColumns`, `hostKind`), pi-schema's root whole, pi-ai's provider and auth types, Durable's typed entry kinds. Its own names: `admin`, `advertisedKinds`, `agentKind`, `agentTool`, `allOf`, `AllPeople`, `anyOf`, `AppliedHost`, `ApplyRecord`, `ArchivedList`, `ArchivedRow`, `AssistantEntry`, `ATTENTION`, `attention`, `awaitWithContext`, `BACKGROUND_CONTEXT`, `BaseComparison`, `Caller`, `CallerKey`, `callerKeyOf`, `checkValue`, `ChildPresence`, `ChildRow`, `collect`, `collectedByKey`, `collectedByPlugin`, `CompactionEntry`, `compareNames`, `contribute`, `covers`, `DefaultApp`, `defineSummary`, `described`, `editor`, `EpochMs`, `epochNow`, `epochOf`, `epochPlus`, `evolveInterface`, `FailedPlugin`, `FolderPath`, `foldName`, `forgetSignIn`, `Group`, `GroupId`, `GroupMember`, `GroupView`, `HostFailures`, `idOf`, `INVITE_PATH`, `InviteUses`, `ItemKey`, `KindName`, `kindOfAgent`, `KindView`, `LINK_PROTOCOL`, `LinkRow`, `Locate`, `LocateAnswer`, `ManagedBy`, `ManagedByKey`, `ManagedRow`, `ManagedThingsList`, `marked`, `matches`, `matchesWords`, `mayMake`, `Me`, `MyMarks`, `NAME_MAX`, `NO_KIND`, `NO_TIME`, `NOT_ASKED`, `OpensWith`, `P4Principal`, `PAGE_SIGN_IN_STORAGE`, `pageBinding`, `participant`, `Party`, `PartyKey`, `partyKey`, `PathRow`, `Person`, `PersonGroup`, `PersonId`, `PersonView`, `Pi`, `PI_WORKSPACE`, `PickerRow`, `PiGroupRow`, `PiLinkRow`, `PiPersonRow`, `plugin`, `PluginMarks`, `PluginName`, `PluginPath`, `PluginRow`, `Problem`, `ProblemRow`, `QUERY_MAX`, `reaches`, `reportError`, `ResetEntry`, `Role`, `RolePlaceRow`, `RolePlaces`, `RoleValue`, `Rung`, `RUNGS`, `RunningHost`, `selectBinding`, `SelectionList`, `SelectionRow`, `SelectionRowKey`, `SelectionSpec`, `Server`, `ServerBase`, `Session`, `SessionId`, `sessionOf`, `ShareRow`, `ShareSetter`, `SIGN_IN_STORAGE`, `SIGN_OUT_PATH`, `SignInId`, `Source`, `sourceKey`, `SourceKey`, `SystemEntry`, `ThingId`, `ThingKindsView`, `ThingListRow`, `ThingOrWorkspaceId`, `ThingPlace`, `ThingsList`, `thingsMessages`, `TOKEN_PROTOCOL`, `toolOfAgent`, `ToolResultEntry`, `touchedWithin`, `UNINSTALLED`, `unread`, `until`, `UserEntry`, `VIEW_ID_PATTERN`, `viewer`, `ViewId`, `withAbortSignal`, `withCancel`, `withTicks`, `wordsOf`, `Workspace`, `WorkspaceId`, `WorkspacePath`. |
 | `/v1/server` | server only: the things layer's server side (`thingServer`, `workspaceServer` and their hooks, `Things`, `People`, `OneThing`, `ThingRecords`, `ThingCleanups`, `PersonsRemoved`, `makeThing`, the owner check), the registries the base serves (`ServerRuntime`, `ServerCommands`, ...), the route to session workers (`SessionAccess`), the base's plugin state (read only, section 21), the runner's control messages, the token helpers. Re-exported: Chord's HTTP surface whole, its sync layer, process locks and SQLite opener; Durable's and pi-ai's roots whole (but pi-ai's `uuidv7`: `/v1`'s, Chord's, takes its place), Durable's environments; pi-env's and pi-mcp's clients; `ws`'s WebSocket. Its own names: `abortWhenLost`, `acceptHostKey`, `admitOwner`, `attachTerminal`, `callerKey`, `callerOf`, `callerOfPrincipal`, `checkValue`, `closeTerminal`, `completeMcpSignIn`, `completeStaged`, `Connection`, `createMcpAuthProvider`, `crossed`, `crossedReport`, `FileError`, `FileSyncStateStore`, `FileSystemSyncRemote`, `findEnvKeys`, `FlushScheduler`, `forgetHostKey`, `Gives`, `givesTo`, `hashToken`, `isJsonValue`, `LinkOpened`, `listenForLoopbackSignIn`, `listTerminals`, `loadProvider`, `LocalExecutionEnv`, `LOG_START`, `makeThing`, `makeWorkspace`, `matchesHash`, `McpAuthRequiredError`, `McpClient`, `McpConnectionClosedError`, `McpError`, `McpHttpError`, `McpInitializeRejectedError`, `McpOAuthAuthorizationRequiredError`, `McpSessionExpiredError`, `McpSignInCancelledError`, `McpTimeoutError`, `NEW_AGENTS`, `newToken`, `NodeExecutionEnv`, `OAuthError`, `OneThing`, `openNodeSqliteDatabase`, `openProcess`, `openTerminal`, `OwnerAccess`, `parseWwwAuthenticate`, `People`, `PersonsRemoved`, `piEnvDaemons`, `processLock`, `pullSession`, `radiusGateway`, `Redeemed`, `RefusalReason`, `RemoteExecutionEnv`, `runsAll`, `sameStart`, `scanHostKey`, `serveMarks`, `ServerCommands`, `ServerRuntime`, `serveSelections`, `serveThingReferences`, `SessionAccess`, `setRowFacts`, `SignedOutPageScripts`, `Spent`, `sshArguments`, `sshConnection`, `stagedDir`, `startMcpSignIn`, `startSetOf`, `STATELESS_PROTOCOL_VERSION`, `StdioTransport`, `StreamableHttpTransport`, `SYNC_PROTOCOL`, `thingAs`, `ThingCleanups`, `thingIdFor`, `thingInterface`, `ThingInterfaces`, `ThingKinds`, `ThingRecordRow`, `ThingRecords`, `Things`, `thingServer`, `uncrossed`, `uncrossedReport`, `uploadSession`, `waitForLoopbackSignIn`, `WebSocket`, `workerControl`, `workerMessage`, `WorkerRunners`, `WorkerRunnerWraps`, `WorkspaceKindOf`, `workspaceServer`. |
 | `/v1/worker` | worker only: the worker's process values (`WorkerRuntime`) and what keeps it alive (`WorkerBusy`), `chord` and `hold` (a tool's Chord scope, section 6), `admitBySessionAccess`, `loadProvider`, `piEnvDaemons`. Re-exported: Durable's and pi-ai's roots whole (but pi-ai's `uuidv7`: `/v1`'s, Chord's, takes its place) with Durable's store storage, environments, image fitting and code mode, pi-codemode's sandbox, pi-env's client, pi-mcp's tool helpers, its client over a program's pipes (the stdio servers of `mcp.json` files) and its check of an `mcpServers` entry, Chord's sync uploads. Its own names: `admitBySessionAccess`, `chord`, `CODEMODE_TOOL_NAME`, `CodemodeSandbox`, `Connection`, `createCodemodeExtension`, `createCodingTools`, `createFitImagesExtension`, `createMcpResultSchema`, `createMcpToolName`, `FileSyncStateStore`, `fitImages`, `FlushScheduler`, `hold`, `imageLimits`, `isMcpServerOverride`, `loadProvider`, `LocalExecutionEnv`, `McpClient`, `McpConnectionClosedError`, `McpError`, `McpHttpError`, `McpInitializeRejectedError`, `mcpServerSummary`, `McpSessionExpiredError`, `McpTimeoutError`, `namespacesOf`, `NodeExecutionEnv`, `normalizeMcpInputSchema`, `openProcess`, `piEnvDaemons`, `PipeTransport`, `RemoteExecutionEnv`, `sshConnection`, `STATELESS_PROTOCOL_VERSION`, `StoreStorage`, `toCodemodeIdentifier`, `toMcpModelContent`, `uploadSession`, `validateMcpServerConfig`, `withChordHost`, `WorkerBusy`, `WorkerRuntime`. |
-| `/v1/web` | page only: the page's slot (`PageRoot`), component tokens (`plugin(...).component`, `Components`, `useComponent`), named contexts (`namedContext`: one context per name, whichever copy of a contract asks), the page's address (`Route`, `useRoute`, `homePath`, `navigate`, `ViewRoute`, ...), links and moves to a target (`useLinks`), the things layer's page side (`thingPage`, `workspacePage`, `appView` with `frame`, the view host, the hooks, the row components and sheets of section 18), sheets, popups, the viewport and the icon set. Re-exported: Chord's React bindings a page uses (`useWatch`, `useEvents`, `useHost`, `HostProvider`, `useRegistry`, `useMessages`, `watchStore`, `ExternalStore`; no raw-reference hooks), React DOM's `createPortal`, the transcript's message types and Durable's client-side transcript (types). Its own names (icons left out: `ActionRow`, `AddThing`, `AppCannotShow`, `appNamed`, `Apps`, `appView`, `CheckRow`, `ChoiceList`, `ChoiceRow`, `componentOf`, `Components`, `ConfirmSheet`, `ConversationTranscript`, `createPortal`, `ErrorLine`, `EVERY_MANAGE`, `FromLabel`, `groupRows`, `groupView`, `headingOf`, `HereRows`, `homePath`, `HostedView`, `InHostedView`, `InputRow`, `interfaceHeading`, `InterfaceHeadings`, `interfaceViews`, `Invite`, `kindGrouping`, `KindMake`, `LinkBase`, `locatedThing`, `MakeElsewhere`, `ManageDialog`, `messageOf`, `MoveDialog`, `MovedNotice`, `moveOption`, `MoveOptions`, `namedContext`, `navigate`, `NotAvailable`, `overrideStateOf`, `PageConnection`, `PageCurrent`, `pageHold`, `pageSlot`, `PageHolds`, `PageRoot`, `PageView`, `PersonDetails`, `PersonName`, `personView`, `PickerShell`, `PickRow`, `PiMark`, `PiSettings`, `plugin`, `pluginTitle`, `PluginTitles`, `PrivateChoice`, `Recommended`, `recommendedAt`, `redirect`, `RowHeading`, `RowList`, `RowNote`, `RowSheet`, `SearchField`, `Settings`, `slotOf`, `Share`, `SheetFrame`, `SwitchRow`, `targetKey`, `TextRow`, `thingFaceOf`, `thingPage`, `ThingPages`, `ThingPart`, `ThingTitle`, `TitleRow`, `useAction`, `Result`, `Hold`, `Held`, `Access`, `PlainAccess`, `Read`, `ReadData`, `StateName`, `ValueOf`, `Destination`, `Links`, `ViewHost`, `PageSlot`, `PageSlotOptions`, `SlotHandle`, `SlotStorage`, `SlotValue`, `useAgentName`, `useAgentsPicker`, `useAllGroups`, `useAllInviteLinks`, `useAllPeople`, `useArchived`, `useComponent`, `useDialog`, `useDrawingApp`, `useDrawnPage`, `useErrorText`, `useHeld`, `useHeldEach`, `useHostedRoute`, `useHostedView`, `useInviteLinks`, `useKindGrouping`, `useKindHeading`, `useKindIcon`, `useLinkHref`, `useLinks`, `useLocate`, `useMakeIn`, `useMakeState`, `useManagedThings`, `useMe`, `useMessageText`, `useMove`, `useMoveDrop`, `useNames`, `useNarrowViewport`, `useOpensWith`, `useOpenThing`, `useOverriddenStart`, `usePageSlot`, `usePageStep`, `usePageView`, `usePathRows`, `usePeople`, `usePerson`, `usePicker`, `usePlaceAt`, `usePopup`, `useRolePlaces`, `useRoute`, `useScreenId`, `useSelection`, `useSheet`, `useThing`, `useThingAs`, `useThingFaces`, `useThings`, `useViewChoices`, `useViewOrder`, `useWorkspace`, `useWorkspaceDrag`, `ValueRow`, `ViewHostProvider`, `workspaceFaceOf`, `workspacePage`, `WorkspacePages`, `WorkspaceTitle`, `workspaceView`. |
+| `/v1/web` | page only: the page's slot (`PageRoot`), component tokens (`plugin(...).component`, `Components`, `useComponent`), page slots (`plugin(...).pageSlot`, `usePageSlot`, `slotOf`), named contexts (`namedContext`: one context per name, whichever copy of a contract asks), the page's address (`Route`, `useRoute`, `homePath`, `navigate`, `ViewRoute`, ...), links and moves to a target (`useLinks`), the things layer's page side (`thingPage`, `workspacePage`, `appView` with `frame`, the view host, the hooks, the row components and sheets of section 18), sheets, popups, the viewport and the icon set. Re-exported: Chord's React bindings a page uses (`useWatch`, `useEvents`, `useHost`, `HostProvider`, `useRegistry`, `useMessages`, `watchStore`, `ExternalStore`; no raw-reference hooks), React DOM's `createPortal`, the transcript's message types and Durable's client-side transcript (types). Its own names (icons left out: `ActionRow`, `AddThing`, `AppCannotShow`, `appNamed`, `Apps`, `appView`, `CheckRow`, `ChoiceList`, `ChoiceRow`, `componentOf`, `Components`, `ConfirmSheet`, `ConversationTranscript`, `createPortal`, `ErrorLine`, `EVERY_MANAGE`, `FromLabel`, `groupRows`, `groupView`, `headingOf`, `HereRows`, `homePath`, `HostedView`, `InHostedView`, `InputRow`, `interfaceHeading`, `InterfaceHeadings`, `interfaceViews`, `Invite`, `kindGrouping`, `KindMake`, `LinkBase`, `locatedThing`, `MakeElsewhere`, `ManageDialog`, `messageOf`, `MoveDialog`, `MovedNotice`, `moveOption`, `MoveOptions`, `namedContext`, `navigate`, `NotAvailable`, `overrideStateOf`, `PageConnection`, `PageCurrent`, `pageHold`, `PageHolds`, `PageRoot`, `PageView`, `PersonDetails`, `PersonName`, `personView`, `PickerShell`, `PickRow`, `PiMark`, `PiSettings`, `plugin`, `pluginTitle`, `PluginTitles`, `PrivateChoice`, `Recommended`, `recommendedAt`, `redirect`, `RowHeading`, `RowList`, `RowNote`, `RowSheet`, `SearchField`, `Settings`, `slotOf`, `Share`, `SheetFrame`, `SwitchRow`, `targetKey`, `TextRow`, `thingFaceOf`, `thingPage`, `ThingPages`, `ThingPart`, `ThingTitle`, `TitleRow`, `useAction`, `Result`, `Hold`, `Held`, `Access`, `PlainAccess`, `Read`, `ReadData`, `StateName`, `ValueOf`, `Destination`, `Links`, `ViewHost`, `PageSlot`, `PageSlotOptions`, `SlotHandle`, `SlotStorage`, `SlotValue`, `useAgentName`, `useAgentsPicker`, `useAllGroups`, `useAllInviteLinks`, `useAllPeople`, `useArchived`, `useComponent`, `useDialog`, `useDrawingApp`, `useDrawnPage`, `useErrorText`, `useHeld`, `useHeldEach`, `useHostedRoute`, `useHostedView`, `useInviteLinks`, `useKindGrouping`, `useKindHeading`, `useKindIcon`, `useLinkHref`, `useLinks`, `useLocate`, `useMakeIn`, `useMakeState`, `useManagedThings`, `useMe`, `useMessageText`, `useMove`, `useMoveDrop`, `useNames`, `useNarrowViewport`, `useOpensWith`, `useOpenThing`, `useOverriddenStart`, `usePageSlot`, `usePageStep`, `usePageView`, `usePathRows`, `usePeople`, `usePerson`, `usePicker`, `usePlaceAt`, `usePopup`, `useRolePlaces`, `useRoute`, `useScreenId`, `useSelection`, `useSheet`, `useThing`, `useThingAs`, `useThingFaces`, `useThings`, `useViewChoices`, `useViewOrder`, `useWorkspace`, `useWorkspaceDrag`, `ValueRow`, `ViewHostProvider`, `workspaceFaceOf`, `workspacePage`, `WorkspacePages`, `WorkspaceTitle`, `workspaceView`. |
 | `/v1/testing` | a plugin's tests (tests never reload, so this entry may run built-in plugins' code): `testPlugin`, `testServer`, `workerScripts`, `testHarness`, `testModelProvider` with `TEST_MODEL_PROVIDER`, `person`, `owner`, `openPage` with `Browser`, `ids`, `within` (a named wait), a kind's server tier (`kindServer` with `refused`, `runTool`, `toolNames`), the things layer as server code (`thingsStore`: `TestThings` and its rows), a page test's world (`pageWorld`), the places test plugin (`Place`, `TEST_PLACES`), another plugin's facet built as a Pi builds it (`pluginFacet`, `builtInPlugin`), and the contract test kits of the interfaces plugins implement (`machineConnectorCases`, `modelProviderCases`, `vaultBackendCases`: cases a plugin's test runs against its own implementation). Its own names: `Browser`, `BROWSER_SKIP`, `builtInPlugin`, `callAnswer`, `callsAnswer`, `DESKTOP`, `ids`, `kindServer`, `machineConnectorCases`, `modelProviderCases`, `openPage`, `owner`, `pageWorld`, `person`, `PHONE`, `Place`, `pluginFacet`, `refused`, `ROOT_CONVERSATION`, `runTool`, `SHOTS`, `TEST_MODEL_PROVIDER`, `TEST_PLACES`, `testHarness`, `testModelProvider`, `testPlugin`, `testServer`, `thingsStore`, `toolNames`, `vaultBackendCases`, `within`, `workerScripts`. |
 | `/v1/testing/page` | a plugin's page tests, page stand-ins (`*.test.tsx`; the entry is loaded first, `node --import @earendil-works/p4/v1/testing/page`, its register making `.tsx` files, CSS modules and jsdom's window ready before React DOM loads): the plugin's own components and every `/v1/web` hook on a real page host in jsdom, linked in memory to a stand-in server the test seeds and changes live (the things layer's objects from a seeded model; a kind's object and its lists' rows as the test serves them), with the history's moves, the calls and the renders recorded. Re-exported: none; Testing Library and jsdom are p4's optional peers, the test's own. Its own names: `Move`, `PageStandIns`, `pageStandIns`, `PageStandInsOptions`, `PlaceTick`, `StandIn`, `standIn`, `StandInAnswers`, `StandInBehavior`, `StandInCall`, `StandInFacts`, `StandInList`, `StandInPlace`, `StandInPreference`, `StandInRows`, `standInRows`, `StandInSelection`, `StandInThing`, `StandInThingArgs`, `StandInValue`, `standInValue`, `Standing` (the runtime ones `pageStandIns`, `standIn`, `standInRows`, `standInValue`; the rest types). |
 
@@ -283,7 +283,7 @@ refused by TypeScript where another brand belongs. Each is a type and a schema c
     (a history entry's key, a send's request id, an editor's chip id): no store or other page reads or compares them,
     so a UUIDv7's index locality, the reason ids are made v7, never reaches them.
 - Contract params stay generic (`THING_PARAMS = { workspace: WorkspaceId, thing: ThingId }`); the typed entry points
-  narrow: `useThing(Kind, workspace, thing: IdOf<typeof Kind>)`, `useThingAs`, `thingAs`, a kind's `implement` and
+  narrow: `useThing(Kind, workspace, thing: IdOf<typeof Kind>, read)`, `useThingAs`, `thingAs`, a kind's `implement` and
   hooks (`thing: IdOf<typeof Kind>`).
 - No stored data changes for a brand (no version bump). The renames of this pass and of "Names" below were made in
   place, their deploys started from fresh data (data.md).
@@ -763,7 +763,7 @@ export default defineFacet((_host, self) => {
     title: messages.message("kindTitle"),
     icon: DescriptionIcon,
     views: [{ id: NotesView, title: messages.message("view"), area: "main", component: NotesScreen, read: ["list"] }],
-    settings: { component: NotesSettings, read: ["order"] },
+    settings: { component: NotesSettings },                     // its order: Read's, watched through held.can.read
   });
   self.contribute(Translations, messages.translations);
 });
@@ -813,8 +813,8 @@ view renders only once its hold is ready.
   `held.can.write` renders again when Write goes; a method taken from a snapshot reaches the reference's binding at its
   call, so the server refuses it once the tick is withdrawn. Narrowing Read and Write apart gives a reader the list
   and no add box. A tick that gives no member reads as `held.can.send !== undefined`.
-- **State below a view is a watchable:** `useWatch(held.can.read?.list)` gives a member's value and re-renders on
-  change; `useWatch(undefined)` is `undefined`. Outside React, a watchable's current value is `.value` (`ref.name.value`
+- **A member left out of `read` is a watchable:** `useWatch(held.can.read?.order)` gives its value and re-renders on
+  change; `useWatch(undefined)` is `undefined` (no tick, nothing shown). Outside React, a watchable's current value is `.value` (`ref.name.value`
   in a tool).
 - **Events:** `useEvents(held.can.vote?.voted, ({ value, at }) => ...)` calls the latest listener for each event while
   the component is mounted; it re-renders nothing by itself, and an `undefined` member does nothing.
@@ -2090,11 +2090,11 @@ Deploy fix with its facts), and nothing else: no `makes`, no method, no thing li
 
 ```ts
 // Kim, a guest of Deploy fix (Pi › Team › webshop › Deploy fix)
-useWorkspace(PI_WORKSPACE) // Pi, inert: info { present: false, workspace: pi, name: "Root",
-                        //   kind: "pi.things.pi", parent: null }
-                        //   children: [{ workspace: team, name: "Team", presence: { kind: "inert" } }]
-useWorkspace(webshop)   // inert: children [{ workspace: deployFix, name: "Deploy fix", presence: { kind: "present" } }]
-useWorkspace(deployFix) // present: full info, makes, children
+useWorkspace(PI_WORKSPACE, ["info", "children"]) // Pi, inert: info { present: false, workspace: pi, name: "Root",
+                                               //   kind: "pi.things.pi", parent: null }
+                                               //   children: [{ workspace: team, name: "Team", presence: { kind: "inert" } }]
+useWorkspace(webshop, ["children"])   // inert: children [{ workspace: deployFix, name: "Deploy fix", presence: { kind: "present" } }]
+useWorkspace(deployFix, ["info", "makes", "children"]) // present: full info, makes, children
 ```
 
 - **What decides it:** per reader (a person or a session's agent), the World keeps the workspaces on their paths to
@@ -2405,7 +2405,7 @@ making: async ({ workspace, parent, name, input, by }, ctx) => ({ ...,   // mode
   of this workspace: ...".
 - **A session's agent thing has the session's id** ([ERNDL-1484](https://linear.app/earendil/issue/ERNDL-1484),
   planned): the session kind's `making` gives its fixed agent thing the session's own id, so a page or server code that
-  knows the session holds its agent in one step, `useThing(AgentKind, session, session)` (server:
+  knows the session holds its agent in one step, `useThing(AgentKind, session, session, read)` (server:
   `self.get(AgentKind.contract, { workspace: session, thing: session })`), with no list read to find it; thing ids and
   workspace ids never share a key anywhere (lists, rows, marks, indexes), so the same id names both.
 - **Only this way for fixed things:** `makeThing` and the wire's makes never make a fixed thing; besides a workspace
@@ -3094,8 +3094,8 @@ export const SessionHere = sessionsPlugin.remote("here", {                // hel
   state: { list: listOf(PresentPerson) }, methods: { more: method() },   // everyone by name, 50 a page
 });
 // a page: holding the presence is being here
-const presence = useHeld(SessionPresence, { session });
-const others = (useWatch(presence?.count) ?? 0) - 1;
+const presence = useHeld(SessionPresence, { session }, ["count"]);
+const others = presence.kind === "ready" ? presence.held.data.count - 1 : 0;
 ```
 
 - **Who is listed:** the host's list of the references to `SessionPresence` objects (`host.references`): one entry per
@@ -3173,7 +3173,7 @@ action.run((ctx) => share.setRole({ party: { kind: "person", person: kim }, role
 
 // a group's page: members, and changes for whoever passes the manager check
 // a Hold: info { group, name, managedBy }, members listOf({ person, name, source }), whole
-const group = useGroup(kids, ["info", "members"]);              // its members come with the hold: held.data.members
+const group = useHeld(Group, { group: kids }, ["info", "members"]); // its members come with the hold: held.data.members
 const change = group.kind === "ready" ? group.held.can.change : undefined;
 action.run((ctx) => change.addMember({ person: leo }, ctx));
 action.run((ctx) => change.renameGroup({ name: "Children" }, ctx));
@@ -3741,7 +3741,7 @@ code asks only the few questions it has (a caller's things of a kind or interfac
 | the workspaces where the caller has a role, each with its role and path | `RolePlaces { under, kinds, makes }` | | `pi__things__workspace__workspaces` (section 6) |
 | the nearest of a kind at or above, the one here | `ThingsList`'s last row not hidden (below) | `useThings(workspace, { kind })`'s last row not hidden (below) | the held list, nearest last |
 | one thing's reference | `self.get(Kind.contract, { workspace, thing })` (a workspace: `self.get(Workspace, { workspace })`) | `useThing(Kind, workspace, thing, read)` (a `Hold`, section 5), `useWorkspace(workspace, read)` (the same) | `HeldThing.ref`; a tool: `getThing(Kind, thing, ctx)`, with a tick `getThingWith(Kind, thing, tick, ctx)` (section 6) |
-| what a workspace offers to make | `Workspace.makes` | `useWatch(ws.makes)` | `here.makes` (the session's), a make tool through `makeAsAgents` (section 6) |
+| what a workspace offers to make | `Workspace.makes` | `useWorkspace(workspace, ["makes"])`'s `held.data.makes` | `here.makes` (the session's), a make tool through `makeAsAgents` (section 6) |
 | rows across a subtree as a registered Selection (a sidebar's sessions, its pins, every session for a backup) | `SelectionList { screen, selection, workspace }` held as the server (every row, no marks) | `useSelection(Selection, { workspace, screen? })` (sessions: section 20) | |
 
 - **A thing's row carries the caller's ticks** (`ThingListRow.ticks`, `ManagedRow.ticks`): sorted, each with every
@@ -3819,15 +3819,15 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   8). A level lists every live workspace right below that the caller is present in or on their way through, of a
   registered kind or not (a workspace whose kind's plugin is gone keeps its place, the way to what is below it).
   Whether it is archived is the archive list's (a workspace anyone holds is live). The caller's topmost places are
-  Pi's children: `useWorkspace(PI_WORKSPACE)` holds Pi (`Workspace { workspace: "" }`, whatever its id), and a page
-  lists its present children and, in place of each inert one, the places below it.
+  Pi's children: `useWorkspace(PI_WORKSPACE, ["children"])` holds Pi (`Workspace { workspace: "" }`, whatever its id),
+  and a page lists its present children and, in place of each inert one, the places below it.
 - **Archive list:** `useArchived(workspace)` (`ArchivedList { workspace, screen }`, rows `ArchivedRow { workspace,
   kind, name, parent, archivedAt }`, the newest archived first: by `archivedAt`, then the id, both descending) lists
   every archived workspace anywhere below `workspace` that a restore brings back (its parent live: one inside an
   archived workspace comes back with it), for a caller present or inert at `workspace`. A row is listed where the
   caller would be present in it once restored and is present or inert at its parent now: the union of what each live
   workspace at or below `workspace` would show of its archived children, so the parent is on the caller's path and a
-  page names it through its own hold ("Fix deploy · in pi-mono"; `useWorkspace(row.parent)`), where Restore and Delete
+  page names it through its own hold ("Fix deploy · in pi-mono"; `useWorkspace(row.parent, ["info"])`), where Restore and Delete
   are asked for a Move holder (section 8). `archivedAt` is the value of the archive holding the row out (when it was
   archived; rows a restore leaves archived below a workspace it brings back keep their archive's). Archived rows are
   no rows of the World's: the list's source holds the visible rows, read from the store at the store's turn and judged
@@ -3980,7 +3980,7 @@ await setRowFacts(things, SessionWorkspace, { row: session, touchedAt: Date.now(
 export const Pinned = codingPlugin.mark("pinned", bool(), false);   // "pi.coding.pinned"
 serveMarks(host, [Pinned]);
 // page: the person's own marks, set through MyMarks
-const marks = useHeld(MyMarks, {});   // marks?.set({ workspace, row, mark: Pinned.name, value: true }, ctx)
+const marks = useHeld(MyMarks, {}, []); // ready: marks.held.plain.set({ workspace, row, mark: Pinned.name, value: true }, ctx)
 ```
 
 - **`touchedAt` and `attention` are generic:** every thing and workspace row has them. `touchedAt` is when it was
@@ -4465,7 +4465,7 @@ plugin's in its web contract, the same token in every copy of it), the implement
 |---|---|
 | `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `usePeople`, `usePicker`, `useAgentsPicker`, `useArchived`, `useLocate`, `useSelection`, `useThingAs`, `useMakeIn`, `useFromText` | sections 8, 14 (the nearest and the one here: `useThings`' last row); `useThing`, `useWorkspace` and `useThingAs` take a `read` and answer a `Hold` (section 5), `useWorkspace(PI_WORKSPACE, read)` holds Pi and `useWorkspace(undefined, read)` holds nothing; a workspace reference's `info` is a `WorkspaceInfo`, tagged by `present` (section 8), its `children` the level below (section 14) |
 | `useSessionModels`, `useModelNotice`, `useMachines` | sections 14, 18, 20 (no `useSessionRows` or `useSessionRowsOf`: a sidebar reads Selections, section 20) |
-| `usePerson(person, read)`, `useGroup(group, read)`, `useMe`, `usePreference` | sections 10, 11, 16 (`usePerson`: the person themself's and the owners' `Person`, held while live as `useGroup` holds a group) |
+| `usePerson(person, read)`, `useMe`, `usePreference` | sections 10, 11, 16 (`usePerson`: the person themself's and the owners' `Person`, held while live) |
 | `useWatch`, `useEvents`, `useAction(held?)` (section 5: `run` answers a `Result`), `useMessages`, `useErrorText` *(reference)*, `useMessageText` *(reference)*, `useNames`, `useAgentName` | reading, events, calls, texts and names |
 | `useNarrowViewport()` | whether the viewport is a phone's (below 48rem), following it: the one rule the page's phone and desktop forms take (above) |
 | `useRegistry(Registry)` *(reference)*, `useScreenId()` *(reference)* | a registry's value; the screen's id (the history entry's key, section 14) |
@@ -4479,11 +4479,11 @@ plugin's in its web contract, the same token in every copy of it), the implement
 | `useKindIcon()`, `useDialog(onClose)` | a kind's icon (its page entry's); a dialog's sheet open from its mount, `onClose` once it ended |
 | `RailModel`, `RowMenu`, `MenuItem`, `RailDialog`, `RowLook`, `OpensInApp`, `LevelModel`, `LevelThings` (types) | the coding app's rail model's types (section 20): what a replacement view gets as its `model` prop; the models and their fixtures stay the coding plugin's (a coding rule or text edit reloads with it) |
 | `useHeldEach(Type, params[], read)` | one `Hold` per params of a list that changes (one model provider's rows per provider a session lists, each reading `models`), each shared with `useHeld`'s readers, given back when it leaves the list; the same array while every answer is |
-| `useHeld(Type, params, read)` (a `Hold`, section 5), `HELD_LINGER_MS`, `HELD_LINGER_CAP` | the page's one reference to `Type(params)`, shared by every component of every plugin, following from its hold the followed members `read` names (section 5: the first answer carries them, `held.data` their values), the union of what its holders named until it is released (`loading` while `params` is `undefined`; a hold the host refuses is reported once, whoever shows it, and answers `failed`; the readers that come while one reads a refusal share it, one attempt and one report, and once none reads it the next reader attempts anew: nothing negative is kept); an ended reference (revoked, its host closed) leaves the page's store at once and its holders answer `unavailable`; a reference no component uses lingers 30 s, still following every member its holders named, so Back, Forward and switching tabs or screens within that time reopen what was shown with no message; at most 32 linger at once, the oldest released first, and one in use never counts. The things layer's page hooks (`useThing`, `useWorkspace`, `useThingAs`, `usePerson`, `useGroup`, `useLocate`, the list hooks, `useWhoMay`, `useMe`) hold through it. The raw reference never reaches page code: `held` gives the read values, `can` and `plain` snapshots. Each hook call's ready `held` is its own (one per answer, values, `can` and `plain` the shared ones): its `data` records the members got, and at its component's unmount, or when the page hides, each member read and never got is reported once per component and member (`reportWarning`, `/v1`: "p4: <component> reads "<member>" but never uses it: …"), the component named by its registration or by the hook's call site; a page hold's hooks (`pageHold`) are never tracked: it keeps a follow set for later readers by design |
+| `useHeld(Type, params, read)` (a `Hold`, section 5), `HELD_LINGER_MS`, `HELD_LINGER_CAP` | the page's one reference to `Type(params)`, shared by every component of every plugin, following from its hold the followed members `read` names (section 5: the first answer carries them, `held.data` their values), the union of what its holders named until it is released (`loading` while `params` is `undefined`; a hold the host refuses is reported once, whoever shows it, and answers `failed`; the readers that come while one reads a refusal share it, one attempt and one report, and once none reads it the next reader attempts anew: nothing negative is kept); an ended reference (revoked, its host closed) leaves the page's store at once and its holders answer `unavailable`; a reference no component uses lingers 30 s, still following every member its holders named, so Back, Forward and switching tabs or screens within that time reopen what was shown with no message; at most 32 linger at once, the oldest released first, and one in use never counts. The things layer's page hooks (`useThing`, `useWorkspace`, `useThingAs`, `usePerson`, `useLocate`, the list hooks, `useMe`) hold through it. The raw reference never reaches page code: `held` gives the read values, `can` and `plain` snapshots. Each hook call's ready `held` is its own (one per answer, values, `can` and `plain` the shared ones): its `data` records the members got, and at its component's unmount, or when the page hides, each member read and never got is reported once per component and member (`reportWarning`, `/v1`: "p4: <component> reads "<member>" but never uses it: …"), the component named by its registration or by the hook's call site; a page hold's hooks (`pageHold`) are never tracked: it keeps a follow set for later readers by design |
 | `pageSlot(short, { initial, stored? })` (on the plugin's web maker), `usePageSlot(slot, part?)`, `slotOf(host, slot, part?)` | state that outlives a component, across a plugin reload too: a typed slot holding data only (no functions: what acts on it is a module function of the code running now), its value per part kept by the base for the page's life; `usePageSlot` answers `useState`'s pair, `slotOf` the same outside React (`read`, `set`, `subscribe`, `remove`); `stored: { version, schema }` (or `parse`) keeps it in browser storage too, per person and device, read back through its schema (another version or a refused value: `initial`), written through at each set, the person's least recently used records going first on a full storage, what never fits kept in page state |
 | `useSheet()` | `open(id, { ended }?)`, `close()`, `isOpen(id)`: the one owner of the history entry of the open sheets, one for the whole stack (section 21); the first sheet pushes it and shows once that push was made, a sheet above pushes nothing; an inner sheet's `close()` closes only it, the last one's leaves the entry, Back closes the whole stack; `ended` runs once when that open's sheet ends (closed, cancelled before it showed, the open ignored while another first sheet waited to open, or never made); a navigation from inside a sheet is a plain `navigate` or `route.go` while the sheet is open (not from `ended`): its page takes the stack's entry; a component unmounted takes all its sheets with it. Ids are this hook's own: each `useSheet()` keys its entries apart, so `isOpen(id)` answers for this hook's sheets, and two components may both use `"new-session"` |
 | `usePopup()` (a `Popup`: `open`, `onOpenChange`) | a menu's open state, spread on its root (Elanor's `Menu.Root`, `ContextMenu.Root`, the project switcher's): the menu closes when the page traverses (the browser's Back or Forward), which Base UI's menus don't do themselves; an item navigates with a plain `navigate(path)`; a link item is an `href` from `useLinkHref()` and nothing else: the base follows a plain pick on it and leaves a Ctrl, Cmd, Shift, Alt or middle click to the browser (section 21, "Back, reload, links") |
-| `useLinkHref()` (a function: `href(path)`) | a link's `href` for an address of the Pi's own (`path`, as `navigate` takes it): under the link base a framing host gives (the Radius shell's page of that address, `LinkBase`), else `path` itself, so what a person copies is what a Ctrl or middle click opens; the link has no click handler: the base follows a plain click on it (section 21, "Back, reload, links"). The function stays the same while the link base does, so memoized rows that take it draw again only when the base changed. Called once per list (the switcher, a sheet), each entry getting its built `href`, or the function passed to memoized rows (section 21, "The chrome") |
+| `useLinkHref()` (a function: `href(path)`) | a link's `href` for an address of the Pi's own (`path`, as `navigate` takes it): under the link base a framing host gives (the Radius shell's page of that address, `LinkBase`), else `path` itself, so what a person copies is what a Ctrl or middle click opens; the link has no click handler: the base follows a plain click on it (section 21, "Back, reload, links"). The function stays the same while the link base does, and reads the base in the first render: call it where the links are drawn, or pass the function to memoized rows, which draw again only when the base changed (section 21, "The chrome") |
 
 ### Built-in kinds an app makes
 
@@ -4682,7 +4682,7 @@ type CardArgs = { kind: "object"; value: JsonObject } | { kind: "cut"; text: str
 /** What describe, running and failure get, for a call and for a script's nested call alike. */
 type CardCall = {
   name: string; args: CardArgs; status: CallStatus;
-  session: SessionId;                   // the session's id: `useThing(Kind, call.session, thing)` in a card
+  session: SessionId;                   // the session's id: `useThing(Kind, call.session, thing, read)` in a card
   turn?: InputAuthor;                   // who began the call's turn, as the loaded entries show it
 };                                      // no conversation: a card renders inside that conversation's transcript
 
@@ -4722,7 +4722,7 @@ type ToolCard = {
                                                                     // for cut arguments: their text shows)
   output?(call: ToolCall): StepCode | null;                         // its step's output; null: none
   detail?: ComponentType<{ call: ToolCall }>;                       // its step's part in place of the output; also a
-                                                                    // script's call's (whole arguments, no CallDetail):
+                                                                    // script's call's (whole arguments, no callDetail):
                                                                     // no diagnostics, its error as its output
   callInput?: ComponentType<{ call: NestedCall }>;                  // when a script calls it
   callDetail?: ComponentType<{ call: NestedCall }>;
@@ -4830,7 +4830,7 @@ which path an answer wrote names one of its subjects.
   pathReader?: ComponentType<PathReaderProps<R>> }     // reads answers' paths; none: the type takes no path
 // SourceProps<R>: { query, where, scope, base, purpose: "insert" | "open", report(found: { query, items, done }) }
 //                 scope: the place this rendering looks in (MentionScope); base: it is the composer's own
-// SourceItem<R>:  { key, subject, label, hint?, Icon?, score, continueWith?, typed? }   // score on rankLabel's scale;
+// SourceItem<R>:  { key, subject, label, hint?, icon?, score, continueWith?, typed? }   // score on rankLabel's scale;
 //                 continueWith: Tab, or a press on its row's arrow, replaces the query with it, the list kept open,
 //                 no chip (a folder gone into); Enter or a press on the row inserts its chip;
 //                 typed: the text naming it where that is not its label (a path typed `../x/`, said in full)
@@ -4958,13 +4958,13 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server, page | `Translations` | the plugin's messages in every language | kept |
 | page | `thingPage` (views, settings, status, make), `personView`, `groupView` | a kind's views and parts; views of persons and groups (the things plugin's `pi.things.person` and `pi.things.group`, section 10) | replace `ThingParts`, `Views` |
 | page | `thingPage(self, Kind, parts?)` without parts | a kind registered on the page with its data and version chain, no look (new) | |
-| page | `workspacePage` (`pi.things.workspace-pages`) | a workspace kind's title, icon, Make, its fixed things' line (`fixedLine`) and views (new) | |
+| page | `workspacePage` (`pi.things.workspace-pages`) | a workspace kind's title, icon, make step, its fixed things' line (`fixedLine`) and views (new) | |
 | page | `moveOption` (`pi.things.move-options`) | a workspace kind's plugin's line in a move's dialog: an offer, on or off at first, run after the move (section 8) (new) | |
 | page | `interfaceHeading` (`pi.things.interface-headings`), `interfaceViews` (`pi.things.interface-views`) | an interface group's heading in the add dialog (the owner's only); views offered for every thing implementing the interface, one entry per plugin and interface (new) | |
 | page | `workspaceView` | all-workspace views, on every workspace of every workspace kind, or with `kinds` on those workspace kinds only: `{ id, title, component, kinds?, route?, nests?, area? }` (new) | |
-| page | `appView` (`pi.things.apps`, `Apps`) | apps: `{ app, title, Icon, View, route?, listed?, frame? }`, every one global (`listed: false`: no switcher, tile or Opens with offers it), one per id (a second of an id is reported, the first in plugin order keeps it); which one draws is the address's (section 21) (new) | |
+| page | `appView` (`pi.things.apps`, `Apps`) | apps: `{ id, title, icon, component, route?, settingsPiece?, listed?, frame? }`, every one global (`listed: false`: no switcher, tile or Opens with offers it), one per id (a second of an id is reported, the first in plugin order keeps it); which one draws is the address's (section 21) (new) | |
 | page | `Recommended` (`pi.things.recommended`) | what "+ New" puts first at a place: `self.contribute(Recommended, [{ place: Project, app?: CodingApp, kinds: [SessionWorkspace, NotesKind] }, …])`, an array per facet, keyed by the place's workspace kind and, optionally, the app drawing the page (no `app`: in every app, and where no app draws); composed by place kind in plugin order (`RecommendedByPlace`); "+ New" reads it with `recommendedAt` (entries in plugin order, each kind once at its first place, filtered by `makes`); anyone contributes, the place's kind, the app and third parties alike. The built-ins: the coding plugin (Pi in the coding app: Session, Project; a project, in any app: Session, Notes) (new) | |
-| page | `pluginTitle` | the plugin's heading in the add dialog, keyed by its declared name (`{ plugin: <maker>.name, title, Icon }`) | replaces `PluginTitles` |
+| page | `pluginTitle` | the plugin's heading in the add dialog, keyed by its declared name (`{ plugin: <maker>.name, title, icon }`) | replaces `PluginTitles` |
 | page | `pageHold` (`pi.things.page-holds`) | a component the chrome's frame renders for the page's life, outside every view, holding through `useHeld` (section 21, "The chrome") (new) | |
 | page | `preferenceView` | parts in `/me` → Preferences (new) | replaces `MeSections` |
 | page | `<plugin>Web.component` / `Components` *(reference)* | replaceable components (`Settings`, `AddThing`, `Invite`, `PaneLayout`, ...) | kept |
@@ -5217,7 +5217,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   // files/web.tsx: a chip in the header, and the side entry with its own piece of the address
   self.contribute(SessionParts, [
     { slot: "header", part: filesPlugin.id("chip"), component: FilesChip },          // SessionPartProps
-    sidePart({ token: FilesPane, title: messages.message("files"), icon: FolderIcon,
+    sidePart({ token: FilesPane, title: messages.message("title"), icon: FolderIcon,
       component: FilesPaneView, route: filesRoute }),                                 // SidePartProps<FilesSpot | undefined>
   ]);
   // files/file-link.tsx: a path opens the File pane at a file (undefined outside a session's area)
@@ -5281,33 +5281,38 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   // coding/mark-read.ts: what the frame passes as the transcript's onShown; a report before the reader's marks are
   // held is kept and written once they are; `markRead` (the transcript plugin's) takes `markBelow` as done
   function useMarkRead(session: SessionId): (answeredAt: EpochMs) => void {
-    const marks = useHeld(MyMarks, {});
+    const hold = useHeld(MyMarks, {}, NO_READ);                       // `set` is plain: the hold reads nothing
+    const marks = hold.kind === "ready" ? hold.held : undefined;
     const waiting = useRef<EpochMs | undefined>(undefined);
-    const report = (answeredAt: EpochMs) => {
-      if (marks === undefined) {
-        waiting.current = answeredAt;
-        return;
-      }
-      markRead(marks, session, answeredAt, BACKGROUND_CONTEXT).catch((failure: unknown) =>
-        reportError("coding: marking a session read failed", failure, BACKGROUND_CONTEXT),
-      );
-    };
+    const report = useCallback(
+      (answeredAt: EpochMs) => {
+        if (marks === undefined) {
+          waiting.current = answeredAt;
+          return;
+        }
+        markRead(marks, session, answeredAt, BACKGROUND_CONTEXT).catch((failure: unknown) =>
+          reportError("coding: marking a session read failed", failure, BACKGROUND_CONTEXT),
+        );
+      },
+      [marks, session],
+    );
     useEffect(() => {
       const answeredAt = waiting.current;
       if (marks === undefined || answeredAt === undefined) return;
       waiting.current = undefined;
       report(answeredAt);
-    }, [marks]);
+    }, [marks, report]);
     return report;
   }
+
   ```
 
   A value below the stored one (another device read further) is refused by the mark's rise rule, with the message key
   `markBelow` (`messageOf` from `/v1/web`), and the frame takes only that refusal as done; the stored value again writes
   nothing. Nothing marks a session read when it is made.
 - **The composer's pickers** find the session's own agent thing as the last row of `useThings(session, { kind: AgentKind
-  })` living right there (`from === null`), held with `useHeld(AgentKind.contract, { workspace, thing })` until
-  ERNDL-1484 makes its id the session's (then `useThing(AgentKind, session, session)`).
+  })` living right there (`from === null`), held with `useSessionAgent(session, read)` (`/v1/web/sessions`) until
+  ERNDL-1484 makes its id the session's (then `useThing(AgentKind, session, session, read)`).
 - **A project's start folder** is its fixed Defaults (section 8): the project screen shows it, from the nearest
   defaults when living right here.
 
@@ -5418,7 +5423,8 @@ serveMarks(host, [ReadAt]);                                       // sessions/se
 // marking read: whatever shows the session, with the newest answer shown (in the coding app its session frame, from
 // the transcript's onShown); a report before the reader's marks are held waits for them; a lower value than the
 // stored one is refused (`markBelow`), which is done
-const marks = useHeld(MyMarks, {});                                // none until this component has taken it
+const hold = useHeld(MyMarks, {}, []);                             // loading until this component has taken it
+const marks = hold.kind === "ready" ? hold.held.plain : undefined; // `set` is plain: given by no tick
 const waiting = useRef<number | undefined>(undefined);             // the newest answer reported meanwhile
 const onShown = (answeredAt: number) => {
   if (marks === undefined) waiting.current = answeredAt;
@@ -5493,7 +5499,7 @@ sidebar is [ERNDL-1656](https://linear.app/earendil/issue/ERNDL-1656), built: "T
 `pi.coding.sidebar` ([ERNDL-1283](https://linear.app/earendil/issue/ERNDL-1283)).
 
 - **Everything the rail reads is public API,** so any plugin builds its own sidebar: Selections
-  (`<plugin>Plugin.selection` with its helpers, `serveSelections`, `useSelection`), `useWorkspace(level)`'s `children`
+  (`<plugin>Plugin.selection` with its helpers, `serveSelections`, `useSelection`), `useWorkspace(level, ["children"])`'s `children`
   for the workspace tree, `useArchived` for the archive below a place, `useManagedThings` for the Context list, `ReadAt`,
   `markOf` and `SessionMark`, `SessionSummary`. A third-party sidebar registers its own Selections from its server facet
   and declares its own pin mark.
@@ -5539,12 +5545,9 @@ return <HostedFocus target={focus} route={route} />;            // its view by t
 {adding ? <AddThing instead={newSession} opens workspace={row.workspace} onAdded={done} onClose={done} /> : null}
 
 // what the composer's pickers show and set (SessionComposer, section 18): what was chosen (desired), not what last ran
-const agents = useThings(session, { kind: AgentKind });             // the session's own agent thing: its kind's last row
-const nearest = agents.kind === "ready" ? agents.rows.at(-1) : undefined;
-// the hold reads what the pickers show (section 5): the first answer carries them
-const agent = useHeld(AgentKind.contract,
-  nearest?.from === null ? { workspace: session, thing: nearest.thing } : undefined,
-  ["settings", "model", "main", "conversations"]);
+// the session's own agent thing (`useSessionAgent`, `/v1/web/sessions`: its kind's last row living right there), its
+// hold reading what the pickers show (section 5): the first answer carries them
+const agent = useSessionAgent(session, ["settings", "model", "main", "conversations"]);
 if (agent.kind !== "ready") return null;
 const { settings, model: sessionModel, main, conversations } = agent.held.data; // settings: what was chosen (desired)
 const chosen = settings.rows.find((c) => c.conversation === conversation)?.model;
@@ -5682,7 +5685,7 @@ out. `area` is `"main"` (the default, under the title bar) or `"page"` (the whol
 64).
 
 An **app** draws the whole main area for a path and a focus, its own way: `appView(self, { id, title, icon, component,
-route?, settingsPiece?, listed?, bar?, account?, chrome? })` (an id made by `<plugin>Plugin.app(name)`; one per id, the first
+route?, settingsPiece?, listed?, frame? })` (an id made by `<plugin>Plugin.app(name)`; one per id, the first
 in plugin order keeping it, a second reported). **`listed: false`** (default true): the switcher, the app tiles and
 Opens with leave it out, and it is never home's first app; it still draws wherever the address names it or an Opens with
 already set does (Opens with keeps showing such a choice). **`settingsPiece`**: the value of the app's piece that shows the
@@ -5725,7 +5728,7 @@ can't show, `AppCannotShow` (below).
 
 **Problem.** Any app may draw any place: the switcher's pick names it at the place the reader is at, and a place may
 open with it. Example: Kim at `/w/<pi>/<blog>/<S>` (a session under blog, which opens with Board): Board shows only
-its board places, not a session. **Rule:** each app decides what it handles in its own `View`, and for anything else
+its board places, not a session. **Rule:** each app decides what it handles in its own `component`, and for anything else
 renders the base's component in its main area (the things plugin's, a token in `/v1/web`):
 
 ```tsx
@@ -6210,7 +6213,7 @@ desktop still splits). Each pane's body is a query container (`container-type: i
 rules follow its pane's width, not the grid's. **Grids nest:** a view in a tab keeps its own grid, the outer grid never
 absorbs a hosted view's panes, and a drag stays within its own grid (drop targets are scoped to their layout). Each
 group has a band of tabs along its top, a group of one pane its one tab too, also a pane alone in its layout that can't
-close; groups are set apart by hairlines. A tab is the pane's icon (`Pane.Icon`, if it has one), its title and its ×
+close; groups are set apart by hairlines. A tab is the pane's icon (`Pane`'s `icon`, if it has one), its title and its ×
 where it closes; the tab in use has the content's tone and runs into it, and reads at full strength only in the group
 holding the focused pane (no other mark of the focus). The person focuses a pane by its tab (on a phone its chip or a
 swipe to it) or by a press inside it, its header or its body (a grid nested in it included); the grid tells its host

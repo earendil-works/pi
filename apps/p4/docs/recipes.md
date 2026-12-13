@@ -579,7 +579,7 @@ they know changed.
 
 ```ts
 // rc-tally/contract-v2.ts
-import { obj } from "@earendil-works/p4/v1";
+import { editor, obj } from "@earendil-works/p4/v1";
 import { TallyKind as TallyKindV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -588,7 +588,7 @@ export const TallyKind = TallyKindV1.evolve(
     e
       .addMethod("reset", obj({}), obj({}))
       .addTick("clear", { label: messages.message("tickClear"), gives: ["reset"] }),
-  { for: { clear: "people" } },
+  { for: { clear: "people" }, atLeast: { clear: editor } },
 );
 ```
 
@@ -716,6 +716,9 @@ in, and `makes` lists what they may make there.
 import { bool, editor, obj, opt } from "@earendil-works/p4/v1";
 import { teamPlugin } from "./plugin.ts";
 
+/** A team's board (`acme.team.board`), the team kind's own view. */
+export const BoardView = teamPlugin.view("board");
+
 /** A team: a workspace kind with a view of its own, `acme.team.board`. */
 export const Team = teamPlugin.workspace("team", {
   leaf: false,
@@ -737,15 +740,14 @@ import { Team } from "./contract.ts";
 ```tsx
 // rc-team/web.tsx
 import { GroupIcon, workspacePage } from "@earendil-works/p4/v1/web";
-import { Team } from "./contract.ts";
+import { BoardView, Team } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { teamPlugin } from "./plugin.ts";
 import { TeamBoard } from "./team-board.tsx";
 
   workspacePage(self, Team, {
     title: messages.message("team"),
     icon: GroupIcon,
-    views: [{ id: teamPlugin.view("board"), title: messages.message("board"), component: TeamBoard }],
+    views: [{ id: BoardView, title: messages.message("board"), component: TeamBoard }],
   });
 ```
 
@@ -820,7 +822,7 @@ export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
   if (root === null) return focus === null ? <Text>{t("noHub")}</Text> : <AppCannotShow app={HubApp} target={focus} />;
   return (
     <Stack direction="row" gap="medium">
-      <Teams root={root} path={path} />
+      <Teams root={root} />
       <Main root={root} path={path} focus={focus} route={route} />
     </Stack>
   );
@@ -839,7 +841,7 @@ function Focused({ target, route }: { readonly target: Target; readonly route: V
     return (
       <HostedView
         target={target}
-        view={pick.shown.entry.view}
+        view={pick.shown.entry.id}
         piece={route.inner}
         onPiece={(piece, how) => (how === "push" ? route.go("main", piece) : route.replace("main", piece))}
       />
@@ -897,11 +899,17 @@ facet (`rc-team/web.tsx`, `rc-team/session-chip.tsx` for a header item):
 ```tsx
 // files/contract.web.ts
 export const FilesPane = filesWeb.sidePart<FilesSpot | undefined>("pane");
-// files/web.tsx
+// rc-team/web.tsx: a header item
+self.contribute(SessionParts, [{ slot: "header", part: teamPlugin.id("chip"), component: SessionChip }]); // gets { session }
+// files/web.tsx (shortened): a side entry
 self.contribute(SessionParts, [
-	{ slot: "header", part: teamPlugin.id("chip"), component: SessionChip }, // gets { session }
-	sidePart({ token: FilesPane, title: messages.message("files"), icon: FolderIcon,
-		component: FilesPaneView, route: filesRoute }), // FilesPaneView gets { session, route: ViewRoute<FilesSpot | undefined> }
+	sidePart({
+		token: FilesPane,
+		title: messages.message("title"),
+		icon: FolderIcon,
+		component: FilesPaneView, // gets { session, route: ViewRoute<FilesSpot | undefined> }
+		route: filesRoute,
+	}),
 ]);
 ```
 
@@ -1328,15 +1336,15 @@ persons and groups. A plugin adds another view of them with `personView` or `gro
 // rc-team/web.tsx
 import { personView } from "@earendil-works/p4/v1/web";
 import { Badge } from "./badge.tsx";
+import { BadgeView } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { teamPlugin } from "./plugin.ts";
 
-  personView(self, { id: teamPlugin.view("badge"), title: messages.message("badge"), component: Badge });
+  personView(self, { id: BadgeView, title: messages.message("badge"), component: Badge });
 ```
 
 - The badge (`rc-team/badge.tsx`) reads their row with `useLocate({ workspace, person })`; one present only
   through a group is located through it (`located.through`).
-- `usePerson(person)` is the person's own object (`info`, `groups`, `renamePerson`) for themself and the owners; hold
+- `usePerson(person, read)` is the person's own object (`info`, `groups`, `renamePerson`) for themself and the owners; hold
   it only for them (`useMe()`), as `PersonDetails` does.
 
 See: target [§10](target-api.md#10-people-persons-groups-invites).
@@ -1679,7 +1687,7 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
   const narrow = useNarrowViewport();
   const links = useLinks();
   const { t } = useMessages(messages);
-  // Sorted once per list: an unchanged row keeps its props (its row and its address, a string) and doesn't render.
+  // Sorted once per change of the list: an unchanged row keeps its props (its row and its address, a string) and doesn't render.
   const rows = useMemo(() => (notebooks.kind === "ready" ? [...notebooks.rows].sort(compareNames) : []), [notebooks]);
   return (
     <Stack gap="medium" data-team-board={narrow ? "phone" : "desktop"}>
@@ -1729,7 +1737,7 @@ const Notebook = memo(function Notebook({ row, href }: { readonly row: ThingList
 - A row's `fixed`, `available` and `from` say what to offer: no Remove on a fixed thing, where it comes from with
   `<FromLabel from={row.from} />` (`null`: set here).
 - `kind` takes a kind or an interface token; the hook sends its name.
-- The answer is one object per change of the list (page.md, "Identity"): the sort above runs once per list.
+- The answer is one object per change of the list (page.md, "Identity"): the sort above runs once per change.
 - Each notebook is a link (`useLinks().href(target)`): its address names the target's ids, reads nothing while the
   list renders, and opens in a new tab or copies as any link does; the page finds the path on arrival. Inside an app
   it stays in that app (the hub shows the notebook's view there); a `{ kind: "view", view }` destination would name
@@ -2264,7 +2272,7 @@ export default defineFacet((_host, self) => {
   });
 });
 
-/** Where a tally's id comes from, as the tools' descriptions say it (a workspace's: `WORKSPACE_FROM`). */
+/** Where a tally's id comes from, as the tools' descriptions say it. */
 const TALLY_FROM = `\`tally\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
 /** acme__tally__tally__add: counts a tally up. */
@@ -2452,7 +2460,7 @@ the thing as the person reads it (`held`: those members' values in `held.data`, 
 ```tsx
 // rc-tally/web.tsx
 import { BuildIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
-import { TallyKind } from "./contract.ts";
+import { TallyKind, TallyView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
 import { TallyRoute } from "./tally-route.ts";
@@ -2465,7 +2473,7 @@ import { TALLY_READ, TallyScreen } from "./tally-view.tsx";
     icon: BuildIcon,
     views: [
       {
-        id: tallyPlugin.view("tally"),
+        id: TallyView,
         title: messages.message("view"),
         area: "main",
         component: TallyScreen,
@@ -2541,7 +2549,7 @@ export function TallyScreen({ held, route }: ThingViewProps<typeof TallyKind, ty
 }
 ```
 
-- The kind's `views` ids are registered exactly, in order; the first is its default.
+- `views` is the kind's one list of views (the kind declares no view ids); the first is its default.
 - `thingPage` holds the thing with the view's `read` (the first answer carries the count and the goal), keys the view
   by the thing (another tally is another mount, so no state leaks across), and draws loading, "Not available" and a
   failure itself: a view renders only once its hold is ready, its `held.data` complete.
@@ -2569,14 +2577,14 @@ gets `{ workspace, route }`.
 // rc-team/web.tsx
 import { Pi } from "@earendil-works/p4/v1";
 import { workspaceView } from "@earendil-works/p4/v1/web";
+import { OverviewView, SessionsView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Overview } from "./overview.tsx";
-import { teamPlugin } from "./plugin.ts";
 import { Sessions } from "./sessions.tsx";
 
-  workspaceView(self, { id: teamPlugin.view("overview"), title: messages.message("overview"), component: Overview });
+  workspaceView(self, { id: OverviewView, title: messages.message("overview"), component: Overview });
   workspaceView(self, {
-    id: teamPlugin.view("sessions"),
+    id: SessionsView,
     title: messages.message("sessions"),
     component: Sessions,
     kinds: [Pi],
@@ -2586,7 +2594,7 @@ import { Sessions } from "./sessions.tsx";
 - Which view opens when no app draws: the address's `?view=`, Opens with, the workspace kind's own views, the views
   offered on its kind (`kinds`), those on every kind, Settings.
 - `nests: false` keeps a view out of hosts; `area: "page"` takes the whole page.
-- View ids: `<plugin>Plugin.view(name)`, `<plugin>.<name>` (`VIEW_ID_PATTERN`: a plugin name's characters).
+- View ids: `<plugin>Plugin.view(name)` made once in `contract.ts`, `<plugin>.<name>` (`VIEW_ID_PATTERN`: a plugin name's characters).
 
 See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#views-and-apps).
 
@@ -2600,19 +2608,20 @@ draws home only by its tile or entry (`?app=`), or when an owner makes it the st
 ```tsx
 // rc-team/web.tsx
 import { appView, GroupIcon } from "@earendil-works/p4/v1/web";
+import { TeamsHomeApp } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { TeamsHome } from "./overview.tsx";
-import { teamPlugin } from "./plugin.ts";
 
-  appView(self, { id: teamPlugin.app("home"), title: messages.message("home"), icon: GroupIcon, component: TeamsHome });
+  appView(self, { id: TeamsHomeApp, title: messages.message("home"), icon: GroupIcon, component: TeamsHome });
 ```
 ```tsx
 // rc-team/overview.tsx
+import { PI_WORKSPACE } from "@earendil-works/p4/v1";
 import { type AppProps } from "@earendil-works/p4/v1/web";
 
 /** Home (no path): the reader's topmost workspaces (Pi's children); elsewhere, the ones below the path's workspace. */
 export function TeamsHome({ path }: AppProps) {
-  return <Workspaces workspace={path.at(-1)?.workspace} />;
+  return <Workspaces workspace={path.at(-1)?.workspace ?? PI_WORKSPACE} />;
 }
 ```
 
@@ -2926,7 +2935,7 @@ function CountIt({ insert, focus }: ComposerButtonProps) {
 
 - On a phone a row shows two buttons and puts the rest in More: keep a button one icon or a short word.
 - `insert` takes text or words and mention chips (`ComposerSegment`); a completion at a typed character is the
-  `suggestions` slot (`{ kind: "text", title, Source }` inserts text, `{ kind: "mentions", types }` mention chips).
+  `suggestions` slot (`{ kind: "text", title, source }` inserts text, `{ kind: "mentions", types }` mention chips).
 
 Test: `apps/p4/plugins/mentions/test/web.test.ts`, "the composer's parts". See: target
 [§18](target-api.md#18-reusing-built-ins).
@@ -3126,7 +3135,7 @@ afterEach(async () => {
   }
 });
 
-it("makes, counts and reads a tally from a script", async () => {
+it("makes, counts and reads a tally from a script, and refuses a count once Count is taken back", async () => {
   h.respond([
     fauxAssistantMessage(
       [
@@ -3142,7 +3151,9 @@ it("makes, counts and reads a tally from a script", async () => {
     fauxAssistantMessage([fauxText("Counted.")]),
   ]);
   assert.equal((await h.ask("Count two laps.", context)).status, "done");
-  assert.match(h.results()[0]!.text, /"count":2/);
+  const made = JSON.parse(h.results()[0]!.text.slice(h.results()[0]!.text.indexOf("{")));
+  assert.deepEqual([made.count, made.goal], [2, 0]);
+  // … the agents made Viewers of it: a count is refused with what they may do and the fix
 });
 ```
 
