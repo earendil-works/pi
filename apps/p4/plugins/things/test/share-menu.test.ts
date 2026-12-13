@@ -1,7 +1,9 @@
 // A party's Role in its sheet (`share-rows.tsx`'s `PartySheet`, a `PickRow`; target §18, §20) in a browser on the real
 // store, at both widths (a menu on a desktop, a small sheet on a phone; the same choices): a rung changed here; a row
 // from above changed by writing one here; Use inherited; Remove from here; the owner's row locked (Owner, no Role pick,
-// no removal) and Use inherited offered only with a row here. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// no removal) and Use inherited offered only with a row here; for an owner reader Make owner and Remove as owner on a
+// person's sheet, the row turning Owner (owners first) and back, live. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -59,6 +61,7 @@ for (const [form, viewport] of [
 				await openParty(w, ownerKey);
 				assert.ok(await w.gone(`[data-things-party-role="${ownerKey}"]`), "the owner's sheet has no Role pick");
 				assert.ok(await w.gone(`[data-things-party-remove="${ownerKey}"]`), "nor a removal");
+				assert.ok(await w.gone("[data-things-person-owner]"), "nor an owner's act for an Admin who is no owner");
 				await w.page.browser.escape();
 				await w.page.browser.wait(`document.querySelector(${JSON.stringify(sheetOf(ownerKey))}) === null`);
 				// Leo's row comes from Pi: Not here, but no Use inherited.
@@ -68,6 +71,36 @@ for (const [form, viewport] of [
 				await press(w, `[data-things-party-role="${leoKey}"]`);
 				await w.shows(`[data-pick-option="viewer"]`);
 				assert.ok(await w.gone(`[data-pick-option="inherit"]`));
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("offers an owner Make owner and Remove as owner on a person's sheet; the row turns Owner, first, live", async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
+			try {
+				const kim = await w.person("Kim", w.team);
+				const ann = await w.person("Ann", w.team);
+				await w.probe("share");
+				await holder(w);
+				const kimKey = partyKey(person(kim));
+				await reads(w, kimKey, "Editor");
+				await openParty(w, kimKey);
+				await press(w, `${sheetOf(kimKey)} [data-things-person-owner="make"]`);
+				await w.shows(`[data-things-set-owner="make"]`);
+				await press(w, "[data-things-confirm-go]");
+				await reads(w, kimKey, "Owner · from Global");
+				await w.shows(`${sheetOf(kimKey)} [data-things-person-owner="remove"]`);
+				// Owners first: Kim's row before Ann's (by name she would come after).
+				const order = await w.page.browser.evaluate<string[]>(
+					`[...document.querySelectorAll("[data-things-share] [data-things-share-row]")].map((row) => row.dataset.thingsShareRow)`,
+				);
+				assert.ok(order.indexOf(kimKey) < order.indexOf(partyKey(person(ann))), "owners first");
+				await press(w, `${sheetOf(kimKey)} [data-things-person-owner="remove"]`);
+				await w.shows(`[data-things-set-owner="remove"]`);
+				await press(w, "[data-things-confirm-go]");
+				await reads(w, kimKey, "Editor");
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

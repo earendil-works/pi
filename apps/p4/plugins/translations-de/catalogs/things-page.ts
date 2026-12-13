@@ -220,7 +220,18 @@ export const catalog = {
 			`Die Rollen und Gruppenmitgliedschaften von ${name} werden entfernt, die offenen Einladungslinks widerrufen und die Anmeldungen beendet. Was die Person erstellt hat, bleibt erhalten, ebenso die Rollen, die sie anderen gegeben hat.`,
 		removeAct: "Entfernen",
 		removeFromPiNote: "Entfernen nimmt die Person aus allen Orten; was sie erstellt hat, bleibt erhalten.",
-		ownerNotManaged: "Eigentümer können hier nicht entfernt oder abgemeldet werden.",
+		ownerNotManaged: "Eigentümer können nicht entfernt oder abgemeldet werden. Entferne sie zuerst als Eigentümer.",
+		makeOwner: "Zum Eigentümer machen",
+		makeOwnerTitle: (name: string) => `${name} zum Eigentümer machen?`,
+		makeOwnerText: (name: string) =>
+			`Eigentümer können auf diesem Rechner alles tun, auch mit seinen Anmeldungen und Schlüsseln. ${name} sieht dann jede Person und jeden Ort und kann alles ändern.`,
+		makeOwnerAct: "Zum Eigentümer machen",
+		removeOwner: "Als Eigentümer entfernen",
+		removeOwnerTitle: (name: string) => `${name} als Eigentümer entfernen?`,
+		removeOwnerText: (name: string) =>
+			`${name} verliert die Befugnisse eines Eigentümers und die Admin-Rolle in Pi, die dazugehört. Die Rollen an Orten bleiben.`,
+		removeOwnerAct: "Als Eigentümer entfernen",
+		machineOwnerLine: "Der Eigentümer dieses Rechners: immer Eigentümer.",
 		removeFromGroup: (group: string) => `Aus ${group} entfernen`,
 		removeMemberNote: (name: string, group: string) =>
 			`Entfernt ${name} aus ${group}; die Person behält ihre Rechte an anderen Orten.`,

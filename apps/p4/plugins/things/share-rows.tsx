@@ -7,7 +7,8 @@
 // own row named "(you)"; then by role, owners first, then by name (`hereFirst`, `shareOrder`). Each row has its kind's
 // icon, its name, its role and where it is set at the end ("Owner · from Pi", "Editor"); pressing it opens the party's
 // sheet: its name (a link to its page where that admits the reader), its role (the role menu for a Share holder, an
-// owner's locked), where it is set, and why. Past `FILTER_FROM` parties a filter by name above the list; the list
+// owner's locked), where it is set, and why, and for an owner reading a person's row Make owner or Remove as owner
+// (`OwnerAct`). Past `FILTER_FROM` parties a filter by name above the list; the list
 // scrolls in a box of its own. Then the open invite links (`LinkRows`), only when there are some.
 
 import type { PersonId, Rung, ShareRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
@@ -27,6 +28,7 @@ import {
 	RowSheet,
 	SearchField,
 	useAction,
+	useAllPeople,
 	useLinks,
 	useLocate,
 	useMe,
@@ -45,6 +47,7 @@ import { LinkRows } from "./link-rows.tsx";
 import { MakeGroup } from "./make-group.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { partyIcon, usePartyLabel, usePartyMark } from "./party-label.ts";
+import { OwnerAct } from "./person-manage.tsx";
 import { PrivateSwitch } from "./private-switch.tsx";
 import { labelsOf, type RoleChoice, roleText, targetOf, write } from "./share.ts";
 import { hereFirst, inheritedChoice, isHere, shareOrder } from "./share-order.ts";
@@ -258,7 +261,8 @@ function RoleLine({ row, roles }: { readonly row: ShareRow; readonly roles: Retu
 /**
  * A party's sheet (the one rule for every row, groups mock 12-13): the head (its icon, its name, its role and where it
  * is set), Open its page (a person's or a group's, where it admits the reader), Role (a pick of the rungs, Use inherited
- * where one comes from above; the plugin roles as check rows), why it has the role, then its removal for a Share
+ * where one comes from above; the plugin roles as check rows), why it has the role, for an owner reading a person's row
+ * Make owner or Remove as owner (`OwnerAct`), then its removal for a Share
  * holder: "Remove from here" for a role set here, "Not here" for one from above (they stop coming in here and keep it
  * above); an owner's row has none (owners reach every place).
  */
@@ -303,6 +307,9 @@ function PartySheet({
 	const role = row.owner ? t("owner") : roleText(row, labelsOf(roles), t(RUNG_WORD[row.role]), text);
 	const line = row.from === null ? t("roleIn", role, placeName) : `${role} · ${from}`;
 	const removal = !editable ? undefined : row.from === null ? "remove" : "notHere";
+	const me = useMe();
+	// An owner reading a person's row: Make owner or Remove as owner.
+	const owning = me?.kind === "person" && me.owner && row.party.kind === "person" ? row.party.person : undefined;
 	return (
 		<RowSheet
 			data={{ "data-things-party-sheet": row.partyKey }}
@@ -368,6 +375,7 @@ function PartySheet({
 					<RowNote>
 						<WhyLine onThing={onThing} roles={labelsOf(roles)} row={row} />
 					</RowNote>
+					{owning === undefined ? null : <PersonOwnerAct person={owning} />}
 					{removal === undefined ? null : (
 						<RowList>
 							<ActionRow
@@ -383,6 +391,13 @@ function PartySheet({
 			)}
 		</RowSheet>
 	);
+}
+
+/** Make owner or Remove as owner on person `person` (`OwnerAct`), from their row of All people (an owner's hold). */
+function PersonOwnerAct({ person }: { readonly person: PersonId }) {
+	const listed = useAllPeople();
+	const row = listed.kind === "ready" ? listed.rows.find((each) => each.person === person) : undefined;
+	return row === undefined ? null : <OwnerAct row={row} />;
 }
 
 /** Use inherited's value among the role's picks (no rung is named so). */

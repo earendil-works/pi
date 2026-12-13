@@ -5,8 +5,10 @@
 // opening the group's page; their sign-ins in a few words (`PeopleSignIns`); then, for a person who is no owner, End
 // sign-ins (`PeopleSignIns`' method) and Remove from this Pi last in the danger colour (`AllPeople`'s method: a call
 // over the person's own `Person` could not answer once the removal ends every hold of them), each through a question
-// saying what it does.
-// An owner's rows show the same, without the acts.
+// saying what it does. Above them Make owner or Remove as owner (`OwnerAct`, `AllPeople`'s `setOwner`, Share's person
+// sheet has it too), through its question; none on the reader's own row, and for the machine's owner a line saying they
+// stay one.
+// An owner's rows show the same, without End sign-ins and Remove from this Pi.
 
 import { AllPeople, type PersonId, PI_WORKSPACE, type PiPersonRow } from "@earendil-works/p4/v1";
 import { PeopleSignIns, type PersonSignIns } from "@earendil-works/p4/v1/sign-in";
@@ -17,6 +19,7 @@ import {
 	RowNote,
 	useHeld,
 	useLinks,
+	useMe,
 	useMessages,
 	usePlaceAt,
 	useWorkspace,
@@ -128,8 +131,11 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 	const peopleSignIns = signInsHold.kind === "ready" ? signInsHold.held.plain : undefined;
 	const manage = row.owner || owners.kind !== "ready" ? undefined : owners.held.plain;
 	const person = { person: row.person };
+	const me = useMe();
+	const own = me?.kind === "person" && me.person === row.person;
 	return (
 		<>
+			<OwnerAct row={row} />
 			<RowList>
 				<ValueRow
 					data={{ "data-things-person-sign-ins": String(signIns?.count ?? 0) }}
@@ -152,7 +158,7 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 					/>
 				)}
 			</RowList>
-			{row.owner ? <RowNote>{t("ownerNotManaged")}</RowNote> : null}
+			{row.owner && !row.machineOwner && !own ? <RowNote>{t("ownerNotManaged")}</RowNote> : null}
 			{asking === "end" && manage !== undefined && peopleSignIns !== undefined ? (
 				<ConfirmSheet
 					act={t("endSignInsAct")}
@@ -173,6 +179,48 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 					title={t("removeFromPiTitle", row.name)}
 				/>
 			) : null}
+		</>
+	);
+}
+
+/**
+ * Make owner (a person who is no owner) or Remove as owner (an owner, the danger colour) on `row`'s person, each
+ * through its question (`AllPeople.setOwner`, an owner's act: the reader's hold of All people gives it); for the
+ * machine's owner, who stays one, a line saying so. Nothing on the reader's own row: an owner steps down through
+ * another owner.
+ */
+export function OwnerAct({ row }: { readonly row: PiPersonRow }) {
+	const { t } = useMessages(page);
+	const me = useMe();
+	// The act asked, kept while its question is open: the row turns as the act commits, before the question closes.
+	const [asking, setAsking] = useState<"make" | "remove" | undefined>(undefined);
+	const owners = useHeld(AllPeople, {}, NO_READ);
+	const people = owners.kind === "ready" ? owners.held.plain : undefined;
+	if (me?.kind !== "person" || me.person === row.person || people === undefined) return null;
+	if (row.machineOwner)
+		return <RowNote data={{ "data-things-machine-owner": row.person }}>{t("machineOwnerLine")}</RowNote>;
+	const offered = row.owner ? "remove" : "make";
+	return (
+		<>
+			<RowList>
+				<ActionRow
+					danger={offered === "remove"}
+					data={{ "data-things-person-owner": offered }}
+					label={`${t(offered === "make" ? "makeOwner" : "removeOwner")}…`}
+					onChoose={() => setAsking(offered)}
+				/>
+			</RowList>
+			{asking === undefined ? null : (
+				<ConfirmSheet
+					act={t(asking === "make" ? "makeOwnerAct" : "removeOwnerAct")}
+					danger={asking === "remove"}
+					data={{ "data-things-set-owner": asking }}
+					onClose={() => setAsking(undefined)}
+					onConfirm={(ctx) => people.setOwner({ person: row.person, owner: asking === "make" }, ctx)}
+					text={t(asking === "make" ? "makeOwnerText" : "removeOwnerText", row.name)}
+					title={t(asking === "make" ? "makeOwnerTitle" : "removeOwnerTitle", row.name)}
+				/>
+			)}
 		</>
 	);
 }

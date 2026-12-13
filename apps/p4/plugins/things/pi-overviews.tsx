@@ -1,6 +1,7 @@
 // This Pi's overviews for its owners (target §20 "This Pi"; groups mock 7, 8): All people, everyone in the Pi with
 // where they have a role and their sign-ins (`useAllPeople` joined with `PeopleSignIns` by person), a person's row
-// opening their sheet (`PersonManageRows`: roles by place, groups, End sign-ins, Remove from this Pi); All groups,
+// opening their sheet (`PersonManageRows`: roles by place, groups, Make owner or Remove as owner, End sign-ins,
+// Remove from this Pi); All groups,
 // every group in the Pi with the place that manages it (`useAllGroups`), a group's row opening its page; and All
 // invite links, every open link by the place it was made in (`useAllInviteLinks`), each row the same as Share's,
 // opening the same sheet with who came through it and Revoke. Each a row of "This Pi", its list in a sheet (Back

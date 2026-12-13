@@ -240,7 +240,19 @@ export const page = thingsPlugin.messages(
 				`${name}'s roles and group memberships go, their open invite links are revoked and their sign-ins end. What they made stays, and so do the roles they gave others.`,
 			removeAct: "Remove",
 			removeFromPiNote: "Remove takes them out of every place; what they made stays.",
-			ownerNotManaged: "Owners can't be removed or signed out here.",
+			ownerNotManaged: "Owners can't be removed or signed out. Remove them as owner first.",
+			// Making a person an owner and removing one (`person-manage.tsx`, `OwnerAct`).
+			makeOwner: "Make owner",
+			makeOwnerTitle: (name: string) => `Make ${name} an owner?`,
+			makeOwnerText: (name: string) =>
+				`Owners can do everything on this machine, including its sign-ins and keys. ${name} will see every person and place, and can change all of it.`,
+			makeOwnerAct: "Make owner",
+			removeOwner: "Remove as owner",
+			removeOwnerTitle: (name: string) => `Remove ${name} as owner?`,
+			removeOwnerText: (name: string) =>
+				`${name} loses the owner's powers and the Admin role in Pi that comes with them. Their roles in places stay.`,
+			removeOwnerAct: "Remove as owner",
+			machineOwnerLine: "The owner of this machine: always an owner.",
 			// The group page (`group-view.tsx`).
 			removeFromGroup: (group: string) => `Remove from ${group}`,
 			removeMemberNote: (name: string, group: string) =>

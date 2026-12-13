@@ -3,8 +3,8 @@
 // the head's title, renamed in place by themself (`renamePerson`, given by the tick `rename`). `PersonDetails`: their
 // groups, one row per group (its rows joined by id), each with who manages it and how they came in, opening the group's
 // page at its home (the row's `home`: its managing workspace, else Pi, whether or not they are present there); for an
-// owner reading another person, their roles by place above and their sign-ins with End sign-ins and Remove from this Pi
-// below (`person-manage.tsx`). The owner flag is everyone's to see, so the pages' heads say it ("Owner"), not this
+// owner reading another person, their roles by place above and below Make owner or Remove as owner, their sign-ins,
+// End sign-ins and Remove from this Pi (`person-manage.tsx`). The owner flag is everyone's to see, so the pages' heads say it ("Owner"), not this
 // part. Both hold `Person` only for the person themself or an owner (`useMe`), whom it admits, and draw nothing for
 // anyone else. A page showing both holds the person once for them (`PersonHeld`), so the one hold follows the groups
 // from its first answer whichever part renders first.
