@@ -220,9 +220,13 @@ class HoldsWatch {
 		};
 	};
 
-	/** The answers now: the same array while every answer is the same. */
+	/**
+	 * The answers now: the same array while every answer is the same. An answer telling what the last one told (loading,
+	 * unavailable or failed with the same words) is the last one: a reference's state is read anew at every snapshot,
+	 * and a refusal's error may be another object each time (React reads the snapshot until it is the same).
+	 */
 	readonly snapshot = (): readonly Hold<Contract, Read<Contract>>[] => {
-		const now = this.#sources.map((source) => this.#holdOf(source));
+		const now = this.#sources.map((source, at) => sameAnswer(this.#last[at], this.#holdOf(source)));
 		if (now.length !== this.#last.length || now.some((hold, at) => hold !== this.#last[at])) this.#last = now;
 		return this.#last;
 	};
@@ -253,8 +257,9 @@ class HoldsWatch {
 			try {
 				values.push(member.value);
 			} catch (error) {
-				// A member that failed on its own, or has no value: its error.
-				return failedOf(error, this.#errorText);
+				// A member with no value yet (`not_ready`: followed only now, its first value on its way) loads; one that
+				// failed on its own is its error.
+				return isChordError(error) && error.code === "not_ready" ? LOADING : failedOf(error, this.#errorText);
 			}
 		}
 		const granted = (ref as { readonly granted?: ReadonlySet<string> }).granted;
@@ -294,27 +299,36 @@ const LOADING = { kind: "loading" } as const;
 /** Unavailable with no words: a read member the grant doesn't give. */
 const UNAVAILABLE = { kind: "unavailable", why: undefined } as const;
 
-/** Unavailable by `error`: its message's words where it carries one (`messageOf`), else none; one per error and words. */
-const unavailableOf = answerCache((error: object, errorText: (error: unknown) => string) =>
-	messageOf(error) === undefined ? UNAVAILABLE : { kind: "unavailable" as const, why: errorText(error) },
-);
-
-/** A failure as a hold answers it: one answer per error and words. */
-function failedOf(error: unknown, errorText: (error: unknown) => string): Hold<Contract, Read<Contract>> {
-	return typeof error === "object" && error !== null ? failedAnswers(error, errorText) : failedOther(errorText, error);
+/** Unavailable by `error`: its message's words where it carries one (`messageOf`), else none. */
+function unavailableOf(error: unknown, errorText: (error: unknown) => string): Hold<Contract, Read<Contract>> {
+	return messageOf(error) === undefined ? UNAVAILABLE : { kind: "unavailable", why: errorText(error) };
 }
 
-/** A failure answer per error object and its words' function. */
-const failedAnswers = answerCache((error: object, errorText: (error: unknown) => string) => ({
-	kind: "failed" as const,
-	error: errorText(error),
-}));
+/** A failure as a hold answers it: its words. */
+function failedOf(error: unknown, errorText: (error: unknown) => string): Hold<Contract, Read<Contract>> {
+	return { kind: "failed", error: errorText(error) };
+}
 
-/** A failure of a non-object thrown value: per words' function and the value. */
-const failedOther = answerCache((errorText: (error: unknown) => string, error: unknown) => ({
-	kind: "failed" as const,
-	error: errorText(error),
-}));
+/**
+ * `next`, or `last` where it tells the same (both loading, or unavailable or failed with the same words): an answer
+ * keeps its identity while what it tells does.
+ */
+function sameAnswer(
+	last: Hold<Contract, Read<Contract>> | undefined,
+	next: Hold<Contract, Read<Contract>>,
+): Hold<Contract, Read<Contract>> {
+	if (last === undefined || last === next || last.kind !== next.kind) return next;
+	switch (next.kind) {
+		case "loading":
+			return last;
+		case "unavailable":
+			return last.kind === "unavailable" && last.why === next.why ? last : next;
+		case "failed":
+			return last.kind === "failed" && last.error === next.error ? last : next;
+		case "ready":
+			return next;
+	}
+}
 
 /** A ready answer: one per snapshot and connection. */
 const readyAnswerOf = answerCache(

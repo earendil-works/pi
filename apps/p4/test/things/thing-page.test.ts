@@ -534,7 +534,7 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 		assert.equal(await w.value("window.lost"), false, "the view stayed up while it loaded again");
 		// The reference was live, loaded again (states are kept as they change) and is live again.
 		await w.page.browser.wait(
-			`hooksProbe.states[0] === "live" && hooksProbe.states.length >= 3 && hooksProbe.states.at(-1) === "live"`,
+			`hooksProbe.states[0] === "current" && hooksProbe.states.length >= 3 && hooksProbe.states.at(-1) === "current"`,
 		);
 		assert.equal(await w.value("window.lost"), false, "the view stayed up while it loaded again");
 		assert.equal(await w.value("hooksProbe.mounts"), 1);
