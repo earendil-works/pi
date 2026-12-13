@@ -17,9 +17,9 @@ import { EditDetail, WriteDetail } from "./file-details.tsx";
 export const CODING_CARDS: readonly { readonly tool: CodingTool; readonly card: ToolCard }[] = [
 	{ tool: "read", card: readWords },
 	// Their details show what they were given: no input of their own beside it.
-	{ tool: "write", card: { ...madeFile(writeWords), input: () => null, Detail: WriteDetail } },
-	{ tool: "edit", card: { ...editWords, input: () => null, Detail: EditDetail } },
-	{ tool: "bash", card: { ...bashWords, input: () => null, Detail: CommandDetail } },
+	{ tool: "write", card: { ...madeFile(writeWords), input: () => null, detail: WriteDetail } },
+	{ tool: "edit", card: { ...editWords, input: () => null, detail: EditDetail } },
+	{ tool: "bash", card: { ...bashWords, input: () => null, detail: CommandDetail } },
 ];
 
 /**
@@ -30,7 +30,7 @@ function madeFile(words: CodingWords): ToolCard {
 	return {
 		...words,
 		hasResult: (call) => (pathOf(call) === undefined ? false : "after"),
-		Result: FileResult,
+		result: FileResult,
 	};
 }
 

@@ -34,11 +34,11 @@ export { type ThingMentionPage, thingMention } from "./things-web.ts";
 export type MentionTypePage<R extends JsonValue> = {
 	/** Its group's heading in the suggestions ("Files"). */
 	readonly title: MessageData;
-	readonly Icon: ComponentType;
+	readonly icon: ComponentType;
 	/** What matches a query, rendered while one is typed; none: never suggested (a type only code inserts). */
-	readonly Source?: ComponentType<SourceProps<R>>;
+	readonly source?: ComponentType<SourceProps<R>>;
 	/** How a mention of it shows; none: the generic chip (its icon and label, its title as the tooltip). */
-	readonly Chip?: ComponentType<ChipProps<R>>;
+	readonly chip?: ComponentType<ChipProps<R>>;
 	/**
 	 * Where a click on a sent mention of `subject` (labelled `label`) goes; `where` is the chip's. None, or `undefined`
 	 * for a subject: the chip opens nothing.
@@ -57,7 +57,7 @@ export type MentionTypePage<R extends JsonValue> = {
 	 * changes; `undefined` while it can't read). None: the type takes no path. The first type in plugin order with one
 	 * reads every path.
 	 */
-	readonly PathReader?: ComponentType<PathReaderProps<R>>;
+	readonly pathReader?: ComponentType<PathReaderProps<R>>;
 };
 
 /** What a type's `PathReader` is rendered with: where the conversation shows, and where it reports its `read`. */
@@ -114,7 +114,7 @@ export type SourceItem<R extends JsonValue> = {
 	/** Beside it in the list: a path, a machine, a kind. */
 	readonly hint?: string;
 	/** Its icon in the list, else its type's. */
-	readonly Icon?: ComponentType;
+	readonly icon?: ComponentType;
 	/** `rankLabel`'s, or a server's on the same scale: the list orders a group by it, then by label. */
 	readonly score: number;
 	/**

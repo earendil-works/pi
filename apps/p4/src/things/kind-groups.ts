@@ -18,7 +18,7 @@ export type KindGroup = {
 	readonly kind: "kind" | "interface";
 	readonly key: string;
 	readonly title: string;
-	readonly Icon: ComponentType;
+	readonly icon: ComponentType;
 };
 
 /** Each kind's group (the same object for a key while the grouping stays) and its rank (see `groupRows`). */
@@ -51,8 +51,8 @@ export function kindGrouping(inputs: KindGroupingInputs): KindGrouping {
 			if (known !== undefined) return known;
 			const group: KindGroup =
 				heading === undefined
-					? { kind: "kind", key, title: inputs.kindTitle(kind), Icon: inputs.kindIcon(kind) }
-					: { kind: "interface", key, title: inputs.text(heading.title), Icon: heading.icon };
+					? { kind: "kind", key, title: inputs.kindTitle(kind), icon: inputs.kindIcon(kind) }
+					: { kind: "interface", key, title: inputs.text(heading.title), icon: heading.icon };
 			made.set(key, group);
 			return group;
 		},

@@ -26,8 +26,8 @@ import { SkillsList } from "./skills-list.ts";
 export function skillMentionPage(self: FacetSelf): void {
 	mentionType(self, SkillMention, {
 		title: messages.message("skillsTitle"),
-		Icon: BuildIcon,
-		Source: SkillSource,
+		icon: BuildIcon,
+		source: SkillSource,
 		describe: () => messages.message("skillMention"),
 	});
 }

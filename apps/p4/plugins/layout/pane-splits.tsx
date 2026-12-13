@@ -106,14 +106,14 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 	const startDrag = (pane: PaneId, event: ReactPointerEvent) => {
 		if (event.button !== 0) return;
 		const title = panes.get(pane)?.title ?? pane;
-		const Icon = panes.get(pane)?.Icon;
+		const Icon = panes.get(pane)?.icon;
 		const own = (x: number, y: number) => {
 			const hit = dropAt(x, y);
 			return hit?.root === root.current ? hit.target : undefined;
 		};
 		followDrag(
 			event,
-			(x, y) => setDrag({ target: own(x, y), ghost: { title, Icon, x, y } }),
+			(x, y) => setDrag({ target: own(x, y), ghost: { title, icon: Icon, x, y } }),
 			(at) => {
 				setDrag(undefined);
 				const target = at === undefined ? undefined : own(at.x, at.y);
@@ -148,9 +148,9 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 					variant="soft"
 					data-pane-ghost=""
 				>
-					{ghost.Icon === undefined ? null : (
+					{ghost.icon === undefined ? null : (
 						<Chip.Icon>
-							<ghost.Icon />
+							<ghost.icon />
 						</Chip.Icon>
 					)}
 					<Chip.Label>{ghost.title}</Chip.Label>

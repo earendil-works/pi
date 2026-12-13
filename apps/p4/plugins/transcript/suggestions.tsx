@@ -479,13 +479,13 @@ function groupsOf(
 			add(part.part, 2, text(completes.title), plugin, {
 				kind: "text",
 				key: part.part,
-				Source: completes.Source,
+				Source: completes.source,
 				scope: scopes[0],
 			});
 			continue;
 		}
 		for (const { value: entry, plugin: owner } of types?.values() ?? []) {
-			if (entry.page.Source === undefined) continue;
+			if (entry.page.source === undefined) continue;
 			if (completes.types !== "all" && !completes.types.includes(entry.type.name)) continue;
 			const title = text(entry.page.title);
 			for (const [at, scope] of scopes.entries()) {
@@ -541,7 +541,7 @@ function MentionSource(props: {
 	readonly report: (found: Reported) => void;
 }) {
 	const { entry, query, where, scope, base, report } = props;
-	const Source = entry.page.Source!;
+	const Source = entry.page.source!;
 	const mapped = useCallback(
 		(found: Found<JsonValue>) =>
 			report({
@@ -556,7 +556,7 @@ function MentionSource(props: {
 					subject: item.subject,
 					label: item.label,
 					hint: item.hint,
-					Icon: item.Icon ?? entry.page.Icon,
+					Icon: item.icon ?? entry.page.icon,
 					score: item.score,
 					continueWith: item.continueWith,
 					typed: item.typed,

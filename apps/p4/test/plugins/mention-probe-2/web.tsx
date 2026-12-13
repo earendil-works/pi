@@ -10,11 +10,11 @@ import { useEffect } from "react";
 import { messages, PickMention, secondProbePlugin } from "./contract.ts";
 
 export default defineFacet((_host, self) => {
-	mentionType(self, PickMention, { title: messages.message("picks"), Icon: DescriptionIcon, Source: PickSource });
+	mentionType(self, PickMention, { title: messages.message("picks"), icon: DescriptionIcon, source: PickSource });
 	composerPart(self, {
 		slot: "footer",
 		part: secondProbePlugin.id("footer-z"),
-		Button: ({ insert }) => (
+		button: ({ insert }) => (
 			<button data-probe-button="footer-z" onClick={() => insert("z ")} type="button">
 				z
 			</button>

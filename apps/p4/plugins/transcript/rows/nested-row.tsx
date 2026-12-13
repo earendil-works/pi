@@ -38,7 +38,7 @@ export function LiveNestedRow({ parent, toolCall }: { readonly parent: string; r
 function NestedCard({ call }: { readonly call: NestedCall }) {
 	const text = useMessageText();
 	const card = useRegistry(ToolCards)?.get(call.name)?.value.card;
-	const Detail = card?.CallDetail;
+	const Detail = card?.callDetail;
 	return (
 		<div className={styles.card} data-status={call.status} data-transcript-shown={call.name}>
 			{Detail === undefined ? (

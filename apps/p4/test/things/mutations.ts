@@ -1081,9 +1081,6 @@ const RESHAPED: Mutation[] = [
 		replace: "level: here.depths.get(at)!,",
 		tests: ["test/things/list-objects.test.ts"],
 	},
-	// No rule for the view order's inert check (`use-view-order.ts`, `info?.present === false`): an inert workspace never
-	// reaches the order. `Locate` denies a workspace its reader isn't present in (its admission and its answer), so the
-	// page host shows Not available at its address first (`page-view.test.ts`, "a workspace the reader holds inert").
 	{
 		rule: "a people picker is not asked by its own workspace's access rows (a thing's switch there)",
 		file: "src/things/world.ts",

@@ -21,9 +21,9 @@ describe("the session frame's parts", () => {
 	it("takes every header item and every side entry, each in plugin order", () => {
 		const entries: SessionPart[] = [
 			{ slot: "header", part: "a.chip", component: item },
-			sidePart({ token: plugin("a").sidePart<undefined>("pane"), title, Icon: DescriptionIcon, component: pane }),
+			sidePart({ token: plugin("a").sidePart<undefined>("pane"), title, icon: DescriptionIcon, component: pane }),
 			{ slot: "header", part: "b.chip", component: item },
-			sidePart({ token: plugin("b").sidePart<undefined>("pane"), title, Icon: DescriptionIcon, component: pane }),
+			sidePart({ token: plugin("b").sidePart<undefined>("pane"), title, icon: DescriptionIcon, component: pane }),
 		];
 		const parts = frameParts(entries);
 		assert.deepEqual(
@@ -42,11 +42,11 @@ describe("the session frame's parts", () => {
 
 	it("gives a side entry only `open` opens no toggle", () => {
 		const entries: SessionPart[] = [
-			sidePart({ token: plugin("a").sidePart<undefined>("pane"), title, Icon: DescriptionIcon, component: pane }),
+			sidePart({ token: plugin("a").sidePart<undefined>("pane"), title, icon: DescriptionIcon, component: pane }),
 			sidePart({
 				token: plugin("a").sidePart<undefined>("file"),
 				title,
-				Icon: DescriptionIcon,
+				icon: DescriptionIcon,
 				component: pane,
 				opens: "open",
 			}),

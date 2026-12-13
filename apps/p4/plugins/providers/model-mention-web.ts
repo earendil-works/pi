@@ -30,15 +30,15 @@ import { ModelMention, type ModelSubject, ThinkingMention, type ThinkingSubject 
 export function modelMentionPage(self: FacetSelf): void {
 	mentionType(self, ModelMention, {
 		title: messages.message("modelsTitle"),
-		Icon: AutoAwesomeIcon,
-		Source: ModelSource,
+		icon: AutoAwesomeIcon,
+		source: ModelSource,
 		open: openProvider,
 		describe: () => messages.message("modelMention"),
 	});
 	mentionType(self, ThinkingMention, {
 		title: messages.message("thinkingTitle"),
-		Icon: StepsIcon,
-		Source: ThinkingSource,
+		icon: StepsIcon,
+		source: ThinkingSource,
 		describe: () => messages.message("thinkingMention"),
 	});
 }

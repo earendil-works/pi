@@ -74,12 +74,12 @@ export default defineFacet((host, self) => {
 		componentOf(SenderLine, MessageSenderLine),
 		componentOf(AttachDrop, AttachDropZone),
 	]);
-	toolCard(self, CODEMODE_TOOL, { ...codemodeWords, Detail: ScriptDetail });
+	toolCard(self, CODEMODE_TOOL, { ...codemodeWords, detail: ScriptDetail });
 	self.contribute(SessionParts, [
 		sidePart({
 			token: StepsPane,
 			title: messages.message("stepsTitle"),
-			Icon: StepsIcon,
+			icon: StepsIcon,
 			component: (props: SidePartProps<StepsSpot | undefined>) => <StepsView {...props} models={models} />,
 			route: stepsRoute,
 			opens: "open",
@@ -93,5 +93,5 @@ export default defineFacet((host, self) => {
 		kinds: [SessionWorkspace],
 	});
 	self.contribute(Translations, messages.translations);
-	preferenceView(self, { preference: DetailLevel, title: messages.message("detail"), View: DetailPicker });
+	preferenceView(self, { preference: DetailLevel, title: messages.message("detail"), component: DetailPicker });
 });

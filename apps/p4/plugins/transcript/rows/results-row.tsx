@@ -28,7 +28,7 @@ function Result({ call, inline }: { readonly call: CallRef; readonly inline: boo
 	const slot = useLiveSlice(`slot:${call.toolCall}`);
 	const nested = useLiveSlice(`nested:${call.toolCall}`);
 	const status = useCallStatus(call);
-	const Card = useRegistry(ToolCards)?.get(call.name)?.value.card.Result;
+	const Card = useRegistry(ToolCards)?.get(call.name)?.value.card.result;
 	const tool = useMemo(() => toolCallOf(call, slot, nested, status, session), [call, slot, nested, status, session]);
 	return Card === undefined ? null : <Card call={tool} inline={inline} />;
 }

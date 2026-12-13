@@ -35,7 +35,7 @@ const place = (workspace: string, label: string): Place => ({
 	workspace: ids.workspace(workspace),
 	label,
 	hint: undefined,
-	Icon: FolderIcon,
+	icon: FolderIcon,
 });
 
 describe("the places the person has a role in", () => {

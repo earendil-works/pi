@@ -44,14 +44,14 @@ export default defineFacet((host, self) => {
 		sidePart({
 			token: FilesPane,
 			title: messages.message("title"),
-			Icon: FolderIcon,
+			icon: FolderIcon,
 			component: FilesPaneView,
 			route: filesRoute,
 		}),
 		sidePart({
 			token: FilePane,
 			title: messages.message("fileTitle"),
-			Icon: DescriptionIcon,
+			icon: DescriptionIcon,
 			component: FilePaneView,
 			route: filesRoute,
 			placement: "apart",

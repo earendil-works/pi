@@ -35,8 +35,8 @@ export const OPEN_CARD: ToolCard = {
 	running: () => ({ kind: "tool", verb: messages.message("cardShowing") }),
 	summary: (count) => ({ message: messages.message("cardShowedThings", count), count }),
 	hasResult: (call) => (call.status === "done" ? "after" : false),
-	Result: ({ call }) => <Shown call={call} details={call.details} />,
-	CallDetail: ({ call }) => <Shown call={call} details={call.details} />,
+	result: ({ call }) => <Shown call={call} details={call.details} />,
+	callDetail: ({ call }) => <Shown call={call} details={call.details} />,
 	standalone: true,
 	arrived: openForAsker,
 };

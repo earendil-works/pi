@@ -26,8 +26,8 @@ import { rankLabel, topItems } from "./rank.ts";
 export function workspaceMentionPage(self: FacetSelf): void {
 	mentionType(self, WorkspaceMention, {
 		title: messages.message("workspaces"),
-		Icon: FolderIcon,
-		Source: WorkspaceSource,
+		icon: FolderIcon,
+		source: WorkspaceSource,
 		open: ({ workspace }) => ({ kind: "target", target: { kind: "workspace", workspace } }),
 		scope: ({ workspace }) => ({ workspace }),
 		describe: () => messages.message("workspaceMention"),
@@ -39,7 +39,7 @@ export type Place = {
 	readonly workspace: WorkspaceId;
 	readonly label: string;
 	readonly hint: string | undefined;
-	readonly Icon: ComponentType;
+	readonly icon: ComponentType;
 };
 
 /** What the source reads of the kinds: the workspace kinds. */
@@ -105,7 +105,7 @@ export function placesOf(
 			workspace: row.workspace,
 			label: names.place(row.kind, row.name),
 			hint: above === "" ? undefined : above,
-			Icon: iconOf(row.kind),
+			icon: iconOf(row.kind),
 		};
 	});
 }
@@ -124,7 +124,7 @@ export function matchingPlaces(
 ): readonly SourceItem<WorkspaceSubject>[] {
 	const bare = query.trim() === "";
 	const items: SourceItem<WorkspaceSubject>[] = [];
-	for (const { workspace, label, hint, Icon } of places) {
+	for (const { workspace, label, hint, icon: Icon } of places) {
 		if (workspace === own) continue;
 		const score = rankLabel(query, label);
 		if (!bare && score < MATCH_MIN) continue;
@@ -133,7 +133,7 @@ export function matchingPlaces(
 			subject: { workspace },
 			label,
 			...(hint === undefined ? {} : { hint }),
-			Icon,
+			icon: Icon,
 			score,
 		});
 	}

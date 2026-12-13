@@ -20,7 +20,7 @@ import { useConversationStart } from "./start.ts";
 
 /** Registers the composer's `attach` part: files from the browser upload to the session's uploads folder. */
 export function attachPart(self: FacetSelf): void {
-	composerPart(self, { slot: "attach", part: filesPlugin.id("attach"), Attacher: FilesAttacher });
+	composerPart(self, { slot: "attach", part: filesPlugin.id("attach"), attacher: FilesAttacher });
 }
 
 /** The part's component: in a session's conversation, its machine's uploads; elsewhere nothing. */

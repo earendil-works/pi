@@ -72,7 +72,7 @@ export function SessionHeader({
 									<Item conversation={conversation} session={session} />
 								</span>
 							))}
-					{side.map(({ part, title, Icon }) => (
+					{side.map(({ part, title, icon: Icon }) => (
 						<Tooltip.Root key={part}>
 							<Tooltip.Trigger
 								render={

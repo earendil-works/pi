@@ -43,7 +43,7 @@ export {
 export type Pane = {
 	readonly pane: PaneId;
 	readonly title: string;
-	readonly Icon?: ComponentType;
+	readonly icon?: ComponentType;
 	readonly closable: boolean;
 	readonly unseen?: boolean;
 	readonly header?: ReactNode;

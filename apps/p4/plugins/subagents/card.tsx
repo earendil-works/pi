@@ -24,7 +24,7 @@ export const subagentCard: ToolCard = {
 	},
 	summary: (count) => ({ message: messages.message("calls", count), count }),
 	hasResult: (call) => (wordsOf(call).name === undefined ? false : "inline"),
-	Result: SubagentName,
+	result: SubagentName,
 };
 
 /** The subagent a call names, opening its transcript where the host can. */
