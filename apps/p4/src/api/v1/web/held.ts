@@ -97,25 +97,45 @@ function useNamedHeldEach<C extends Contract, const R extends Read<C> = readonly
 	const { keys, joined } = useKeys(params);
 	const readKey = useReadKey(read);
 	const [leases, setLeases] = useState<Leases>();
+	// The takes now: reconciled as the params change (a key kept keeps its take; only the keys that leave are given
+	// back, after the new ones are taken), all given back at unmount. Giving back the whole list and taking it again
+	// would park every kept reference in the linger at once, and past its cap release the ones still in use.
+	const kept = useRef<Leases | undefined>(undefined);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `joined`, `readKey`: `params`, `read` by value.
 	useEffect(() => {
+		const before = kept.current;
+		// Takes of another host, contract or read set are none of these: each key taken anew, the old ones given back.
+		const same = before?.store === store && before.Type === Type && before.readKey === readKey ? before : undefined;
 		const follow = followedOf(Type, read);
 		const taken = new Map<string, Taken<Contract>>();
 		params.forEach((each, at) => {
 			const key = keys[at]!;
-			// One take per params: the same params twice share it (every take is given back at the cleanup).
+			// One take per params: the same params twice share it.
 			if (taken.has(key)) return;
+			const held = same?.taken.get(key);
+			if (held !== undefined) {
+				taken.set(key, held);
+				return;
+			}
 			const take = store.take<Contract>(Type, each, key, follow);
 			taken.set(key, take);
 			// One report per refusal: the reader whose take made it reports; readers sharing it while it stands don't.
 			if (take.kind === "refused" && take.fresh)
 				reportError("p4 web: a hold the host refused", take.error, BACKGROUND_CONTEXT);
 		});
-		setLeases({ store, Type, taken });
-		return () => {
-			for (const take of taken.values()) take.give();
-		};
+		for (const [key, take] of before?.taken ?? NO_TAKES) if (same === undefined || !taken.has(key)) take.give();
+		const now = { store, Type, readKey, taken };
+		kept.current = now;
+		setLeases(now);
 	}, [store, Type, joined, readKey]);
+	useEffect(
+		() => () => {
+			// The reconcile above ran at mount (effects run in order), so takes are kept.
+			for (const take of kept.current!.taken.values()) take.give();
+			kept.current = undefined;
+		},
+		[],
+	);
 	// The leases are this host's and contract's: a component moved under another host, or asking another contract,
 	// shows what that one holds.
 	const own = leases?.store === store && leases.Type === Type ? leases.taken : undefined;
@@ -196,12 +216,16 @@ function sameParams(a: object, b: object): boolean {
 	return count === 0;
 }
 
-/** A component's takes, with what they were taken for. */
+/** A component's takes, with what they were taken for (the host's store, the contract, the read set's key). */
 type Leases = {
 	readonly store: HeldStore;
 	readonly Type: Contract;
+	readonly readKey: string;
 	readonly taken: ReadonlyMap<string, Taken<Contract>>;
 };
+
+/** No takes. */
+const NO_TAKES: ReadonlyMap<string, Taken<Contract>> = new Map();
 
 /** What one hold of a component reads: nothing yet, the host's refusal, or the reference. */
 type Source =

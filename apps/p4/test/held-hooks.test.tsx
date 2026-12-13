@@ -3,7 +3,8 @@
 // unavailable hold keeps its identity over re-renders; a denial drops the data (no `held` while unavailable); a grant
 // withdrawn reaches a `memo` child given `held.can`, while a tick still granted keeps its snapshot. A list of holds
 // (`useHeldEach`) naming the same params twice takes the reference once and gives it back at the unmount, so it lingers
-// and drains. Each case ends with the
+// and drains; one that changes gives back only the keys that leave, so the kept ones keep their reference past the
+// linger's cap. Each case ends with the
 // page's errors empty: an answer made anew per snapshot would loop React ("Maximum update depth exceeded").
 
 import assert from "node:assert/strict";
@@ -202,6 +203,48 @@ describe("a list of holds", () => {
 		await waitFor(() => assert.equal(store.lingering > 0, true));
 		store.drain();
 		assert.equal(store.peek(Workspace, key), undefined, "no take outlives its component");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("a list of holds that changes", () => {
+	/** 40 places right below Pi, more than the linger's cap. */
+	const many = Array.from({ length: 40 }, (_, at) => ids.workspace(`p${at}`));
+	let page: PageStandIns;
+	beforeEach(async () => {
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					children: many.map((workspace) => ({ workspace, kind: ids.kind("pi.coding.project"), name: workspace })),
+				},
+			},
+			context,
+		);
+	});
+	afterEach(() => page.close(context));
+
+	// Astra, ERNDL-1750 review round 1: every params change gave back the whole list and took it again, so past the
+	// linger's cap the oldest references still in use were released.
+	it("gives back only the keys that leave: the kept ones keep their reference, past the linger's cap too", async () => {
+		const store = heldStoreOf(page.host);
+		const refOf = (workspace: WorkspaceId) => store.peek(Workspace, paramsKey({ workspace }));
+		page.render(<Places places={many.slice(0, 35)} />);
+		await page.screen.findByText(Array.from({ length: 35 }, () => "ready").join(","));
+		const before = many.slice(0, 35).map(refOf);
+		// One more, and five gone: the 30 kept keep their reference, none of them lingers.
+		page.render(<Places places={[...many.slice(5, 35), many[35]!]} />);
+		await page.screen.findByText(Array.from({ length: 31 }, () => "ready").join(","));
+		for (const [at, workspace] of many.entries())
+			if (at >= 5 && at < 35) assert.equal(refOf(workspace), before[at], `${workspace} kept`);
+		assert.equal(store.lingering, 5, "only the five that left linger");
+		page.render(<p>gone</p>);
+		await page.screen.findByText("gone");
+		await waitFor(() =>
+			assert.equal(store.lingering, 32, "every take given back at the unmount (the cap's worth lingers)"),
+		);
 		assert.deepEqual(page.errors, []);
 	});
 });
