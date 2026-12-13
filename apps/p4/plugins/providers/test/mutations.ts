@@ -324,7 +324,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a model requirement asks for the model, not only its provider",
 		file: `${P}/list-offers.ts`,
-		find: "const offered = rows.value.some((info) => info.model === model.model);",
+		find: "const offered = rows.value.rows.some((info) => info.model === model.model);",
 		replace: "const offered = true;",
 		tests: ["test/things/requires.test.ts"],
 	},

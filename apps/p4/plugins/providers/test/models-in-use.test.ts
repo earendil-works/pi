@@ -345,7 +345,8 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 	});
 	const providers = settable<readonly ProviderId[]>([P]);
 	const complete = settable(true);
-	const offered = settable(rows.map((id) => info(id)));
+	// The provider's models as its list tells them: whole, no more after.
+	const offered = settable({ rows: rows.map((id) => info(id)), moreAfter: false });
 	const definition = async ({ model }: { model: string }) => define(model);
 	// A stand-in worker host whose holds answer the settables (`hold` takes the host from the context).
 	const host = {
@@ -372,7 +373,7 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 	const ids = () => inUse.models(P).map(({ id }) => id);
 	/** New rows offering `next`, each named `<id> <edition>` (another edition: rows that changed though the ids didn't). */
 	const offer = (next: readonly string[], edition = "") =>
-		offered.set(next.map((id) => info(id, `${id} ${edition}`.trim())));
+		offered.set({ rows: next.map((id) => info(id, `${id} ${edition}`.trim())), moreAfter: false });
 	return { inUse, providers, offer, objects, holding, effect, ids };
 }
 

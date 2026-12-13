@@ -294,7 +294,7 @@ export class ModelsInUse {
 		state.stop = cancel;
 		state.offered = undefined;
 		const rows = hold(ModelProviderModels, { provider: provider }, context).models;
-		this.#watch(rows, context, (value: readonly ModelInfo[]) => {
+		this.#watch(rows, context, ({ rows: value }: { readonly rows: readonly ModelInfo[] }) => {
 			// The same rows as before (a new hold's first frame, say) keep the definitions fetched against them.
 			if (state.seen === undefined || !sameRows(state.seen, value)) {
 				state.seen = value;

@@ -139,7 +139,7 @@ function useRows(
 			if (hold?.kind !== "ready") continue;
 			const { providerName, models } = hold.held.data;
 			// Named as the server names its row: the thing's name, else its provider's.
-			rows.push({ provider, name: names[provider] ?? providerName, providerName, models });
+			rows.push({ provider, name: names[provider] ?? providerName, providerName, models: models.rows });
 		}
 		return rows;
 	}, [shown, names, providers, holds]);

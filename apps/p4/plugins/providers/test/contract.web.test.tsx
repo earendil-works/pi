@@ -14,13 +14,15 @@ import {
 	constant,
 	BACKGROUND_CONTEXT as context,
 	deny,
+	ordered,
 	plugin,
+	str,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn, standInValue } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { type ModelId, type ModelInfo, type ProviderId, SessionModels } from "../contract.ts";
+import { type ModelId, ModelInfo, type ProviderId, SessionModels } from "../contract.ts";
 import { useSessionModels } from "../contract.web.ts";
 import { ModelProviderModels } from "../own.ts";
 
@@ -37,8 +39,17 @@ const model = (name: string): ModelInfo => ({
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 });
 
+/** The test's own objects. */
+const test = plugin("test.providers-page");
+
 /** Whether the person is let in on the session's list now: its admission follows it. */
-const Access = plugin("test.providers-page").local("access", { version: 1, params: {}, members: { open: bool() } });
+const Access = test.local("access", { version: 1, params: {}, members: { open: bool() } });
+
+/** A provider's models, by name: the order `ModelProviderModels` lists them in. */
+const Models = ordered(ModelInfo, { key: ["model"], order: ["name", "model"] });
+
+/** A provider's one model, named after it, told once `loaded` settles (each provider's own source). */
+const ModelRows = test.local("model-rows", { version: 1, params: { provider: str() }, members: { rows: Models } });
 
 /**
  * The session's list (its providers, their names, whether complete) and each provider's models, as the test sets
@@ -73,17 +84,18 @@ function served(
 						),
 				},
 			);
+			host.serve(ModelRows, ({ provider }, self) => ({
+				rows: self.ordered(async () => {
+					// OpenAI's hold loads until `loaded` settles.
+					if (provider === openai) await loaded;
+					return { value: [model(provider)], detach: () => {} };
+				}),
+			}));
 			host.serve(
 				ModelProviderModels,
 				({ provider }, _principal, _admitted, self) => ({
 					providerName: constant(`${provider} name`),
-					models:
-						provider === openai
-							? self.follow<ModelInfo[]>(async () => {
-									await loaded;
-									return { value: [model(provider)], detach: () => {} };
-								})
-							: constant([model(provider)]),
+					models: self.list("models", self.get(ModelRows, { provider }).rows).value,
 				}),
 				{ admit: () => constant(allow({})) },
 			);

@@ -1,6 +1,7 @@
 // The model picker's list (`model-list.ts`; Ramiz's model list tests from p3's max-roam, moved with it): the listed
 // providers (each provider thing its own, its models by name with their words folded once, a provider offering none
-// left out, an unchanged model keeping its listed object across new rows), the groups' order (the one in use, the recently chosen on this device, the rest nearest first), the
+// left out, a model keeping its listed object while its row stays), the groups' order (the one in use, the recently
+// chosen on this device, the rest nearest first), the
 // search's matches by rank with `search.ts`'s rule, equal ranks in the groups' order, no model folded again while
 // searching, and the device's record of the providers chosen (a broken record is none).
 
@@ -83,13 +84,12 @@ describe("listedProviders", () => {
 		assert.equal(new Set(keys).size, keys.length);
 	});
 
-	it("keeps each model's listed object while the model and its provider's name say the same, whatever objects carry them", () => {
-		const copied = ROWS.map((row) => ({
-			...row,
-			models: row.models.map((each) => ({ ...each, cost: { ...COST } })),
-		}));
+	it("keeps each model's listed object while its row (the list keeps an unchanged one) and its provider's name stay", () => {
 		const opus = LISTED[0]!.models[0]!;
-		const again = listedProviders(copied, LISTED);
+		const again = listedProviders(
+			ROWS.map((row) => ({ ...row })),
+			LISTED,
+		);
 		assert.deepEqual(
 			again.flatMap((group) =>
 				group.models.filter((each, at) => each !== LISTED.find((g) => g.provider === group.provider)!.models[at]),
@@ -97,18 +97,23 @@ describe("listedProviders", () => {
 			[],
 			"every model kept",
 		);
-		const renamed = listedProviders(
-			[
-				{
-					...copied[0]!,
-					models: [model("sonnet-5", "Claude Sonnet 5"), model("opus-4-1", "Claude Opus 4.1 (new)")],
-				},
-			],
+		const [first, ...rest] = ROWS[0]!.models;
+		const changed = listedProviders(
+			[{ ...ROWS[0]!, models: [{ ...first!, name: `${first!.name} (new)` }, ...rest] }],
 			LISTED,
 		);
-		assert.notEqual(renamed[0]!.models[0], opus, "a renamed model listed anew");
-		assert.equal(renamed[0]!.models[1], LISTED[0]!.models[1], "the other one kept");
-		const relabelled = listedProviders([{ ...copied[0]!, name: "Work Anthropic" }], LISTED);
+		assert.notEqual(
+			changed[0]!.models.find((each) => each.info.model === first!.model),
+			LISTED[0]!.models.find((each) => each.info.model === first!.model),
+			"a model with a new row listed anew",
+		);
+		assert.ok(
+			rest.every((info) =>
+				changed[0]!.models.some((each) => each.info === info && LISTED[0]!.models.includes(each)),
+			),
+			"the others kept",
+		);
+		const relabelled = listedProviders([{ ...ROWS[0]!, name: "Work Anthropic" }], LISTED);
 		assert.notEqual(relabelled[0]!.models[0], opus, "a provider renamed lists its models anew");
 	});
 });

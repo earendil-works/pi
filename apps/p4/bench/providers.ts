@@ -223,7 +223,7 @@ async function definitionsRow(
 	const held = await holdAs(s, worker(session), SessionModels, { workspace: session, agents: "own" });
 	await until(held.ref.complete, (complete) => complete, context);
 	const rows = await holdAs(s, worker(session), ModelProviderModels, { provider });
-	const models = await until(rows.ref.models, (list) => list.length >= IN_USE, context);
+	const models = (await until(rows.ref.models, (list) => list.rows.length >= IN_USE, context)).rows;
 	const definitions = await s.host.root(
 		(ctx) => Promise.all(models.slice(0, IN_USE).map(({ model }) => held.ref.definition!({ provider, model }, ctx))),
 		context,

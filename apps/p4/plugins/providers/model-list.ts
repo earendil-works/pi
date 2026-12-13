@@ -12,8 +12,9 @@ import { matches, providerWords, searchWords, startsOne } from "./search.ts";
 /**
  * A model the picker lists: its model provider (the thing), the provider's name as people know it (`providerLabel`, its
  * row's `name`), the model, its name's and id's words as `searchWords` folds them, and `key`, the provider and the
- * model's id (its React key: two providers may offer one model id). One object for as long as the model and its
- * provider's name stay (`listedProviders`' `before`), so a memoized row renders only for its own change.
+ * model's id (its React key: two providers may offer one model id). One object for as long as the model's row (the
+ * list keeps an unchanged model's) and its provider's name stay (`listedProviders`' `before`), so a memoized row renders
+ * only for its own change.
  */
 export type ListedModel = {
 	readonly key: string;
@@ -38,9 +39,8 @@ export type ModelGroup = {
 /**
  * The providers of `rows` (nearest last, as the hooks answer them) as the picker lists them, in the rows' order: each
  * model's and provider's words folded once per change of the rows, never per keystroke; a provider offering no model
- * left out. A model listed in `before` (the listing of the rows before) with the same provider name and the same
- * fields keeps its object there: the rows arrive as new objects with every change, so they are compared field by
- * field.
+ * left out. A model listed in `before` (the listing of the rows before) with the same provider name and the same row
+ * (the provider's list keeps an unchanged model's row) keeps its object there.
  */
 export function listedProviders(
 	rows: readonly ProviderRows[],
@@ -59,7 +59,7 @@ export function listedProviders(
 				// A provider id holds no line break: the key names one provider's one model.
 				const key = `${provider}\n${info.model}`;
 				const last = kept.get(key);
-				if (last !== undefined && last.providerLabel === providerLabel && sameInfo(last.info, info)) return last;
+				if (last !== undefined && last.providerLabel === providerLabel && last.info === info) return last;
 				return {
 					key,
 					provider,
@@ -76,20 +76,6 @@ export function listedProviders(
 
 /** No listing before: every model listed anew. */
 const NO_GROUPS: readonly ModelGroup[] = [];
-
-/** Whether two models' summaries say the same, field by field. */
-function sameInfo(a: ModelInfo, b: ModelInfo): boolean {
-	return (
-		a.model === b.model &&
-		a.name === b.name &&
-		a.reasoning === b.reasoning &&
-		a.contextWindow === b.contextWindow &&
-		a.cost.input === b.cost.input &&
-		a.cost.output === b.cost.output &&
-		a.cost.cacheRead === b.cost.cacheRead &&
-		a.cost.cacheWrite === b.cost.cacheWrite
-	);
-}
 
 /** By name, the model's id breaking ties. */
 function byName(a: ModelInfo, b: ModelInfo): number {

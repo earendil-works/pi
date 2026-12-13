@@ -278,11 +278,7 @@ describe("ModelProviderModels", () => {
 		const thing = await s.make(ann, s.pi, Anthropic, "Anna's work key");
 		await holding(bob, ModelProviderModels, { provider: thing }, async (ref, ctx) => {
 			const watch = await ref.models.watch(ctx);
-			const models = await until(
-				ref.models,
-				(rows) => rows !== undefined && rows.length > 0,
-				within("the rows", context),
-			);
+			const { rows: models } = await until(ref.models, (list) => list.rows.length > 0, within("the rows", context));
 			assert.equal(ref.providerName.value, "Anthropic");
 			assert.ok(models.every(({ model, name }) => model.length > 0 && name.length > 0));
 			await watch.stop();
