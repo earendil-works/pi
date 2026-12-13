@@ -1,4 +1,4 @@
-// A view's calls (`useAction`, `contract.web.ts`) in Node: `pending` stays true while any call `run` started is out,
+// A view's calls (`useAction`, `src/api/v1/web/action.ts`) in Node: `pending` stays true while any call `run` started is out,
 // so of two overlapping calls the first to end leaves it set and only the last clears it; a failure is kept as
 // `error`, the next call clears it. The hook runs in a one-component stand-in for React's `useState`, `useCallback` and `useMemo`
 // (Node has no DOM to mount it in). In a browser, on the hooks probe (`hooks-world.ts`): `pending` while a call runs,
@@ -40,7 +40,8 @@ async function rendered(): Promise<{ current(): Action }> {
 	const react = {
 		useState: (initial: unknown) => {
 			const at = slot++;
-			if (slots.length <= at) slots.push(initial);
+			// A lazy initial value is called once, at the first render, as React calls it.
+			if (slots.length <= at) slots.push(typeof initial === "function" ? (initial as () => unknown)() : initial);
 			const set = (next: unknown) => {
 				slots[at] = typeof next === "function" ? (next as (value: unknown) => unknown)(slots[at]) : next;
 				render();
@@ -50,13 +51,14 @@ async function rendered(): Promise<{ current(): Action }> {
 		useCallback: (fn: unknown) => fn,
 		useMemo: (make: () => unknown) => make(),
 	};
-	const source = await readFile(new URL("../../../src/things/contract.web.ts", import.meta.url), "utf8");
+	const source = await readFile(new URL("../../../src/api/v1/web/action.ts", import.meta.url), "utf8");
 	const { code } = await transform(source, { loader: "ts", format: "cjs" });
 	const modules: Record<string, unknown> = {
 		react,
-		"@earendil-works/p4/v1": { BACKGROUND_CONTEXT: {} },
-		"@earendil-works/p4/v1/web": { plugin: () => ({ component: () => () => null }) },
-		"./texts.ts": { useErrorText: () => (error: unknown) => `failed: ${(error as Error).message}` },
+		"../index.ts": { BACKGROUND_CONTEXT: {} },
+		// No `Held` given: the calls are the component's own.
+		"./access.ts": { resourceOf: () => undefined },
+		"../../../things/texts.ts": { useErrorText: () => (error: unknown) => `failed: ${(error as Error).message}` },
 	};
 	const module = { exports: {} as Record<string, unknown> };
 	vm.runInNewContext(code, { module, exports: module.exports, require: (id: string) => modules[id] ?? {} });
