@@ -115,6 +115,38 @@ describe("the machine-paths guard", () => {
 		);
 	});
 
+	it("reads a TSX element's expressions as code and its text as none; repeated separators and an aliased import", async (t) => {
+		// Astra B, ERNDL-1769 round 2: an apostrophe in an element's text hid the split after it, its words were reported.
+		const root = await tree({
+			"plugins/acme/web.tsx": [
+				'const a = <span>Don\'t open {folder.split("/")[0]}</span>;',
+				'const b = <span>Try folder.split("/")</span>;',
+				'const c = <A x="it\'s" y={1}><B /></A>;',
+				'const d = dir.split("/");',
+				"const id = <T,>(x: T) => x;",
+				'const e = path.split("/");',
+				"const f = folder.split(/[\\\\/]+/);",
+				"const g = path.split(/\\/+/);",
+				'const h = (folder).split("/");',
+			].join("\n"),
+			"plugins/acme/worker.ts": 'import { join as get } from "node:path";\n',
+		});
+		t.after(() => rm(root, { recursive: true, force: true }));
+		assert.deepEqual(
+			places(guard(root).lines),
+			[
+				"plugins/acme/web.tsx:1",
+				"plugins/acme/web.tsx:4",
+				"plugins/acme/web.tsx:6",
+				"plugins/acme/web.tsx:7",
+				"plugins/acme/web.tsx:8",
+				"plugins/acme/web.tsx:9",
+				"plugins/acme/worker.ts:1",
+			],
+			"TSX read as TSX",
+		);
+	});
+
 	it("passes comments, strings, a type's import and a route constant's template", async (t) => {
 		const root = await tree({
 			"plugins/acme/worker.ts": [

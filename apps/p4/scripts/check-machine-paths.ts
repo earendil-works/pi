@@ -22,7 +22,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LanguageVariant, SyntaxKind } from "typescript/unstable/ast";
-import { createScanner } from "typescript/unstable/ast/scanner";
+import { createScanner, tokenIsIdentifierOrKeyword } from "typescript/unstable/ast/scanner";
 
 /** One finding: where, which rule, the line. */
 type Finding = { readonly file: string; readonly line: number; readonly rule: string; readonly text: string };
@@ -126,25 +126,29 @@ function pathSplit(tokens: readonly Token[], at: number): string | undefined {
 	return name !== undefined && PATH_NAME.test(name) ? method.text : undefined;
 }
 
-/** The name of the value ending at `tokens[at]`: through `!` and a call's parentheses (`folder!`, `home()`). */
+/**
+ * The name of the value ending at `tokens[at]`: through `!`, a call's parentheses (`home()`: the callee's) and a
+ * parenthesized value (`(folder)`: the last name inside).
+ */
 function receiverName(tokens: readonly Token[], at: number): string | undefined {
 	let end = at;
 	while (tokens[end]?.kind === SyntaxKind.ExclamationToken) end -= 1;
 	if (tokens[end]?.kind === SyntaxKind.CloseParenToken) {
+		const inside = end - 1;
 		let depth = 0;
 		for (; end >= 0; end -= 1) {
 			const kind = tokens[end]!.kind;
 			if (kind === SyntaxKind.CloseParenToken) depth += 1;
 			else if (kind === SyntaxKind.OpenParenToken && --depth === 0) break;
 		}
-		end -= 1;
+		end = tokens[end - 1]?.kind === SyntaxKind.Identifier ? end - 1 : inside;
 	}
 	const token = tokens[end];
 	return token?.kind === SyntaxKind.Identifier ? token.text : undefined;
 }
 
-/** A regular expression of separators alone (`/[\\/]/`, `/\//`), its flags left out. */
-const SEPARATOR_PATTERN = /^\/(?:\\\/|\\\\|\[(?:\\\/|\\\\|\/)+\])+\/[a-z]*$/;
+/** A regular expression of separators alone, each repeated or not (`/[\\/]/`, `/\/+/`), its flags left out. */
+const SEPARATOR_PATTERN = /^\/(?:(?:\\\/|\\\\|\[(?:\\\/|\\\\|\/)+\])[+*]?)+\/[a-z]*$/;
 
 /** Whether `token` is a separator: `"/"`, `"\\"`, or a regular expression of them alone. */
 function isSeparator(token: Token | undefined): boolean {
@@ -240,18 +244,6 @@ function visit(file: string, reached: Set<string>): void {
 	}
 }
 
-/** The tokens an import's or a re-export's clause is spelled with, before its `from`. */
-const CLAUSE = new Set([
-	SyntaxKind.Identifier,
-	SyntaxKind.TypeKeyword,
-	SyntaxKind.AsKeyword,
-	SyntaxKind.DefaultKeyword,
-	SyntaxKind.CommaToken,
-	SyntaxKind.OpenBraceToken,
-	SyntaxKind.CloseBraceToken,
-	SyntaxKind.AsteriskToken,
-]);
-
 /** The values a file imports and re-exports (a type's alone left out): each one's source and where it starts. */
 function importsOf(tokens: readonly Token[]): { readonly start: number; readonly from: string }[] {
 	const found: { start: number; from: string }[] = [];
@@ -269,27 +261,45 @@ function importsOf(tokens: readonly Token[]): { readonly start: number; readonly
 		)
 			return;
 		if (token.kind !== SyntaxKind.ImportKeyword && token.kind !== SyntaxKind.ExportKeyword) return;
-		if (next === SyntaxKind.TypeKeyword) return;
+		if (next === SyntaxKind.TypeKeyword && tokens[at + 2]?.kind !== SyntaxKind.CommaToken) return;
 		let end = at + 1;
-		while (CLAUSE.has(tokens[end]?.kind ?? SyntaxKind.Unknown)) end += 1;
+		while (inClause(tokens[end])) end += 1;
 		if (tokens[end]?.kind !== SyntaxKind.FromKeyword || tokens[end + 1]?.kind !== SyntaxKind.StringLiteral) return;
 		if (bringsValue(tokens, at + 1, end)) found.push({ start: token.start, from: tokens[end + 1]!.value });
 	});
 	return found;
 }
 
-/** Whether the clause `tokens[from..to)` brings a value: a default or namespace one, or a name not marked `type`. */
+/** Whether `token` is spelled in an import's or a re-export's clause: a name (a keyword's too: `get`), `,`, braces, `*`. */
+function inClause(token: Token | undefined): boolean {
+	if (token === undefined || token.kind === SyntaxKind.FromKeyword) return false;
+	return (
+		tokenIsIdentifierOrKeyword(token.kind) ||
+		token.kind === SyntaxKind.CommaToken ||
+		token.kind === SyntaxKind.OpenBraceToken ||
+		token.kind === SyntaxKind.CloseBraceToken ||
+		token.kind === SyntaxKind.AsteriskToken
+	);
+}
+
+/**
+ * Whether the clause `tokens[from..to)` brings a value: a default or namespace one, or a name in braces not marked
+ * `type` (`{ join as get }` brings `join`).
+ */
 function bringsValue(tokens: readonly Token[], from: number, to: number): boolean {
 	let braced = false;
 	for (let at = from; at < to; at += 1) {
 		const { kind } = tokens[at]!;
 		if (kind === SyntaxKind.OpenBraceToken) braced = true;
 		else if (kind === SyntaxKind.CloseBraceToken) braced = false;
-		else if (kind === SyntaxKind.AsteriskToken || (kind === SyntaxKind.Identifier && !braced)) return true;
-		else if (kind === SyntaxKind.Identifier || kind === SyntaxKind.DefaultKeyword) {
+		else if (kind === SyntaxKind.AsteriskToken) return true;
+		else if (!braced && tokenIsIdentifierOrKeyword(kind)) return true;
+		else if (braced && tokenIsIdentifierOrKeyword(kind)) {
 			const before = tokens[at - 1]!.kind;
-			// A name in braces is its own (after `{` or `,`) unless marked `type`; an alias after `as` is the name's.
-			if (before === SyntaxKind.OpenBraceToken || before === SyntaxKind.CommaToken) return true;
+			const marked =
+				kind === SyntaxKind.TypeKeyword && tokenIsIdentifierOrKeyword(tokens[at + 1]?.kind ?? SyntaxKind.Unknown);
+			// A name in braces is its own right after `{` or `,`, unless it is the `type` before one.
+			if ((before === SyntaxKind.OpenBraceToken || before === SyntaxKind.CommaToken) && !marked) return true;
 		}
 	}
 	return false;
@@ -297,19 +307,60 @@ function bringsValue(tokens: readonly Token[], from: number, to: number): boolea
 
 /**
  * `source`'s tokens, comments and white space left out (TypeScript's scanner, its `/` read as a regular expression
- * where no value ends before it, its `}` as a template's part where a `${` is open).
+ * where no value ends before it, its `}` as a template's part where a `${` is open); in a TSX file an element's text
+ * left out too (its `{…}` expressions read as code), so a word or an apostrophe in it is no code.
  */
 function tokensOf(source: string, jsx: boolean): Token[] {
 	const scanner = createScanner(true, jsx ? LanguageVariant.JSX : LanguageVariant.Standard, source);
 	const tokens: Token[] = [];
-	// What each open `{` or `${` is: a template's part (`true`) or a block (`false`).
-	const braces: boolean[] = [];
-	for (let kind = scanner.scan(); kind !== SyntaxKind.EndOfFile; kind = scanner.scan()) {
+	// What each open `{` or `${` is: a block, a template's part, or an element's child or attribute expression.
+	const braces: ("block" | "template" | "child" | "attribute")[] = [];
+	// Where the scanner reads: code, inside an element's tag, or among its children; how many elements are open.
+	let mode: "code" | "tag" | "children" = "code";
+	let open = 0;
+	let tag = { closing: false, selfClosing: false };
+	for (;;) {
+		let kind: SyntaxKind = mode === "children" ? scanner.scanJsxToken() : scanner.scan();
+		if (kind === SyntaxKind.EndOfFile) break;
+		if (mode === "children") {
+			if (kind === SyntaxKind.OpenBraceToken) {
+				braces.push("child");
+				mode = "code";
+			} else if (kind === SyntaxKind.LessThanToken || kind === SyntaxKind.LessThanSlashToken) {
+				tag = { closing: kind === SyntaxKind.LessThanSlashToken, selfClosing: false };
+				mode = "tag";
+			}
+			continue;
+		}
+		if (mode === "tag") {
+			if (kind === SyntaxKind.OpenBraceToken) {
+				braces.push("attribute");
+				mode = "code";
+			} else if (kind === SyntaxKind.SlashToken) tag.selfClosing = true;
+			// A `,` or `extends` after `<`: a generic's parameters (`<T,>(x: T) =>`), no element.
+			else if (kind === SyntaxKind.CommaToken || kind === SyntaxKind.ExtendsKeyword) mode = "code";
+			else if (kind === SyntaxKind.GreaterThanToken) {
+				open += tag.closing ? -1 : tag.selfClosing ? 0 : 1;
+				mode = open === 0 ? "code" : "children";
+			}
+			continue;
+		}
 		if ((kind === SyntaxKind.SlashToken || kind === SyntaxKind.SlashEqualsToken) && !endsValue(tokens.at(-1)))
 			kind = scanner.reScanSlashToken();
-		else if (kind === SyntaxKind.CloseBraceToken && braces.pop() === true) kind = scanner.reScanTemplateToken(false);
-		if (kind === SyntaxKind.OpenBraceToken) braces.push(false);
-		else if (kind === SyntaxKind.TemplateHead || kind === SyntaxKind.TemplateMiddle) braces.push(true);
+		else if (jsx && kind === SyntaxKind.LessThanToken && !endsValue(tokens.at(-1))) {
+			tag = { closing: false, selfClosing: false };
+			mode = "tag";
+			continue;
+		} else if (kind === SyntaxKind.CloseBraceToken) {
+			const brace = braces.pop();
+			if (brace === "template") kind = scanner.reScanTemplateToken(false);
+			else if (brace === "child" || brace === "attribute") {
+				mode = brace === "child" ? "children" : "tag";
+				continue;
+			}
+		}
+		if (kind === SyntaxKind.OpenBraceToken) braces.push("block");
+		else if (kind === SyntaxKind.TemplateHead || kind === SyntaxKind.TemplateMiddle) braces.push("template");
 		tokens.push({
 			kind,
 			text: scanner.getTokenText(),
