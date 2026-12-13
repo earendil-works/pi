@@ -4,7 +4,7 @@
 // Settings face's Here lists them (`HereRows`) in a popover on a desktop and a sheet on a phone. A row's tap opens its
 // thing (in the view its row picks) in the session's area (`useSessionSide().open(thing)`, focused) and closes the
 // list, its ⋯ the row's one sheet: the rows open through a view host of its own around them; anything else a row
-// opens (a Settings face) goes to the page's host. Settings' Here stays the place to manage them.
+// opens (a Settings face) goes to the host around the list (`useLinks().open`). Settings' Here stays the place to manage them.
 
 import { Button, Popover } from "@earendil-works/elanor-react";
 import type { ManagedRow, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
@@ -16,8 +16,8 @@ import {
 	useMessages,
 	useNarrowViewport,
 	usePopup,
+	useLinks,
 	useSheet,
-	useViewHost,
 	type ViewHost,
 	ViewHostProvider,
 } from "@earendil-works/p4/v1/web";
@@ -51,19 +51,20 @@ export function SessionThings({
 	const sheet = useSheet();
 	const popup = usePopup();
 	const side = useSessionSide();
-	const page = useViewHost();
+	// The host around the list (this component is above its own provider): where anything else a row opens goes.
+	const outer = useLinks();
 	const host = useMemo<ViewHost>(
 		() => ({
-			openTarget: (target, face) => {
+			open: (target, to) => {
 				if (sheet.isOpen(SHEET)) sheet.close();
 				popup.onOpenChange(false);
 				// A row's open names the view its row picks (or none while the registries load): in the session area.
-				const view = face === undefined || face.kind === "view";
+				const view = to === undefined || to.kind === "view";
 				if (target.kind === "thing" && view && side !== undefined) side.open(target.thing);
-				else page.openTarget(target, face);
+				else outer.open(target, to);
 			},
 		}),
-		[sheet, popup, side, page],
+		[sheet, popup, side, outer],
 	);
 	if (rows.length === 0) return null;
 	const label = t("sessionThings", rows.length);

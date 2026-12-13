@@ -126,7 +126,7 @@ export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly
 /** What `StartComposer` takes: the place its Where starts at, and what follows the send that made a session. */
 export type StartComposerProps = {
 	readonly place: WorkspaceId;
-	/** Called with the session its first message made, once sent; left out, the session opens (`openTarget`). */
+	/** Called with the session its first message made, once sent; left out, the session opens (`useLinks().open`). */
 	readonly onStarted?: ((session: SessionId) => void) | undefined;
 };
 

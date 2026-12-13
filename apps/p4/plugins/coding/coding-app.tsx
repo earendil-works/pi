@@ -25,7 +25,6 @@ import {
 	type Target,
 	useComponent,
 	useViewOrder,
-	useWatch,
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
@@ -43,13 +42,16 @@ import { SessionMarks } from "./session-rows.tsx";
 import { CODING_MANAGE, SettingsRoute } from "./settings-route.tsx";
 import { PlaceHeader, PlaceSettings, PluginsScreen, Start, StartOpener } from "./start.tsx";
 
+/** What the app reads of Pi at home: its id. */
+const INFO = ["info"] as const;
+
 /** The coding app: its frame with the rail and the main area by focus (see the file's head). */
 export function CodingAppView({ choice, root, path, focus, route }: AppProps<CodingRoute>) {
 	// Pi's id, for an app named at home (no path): Pi is held by the page's chrome anyway, so no wave of its own; its
 	// info is read only there (it changes with Pi's activity).
-	const pi = useWorkspace(PI_WORKSPACE);
 	const home = root === null && path.length === 0;
-	const piId = useWatch(home && pi.kind === "ready" ? pi.ref.info : undefined)?.workspace;
+	const pi = useWorkspace(home ? PI_WORKSPACE : undefined, INFO);
+	const piId = pi.kind === "ready" ? pi.held.data.info.workspace : undefined;
 	const railRoot = root ?? path[0]?.workspace ?? piId;
 	if (railRoot === undefined) return null;
 	return <Frame choice={choice} focus={focus} path={path} railRoot={railRoot} route={route} />;
