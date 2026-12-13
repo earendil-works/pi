@@ -65,7 +65,8 @@ const STYLESHEETS = ["/fonts/elanor/niphra-sans.css", "/tokens.css"];
 
 /**
  * The provider's page: "Signing in…" while its script (the response's `nonce`) posts to the route, keeps the token the
- * answer brings and opens the place it names in place; a failure says so.
+ * answer brings and opens the place it names in place; a failure says so. In English (the first catalog): no server-made
+ * page picks a language yet (the base's, the sign-in link page, Auth's and MCP's returns alike).
  */
 function page(nonce: string): string {
 	return [
