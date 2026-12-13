@@ -11,6 +11,7 @@ import {
 	DeleteIcon,
 	EditIcon,
 	ErrorLine,
+	type Result,
 	type ThingViewProps,
 	useAction,
 	useAgentName,
@@ -40,9 +41,10 @@ export function NotesScreen({ held }: ThingViewProps<typeof NotesKind, typeof NO
 		[write, run],
 	);
 	const onRemove = useMemo(() => write && ((note: NoteId) => run((ctx) => write.remove({ note }, ctx))), [write, run]);
+	const onAdd = useMemo(() => write && ((text: string) => run((ctx) => write.add({ text }, ctx))), [write, run]);
 	return (
 		<section className={styles.part}>
-			{write && <AddNote onAdd={(text) => action.run((ctx) => write.add({ text }, ctx))} />}
+			{onAdd && <AddNote onAdd={onAdd} />}
 			{list.rows.length === 0 ? (
 				<Text className={styles.faded}>{t("empty")}</Text>
 			) : (
@@ -74,22 +76,25 @@ const NoteRow = memo(function NoteRow({
 	onRemove,
 }: {
 	readonly note: Note;
-	readonly onEdit: ((note: NoteId, text: string) => void) | undefined;
+	readonly onEdit: ((note: NoteId, text: string) => Promise<Result<null>>) | undefined;
 	readonly onRemove: ((note: NoteId) => void) | undefined;
 }) {
 	const [editing, setEditing] = useState<string | undefined>(undefined);
+	const [saving, setSaving] = useState(false);
 	const { t } = useMessages(messages);
 	if (editing !== undefined && onEdit !== undefined) {
+		// The editor closes once the server took the text, and only if it still shows what was sent: a refusal keeps
+		// the text to correct (its words under the list).
+		const save = async () => {
+			setSaving(true);
+			const result = await onEdit(note.note, editing);
+			setSaving(false);
+			if (result.kind === "done") setEditing((shown) => (shown === editing ? undefined : shown));
+		};
 		return (
 			<li className={`${styles.row} ${styles.editing}`}>
 				<TextArea aria-label={t("edit")} onValueChange={(value: string) => setEditing(value)} value={editing} />
-				<Button
-					density="compact"
-					onClick={() => {
-						onEdit(note.note, editing);
-						setEditing(undefined);
-					}}
-				>
+				<Button density="compact" disabled={saving} onClick={save}>
 					{t("save")}
 				</Button>
 				<Button density="compact" hierarchy="tertiary" onClick={() => setEditing(undefined)}>
@@ -149,27 +154,31 @@ function AgentWritten({ session, writtenAt }: { readonly session: SessionId; rea
 	return <span className={styles.written}>{t("written", useAgentName(session), writtenAt)}</span>;
 }
 
-/** The box a writer adds a note with: Add stays off while it holds only blanks. */
-function AddNote({ onAdd }: { readonly onAdd: (text: string) => void }) {
+/**
+ * The box a writer adds a note with: Add stays off while it holds only blanks or an add is out. The box empties once
+ * the server took the note, and only if it still holds what was sent: a refusal keeps the text to correct.
+ */
+function AddNote({ onAdd }: { readonly onAdd: (text: string) => Promise<Result<NoteId>> }) {
 	const [text, setText] = useState("");
+	const [adding, setAdding] = useState(false);
 	const { t } = useMessages(messages);
 	const blank = text.trim() === "";
+	const add = async () => {
+		if (blank || adding) return;
+		setAdding(true);
+		const result = await onAdd(text);
+		setAdding(false);
+		if (result.kind === "done") setText((shown) => (shown === text ? "" : shown));
+	};
 	return (
-		<Form
-			className={styles.add}
-			onFormSubmit={() => {
-				if (blank) return;
-				onAdd(text);
-				setText("");
-			}}
-		>
+		<Form className={styles.add} onFormSubmit={add}>
 			<TextArea
 				aria-label={t("newNote")}
 				onValueChange={(value: string) => setText(value)}
 				placeholder={t("newNote")}
 				value={text}
 			/>
-			<Button disabled={blank} type="submit">
+			<Button disabled={blank || adding} type="submit">
 				{t("add")}
 			</Button>
 		</Form>
