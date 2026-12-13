@@ -7,7 +7,9 @@
 // the CSP, and one its element can't play says so; a PDF shows in the browser's viewer under the CSP, and says it can't
 // where the browser has none; an HTML file shows as its page, its styles drawn and its script not run, its source a
 // tab; a folder in the File pane opens in the Files pane; the crumbs go up a step; the pieces are `<machine>/<path…>`,
-// so a reload lands on the file and Back returns; a refused path says so; without a location it starts at This device's
+// so a reload lands on the file and Back returns (a file opened from the tree is that open's step alone, also while
+// another file is shown and when a link's lookup answers late); a press in the tree that opens nothing (a folder
+// folded) focuses the Files pane in place; a refused path says so; without a location it starts at This device's
 // home, or says no machine is there; a write tool card's result after the turn's answer, under the results' heading
 // ("Wrote 2 files"): its file's chip (the answer's, `PathChip`) opens the file beside the conversation (on a phone as a
 // view of its own), Back returning, and a picture it wrote shows in place (a text file doesn't); on a phone the file is
@@ -200,6 +202,65 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.back();
 			await at(page, address(w.path, piece(w, join(w.dir, "src"))));
 			await showing(w, join(w.dir, "src"));
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("focuses the Files pane in place by a press in its tree that opens nothing, while a file is shown", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await page.open(address(w.path));
+			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await at(page, address(w.path, ["~side", PANE]));
+			await showing(w, w.dir);
+			await settledArea(page);
+			await page.browser.click(`[data-files-entry="src"]`);
+			await lists(w, "app.ts");
+			await page.browser.click(`[data-files-entry="app.ts"]`);
+			await at(page, address(w.path, piece(w, join(w.dir, "src", "app.ts"), FILE)));
+			await text(w, "export const app = 1;");
+			const seen = (await historyMoves(page)).length;
+			// Folding the folder opens nothing: the press focuses the Files pane in place, whose address is the entry
+			// below's, so the page goes back to it.
+			await page.browser.click(`[data-files-entry="src"]`);
+			await at(page, address(w.path, ["~side", PANE]));
+			await moved(page, seen, ["replaceState", "traverseTo"], "a press that opens nothing focuses in place");
+			await text(w, "export const app = 1;");
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, ERNDL-1770 review round 1: a linked file opens once its lookup answers, after the click; the press's focus
+	// replace came first, so Back from it skipped the file shown before.
+	it("opens a linked file from the tree as that open alone, also when its lookup answers late", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await symlink("a.txt", join(w.dir, "alias.txt"));
+			await page.open(address(w.path));
+			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await showing(w, w.dir);
+			await settledArea(page);
+			await page.browser.click(`[data-files-entry="src"]`);
+			await lists(w, "app.ts");
+			await page.browser.click(`[data-files-entry="app.ts"]`);
+			const shown = address(w.path, piece(w, join(w.dir, "src", "app.ts"), FILE));
+			await at(page, shown);
+			await text(w, "export const app = 1;");
+			const seen = (await historyMoves(page)).length;
+			await holdCall(w, "alias.txt", 1);
+			await page.browser.click(`[data-files-entry="alias.txt"]`);
+			await page.browser.wait("window.heldCall !== undefined");
+			await page.browser.evaluate("window.heldCall()");
+			await text(w, "first line");
+			await moved(page, seen, ["pushState"], "the linked file's open alone");
+			await page.browser.back();
+			await at(page, shown);
 			noErrors(w);
 		} finally {
 			await w.close();

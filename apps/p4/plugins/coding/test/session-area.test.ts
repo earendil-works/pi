@@ -5,9 +5,11 @@
 // `go` pushes and its `replace` replaces, its × closes in place (the transcript whole again) and Back reopens it; a thing
 // opens with the focus (`~thing/<thing>`, a push) shown where it lives, a second as a tab in that pane, a drag of it to
 // the pane's edge splits it off and the next open goes where it landed; a press on a card in the transcript while a
-// thing is focused focuses the transcript in place (a replace, back to the entry below where that one shows the
-// transcript focused), so the open after it is one push; a press waiting behind a traversal composes with the view's
-// replace after it (also across a render in between), and a press whose move Back dropped or the browser refused never
+// thing is focused is that card's open alone (the card marked `PANE_OPENS`: one push, no focus of the transcript before
+// it), so Back returns to the thing, and a press in the transcript that opens nothing focuses it in place (a replace);
+// a view's open pressed while a press's move waits behind a traversal is that open alone too, Back returning where the
+// press left the page; a press waiting behind a traversal composes with the view's replace after it (also across a
+// render in between), and a press whose move Back dropped or the browser refused never
 // keeps the next press of that view from moving; a press folding onto a deep link's entry below keeps the document; the
 // agent's open (no focus; its card pressed from the keyboard, as the agent's own open comes with no press) moves no
 // history and keeps the address, its tab active in a pane not focused, inactive with its dot in the focused one until
@@ -176,24 +178,29 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(
 				`[...document.querySelectorAll("[data-coding-area] [data-pane-group]")].some((group) => group.querySelector("[data-pane-tab='${thingPane(notes)}']") !== null && group.querySelector("[data-pane-tab='${thingPane(ideas)}']") !== null)`,
 			);
-			// The press on Ideas' card focuses the transcript in place (Notes' entry replaced); its address is the entry
-			// below's, so the history owner goes back to that entry (one Back always moves), then the open pushes: Back from
-			// Ideas lands on the transcript focused, where the person was when they opened it.
-			seen = await moved(page, seen, ["replaceState", "traverseTo", "pushState"], "the next open");
+			// The press on Ideas' card opens it: the open's push is the only step, no focus of the transcript before it.
+			seen = await moved(page, seen, ["pushState"], "the next open");
 			await page.browser.screenshot(join(SHOTS, "session-area-1300-split.png"));
-			// With another entry below, the press is a plain replace: Notes' tab (a step), then Plan's card from the
-			// transcript.
+			// Notes' tab (a step), then Plan's card from the transcript: its open alone.
 			await settledArea(page);
 			await page.browser.click(`[data-coding-area] [data-pane-tab='${thingPane(notes)}'] [role='tab']`);
 			await at(page, address(deployFix, ["~thing", notes]));
 			seen = await moved(page, seen, ["pushState"], "Notes' tab");
 			await page.browser.click(`[data-thing-open='${plan}']`);
 			await at(page, address(deployFix, ["~thing", plan]));
-			await moved(page, seen, ["replaceState", "pushState"], "a press, then an open: one step");
-			await page.browser.back();
+			seen = await moved(page, seen, ["pushState"], "a press that opens: one step");
+			// A press in the transcript that opens nothing focuses it in place: a plain replace, Notes below.
+			await settledArea(page);
+			await page.browser.click(`[data-coding-area] [data-pane='${TRANSCRIPT}']`);
 			await at(page, address(deployFix));
+			await moved(page, seen, ["replaceState"], "a press that opens nothing: in place");
+			// Back returns to each thing shown before.
+			await page.browser.back();
+			await at(page, address(deployFix, ["~thing", notes]));
 			await page.browser.back();
 			await at(page, address(deployFix, ["~thing", ideas]));
+			await page.browser.back();
+			await at(page, address(deployFix, ["~thing", notes]));
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -236,6 +243,37 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click(`[data-coding-area] [data-pane-tab='${thingPane(notes)}'] [role='tab']`);
 			await page.browser.wait(drawn(thingPane(notes)));
 			await gone(page, `[data-pane-unseen='${thingPane(notes)}']`);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, ERNDL-1770 review round 1: a press's focus replace went ahead of a view's open waiting behind a traversal, so
+	// Back from the open landed on the view instead of the transcript.
+	it("takes a view's open pressed while a traversal is on its way as that open alone", async () => {
+		const { w, deployFix } = await areaWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await page.browser.click(`[data-coding-side-toggle='${NOTES}']`);
+			await at(page, address(deployFix, ["~side", NOTES]));
+			await settledArea(page);
+			await page.browser.evaluate(TRACK_TRAVERSALS);
+			await page.browser.evaluate(HOLD_TRAVERSALS);
+			// Chat focused in place, folded onto the entry below: its traversal held.
+			await page.browser.click(`[data-coding-area] [data-pane='${TRANSCRIPT}']`);
+			await at(page, address(deployFix));
+			await page.browser.wait(`document.querySelector("[data-coding-area]").dataset.codingArea === "${TRANSCRIPT}"`);
+			const seen = (await historyMoves(page)).length;
+			// Notes' go, marked as an open: its push waits behind the traversal, with no focus replace ahead of it.
+			await page.browser.click("[data-side-go]");
+			await page.browser.evaluate("window.releaseTraversals()");
+			await page.browser.evaluate(TRAVERSALS_SETTLED);
+			await at(page, address(deployFix, ["~side", NOTES, "start-next"]));
+			// The held traversal is made once released, then the open.
+			await moved(page, seen, ["traverseTo", "pushState"], "the open alone, after the traversal");
+			await page.browser.back();
+			await at(page, address(deployFix));
 			noErrors(w);
 		} finally {
 			await w.close();

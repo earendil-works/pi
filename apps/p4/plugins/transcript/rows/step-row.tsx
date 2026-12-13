@@ -4,6 +4,7 @@
 
 import { Ticker } from "@earendil-works/elanor-react";
 import { ChevronRightIcon, useRegistry } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useMemo } from "react";
 import { CallIcon, CallWords, Extra, useFailureWord } from "../call-words.tsx";
 import { callFailed, cardCallOf, toolCallOf } from "../cards.ts";
@@ -44,7 +45,7 @@ export function StepRow({ call }: { readonly call: CallRef }) {
 				render={
 					press === undefined
 						? undefined
-						: (line) => <button {...line} type="button" aria-expanded={open} onClick={press} />
+						: (line) => <button {...line} {...PANE_OPENS} type="button" aria-expanded={open} onClick={press} />
 				}
 			>
 				<Ticker.Viewport>

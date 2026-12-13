@@ -51,11 +51,20 @@ export type Pane = {
 };
 
 /**
+ * Marks a control inside a pane that opens something (another view, a file, a conversation, a sheet: a step) and must
+ * stay a button: a press on it is that open alone, its pane not focused first (target §21, "The pane grid"). A link
+ * (`a[href]`) is one already. Spread on the control: `<button {...PANE_OPENS} onClick={open}>`. An open control left
+ * unmarked keeps the press's focus: its replace first, so Back from what it opened skips the view shown before.
+ */
+export const PANE_OPENS = { "data-pane-opens": "" } as const;
+
+/**
  * How the person chose another pane, which says what the host's history does (target §21, "The pane grid"): `tab`, by
  * its tab, a pick from the band's "+n", or on a phone its chip or a swipe to it, a history step (the host pushes its
  * address); `press`, by a press inside it (its header or body, a layout nested in it included) while another pane had
- * the focus, the focus moved in place (the host replaces its address), so a press that then opens something is one
- * step, not two. A press in the focused pane calls nothing. A press in a layout nested in a pane calls the inner host
+ * the focus, the focus moved in place (the host replaces its address). A press on an open (a link, a control marked
+ * with `PANE_OPENS`) calls nothing: it is that open alone, its step the only one, so Back returns to what was shown. A
+ * press in the focused pane calls nothing. A press in a layout nested in a pane calls the inner host
  * first, then the outer one, so the outer host replaces once, with what the inner pane's host made of its piece; a
  * nested layout's tabs and dividers are its own (its tab's step focuses the outer pane through its host). The focused
  * pane is the one the host's `focused` names now: a press on it is ignored also while the host's move to another pane

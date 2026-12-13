@@ -43,8 +43,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1734: a nested layout's band and dividers are that layout's, no press of the outer pane",
 		file: `${L}/pane-splits.tsx`,
-		find: 'at.closest("[data-pane-tabs], [data-pane-divider]") === null',
-		replace: "true",
+		find: 'const NOT_A_PRESS = "[data-pane-tabs], [data-pane-divider], a[href], [data-pane-opens]";',
+		replace: 'const NOT_A_PRESS = "a[href], [data-pane-opens]";',
 		tests: [`${L}/test/pane-layout.test.ts`],
 		fails: "a resize moves no history",
 	},
@@ -55,6 +55,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "for (const focus of focuses) focus();",
 		tests: [`${L}/test/pane-layout.test.ts`],
 		fails: "one replace",
+	},
+	{
+		rule: "ERNDL-1770: a press on an open (a link, a control marked PANE_OPENS) is that open alone, no focus",
+		file: `${L}/pane-splits.tsx`,
+		find: 'const NOT_A_PRESS = "[data-pane-tabs], [data-pane-divider], a[href], [data-pane-opens]";',
+		replace: 'const NOT_A_PRESS = "[data-pane-tabs], [data-pane-divider]";',
+		tests: [`${L}/test/pane-focus.test.tsx`],
+		fails: "a press on an open focuses nothing",
 	},
 ];
 

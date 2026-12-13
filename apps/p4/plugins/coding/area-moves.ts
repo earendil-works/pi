@@ -8,7 +8,8 @@
 // it).
 //
 // On a desktop focusing a view (its tab, a toggle, an open with the focus, an entry's `go`) is a history step, but a
-// press inside a view focuses it in place (a replace: a press that then opens something is one step, not two);
+// press inside a view focuses it in place (a replace; a press on an open, a link or a control marked `PANE_OPENS`,
+// focuses nothing: that open is the one step);
 // closing one is a replace (the focus goes to its neighbour, else the transcript); the agent's open without the focus,
 // drags, splits and resizes write the stored area only. On a phone one view shows at a time: from the transcript to a
 // view, or back to it, is a step; from one view to another a replace, so Back from any view lands on the transcript;

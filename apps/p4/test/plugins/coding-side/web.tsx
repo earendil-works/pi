@@ -4,10 +4,12 @@
 // page (a history step on a desktop), `replace` with another; `other` has no piece. The tool card of `side_open`
 // (written by `test/plugins/transcript-answer`'s `call`) opens `notes` at the call's `what` through `useSessionSide`,
 // and says so when there is no side pane to open (a session's own view). Both cards' results show in place, right after
-// their call: the tests write calls with no answer after them. Both entries count their mounts on the page.
+// their call: the tests write calls with no answer after them. Both entries count their mounts on the page. The
+// controls that open with the focus (`go`, a card's open) carry `PANE_OPENS`, as any open control inside a pane does.
 
 import { defineFacet, type SessionId, type ThingId, Translations } from "@earendil-works/p4/v1";
 import { DescriptionIcon, plugin, type RouteShape } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import {
 	SessionParts,
 	type SidePartProps,
@@ -56,7 +58,7 @@ function NotesPane({ session, route }: SidePartProps<string>) {
 	useMountCount();
 	return (
 		<div data-side-entry="notes" data-side-page={route.value} data-side-session={session}>
-			<button data-side-go="" onClick={() => route.go(`${route.value}-next`)} type="button">
+			<button {...PANE_OPENS} data-side-go="" onClick={() => route.go(`${route.value}-next`)} type="button">
 				go
 			</button>
 			<button data-side-replace="" onClick={() => route.replace(`${route.value}-again`)} type="button">
@@ -80,7 +82,7 @@ function ThingResult({ what }: { readonly what: string }) {
 	const thing = what as ThingId;
 	return (
 		<>
-			<button data-thing-open={what} onClick={() => side.open(thing)} type="button">
+			<button {...PANE_OPENS} data-thing-open={what} onClick={() => side.open(thing)} type="button">
 				open
 			</button>
 			<button data-thing-show={what} onClick={() => side.open(thing, { focus: false })} type="button">
@@ -95,7 +97,7 @@ function OpenResult({ what }: { readonly what: string }) {
 	const side = useSessionSide();
 	if (side === undefined) return <p data-side-none="" />;
 	return (
-		<button data-side-open={what} onClick={() => side.open(NOTES, what)} type="button">
+		<button {...PANE_OPENS} data-side-open={what} onClick={() => side.open(NOTES, what)} type="button">
 			open
 		</button>
 	);

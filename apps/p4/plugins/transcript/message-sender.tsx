@@ -5,6 +5,7 @@
 
 import { Message } from "@earendil-works/elanor-react";
 import { SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import type { SenderLineProps } from "./contract.web.ts";
 import { useOpenConversation } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -52,6 +53,7 @@ function SubagentSender({ sender }: { readonly sender: Extract<SenderLineProps["
 				name
 			) : (
 				<button
+					{...PANE_OPENS}
 					aria-label={t("openSubagent", sender.name)}
 					className={styles.senderOpen}
 					data-transcript-sender-open={sender.conversation}

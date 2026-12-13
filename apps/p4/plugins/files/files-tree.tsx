@@ -15,6 +15,7 @@ import {
 	useMessages,
 	usePopup,
 } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { type DragEvent, useCallback, useEffect, useMemo, useState } from "react";
 import type { FileEntry } from "./contract.ts";
 import styles from "./files.module.css";
@@ -218,7 +219,7 @@ function Row({
 			const { entry } = node;
 			if (entry.kind !== "directory")
 				return (
-					<FileTree.Item data-files-entry={entry.name} onClick={() => onOpen(entry)}>
+					<FileTree.Item {...PANE_OPENS} data-files-entry={entry.name} onClick={() => onOpen(entry)}>
 						<FileTree.ItemIcon>{entry.kind === "symlink" ? <LinkIcon /> : undefined}</FileTree.ItemIcon>
 						<FileTree.ItemLabel>{entry.name}</FileTree.ItemLabel>
 					</FileTree.Item>
