@@ -106,13 +106,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/rail-data.test.ts`],
 	},
 	{
-		rule: "an archived focus stays in the app, which shows it Not available",
-		file: "src/things/page-view.ts",
-		find: '(page.kind === "denied" && last.kind === "app" && drawsAt(last, route));',
-		replace: "false;",
-		tests: APP,
-	},
-	{
 		rule: "a target gone while shown goes up to the nearest place left, past every place gone with it",
 		file: "src/things/page-view.ts",
 		find: "setWalk({ route, at: at - 1 });",
@@ -128,18 +121,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/start-composer.test.ts`],
 		fails: "a message sent before the place's Defaults have loaded waits for them",
 	},
-	{
-		// ERNDL-1744: an open no longer waits for its target's path (it moves to the arrival address at once); what can
-		// still land late is the arrival's resolution, which the page writes only at the address it was decided for.
-		rule: "an open's late answer rewrites no entry the page moved on from",
-		file: "src/things/page-view.ts",
-		find: "if (to !== undefined && to !== address && location.pathname + location.search === address) redirect(to);",
-		replace: "if (to !== undefined && to !== address) redirect(to);",
-		tests: ["test/app-links.test.ts"],
-		fails: "the late answer rewrote no entry",
-	},
 	// No rule for an app kept only at the address it drew (`page-view.ts`'s `drawsAt`): a target gone while shown takes
-	// the page up at once, so another app at that address is never seen kept.
+	// the page up at once, so another app at that address is never seen kept (an archived focus goes up: the rule above).
+	// No rule for an open dropped at the first departure from its entry (ERNDL-1744): an open never waits for its
+	// target's path any more, it moves to the full or the arrival address at once.
 	{
 		rule: "the title bar keeps the switcher whole as the sidebar collapses",
 		file: `${C}/app-frame.tsx`,
