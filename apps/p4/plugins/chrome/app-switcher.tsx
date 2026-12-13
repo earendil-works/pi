@@ -9,6 +9,7 @@
 
 import { IconButton, ProjectSwitcher } from "@earendil-works/elanor-react";
 import {
+	Apps,
 	CheckIcon,
 	homePath,
 	type PageShown,
@@ -17,6 +18,7 @@ import {
 	useMessages,
 	useMessageText,
 	usePopup,
+	useRegistry,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useContext } from "react";
 import styles from "./app-switcher.module.css";
@@ -24,7 +26,7 @@ import { CompactTip } from "./compact-tip.tsx";
 import type { ChromeVariant } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { OwnBar, ShownPage } from "./shown-page.ts";
-import { useSwitcher } from "./switcher.ts";
+import { switcherLabel, useSwitcherEntries } from "./switcher.ts";
 
 /** The switcher of the page the frame draws, among the chrome's own items (see the file's head). */
 export function AppSwitcherPart({ variant = "default" }: { readonly variant?: ChromeVariant }) {
@@ -46,8 +48,10 @@ const HOME = homePath([]);
 /** The switcher of `page`; compact, π over the drawing app's icon, each named in a tooltip. */
 function Switcher({ page, variant }: { readonly page: PageShown; readonly variant: ChromeVariant }) {
 	const { t } = useMessages(messages);
-	const switcher = useSwitcher(page);
 	const text = useMessageText();
+	const apps = useRegistry(Apps);
+	const entries = useSwitcherEntries(page, apps);
+	const current = switcherLabel(page, apps, { home: t("home"), apps: t("apps") }, text);
 	const popup = usePopup();
 	const href = useLinkHref();
 	const drawing = page.kind === "app" ? page.app.id : undefined;
@@ -73,20 +77,20 @@ function Switcher({ page, variant }: { readonly page: PageShown; readonly varian
 				</IconButton>
 			</CompactTip>
 			<ProjectSwitcher.Root {...popup}>
-				<CompactTip label={switcher.current} shown={Icon !== undefined}>
+				<CompactTip label={current} shown={Icon !== undefined}>
 					<ProjectSwitcher.Trigger
-						aria-label={Icon === undefined ? undefined : switcher.current}
+						aria-label={Icon === undefined ? undefined : current}
 						className={styles.trigger}
 						data-switcher=""
 						indicator={Icon === undefined ? undefined : null}
 					>
-						{Icon === undefined ? <span className={styles.label}>{switcher.current}</span> : <Icon />}
+						{Icon === undefined ? <span className={styles.label}>{current}</span> : <Icon />}
 					</ProjectSwitcher.Trigger>
 				</CompactTip>
 				<ProjectSwitcher.Portal>
 					<ProjectSwitcher.Positioner align="start" sideOffset={4}>
 						<ProjectSwitcher.Popup data-switcher-popup="">
-							{switcher.entries.map((entry) => (
+							{entries.map((entry) => (
 								<SwitcherLink
 									current={entry.app.id === drawing}
 									data={{ "data-switcher-app": entry.app.id }}

@@ -6,7 +6,7 @@
 // nothing outside it. Everything it reads is a page-wide hold, so it fetches nothing of its own.
 
 import { Card, Grid, Text } from "@earendil-works/elanor-react";
-import { type PageShown, useMessageText } from "@earendil-works/p4/v1/web";
+import { Apps, type PageShown, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { useContext } from "react";
 import styles from "./app-tiles.module.css";
 import { ShownPage } from "./shown-page.ts";
@@ -21,7 +21,7 @@ export function AppTilesPart() {
 /** The tiles of `page`'s switcher, but for the app drawing it. */
 function Tiles({ page }: { readonly page: PageShown }) {
 	const drawing = page.kind === "app" ? page.app.id : undefined;
-	const entries = useSwitcherEntries(page).filter((entry) => entry.app.id !== drawing);
+	const entries = useSwitcherEntries(page, useRegistry(Apps)).filter((entry) => entry.app.id !== drawing);
 	return (
 		<Grid.Root data-app-tiles="">
 			{entries.map((entry) => (

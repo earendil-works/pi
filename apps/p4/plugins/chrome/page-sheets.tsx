@@ -8,6 +8,7 @@
 import { SideNavigation, Text } from "@earendil-works/elanor-react";
 import {
 	type Action,
+	Apps,
 	CheckIcon,
 	ChoiceList,
 	ChoiceRow,
@@ -24,6 +25,7 @@ import {
 	useMe,
 	useMessages,
 	useMessageText,
+	useRegistry,
 } from "@earendil-works/p4/v1/web";
 import type { ChipState } from "./chip-state.ts";
 import { ConnectionStatus } from "./connection.tsx";
@@ -32,7 +34,7 @@ import { messages } from "./messages.ts";
 import styles from "./page-sheets.module.css";
 import { PluginsChip } from "./plugins-chip.tsx";
 import { signingOut } from "./sign-out.ts";
-import { useSwitcher } from "./switcher.ts";
+import { useSwitcherEntries } from "./switcher.ts";
 
 /**
  * The apps sheet (the corner button's, on a phone, where no π is drawn): Home, the app switcher's apps, the drawing one
@@ -40,7 +42,7 @@ import { useSwitcher } from "./switcher.ts";
  */
 export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly page: PageShown }) {
 	const { t } = useMessages(messages);
-	const switcher = useSwitcher(page);
+	const entries = useSwitcherEntries(page, useRegistry(Apps));
 	const text = useMessageText();
 	const linkHref = useLinkHref();
 	const action = useAction();
@@ -57,7 +59,7 @@ export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly pag
 							Icon={HomeMark}
 							name={t("home")}
 						/>
-						{switcher.entries.map((entry) => (
+						{entries.map((entry) => (
 							<ChoiceRow
 								current={entry.app.id === drawing}
 								data={{ "data-switcher-app": entry.app.id }}

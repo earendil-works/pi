@@ -575,8 +575,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the switcher says Home only at home",
 		file: `${C}/switcher.ts`,
-		find: "default:\n\t\t\treturn apps;",
-		replace: "default:\n\t\t\treturn home;",
+		find: 'return page.kind === "nothing" ? words.home : words.apps;',
+		replace: "return words.home;",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
 	},
 	{
@@ -656,8 +656,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 the switcher lists every app in plugin order",
 		file: `${C}/switcher.ts`,
-		find: "\t\tentries.push({ app, ...wayOf(app.id) });",
-		replace: "\t\tentries.unshift({ app, ...wayOf(app.id) });",
+		find: "\t\tentries.push({ app, href: hrefOf(app.id) });",
+		replace: "\t\tentries.unshift({ app, href: hrefOf(app.id) });",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
 	},
 	{
@@ -692,8 +692,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 the trigger names the app drawing the page by its title",
 		file: `${C}/switcher.ts`,
-		find: 'case "app":\n\t\t\treturn text(page.app.title);',
-		replace: 'case "app":\n\t\t\treturn page.path.find(({ present }) => present)?.name ?? text(page.app.title);',
+		find: "? words.apps : text(page.app.title);",
+		replace: "? words.apps : (page.path.find(({ present }) => present)?.name ?? text(page.app.title));",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
 		fails: '=== "App"',
 	},

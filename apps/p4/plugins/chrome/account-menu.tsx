@@ -15,9 +15,10 @@ import {
 	ErrorLine,
 	KeyboardArrowDownIcon,
 	LogoutIcon,
-	navigate,
 	PersonIcon,
+	type Sheet,
 	useAction,
+	useLinkHref,
 	useMe,
 	useMessages,
 	useNarrowViewport,
@@ -103,7 +104,6 @@ function PhoneAccount({
 	readonly children: ReactNode;
 }) {
 	const sheet = useSheet();
-	const chip = usePluginsChip();
 	return (
 		<>
 			<button
@@ -115,9 +115,14 @@ function PhoneAccount({
 			>
 				{children}
 			</button>
-			{sheet.isOpen("account") ? <AccountSheet chip={chip} sheet={sheet} /> : null}
+			{sheet.isOpen("account") ? <OpenAccountSheet sheet={sheet} /> : null}
 		</>
 	);
+}
+
+/** The account sheet while open: only then does it read the plugins' state its rows say (a drawer kept mounted reads none). */
+function OpenAccountSheet({ sheet }: { readonly sheet: Sheet }) {
+	return <AccountSheet chip={usePluginsChip()} sheet={sheet} />;
 }
 
 /**
@@ -162,17 +167,18 @@ function AccountPopup({
 }
 
 /**
- * The account's entries in a menu: the person's own page and Sign out through `action`. Sign out leaves the menu open
+ * The account's entries in a menu: the person's own page (a link item) and Sign out through `action`. Sign out leaves the menu open
  * (a success loads the page anew), so its failure shows under it, whole, with Sign out beside it to try again;
  * reopened, the menu still shows it.
  */
 export function AccountItems({ action }: { readonly action: Action }) {
 	const { t } = useMessages(messages);
+	const href = useLinkHref();
 	return (
 		<>
-			<Menu.Item data-account-me="" icon={<PersonIcon />} onClick={() => navigate("/me")}>
+			<Menu.LinkItem closeOnClick data-account-me="" href={href("/me")} icon={<PersonIcon />}>
 				{t("me")}
-			</Menu.Item>
+			</Menu.LinkItem>
 			<Menu.Item
 				closeOnClick={false}
 				data-account-sign-out=""

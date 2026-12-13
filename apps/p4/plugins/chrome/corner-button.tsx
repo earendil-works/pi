@@ -1,28 +1,31 @@
 // The corner button (decision 64): a view that takes the whole page (`area: "page"`) keeps one button no view can
-// hide, with Home (no π is drawn there), the app switcher's apps and the account's entries: a menu on a wide viewport (`DesktopCorner`),
+// hide, with Home (no π is drawn there), the app switcher's apps and the account's entries: a menu on a wide viewport
+// (`DesktopCorner`, Home and the apps its link items: Ctrl or middle click opens them elsewhere, Copy link copies them),
 // the apps sheet on a phone (`PhoneCorner`). The frame mounts one of the two by the viewport, so the sheet's history
 // entry goes with the phone's button when the viewport widens (no sheet stays open unseen). A failed Sign out shows
 // under Sign out, in the menu on a wide viewport (it stays open), in the sheet on a phone.
 
 import { IconButton, Menu } from "@earendil-works/elanor-react";
 import {
+	Apps,
 	CheckIcon,
 	homePath,
 	MenuIcon,
-	navigate,
 	type PageShown,
 	PiMark,
 	useAction,
+	useLinkHref,
 	useMessages,
 	useMessageText,
 	usePopup,
+	useRegistry,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
 import { AccountItems } from "./account-menu.tsx";
 import styles from "./corner-button.module.css";
 import { messages } from "./messages.ts";
 import { AppsSheet } from "./page-sheets.tsx";
-import { useSwitcher } from "./switcher.ts";
+import { useSwitcherEntries } from "./switcher.ts";
 
 /** The corner button on a phone: it opens the apps sheet (Home, the apps, the account's entries). */
 export function PhoneCorner({ page }: { readonly page: PageShown }) {
@@ -50,7 +53,8 @@ export function PhoneCorner({ page }: { readonly page: PageShown }) {
 export function DesktopCorner({ page }: { readonly page: PageShown }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
-	const switcher = useSwitcher(page);
+	const entries = useSwitcherEntries(page, useRegistry(Apps));
+	const href = useLinkHref();
 	const action = useAction();
 	const popup = usePopup();
 	const drawing = page.kind === "app" ? page.app.id : undefined;
@@ -67,23 +71,26 @@ export function DesktopCorner({ page }: { readonly page: PageShown }) {
 					<Menu.Positioner align="end" sideOffset={4}>
 						<Menu.Popup data-corner-popup="">
 							<Menu.Group>
-								<Menu.Item
+								<Menu.LinkItem
+									closeOnClick
 									data-switcher-home=""
+									href={href(homePath([]))}
 									icon={<PiMark size={16} />}
-									onClick={() => navigate(homePath([]))}
 								>
 									{t("home")}
-								</Menu.Item>
-								{switcher.entries.map((entry) => (
-									<Menu.Item
+								</Menu.LinkItem>
+								{entries.map((entry) => (
+									<Menu.LinkItem
+										aria-current={entry.app.id === drawing ? "page" : undefined}
+										closeOnClick
 										data-switcher-app={entry.app.id}
 										endAdornment={entry.app.id === drawing ? <CheckIcon /> : undefined}
+										href={entry.href}
 										icon={<entry.app.icon />}
 										key={entry.app.id}
-										onClick={entry.open}
 									>
 										{text(entry.app.title)}
-									</Menu.Item>
+									</Menu.LinkItem>
 								))}
 							</Menu.Group>
 							<Menu.Separator />
