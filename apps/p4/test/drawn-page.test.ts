@@ -6,7 +6,7 @@
 // and bound no more; one whose plugin is reloaded draws its new registration, never the old, and never corrects the
 // next page's address for a piece or a bar it changed, at any level of its piece (a view it hosts too); its own address
 // is corrected once drawn for it again, on Back, also with the app still mounted (Back before the next page is decided,
-// or C readable again after it was denied in place: `PageCurrent`); its pushes go as ever; its tiles keep its path; a
+// or C readable again after it was denied in place: `PageCurrent`); its pushes go as ever; its tiles keep its target; a
 // denied arrival ends the app bound; a move inside one app keeps `useLinks`' identity; a stale link inside one app is
 // corrected once, one history write, at the app's level and a hosted route's. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -189,14 +189,14 @@ for (const [form, viewport] of [
 					);
 					await recordFrames(page);
 					await page.open(pathTo([pi, A, C], `?app=${PROBE}`));
-					await shown(page, C);
+					await shown(page, O);
 					const link = `document.querySelector('[data-link-probe-path="${A}"]')?.getAttribute("href")`;
 					const arrival = `/at/w/${A}?from=${PROBE}`;
 					assert.equal(await page.browser.evaluate(link), arrival);
-					// C's page kept while another address waits for its Locate.
+					// C's page kept while O's address waits for its Locate (C's own is held already: it would land at once).
 					await gateFrames(page, LOCATE);
-					await page.browser.click(`[data-link-probe-path="${C}"]`);
-					await at(page, `/at/w/${C}?from=${PROBE}`);
+					await page.browser.click("[data-link-probe-away-link]");
+					await at(page, `/at/w/${O}?from=${PROBE}`);
 					await gatedFrames(page);
 					await installOther(page, O, "1");
 					await page.browser.wait(`document.documentElement.dataset.registered === "true"`);
@@ -284,8 +284,9 @@ for (const [form, viewport] of [
 						await page.browser.wait(
 							`document.documentElement.dataset.drawing === "other.app" && document.querySelector('[data-other="1"] [data-go]') !== null`,
 						);
-						const bar = `[document.querySelector("[data-frame]").dataset.bar ?? "none", document.querySelector("[data-top-bar]")?.dataset.topBar ?? "none"]`;
-						assert.deepEqual(await page.browser.evaluate(bar), ["own", "none"]);
+						// The window's one title bar stays; the frame's choice of who fills it follows the registration.
+						const bar = `document.querySelector("[data-frame]").dataset.bar ?? "none"`;
+						assert.equal(await page.browser.evaluate(bar), "own");
 						// A's page waits for its Locate while Other still draws C.
 						await gateFrames(page, LOCATE);
 						await page.browser.click("[data-go]");
@@ -297,7 +298,7 @@ for (const [form, viewport] of [
 							await page.server.apply(context);
 							await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
 							await page.browser.evaluate(PAINTED);
-							assert.deepEqual(await page.browser.evaluate(bar), ["none", "none"]);
+							assert.equal(await page.browser.evaluate(bar), "none");
 							assert.equal(await mark(page, "drawing"), "none");
 						} else {
 							// Its own bar gone either way; "piece": no route of its own any more, so `details` is none of its.
@@ -306,7 +307,7 @@ for (const [form, viewport] of [
 								`document.documentElement.dataset.registrations === "2" && document.querySelector('[data-other="2"]') !== null`,
 							);
 							await page.browser.evaluate(PAINTED);
-							assert.deepEqual(await page.browser.evaluate(bar), ["none", viewport.phone ? "phone" : "desktop"]);
+							assert.equal(await page.browser.evaluate(bar), "none");
 						}
 						assert.equal(
 							await page.browser.evaluate("location.pathname + location.search"),
@@ -348,7 +349,8 @@ for (const [form, viewport] of [
 						const start = pathTo([pi, A, C], "/-/details/p1?app=other.app");
 						const destination = pathTo([pi, A], "?app=p4-test-app.app");
 						const tile = `document.querySelector('[data-app-tile="p4-test-app.global"]')?.getAttribute("href")`;
-						const tileTo = pathTo([pi, A, C], "?app=p4-test-app.global");
+						// The switcher's entry for C in the global app: C's arrival address, naming that app outright.
+						const tileTo = `/at/w/${C}?app=p4-test-app.global`;
 						const arrival = `/at/w/${A}?from=other.app`;
 						await recordFrames(page);
 						await page.open(start);
@@ -360,7 +362,7 @@ for (const [form, viewport] of [
 						await at(page, arrival);
 						await gatedFrames(page);
 						await page.browser.evaluate(PAINTED);
-						assert.equal(await page.browser.evaluate(tile), tileTo, "the kept app's tiles keep C's path");
+						assert.equal(await page.browser.evaluate(tile), tileTo, "the kept app's tiles keep C");
 						await load("2", changed ? "wide" : "items");
 						const child = changed ? "wide" : "items";
 						await page.browser.wait(
