@@ -2375,8 +2375,8 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: a bare row shows Share only to a Share holder",
 		file: "plugins/things/thing-settings.tsx",
-		find: "{face.share && (row.letIn || row.shares) ? (",
-		replace: "{face.share ? (",
+		find: "{face.share && (row.letIn || row.shares) ? <ShareRows",
+		replace: "{face.share ? <ShareRows",
 		tests: ["plugins/things/test/settings-face.test.ts"],
 		fails: "[data-things-share]",
 	},

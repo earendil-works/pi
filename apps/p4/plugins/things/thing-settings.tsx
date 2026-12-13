@@ -163,12 +163,8 @@ function FaceRows({
 					<ThingPart part="Settings" readOnly={!here} thing={thing} workspace={workspace} />
 				</div>
 			) : null}
-			{face.share && (row.letIn || row.shares) ? (
-				// Share draws nothing until its list is in: the face waits for it.
-				<div className={styles.part} data-things-awaits="">
-					<ShareRows thing={thing} workspace={workspace} />
-				</div>
-			) : null}
+			{/* Share marks its parties' list as awaited: the face waits for it. */}
+			{face.share && (row.letIn || row.shares) ? <ShareRows thing={thing} workspace={workspace} /> : null}
 			{here && !row.fixed ? <Manage face={face} manage={manage} row={row} workspace={workspace} /> : null}
 		</div>
 	);

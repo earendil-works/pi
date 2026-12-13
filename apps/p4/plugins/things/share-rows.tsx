@@ -110,8 +110,6 @@ export const ShareRows = memo(function ShareRows({
 	const filtering = sorted !== undefined && sorted.length > FILTER_FROM;
 	const found =
 		filtering && query !== "" ? sorted.filter((row) => matchesWords(label(row.party, row.name), query)) : sorted;
-	// Nothing until the parties are in: Share shows whole (a Settings face waits for it).
-	if (people.kind === "loading") return null;
 	return (
 		<>
 			{headed ? <RowHeading>{t("share")}</RowHeading> : null}
@@ -151,19 +149,23 @@ export const ShareRows = memo(function ShareRows({
 					value={query}
 				/>
 			) : null}
-			<div className={styles.list} data-things-share-list="">
-				<RowList data={{ "data-things-share": thing ?? workspace }}>
-					{found?.map((row) => (
-						<PartyRow
-							here={here !== undefined && isHere(row, here)}
-							key={row.partyKey}
-							onOpen={setParty}
-							reader={reader}
-							roles={labels}
-							row={row}
-						/>
-					))}
-				</RowList>
+			{/* The parties once they are in: a Settings face waits for this list to draw (`data-things-awaits`); the
+			rest of Share (its actions, its links) holds and draws at once, so its reads go out in the first wave. */}
+			<div className={styles.list} data-things-awaits="" data-things-share-list="">
+				{people.kind === "loading" ? null : (
+					<RowList data={{ "data-things-share": thing ?? workspace }}>
+						{found?.map((row) => (
+							<PartyRow
+								here={here !== undefined && isHere(row, here)}
+								key={row.partyKey}
+								onOpen={setParty}
+								reader={reader}
+								roles={labels}
+								row={row}
+							/>
+						))}
+					</RowList>
+				)}
 			</div>
 			<ErrorLine failure={people.kind === "failed" ? people.error : undefined} />
 			{share === undefined ? null : <LinkRows share={share} thing={thing} workspace={workspace} />}
