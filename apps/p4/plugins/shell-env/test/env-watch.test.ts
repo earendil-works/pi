@@ -1,8 +1,9 @@
 // Following variables (`env-watch.ts`) on a stand-in machine (its reads, folder watches, registry helpers, stamps,
 // links and settle timer all the test's): the first read tells every followed variable, a new one is read at once; a
 // watched file's event waits for the settle time, compares, and reads again only when a stamp changed, telling only
-// what changed; a file that changed while the shell ran reads again; another file's event in the folder (a history
-// file's, after every command) costs a name compare only; a linked dotfile's target folder is watched too; a missing
+// what changed; a file that changed while the shell ran reads again, at most once in a row (a startup that writes a
+// watched file itself settles); another file's event in the folder (a history file's, after every command) costs a
+// name compare only; a linked dotfile's target folder is watched too; a missing
 // folder is watched through its nearest existing parent, and watched itself once made; a watched folder that went
 // traces again. Nothing runs on a clock: no interval anywhere in the plugin, no timer or stamp without an event.
 // Failures: a folder's watch that can't start or breaks starts over once (every watch closed, read and watched anew),
@@ -261,6 +262,33 @@ describe("watching the startup files", () => {
 		gate.resolve();
 		await drained();
 		assert.equal(m.reads, 3, "the read under the change, then one more");
+		watch.close();
+	});
+
+	it("reads again at most once in a row for a file changed while the shell ran: a startup writing its own file settles", async () => {
+		m.stamps.set("/home/ann/.config/fish/fish_variables", "0");
+		const fish = () => shell({ OPENAI_API_KEY: "sk-1" }, ["/home/ann/.config/fish/fish_variables"]);
+		m.answer = () => {
+			// fish's `set -U` in config.fish rewrites fish_variables at every start.
+			m.stamps.set("/home/ann/.config/fish/fish_variables", String(m.reads));
+			return fish();
+		};
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		assert.equal(m.reads, 1, "the first read has no stamps to compare");
+		watch.follow(new Set(["OPENAI_API_KEY", "GEMINI_API_KEY"]));
+		await drained();
+		assert.equal(m.reads, 3, "the read that saw its own write, then one more, then none");
+		m.folders.get("/home/ann/.config/fish")?.onEvent({ kind: "change", name: "fish_variables" });
+		settle();
+		await drained();
+		assert.equal(m.reads, 3, "the startup's own write, stamped after the last read, reads nothing");
+		m.stamps.set("/home/ann/.config/fish/fish_variables", "edited");
+		m.folders.get("/home/ann/.config/fish")?.onEvent({ kind: "change", name: "fish_variables" });
+		settle();
+		await drained();
+		assert.equal(m.reads, 5, "a later change reads again, once more for the write it saw, then settles");
 		watch.close();
 	});
 

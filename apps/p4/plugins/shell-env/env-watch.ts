@@ -110,6 +110,11 @@ export class EnvWatch {
 	#wantCompare = false;
 	/** A watched folder went: the next comparison reads again whatever the stamps say. */
 	#retrace = false;
+	/**
+	 * The last read was a read again for a file that changed while the shell ran: one more such change reads nothing,
+	 * as a startup that writes one of its own files (fish's `set -U`, zsh's `compinit`) changes it at every read.
+	 */
+	#rereadForChange = false;
 	#busy = false;
 	/** Closed by its owner, or stopped by a second failure: nothing runs or is told after. */
 	#ended = false;
@@ -168,6 +173,8 @@ export class EnvWatch {
 	/**
 	 * One read: watches what it named, then tells what changed. A file of the last read that changed while the shell ran
 	 * (its stamp before the read differs from the one after) reads again: the shell may have read it before the change.
+	 * Never twice in a row: a startup that writes a watched file itself would read for good. The stamps after the second
+	 * read hold the startup's own write, so a change after it still reads again through its event.
 	 */
 	async #readOnce(): Promise<void> {
 		const names = this.#names;
@@ -202,9 +209,12 @@ export class EnvWatch {
 					return;
 				}
 				this.#stamps = watched.stamps;
-				if ([...before].some(([path, stamp]) => this.#stamps.has(path) && this.#stamps.get(path) !== stamp)) {
-					this.#wantRead = true;
-				}
+				const changed = [...before].some(
+					([path, stamp]) => this.#stamps.has(path) && this.#stamps.get(path) !== stamp,
+				);
+				const again = changed && !this.#rereadForChange;
+				this.#rereadForChange = again;
+				if (again) this.#wantRead = true;
 				break;
 			}
 		}
