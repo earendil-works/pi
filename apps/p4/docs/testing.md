@@ -341,8 +341,8 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   it keeps `console`, `errors`. `back` returns before the navigation lands: wait with `at`. A `wait` expression
   that throws counts as "not yet". `wait` takes the expression's value as it is: a promise is truthy, so a check that
   awaits reads `evaluate` once its state is reached, or polls it with `eventually`. Assert on the plain values
-  `evaluate` returns (text, counts, `=== null` computed in the page), never on the `Browser`, the page or the test
-  server ("Footguns", "An element in a comparing assertion").
+  `evaluate` returns (text, counts, `=== null` computed in the page): "Footguns", "An element in a comparing
+  assertion".
 - **The service worker is on** in every page test, as in production (`src/web/public/sw.js`, page.md "Installable and
   offline"): each page's browser context and origin are its own, so no test meets another's worker. It keeps the page
   and its code, never data; a page opened again while its server is down starts from it (`page.open` succeeds, the
@@ -449,16 +449,14 @@ const ref = await ctx.get(NotesKind.contract, params, { readyTimeout: 500 });
 const ref = await ctx.get(NotesKind.contract, params);
 ```
 
-**An element in a comparing assertion** takes the machine's memory instead of failing. A failing `assert.equal`,
-`strictEqual`, `deepEqual`, `deepStrictEqual` or one of their `not` forms builds its message, also when you give one:
-Node inspects both operands to depth 1000 (ignoring any `util.inspect.custom`), then diffs the lines with a Myers diff
-that holds about 8 × lines² bytes outside the JS heap, synchronously. An element React rendered carries its fiber as
-an own key (`__reactFiber$…`), and the fiber reaches the whole page (the hosts, the stand-in server, jsdom): about
-400,000 lines, so one failure grows by gigabytes a second, and neither the case timeout nor `--max-old-space-size`
-stops it. It is so for every large object graph (a Chord host, a reference, a page stand-in, an `openPage`'s page or
-server), in a stand-in test and in a browser test's own process alike. Assert on text or on `null`, with
-`assert.ok(x === null, msg)` or a Testing Library query (`findBy…`, `getBy…` throw a short error of their own);
-compare elements by identity the same way (`assert.ok(a === b, msg)`).
+**An element in a comparing assertion** takes the machine's memory instead of failing. A failing `assert.equal` or
+`deepEqual` (`node:assert/strict`'s `strictEqual`, `deepStrictEqual`), or `partialDeepStrictEqual`, diffs its operands
+even when given a message: Node inspects both to depth 1000 (no `util.inspect.custom`), then runs a diff that holds,
+against `null`, about 8 × lines² bytes outside the JS heap, synchronously. A rendered element reaches the whole page
+through its React fiber (`__reactFiber$…`): about 400,000 lines, gigabytes a second, past the case timeout and
+`--max-old-space-size`. Any operand whose inspection reaches a large graph does the same (a page stand-in, a host).
+The `not` forms don't diff, but without a message they print the inspected operand (seconds, up to a GB): keep
+elements out of them too. Compare text, counts, or `===` in `assert.ok`.
 
 ```tsx
 // wrong: fine while it passes; the day it fails it never returns
@@ -467,15 +465,20 @@ assert.equal(document.querySelector("[data-piece-app]"), drawn);
 await waitFor(() => assert.equal(page.screen.queryByText("note 1"), null));
 // right
 assert.ok(page.screen.queryByText("Signing in…") === null, "no claim to sign in");
-assert.ok(document.querySelector("[data-piece-app]") === drawn, "the same app, mounted");
+assert.ok(drawn !== null && document.querySelector("[data-piece-app]") === drawn, "the same app, mounted");
+await waitFor(() => assert.ok(page.screen.queryByText("note 1") === null, "note 1 gone"));
 assert.equal(document.querySelector("[data-row]")?.textContent, "note 1");
 ```
 
-`test/assert-operands.test.ts` refuses the shapes it can see in every test file: a comparing assertion with a query
-(`getBy…`, `queryBy…`, `findBy…`, `querySelector…`, `closest`, …), an element property (`activeElement`,
-`parentElement`, …), a name bound to one or an array or object holding one as an operand. It reads syntax, not types,
-so an element from another file's helper, a parameter or a property (`page.row`, `event.target`) passes it: the rule
-is yours to keep.
+`test/assert-operands.test.ts` refuses, in every test file, such an assertion whose operand is a query (`getBy…`,
+`queryBy…`, `findBy…` and their `All` forms, `querySelector…`, `closest`, `getElementById`, `getElementsBy…`), an element
+property (`activeElement`, `parentElement`, …), an item of a list of elements (`[i]`, `.at`, `.item`, `.find`, …), a
+name bound to one in its scope (destructured and loop variables, assignments, a function of the file returning one),
+or an array, object or `Array.from` copy holding one; a value read off an element (`.textContent`, `.length`,
+`.getAttribute(…)`) passes. It reads syntax, not types, so it misses an element from a helper in another file, a
+method, a parameter, a property (`page.row`, `ref.current`, `event.target`, `document.body`), or a callback's result
+(`const row = await waitFor(() => { const r = document.querySelector("li"); assert.ok(r); return r; })`): the rule is
+yours to keep.
 
 **A click without real input** "works" on a hidden or covered button.
 
