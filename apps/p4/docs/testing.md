@@ -341,8 +341,8 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   it keeps `console`, `errors`. `back` returns before the navigation lands: wait with `at`. A `wait` expression
   that throws counts as "not yet". `wait` takes the expression's value as it is: a promise is truthy, so a check that
   awaits reads `evaluate` once its state is reached, or polls it with `eventually`. Assert on the plain values
-  `evaluate` returns (text, counts, `=== null` computed in the page): "Footguns", "An element in a comparing
-  assertion".
+  `evaluate` returns (text, counts, `=== null` computed in the page; "Footguns", "An element in a comparing
+  assertion").
 - **The service worker is on** in every page test, as in production (`src/web/public/sw.js`, page.md "Installable and
   offline"): each page's browser context and origin are its own, so no test meets another's worker. It keeps the page
   and its code, never data; a page opened again while its server is down starts from it (`page.open` succeeds, the
@@ -471,14 +471,13 @@ assert.equal(document.querySelector("[data-row]")?.textContent, "note 1");
 ```
 
 `test/assert-operands.test.ts` refuses, in every test file, such an assertion whose operand is a query (`getBy…`,
-`queryBy…`, `findBy…` and their `All` forms, `querySelector…`, `closest`, `getElementById`, `getElementsBy…`), an element
-property (`activeElement`, `parentElement`, …), an item of a list of elements (`[i]`, `.at`, `.item`, `.find`, …), a
-name bound to one in its scope (destructured and loop variables, assignments, a function of the file returning one),
-or an array, object or `Array.from` copy holding one; a value read off an element (`.textContent`, `.length`,
-`.getAttribute(…)`) passes. It reads syntax, not types, so it misses an element from a helper in another file, a
-method, a parameter, a property (`page.row`, `ref.current`, `event.target`, `document.body`), or a callback's result
-(`const row = await waitFor(() => { const r = document.querySelector("li"); assert.ok(r); return r; })`): the rule is
-yours to keep.
+`queryBy…`, `findBy…` and their `All` forms, `querySelector…`, `closest`, `getElementById`, `getElementsBy…`), an
+element property (`activeElement`, `parentElement`, …), an item of a list of elements (`[i]`, `.at`, `.item`, `.find`,
+…), a name bound to one in its scope (destructured and loop variables, assignments, a function of the file returning
+one), or an array, object, `Array.from` copy, condition or fallback (`?:`, `??`, `||`) holding one; a value read off an
+element (`.textContent`, `.length`, `.getAttribute(…)`) passes. It reads syntax, not types, so it misses an element from
+a helper in another file, a method, a parameter, a property (`page.row`, `ref.current`, `event.target`,
+`document.body`), or a callback's result (`const row = await waitFor(() => …)`): the rule is yours to keep.
 
 **A click without real input** "works" on a hidden or covered button.
 
