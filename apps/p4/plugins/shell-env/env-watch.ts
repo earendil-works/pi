@@ -529,7 +529,8 @@ function watchFolder(folder: string, onEvent: (event: FolderEvent) => void): Wat
 				else if (event.kind === "failed") end(event);
 				else if (!ended) onEvent(event);
 			},
-			(error: unknown) => (missing(error) ? end({ kind: "gone" }) : end(event)),
+			// A check that can't stat it (EACCES) ends the watch: told as its failure, never as a change it can't tell more of.
+			(error: unknown) => end(missing(error) ? { kind: "gone" } : { kind: "failed", code: codeOf(error) }),
 		);
 	};
 	try {
@@ -568,14 +569,15 @@ function watchFile(file: string, onChange: () => void): FolderWatch | undefined 
 	try {
 		if (!statSync(file).isFile()) return undefined;
 		let ended = false;
-		const watcher = watch(file, { persistent: false }, () => {
+		// Its change, or its error (the file removed), ends it: told either way, so its owner watches it again.
+		const end = () => {
 			if (ended) return;
 			ended = true;
 			watcher.close();
 			onChange();
-		});
-		// A file removed ends its watch: the folder's tells it.
-		watcher.on("error", () => watcher.close());
+		};
+		const watcher = watch(file, { persistent: false }, end);
+		watcher.on("error", end);
 		return {
 			close: () => {
 				ended = true;

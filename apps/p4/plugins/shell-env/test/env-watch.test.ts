@@ -16,20 +16,21 @@
 // watches, the helper and the timer, and a read under way tells nothing after it. On this machine, a folder's real
 // watch (`fs.watch`) tells an entry's change, a missing folder as missing, and its folder removed, or made again at its
 // path, as gone (each once the watch is live: on macOS a folder's watch misses what changed before); on macOS a file's
-// own watch tells a change written right after it started, and an editor's replacement by a rename; no file is watched
-// itself elsewhere, nor a folder or a missing file; a file's stamp hashed in chunks; a folder's stamp is its entries'
-// names (nothing below it read), stamps compared field by field; a pipe's stamp is nothing, never read (a read of one
-// may never end), also one the path became after its check.
+// own watch tells a change written right after it started, an editor's replacement by a rename, and its end on an
+// error; no file is watched itself elsewhere, nor a folder or a missing file; a file's stamp hashed in chunks; a
+// folder's stamp is its entries' names (nothing below it read), stamps compared field by field; a pipe's stamp is
+// nothing, never read (a read of one may never end), also one the path became after its check.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
-import { mkdirSync, rmSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import fsSync, { mkdirSync, rmSync } from "node:fs";
 import fs, { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { eventually } from "../../../test/until.ts";
 import {
 	EnvWatch,
@@ -853,6 +854,64 @@ describe("a folder's watch on this machine", () => {
 		assert.equal(sameStamp(file, { ...file, mtimeMs: 3 }), false);
 		assert.ok(sameStamp(NO_STAMP, { kind: "none" }) && !sameStamp(NO_STAMP, undefined));
 	});
+
+	/** Stands in for `fs.watch` during case `t`: each watch made, its listener and its emitter; none watches anything. */
+	const fakeWatches = (t: TestContext) => {
+		const made: {
+			readonly listener: (event: string, name: string | null) => void;
+			readonly emitter: EventEmitter;
+		}[] = [];
+		t.mock.method(
+			fsSync,
+			"watch",
+			(_path: string, _options: unknown, listener: (e: string, n: string | null) => void) => {
+				const emitter = Object.assign(new EventEmitter(), { close: () => {} });
+				made.push({ listener, emitter });
+				return emitter;
+			},
+		);
+		syncBuiltinESMExports();
+		t.after(() => {
+			t.mock.restoreAll();
+			syncBuiltinESMExports();
+		});
+		return made;
+	};
+
+	it("tells a folder its check can't stat (EACCES) as failed, never as a change", async (t) => {
+		const folder = join(root, "conf.d");
+		await mkdir(folder);
+		const made = fakeWatches(t);
+		const events: FolderEvent[] = [];
+		const told = Promise.withResolvers<void>();
+		const start = systemWatchDeps().watchFolder(folder, (event) => {
+			events.push(event);
+			told.resolve();
+		});
+		assert.equal(start.kind, "watching");
+		t.mock.method(fs, "stat", async () => {
+			throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+		});
+		syncBuiltinESMExports();
+		made[0]?.listener("rename", "conf.d");
+		await told.promise;
+		assert.deepEqual(events, [{ kind: "failed", code: "EACCES" }]);
+	});
+
+	it(
+		"tells a file's watch ending on an error to its owner, which watches it again",
+		{ skip: process.platform !== "darwin" },
+		async (t) => {
+			const file = join(root, ".zshrc");
+			await writeFile(file, "export A=1\n");
+			const made = fakeWatches(t);
+			const told = Promise.withResolvers<void>();
+			const watch = systemWatchDeps().watchFile(file, () => told.resolve());
+			assert.ok(watch !== undefined);
+			made[0]?.emitter.emit("error", Object.assign(new Error("gone"), { code: "ENOENT" }));
+			await told.promise;
+		},
+	);
 
 	it("says a missing folder is missing", () => {
 		assert.deepEqual(watched(join(root, "none")).start, { kind: "missing" });
