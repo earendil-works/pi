@@ -9,18 +9,24 @@ import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { type SessionAgent, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { useMemo } from "react";
 
+/** What the subagents read of A: its choices, its conversations, its main one. */
+const AGENTS_READ = ["settings", "conversations", "main"] as const;
+
+/** A as the subagents read it. */
+type AgentsHeld = SessionAgent<typeof AGENTS_READ>;
+
 /** One of A's conversations as its worker reports it (the main one, a subagent's), a row of its `conversations` list. */
-export type ConversationRow = SessionAgent["data"]["conversations"]["rows"][number];
+export type ConversationRow = AgentsHeld["data"]["conversations"]["rows"][number];
 
 /** One conversation's own choices on A, a row of its `settings` list. */
-type SettingRow = SessionAgent["data"]["settings"]["rows"][number];
+type SettingRow = AgentsHeld["data"]["settings"]["rows"][number];
 
 /** A subagent: its name and the choices row naming it, and its conversation as A reports it. */
 export type Subagent = { readonly name: string; readonly own: SettingRow; readonly row: ConversationRow };
 
 /** What the page knows of a session's agents: the held agent thing, the main conversation's row, the subagents. */
 export type Agents = {
-	readonly agent: SessionAgent;
+	readonly agent: AgentsHeld;
 	readonly main: ConversationKey;
 	/** The main conversation as A reports it (`undefined` before its worker's first report). */
 	readonly mainRow: ConversationRow | undefined;
@@ -32,13 +38,13 @@ export type Agents = {
 
 /** Session `session`'s agents (see the file's head); `undefined` while A, its main conversation or its lists load. */
 export function useAgents(session: SessionId): Agents | undefined {
-	const hold = useSessionAgent(session);
+	const hold = useSessionAgent(session, AGENTS_READ);
 	const agent = hold.kind === "ready" ? hold.held : undefined;
 	const settings = agent?.data.settings;
 	const conversations = agent?.data.conversations;
 	const main = agent?.data.main ?? undefined;
-	// The lists' part, made again only when A's lists or its main conversation change (not its model or location), so
-	// the subagents keep one array while they do.
+	// The lists' part, made again only when A's lists or its main conversation change (not at a grant change), so the
+	// subagents keep one array while they do.
 	const listed = useMemo(() => {
 		if (settings === undefined || conversations === undefined || main === undefined) return undefined;
 		const named = new Map<ConversationKey, SettingRow>();

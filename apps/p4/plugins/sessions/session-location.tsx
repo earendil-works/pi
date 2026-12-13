@@ -37,6 +37,8 @@ import { moveWork } from "./move-work.ts";
 import { useSessionAgent } from "./session-agent.ts";
 import styles from "./session-location.module.css";
 
+const NO_READ = [] as const;
+
 /** Where `session`'s main conversation runs, or its `conversation`'s (see the file's head). */
 export function SessionLocationView({
 	session,
@@ -47,7 +49,8 @@ export function SessionLocationView({
 }) {
 	const { t } = useMessages(messages);
 	const where = useConversationLocation(session, conversation);
-	const agent = useSessionAgent(session);
+	// Configure's, and the calls' resource: no member read (the location is `useConversationLocation`'s).
+	const agent = useSessionAgent(session, NO_READ);
 	const held = agent.kind === "ready" ? agent.held : undefined;
 	const configure = held?.can.configure;
 	const machines = useMachines(session);
