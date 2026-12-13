@@ -3452,3 +3452,31 @@ builds it.
        a view reaches the next target (a draft typed into one notebook written into the next); app frames are not
        keyed by their focus. **`useAction(held).run` answers a `Result`** and never throws; its pending and error
        belong to the resource's visit, so a late answer of another target sets nothing shown.
+
+## Several owners (ERNDL-1787, 2026-12-13)
+
+267. DECIDED (Mario, 2026-12-13: "we might want to be able to make more people owners" → "yes, file, have it build";
+     the main session on the plan of [ERNDL-1787 Owners: make more people owners of a
+     Pi](https://linear.app/earendil/issue/ERNDL-1787)): **an owner makes another person an owner, and removes one;
+     the machine's owner stays one.** target-api §10, §11 and §18 state the API; this records why.
+     - **Still no role:** the owner flag stays "who this machine belongs to", now possibly several people, per person
+       (`persons.owner`). Rejected: an owners tick reach (it would add a role kind to ticks). Every reader of the flag
+       asks "is this person an owner" live (`OwnerAccess`, `Me`, the picker, people-managed groups, the people lists,
+       All people), and the World follows a flag turned (219's patch into every people list, a person's change asking
+       their views and lists again), so nothing assumed one owner.
+     - **Where:** `AllPeople.setOwner({ person, owner })`, beside `removePerson`, on the object only owners hold, checked
+       at the write's turn. Rejected: `Person` (its owner holders get no tick; it is the person's own object).
+     - **The row with the flag:** being present everywhere and passing every Private place comes from the owner's
+       Admin row at Pi, not the flag (the rules read rows only). So the row is written with the flag and removed with
+       it in one commit; their other rows stay. Rejected: keeping the row on removal (a former owner would still pass
+       every Private place, and a row saying the owner flag set it would stand on a non-owner).
+     - **The machine's owner stays an owner** (`machineOwnerStays`), so the owner link always signs in an owner; since
+       no owner is removed from the Pi, this one refusal is also the last-owner rule. The machine's owner's id is read
+       from the owner mark once when the store opens: the mark never changes after the first start, so this is no
+       cache of the flag, which is read from the persons rows each time. All people's rows say who it is
+       (`machineOwner`), so the page offers no act that always fails.
+     - **The page:** Make owner and Remove as owner on All people's person sheet, a person's page and Share's person
+       sheet, for owners, on other people's rows only (an owner steps down through another owner; the server doesn't
+       refuse it), each through its question saying what it grants or takes. Messages saying "the owner of this Pi" say
+       "an owner".
+     - **Wire versions:** `AllPeople` 3, `ThingsStore` 14, the local `PiPersonRows` 2. Nothing stored changed shape.

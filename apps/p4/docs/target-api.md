@@ -3336,16 +3336,23 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   thing's go with it.
 - **The owners' people:** `AllPeople {}` (`/v1`, `useAllPeople()` on the page; whole and live, admitted for owners
   only, one of the World's Pi-wide lists as `AllGroups` is) lists every person in the Pi, rows
-  `PiPersonRow { person, name, owner, roles, groups }`: `roles` every role row naming them at a live place
+  `PiPersonRow { person, name, owner, machineOwner, roles, groups }` (`machineOwner`: the machine's owner, whom the
+  owner link signs in as, who stays an owner): `roles` every role row naming them at a live place
   (`{ workspace, place, thing, role, extras }`: the workspace it is set at, or a thing's row at the workspace the thing
   lives in, with that place's name; `role` a rung or None), `groups` the groups they are in, each once
   (`{ group, name, managedBy }`); asked again by any change of role rows, presence (groups and members), names
   (persons made, renamed or gone) or workspaces. Their sign-ins are the sign-in plugin's: `PeopleSignIns {}` (`/v1/sign-in`,
   owners only, followed) answers `people`, one `PersonSignIns { person, count, lastUsedAt }` per person with sign-ins
   (from the sign-ins read whole and live; a Pi's are its people's devices), and the page joins the two by person.
-  `AllPeople`'s methods are the owners' acts on a person, refused at the write's turn unless the caller is an owner
-  (`ownersOnly`) and the person exists and is no owner (`ownerNotRemoved`: an owner, the caller included, is never
-  removed here; one's own sign-ins end on `/me`): `removePerson({ person })` removes them in one commit (their row,
+  `AllPeople`'s methods are the owners' acts on a person, each refused at the write's turn unless the caller is an
+  owner (`ownersOnly`) and the person exists. **`setOwner({ person, owner })`** makes them an owner (`owner: true`) or
+  removes them as one, in one commit with their row at Pi (section 11): on, `(Pi, person, Admin)` written by the system
+  as the owner, replacing any row of theirs there; off, that row goes, every other row of theirs stays; one already so
+  writes nothing. Taking it from the machine's owner is refused (`machineOwnerStays`): the owner link signs in as them,
+  and since no owner is removed from the Pi, there is always one. The owner's powers come and go with it at once: the
+  flag is read live everywhere it is asked (`OwnerAccess`, `Me`, the picker, the people lists), and presence everywhere
+  comes from the row. `removePerson({ person })`, refused also for an owner (`ownerNotRemoved`: an owner, the caller
+  included, is never removed here, first removed as owner; one's own sign-ins end on `/me`), removes them in one commit (their row,
   every role row and group membership naming them, their marks and the invite links they made, revoked; after it the
   plugins' steps for removed persons run, `PersonsRemoved`: the sign-in plugin ends their sign-ins, their links closed),
   while the rows they set for others, the things and sessions they made (reached by the owners from Pi) and whom they
@@ -3354,8 +3361,11 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   removal is `AllPeople`'s, not `Person`'s: a removal ends
   every hold of the person, so a call over one could not answer. This Pi's **All people** (section 20) lists them
   (name; roles and sign-ins in a line); a person's sheet shows their roles by place (each removed there through that
-  place's Share), their groups (opening the group's page), their sign-ins, End sign-ins and Remove from this Pi, each
-  through its question; the person page shows an owner the same roles and acts around the person's groups.
+  place's Share), their groups (opening the group's page), their sign-ins, Make owner or Remove as owner, End sign-ins
+  and Remove from this Pi, each through its question (Make owner's says owners can do everything on the machine,
+  its sign-ins and keys included; Remove as owner's that the Admin role in Pi goes with it, their roles in places stay);
+  none on the reader's own row (an owner steps down through another owner), and on the machine's owner's a line saying
+  they stay one; the person page shows an owner the same roles and acts around the person's groups.
 - **What people see of people** (picker, Share, group members) is checked on the server before search, sort and
   serialization: the picker offers the parties with a role where the caller sees people (and the groups the workspace
   manages); a group's members show to its managers and to members present where it has a role (the same readers
@@ -3368,7 +3378,8 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   declares `admission: obj({})` and is served with `{ admit: admitOwner }` (`/v1/server`): it admits a caller while they
   have the owner flag (`OwnerAccess({ callerKey })`, read live from the things store), and denies every other person, a
   guest, an agent and the server.
-- **Signing in:** the owner link signs in the machine's owner; an invite link makes a person (or adds a signed-in one)
+- **Signing in:** the owner link signs in the machine's owner (the person made at the first start, who stays an owner:
+  `setOwner`); an invite link makes a person (or adds a signed-in one)
   and signs them in. The invite page (at `INVITE_PATH`, which the sign-in plugin serves; its `invite` provider keeps
   only its title and routes nothing under `/_p4/sign-in/`) posts the fragment's token, with the browser's own sign-in as a bearer
   token when it keeps one: a browser signed in as a person who exists gets the role as that person and keeps its sign-in
@@ -3465,7 +3476,8 @@ A **row** is `(place or thing, party, rung, extras?)`: `viewer`, `participant`, 
 here); `extras` are plugin roles (below). A row at a place holds there and below; a row on a thing holds for that thing
 only (its place shows as an inert crumb). One row per party and place or thing. **Private** on a place stops rows from
 above at it; an Admin row from above still passes. **The system writes:** `(Pi, owner, Admin)` with the owner flag
-(locked: only the flag changes it), `(W, maker, Admin)` for a workspace's maker, `(T, maker, Admin)` for a thing's
+(locked: only the flag changes it; `AllPeople.setOwner` writes it with the flag and removes it with the flag, section
+10, so an owner's presence everywhere comes and goes with being one), `(W, maker, Admin)` for a workspace's maker, `(T, maker, Admin)` for a thing's
 maker, `(S, agent:S, Editor)` when session S is made.
 
 ### Who wins
@@ -3582,7 +3594,8 @@ ShareList { workspace, thing? } → whole, one row per party with a row on the p
   { party, name, role, extras, from: place | null, by, inherited: { role, from } | null }
 ```
 
-- `setRole` refuses a workspace-managed group outside its subtree and any change of the owner's Pi row. `role: "none"`
+- `setRole` refuses a workspace-managed group outside its subtree and any change of an owner's Pi row (only
+  `AllPeople.setOwner` writes and removes it, section 10). `role: "none"`
   is "Remove from here". It writes the whole row: Share's role menu sends the rung and the plugin roles (`extras`)
   together, so two people changing one row at once keep the last write ([ERNDL-1579 Share's role menu changes only
   what it names](https://linear.app/earendil/issue/ERNDL-1579), planned: `setRung` and `setExtra`, each changing only
@@ -4440,7 +4453,7 @@ by `PluginPath`, the folder path).
 | `KindMake { kind, ...MakeProps }` *(reference)* | a kind's or workspace kind's make form (its `make` component, given `MakeProps<Input>`: `workspace`, `overrides?`, `blocked`, `onState`, `suggestName`), `kind` by name; nothing for a kind without one (the add sheet makes that one at once) |
 | `AddThing { workspace, kind?, start?, opens?, onAdded, onClose }` (`kind`: a kind or an interface, as list filters take it; no link part: linking is dropped) | the add sheet, one history entry (Back closes it whatever step it shows): **Recommended here** first (what `Recommended` names for this place's workspace kind and the app drawing the page, `useDrawingApp()`, filtered by `makes`: never greyed), then **More**: everything `makes` offers, Places (workspace kinds) and Things apart, things by interface under the owner's heading, each row naming its plugin; where the place's workspace kind folds configuration (`workspacePage`'s `configuration`, section 8: a session), the configuration kinds (no view of their own, `isConfiguration`) not recommended there leave Things for one row after it, "Configuration" with the muted line "Usually set on a place above, so everything below gets it", their count and ▾, opened in place (▴) to their rows (an interface's row there where all its kinds are configuration; the fold is the sheet's own state, kept across its steps, never stored or in the address), a sheet narrowed by `kind` folding nothing; one search over both, ignoring the fold (a configuration kind matching shows in Things, its end "Configuration · <plugin>"); an `override` kind with one from above applying here reads "<Kind> · Override here", its form starting from that one (where every one above is hidden here, a quiet place, the row reads the kind's name alone and its form starts from the kind's defaults: a hidden one is never read). A pick shows the kind's make step in the same sheet (the head with the name renamed in place, the kind's `KindMake` rows, one Make with what is missing; a kind without a form is made at once, named by its kind, and opens), its back control "All kinds" returning to the list; `start: { kind, overrides? }` opens on one kind's form (no list; its back control is Cancel); a refusal shows its text with the form keeping what was typed. Done, with `opens` what was made opens through the view host while the sheet is open (the page takes the sheet's entry: Back from it lands where the person was; a make answered after Back opens nothing), then `onAdded(added)` gets it; without, the sheet closes and `onAdded` gets it: `{ kind: "thing", thing }` or `{ kind: "workspace", workspace }` (made right below) |
 | `HereRows { workspace, rows, tap? }` (ERNDL-1314) | the things living at a place grouped as in Settings (`rows`: its management rows living there, as the caller picks them): by kind (the kinds implementing an interface with a heading as one group under it), the override and one-per-place kinds first, then by title (the one rule, pure over plain data in `/v1/web`: `kindGrouping({ kinds, headingOf, kindTitle, kindIcon, text })` and `groupRows(rows, kindOf, grouping)`, `useKindGrouping()` the page's; the coding rail groups by it too); a group with one thing its row, one with more a row named by the kind or heading folding open in place to its things, as on Settings; a thing's row opens its Settings face (`tap: "settings"`, the default: Settings' rule; a row the reader isn't let in on its sheet), or with `tap: "open"` (a list for opening things: the coding app's Things · N) the thing, either through the view host (`useLinks().open`, so a host providing its own, `ViewHostProvider`, opens it where it shows things: the session's area), and its ⋯ its one sheet. Rows only, placed in a `RowList` |
-| `Share { workspace, thing?, here? }` | the people with a role here (`usePeople`, section 14) and the links: for a Share holder first Add people, Make group (a workspace's), Invite link and Private, so they stay in reach however many parties there are; then one list, one row per party (the owners first, then by role, Admin, Editor, Participant, Viewer, then by name, unnamed agents last: the things plugin's `shareOrder`; with `here`, the people who have the place open now, those first, each with a "here now" dot on their initial, and the reader's row named "(you)"), past eight parties a filter by name above it, the list scrolling in a box of its own, its name opening their page through the view host where that page admits the reader (a party present at the workspace; else text, as an agent's), its role, "from P" for a row from above, "Why?" naming the deciding row and who set it ("Participant, set at Webshop by Badlogic"; a row an invite link wrote: "through an invite link from Ann"); for a Share holder (Admin) a role menu per row (the four rungs, plugin roles under "More roles", Use inherited (its rung from above), Remove from here), a row from above changed by writing one here; each owner marked Owner, locked; Add people (the picker and the agents picker, then a role; a session's agents given a row outside their session say first that the session goes Private, unless it is Private already, Add waiting while that is unknown), Invite link (`Invite`), Private (with a preview of who stops coming in: the rows whose `whenPrivate` is none), and, below the list, the open links, each with the people who came through it and Revoke (asking whether to remove them too). A table on a desktop, a card per party on a phone, menus as sheets there |
+| `Share { workspace, thing?, here? }` | the people with a role here (`usePeople`, section 14) and the links: for a Share holder first Add people, Make group (a workspace's), Invite link and Private, so they stay in reach however many parties there are; then one list, one row per party (the owners first, then by role, Admin, Editor, Participant, Viewer, then by name, unnamed agents last: the things plugin's `shareOrder`; with `here`, the people who have the place open now, those first, each with a "here now" dot on their initial, and the reader's row named "(you)"), past eight parties a filter by name above it, the list scrolling in a box of its own, its name opening their page through the view host where that page admits the reader (a party present at the workspace; else text, as an agent's), its role, "from P" for a row from above, "Why?" naming the deciding row and who set it ("Participant, set at Webshop by Badlogic"; a row an invite link wrote: "through an invite link from Ann"); for a Share holder (Admin) a role menu per row (the four rungs, plugin roles under "More roles", Use inherited (its rung from above), Remove from here), a row from above changed by writing one here; each owner marked Owner, locked; for an owner reading a person's row, Make owner or Remove as owner in its sheet (`AllPeople.setOwner` through its question, as on All people's person sheet, section 10); Add people (the picker and the agents picker, then a role; a session's agents given a row outside their session say first that the session goes Private, unless it is Private already, Add waiting while that is unknown), Invite link (`Invite`), Private (with a preview of who stops coming in: the rows whose `whenPrivate` is none), and, below the list, the open links, each with the people who came through it and Revoke (asking whether to remove them too). A table on a desktop, a card per party on a phone, menus as sheets there |
 | `PersonDetails { person }` | a person's details for themself and the owners (section 10): their name with Rename for themself (the Settings view's field: a save's answer keeps text typed after Save), their groups (one row per group: who manages it, how they came in); nothing for anyone else (it holds `Person` only for the person themself or an owner). The person page (`pi.things.person`) and `/me` show it |
 | `PersonName { person }` | `PersonDetails`' name part alone: the person's name with Rename, for themself; nothing for anyone else. Your page draws it |
 | `RailView { model }`, `RailRowView { row, model }` | the coding app's views of its rail over its headless model (section 20), replaceable like any token |
