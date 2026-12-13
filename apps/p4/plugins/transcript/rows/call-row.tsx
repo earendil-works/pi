@@ -66,10 +66,13 @@ function CardBody({ card, call }: { readonly card: ToolCard; readonly call: Tool
 /** The generic detail: the arguments, then the result (`CallResult`). */
 function GenericDetail({ call }: { readonly call: ToolCall }) {
 	const { t } = useMessages(messages);
-	const args = call.args.kind === "object" ? JSON.stringify(call.args.value, null, 2) : call.args.text;
+	const args =
+		call.args.kind === "object"
+			? { code: JSON.stringify(call.args.value, null, 2), language: "json" }
+			: { code: call.args.text };
 	return (
 		<div className={styles.cardDetail}>
-			<CodeSection label={t("arguments")} code={{ code: args }} />
+			<CodeSection label={t("arguments")} code={args} />
 			<CallResult call={call} />
 		</div>
 	);

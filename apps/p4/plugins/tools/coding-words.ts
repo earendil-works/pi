@@ -5,16 +5,21 @@
 // last output line, a read's lines, a file's path; a file tool's known failure in its words: "No such file:
 // server/secrets.json"); a failed command's word ("exit 1", "timed out", "aborted"; a script's command's from the error
 // code mode keeps of it); a run's summary per tool ("Ran 2 commands"); and what the steps' details show
-// (`command-detail.tsx`, `file-details.tsx`): a command's errors, a write's content in its language, an edit's changes
-// (Durable's diff once done, else the replacements asked for, read as Durable reads them), a failure's error. The cards
-// are joined in `coding-cards.tsx`.
+// (`command-detail.tsx`, `file-details.tsx`): a command's errors, a write's content in its file's language (a read's
+// output too), an edit's changes (Durable's diff once done, else the replacements asked for, read as Durable reads them)
+// in its file's, a failure's error. The cards are joined in `coding-cards.tsx`.
 
 import type { MessageData } from "@earendil-works/p4/v1";
+import { codeLanguage } from "@earendil-works/p4/v1/web";
 import type { CallStatus, CardCall, Label, StepCode, ToolCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
+import type { DiffForm } from "./diff-lines.tsx";
 import { messages } from "./messages.ts";
 
-/** A coding tool's card's words, description, failure and input. */
-export type CodingWords = Pick<ToolCard, "describe" | "running" | "description" | "failure" | "summary" | "input">;
+/** A coding tool's card's words, description, failure, input and its output's language. */
+export type CodingWords = Pick<
+	ToolCard,
+	"describe" | "running" | "description" | "failure" | "summary" | "input" | "outputLanguage"
+>;
 
 /** Whether a call failed: an error, or cut by a restart. */
 export function callFailed(status: CallStatus): boolean {
@@ -69,7 +74,10 @@ export function commandErrors(call: ToolCall): string | undefined {
 	return errors.length === 0 ? undefined : errors.map((each) => each.message).join("\n");
 }
 
-/** read's words: "Read" the file's name; described by the lines it read, else by its path; no input. */
+/**
+ * read's words: "Read" the file's name; described by the lines it read, else by its path; no input; its output in the
+ * file's language.
+ */
 export const readWords: CodingWords = {
 	describe: (call) => ({ label: fileLabel(call, "read", "cardRead") }),
 	running: (call) => fileLabel(call, "read", "cardReading"),
@@ -77,6 +85,7 @@ export const readWords: CodingWords = {
 	summary: (count) => ({ message: messages.message("readFiles", count), count }),
 	// Its path is its description, what it read its output.
 	input: () => null,
+	outputLanguage: (call) => codeLanguage(pathOf(call) ?? ""),
 };
 
 /** write's words: "Wrote" the file's name, described by its path. Its step shows its content (`file-details.tsx`). */
@@ -95,24 +104,30 @@ export const editWords: CodingWords = {
 	summary: (count) => ({ message: messages.message("editedFiles", count), count }),
 };
 
-/** A write's content in the file's language; none without one. */
+/** A write's content in the file's language (none for a file without one); none without content. */
 export function writtenContent(call: ToolCall): StepCode | undefined {
 	const content = stringArg(call, "content");
 	if (content === undefined) return undefined;
-	const language = LANGUAGES[extensionOf(pathOf(call) ?? "")];
+	const language = codeLanguage(pathOf(call) ?? "");
 	return language === undefined ? { code: content } : { code: content, language };
 }
+
+/** An edit's changes: code, a diff in the edit's file's language when it is one (`diff`, its lines' form). */
+export type Changes = StepCode & { readonly diff?: DiffForm };
 
 /**
  * An edit's changes: once done, what changed in the file (Durable's display diff: line numbers, context); while it runs
  * or once it failed, the replacements it asked for as a diff, read as Durable reads them; arguments it couldn't read
  * as such, as they are (JSON).
  */
-export function editChanges(call: ToolCall): StepCode | undefined {
+export function editChanges(call: ToolCall): Changes | undefined {
+	const language = codeLanguage(pathOf(call) ?? "");
 	const changed = changedOf(call);
-	if (changed !== undefined) return { code: changed, language: "diff" };
+	if (changed !== undefined)
+		return { code: changed, diff: "numbered", ...(language === undefined ? {} : { language }) };
 	const edits = editsOf(call);
-	if (edits.length > 0) return { code: edits.map(diffOf).join("\n"), language: "diff" };
+	if (edits.length > 0)
+		return { code: edits.map(diffOf).join("\n"), diff: "signed", ...(language === undefined ? {} : { language }) };
 	if (call.args.kind === "cut") return { code: call.args.text };
 	return Object.keys(call.args.value).length === 0
 		? undefined
@@ -202,31 +217,6 @@ function linesOf(call: ToolCall): MessageData | undefined {
 	if (limit === undefined) return offset === undefined ? undefined : messages.message("readFrom", offset);
 	const from = offset ?? 1;
 	return messages.message("readLines", from, from + limit - 1);
-}
-
-/** Languages by a file's extension: a few common ones. */
-const LANGUAGES: Readonly<Record<string, string>> = {
-	ts: "typescript",
-	tsx: "typescript",
-	mts: "typescript",
-	js: "javascript",
-	jsx: "javascript",
-	mjs: "javascript",
-	json: "json",
-	md: "markdown",
-	css: "css",
-	html: "html",
-	py: "python",
-	sh: "bash",
-	rs: "rust",
-	go: "go",
-};
-
-/** A path's extension, lowercased ("" without one). */
-function extensionOf(path: string): string {
-	const name = path.split("/").at(-1) ?? "";
-	const dot = name.lastIndexOf(".");
-	return dot <= 0 ? "" : name.slice(dot + 1).toLowerCase();
 }
 
 /** One replacement of an edit. */

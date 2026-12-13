@@ -32,6 +32,22 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
   shows its source (a formula its TeX, code without colors, a diagram its source), and Elanor reports the error; the
   next use attempts the load again (`test/engines.test.ts` blocks each library's request in Chromium and checks that
   the next use imports it anew).
+- Code outside Markdown (a tool's step, a file's text): `CodeText { code, language }` (`/v1/web`) inside your `<pre>`
+  or `<code>`, which gives the font and the wrapping; `codeLanguage(name)` reads a file's language from its name. It
+  colors with the same Shiki (the engines' second face, `src/web/engines.ts`), plain until it and the grammar load, in
+  a language it doesn't color and after a failed load (reported, loaded again at the next use). Only the lines on
+  screen take spans: the lines go in blocks of 64 and a block is colored once it shows. Measured on a 1 MB TypeScript
+  file in Chromium: colored whole, 233k spans, 480 MB of DOM and every later layout 0.2 s (desktop) to 1.8 s (phone);
+  colored where it shows, 2k nodes and 33 MB, as plain text. The lines above a block shown still tokenize (a grammar
+  reads from the start), a task of about 10 ms at a time, the grammar's state kept every block, so jumping to the end
+  of that file colors it 0.7 s later without blocking the page. Lines with colors you gather yourself (a diff's two
+  sides, `plugins/tools/diff-lines.tsx`): `useCodeColors(code, language, shown)` and `CodeLines`.
+
+  ```tsx
+  <pre className={styles.text}>
+  	<CodeText code={text} language={codeLanguage(file.name)} />
+  </pre>
+  ```
 
 A kind's view gets `ThingViewProps<K, R, P>` (`{ workspace, thing, held, route }`): `held` is the thing as the person
 reads it, with the members the registration's `read` names. `thingPage` holds it, keys the view by its target (another

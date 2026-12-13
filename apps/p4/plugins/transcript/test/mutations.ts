@@ -675,6 +675,14 @@ const MUTATIONS: readonly Mutation[] = [
 		// No chip ever comes: the case waits for it until its timeout.
 		fails: "test timed out",
 	},
+	{
+		rule: "a failed call's error is never colored as its output's language",
+		file: "plugins/transcript/call-step.ts",
+		find: "const language = callFailed(tool.status) ? undefined : card?.outputLanguage?.(tool);",
+		replace: "const language = card?.outputLanguage?.(tool);",
+		tests: ["plugins/transcript/test/call-step.test.ts"],
+		fails: "a failure's error in no language",
+	},
 ];
 
 await mutate(MUTATIONS);

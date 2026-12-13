@@ -1196,6 +1196,46 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/runner/test/runner.test.ts"],
 		fails: "the workers' compile cache is in the Pi's cache directory",
 	},
+	{
+		rule: "code colors: a block is colored only once it shows, the first until told",
+		file: "src/api/v1/web/code-colors.ts",
+		find: "const to = shown?.to ?? BLOCK_LINES;",
+		replace: "const to = shown?.to ?? Number.POSITIVE_INFINITY;",
+		tests: ["test/code-colors.test.tsx"],
+		fails: "a block not shown stays plain",
+	},
+	{
+		rule: "code colors: a task ends after about TASK_MS, the page's turn between",
+		file: "src/api/v1/web/code-colors.ts",
+		find: "} while (at < to && performance.now() - started < TASK_MS);",
+		replace: "} while (at < to);",
+		tests: ["test/code-colors.test.tsx"],
+		fails: "colored in 1 tasks",
+	},
+	{
+		rule: "code colors: a window starts from the nearest state kept above it",
+		file: "src/api/v1/web/code-colors.ts",
+		find: "const block = Math.min(Math.floor(from / BLOCK_LINES), marks.states.length - 1);",
+		replace: "const block = 0;",
+		tests: ["test/code-colors.test.tsx"],
+		fails: "from the state kept above its window",
+	},
+	{
+		rule: "code colors: a kept state holds only for code with its lines whole",
+		file: "src/api/v1/web/code-colors.ts",
+		find: 'if (run.code[end] === "\\n" && run.code.startsWith(before.code.slice(0, end)))',
+		replace: "if (run.code.startsWith(before.code.slice(0, end)))",
+		tests: ["test/code-colors.test.tsx"],
+		fails: "a line grown before a kept state: from the state before it",
+	},
+	{
+		rule: "code colors: a kept state holds only for code that starts with its lines",
+		file: "src/api/v1/web/code-colors.ts",
+		find: 'if (run.code[end] === "\\n" && run.code.startsWith(before.code.slice(0, end)))',
+		replace: 'if (run.code[end] === "\\n")',
+		tests: ["test/code-colors.test.tsx"],
+		fails: "a line changed above every kept state: from the start",
+	},
 ];
 
 await mutate(MUTATIONS);

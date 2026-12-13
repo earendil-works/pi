@@ -1,23 +1,26 @@
 // A labelled block of code in a coding tool's step (a command's terminal, an edit's changes, a write's content, an
 // error), with the steps view's look: its label with a copy button at the row's end, the code with its long lines
 // wrapped (nothing scrolls sideways), a failure's error on the negative fill, a diff's added and removed lines on the
-// positive and negative fills. Longer code is cut to its first lines (`keep: "start"`) or its last
+// positive and negative fills (`diff-lines.tsx`), code in a language colored where it shows. Longer code is cut to its first lines (`keep: "start"`) or its last
 // (`keep: "end"`, a command's output, its prompt line above them) until "Show all N lines" opens the rest in place: cut
 // by lines and by the box's height alike (one long line wraps to many), and only the lines the closed box can show are
 // drawn (a 50 KB line or a 2,000-line diff draws no more than fits). Copy copies the code as given.
 
 import { Button, CodeSnippet, CopyButton } from "@earendil-works/elanor-react";
-import { useMessages } from "@earendil-works/p4/v1/web";
+import { CodeText, useMessages } from "@earendil-works/p4/v1/web";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./code-block.module.css";
+import { type DiffForm, DiffLines } from "./diff-lines.tsx";
 import { messages } from "./messages.ts";
 
 /** What a block shows: its label and code, and how it is cut. */
 export type CodeBlockProps = {
 	readonly label: string;
 	readonly code: string;
-	/** `diff`: its lines marked by their first character. */
+	/** The language the code is in (a diff's: its file's), colored where it shows; left out: plain. */
 	readonly language?: string;
+	/** A diff, its lines in this form: each marked as added, removed, a hunk's head or context. */
+	readonly diff?: DiffForm;
 	/** A failure's error: marked in the negative colour. */
 	readonly error?: boolean;
 	/** Which end of the code a cut keeps. */
@@ -39,7 +42,7 @@ const DRAWN = 4096;
 
 /** `props`' block. */
 export function CodeBlock(props: CodeBlockProps) {
-	const { label, code, language, error, keep, prompt, copy } = props;
+	const { label, code, language, diff, error, keep, prompt, copy } = props;
 	const { t } = useMessages(messages);
 	const lines = useMemo(() => linesOf(code), [code]);
 	const [open, setOpen] = useState(false);
@@ -48,6 +51,7 @@ export function CodeBlock(props: CodeBlockProps) {
 	const inner = useRef<HTMLSpanElement>(null);
 	const shown = SHOWN[keep];
 	const drawn = useMemo(() => (open ? { lines, cut: false } : preview(lines, keep)), [open, lines, keep]);
+	const drawnCode = useMemo(() => drawn.lines.join("\n"), [drawn]);
 	// Measured, not counted: a long line wraps to many. Watched while closed, as live output grows it and a narrower
 	// pane wraps it to more rows.
 	useLayoutEffect(() => {
@@ -72,7 +76,7 @@ export function CodeBlock(props: CodeBlockProps) {
 				<span className={styles.label}>{label}</span>
 				<CopyButton value={copy ?? code} aria-label={t("copy")} density="compact" />
 			</span>
-			<CodeSnippet className={styles.snippet} data-language={language}>
+			<CodeSnippet className={styles.snippet} data-language={diff === undefined ? language : "diff"}>
 				{prompt === undefined ? null : (
 					<span className={styles.prompt} data-tools-code-prompt="">
 						<span className={styles.sign} aria-hidden="true">
@@ -88,7 +92,11 @@ export function CodeBlock(props: CodeBlockProps) {
 					data-tools-code-state={open ? "open" : cut ? "cut" : "whole"}
 				>
 					<span ref={inner} className={styles.lines} data-tools-code-lines="">
-						{language === "diff" ? <DiffLines lines={drawn.lines} /> : drawn.lines.join("\n")}
+						{diff === undefined ? (
+							<CodeText code={drawnCode} language={language} />
+						) : (
+							<DiffLines lines={drawn.lines} form={diff} language={language} />
+						)}
 					</span>
 				</span>
 			</CodeSnippet>
@@ -134,22 +142,4 @@ function preview(lines: readonly string[], keep: "start" | "end"): { lines: read
 		left -= part.length;
 	}
 	return { lines: keep === "start" ? kept : kept.reverse(), cut };
-}
-
-/** A diff's lines, each marked as added (`+`), removed (`-`), a hunk's head (`@@`) or context. */
-function DiffLines({ lines }: { readonly lines: readonly string[] }) {
-	return lines.map((line, index) => (
-		// biome-ignore lint/suspicious/noArrayIndexKey: a diff's lines never move.
-		<span key={index} className={styles.diffLine} data-diff={diffKind(line)}>
-			{line}
-		</span>
-	));
-}
-
-/** How a diff's line changed the file, by its first character. */
-function diffKind(line: string): "add" | "remove" | "hunk" | "same" {
-	if (line.startsWith("@@")) return "hunk";
-	if (line.startsWith("+")) return "add";
-	if (line.startsWith("-")) return "remove";
-	return "same";
 }

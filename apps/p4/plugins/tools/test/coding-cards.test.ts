@@ -7,7 +7,8 @@
 // block: the command once, its output's last ten lines (as written: empty lines and trailing spaces kept) until "Show
 // all N lines", a timeout's reason under it in the negative colour, a spilled output's file in a quiet line, its word
 // and time at the end of its title's line; an edit's step shows its Changes as a diff (added and removed lines marked,
-// a closed preview drawing only the lines it shows), a write's its Content, neither the tool's sentence. Shots in
+// a closed preview drawing only the lines it shows), a write's its Content, each colored in its file's language,
+// neither the tool's sentence. Shots in
 // `SHOTS` (`coding-cards-<case>-<width>`). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -348,6 +349,14 @@ for (const viewport of [PHONE, DESKTOP]) {
 					),
 					false,
 				);
+				// Colored in the files' languages: JavaScript's `import` in the diff, TypeScript's `export` in the content.
+				for (const [index, word] of [
+					[0, "import"],
+					[1, "export"],
+				] as const)
+					await page.browser.wait(
+						`[...document.querySelectorAll('${step(index)} [data-tools-code-lines] span[style]')].some((span) => span.textContent === "${word}" && span.style.color.includes("keyword"))`,
+					);
 				await page.browser.settled("[data-transcript-steps]");
 				await page.browser.screenshot(join(SHOTS, `coding-cards-changes-${width}.png`));
 				noErrors(w);

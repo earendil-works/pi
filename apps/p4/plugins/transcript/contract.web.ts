@@ -423,6 +423,11 @@ export type ToolCard = {
 	/** What the call gave back, as code, in its step; `null`: nothing. Left out: its text output. */
 	output?(call: ToolCall): StepCode | null;
 	/**
+	 * The language its text output is in, colored in its step (a read's: its file's, `codeLanguage`); left out or
+	 * `undefined`: plain. Not for a card's own `output`, nor a failure's error.
+	 */
+	outputLanguage?(call: ToolCall): string | undefined;
+	/**
 	 * What its step shows below its input in place of its output (a script's calls). Also drawn for a script's call of
 	 * the tool whose arguments are whole and whose card has no `CallDetail`, given as a call of the run: no diagnostics
 	 * or images, `details` only while it runs, its error as its output once it failed.

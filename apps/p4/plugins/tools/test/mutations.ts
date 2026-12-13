@@ -281,6 +281,15 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/files/test/pane.test.ts"],
 		fails: "@@a.txt",
 	},
+	{
+		rule: "a diff's context line is colored as the new side has it",
+		file: `${T}/diff-lines.tsx`,
+		find: "if (line.new !== undefined) return added.lines[line.new - added.from];",
+		replace:
+			"if (line.old !== undefined) return old.lines[line.old - old.from];\n\tif (line.new !== undefined) return added.lines[line.new - added.from];",
+		tests: [`${T}/test/code-block.test.tsx`],
+		fails: "a context line reads as the new side has it",
+	},
 ];
 
 await mutate(MUTATIONS);

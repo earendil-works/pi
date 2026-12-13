@@ -31,6 +31,7 @@ import {
 	useAllInviteLinks,
 	useAllPeople,
 	useArchived,
+	useCodeColors,
 	useComponent,
 	useDialog,
 	useDrawingApp,
@@ -183,6 +184,13 @@ const useNoValue = (): number | undefined => undefined;
 
 const FIRST = 0;
 
+/**
+ * The code `useCodeColors` reads, in a language Shiki doesn't color, and its lines shown: colors arriving while the
+ * bumps run are a change, not a new answer for nothing.
+ */
+const CODE = "export const a = 1;";
+const SHOWN = { from: 0, to: 64 } as const;
+
 /** What the workspace fixtures read. */
 const INFO = ["info"] as const;
 
@@ -201,6 +209,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useAllInviteLinks: () => useAllInviteLinks(),
 	useAllPeople: () => useAllPeople(),
 	useArchived: ({ w }) => useArchived(w),
+	useCodeColors: () => useCodeColors(CODE, "txt", SHOWN),
 	useComponent: () => useComponent(PageView),
 	useConversationLocation: ({ session }) => useConversationLocation(session, undefined),
 	useDialog: () => useDialog(onClose),
