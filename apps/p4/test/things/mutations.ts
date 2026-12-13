@@ -722,7 +722,8 @@ const MOVED_IN: readonly Mutation[] = [
 		find: CHORD_REACT_EXPORTS,
 		replace: brokenUseEvents({ guard: "" }),
 		tests: [HOOKS.events],
-		fails: "reading 'on'",
+		// The probe holding no member breaks (`member.on` of none) and never says it holds none.
+		fails: 'data-listener=\\"a\\"][data-member=\\"false\\"]',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: unmounting stops useEvents",
@@ -1080,6 +1081,7 @@ const RESHAPED: Mutation[] = [
 		find: 'if (held === "unavailable" || held === "failed" || info?.present === false) return DENIED;',
 		replace: 'if (held === "unavailable" || held === "failed") return DENIED;',
 		tests: ["plugins/things/test/page-view.test.ts"],
+		fails: "an inert target keeps its address",
 	},
 	{
 		rule: "a people picker is not asked by its own workspace's access rows (a thing's switch there)",
