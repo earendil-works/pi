@@ -28,7 +28,7 @@ export async function signInWorld(
 	const w = await world(
 		context,
 		[{ name: "pi.server", facet: base }, { name: "pi.signed-in", facet: SIGNED_IN }, SIGN_IN, ...more],
-		{ http: true, ...(at === undefined ? {} : { at }) },
+		at === undefined ? {} : { at },
 	);
 	return Object.assign(w, { closed });
 }
