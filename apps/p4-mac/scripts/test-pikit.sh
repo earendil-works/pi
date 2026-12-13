@@ -11,7 +11,7 @@
 #   scripts/test-pikit.sh [swift test arguments]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-paths=(PiKit App UITests scripts)
+paths=(PiKit App UITests AppTests scripts)
 log="$(mktemp)"
 lint="$(mktemp)"
 trap 'rm -f "$log" "$lint"' EXIT

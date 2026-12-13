@@ -36,6 +36,7 @@
 			targets = (
 				275A2BA0B763AC5A8BBDAB20 /* Pi */,
 				F182C68AEA99A1C38A17F51A /* PiUITests */,
+				D251214AE5225382AF7D707C /* PiAppTests */,
 			);
 		};
 		0268528A642DA14C7C2404B5 = {isa = XCConfigurationList; buildConfigurations = (52FBD80C3C6225099C7C8153, 311CD7BB5082F3ED05A24535); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
@@ -58,6 +59,7 @@
 			children = (
 				9BE6D41EC2D8F829FC868527 /* App */,
 				15E745DD5FB653C63853F0A4 /* UITests */,
+				7D192AC576D4C9A9B4AF3DF6 /* AppTests */,
 				6842EC9855135FDFD673EE72 /* PiKit */,
 				6A7763F5ED0D0099675F09D5 /* Config */,
 				A2677FBEEC09B377FE1C5325 /* Products */,
@@ -68,6 +70,7 @@
 		// App/Info.plist is merged into the app's Info.plist (INFOPLIST_FILE), not copied as a resource.
 		C41F2A9E7B5D3E8061A4F2D7 /* Not in the Pi target */ = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Info.plist); target = 275A2BA0B763AC5A8BBDAB20 /* Pi */; };
 		15E745DD5FB653C63853F0A4 /* UITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = UITests; sourceTree = "<group>"; };
+		7D192AC576D4C9A9B4AF3DF6 /* AppTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = AppTests; sourceTree = "<group>"; };
 		6842EC9855135FDFD673EE72 /* PiKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = PiKit; sourceTree = "<group>"; };
 		6A7763F5ED0D0099675F09D5 /* Config */ = {
 			isa = PBXGroup;
@@ -75,6 +78,7 @@
 				41E3CAB06BF4EFC5876B4E78 /* Shared.xcconfig */,
 				EED163DEB1E1AE5C48601FC4 /* App.xcconfig */,
 				87256DD5C86D47D261271FA3 /* UITests.xcconfig */,
+				704F425C5AC717C6D10899DB /* AppTests.xcconfig */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -82,17 +86,20 @@
 		41E3CAB06BF4EFC5876B4E78 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
 		EED163DEB1E1AE5C48601FC4 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
 		87256DD5C86D47D261271FA3 /* UITests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = UITests.xcconfig; sourceTree = "<group>"; };
+		704F425C5AC717C6D10899DB /* AppTests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = AppTests.xcconfig; sourceTree = "<group>"; };
 		A2677FBEEC09B377FE1C5325 /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				CB1A0A72A73515680C2DF0D8 /* Pi.app */,
 				9EBA34FED4959A5240D2206B /* PiUITests.xctest */,
+				8AF99DB193FBFE00BA8E891A /* PiAppTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
 		CB1A0A72A73515680C2DF0D8 /* Pi.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pi.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9EBA34FED4959A5240D2206B /* PiUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PiUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8AF99DB193FBFE00BA8E891A /* PiAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PiAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 
 /* The package */
 		BDBC9CEC462D3CD9D1E73E3C /* XCLocalSwiftPackageReference "PiKit" */ = {isa = XCLocalSwiftPackageReference; relativePath = PiKit; };
@@ -180,6 +187,46 @@
 		6DC60D00028DF86116CD4704 /* Release */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 87256DD5C86D47D261271FA3 /* UITests.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+
+/* Packaged-app test target: no target application, as it launches a packaged app by its path */
+		D251214AE5225382AF7D707C /* PiAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E3CFCDBCEA8CAFB699846DD3;
+			buildPhases = (
+				7D13F9C48453436859F5570F /* Sources */,
+				D5CAB370D0DC3F1275F0C316 /* Frameworks */,
+				CB2E35DB1D2995909D14652E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				7D192AC576D4C9A9B4AF3DF6 /* AppTests */,
+			);
+			name = PiAppTests;
+			productName = PiAppTests;
+			productReference = 8AF99DB193FBFE00BA8E891A /* PiAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		7D13F9C48453436859F5570F = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		D5CAB370D0DC3F1275F0C316 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		CB2E35DB1D2995909D14652E = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		E3CFCDBCEA8CAFB699846DD3 = {isa = XCConfigurationList; buildConfigurations = (0C9AF1074DC4286BA91B3F3C, 961A4FB969CADB3FA5DBECE4); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		0C9AF1074DC4286BA91B3F3C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 704F425C5AC717C6D10899DB /* AppTests.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		961A4FB969CADB3FA5DBECE4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 704F425C5AC717C6D10899DB /* AppTests.xcconfig */;
 			buildSettings = {
 			};
 			name = Release;

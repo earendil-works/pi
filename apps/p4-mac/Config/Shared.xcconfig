@@ -1,5 +1,5 @@
-// The build settings both targets share. The project file sets none: its targets are based on App.xcconfig and
-// UITests.xcconfig, which include this. Anything not set there or here is Xcode's default.
+// The build settings the targets share. The project file sets none: its targets are based on App.xcconfig,
+// UITests.xcconfig and AppTests.xcconfig, which include this. Anything not set there or here is Xcode's default.
 
 SDKROOT = macosx
 // The current macOS and the one before (ERNDL-1084): SwiftUI's WebView is there from 26.0, and p4's page needs WebKit
