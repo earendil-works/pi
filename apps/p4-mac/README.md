@@ -39,13 +39,13 @@ xcrun swift-format format -i -r PiKit App UITests scripts         # applies the 
 
 The UI tests start their own p4 from this checkout's source, one per test class (`UITests/Support/P4.swift`; after
 `npm ci --ignore-scripts && npm run build` at the root), on the Node `P4_NODE` names, else Homebrew's: the tests'
-runner has launchd's `PATH`. Give it to xcodebuild as `TEST_RUNNER_P4_NODE=<path>`, to ⌘U as `P4_NODE` in the scheme's
-or the test plan's environment. Each p4 runs in a home of its own, `/tmp/p4ui-XXXX`, and the app is launched with it
-(`CFFIXED_USER_HOME`), so it shows that p4's default Pi; user defaults do not follow it, so the tests refuse a stored
-`PiDataDirectory`. p4 ends with the tests' runner, also when the run is interrupted or killed; the runner is
-unsandboxed for that (`Config/UITestRunner.entitlements`). The test plan (`TestPlans/UITests.xctestplan`) gives each
-test 5 minutes. One UI-test run at a time: a second one at once fails (the screen, automation mode) and leaves nothing
-behind.
+runner has launchd's `PATH`. Give it to xcodebuild as `TEST_RUNNER_P4_NODE=<path>` in its environment, to ⌘U as
+`P4_NODE` in the scheme's or the test plan's environment. Each p4 runs in a home of its own, `/tmp/p4ui-XXXX`, and the
+app is launched with it (`CFFIXED_USER_HOME`), so it shows that p4's default Pi; user defaults do not follow it, so the
+tests refuse a stored `PiDataDirectory`. p4 ends with the tests' runner, also when the run is interrupted or killed;
+the runner is unsandboxed for that (`Config/UITestRunner.entitlements`). The test plan (`TestPlans/UITests.xctestplan`)
+gives each test 5 minutes. One UI-test run at a time: a second one at once fails (the screen, automation mode) and
+leaves nothing behind.
 
 A run ended mid-test can leave testmanagerd (XCTest's per-user daemon) not answering: the next run fails with "Timed
 out … while initiating control session with daemon" or "The test runner hung before establishing connection". Once no

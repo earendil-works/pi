@@ -4,7 +4,7 @@ import XCTest
 
 /// p4 servers from this checkout, one per Pi, in a home of their own, which end with the test runner.
 ///
-/// Each runs `apps/p4`'s source (`src/bin.ts`) under one shell wrapper whose stdin the runner holds. When the runner
+/// Each runs `apps/p4`'s source (`src/bin.ts`) under one bash wrapper whose stdin the runner holds. When the runner
 /// ends in any way, SIGKILL included, the pipe ends: the wrapper sends the servers the SIGTERM they close on, kills
 /// those still running 30 s later, and removes their home. That home is a short root under /tmp, as a socket's
 /// path has at most 103 bytes. So a Pi named `name` is at `<root>/Library/Application Support/Pi/Pis/<name>`, where
@@ -22,14 +22,31 @@ final class P4 {
 		self.input = input
 	}
 
-	/// How long the Pis have to print their port lines.
-	private static let startLimit: TimeInterval = 60
+	/// How long the Pis have to print their port lines, over both tries.
+	private static let startLimit: TimeInterval = 120
 
 	/// Starts a server for each of the Pis named `pis` and waits until each listens: it printed its port line.
 	///
-	/// - Throws: `Failure` when one did not listen within `startLimit`, with the servers' error output; on a failure
-	///   nothing it started is left.
+	/// Tries twice, as p4 exits when its owner link's ask times out, which it may under load; both tries share one
+	/// deadline, so a test that starts p4 still fits its time allowance.
+	///
+	/// - Throws: `Failure` when one did not listen in time, with the servers' error output; on a failure nothing it
+	///   started is left.
 	static func start(pis: [String]) async throws -> P4 {
+		let deadline = Date.now.addingTimeInterval(startLimit)
+		do {
+			return try await start(pis: pis, until: deadline)
+		} catch {
+			guard Date.now < deadline else { throw error }
+			return try await start(pis: pis, until: deadline)
+		}
+	}
+
+	/// Starts the servers once and waits until each listens, or until `deadline`.
+	///
+	/// A server that ends while another still starts is seen only at the deadline: the output ends with the last
+	/// server, and bash 3.2 has no `wait -n`.
+	private static func start(pis: [String], until deadline: Date) async throws -> P4 {
 		let node = try node()
 		let root = try makeRoot()
 		let input = Pipe()
@@ -37,45 +54,51 @@ final class P4 {
 		let listening = Listening(count: pis.count)
 		output.fileHandleForReading.readabilityHandler = { listening.read($0) }
 		let wrapper = Process()
-		wrapper.executableURL = URL(filePath: "/bin/sh")
+		wrapper.executableURL = URL(filePath: "/bin/bash")
 		wrapper.arguments = ["-c", wrapperScript, "p4", root.path, node, bin] + pis
 		// The login session's variables only: the runner's XCTest, DYLD and debugging ones are not p4's.
 		let session: Set = ["PATH", "USER", "LOGNAME", "SHELL", "TMPDIR"]
 		wrapper.environment = ProcessInfo.processInfo.environment.filter { session.contains($0.key) }
 		wrapper.standardInput = input
 		wrapper.standardOutput = output
-		try wrapper.run()
+		do {
+			try wrapper.run()
+		} catch {
+			// No wrapper to remove the root.
+			try? FileManager.default.removeItem(at: root)
+			throw error
+		}
 		print("p4 wrapper \(wrapper.processIdentifier) in \(root.path)")
 		let p4 = P4(root: root, wrapper: wrapper, input: input)
-		let waited = await XCTWaiter.fulfillment(of: [listening.expectation], timeout: startLimit)
+		let waited = await XCTWaiter.fulfillment(of: [listening.expectation], timeout: deadline.timeIntervalSinceNow)
 		if waited == .completed, listening.listens { return p4 }
 		let errors = p4.errors
 		p4.end()
-		throw Failure(
-			waited == .completed ? "p4 ended: \(errors)" : "p4 did not listen within \(Int(startLimit)) s: \(errors)")
+		throw Failure(waited == .completed ? "p4 ended: \(errors)" : "p4 did not listen in time: \(errors)")
 	}
 
-	/// The wrapper, run as `sh -c <script> p4 <root> <node> <bin> <pi>…`.
+	/// The wrapper, run as `bash -c <script> p4 <root> <node> <bin> <pi>…`.
 	///
 	/// The servers' stdin is /dev/null, as a background job's; once they started, the wrapper writes nothing to the
-	/// runner's pipe, which may be gone. `jobs -p` names only the servers still running, so no signal reaches a pid
-	/// that was reaped and may be another process's by now.
+	/// runner's pipe, which may be gone. They are signalled by job spec (`%1`…), which bash resolves in its own job
+	/// table: a server it already reaped is no longer there, so no signal reaches a pid another process may have now.
 	private static let wrapperScript = #"""
 		root=$1 node=$2 bin=$3
 		shift 3
+		servers=()
 		for pi; do
 			HOME=$root "$node" --conditions=source --disable-warning=ExperimentalWarning "$bin" server --pi "$pi" \
 				--port 0 2>>"$root/stderr" &
+			servers+=("%$((${#servers[@]} + 1))")
 		done
 		exec >/dev/null 2>&1
 		cat
-		kill $(jobs -p)
-		n=0
-		while [ -n "$(jobs -p)" ] && [ $n -lt 300 ]; do
+		kill "${servers[@]}"
+		SECONDS=0
+		while [ -n "$(jobs -r)$(jobs -s)" ] && [ $SECONDS -lt 30 ]; do
 			sleep 0.1
-			n=$((n + 1))
 		done
-		kill -KILL $(jobs -p)
+		kill -KILL "${servers[@]}"
 		wait
 		rm -rf "$root"
 		"""#
@@ -90,6 +113,7 @@ final class P4 {
 	///
 	/// First prints what they wrote to stderr, which goes with the root; what they write while closing is not shown.
 	func stop() {
+		let errors = errors
 		if !errors.isEmpty { print("p4's stderr:\n\(errors)") }
 		end()
 	}
@@ -123,7 +147,7 @@ final class P4 {
 	private static func node() throws -> String {
 		let node = ProcessInfo.processInfo.environment["P4_NODE"] ?? "/opt/homebrew/bin/node"
 		guard FileManager.default.isExecutableFile(atPath: node) else {
-			throw Failure("no Node at \(node): set P4_NODE (given to xcodebuild as TEST_RUNNER_P4_NODE)")
+			throw Failure("no Node at \(node): set P4_NODE (to xcodebuild: TEST_RUNNER_P4_NODE in its environment)")
 		}
 		return node
 	}
@@ -131,7 +155,7 @@ final class P4 {
 	/// p4's command in this checkout's source: `apps/p4/src/bin.ts`.
 	private static let bin = URL(filePath: #filePath).appending(path: "../../../../p4/src/bin.ts").standardized.path
 
-	/// Why p4 did not start.
+	/// Why the tests cannot show the Pis.
 	struct Failure: Error, CustomStringConvertible {
 		let description: String
 

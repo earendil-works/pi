@@ -21,15 +21,16 @@ final class PiUITests: XCTestCase {
 
 	/// The p4 this class's tests show: started by its first test, stopped after its last (the class's `tearDown()`).
 	///
-	/// A failed start is not kept: the next test starts it again, as the owner link's ask may time out under load.
+	/// A failed start is not kept: the next test starts it again.
 	private static var p4: P4?
 
 	override func setUp() async throws {
 		continueAfterFailure = false
 		// User defaults do not follow `CFFIXED_USER_HOME`: a stored data directory would show another Pi.
-		XCTAssertNil(
-			UserDefaults(suiteName: "com.earendil.pi.dev")?.string(forKey: "PiDataDirectory"),
-			"the dev app shows a stored data directory: `defaults delete com.earendil.pi.dev PiDataDirectory`")
+		guard UserDefaults(suiteName: "com.earendil.pi.dev")?.string(forKey: "PiDataDirectory") == nil else {
+			throw P4.Failure(
+				"the dev app shows a stored data directory: `defaults delete com.earendil.pi.dev PiDataDirectory`")
+		}
 		if Self.p4 == nil { Self.p4 = try await P4.start(pis: ["default"]) }
 		root = Self.p4?.root
 		launch()
