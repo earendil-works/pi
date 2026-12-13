@@ -31,6 +31,9 @@ export interface CreateAgentSessionRuntimeResult extends CreateAgentSessionResul
  * The factory closes over process-global fixed inputs, recreates cwd-bound
  * services for the effective cwd, resolves session options against those
  * services, and finally creates the AgentSession.
+ *
+ * When a replacement returns a different model runtime, the previous one is
+ * disposed (`ModelRuntime.dispose()`) and must not be returned again.
  */
 export type CreateAgentSessionRuntimeFactory = (options: {
 	cwd: string;

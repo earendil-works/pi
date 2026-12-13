@@ -658,9 +658,9 @@ export class ModelRuntime implements Models {
 
 	/**
 	 * Retire this runtime when a session replaces it: its catalog refreshes and auth resolution stop,
-	 * so it starts no new OAuth refresh. Resolves when credential writes in progress are saved. pi-ai
+	 * so it starts no new OAuth refresh. Resolves when credential writes in progress have finished. pi-ai
 	 * finishes and saves an OAuth refresh whose token request has started even when it is aborted, so
-	 * a rotated refresh token is never lost (#11692).
+	 * exiting after this does not lose a rotated refresh token (#11692).
 	 */
 	dispose(): Promise<void> {
 		this.lifetime.abort();
@@ -911,6 +911,9 @@ export class ModelRuntime implements Models {
 	}
 
 	async refresh(options: ModelsRefreshOptions = {}): Promise<ModelsRefreshResult> {
+		// A catalog refresh resolves (and so refreshes) expired OAuth credentials; it stops with the runtime.
+		const signal = this.withLifetime(options.signal);
+		if (this.lifetime.signal.aborted) return { aborted: true, errors: new Map() };
 		this.config = await ModelConfig.load(this.modelsPath);
 		this.configureRadiusProviders();
 		if (options.providers) {
@@ -919,8 +922,6 @@ export class ModelRuntime implements Models {
 		} else {
 			this.rebuildProviders();
 		}
-		// A catalog refresh resolves (and so refreshes) expired OAuth credentials; it stops with the runtime.
-		const signal = this.withLifetime(options.signal);
 		const refreshOptions = {
 			...options,
 			signal,

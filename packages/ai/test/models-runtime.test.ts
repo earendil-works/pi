@@ -1007,6 +1007,41 @@ describe("Models runtime", () => {
 		expect((await models.getAvailable("ambient")).map((model) => model.provider)).toEqual(["ambient"]);
 	});
 
+	// #11692: a second read inside the check could find an expired OAuth credential written after the
+	// first read and refresh it.
+	it("checks API key auth with the credential it read, without reading it again", async () => {
+		const stored = new InMemoryCredentialStore();
+		await stored.modify("both", async () => ({ type: "oauth", access: "expired", refresh: "refresh", expires: 0 }));
+		let reads = 0;
+		const credentials: CredentialStore = {
+			// The first read misses the OAuth credential, as when it is written between two reads.
+			read: async (providerId, options) => (reads++ === 0 ? undefined : stored.read(providerId, options)),
+			list: (options) => stored.list(options),
+			modify: (providerId, fn, options) => stored.modify(providerId, fn, options),
+			delete: (providerId, options) => stored.delete(providerId, options),
+		};
+		let refreshes = 0;
+		const models = createModels({ credentials });
+		models.setProvider(
+			testProvider({
+				id: "both",
+				auth: {
+					apiKey: envKeyAuth("env-key"),
+					oauth: testOAuth({
+						refresh: async (credential) => {
+							refreshes++;
+							return credential;
+						},
+					}),
+				},
+			}),
+		);
+
+		expect(await models.checkAuth("both")).toEqual({ source: "env", type: "api_key" });
+		expect(reads).toBe(1);
+		expect(refreshes).toBe(0);
+	});
+
 	it("runs provider login and logout through the credential store", async () => {
 		const credentials = new InMemoryCredentialStore();
 		const apiKey = envKeyAuth(undefined);
