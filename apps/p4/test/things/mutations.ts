@@ -1606,7 +1606,7 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 Opens with offers only the listed apps (in a browser)",
 		file: "plugins/things/opens-with-choice.tsx",
-		find: '.filter(({ value: app }) => app.listed || (opensWith?.kind === "app" && opensWith.app === app.id))',
+		find: ".filter(({ value: app }) => app.listed || setApp === app.id)",
 		replace: ".filter(() => true)",
 		tests: ["plugins/things/test/settings-opens-with.test.ts"],
 		fails: "p4-test-app.unlisted is not listed",
@@ -2263,9 +2263,8 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: a chosen target that leaves the list is no target, not this place",
 		file: "plugins/things/invite-dialog.tsx",
-		find: 'return targets?.some((row) => row.thing === chosen) === true ? { kind: "thing", thing: chosen } : undefined;',
-		replace:
-			'return targets?.some((row) => row.thing === chosen) === true ? { kind: "thing", thing: chosen } : PLACE;',
+		find: '? { kind: "thing", thing: chosen }\n\t\t: undefined;',
+		replace: '? { kind: "thing", thing: chosen }\n\t\t: PLACE;',
 		tests: ["plugins/things/test/share-invite-target.test.ts"],
 		fails: "the gone target holds the link and its preview",
 	},
@@ -2328,8 +2327,8 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: the invite sheet keeps the agents' machines from the first answer",
 		file: "plugins/things/invite-dialog.tsx",
-		find: "agents.current ??= answer.agents;",
-		replace: "agents.current = answer.agents;",
+		find: "agents.current ??= preview.agents;",
+		replace: "agents.current = preview.agents;",
 		tests: ["plugins/things/test/invite-machines.test.ts"],
 		fails: "the agents' machines are kept from the first answer",
 	},
@@ -2376,8 +2375,8 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: a bare row shows Share only to a Share holder",
 		file: "plugins/things/thing-settings.tsx",
-		find: "{face.share && (row.letIn || share !== undefined) ? <ShareRows",
-		replace: "{face.share ? <ShareRows",
+		find: "{face.share && (row.letIn || row.shares) ? (",
+		replace: "{face.share ? (",
 		tests: ["plugins/things/test/settings-face.test.ts"],
 		fails: "[data-things-share]",
 	},
@@ -2392,8 +2391,8 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1699: a thing offers Opens with only with two views or more",
 		file: "plugins/things/opens-with-choice.tsx",
-		find: 'if (target.kind === "thing") return views.length < 2 ? NO_CHOICES : views;',
-		replace: 'if (target.kind === "thing") return views;',
+		find: "if (thing) return views.length < 2 ? NO_CHOICES : views;",
+		replace: "if (thing) return views;",
 		tests: ["plugins/things/test/settings-kind-face.test.ts"],
 		fails: "one view: nothing to choose",
 	},
@@ -3189,10 +3188,10 @@ const PEOPLE: readonly Mutation[] = [
 		fails: "an owner is not removed",
 	},
 	{
-		rule: "ERNDL-1607 an owner's roles on their sheet remove nothing (no place's Share held)",
+		rule: "ERNDL-1607 an owner's roles on their sheet remove nothing (no question to ask)",
 		file: "plugins/things/person-manage.tsx",
-		find: "const held = useWorkspace(removable ? role.workspace : undefined, NO_READ);",
-		replace: "const held = useWorkspace(role.workspace, NO_READ);",
+		find: "onChoose={removable ? () => setAsking(true) : undefined}",
+		replace: "onChoose={() => setAsking(true)}",
 		tests: ["plugins/things/test/pi-overviews.test.ts"],
 		fails: "an owner's roles remove nothing",
 	},
