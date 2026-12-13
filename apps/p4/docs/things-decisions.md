@@ -3315,13 +3315,16 @@ builds it.
        in the lab by opening the lab. Rejected: a public "path's app" helper for it (one more name for one menu item),
        a walk of its own in the rail (the base's rule twice). "Open in Coding" on a row whose tap leaves the coding app
        stays.
-     - **No reads at render** (Mario: a broken page must not bombard the server): nothing below the page bounds the
-       holds it makes (references in use are never capped; the server admits every hold), so a link that read per row
-       would be a server object per row. A list's links come from the rows its caller holds (`useAppLinks`, once per
-       list, reading nothing); a target known by id alone opens at the click (`useOpenAppLink`, one `Locate`; the page
-       host's pending open joins a repeat of the same target, for `openTarget` too). Rejected: a hook per target holding
+     - **No reads at render** (superseded by 265: links are arrival addresses by the target's ids, resolved on
+       arrival; `useAppLinks`, `useOpenAppLink` and the page host's pending open are gone. Mario: a broken page must
+       not bombard the server): nothing below the page bounds the holds it makes (references in use are never
+       capped; the server admits every hold), so a link that read per row would be a server object per row. A list's
+       links come from the rows its caller holds (`useAppLinks`, once per list, reading nothing); a target known by
+       id alone opens at the click (`useOpenAppLink`, one `Locate`; the page host's pending open joins a repeat of the
+       same target, for `openTarget` too). Rejected: a hook per target holding
        its `Locate` (one per rendered row), a link filled on hover (no case needs it yet).
-     - **Names** (Mario): `appOfLink`, `AppLinkTo`, `useAppLinks`, `useOpenAppLink`; "app link" in names.md.
+     - **Names** (superseded by 265 but for `appOfLink`, which stays the arrival's rule; Mario): `appOfLink`,
+       `AppLinkTo`, `useAppLinks`, `useOpenAppLink`; "app link" in names.md.
 
 ## Deleting a thing: the running calls (ERNDL-1251, 2026-12-13)
 
@@ -3384,3 +3387,39 @@ builds it.
        `make: { component }`, `appView`'s Settings piece `settingsPiece` (its `settings` would clash with the part's
        name). The registries keep the same names. Tokens keep their JSX names (`<Settings target />`). Rejected:
        separate `settingsRead`, `statusRead` fields beside capitalised components (two places to keep in step).
+
+## Links by a target's ids: the arrival address (ERNDL-1744, 2026-12-13)
+
+265. DECIDED (Mario approving the page API's design, 2026-12-13, on [ERNDL-1744 The page API at its seam with
+     React](https://linear.app/earendil/issue/ERNDL-1744)): **a link names its target by its ids alone; the page resolves
+     it on arrival.** Supersedes 262's "No reads at render" and "Names" bullets; 262's rule (`appOfLink`) stays, applied
+     on arrival.
+     - **The problem:** a target's address needs its whole path from Pi, which a caller knowing only the target's ids
+       doesn't have. So a target known by id alone was a button, not a link (`useOpenAppLink`, a `Locate` at the
+       click): no Copy link, no new tab, no middle click. A list's links needed the caller to assemble the path and the
+       place's Opens with (`useAppLinks`, `AppLinkTo`), which a caller without it guessed (the hub recipe passed
+       `opensWith: null`, so its links never opened the place's own app). Four openers did one job (`openTarget`,
+       `useOpenWorkspace`, `useOpenAppLink`, `navigate(targetPath(…))`).
+     - **Options weighed:** a hook per rendered target holding its `Locate` (one server object per row, unbounded: the
+       reason 262 had no reads at render); links filled on hover or focus (a `Locate` per hovered row, and no address
+       for a copy before it); an address naming the target by its ids alone, resolved by the page that opens it.
+     - **Taken: the arrival address**,
+       `/at/w/<ws>[/t/<thing> | /p/<person> | /g/<group>][/settings][/-/<piece>][?from=<app> | ?app=<app> | ?view=<view>]`.
+       `useLinks()` answers `href(target, to?)` (the arrival address under the link base, made in the app drawing the
+       page, reading nothing: fifty rows are fifty strings), `open` (through the nearest view host; the page's moves
+       straight to the full address where the target's workspace is on the path the page shows, no read, else to the
+       arrival address) and `replace` (`open` in place of the current entry, for an app correcting an arriving
+       address into its own form; under a provider, the provider's `open`), each with a `Destination`: a piece (pins
+       the drawing app; dropped with none), Settings (the drawing app's declared Settings piece, else the generic face),
+       an app or a view outright, or the target's defaults. The page holds the target's `Locate` by its ids, resolves
+       the route by 262's rule (`arrivalOf`), decides it as any address and replaces the arrival address in place
+       with the full one; the full address holds the same `Locate`, so one lease spans the replace. Denied: "Not
+       available" at the arrival address, a history entry Back leaves, as a pasted link. `/w/…/settings` is the
+       generic face, never re-picked into an app (else a chosen generic fallback would bounce into another app); a
+       Settings piece is reached by an arrival naming the app it came `from`. Gone: `openTarget` (as an author API),
+       `useOpenWorkspace`, `useAppLinks`, `useOpenAppLink`, `AppLinkTo`, `targetPath` for authors, the page host's
+       pending open.
+     - **The cost:** a click on a link to a target off the shown path is a push and then a replace (two history calls,
+       one entry, one Back step), and the page shows nothing new until the target's `Locate` answers: one round trip
+       the old button spent at the click. A probe page with no page decision (a component test without the chrome)
+       resolves no arrival: its tests assert the arrival address the open pushes.
