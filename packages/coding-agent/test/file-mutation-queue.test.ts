@@ -301,4 +301,47 @@ describe("built-in edit and write tools", () => {
 		const content = await readFile(filePath, "utf8");
 		expect(content).toBe("ALPHA\nBETA\n");
 	});
+
+	// An edit looks its file up among the path's spellings inside the queue, so it keeps its place in it.
+	describe("an edit and a later write of one file", () => {
+		for (const [name, editPath, writePath] of [
+			["one spelling", "a.txt", "a.txt"],
+			["an edit found by another spelling", "meeting\u3000notes.md", "meeting notes.md"],
+		]) {
+			it(`stay in request order, with ${name}`, async () => {
+				const dir = await createTempDir();
+				await writeFile(join(dir, writePath), "before", "utf8");
+				const edit = createEditTool(dir).execute("call-1", {
+					path: editPath,
+					edits: [{ oldText: "before", newText: "after" }],
+				});
+				const write = createWriteTool(dir).execute("call-2", { path: writePath, content: "before replacement" });
+				await Promise.all([edit, write]);
+				expect(await readFile(join(dir, writePath), "utf8")).toBe("before replacement");
+			});
+		}
+
+		it("let another file's mutation run while the edit looks its file up", async () => {
+			const dir = await createTempDir();
+			await writeFile(join(dir, "meeting notes.md"), "before", "utf8");
+			const lookupStarted = createDeferred();
+			const finishLookup = createDeferred();
+			const edit = createEditTool(dir, {
+				operations: {
+					access: async (path) => {
+						lookupStarted.resolve();
+						await finishLookup.promise;
+						await access(path);
+					},
+					readFile: (path) => readFile(path),
+					writeFile: (path, content) => writeFile(path, content, "utf8"),
+				},
+			}).execute("call-1", { path: "meeting\u3000notes.md", edits: [{ oldText: "before", newText: "after" }] });
+			await lookupStarted.promise;
+			await createWriteTool(dir).execute("call-2", { path: "other.md", content: "other" });
+			finishLookup.resolve();
+			await edit;
+			expect(await readFile(join(dir, "meeting notes.md"), "utf8")).toBe("after");
+		});
+	});
 });

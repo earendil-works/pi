@@ -5,7 +5,7 @@ import path from "path";
 import { type Static, Type } from "typebox";
 import { ensureTool } from "../../utils/tools-manager.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
-import { resolveReadPathAsync } from "./path-utils.ts";
+import { findExisting, readCandidates } from "./path-utils.ts";
 import { grepRenderers } from "./renderers/grep.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import {
@@ -55,7 +55,10 @@ export interface GrepToolDetails {
  * The search itself always runs the local ripgrep; to search a remote system, override the tool's execute().
  */
 export interface GrepOperations {
-	/** Check if path is a directory. Throws if path does not exist. */
+	/**
+	 * Check if path is a directory. Throws if path does not exist, with an error whose `code` is `ENOENT`: only then
+	 * does the tool try the path's other spellings (Unicode spaces, macOS screenshot names).
+	 */
 	isDirectory: (absolutePath: string) => Promise<boolean> | boolean;
 	/**
 	 * @deprecated Ignored. Context lines come directly from ripgrep. Override the tool's execute() for remote search.
@@ -135,24 +138,29 @@ export function createGrepToolDefinition(
 						}
 
 						const ops = customOps ?? defaultGrepOperations;
-						// `isDirectory` throws for a path that names nothing.
-						const searchPath = await resolveReadPathAsync(
-							searchDir || ".",
-							ctx?.cwd || cwd,
-							async (candidate) => {
-								try {
-									await ops.isDirectory(candidate);
-									return true;
-								} catch {
-									return false;
-								}
-							},
-						);
-						let isDirectory: boolean;
+						const candidates = readCandidates(searchDir || ".", ctx?.cwd || cwd);
+						// `isDirectory` rejects with ENOENT for a path that names nothing; the lookup keeps its answer.
+						let target: { searchPath: string; isDirectory: boolean } | undefined;
 						try {
-							isDirectory = await ops.isDirectory(searchPath);
-						} catch {
-							settle(() => reject(new Error(`Path not found: ${searchPath}`)));
+							const lookup = await findExisting(candidates, (candidate) => ops.isDirectory(candidate), signal);
+							const { absolutePath } = lookup.candidate;
+							if (lookup.kind === "found") target = { searchPath: absolutePath, isDirectory: lookup.answer };
+							if (lookup.kind === "unchecked") {
+								target = { searchPath: absolutePath, isDirectory: await ops.isDirectory(absolutePath) };
+							}
+						} catch (error) {
+							if (signal?.aborted) {
+								settle(() => reject(error));
+								return;
+							}
+						}
+						if (target === undefined) {
+							settle(() => reject(new Error(`Path not found: ${candidates[0].absolutePath}`)));
+							return;
+						}
+						const { searchPath, isDirectory } = target;
+						if (signal?.aborted) {
+							settle(() => reject(new Error("Operation aborted")));
 							return;
 						}
 

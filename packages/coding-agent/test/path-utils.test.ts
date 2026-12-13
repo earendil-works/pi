@@ -1,8 +1,29 @@
-import { mkdtempSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	rmdirSync,
+	rmSync,
+	symlinkSync,
+	unlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { expandPath, resolveReadPath, resolveReadPathAsync, resolveToCwd } from "../src/core/tools/path-utils.ts";
+import {
+	expandPath,
+	findExisting,
+	localEntry,
+	readCandidates,
+	resolveReadPath,
+	resolveToCwd,
+} from "../src/core/tools/path-utils.ts";
+
+/** Where the read tools find `name` in `cwd` on the local file system. */
+async function lookUp(name: string, cwd: string): Promise<string> {
+	return (await findExisting(readCandidates(name, cwd), localEntry)).candidate.absolutePath;
+}
 
 describe("path-utils", () => {
 	describe("expandPath", () => {
@@ -25,7 +46,7 @@ describe("path-utils", () => {
 			expect(expandPath("@types/global.d.ts")).toBe("@types/global.d.ts");
 		});
 
-		// ERNDL-1783: a name may really hold a Unicode space (U+3000 in Japanese and Chinese names)
+		// A name may really hold a Unicode space (U+3000 in Japanese and Chinese names)
 		it("should keep Unicode spaces as written", () => {
 			expect(expandPath("file\u00A0name.txt")).toBe("file\u00A0name.txt");
 			expect(expandPath("会議\u3000メモ.md")).toBe("会議\u3000メモ.md");
@@ -55,7 +76,7 @@ describe("path-utils", () => {
 			expect(resolveToCwd("@types/global.d.ts", cwd)).toBe(resolve(cwd, "@types/global.d.ts"));
 		});
 
-		// ERNDL-1783: what `write` creates, never rewritten
+		// What `write` creates, never rewritten
 		it("should resolve Unicode spaces as written", () => {
 			const cwd = join(tmpdir(), "pi-path-utils-cwd");
 			expect(resolveToCwd("会議\u3000メモ.md", cwd)).toBe(resolve(cwd, "会議\u3000メモ.md"));
@@ -167,11 +188,11 @@ describe("path-utils", () => {
 			// User provides regular space path
 			const result = resolveReadPath(userName, tempDir);
 
-			// This works because tryMacOSScreenshotPath() handles this case
+			// The narrow no-break space variant before AM/PM finds it
 			expect(result).toBe(join(tempDir, macosName));
 		});
 
-		// ERNDL-1783: the path as written comes first, the space-normalized one only as a fallback
+		// The path as written comes first, the space-normalized one only as a fallback
 		for (const [name, plain] of [
 			["会議\u3000メモ.md", "会議 メモ.md"],
 			["my\u00A0notes.md", "my notes.md"],
@@ -181,7 +202,7 @@ describe("path-utils", () => {
 				writeFileSync(join(tempDir, name), "real");
 				writeFileSync(join(tempDir, plain), "sibling");
 				expect(resolveReadPath(name, tempDir)).toBe(join(tempDir, name));
-				expect(await resolveReadPathAsync(name, tempDir)).toBe(join(tempDir, name));
+				expect(await lookUp(name, tempDir)).toBe(join(tempDir, name));
 			});
 		}
 
@@ -189,7 +210,7 @@ describe("path-utils", () => {
 			writeFileSync(join(tempDir, "my notes.md"), "notes");
 			writeFileSync(join(tempDir, "会議 メモ.md"), "memo");
 			expect(resolveReadPath("my\u00A0notes.md", tempDir)).toBe(join(tempDir, "my notes.md"));
-			expect(await resolveReadPathAsync("会議\u3000メモ.md", tempDir)).toBe(join(tempDir, "会議 メモ.md"));
+			expect(await lookUp("会議\u3000メモ.md", tempDir)).toBe(join(tempDir, "会議 メモ.md"));
 		});
 
 		it("should find a plain-space name's variant from a no-break space", () => {
@@ -200,18 +221,22 @@ describe("path-utils", () => {
 
 		it("should return the path as written when nothing matches", async () => {
 			expect(resolveReadPath("会議\u3000メモ.md", tempDir)).toBe(join(tempDir, "会議\u3000メモ.md"));
-			expect(await resolveReadPathAsync("my\u00A0notes.md", tempDir)).toBe(join(tempDir, "my\u00A0notes.md"));
+			expect(await lookUp("my\u00A0notes.md", tempDir)).toBe(join(tempDir, "my\u00A0notes.md"));
 		});
 
 		it("should ask the given check instead of the local file system", async () => {
 			const asked: string[] = [];
 			const plain = join(tempDir, "my notes.md");
-			const found = await resolveReadPathAsync("my\u00A0notes.md", tempDir, (candidate) => {
+			const found = await findExisting(readCandidates("my\u00A0notes.md", tempDir), (candidate) => {
 				asked.push(candidate);
-				return candidate === plain;
+				return candidate === plain ? true : undefined;
 			});
-			expect(found).toBe(plain);
-			expect(asked[0]).toBe(join(tempDir, "my\u00A0notes.md"));
+			expect(found).toEqual({
+				kind: "found",
+				candidate: { spelling: "my notes.md", absolutePath: plain },
+				answer: true,
+			});
+			expect(asked).toEqual([join(tempDir, "my\u00A0notes.md"), plain]);
 		});
 
 		it("should handle macOS screenshot lowercase am/pm variant (en_AU locale)", () => {
@@ -225,8 +250,126 @@ describe("path-utils", () => {
 			// User provides regular space path
 			const result = resolveReadPath(userName, tempDir);
 
-			// This works because tryMacOSScreenshotPath() uses case-insensitive matching
+			// The AM/PM variant matches case-insensitively
 			expect(result).toBe(join(tempDir, macosName));
+		});
+	});
+
+	describe("readCandidates and findExisting", () => {
+		let dir: string;
+
+		beforeEach(() => {
+			dir = mkdtempSync(join(tmpdir(), "path-utils-lookup-"));
+		});
+
+		afterEach(() => {
+			rmSync(dir, { recursive: true, force: true });
+		});
+
+		/** The spellings of `path` the read tools try, in order: each form of it, then of it with plain spaces. */
+		function forms(path: string): string[] {
+			const decomposed = path.normalize("NFD");
+			return [
+				path,
+				path.replace(" AM.", "\u202FAM."),
+				decomposed,
+				path.replace("'", "\u2019"),
+				decomposed.replace("'", "\u2019"),
+			];
+		}
+
+		it("tries every spelling in order, deduplicated, and stops at the first that names an entry", async () => {
+			const path = "d'\u00e9\u3000 AM.txt";
+			const expected = [...new Set([...forms(path), ...forms("d'\u00e9  AM.txt")])].map((name) => join(dir, name));
+			for (let hit = 0; hit <= expected.length; hit++) {
+				const asked: string[] = [];
+				const lookup = await findExisting(readCandidates(path, dir), (candidate) => {
+					asked.push(candidate);
+					return asked.length === hit + 1 ? true : undefined;
+				});
+				expect(lookup.candidate.absolutePath).toBe(expected[hit] ?? expected[0]);
+				expect(lookup.kind).toBe(hit < expected.length ? "found" : "missing");
+				expect(asked).toEqual(expected.slice(0, hit + 1));
+			}
+		});
+
+		it("finds each spelling on disk before the ones after it, for every Unicode space", async () => {
+			const spaces = [0xa0, ...Array.from({ length: 11 }, (_, i) => 0x2000 + i), 0x202f, 0x205f, 0x3000];
+			for (const code of spaces) {
+				const space = String.fromCodePoint(code);
+				const path = `10 AM.d'\u00e9${space}memo`;
+				const names = [...new Set([...forms(path), ...forms(path.replace(space, " "))])];
+				for (const name of names) writeFileSync(join(dir, name), "x");
+				for (const name of names) {
+					expect(await lookUp(path, dir)).toBe(join(dir, name));
+					rmSync(join(dir, name));
+				}
+				expect(await lookUp(path, dir)).toBe(join(dir, path));
+			}
+		});
+
+		it("varies only the given spelling, never the working folder or home", () => {
+			const cwd = join(dir, "O'Brien caf\u00e9 10 AM.d");
+			const places = readCandidates("plan.md", cwd).map((candidate) => candidate.absolutePath);
+			expect(places).toEqual([join(cwd, "plan.md")]);
+			const home = readCandidates("~/plan\u00A0b.md", cwd).map((candidate) => candidate.spelling);
+			expect(home).toEqual(["~/plan\u00A0b.md", "~/plan b.md"]);
+		});
+
+		it("asks nothing about a path with one spelling", async () => {
+			const lookup = await findExisting(readCandidates("plan.md", dir), () => {
+				throw new Error("asked");
+			});
+			expect(lookup).toEqual({
+				kind: "unchecked",
+				candidate: { spelling: "plan.md", absolutePath: join(dir, "plan.md") },
+			});
+		});
+
+		it("takes a folder or a dangling link named as written, which lstat sees", async () => {
+			mkdirSync(join(dir, "a\u00A0b"));
+			symlinkSync("missing", join(dir, "c\u00A0d"));
+			writeFileSync(join(dir, "a b"), "x");
+			writeFileSync(join(dir, "c d"), "x");
+			expect(await lookUp("a\u00A0b", dir)).toBe(join(dir, "a\u00A0b"));
+			expect(await lookUp("c\u00A0d", dir)).toBe(join(dir, "c\u00A0d"));
+			expect(resolveReadPath("c\u00A0d", dir)).toBe(join(dir, "c\u00A0d"));
+		});
+
+		it("moves on only for absence: any other rejection ends the lookup", async () => {
+			const asked: string[] = [];
+			const lookup = findExisting(readCandidates("a\u00A0b", dir), (candidate) => {
+				asked.push(candidate);
+				throw new Error("disk offline");
+			});
+			await expect(lookup).rejects.toThrow("disk offline");
+			expect(asked).toEqual([join(dir, "a\u00A0b")]);
+		});
+
+		it("keeps the first absence when every spelling misses", async () => {
+			const lookup = await findExisting(readCandidates("a\u00A0b", dir), localEntry);
+			expect(lookup.kind).toBe("missing");
+			expect(lookup).toMatchObject({ candidate: { spelling: "a\u00A0b" }, absence: { code: "ENOENT" } });
+			expect(String((lookup as { absence: unknown }).absence)).toContain("a\u00A0b");
+		});
+
+		it("stops once its signal aborts, before and between probes", async () => {
+			const asked: string[] = [];
+			await expect(findExisting(readCandidates("a\u00A0b", dir), localEntry, AbortSignal.abort())).rejects.toThrow(
+				"Operation aborted",
+			);
+			const controller = new AbortController();
+			const lookup = findExisting(
+				readCandidates("a\u00A0b", dir),
+				(candidate) => {
+					asked.push(candidate);
+					controller.abort();
+					return undefined;
+				},
+				controller.signal,
+			);
+			await expect(lookup).rejects.toThrow("Operation aborted");
+			expect(asked).toEqual([join(dir, "a\u00A0b")]);
 		});
 	});
 });

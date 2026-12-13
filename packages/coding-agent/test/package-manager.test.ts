@@ -611,6 +611,21 @@ Content`,
 	});
 
 	describe("resolveExtensionSources", () => {
+		// A Unicode space inside a name is part of it (U+3000 in Japanese and Chinese names); outer whitespace is trimmed.
+		it("keeps a Unicode space inside an extension path, and trims outer whitespace", async () => {
+			for (const name of ["test\u3000code.ts", "\u3000code.ts"]) {
+				writeFileSync(join(tempDir, name), "");
+			}
+			writeFileSync(join(tempDir, "code.ts"), "");
+			for (const [given, expected] of [
+				["test\u3000code.ts", "test\u3000code.ts"],
+				["\u3000code.ts", "code.ts"],
+			]) {
+				const result = await packageManager.resolveExtensionSources([given], { temporary: true });
+				expect(result.extensions.map((resource) => resource.path)).toEqual([join(tempDir, expected)]);
+			}
+		});
+
 		it("should resolve local paths", async () => {
 			const extPath = join(tempDir, "ext.ts");
 			writeFileSync(extPath, "export default function() {}");

@@ -33,32 +33,44 @@ async function getMutationQueueKey(filePath: string): Promise<string> {
  * Operations for different files still run in parallel.
  */
 export async function withFileMutationQueue<T>(filePath: string, fn: () => Promise<T>): Promise<T> {
+	return withFileMutationQueues([filePath], fn);
+}
+
+/**
+ * Serialize a mutation with every mutation of any of `filePaths` requested before it, in request order: for a tool
+ * that picks its file among a path's spellings (`readCandidates`) inside `fn`. Operations whose files share none of
+ * these still run in parallel.
+ */
+export async function withFileMutationQueues<T>(filePaths: readonly string[], fn: () => Promise<T>): Promise<T> {
 	const registration = registrationQueue.then(async () => {
-		const key = await getMutationQueueKey(filePath);
-		const currentQueue = fileMutationQueues.get(key) ?? Promise.resolve();
+		const keys = [...new Set(await Promise.all(filePaths.map(getMutationQueueKey)))];
+		const currentQueues = keys.map((key) => fileMutationQueues.get(key) ?? Promise.resolve());
 
 		let releaseNext!: () => void;
 		const nextQueue = new Promise<void>((resolveQueue) => {
 			releaseNext = resolveQueue;
 		});
+		const currentQueue = Promise.all(currentQueues);
 		const chainedQueue = currentQueue.then(() => nextQueue);
-		fileMutationQueues.set(key, chainedQueue);
+		for (const key of keys) fileMutationQueues.set(key, chainedQueue);
 
-		return { key, currentQueue, chainedQueue, releaseNext };
+		return { keys, currentQueue, chainedQueue, releaseNext };
 	});
 	registrationQueue = registration.then(
 		() => undefined,
 		() => undefined,
 	);
 
-	const { key, currentQueue, chainedQueue, releaseNext } = await registration;
+	const { keys, currentQueue, chainedQueue, releaseNext } = await registration;
 	await currentQueue;
 	try {
 		return await fn();
 	} finally {
 		releaseNext();
-		if (fileMutationQueues.get(key) === chainedQueue) {
-			fileMutationQueues.delete(key);
+		for (const key of keys) {
+			if (fileMutationQueues.get(key) === chainedQueue) {
+				fileMutationQueues.delete(key);
+			}
 		}
 	}
 }

@@ -5,7 +5,7 @@ import path from "path";
 import { type Static, Type } from "typebox";
 import { ensureTool } from "../../utils/tools-manager.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
-import { pathExists, resolveReadPathAsync } from "./path-utils.ts";
+import { findExisting, pathExists, readCandidates } from "./path-utils.ts";
 import { findRenderers } from "./renderers/find.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { DEFAULT_MAX_BYTES, formatSize, type TruncationResult, truncateHead } from "./truncate.ts";
@@ -110,13 +110,21 @@ export function createFindToolDefinition(
 				(async () => {
 					try {
 						const ops = customOps ?? defaultFindOperations;
-						const searchPath = await resolveReadPathAsync(searchDir || ".", ctx?.cwd || cwd, ops.exists);
+						const lookup = await findExisting(
+							readCandidates(searchDir || ".", ctx?.cwd || cwd),
+							async (candidate) => ((await ops.exists(candidate)) ? true : undefined),
+							signal,
+						);
+						const searchPath = lookup.candidate.absolutePath;
 						// fd treats --max-results 0 as unlimited, so a limit below 1 means 1.
 						const effectiveLimit = Math.max(1, Math.floor(limit ?? DEFAULT_LIMIT));
 
 						// If custom operations provide glob(), use that instead of fd.
 						if (customOps?.glob) {
-							if (!(await ops.exists(searchPath))) {
+							if (
+								lookup.kind === "missing" ||
+								(lookup.kind === "unchecked" && !(await ops.exists(searchPath)))
+							) {
 								settle(() => reject(new Error(`Path not found: ${searchPath}`)));
 								return;
 							}
