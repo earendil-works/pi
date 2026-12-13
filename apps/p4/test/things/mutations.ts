@@ -606,7 +606,7 @@ const MOVED_IN: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1271 moved-in: the session's hold is released with the last component naming it",
-		file: "src/api/v1/web/held.ts",
+		file: "src/api/v1/web/held-store.ts",
 		find: "entry.users -= 1;",
 		replace: "entry.users -= 0;",
 		tests: [HOOKS.names],
@@ -614,7 +614,7 @@ const MOVED_IN: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1271 moved-in: the page's linger is 30 s",
-		file: "src/api/v1/web/held.ts",
+		file: "src/api/v1/web/held-store.ts",
 		find: "export const HELD_LINGER_MS = 30_000;",
 		replace: "export const HELD_LINGER_MS = 29_000;",
 		tests: [HOOKS.names],
@@ -622,7 +622,7 @@ const MOVED_IN: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1271 moved-in: the linger starts when the last user leaves",
-		file: "src/api/v1/web/held.ts",
+		file: "src/api/v1/web/held-store.ts",
 		find: "if (entry.users > 0) return;",
 		replace: "if (entry.timer !== undefined) return;",
 		tests: [HOOKS.names],
@@ -631,8 +631,9 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: useAction is pending while its call runs",
 		file: "src/api/v1/web/action.ts",
-		find: "running: before.owner === owner ? before.running + 1 : 1,",
-		replace: "running: before.owner === owner ? before.running : 0,",
+		find: "? { ...before, running: before.running + 1, error: undefined }\n\t\t\t\t\t: { owner, group, running: 1, error: undefined },",
+		replace:
+			"? { ...before, running: before.running, error: undefined }\n\t\t\t\t\t: { owner, group, running: 0, error: undefined },",
 		tests: [HOOKS.action],
 		fails: 'data-pending=\\"true\\"',
 	},
@@ -647,16 +648,16 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: useAction stays pending until the last of two calls ends (in a browser)",
 		file: "src/api/v1/web/action.ts",
-		find: "before.owner === owner ? { owner, running: before.running - 1, error: error ?? before.error } : before,",
-		replace: "before.owner === owner ? { owner, running: 0, error: error ?? before.error } : before,",
+		find: "? { ...before, running: before.running - 1, error: error ?? before.error }",
+		replace: "? { ...before, running: 0, error: error ?? before.error }",
 		tests: [HOOKS.action],
 		fails: "Ring is still out",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAction's next call clears the last error",
 		file: "src/api/v1/web/action.ts",
-		find: "\t\t\t\terror: undefined,\n",
-		replace: "\t\t\t\terror: before.error,\n",
+		find: "? { ...before, running: before.running + 1, error: undefined }",
+		replace: "? { ...before, running: before.running + 1 }",
 		tests: [HOOKS.action],
 		fails: 'data-pending=\\"true\\"][data-error=\\"\\"]',
 	},
@@ -4007,8 +4008,8 @@ const MUTATIONS: readonly Mutation[] = [
 		// The hook's Node cases, on page stand-ins (`test/action.test.tsx`).
 		rule: "useAction stays pending while any of overlapping calls is out",
 		file: "src/api/v1/web/action.ts",
-		find: "before.owner === owner ? { owner, running: before.running - 1, error: error ?? before.error } : before,",
-		replace: "before.owner === owner ? { owner, running: 0, error: error ?? before.error } : before,",
+		find: "? { ...before, running: before.running - 1, error: error ?? before.error }",
+		replace: "? { ...before, running: 0, error: error ?? before.error }",
 		tests: ["test/action.test.tsx"],
 		fails: "the first call is still out",
 	},
@@ -5598,7 +5599,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1476: a whole list's hold names its list (in a browser)",
 		// A list hook's read set is its hold's follow (`followedOf`): undone where the hold is sent, its follow sent after.
-		file: "src/api/v1/web/held.ts",
+		file: "src/api/v1/web/held-store.ts",
 		find: "ref = this.#host.hold(Type, params, BACKGROUND_CONTEXT, follow === undefined ? undefined : { follow });",
 		replace:
 			"ref = this.#host.hold(Type, params, BACKGROUND_CONTEXT);\n\t\t\t\tif (follow !== undefined) followMembers(ref, follow);",
@@ -5607,14 +5608,14 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1476: a take's follow set travels in its hold",
-		file: "src/api/v1/web/held.ts",
+		file: "src/api/v1/web/held-store.ts",
 		find: "ref = this.#host.hold(Type, params, BACKGROUND_CONTEXT, follow === undefined ? undefined : { follow });",
 		replace: "ref = this.#host.hold(Type, params, BACKGROUND_CONTEXT);",
 		tests: ["test/held.test.ts"],
 	},
 	{
 		rule: "ERNDL-1476: a held entry follows the union of what its takes named",
-		file: "src/api/v1/web/held.ts",
+		file: "src/api/v1/web/held-store.ts",
 		find: "union = new Set(followed);",
 		replace: "union = new Set();",
 		tests: ["test/held.test.ts"],
@@ -5622,7 +5623,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1476: a take within the linger lets go of nothing",
-		file: "src/api/v1/web/held.ts",
+		file: "src/api/v1/web/held-store.ts",
 		find: "\t\tentry.timer = undefined;\n\t\tthis.#lingering.delete(entry);\n\t}",
 		replace:
 			"\t\tentry.timer = undefined;\n\t\tthis.#lingering.delete(entry);\n\t\tentry.lease?.();\n" +
@@ -5677,15 +5678,8 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/things/test/page-view.test.ts"],
 	},
 	{
-		rule: "ERNDL-1476: a follow naming no followed member is refused also while a holder follows all",
-		file: "src/api/v1/web/held.ts",
-		find: 'if (follow !== "all") followMembers(entry.ref, follow)();',
-		replace: "",
-		tests: ["test/held.test.ts"],
-	},
-	{
 		rule: "ERNDL-1476: a follow naming no followed member is refused for its taker alone",
-		file: "src/api/v1/web/held.ts",
+		file: "src/api/v1/web/held-store.ts",
 		find: "if (namesNoFollowedMember(error)) return refusedAlone(error);",
 		replace: "",
 		tests: ["test/held.test.ts"],

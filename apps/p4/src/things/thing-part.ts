@@ -3,7 +3,8 @@
 // replaceable tokens: each renders what the kind's own plugin registered on the page (`thingPage`, `workspacePage`),
 // so there is nothing to replace. `ThingPart` finds the thing's kind from where it sits (`useLocate`: one keyed live
 // read), never from the caller; a part the kind's page doesn't register renders nothing. An embedded view isn't
-// hosted by the address: it keeps its piece in the part's own state (its navigation is no Back step). Base bundle
+// hosted by the address: it keeps its piece in the part's own state (its navigation is no Back step). The part is
+// keyed by the thing (and a view by its id too): another thing is another mount, its piece starting anew. Base bundle
 // (through `/v1/web`): no JSX here.
 
 import type { KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
@@ -13,6 +14,7 @@ import type { MakeProps } from "./hooks.ts";
 import { useHostedRoute } from "./hosted-route.ts";
 import { useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
+import { targetKey } from "./target-key.ts";
 import { type HostedThingProps, ThingPages, WorkspacePages } from "./thing-page.ts";
 import type { HostedEntry } from "./views.ts";
 
@@ -39,10 +41,26 @@ export function ThingPart({ workspace, thing, part, readOnly }: ThingPartProps):
 	const entry = pages?.get(row.kind)?.value;
 	if (part === "Settings" || part === "Status") {
 		const Part = part === "Settings" ? entry?.settings : entry?.status;
-		return Part === undefined ? null : createElement(Part, { workspace, thing, readOnly: readOnly === true });
+		// Keyed by the thing: another thing is another mount, so no state of the part's reaches it.
+		return Part === undefined
+			? null
+			: createElement(Part, {
+					key: targetKey({ kind: "thing", workspace, thing }),
+					workspace,
+					thing,
+					readOnly: readOnly === true,
+				});
 	}
 	const view = entry?.views.find((candidate) => candidate.id === part);
-	return view === undefined ? null : createElement(EmbeddedView, { view, workspace, thing });
+	// Keyed by the thing and the view: the embedding owns the view's piece, which starts anew for another of either.
+	return view === undefined
+		? null
+		: createElement(EmbeddedView, {
+				key: `${targetKey({ kind: "thing", workspace, thing })}/${view.id}`,
+				view,
+				workspace,
+				thing,
+			});
 }
 
 /** A kind's view embedded in a part: its piece lives in this component's state, starting at the view's start. */

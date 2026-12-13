@@ -20,8 +20,16 @@
 import { useHost } from "@earendil-works/chord/react";
 import { useMemo, useSyncExternalStore } from "react";
 import { Me, type MeValue } from "../../../things/me.ts";
-import { BACKGROUND_CONTEXT, checkValue, type Host, type PersonId, type Principal, type Schema } from "../index.ts";
-import { type HoldingHost, heldStoreOf } from "./held.ts";
+import {
+	BACKGROUND_CONTEXT,
+	checkValue,
+	type Host,
+	type PersonId,
+	type Principal,
+	type Schema,
+	withAbortSignal,
+} from "../index.ts";
+import { type HoldingHost, heldStoreOf, paramsKey } from "./held-store.ts";
 
 /** What a page slot holds: data only, so a reload never keeps a function of old code. */
 export type SlotValue =
@@ -112,6 +120,9 @@ type SlotRecord = { readonly version: number; readonly lastUse: number; readonly
 
 /** The prefix of every slot's record: the base's name for them (browser storage is every plugin's). */
 const RECORD = "pi.page-slot";
+
+/** `Me`'s params: none. */
+const NO_PARAMS = {} as const;
 
 /** One page host's slots: each part's handle, and the stored ones' records. */
 export class Slots {
@@ -222,12 +233,14 @@ export class Slots {
 
 	/** Follows the page's `Me` (held for the page's life, shared with every other holder) until a value tells who. */
 	#followPerson(): void {
-		const taken = heldStoreOf(this.#host).take(Me, {}, "[]");
+		const taken = heldStoreOf(this.#host).take(Me, NO_PARAMS, paramsKey(NO_PARAMS));
 		if (taken.kind === "refused") {
 			this.#known(null);
 			return;
 		}
 		const me = taken.ref.me;
+		// The watch ends once the person is known: a later change of `Me` changes nothing here.
+		const done = new AbortController();
 		const told = () => {
 			let value: MeValue;
 			try {
@@ -236,17 +249,18 @@ export class Slots {
 				return;
 			}
 			this.#known(value.kind === "person" ? value.person : null);
+			done.abort();
 		};
 		// `Me` live already (the page holds it from its start): known now, so a part met in this render reads its
 		// record in this render, never `initial` first.
 		told();
 		void me
-			.watch(BACKGROUND_CONTEXT)
+			.watch(withAbortSignal(done.signal, BACKGROUND_CONTEXT))
 			.then((watch) => {
 				told();
 				watch.start(async () => told());
 			})
-			// The page's host closed: nothing is stored any more.
+			// Known before the watch began, or the page's host closed: nothing to follow.
 			.catch(() => {});
 	}
 

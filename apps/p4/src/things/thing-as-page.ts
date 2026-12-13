@@ -18,6 +18,7 @@ import {
 import { type Hold, type Read, useHeld, useRegistry } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo } from "react";
 import { answerCache } from "../api/v1/web/answer-cache.ts";
+import { LOADING, UNAVAILABLE } from "../api/v1/web/held.ts";
 import { type Advertised, advertisedKinds, INTERFACE_MISMATCH, INTERFACE_VERSION, pageBinding } from "./binding.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { IdOf } from "./kind.ts";
@@ -68,7 +69,7 @@ export function useThingAs<I extends ThingInterface, const R extends Read<I["con
 }
 
 /** What a holder of the kinds' data reads. */
-const KINDS_VIEW = ["kinds", "interfaces"] as const;
+export const KINDS_VIEW = ["kinds", "interfaces"] as const;
 
 /** Every kind's data the server advertises (`ThingKindsView`), held while the component is mounted. */
 export function useKindsView(): Advertised | undefined {
@@ -79,10 +80,6 @@ export function useKindsView(): Advertised | undefined {
 		[data],
 	);
 }
-
-const LOADING = { kind: "loading" } as const;
-
-const UNAVAILABLE = { kind: "unavailable", why: undefined } as const;
 
 /** A binding refused, as the hook answers it: unavailable, why in its words; one answer per refusal and words. */
 const refusedOf = answerCache(

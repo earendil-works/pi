@@ -3384,3 +3384,32 @@ builds it.
        `make: { component }`, `appView`'s Settings piece `settingsPiece` (its `settings` would clash with the part's
        name). The registries keep the same names. Tokens keep their JSX names (`<Settings target />`). Rejected:
        separate `settingsRead`, `statusRead` fields beside capitalised components (two places to keep in step).
+
+## The page's holds: read, can, unavailable, the read warning (ERNDL-1744, 2026-12-13)
+
+266. DECIDED (Mario, 2026-12-13, "the combined design looks solid. implement it here", on [ERNDL-1744 The page API at
+     its seam with React](https://linear.app/earendil/issue/ERNDL-1744)): **a hold answers what its holder reads, as
+     snapshots; the raw reference never reaches page code.** target-api §5 and §18 state the API; this records why.
+     - **`read` is the follow and the re-render.** A holder names the state members it shows (`read`); its hold follows
+       the followed ones among them from its start, so the first answer carries them, and `held.data` has each one's
+       value whenever the hold is ready; the component renders again when any of them changes. Problem: the hold's
+       `follow` and the view's `useWatch` were two statements that drifted apart (a forgotten follow compiled, worked,
+       and paid a second round trip; a ready view still wrote a loading branch). Rejected: keeping `follow` plus
+       `useWatch` (one concept fewer, the drift kept). The cost: a member read is a re-render per change, so a holder
+       reads what it shows.
+     - **`can` is a snapshot per granted tick**: a tick's members and its methods bound to the reference, never the
+       reference; a grant change makes new snapshots and a new `held`, so a `memo` child given `held.can.write`
+       renders again when Write goes. Problem: the reference stayed the same object across a grant change, so a memo
+       kept the old rights (an Add box after Write was withdrawn). Rejected: the reference plus a `useLive` keyed on
+       `granted` (a docs rule, easy to miss).
+     - **A member `read` names that the grant doesn't give makes the hold `unavailable`**, never a ready hold with a
+       hole: `held.data` is total. A member only some readers have stays out of `read`, watched through its tick
+       (`useWatch(held.can.read?.member)`). A denial drops the data with it (no `held` while unavailable).
+     - **A member read and never used is reported**, once per component and member, at the component's unmount or
+       when the page hides (`reportWarning`), since it costs a re-render per change for nothing. A page hold
+       (`pageHold`) is exempt: it reads for later readers by design, so its hooks are never tracked. Rejected: a lint
+       (it can't see what a render reads at run time).
+     - **The host keys every view by its target** (the page's view, `HostedView`, `ThingPart`'s parts), so no state of
+       a view reaches the next target (a draft typed into one notebook written into the next); app frames are not
+       keyed by their focus. **`useAction(held).run` answers a `Result`** and never throws; its pending and error
+       belong to the resource's visit, so a late answer of another target sets nothing shown.

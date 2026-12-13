@@ -76,7 +76,7 @@ import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { waitFor } from "@testing-library/dom";
 import { memo } from "react";
 import { turn } from "../src/api/v1/testing/page/recorded-window.ts";
-import { heldStoreOf } from "../src/api/v1/web/held.ts";
+import { heldStoreOf } from "../src/api/v1/web/held-store.ts";
 import { BellKind, Flag, messages, PARTIAL, Places } from "./plugins/hooks-probe/contract.ts";
 import { collected } from "./until.ts";
 
