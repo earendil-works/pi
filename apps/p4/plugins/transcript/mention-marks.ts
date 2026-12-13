@@ -45,7 +45,8 @@ const NONE: Marks = { unavailable: new Set() };
 /** The marks of a composer whose current `check` is `checkOf()`. */
 export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 	let marked: Marks = NONE;
-	let chips: readonly MentionChip[] = [];
+	/** The draft's mention chips, each with its subject's key (`subjectKey`), made once as the chip comes. */
+	let chips: readonly Keyed[] = [];
 	/** The answers by subject (`subjectKey`), of the subjects in the draft's checked chips only. */
 	let known: ReadonlyMap<string, MentionAvailability> = new Map();
 	/** Whether the next ask asks about every chip (a recheck not answered yet). */
@@ -60,16 +61,14 @@ export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 	};
 	/** Keeps only the answers of subjects among the draft's first `MENTIONS_MAX` chips (one sent: none). */
 	const keep = () => {
-		const kept = new Set(chips.slice(0, MENTIONS_MAX).map(subjectKey));
+		const kept = new Set(chips.slice(0, MENTIONS_MAX).map(({ key }) => key));
 		if ([...known.keys()].every((key) => kept.has(key))) return;
 		known = new Map([...known].filter(([key]) => kept.has(key)));
 	};
 	/** The marks of chips `asked` from the answers known. */
-	const show = (asked: readonly MentionChip[]) =>
+	const show = (asked: readonly Keyed[]) =>
 		set({
-			unavailable: new Set(
-				asked.flatMap((chip) => (known.get(subjectKey(chip)) === "unavailable" ? [chip.id] : [])),
-			),
+			unavailable: new Set(asked.flatMap(({ chip, key }) => (known.get(key) === "unavailable" ? [chip.id] : []))),
 		});
 	const ask = () => {
 		clearTimeout(timer);
@@ -81,10 +80,7 @@ export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 		const all = everyChip;
 		// One question per subject: two chips of one thing are asked about once.
 		const questions = new Map<string, MentionChip>();
-		for (const chip of asked) {
-			const key = subjectKey(chip);
-			if (all || !known.has(key)) questions.set(key, chip);
-		}
+		for (const { chip, key } of asked) if (all || !known.has(key)) questions.set(key, chip);
 		if (questions.size === 0) return show(asked);
 		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
 		asking = { cancel };
@@ -120,9 +116,11 @@ export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 				(segment): segment is MentionChip => Composer.isChip(segment) && segment.kind === "mention",
 			);
 			// One pass: typing between unchanged chips asks nothing (a moved chip, only about what has no answer).
-			const same = now.length === chips.length && now.every((chip, index) => chip.id === chips[index]!.id);
-			chips = now;
+			const same = now.length === chips.length && now.every((chip, index) => chip.id === chips[index]!.chip.id);
 			if (same) return;
+			// A chip already there keeps its key: only a new chip's is made.
+			const before = new Map(chips.map((each) => [each.chip.id, each]));
+			chips = now.map((chip) => before.get(chip.id) ?? { chip, key: subjectKey(chip) });
 			// An answer about the chips before the change answers none of them now (a chip removed and put back
 			// meanwhile is asked about again): the ask under way is dropped at once, not at the next ask.
 			asking?.cancel();
@@ -141,6 +139,9 @@ export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 		},
 	};
 }
+
+/** A mention chip of the draft with its subject's key. */
+type Keyed = { readonly chip: MentionChip; readonly key: string };
 
 /** What a chip's answer is kept by: its type and subject (the same thing in two chips is one answer). */
 function subjectKey({ type, subject }: MentionChip): string {
