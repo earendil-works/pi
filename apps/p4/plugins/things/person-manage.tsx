@@ -109,7 +109,7 @@ function PersonGroups({ row }: { readonly row: PiPersonRow }) {
 							data={{ "data-things-person-group-row": group }}
 							key={group}
 							label={name}
-							onChoose={at === undefined ? undefined : () => links.open({ kind: "group", workspace: at, group })}
+							href={at === undefined ? undefined : links.href({ kind: "group", workspace: at, group })}
 						/>
 					);
 				})}

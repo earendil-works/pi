@@ -347,7 +347,7 @@ function PartySheet({
 							<ValueRow
 								data={{ "data-things-party-open": row.partyKey }}
 								label={t("openPage", name)}
-								onChoose={() => links.open(target)}
+								href={links.href(target)}
 							/>
 						)}
 						{editable ? (

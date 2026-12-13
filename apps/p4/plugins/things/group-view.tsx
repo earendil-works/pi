@@ -288,7 +288,9 @@ function MemberSheet({
 									disabled={located.kind === "loading"}
 									Icon={ChevronRightIcon}
 									label={t("openPage", joined.row.name)}
-									onChoose={() => links.open({ kind: "person", workspace, person })}
+									href={
+										located.kind === "loading" ? undefined : links.href({ kind: "person", workspace, person })
+									}
 									plain
 								/>
 							)}

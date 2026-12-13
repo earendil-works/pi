@@ -244,7 +244,7 @@ function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly on
 						Icon={GroupIcon}
 						key={row.group}
 						label={row.name}
-						onChoose={() => links.open({ kind: "group", workspace: at(row), group: row.group as GroupId })}
+						href={links.href({ kind: "group", workspace: at(row), group: row.group as GroupId })}
 						value={manager(row)}
 					/>
 				))}

@@ -204,7 +204,7 @@ export function LinkSheet({
 										data={{ "data-things-link-person": person }}
 										key={person}
 										name={named}
-										onChoose={opens ? () => links.open({ kind: "person", workspace, person }) : undefined}
+										href={opens ? links.href({ kind: "person", workspace, person }) : undefined}
 										person={person}
 									/>
 								))}

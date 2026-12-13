@@ -160,7 +160,7 @@ function GroupRow({ joined, texts }: { readonly joined: Joined<PersonGroup>; rea
 			data={{ "data-things-person-group": group }}
 			Icon={GroupIcon}
 			label={joined.row.name}
-			onChoose={() => links.open({ kind: "group", workspace: home, group })}
+			href={links.href({ kind: "group", workspace: home, group })}
 			value={`${texts.manager(joined.row.managedBy, workspace)} · ${texts.sources(joined.sources)}`}
 		/>
 	);
