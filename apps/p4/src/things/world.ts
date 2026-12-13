@@ -705,6 +705,7 @@ export class World {
 			archivedSeek: this.#archivedSeek,
 			now: () => this.#clock.now(),
 			machineOwner: this.#machineOwner,
+			pi: () => this.pi,
 		};
 	}
 

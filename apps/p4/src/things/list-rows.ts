@@ -70,6 +70,8 @@ export type ListReads = {
 	readonly now: () => number;
 	/** The machine's owner (`WorldSources.machineOwner`). */
 	readonly machineOwner: () => PersonId;
+	/** Pi's id (an owner's share row is their row there). */
+	readonly pi: () => WorkspaceId;
 };
 
 /** Which things a list shows: of a kind or an interface (`NO_KIND`: any), from here, from above, or both (`""`). */
@@ -413,13 +415,17 @@ export function shareEntry(
 	const party = partyOf(key);
 	// A person's row read once: their name and their owner flag.
 	const person = personOf(r.c, party);
+	const owner = isOwner(person);
 	const label = party.kind === "person" ? labelled(person) : labelOf(r, party, here.who);
 	if (label === undefined) return undefined;
 	const target: ThingOrWorkspaceId = on?.thing ?? here.workspace;
-	const decided = r.c.roles.get({
-		at: role.decided.at as ThingOrWorkspaceId,
-		partyKey: role.decided.partyKey as PartyKey,
-	});
+	// An owner's row is their Admin row at Pi, the one the flag writes (things-decisions 219, 267), whatever nearer
+	// Admin row of theirs (a maker's, a group's) gives the same rung: its place and who set it. The rows stay as stored,
+	// so one taken off as owner shows that nearer row again.
+	const deciding = owner
+		? { at: r.pi(), partyKey: key }
+		: { at: role.decided.at as ThingOrWorkspaceId, partyKey: role.decided.partyKey as PartyKey };
+	const decided = r.c.roles.get(deciding);
 	// The deciding row's own rung (a None row decides no listed row: an Admin's passes it).
 	const set = decided === undefined || decided.role === "none" ? role.role : decided.role;
 	const row: ShareRow = {
@@ -429,7 +435,7 @@ export function shareEntry(
 		unnamed: label.unnamed,
 		role: role.role,
 		extras: [...role.extras],
-		from: role.decided.at === target ? null : (role.decided.at as WorkspaceId),
+		from: deciding.at === target ? null : (deciding.at as WorkspaceId),
 		by: whyOf(r, decided, here.who),
 		set,
 		rowHere: r.c.roles.get({ at: target, partyKey: key }) !== undefined,
@@ -438,7 +444,7 @@ export function shareEntry(
 		whenPrivate: on === undefined ? r.rules.whenPrivateRole(parties, here.workspace, undefined).role : null,
 		// A workspace's list names parties with a row of their own on its path, present there: their pages open (no walk).
 		opens: party.kind !== "agent" && (on === undefined || opensHere(r, here, party)),
-		owner: isOwner(person),
+		owner,
 	};
 	return { row, named: setterOf(decided?.by) };
 }
