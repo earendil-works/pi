@@ -5129,7 +5129,7 @@ result has one, section 7.3), written once with the result; a call still
 running or not yet launched when the script ended is `cancelled`, without a
 subject. A timed-out script's list takes each subject from its call's stored
 result, copied out of the transaction that reads it. While the
-script runs, UIs show its nested calls from \`pi.live.nestedTools\`.
+script runs, UIs show its nested calls from `pi.live.nestedTools`.
 
 Three documents, two of them scoped to the code mode call's task:
 
