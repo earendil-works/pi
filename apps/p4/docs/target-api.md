@@ -5015,9 +5015,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   /** How rows of one kind look and what their menu adds (the first in plugin order wins a kind). */
   type CodingRailRow = { kind: KindName; Icon?: ComponentType<{ row: RailRow }>;
     Line?: ComponentType<{ row: RailRow }>; actions?: readonly RailAction[] };
-  /** A menu item on rows of any kind; order 50-89 sits between the base items. */
+  /** A menu item on rows of any kind; order 50-89 sits between the base items; `run` moves through `links.open`. */
   type RailAction = { id: string; title: MessageData; order: number; appliesTo?: (row: RailRow) => boolean;
-    run: (row: RailRow, ctx: Context) => Promise<void> };
+    run: (row: RailRow, ctx: Context, links: Pick<Links, "open">) => Promise<void> };
   /** A rail row: a workspace, or in the things view a thing listed at a level. */
   type RailRow =
     | { kind: "workspace"; workspace; workspaceKind; name; path; presence: ChildPresence }
