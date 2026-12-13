@@ -15,11 +15,13 @@
 // On this machine, a folder's real watch (`fs.watch`) tells an entry's change, a missing folder as missing, and its
 // folder removed as gone (each once the watch is live: on macOS a folder's watch misses what changed before); a file
 // it names changed right after it started (on macOS through the file's own watch), and after an editor replaced it by a
-// rename; a pipe's stamp is nothing, never read (a read of one may never end).
+// rename; a pipe's stamp is nothing, never read (a read of one may never end), also one the path became after its
+// check.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import fs, { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -680,6 +682,26 @@ describe("a folder's watch on this machine", () => {
 			assert.equal(await systemWatchDeps().stamp(pipe), "");
 			await writeFile(join(root, ".zshrc"), "export A=1\n");
 			assert.match(await systemWatchDeps().stamp(join(root, ".zshrc")), /^11:/, "a regular file is read");
+		},
+	);
+
+	it(
+		"stamps a path that became a pipe after its check as nothing: only the opened file's kind counts",
+		{ skip: process.platform === "win32" },
+		async (t) => {
+			const pipe = join(root, "fd");
+			execFileSync("mkfifo", [pipe]);
+			await writeFile(join(root, ".zshrc"), "export A=1\n");
+			const regular = await fs.stat(join(root, ".zshrc"));
+			// The check sees a regular file: the path is replaced by a pipe right after it.
+			t.mock.method(fs, "stat", async () => regular);
+			syncBuiltinESMExports();
+			try {
+				assert.equal(await systemWatchDeps().stamp(pipe), "");
+			} finally {
+				t.mock.restoreAll();
+				syncBuiltinESMExports();
+			}
 		},
 	);
 

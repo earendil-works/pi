@@ -22,8 +22,8 @@
 // shell that is not read (nushell) stops it at once. Values and file contents never leave memory.
 
 import { createHash } from "node:crypto";
-import { type FSWatcher, statSync, watch } from "node:fs";
-import { readdir, readFile, realpath, stat } from "node:fs/promises";
+import { constants, type FSWatcher, statSync, watch } from "node:fs";
+import { open, readdir, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { readLoginShell, type ShellRead, type ShellSetup, systemShellSetup } from "./login-shell-env.ts";
 import { type RegistryHandlers, type RegistryWatch, runHelper, startRegistryWatch } from "./registry-watch.ts";
@@ -572,22 +572,30 @@ function codeOf(error: unknown): string {
 
 /**
  * A path's stamp: a regular file's size, time and content hash; a folder's, its entries' with theirs; `""` when missing
- * or anything else. Only a regular file is read: a pipe, a socket or a device may never end (a read of one would hold a
- * thread of libuv's pool for good, and with all four held no file or crypto work of the server runs).
+ * or anything else. Only a regular file is read, through the one handle its kind was checked on: opened without
+ * blocking (`O_NONBLOCK`: a pipe's open waits for a writer otherwise), its kind read from the open file (`fstat`), so a
+ * path replaced by a pipe, a socket or a device after any check is never read (a read of one may never end, holding a
+ * thread of libuv's pool for good: with all four held no file or crypto work of the server runs).
  */
 async function stampOf(path: string): Promise<string> {
 	try {
-		const facts = await stat(path);
-		if (facts.isDirectory()) {
+		if ((await stat(path)).isDirectory()) {
 			const entries = (await readdir(path)).toSorted();
 			const stamps = await Promise.all(entries.map((entry) => stampOf(join(path, entry))));
 			return entries.map((entry, at) => `${entry}=${stamps[at]}`).join("\n");
 		}
-		if (!facts.isFile()) return "";
-		const hash = createHash("sha256")
-			.update(await readFile(path))
-			.digest("hex");
-		return `${facts.size}:${facts.mtimeMs}:${hash}`;
+		// Windows has no O_NONBLOCK (undefined there) and no pipes at a path.
+		const file = await open(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+		try {
+			const facts = await file.stat();
+			if (!facts.isFile()) return "";
+			const hash = createHash("sha256")
+				.update(await file.readFile())
+				.digest("hex");
+			return `${facts.size}:${facts.mtimeMs}:${hash}`;
+		} finally {
+			await file.close();
+		}
 	} catch {
 		return "";
 	}
