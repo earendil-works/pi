@@ -345,17 +345,25 @@ const REGISTRY_KEYS = [
 	"HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
 ] as const;
 
-/** The values of `names` in Windows' registry, the user's over the system's, `%VAR%` expanded where the type says. */
+/**
+ * The values of `names` in Windows' registry, the user's over the system's, `%VAR%` expanded where the type says.
+ * Rejects (a fixed text) when a key could not be read, unless `reg` said it is not there: a user's value that failed to
+ * read is no absent one, and taking the system's instead would hand its logins another key.
+ */
 async function readRegistry(names: ReadonlySet<string>, setup: ShellSetup): Promise<Map<string, string>> {
 	const [user, system] = await Promise.all(
 		REGISTRY_KEYS.map(async (key) => {
+			let output: ShellOutput;
 			try {
-				const output = await setup.run("reg", ["query", key], { env: setup.env, cwd: setup.home });
-				return parseRegistry(output.stdout.toString("utf8"));
+				output = await setup.run("reg", ["query", key], { env: setup.env, cwd: setup.home });
 			} catch {
-				// A key that can't be read (none for the user yet) holds no variable.
-				return new Map<string, RegistryValue>();
+				throw new Error("shell-env: the registry could not be read");
 			}
+			if (output.code === 0) return parseRegistry(output.stdout.toString("utf8"));
+			// A key that is not there (none for the user yet) holds no variable. reg says so in English only: on another
+			// language's Windows such a key fails the read, as any other failure does.
+			if (/unable to find/i.test(output.stderr.toString("utf8"))) return new Map<string, RegistryValue>();
+			throw new Error("shell-env: the registry could not be read");
 		}),
 	);
 	return registryValues(names, user!, system!, setup.env);

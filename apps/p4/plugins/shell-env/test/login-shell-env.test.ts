@@ -5,10 +5,10 @@
 // and what the startup files print before the marker skipped; the files to watch from zsh's and bash's traces (never a
 // traced command, which holds expanded values; never a pipe under `/proc` or `/dev`, which `source <(…)` traces) and
 // each shell's own and fish's files and folders (each `*.fish` snippet of `conf.d` a file), never Linux's session
-// environment; nushell not run; Windows' registry,
-// the user's over the system's, with `%VAR%` expanded; and a real `/bin/sh` reading a startup file, killed when it runs
-// too long, dropped whole (a descendant holding its output stops printing); a real zsh and bash reading a value from `source <(…)`, watching no pipe; a real bash startup file sending
-// its errors to a file, which gets no expanded value.
+// environment; nushell not run; Windows' registry, the user's over the system's, with `%VAR%` expanded, a user key that
+// failed to read failing the read; and a real `/bin/sh` reading a startup file, killed when it runs too long, dropped
+// whole (a descendant holding its output stops printing); a real zsh and bash reading a value from `source <(…)`,
+// watching no pipe; a real bash startup file sending its errors to a file, which gets no expanded value.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -296,6 +296,52 @@ describe("Windows' registry", () => {
 				["KEY_HOME", "C:\\Users\\ann\\keys;%UNKNOWN%"],
 			],
 		);
+	});
+
+	it("fails a read whose user key could not be read: the system's value never stands in for it", async () => {
+		const failures: readonly [string, (args: readonly string[]) => Promise<ShellOutput>][] = [
+			[
+				"timed out",
+				async () => {
+					throw new Error("shell-env: the login shell took too long");
+				},
+			],
+			[
+				"access denied",
+				async () => ({
+					code: 1,
+					stdout: Buffer.from(""),
+					stderr: Buffer.from("ERROR: Access is denied."),
+					trace: Buffer.from(""),
+				}),
+			],
+		];
+		for (const [what, failing] of failures) {
+			const run: RunShell = async (_file, args) =>
+				args[1]?.startsWith("HKCU")
+					? failing(args)
+					: { code: 0, stdout: Buffer.from(SYSTEM), stderr: Buffer.from(""), trace: Buffer.from("") };
+			await assert.rejects(
+				readLoginShell(ASKED, { ...mac("C:\\Windows\\cmd.exe", run), platform: "win32" }),
+				{ message: "shell-env: the registry could not be read" },
+				what,
+			);
+		}
+	});
+
+	it("takes the system's values when reg says the user has no environment key", async () => {
+		const run: RunShell = async (_file, args) =>
+			args[1]?.startsWith("HKCU")
+				? {
+						code: 1,
+						stdout: Buffer.from(""),
+						stderr: Buffer.from("ERROR: The system was unable to find the specified registry key or value."),
+						trace: Buffer.from(""),
+					}
+				: { code: 0, stdout: Buffer.from(SYSTEM), stderr: Buffer.from(""), trace: Buffer.from("") };
+		const read = await readLoginShell(ASKED, { ...mac("C:\\Windows\\cmd.exe", run), platform: "win32" });
+		assert.ok(read.kind === "registry");
+		assert.equal(read.values.get("OPENAI_API_KEY"), "sk-system");
 	});
 
 	it("reads both keys through reg, and no shell", async () => {
