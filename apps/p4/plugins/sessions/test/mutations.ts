@@ -972,7 +972,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (conversation === undefined || andDefault === true)",
 		replace: "if (conversation === undefined)",
 		tests: THING,
-		fails: "the session's default",
+		fails: "the default moved in the one move",
 	},
 	{
 		rule: "the agents' Defaults make places its location before it makes",
@@ -985,8 +985,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Back drops a location pick still being placed",
 		file: `${S}/location-sheet.tsx`,
-		find: "const back = () => {\n\t\tplacing.current?.();",
-		replace: "const back = () => {",
+		find: "useEffect(() => () => placing.current?.(), []);",
+		replace: "",
+		tests: [`${S}/test/session-location.test.tsx`],
+		fails: "only the newest pick, as placed",
+	},
+	{
+		rule: "a newer location pick drops the one still being placed",
+		file: `${S}/location-sheet.tsx`,
+		find: "\t\tplacing.current?.();\n\t\tsetError(undefined);",
+		replace: "\t\tsetError(undefined);",
 		tests: [`${S}/test/session-location.test.tsx`],
 		fails: "only the newest pick, as placed",
 	},

@@ -462,7 +462,7 @@ describe("one move, one placing", () => {
 		const setting = (await s.store.settings.ofAgentThing.page({ agentThing }, 1, context)).items[0];
 		assert.deepEqual(placings, [link], "placed once");
 		assert.deepEqual(moved, { machine: device, folder: real });
-		assert.deepEqual(row?.location, moved, "the session's default");
+		assert.deepEqual(row?.location, moved, "the default moved in the one move");
 		assert.deepEqual(setting?.location, moved, "the main conversation's");
 	});
 });
