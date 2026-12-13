@@ -48,15 +48,15 @@ describe("typed ids", () => {
 			const session = ids.session("s");
 			const meter = ids.thing("m", Meter);
 			const note = ids.thing("n", Note);
-			useThing(Meter, workspace, meter);
+			useThing(Meter, workspace, meter, []);
 			// @ts-expect-error a swapped workspace and thing
-			useThing(Meter, meter, workspace);
+			useThing(Meter, meter, workspace, []);
 			// @ts-expect-error another kind's thing
-			useThing(Meter, workspace, note);
+			useThing(Meter, workspace, note, []);
 			// @ts-expect-error a thing of any kind where one of `Meter` belongs
-			useThing(Meter, workspace, ids.thing("t"));
+			useThing(Meter, workspace, ids.thing("t"), []);
 			// @ts-expect-error a thing of any kind where one of `Note` (implementing no interface) belongs
-			useThing(Note, workspace, ids.thing("t"));
+			useThing(Note, workspace, ids.thing("t"), []);
 			// A kind's thing passes as a thing and as its interface's thing, not as another interface's.
 			anyThing(meter);
 			readGauge(meter);

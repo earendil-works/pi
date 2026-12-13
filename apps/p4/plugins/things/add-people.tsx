@@ -23,6 +23,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
+import { INFO, useWorkspaceInfo } from "./workspace-info.ts";
 import { ErrorLine } from "./error-line.tsx";
 import makeStyles from "./make-step.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";

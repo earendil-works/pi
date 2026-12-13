@@ -14,6 +14,7 @@ import {
 	useThingHold,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
+import { useWorkspaceInfo } from "./workspace-info.ts";
 import { page } from "./page-messages.ts";
 
 /** The words of a people list's secondary lines: who manages a group, how someone came into one. */
