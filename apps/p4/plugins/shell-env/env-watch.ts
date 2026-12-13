@@ -55,8 +55,7 @@ export type WatchTimers = {
 /**
  * What a watch uses: reading the variables, watching a folder (no event after a `gone` or `failed` one), watching a
  * file itself where a folder's watch can miss its change (`undefined`: not watched so, the folder's watch alone),
- * watching Windows' registry (its helper), a path's stamp (a regular file's size, time and content hash; a folder's:
- * its entries' names; `""` when missing or anything else), a path's target (itself when it is no link), its settle
+ * watching Windows' registry (its helper), a path's stamp (`Stamp`), a path's target (itself when it is no link), its settle
  * timer and its log.
  */
 export type WatchDeps = {
@@ -64,7 +63,7 @@ export type WatchDeps = {
 	readonly watchFolder: (folder: string, onEvent: (event: FolderEvent) => void) => WatchStart;
 	readonly watchFile: (file: string, onChange: () => void) => FolderWatch | undefined;
 	readonly watchRegistry: (handlers: RegistryHandlers) => RegistryWatch;
-	readonly stamp: (path: string) => Promise<string>;
+	readonly stamp: (path: string) => Promise<Stamp>;
 	readonly target: (path: string) => Promise<string>;
 	readonly timers: WatchTimers;
 	readonly log: (line: string) => void;
@@ -95,9 +94,38 @@ export const SETTLE_MS = 500;
 /** One folder watched: which entries of it count (`undefined`: every one) and its watch. */
 type Watched = { readonly names: ReadonlySet<string> | undefined; readonly watch: FolderWatch };
 
+/**
+ * What a path is as of a look: missing (or neither a regular file nor a folder: a pipe, a device), a regular file (its
+ * size, time and content hash), or a folder (its entries' names, in order).
+ */
+export type Stamp =
+	| { readonly kind: "none" }
+	| { readonly kind: "file"; readonly size: number; readonly mtimeMs: number; readonly hash: string }
+	| { readonly kind: "folder"; readonly entries: readonly string[] };
+
+/** Nothing there, or nothing a stamp reads. */
+export const NO_STAMP: Stamp = { kind: "none" };
+
+/** Whether stamps `a` and `b` (either absent) say the same, field by field. */
+export function sameStamp(a: Stamp | undefined, b: Stamp | undefined): boolean {
+	if (a === undefined || b === undefined) return a === b;
+	switch (a.kind) {
+		case "none":
+			return b.kind === "none";
+		case "file":
+			return b.kind === "file" && a.size === b.size && a.mtimeMs === b.mtimeMs && a.hash === b.hash;
+		case "folder":
+			return (
+				b.kind === "folder" &&
+				a.entries.length === b.entries.length &&
+				a.entries.every((entry, at) => b.entries[at] === entry)
+			);
+	}
+}
+
 /** What watching a read's files came to: their stamps, or the folder whose watch failed and why. */
 type WatchResult =
-	| { readonly kind: "watching"; readonly stamps: Map<string, string> }
+	| { readonly kind: "watching"; readonly stamps: Map<string, Stamp> }
 	| { readonly kind: "failed"; readonly reason: StopReason };
 
 /**
@@ -112,7 +140,7 @@ export class EnvWatch {
 	/** The startup files and folders the last read named, watched since. */
 	#traced: { readonly files: readonly string[]; readonly folders: readonly string[] } | undefined;
 	/** The stamps of the paths watched, as of the last read. */
-	#stamps = new Map<string, string>();
+	#stamps = new Map<string, Stamp>();
 	#folders = new Map<string, Watched>();
 	/** The files watched themselves (`watchFile`), by path: a change of one drops its watch, started again at once. */
 	#files = new Map<string, FolderWatch>();
@@ -225,7 +253,7 @@ export class EnvWatch {
 				this.#stamps = watched.stamps;
 				const changed = new Set(
 					[...before]
-						.filter(([path, stamp]) => this.#stamps.has(path) && this.#stamps.get(path) !== stamp)
+						.filter(([path, stamp]) => this.#stamps.has(path) && !sameStamp(this.#stamps.get(path), stamp))
 						.map(([path]) => path),
 				);
 				// A path first watched now was read by the shell before its stamp: changed in between, the stamp holds
@@ -262,7 +290,7 @@ export class EnvWatch {
 		const retrace = this.#retrace;
 		this.#retrace = false;
 		const paths = new Set([...watched.stamps.keys(), ...this.#stamps.keys()]);
-		if (retrace || [...paths].some((path) => watched.stamps.get(path) !== this.#stamps.get(path))) {
+		if (retrace || [...paths].some((path) => !sameStamp(watched.stamps.get(path), this.#stamps.get(path)))) {
 			this.#wantRead = true;
 		}
 	}
@@ -429,8 +457,8 @@ export class EnvWatch {
 	}
 
 	/** The stamps of `paths`. */
-	async #stampAll(paths: ReadonlySet<string>): Promise<Map<string, string>> {
-		const stamps = new Map<string, string>();
+	async #stampAll(paths: ReadonlySet<string>): Promise<Map<string, Stamp>> {
+		const stamps = new Map<string, Stamp>();
 		for (const path of paths) stamps.set(path, await this.#deps.stamp(path));
 		return stamps;
 	}
@@ -576,22 +604,21 @@ function codeOf(error: unknown): string {
 const STAMP_CHUNK_BYTES = 64 * 1024;
 
 /**
- * A path's stamp: a regular file's size, time and content hash; a folder's, its entries' names; `""` when missing or
- * anything else. Only a regular file is read, through the one handle its kind was checked on: opened without
- * blocking (`O_NONBLOCK`: a pipe's open waits for a writer otherwise), its kind read from the open file (`fstat`), so a
- * path replaced by a pipe, a socket or a device after any check is never read (a read of one may never end, holding a
- * thread of libuv's pool for good: with all four held no file or crypto work of the server runs).
+ * A path's stamp (`Stamp`). Only a regular file is read, through the one handle its kind was checked on: opened
+ * without blocking (`O_NONBLOCK`: a pipe's open waits for a writer otherwise), its kind read from the open file
+ * (`fstat`), so a path replaced by a pipe, a socket or a device after any check is never read (a read of one may never
+ * end, holding a thread of libuv's pool for good: with all four held no file or crypto work of the server runs).
  */
-async function stampOf(path: string): Promise<string> {
+async function stampOf(path: string): Promise<Stamp> {
 	try {
 		// A folder's entries come and go; what they hold the read's files cover (each snippet is one): nothing below it
 		// is read, so a tree the shell never loads costs nothing.
-		if ((await stat(path)).isDirectory()) return (await readdir(path)).toSorted().join("\n");
+		if ((await stat(path)).isDirectory()) return { kind: "folder", entries: (await readdir(path)).toSorted() };
 		// Windows has no O_NONBLOCK (undefined there) and no pipes at a path.
 		const file = await open(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
 		try {
 			const facts = await file.stat();
-			if (!facts.isFile()) return "";
+			if (!facts.isFile()) return NO_STAMP;
 			// In chunks, each awaited: a large file at a watched path never holds the event loop for its whole hash.
 			const hash = createHash("sha256");
 			const chunk = Buffer.alloc(STAMP_CHUNK_BYTES);
@@ -600,11 +627,11 @@ async function stampOf(path: string): Promise<string> {
 				if (bytesRead === 0) break;
 				hash.update(chunk.subarray(0, bytesRead));
 			}
-			return `${facts.size}:${facts.mtimeMs}:${hash.digest("hex")}`;
+			return { kind: "file", size: facts.size, mtimeMs: facts.mtimeMs, hash: hash.digest("hex") };
 		} finally {
 			await file.close();
 		}
 	} catch {
-		return "";
+		return NO_STAMP;
 	}
 }

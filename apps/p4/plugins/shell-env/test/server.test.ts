@@ -15,7 +15,7 @@ import { BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/p4/v
 import { type World, world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
 import { ShellEnv, ShellVariableFollowers } from "../contract.server.ts";
-import { systemWatchDeps, type WatchDeps } from "../env-watch.ts";
+import { NO_STAMP, systemWatchDeps, type WatchDeps } from "../env-watch.ts";
 import { type RunShell, runShell, type ShellRead, type ShellSetup } from "../login-shell-env.ts";
 import type { RegistryHandlers } from "../registry-watch.ts";
 import { serveShellEnv } from "../server.ts";
@@ -79,7 +79,7 @@ function standInDeps(): WatchDeps {
 				},
 			};
 		},
-		stamp: async () => "",
+		stamp: async () => NO_STAMP,
 		target: async (path) => path,
 		timers: { setTimeout: () => undefined, clearTimeout: () => {} },
 		log: () => {},

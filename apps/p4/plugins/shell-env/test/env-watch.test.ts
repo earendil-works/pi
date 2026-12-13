@@ -17,8 +17,9 @@
 // watch (`fs.watch`) tells an entry's change, a missing folder as missing, and its folder removed, or made again at its
 // path, as gone (each once the watch is live: on macOS a folder's watch misses what changed before); on macOS a file's
 // own watch tells a change written right after it started, and an editor's replacement by a rename; no file is watched
-// itself elsewhere, nor a folder or a missing file; a folder's stamp is its entries' names (nothing below it read); a
-// pipe's stamp is nothing, never read (a read of one may never end), also one the path became after its check.
+// itself elsewhere, nor a folder or a missing file; a file's stamp hashed in chunks; a folder's stamp is its entries'
+// names (nothing below it read), stamps compared field by field; a pipe's stamp is nothing, never read (a read of one
+// may never end), also one the path became after its check.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -33,8 +34,10 @@ import { eventually } from "../../../test/until.ts";
 import {
 	EnvWatch,
 	type FolderEvent,
+	NO_STAMP,
 	SETTLE_MS,
 	type StopReason,
+	sameStamp,
 	systemWatchDeps,
 	type WatchDeps,
 } from "../env-watch.ts";
@@ -161,7 +164,9 @@ beforeEach(() => {
 			},
 			stamp: async (path) => {
 				machine.stamped++;
-				return machine.stamps.get(path) ?? "";
+				const text = machine.stamps.get(path);
+				// The stand-in's stamps are texts: each a file's content hash, none a missing path.
+				return text === undefined || text === "" ? NO_STAMP : { kind: "file", size: 0, mtimeMs: 0, hash: text };
 			},
 			target: async (path) => machine.links.get(path) ?? path,
 			timers: {
@@ -762,9 +767,10 @@ describe("a folder's watch on this machine", () => {
 		async () => {
 			const pipe = join(root, "fd");
 			execFileSync("mkfifo", [pipe]);
-			assert.equal(await systemWatchDeps().stamp(pipe), "");
+			assert.deepEqual(await systemWatchDeps().stamp(pipe), NO_STAMP);
 			await writeFile(join(root, ".zshrc"), "export A=1\n");
-			assert.match(await systemWatchDeps().stamp(join(root, ".zshrc")), /^11:/, "a regular file is read");
+			const file = await systemWatchDeps().stamp(join(root, ".zshrc"));
+			assert.ok(file.kind === "file" && file.size === 11, "a regular file is read");
 		},
 	);
 
@@ -780,7 +786,7 @@ describe("a folder's watch on this machine", () => {
 			t.mock.method(fs, "stat", async () => regular);
 			syncBuiltinESMExports();
 			try {
-				assert.equal(await systemWatchDeps().stamp(pipe), "");
+				assert.deepEqual(await systemWatchDeps().stamp(pipe), NO_STAMP);
 			} finally {
 				t.mock.restoreAll();
 				syncBuiltinESMExports();
@@ -793,10 +799,10 @@ describe("a folder's watch on this machine", () => {
 		await mkdir(join(folder, "sub"), { recursive: true });
 		await writeFile(join(folder, "keys.fish"), "set -gx A 1\n");
 		const stamp = await systemWatchDeps().stamp(folder);
-		assert.equal(stamp, "keys.fish\nsub");
+		assert.deepEqual(stamp, { kind: "folder", entries: ["keys.fish", "sub"] });
 		await writeFile(join(folder, "keys.fish"), "set -gx A 2\n");
 		await writeFile(join(folder, "sub", "deep.fish"), "set -gx A 3\n");
-		assert.equal(await systemWatchDeps().stamp(folder), stamp, "a snippet's content is its own file's stamp");
+		assert.ok(sameStamp(await systemWatchDeps().stamp(folder), stamp), "a snippet's content is its own file's stamp");
 	});
 
 	it("tells its folder made again at its path as gone: the watch is on the old one", async () => {
@@ -829,12 +835,23 @@ describe("a folder's watch on this machine", () => {
 		syncBuiltinESMExports();
 		try {
 			const stamp = await systemWatchDeps().stamp(file);
-			assert.ok(stamp.endsWith(create("sha256").update(content).digest("hex")), "the whole file's hash");
+			assert.ok(
+				stamp.kind === "file" && stamp.hash === create("sha256").update(content).digest("hex"),
+				"the whole hash",
+			);
 			assert.ok(largest > 0 && largest <= 64 * 1024, `chunks of at most 64 KiB, not ${largest}`);
 		} finally {
 			t.mock.restoreAll();
 			syncBuiltinESMExports();
 		}
+	});
+
+	it("compares stamps field by field, a folder's entries one by one: no names joined into one text", () => {
+		assert.ok(sameStamp({ kind: "folder", entries: ["a", "b"] }, { kind: "folder", entries: ["a", "b"] }));
+		assert.equal(sameStamp({ kind: "folder", entries: ["a\nb"] }, { kind: "folder", entries: ["a", "b"] }), false);
+		const file = { kind: "file", size: 1, mtimeMs: 2, hash: "h" } as const;
+		assert.equal(sameStamp(file, { ...file, mtimeMs: 3 }), false);
+		assert.ok(sameStamp(NO_STAMP, { kind: "none" }) && !sameStamp(NO_STAMP, undefined));
 	});
 
 	it("says a missing folder is missing", () => {
