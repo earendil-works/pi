@@ -1006,8 +1006,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1538: a socket too long is asked through its short link",
 		file: "src/local-socket.ts",
-		find: "return conversation(await socketAddress(path), line, (answer) => answered(answer, path), ms);",
-		replace: "return conversation(path, line, (answer) => answered(answer, path), ms);",
+		find: "return conversation(await socketAddress(path), JSON.stringify(request), (line) => answered(line, path), ms);",
+		replace: "return conversation(path, JSON.stringify(request), (line) => answered(line, path), ms);",
 		tests: ["test/local-socket.test.ts"],
 		fails: "a socket too long is asked through its short link",
 	},

@@ -338,22 +338,30 @@ function darwinUserTemp(): Promise<string> {
  * nobody holds it (also a holder that went away before it answered), `silent` when it did not answer in time; on
  * Windows `unproven` when the holder could not prove it is this Pi's (`local-pipe.ts`).
  */
-export async function exchange(path: string, request: unknown, ms = ASK_MS): Promise<Reply<unknown>> {
-	if (process.platform !== "win32") {
-		const line = JSON.stringify(request);
-		return conversation(await socketAddress(path), line, (answer) => answered(answer, path), ms);
-	}
-	const deadline = Date.now() + ms;
-	const reply = await exchangeOnPipe(path, request, ms);
-	// A key read just before a restart wrote a new one, or before the holder wrote its first: read again, once.
-	return reply.kind === "unproven" ? exchangeOnPipe(path, request, deadline - Date.now()) : reply;
+export function exchange(path: string, request: unknown, ms = ASK_MS): Promise<Reply<unknown>> {
+	return process.platform === "win32" ? exchangePipe(path, request, ms) : exchangeSocketFile(path, request, ms);
+}
+
+/** `exchange` on POSIX: the request, then the answer, on the socket file (through its short link when too long). */
+async function exchangeSocketFile(path: string, request: unknown, ms: number): Promise<Reply<unknown>> {
+	return conversation(await socketAddress(path), JSON.stringify(request), (line) => answered(line, path), ms);
 }
 
 /**
- * `exchange` on Windows: the client's nonce, the holder's proof for it under the key the data directory holds, and only
- * then the request (`local-pipe.ts`).
+ * `exchange` on Windows (`local-pipe.ts`): `provenExchange`, and once more when its holder could not prove itself, both
+ * within `ms`: a key read just before a restart wrote a new one, or before the holder wrote its first, is read again.
  */
-async function exchangeOnPipe(path: string, request: unknown, ms: number): Promise<Reply<unknown>> {
+async function exchangePipe(path: string, request: unknown, ms: number): Promise<Reply<unknown>> {
+	const deadline = Date.now() + ms;
+	const reply = await provenExchange(path, request, ms);
+	return reply.kind === "unproven" ? provenExchange(path, request, deadline - Date.now()) : reply;
+}
+
+/**
+ * One connection to the channel's pipe: the client's nonce, the holder's proof for it under the key the data directory
+ * holds, and only then the request and its answer.
+ */
+async function provenExchange(path: string, request: unknown, ms: number): Promise<Reply<unknown>> {
 	const key = await readKey(path);
 	const nonce = newNonce();
 	let proven = false;
