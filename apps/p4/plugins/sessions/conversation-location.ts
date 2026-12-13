@@ -4,9 +4,8 @@
 // run under way works (the worker's report, while it is busy). An archived subagent's too: it reads A's choices, not
 // its lists' rows.
 
-import { type SessionId, withTicks } from "@earendil-works/p4/v1";
+import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
-import { useWatch } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { useSessionAgent } from "./session-agent.ts";
 
@@ -28,12 +27,13 @@ export function useConversationLocation(
 	session: SessionId,
 	conversation: ConversationKey | undefined,
 ): ConversationLocation | undefined {
-	const read = withTicks(useSessionAgent(session), "read");
-	const settings = useWatch(read?.settings);
-	const conversations = useWatch(read?.conversations);
-	const own = useWatch(read?.location);
-	// The main conversation: a switch of the session's tree moves it.
-	const main = useWatch(read?.main) ?? undefined;
+	const agent = useSessionAgent(session);
+	const data = agent.kind === "ready" ? agent.held.data : undefined;
+	const settings = data?.settings;
+	const conversations = data?.conversations;
+	const own = data?.location;
+	// The main conversation: a switch of the session's tree moves it; `null` until A's row is read.
+	const main = data?.main ?? undefined;
 	return useMemo(() => {
 		if (settings === undefined || conversations === undefined || own === undefined || main === undefined)
 			return undefined;

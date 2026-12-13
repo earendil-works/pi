@@ -1,7 +1,7 @@
 // Where a session runs (`SessionLocation`, `/v1/web`; the line by a session's title in the coding app's header): its
 // main conversation's chosen location (its own, else the session's: what a move set, by anyone, the agent's own tool
 // included), or with `conversation` a subagent's (its own, else the main conversation's, which it follows), live, read from the session's agent thing through the hold its composer has too (one reference per page,
-// `useHeld`, the same follow list). Its words are the folder picker's (`location-words.tsx`): the folder as `~` or
+// `useHeld`, the same read). Its words are the folder picker's (`location-words.tsx`): the folder as `~` or
 // `~/…` below the machine's home once that home is known (`Files`' `home`, `useHome`; a full path until then, or for
 // a reader the machine rule keeps out), and before it the machine's name ("slayer · ~/code/webshop"), on This device the
 // folder alone; one line, truncating. With Configure on the agent thing it is the folder picker (`look: "line"`): a
@@ -12,7 +12,7 @@
 // desktop, a sheet on a phone that Back closes first): the machine and the folder as settings rows, the full path
 // under them. Nothing while it loads, for a session working nowhere, or a reader not let in on its agent thing.
 
-import { type FolderPath, type SessionId, withTicks } from "@earendil-works/p4/v1";
+import type { FolderPath, SessionId } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import {
@@ -47,20 +47,19 @@ export function SessionLocationView({
 }) {
 	const { t } = useMessages(messages);
 	const where = useConversationLocation(session, conversation);
-	const configure = withTicks(useSessionAgent(session), "configure");
+	const agent = useSessionAgent(session);
+	const held = agent.kind === "ready" ? agent.held : undefined;
+	const configure = held?.can.configure;
 	const machines = useMachines(session);
 	const devices = useThings(session, { kind: ThisDevice });
 	const home = useHome(session, where?.chosen?.machine);
-	const action = useAction();
+	const action = useAction(held);
 	if (where === undefined || where.chosen === null || machines === undefined || devices.kind !== "ready") return null;
 	const { chosen, running, key } = where;
 	if (configure !== undefined) {
-		const move = (location: Location) =>
-			action.run(async (ctx) => {
-				// As the move dialog's folder option: the main conversation's moves the session's default (new
-				// conversations) with it; a subagent's moves alone.
-				await moveWork(configure, key, location, ctx);
-			});
+		// As the move dialog's folder option: the main conversation's moves the session's default (new conversations)
+		// with it; a subagent's moves alone. A refusal shows under it (`action.error`).
+		const move = (location: Location) => void action.run((ctx) => moveWork(configure, key, location, ctx));
 		// A run under way keeps where it started: the chosen place applies from the next.
 		const later = running !== undefined && !sameLocation(running, chosen);
 		return (
