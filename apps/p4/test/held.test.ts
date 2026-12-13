@@ -141,7 +141,7 @@ describe("held references", () => {
 
 	it("keeps the cap once per turn: a burst giving back past it and taking again finds every reference", async (t) => {
 		const { host, made } = await counting(t);
-		const store = new HeldStore(host, { lingerMs: 2_000, cap: 4 });
+		const store = new HeldStore(host, { lingerMs: 30_000, cap: 4 });
 		const taken: Extract<Taken<typeof Counted>, { kind: "held" }>[] = [];
 		for (let i = 0; i < 6; i++) taken.push(await take(store, `n${i}`));
 		// Six given back and taken again in one turn (StrictMode's replayed mount): each taken from the linger.
@@ -183,6 +183,29 @@ describe("held references", () => {
 		assert.equal(store.peek(Counted, "kept"), kept.ref);
 		kept.give();
 	});
+
+	// A host closed in the turn its references were taken and given, before their state watches start: each watch's
+	// end still files its entry out.
+	for (const count of [1, 48])
+		it(`a host closed before ${count} references' state watches start leaves none to peek`, async (t) => {
+			const { host } = await counting(t);
+			const store = new HeldStore(host, { lingerMs: 30_000, cap: 32 });
+			const ids = Array.from({ length: count }, (_, at) => `id${at}`);
+			const taken = ids.map((id) => {
+				const one = store.take(Counted, { id }, id);
+				if (one.kind !== "held") throw one.error;
+				return one;
+			});
+			for (const one of taken) one.give();
+			await host.close(context);
+			await new Promise((resolve) => setImmediate(resolve));
+			assert.ok(taken.every((one) => one.ref.state.value.kind === "ended"));
+			assert.deepEqual(
+				{ lingering: store.lingering, peeked: ids.filter((id) => store.peek(Counted, id) !== undefined).length },
+				{ lingering: 0, peeked: 0 },
+				"no ended reference left in the store",
+			);
+		});
 
 	it("a host close leaves no ended reference for a first render to peek", async (t) => {
 		const { host } = await counting(t);

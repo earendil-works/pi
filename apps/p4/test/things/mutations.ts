@@ -2700,6 +2700,14 @@ const TARGET_NAMES: readonly Mutation[] = [
 		fails: "given back at the unmount",
 	},
 	{
+		rule: "the held store follows a reference's end though its state watch stopped before it started",
+		file: "src/api/v1/web/held-store.ts",
+		find: "void handle.closed.then(ended);\n\t\t\t\thandle.start(",
+		replace: "handle.start(",
+		tests: ["test/held.test.ts"],
+		fails: "no ended reference left in the store",
+	},
+	{
 		rule: "useHeldEach gives back only the keys that leave",
 		file: "src/api/v1/web/held.ts",
 		find: "if (same === undefined || !taken.has(key)) take.give();",

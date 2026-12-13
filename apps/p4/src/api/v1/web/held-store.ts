@@ -1,9 +1,10 @@
 // The page's reference store (target §5, §18; what `useHeld` and `useHeldEach` take through, `held.ts`): one reference
 // per contract and params for the whole page, its users counted. A reference no component uses any more lingers
 // `HELD_LINGER_MS`, still following what its takes named, so Back, Forward and a switch between tabs or screens within
-// that time reopen what was shown with no message; at most `HELD_LINGER_CAP` references linger at the end of a turn, the
-// oldest released first. References in use never count toward the cap and are never released. A hold the host refuses is a
-// refusal shared by the readers that come while one reads it, attempted anew once none does. Browser only (base).
+// that time reopen what was shown with no message; at most `HELD_LINGER_CAP` references linger after each synchronous
+// burst: one queued microtask releases the oldest still unused first. References in use never count toward the cap and
+// are never released. A hold the host refuses is a refusal shared by the readers that come while one reads it,
+// attempted anew once none does. Browser only (base).
 
 import {
 	BACKGROUND_CONTEXT,
@@ -22,9 +23,9 @@ import {
 export const HELD_LINGER_MS = 30_000;
 
 /**
- * At most this many references no component uses linger at the end of a turn; past it the oldest are released then. The
- * cap is kept once per turn, not per give: a burst that gives references back and takes them again in one turn
- * (StrictMode's replayed mount, a list swapped in one commit) finds them still lingering.
+ * At most this many references no component uses linger after each synchronous burst: one queued microtask releases
+ * the oldest still unused first. Kept once per burst, not per give, so a burst that gives references back and takes
+ * them again (StrictMode's replayed mount, a list swapped in one commit) takes them from the linger.
  */
 export const HELD_LINGER_CAP = 32;
 
@@ -33,7 +34,8 @@ export type Follow<C extends Contract> = readonly FollowedName<C>[];
 
 /**
  * What a component took: the reference and the call that gives it back, or the host's refusal to hold it, shared by
- * every reader while one reads it (`fresh`: this take made it, the hold attempted now) and given back as a reference is.
+ * every reader while one reads it (`fresh`: this take made it, the hold attempted now) and given back as a reference
+ * is.
  */
 export type Taken<C extends Contract> =
 	| { readonly kind: "held"; readonly ref: Reference<C>; readonly give: () => void }
@@ -43,7 +45,7 @@ export type Taken<C extends Contract> =
 export type HeldOptions = { readonly lingerMs: number; readonly cap: number };
 
 /**
- * One page host's held references: an entry per contract and params key, its users counted; one Map of lingering
+ * One page host's held references: an entry per contract and params key, its users counted; one Set of lingering
  * entries in the order they started lingering, so the oldest is the first. An entry follows the union of the followed
  * members its takes named, in one lease (`followMembers`) taken anew over the union when a take names more, until the
  * entry is released: a face of the object that names none (a Settings part beside a list view) lets go of nothing.
@@ -228,14 +230,15 @@ export class HeldStore {
 			.then((handle) => {
 				settled(handle.value);
 				if (handle.value.kind === "ended") ended();
+				// A reference's state watch ends with the reference (released, its host closed): it ended too. The
+				// store's own stop (the entry forgotten) finds it filed no more. Followed before `start`, which throws
+				// when the watch stopped in between (a host closed before this ran): its end still files the entry out.
+				void handle.closed.then(ended);
 				handle.start(async (call) => {
 					if (call.kind !== "value") return;
 					settled(call.value);
 					if (call.value.kind === "ended") ended();
 				});
-				// A reference's state watch ends with the reference (released, its host closed): it ended too. The
-				// store's own stop (the entry forgotten) finds it filed no more.
-				void handle.closed.then(ended);
 			})
 			// The watch ends with the entry (its signal aborted): nothing to follow then.
 			.catch(() => {});
