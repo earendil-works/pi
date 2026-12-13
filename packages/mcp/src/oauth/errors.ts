@@ -55,6 +55,21 @@ export class McpOAuthAuthorizationRequiredError extends Error {
 }
 
 /**
+ * Thrown when the token endpoint rate limits a request (HTTP 429). `retryAfterMs` is the wait the
+ * server asked for: its `Retry-After`, the window its rate limit policy advertises, or a default.
+ * Refreshing is skipped until it has passed, so a rate limit costs one request, not one per call.
+ */
+export class OAuthRateLimitError extends OAuthError {
+	readonly retryAfterMs: number;
+
+	constructor(code: string, message: string, retryAfterMs: number, errorUri?: string) {
+		super(code, message, errorUri);
+		this.name = "OAuthRateLimitError";
+		this.retryAfterMs = retryAfterMs;
+	}
+}
+
+/**
  * Thrown by `McpOAuthServerStore.withRefreshLock()` when another process holds the refresh lock for the
  * whole wait. `startMcpSignIn()` then skips the refresh and goes to the browser step.
  */

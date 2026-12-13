@@ -6,6 +6,7 @@ import {
 	McpOAuthAuthorizationRequiredError,
 	type McpSignInOptions,
 	type McpSignInRedirect,
+	OAuthRateLimitError,
 	startMcpSignIn,
 } from "../src/oauth/index.ts";
 import {
@@ -183,5 +184,84 @@ describe("createMcpAuthProvider", () => {
 		expect(state?.oauthState).toBe(pending?.oauthState);
 		expect(state?.codeVerifier).toBe(pending?.codeVerifier);
 		expect(state?.tokens?.access_token).toBe("access-1");
+	});
+
+	/** Signed in, with the next refresh answered with the given failure. Returns that refresh's error. */
+	async function rateLimitedRefresh(failure: { error: string; status?: number; headers?: Record<string, string> }) {
+		const { server, store, provider } = await pendingSignIn();
+		server.failNextRefresh({ ...failure });
+		const error = await provider.onUnauthorized?.(unauthorized(server, "access-1")).then(
+			() => {
+				throw new Error("expected the refresh to fail");
+			},
+			(thrown: unknown) => thrown,
+		);
+		expect(error).toBeInstanceOf(OAuthRateLimitError);
+		return { server, store, provider, error: error as OAuthRateLimitError };
+	}
+
+	it("spends one token request on a rate limit, not one per call", async () => {
+		const { server, store, provider } = await rateLimitedRefresh({
+			error: "too_many_requests",
+			status: 429,
+			headers: { "retry-after": "900" },
+		});
+		const requests = server.tokenRequests.length;
+
+		// The wait the server asked for runs: later calls must not spend token requests it will refuse.
+		await expect(provider.onUnauthorized?.(unauthorized(server, "access-1"))).resolves.toBeUndefined();
+		expect(server.tokenRequests).toHaveLength(requests);
+		const state = await store.load();
+		expect(state?.tokens?.access_token).toBe("access-1");
+	});
+
+	it("sends the stale token without refreshing while a rate limit wait runs", async () => {
+		const { server, store, provider } = await rateLimitedRefresh({
+			error: "too_many_requests",
+			status: 429,
+			headers: { "retry-after": "900" },
+		});
+		const state = await store.load();
+		if (!state?.tokens) throw new Error("expected stored tokens");
+		await store.save({ ...state, tokensExpireAt: Date.now() - 1 });
+		const requests = server.tokenRequests.length;
+
+		// The stale token goes out and the 401 decides; a refresh would hit the same 429.
+		expect(await provider.token()).toBe("access-1");
+		expect(server.tokenRequests).toHaveLength(requests);
+	});
+
+	it.each([
+		[{ "retry-after": "7" } satisfies Record<string, string>, 7_000],
+		[{ "ratelimit-policy": "50;w=900" } satisfies Record<string, string>, 900_000],
+		[{} as Record<string, string>, 60_000],
+	])("reads the wait out of %j for a token endpoint rate limit", async (headers, wait) => {
+		const { error } = await rateLimitedRefresh({ error: "too_many_requests", status: 429, headers });
+		expect(error.retryAfterMs).toBe(wait);
+	});
+
+	it("reads the wait out of a Retry-After date", async () => {
+		const { error } = await rateLimitedRefresh({
+			error: "too_many_requests",
+			status: 429,
+			headers: { "retry-after": new Date(Date.now() + 5_000).toUTCString() },
+		});
+		expect(error.retryAfterMs).toBeGreaterThanOrEqual(3_000);
+		expect(error.retryAfterMs).toBeLessThanOrEqual(5_000);
+	});
+
+	it("refreshes again once the rate limit wait has passed", async () => {
+		const { server, provider } = await rateLimitedRefresh({
+			error: "too_many_requests",
+			status: 429,
+			headers: { "retry-after": "1" },
+		});
+		const requests = server.tokenRequests.length;
+		await new Promise((resolve) => setTimeout(resolve, 1_100));
+
+		// The window is over: the next rejected request refreshes, and the refreshed token sticks.
+		await provider.onUnauthorized?.(unauthorized(server, "access-1"));
+		expect(server.tokenRequests.length).toBeGreaterThan(requests);
+		expect(await provider.token()).toBe("access-2");
 	});
 });

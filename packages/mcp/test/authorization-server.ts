@@ -3,8 +3,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { type McpOAuthServerStore, MemoryOAuthStateStore } from "../src/oauth/index.ts";
 import { listen, readBody } from "./helpers.ts";
 
-function json(response: ServerResponse, status: number, body: unknown): void {
-	response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+function json(response: ServerResponse, status: number, body: unknown, headers?: Record<string, string>): void {
+	response.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body));
 }
 
 /**
@@ -20,7 +20,9 @@ export async function startAuthorizationServer(options: { cimd?: boolean; issPar
 	const challenges = new Map<string, string>();
 	const refreshTokens = new Set<string>();
 	const stall = new Set<string>();
-	let refreshFailure: { error: string; onRequest?: () => Promise<void> } | undefined;
+	let refreshFailure:
+		| { error: string; status?: number; headers?: Record<string, string>; onRequest?: () => Promise<void> }
+		| undefined;
 	let issued = 0;
 
 	const issueTokens = () => {
@@ -79,7 +81,7 @@ export async function startAuthorizationServer(options: { cimd?: boolean; issPar
 				refreshFailure = undefined;
 				if (failure) {
 					await failure.onRequest?.();
-					return json(response, 400, { error: failure.error });
+					return json(response, failure.status ?? 400, { error: failure.error }, failure.headers);
 				}
 				if (!refreshTokens.delete(params.get("refresh_token") ?? "")) {
 					return json(response, 400, { error: "invalid_grant" });
@@ -101,9 +103,13 @@ export async function startAuthorizationServer(options: { cimd?: boolean; issPar
 		stall,
 		/** Makes every refresh fail with `invalid_grant`, like a revoked grant. */
 		revokeRefreshTokens: () => refreshTokens.clear(),
-		/** Answers the next refresh with the OAuth `error`, after running `onRequest`. */
-		failNextRefresh: (error: string, onRequest?: () => Promise<void>) => {
-			refreshFailure = { error, onRequest };
+		/** Answers the next refresh with the OAuth `error`, after running `onRequest`. A status other
+		 * than 400 and extra headers, such as a rate limit's 429 and its `Retry-After`, ride along. */
+		failNextRefresh: (
+			error: string | { error: string; status?: number; headers?: Record<string, string> },
+			onRequest?: () => Promise<void>,
+		) => {
+			refreshFailure = typeof error === "string" ? { error, onRequest } : { ...error, onRequest };
 		},
 	};
 }

@@ -17,6 +17,7 @@ import {
 	OAuthError,
 	OAuthInsecureEndpointError,
 	OAuthIssuerMismatchError,
+	OAuthRateLimitError,
 	OAuthRegistrationError,
 } from "./errors.ts";
 import {
@@ -246,14 +247,43 @@ async function tokenRequest(
 	} catch {}
 	// Servers may report OAuth errors with any status, so check the body before the status.
 	if (isObject(value) && typeof value.error === "string") {
+		if (response.status === 429) {
+			throw new OAuthRateLimitError(
+				value.error,
+				typeof value.error_description === "string" ? value.error_description : value.error,
+				rateLimitWait(response),
+				typeof value.error_uri === "string" ? value.error_uri : undefined,
+			);
+		}
 		throw new OAuthError(
 			value.error,
 			typeof value.error_description === "string" ? value.error_description : value.error,
 			typeof value.error_uri === "string" ? value.error_uri : undefined,
 		);
 	}
+	if (response.status === 429) {
+		throw new OAuthRateLimitError("server_error", `HTTP 429: ${text}`, rateLimitWait(response));
+	}
 	if (!response.ok) throw new OAuthError("server_error", `HTTP ${response.status}: ${text}`);
 	return parseOAuthTokens(value);
+}
+
+/**
+ * The wait a rate-limited token endpoint asks for: its `Retry-After` in delay-seconds or as a date,
+ * else the window its rate limit policy advertises, else a default. Servers that rate limit without
+ * `Retry-After` keep answering 429 for a while, so a short wait would spend requests they refuse.
+ */
+function rateLimitWait(response: Response): number {
+	const retryAfter = response.headers.get("retry-after");
+	if (retryAfter) {
+		const seconds = Number(retryAfter);
+		if (Number.isInteger(seconds) && seconds >= 0) return seconds * 1000;
+		const at = Date.parse(retryAfter);
+		if (!Number.isNaN(at)) return Math.max(0, at - Date.now());
+	}
+	const window = /(?:^|;)\s*w=(\d+)/.exec(response.headers.get("ratelimit-policy") ?? "");
+	if (window) return Number(window[1]) * 1000;
+	return 60_000;
 }
 
 export async function registerClient(

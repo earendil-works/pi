@@ -15,7 +15,7 @@ import {
 	timedFetch,
 } from "./client-settings.ts";
 import { parseWwwAuthenticate } from "./discovery.ts";
-import { McpOAuthAuthorizationRequiredError } from "./errors.ts";
+import { McpOAuthAuthorizationRequiredError, OAuthRateLimitError } from "./errors.ts";
 import { authorizeMcp, type OAuthFlowResult } from "./flow.ts";
 import type { McpOAuthState } from "./provider.ts";
 import type { OAuthChallenge } from "./types.ts";
@@ -56,6 +56,8 @@ export function createMcpAuthProvider(
 ): McpAuthProvider {
 	const { store, redirectUrl } = options;
 	let refreshing: Promise<void> | undefined;
+	/** Until this time no refresh is started: the last one was rate-limited for this long. */
+	let retryRefreshNotBefore = 0;
 
 	/** Replace `staleToken`, the access token that expired or was rejected. */
 	const refresh = (staleToken: string | undefined, fetch: McpFetch = globalThis.fetch, challenge?: OAuthChallenge) => {
@@ -65,7 +67,14 @@ export function createMcpAuthProvider(
 				if (state?.tokens?.access_token !== staleToken) return;
 				if (!state?.tokens?.refresh_token) throw new McpOAuthAuthorizationRequiredError();
 				const client = { ...options, settings: options.settings() };
-				const result = await refreshStoredTokens(client, state, { fetch, challenge, redirectUrl });
+				const result = await refreshStoredTokens(client, state, { fetch, challenge, redirectUrl }).catch(
+					(error: unknown) => {
+						// A rate limit must not turn into a refresh per call: each call would spend two
+						// token requests the server answers with 429 and other clients share the budget.
+						if (error instanceof OAuthRateLimitError) retryRefreshNotBefore = Date.now() + error.retryAfterMs;
+						throw error;
+					},
+				);
 				if (result === "REDIRECT") throw new McpOAuthAuthorizationRequiredError();
 			})
 			.finally(() => {
@@ -80,8 +89,9 @@ export function createMcpAuthProvider(
 			const state = await store.load();
 			const token = state?.tokens?.access_token;
 			const expired = state?.tokensExpireAt !== undefined && state.tokensExpireAt - REFRESH_SKEW_MS <= Date.now();
-			if (!expired || !state?.tokens?.refresh_token) return token;
-			// Failures fall through: the request goes out with the old token and a 401 decides what happens.
+			// While the rate limit wait runs, the stale token goes out and a 401 decides: a refresh
+			// would hit the same 429. Failures otherwise fall through the same way.
+			if (!expired || !state?.tokens?.refresh_token || Date.now() < retryRefreshNotBefore) return token;
 			await refresh(token).catch(() => undefined);
 			return (await store.load())?.tokens?.access_token;
 		},
@@ -90,6 +100,9 @@ export function createMcpAuthProvider(
 			options.onChallenge(challenge);
 			// A refresh keeps the granted scope, so more scope needs a new sign-in.
 			if (challenge.error === "insufficient_scope") throw new McpOAuthAuthorizationRequiredError();
+			// Wait out a rate limit: the request is retried with the same token and its 401 reports the
+			// server as needing sign-in, instead of spending another token request it would refuse.
+			if (Date.now() < retryRefreshNotBefore) return;
 			await refresh(context.token, context.fetch, challenge);
 		},
 		settled: async () => {

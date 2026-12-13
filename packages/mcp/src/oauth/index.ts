@@ -26,6 +26,7 @@ export {
 	OAuthError,
 	OAuthInsecureEndpointError,
 	OAuthIssuerMismatchError,
+	OAuthRateLimitError,
 	OAuthRegistrationError,
 } from "./errors.ts";
 export {
