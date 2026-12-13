@@ -10,7 +10,7 @@ import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { workspaceServer } from "@earendil-works/p4/v1/server";
 import { modelOfferedCheck } from "./choice-checks.ts";
 import { AgentKind, SessionWorkspace } from "./contract.ts";
-import { nearestDefaults } from "./defaults-store.ts";
+import { nearestDefaults } from "./defaults.ts";
 import { startLocation } from "./start-location.ts";
 
 /** Serves the session workspace kind on `host`. */
