@@ -114,6 +114,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${B}/test/onboarding.test.ts`],
 		fails: "eventually: 0 did not pass",
 	},
+	{
+		rule: "the open sessions' sheet and its lines draw only for their own changes",
+		file: `${B}/backup-settings.tsx`,
+		find: "const SessionLine = memo(function SessionLine(",
+		replace: "const SessionLine = (function SessionLine(",
+		tests: [`${B}/test/backup-settings.test.tsx`],
+	},
 ];
 
 await mutate(MUTATIONS);
