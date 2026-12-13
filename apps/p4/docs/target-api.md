@@ -5241,8 +5241,8 @@ Pi                      opens with the coding app; coding tools, Defaults (seede
 - **Settings stay in the app:** the coding app declares its Settings piece (`appView`'s `settings: SETTINGS`, section
   21), so the focus's Settings face shows in its main area at `/w/<pi>/…/<deploy-fix>/-/~settings?app=pi.coding.app`
   (a history entry, Back returns; "A place's Settings", below), a place's and a thing's alike: its gears, a rail row's
-  Settings or Open settings, an `openTarget(target, { kind: "settings" })` inside the app, and a `/settings` address of
-  a place or thing whose path picks the coding app (replaced in place).
+  Settings or Open settings, and any link or move to a target's Settings from the app (`useLinks().href` or `open`
+  with `{ kind: "settings" }`: its arrival address replaced in place). A typed `/settings` address is the generic face.
 
 ### Sessions in lists
 

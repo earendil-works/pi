@@ -7,7 +7,7 @@
 // focus: the app's start (no focus: the path ends at the rail's root), a session's frame, anything else (a project: its
 // kind's own view; a plain workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of
 // the app's piece. With its piece `~settings` (`app-route.ts`, the app's declared Settings piece: every Settings face
-// opened in the app, and a `/settings` address the app draws, shows here) the focused place's Settings face (the rail's
+// opened in the app, by a link or a move to a target's Settings from it, shows here) the focused place's Settings face (the rail's
 // root at the start) in the main area, a thing's too (Back returns to its view); with `~new/<workspace>`, the start
 // screen with its Where preset there (every "new session" in the app: the add sheet's Session row opens it,
 // `StartOpener`); with `~side/<part>` or `~thing/<thing>`, the focused view of a session's area (any other focus falls
