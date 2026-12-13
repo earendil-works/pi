@@ -2,13 +2,14 @@
 // through that machine's host by Chord's `FileSystemSyncRemote`, the same code for every machine. The machine is one
 // living in Pi (the owner picks it there), reached as the server through the environments plugin's keeper
 // (`MachineConnections`, `reachMachine`: by its kind, on the connection it keeps). Its path is placed when the choice
-// is stored (`complete`: `placedFolder`, the machine's spelling, links resolved), so a link to a folder and the folder
-// are one target (`samePlace`: `===`); never in a folder the machine hides (Pi's own data folder), and never made. It
-// is this Pi's
-// alone: two Pis never share a backup folder (a folder is on a machine's own disk; a Pi restored on a new machine backs
-// up to its own). A session's backup is deleted as its folder, its copies kept.
+// is stored (the settings its open answers: `placedFolder`, the machine's spelling, links resolved), so a link to a
+// folder and the folder are one target (`samePlace`: `===`); never in a folder the machine hides (Pi's own data
+// folder), and never made. It is this Pi's alone: two Pis never share a backup folder (a folder is on a machine's own
+// disk; a Pi restored on a new machine backs up to its own). A session's backup is deleted as its folder, its copies
+// kept.
 
 import {
+	appendedPath,
 	type Context,
 	contribute,
 	type FacetHost,
@@ -17,7 +18,6 @@ import {
 	obj,
 	type P4Principal,
 	pathBelow,
-	resolvedPath,
 	type SessionId,
 	type Static,
 	str,
@@ -29,7 +29,7 @@ import { BackupDevice } from "./device.ts";
 import { messages } from "./messages.ts";
 import type { DeviceId } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
-import { BackupTargets, type BackupTargetType, type Opened } from "./targets.ts";
+import { BackupTargets, type BackupTargetType, type Opened, type OpenTarget } from "./targets.ts";
 
 /** Contributes the folder target type on `host`, its slots named with this Pi server's device. */
 export function serveFolderTarget(host: FacetHost<P4Principal>): void {
@@ -64,13 +64,6 @@ export function folderTarget(hosts: MachineReach, device: () => Promise<DeviceId
 		settings: FolderSettings,
 		// `openChoice` checked them against `FolderSettings` before this open.
 		open: (settings, context) => openFolder(settings as Static<typeof FolderSettings>, hosts, device, context),
-		// Stored placed: the machine's spelling of the folder; one that doesn't open now keeps its path as asked (opening
-		// it says why).
-		complete: async (settings, context) => {
-			const asked = settings as Static<typeof FolderSettings>;
-			const found = await foundFolder(asked, hosts, context);
-			return found.kind === "found" ? { machine: asked.machine, path: found.root } : asked;
-		},
 		// A folder's place is its machine and its placed path: a link to a folder and the folder are one target.
 		samePlace: (a, b) => {
 			const [left, right] = [a as Static<typeof FolderSettings>, b as Static<typeof FolderSettings>];
@@ -87,7 +80,12 @@ async function openFolder(
 	context: Context,
 ): Promise<Opened> {
 	const found = await foundFolder(settings, hosts, context);
-	return found.kind === "found" ? opened(found.host, found.root, device) : found;
+	if (found.kind !== "found") return found;
+	// Stored placed, from this open: the machine's spelling of the folder.
+	return {
+		...(await opened(found.host, found.root, device)),
+		settings: { machine: settings.machine, path: found.root },
+	};
 }
 
 /**
@@ -116,12 +114,16 @@ async function foundFolder(
 }
 
 /** The open target of the folder `root` on `host`, its slots named with this Pi's device. */
-async function opened(host: MachineHost, root: string, device: () => Promise<DeviceId>): Promise<Opened> {
+async function opened(
+	host: MachineHost,
+	root: string,
+	device: () => Promise<DeviceId>,
+): Promise<{ readonly kind: "open"; readonly target: OpenTarget }> {
 	const remote = new FileSystemSyncRemote(host.env, root);
 	const deleteSession = async (session: SessionId, ctx: Context) => {
 		// A session's backup is its folder, as `FileSystemSyncRemote` lays it out; gone already is done.
 		// `root` is placed: a full path in its machine's spelling, so it has rules to join by.
-		const removed = await host.env.remove(resolvedPath(root, session)!, { recursive: true, force: true }, ctx);
+		const removed = await host.env.remove(appendedPath(root, session)!, { recursive: true, force: true }, ctx);
 		if (!removed.ok) throw removed.error;
 	};
 	// The machine's connection is the environments plugin's: it outlives this target.

@@ -46,12 +46,11 @@ describe("opening", () => {
 });
 
 describe("a choice from the page", () => {
-	it("names no organization: stored with the one this Pi is signed in to, kept as it is while signed out", async () => {
-		assert.deepEqual(await target(access(ORGANIZATION)).complete({}, context), { organization: ORGANIZATION });
-		assert.deepEqual(await target(undefined).complete({}, context), {});
-		assert.deepEqual(await target(access("org_other")).complete({ organization: ORGANIZATION }, context), {
-			organization: ORGANIZATION,
-		});
+	it("names no organization: its open answers the one this Pi is signed in to, to be stored; signed out, none", async () => {
+		const open = await target(access(ORGANIZATION)).open({}, context);
+		assert.deepEqual(open.kind === "open" ? open.settings : open.kind, { organization: ORGANIZATION });
+		assert.equal((await target(undefined).open({}, context)).kind, "unreachable");
+		assert.equal((await target(access("org_other")).open({ organization: ORGANIZATION }, context)).kind, "invalid");
 	});
 
 	it("opens without an organization in the one this Pi is signed in to", async () => {

@@ -304,6 +304,7 @@ const NONE: Counts = { synced: 0, retrying: 0, paused: 0, stopped: 0 };
 /** What the second target type opens: a target nothing here writes to (none of its remote's members is called). */
 const opened = {
 	kind: "open",
+	settings: {},
 	// The device's id: the backup's own brand, made here for the test.
 	target: {
 		remote: {} as SessionSyncStore,
@@ -323,7 +324,6 @@ const otherTargetType = {
 				label: { namespace: "other-target", key: "label", params: [] },
 				settings: obj({}),
 				open: async () => opened,
-				complete: async (settings) => settings,
 				samePlace: () => true,
 			}),
 		),

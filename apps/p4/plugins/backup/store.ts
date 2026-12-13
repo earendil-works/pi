@@ -41,7 +41,7 @@ import { BackupState, BackupStatus, BackupTargetId, ChosenTarget, Counts, Target
 import { messages, stoppedMessage } from "./messages.ts";
 import { SessionBackupRow, StateKind } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
-import { BackupTargets, type BackupTargetType, completeChoice, openChoice } from "./targets.ts";
+import { BackupTargets, type BackupTargetType, openChoice } from "./targets.ts";
 
 /**
  * The backup's store, once per server: whether the Pi is backed up, where backups go, and each session's backup
@@ -243,8 +243,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			setTarget: async (asked, ctx) => {
 				picksAsked ??= picksSaved.value.saved;
 				const pick = ++picksAsked;
-				const choice = asked === null ? null : await completeChoice(targets.value, asked, ctx);
-				if (choice !== null) await checkTarget(targets.value, choice, ctx);
+				// Stored as one open answered it (a folder placed), never as asked: a failed open refuses.
+				const choice = asked === null ? null : await checkedChoice(targets.value, asked, ctx);
 				// Checked: installed, its settings of its schema.
 				const type = choice === null ? undefined : targets.value.get(choice.type)?.value;
 				await self.tx(async (tx) => {
@@ -348,17 +348,22 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** Refuses `choice` unless it opens now with the target types `types`; the target opened is closed again. */
-async function checkTarget(
+/**
+ * `choice` as it is stored: refused unless it opens now with the target types `types`, its settings as that open
+ * answered them (the target opened is closed again).
+ */
+async function checkedChoice(
 	types: ReadonlyMap<string, TableItem<BackupTargetType>>,
 	choice: TargetChoice,
 	ctx: Ctx<P4Principal>,
-): Promise<void> {
+): Promise<TargetChoice> {
 	const opened = await openChoice(types, choice, ctx);
 	if (opened.kind !== "open") {
 		throw invalid("args", `backup: target ${choice.type} did not open (${opened.kind})`, { message: opened.message });
 	}
 	await opened.target.close(ctx);
+	// The open checked them against the type's schema; their stored form is the open's.
+	return { ...choice, settings: opened.settings as TargetChoice["settings"] };
 }
 
 /** Whether `a` and `b` are the same state: the same kind, reason and problem. */
