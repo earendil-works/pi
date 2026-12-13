@@ -44,10 +44,10 @@ function Frames({ place }: { readonly place: WorkspaceId }) {
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
-		app: FrameProbeApp,
+		id: FrameProbeApp,
 		title: messages.message("app"),
-		Icon: FolderIcon,
-		View: FrameProbe,
+		icon: FolderIcon,
+		component: FrameProbe,
 		listed: false,
 	});
 });

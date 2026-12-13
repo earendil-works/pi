@@ -48,7 +48,7 @@ describe("the page's holds", () => {
 		assert.deepEqual(loaded.failed, []);
 		const holds = (await host.registry(PageHolds, context)).value;
 		assert.deepEqual(
-			holds.map(({ key, plugin, Hold }) => [key, plugin, Hold]),
+			holds.map(({ key, plugin, component }) => [key, plugin, component]),
 			[
 				["a-plugin:0", "a-plugin", Other],
 				["b-plugin:0", "b-plugin", First],

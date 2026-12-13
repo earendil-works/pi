@@ -72,8 +72,8 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 	host.serve(Recommended, { compose: (table) => byPlace(table.flatMap(({ value }) => value)) });
 	host.serve(MakeElsewhere, { compose: (table) => byKind(table.flatMap(({ value }) => value)) });
 	host.serve(PiSettings, { compose: (table) => piSettingsOf(table.map(({ value }) => value)) });
-	pluginTitle(self, { plugin: thingsPlugin.name, title: messages.message("workspaces"), Icon: FolderIcon });
-	workspacePage(self, Pi, { title: messages.message("root"), Icon: FolderIcon });
+	pluginTitle(self, { plugin: thingsPlugin.name, title: messages.message("workspaces"), icon: FolderIcon });
+	workspacePage(self, Pi, { title: messages.message("root"), icon: FolderIcon });
 	self.contribute(Translations, messages.translations);
 }
 

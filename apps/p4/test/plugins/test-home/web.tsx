@@ -12,10 +12,10 @@ const messages = testHomePlugin.messages({ en: { launcher: "Launcher" } });
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
-		app: testHomePlugin.app("launcher"),
+		id: testHomePlugin.app("launcher"),
 		title: messages.message("launcher"),
-		Icon: FolderIcon,
-		View: Launcher,
+		icon: FolderIcon,
+		component: Launcher,
 	});
 });
 

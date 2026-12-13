@@ -56,7 +56,7 @@ export function openedView(opensWith: OpensWith): ViewId | null {
 /** The view a workspace opens in, `where` (see the file's head). */
 export function orderWorkspace(facts: WorkspaceFacts, where: Where): Ordered<WorkspaceEntry> {
 	const offered = workspaceChoices(facts, where);
-	const pick = (id: string | null | undefined) => offered.find((entry) => entry.view === id);
+	const pick = (id: string | null | undefined) => offered.find((entry) => entry.id === id);
 	const entry = pick(facts.asked) ?? pick(facts.opensWith) ?? offered[0];
 	return entry === undefined ? SETTINGS : { kind: "view", entry };
 }
@@ -70,8 +70,8 @@ export function workspaceChoices(facts: WorkspaceFacts, where: Where): readonly 
 	const seen = new Set<string>();
 	const offered: WorkspaceEntry[] = [];
 	for (const entry of [...facts.own, ...forKind, ...facts.wide.every]) {
-		if (seen.has(entry.view) || !nests(entry, where)) continue;
-		seen.add(entry.view);
+		if (seen.has(entry.id) || !nests(entry, where)) continue;
+		seen.add(entry.id);
 		offered.push(entry);
 	}
 	return offered;
@@ -82,7 +82,7 @@ const NO_ENTRIES: readonly WorkspaceEntry[] = [];
 /** The view a thing opens in (see the file's head). */
 export function orderThing(facts: ThingFacts): Ordered<HostedEntry<HostedThingProps>> {
 	const offered = thingChoices(facts);
-	const pick = (id: string | null | undefined) => offered.find((entry) => entry.view === id);
+	const pick = (id: string | null | undefined) => offered.find((entry) => entry.id === id);
 	const entry = pick(facts.asked) ?? pick(facts.opensWith) ?? facts.own[0] ?? facts.shared[0];
 	return entry === undefined ? SETTINGS : { kind: "view", entry };
 }
@@ -90,13 +90,13 @@ export function orderThing(facts: ThingFacts): Ordered<HostedEntry<HostedThingPr
 /** The views a thing offers, each id once: its kind's own, then its interface's. */
 export function thingChoices(facts: ThingFacts): readonly HostedEntry<HostedThingProps>[] {
 	const byId = new Map<string, HostedEntry<HostedThingProps>>();
-	for (const entry of [...facts.own, ...facts.shared]) if (!byId.has(entry.view)) byId.set(entry.view, entry);
+	for (const entry of [...facts.own, ...facts.shared]) if (!byId.has(entry.id)) byId.set(entry.id, entry);
 	return [...byId.values()];
 }
 
 /** The view a person or a group opens in: the asked one where it is registered, else the first, else none. */
 export function orderParty<E extends PersonEntry | GroupEntry>(facts: PartyFacts<E>): Ordered<E> {
-	const entry = facts.views.find(({ view }) => view === facts.asked) ?? facts.views[0];
+	const entry = facts.views.find(({ id }) => id === facts.asked) ?? facts.views[0];
 	return entry === undefined ? NONE : { kind: "view", entry };
 }
 

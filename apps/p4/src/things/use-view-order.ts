@@ -297,7 +297,7 @@ export function useOpenThing(): (workspace: WorkspaceId, thing: ThingId, row: Th
 				return;
 			}
 			const ordered = orderThing(thingFactsOf(row, undefined, thingPages, shared));
-			links.open(target, ordered.kind === "view" ? { kind: "view", view: ordered.entry.view } : SETTINGS);
+			links.open(target, ordered.kind === "view" ? { kind: "view", view: ordered.entry.id } : SETTINGS);
 		},
 		[links, drawing, thingPages, shared],
 	);
@@ -320,8 +320,8 @@ export function useAskedThingHold(asked: string | undefined): AskedThingHold | u
 	const byView = useMemo(() => {
 		const index = new Map<string, AskedThingHold>();
 		for (const { value } of thingPages?.values() ?? []) {
-			for (const { view } of value.views) {
-				if (!index.has(view)) index.set(view, { contract: value.contract, read: value.reads.get(view) ?? NO_READ });
+			for (const { id } of value.views) {
+				if (!index.has(id)) index.set(id, { contract: value.contract, read: value.reads.get(id) ?? NO_READ });
 			}
 		}
 		return index;
@@ -336,14 +336,14 @@ function ownViews(
 ): readonly WorkspaceEntry[] {
 	return views.flatMap((view) => {
 		if (view.kind === "own") return [view.entry];
-		const named = wide.get(view.view)?.value;
+		const named = wide.get(view.id)?.value;
 		return named === undefined ? [] : [named];
 	});
 }
 
 /** A view entry as a view choice. */
-function choice(entry: { readonly view: ViewId; readonly title: MessageData }): ViewChoice {
-	return { kind: "view", view: entry.view, title: entry.title };
+function choice(entry: { readonly id: ViewId; readonly title: MessageData }): ViewChoice {
+	return { kind: "view", view: entry.id, title: entry.title };
 }
 
 /** A read set naming nothing. */

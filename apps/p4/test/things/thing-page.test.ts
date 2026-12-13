@@ -4,7 +4,8 @@
 // plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own heading, texts and its
 // workspace kinds' page entries (`workspacePage`, `pi.things.workspace-pages`) are there; a kind implementing an
 // interface takes a page entry as any kind, its views getting its merged contract's reference; a kind registers without
-// its look too; a kind's and a workspace kind's page register exactly the views it declares; an interface's group
+// its look too; a kind's and a workspace kind's page register the views they are given, in that order (a kind declares
+// none); an interface's group
 // heading is its owner's only (`headingOf`), and every plugin's interface-wide views are offered. The view and app
 // registries (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the first listed app, and a second app,
 // all-workspace, person or group view of one id is reported, the first by plugin name keeping it. In a browser, on the
@@ -48,6 +49,7 @@ import {
 	pluginTitle,
 	Recommended,
 	ThingPages,
+	type ThingSettingsProps,
 	type ThingViewProps,
 	thingPage,
 	useThing,
@@ -98,34 +100,34 @@ describe("a kind's page entry", () => {
 	it("collects a facet's kinds into one contribution; views and Settings hold the thing, the make step is kept", async () => {
 		const Make = () => null;
 		const facet = defineFacet((_host, self) => {
-			pluginTitle(self, { plugin: ids.plugin("test-board"), title: title("plugin"), Icon: View });
+			pluginTitle(self, { plugin: ids.plugin("test-board"), title: title("plugin"), icon: View });
 			thingPage(self, Board, {
 				title: title("board"),
-				Icon: View,
+				icon: View,
 				views: [
-					{ view: ids.view("test.board"), title: title("view"), area: "main", View },
-					{ view: ids.view("test.board.full"), title: title("full"), area: "page", View },
+					{ id: ids.view("test.board"), title: title("view"), area: "main", component: View },
+					{ id: ids.view("test.board.full"), title: title("full"), area: "page", component: View },
 				],
-				Settings: View,
-				Make,
+				settings: { component: View },
+				make: { component: Make },
 			});
-			thingPage(self, Defaults, { title: title("defaults"), Icon: View, views: [] });
+			thingPage(self, Defaults, { title: title("defaults"), icon: View, views: [] });
 		});
 		const pages = (await (await pageHost([{ name: "test-board", facet }])).registry(ThingPages, context)).value;
 		assert.deepEqual([...pages.keys()].sort(), [Board.name, Defaults.name]);
 		const board = pages.get(Board.name)!;
 		assert.equal(board.plugin, "test-board");
 		assert.deepEqual(
-			board.value.views.map(({ view, area }) => [view, area]),
+			board.value.views.map(({ id, area }) => [id, area]),
 			[
 				["test.board", "main"],
 				["test.board.full", "page"],
 			],
 		);
 		// The views and Settings are the things layer's holders of the kind's components, which get the reference.
-		assert.notEqual(board.value.views[0]!.View, View);
-		assert.notEqual(board.value.Settings, undefined);
-		assert.equal(board.value.Make, Make);
+		assert.notEqual(board.value.views[0]!.component, View);
+		assert.notEqual(board.value.settings, undefined);
+		assert.equal(board.value.make, Make);
 		assert.deepEqual(errors, []);
 	});
 
@@ -140,13 +142,13 @@ describe("a kind's page entry", () => {
 		const facet = defineFacet((_host, self) =>
 			thingPage(self, Remote, {
 				title: title("devices"),
-				Icon: View,
-				views: [{ view: ids.view("test.remote"), title: title("device"), area: "main", View: RemoteView }],
+				icon: View,
+				views: [{ id: ids.view("test.remote"), title: title("device"), area: "main", component: RemoteView }],
 			}),
 		);
 		const pages = (await (await pageHost([{ name: "test-remote", facet }])).registry(ThingPages, context)).value;
 		assert.deepEqual(
-			pages.get(Remote.name)?.value.views.map(({ view }) => view),
+			pages.get(Remote.name)?.value.views.map(({ id }) => id),
 			["test.remote"],
 		);
 		assert.deepEqual(errors, []);
@@ -165,10 +167,10 @@ describe("a kind's page entry", () => {
 			defineFacet((_host, self) =>
 				thingPage(self, Board, {
 					title: title(key),
-					Icon: View,
+					icon: View,
 					views: [
-						{ view: ids.view("test.board"), title: title("view"), area: "main", View },
-						{ view: ids.view("test.board.full"), title: title("full"), area: "page", View },
+						{ id: ids.view("test.board"), title: title("view"), area: "main", component: View },
+						{ id: ids.view("test.board.full"), title: title("full"), area: "page", component: View },
 					],
 				}),
 			);
@@ -191,14 +193,14 @@ describe("the view and app registries", () => {
 		const Other = () => null;
 		const views = (View: () => null) =>
 			defineFacet((_host, self) => {
-				appView(self, { app: ids.view("test.home"), title: title("home"), Icon: View, View });
-				workspaceView(self, { view: ids.view("test.wide"), title: title("wide"), View });
-				personView(self, { view: ids.view("test.person"), title: title("person"), View });
-				groupView(self, { view: ids.view("test.group"), title: title("group"), View });
+				appView(self, { id: ids.view("test.home"), title: title("home"), icon: View, component: View });
+				workspaceView(self, { id: ids.view("test.wide"), title: title("wide"), component: View });
+				personView(self, { id: ids.view("test.person"), title: title("person"), component: View });
+				groupView(self, { id: ids.view("test.group"), title: title("group"), component: View });
 			});
 		const launcher = defineFacet((_host, self) => {
-			appView(self, { app: ids.view("test.launcher"), title: title("launcher"), Icon: Other, View: Other });
-			appView(self, { app: ids.view("test.second"), title: title("second"), Icon: Other, View: Other });
+			appView(self, { id: ids.view("test.launcher"), title: title("launcher"), icon: Other, component: Other });
+			appView(self, { id: ids.view("test.second"), title: title("second"), icon: Other, component: Other });
 		});
 		const page = await pageHost([
 			{ name: "test-c", facet: launcher },
@@ -214,9 +216,9 @@ describe("the view and app registries", () => {
 				["test.second", "test-c"],
 			],
 		);
-		assert.equal(apps.byId.get("test.home")?.value.View, Home);
+		assert.equal(apps.byId.get("test.home")?.value.icon, Home);
 		// The first app by plugin name.
-		assert.equal(apps.first?.app, "test.home");
+		assert.equal(apps.first?.id, "test.home");
 		const firsts = [
 			(await page.registry(WorkspaceViews, context)).value.byId,
 			(await page.registry(PersonViews, context)).value,
@@ -233,10 +235,16 @@ describe("the view and app registries", () => {
 	it("keep an app not listed, home's first app being the first listed one", async () => {
 		const Other = () => null;
 		const admin = defineFacet((_host, self) => {
-			appView(self, { app: ids.view("test.admin"), title: title("home"), Icon: Other, View: Other, listed: false });
+			appView(self, {
+				id: ids.view("test.admin"),
+				title: title("home"),
+				icon: Other,
+				component: Other,
+				listed: false,
+			});
 		});
 		const home = defineFacet((_host, self) => {
-			appView(self, { app: ids.view("test.home"), title: title("home"), Icon: Other, View: Other });
+			appView(self, { id: ids.view("test.home"), title: title("home"), icon: Other, component: Other });
 		});
 		const page = await pageHost([
 			{ name: "test-b", facet: home },
@@ -244,75 +252,68 @@ describe("the view and app registries", () => {
 		]);
 		const apps = (await page.registry(Apps, context)).value;
 		assert.deepEqual(
-			[...apps.byId.values()].map(({ value }) => [value.app, value.listed]),
+			[...apps.byId.values()].map(({ value }) => [value.id, value.listed]),
 			[
 				["test.admin", false],
 				["test.home", true],
 			],
 		);
-		assert.equal(apps.first?.app, "test.home");
+		assert.equal(apps.first?.id, "test.home");
 	});
 });
 
-describe("a kind's declared views (typed parts)", () => {
-	it("thingPage registers exactly the declared ids in their order: the types refuse others, and so does the load", async () => {
-		const view = <const Id extends string>(id: Id) => ({
-			view: ids.view(id),
+describe("a kind's views: the page's registration is the one list", () => {
+	it("thingPage registers the views it is given, in that order (the first the default); the kind declares none", async () => {
+		const view = (id: string, area: "main" | "page") => ({
+			id: ids.view(id),
 			title: title(id),
-			area: "main" as const,
-			View,
+			area,
+			component: View,
 		});
-		const parts = (views: readonly { readonly view: string }[]) => ({ title: title("board"), Icon: View, views });
-		for (const views of [
-			[view("test.board")],
-			[view("test.board.full"), view("test.board")],
-			[view("test.board"), view("test.other")],
-		]) {
-			// The types refuse each of these too (below); a JavaScript caller or a cast reaches the load's check.
-			const facet = defineFacet((_host, self) => {
-				thingPage(self, Board, parts(views) as never);
+		const facet = defineFacet((_host, self) => {
+			thingPage(self, Board, {
+				title: title("board"),
+				icon: View,
+				views: [view("test.board.full", "page"), view("test.board", "main"), view("test.board.extra", "main")],
 			});
-			const tried = createHost<P4Principal>({ readyTimeout: 2000, onError: () => {} });
-			try {
-				const loaded = await tried.load([{ name: "test-views", facet }], context);
-				assert.match(
-					String(loaded.failed[0]?.error),
-					/test\.board: thingPage's views \[.*\] are not the kind's declared views \[test\.board, test\.board\.full\]/,
-				);
-			} finally {
-				await tried.close(context);
-			}
-		}
-		// Type tests: never run, only checked.
-		const _typed = (self: FacetSelf) => {
-			const board = view("test.board");
-			const full = view("test.board.full");
-			const other = view("test.defaults");
-			// @ts-expect-error a missing view
-			thingPage(self, Board, { ...parts([board]), views: [board] });
-			// @ts-expect-error another order
-			thingPage(self, Board, { ...parts([]), views: [full, board] });
-			// @ts-expect-error a view the kind doesn't declare
-			thingPage(self, Defaults, { ...parts([]), views: [other] });
-			thingPage(self, Board, { ...parts([]), views: [board, full] });
-		};
+			thingPage(self, Defaults, { title: title("defaults"), icon: View, views: [] });
+		});
+		const page = await pageHost([{ name: "test-views", facet }]);
+		const pages = (await page.registry(ThingPages, context)).value;
+		assert.deepEqual(
+			pages.get(Board.name)?.value.views.map(({ id, area }) => [id, area]),
+			[
+				["test.board.full", "page"],
+				["test.board", "main"],
+				["test.board.extra", "main"],
+			],
+		);
+		assert.deepEqual(pages.get(Defaults.name)?.value.views, []);
+		assert.equal("views" in Board.info, false);
 	});
 
-	it("a view's `read` and `useThing`'s and `useWorkspace`'s take only the kind's state members, typed in `data`", () => {
+	it("a view's and a Settings part's `read`, and `useThing`'s and `useWorkspace`'s, take only the kind's state members, typed in `data`", () => {
 		// Type tests: never run, only checked.
 		const _typed = (self: FacetSelf) => {
-			const parts = { title: title("notes"), Icon: View };
-			const notes = { view: NotesView, title: title("notes"), area: "main" as const };
+			const parts = { title: title("notes"), icon: View };
+			const notes = { id: NotesView, title: title("notes"), area: "main" as const };
 			const Reads = ({ held }: ThingViewProps<typeof NotesKind, readonly ["list"]>) => {
 				void held.data.list.rows;
 				return null;
 			};
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, View: Reads, read: ["list"] }] });
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, View, read: ["order", "list"] }] });
+			const SettingsReads = ({ held }: ThingSettingsProps<typeof NotesKind, readonly ["order"]>) => {
+				void held.data.order;
+				return null;
+			};
+			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, component: Reads, read: ["list"] }] });
+			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, component: View, read: ["order", "list"] }] });
+			thingPage(self, NotesKind, { ...parts, views: [], settings: { component: SettingsReads, read: ["order"] } });
 			// @ts-expect-error a view reading `list` registered without it: its `data` would lack it
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, View: Reads }] });
+			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, component: Reads }] });
 			// @ts-expect-error no such member
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, View, read: ["lists"] }] });
+			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, component: View, read: ["lists"] }] });
+			// @ts-expect-error a Settings part reading `order` registered without it
+			thingPage(self, NotesKind, { ...parts, views: [], settings: { component: SettingsReads } });
 			const held = useThing(NotesKind, ids.workspace("w"), ids.thing("t", NotesKind), ["list"]);
 			if (held.kind === "ready") void held.held.data.list.rows;
 			// @ts-expect-error a method is no state member
@@ -325,75 +326,40 @@ describe("a kind's declared views (typed parts)", () => {
 	});
 });
 
-describe("a workspace kind's declared views", () => {
-	const Declaring = testNames.workspace("declaring", {
-		leaf: false,
-		make: { atLeast: "editor", for: "people" },
-		input: obj({}),
-		views: [ids.view("test.own"), ids.view("test.named")],
-	});
+describe("a workspace kind's views: the page's registration is the one list", () => {
 	const Place = testNames.workspace("plain", {
 		leaf: false,
 		make: { atLeast: "editor", for: "people" },
 		input: obj({}),
 	});
-	const own = { view: ids.view("test.own"), title: title("own"), View } as const;
-	const admin = { view: ids.view("test.named") } as const;
+	const Other = testNames.workspace("other", {
+		leaf: false,
+		make: { atLeast: "editor", for: "people" },
+		input: obj({}),
+	});
+	const own = { id: ids.view("test.own"), title: title("own"), component: View } as const;
+	const admin = { id: ids.view("test.named") } as const;
 
-	it("workspacePage registers exactly the declared ids in their order, a named view counting: the load refuses others", async () => {
-		for (const [Kind, views] of [
-			[Declaring, undefined],
-			[Declaring, [own]],
-			[Declaring, [admin, own]],
-			[Place, [own]],
-		] as const) {
-			// The types refuse each of these too (below); a JavaScript caller or a cast reaches the load's check.
-			const facet = defineFacet((_host, self) => {
-				workspacePage(self, Kind, { title: title("kind"), Icon: View, views } as never);
-			});
-			const tried = createHost<P4Principal>({ readyTimeout: 2000, onError: () => {} });
-			try {
-				const loaded = await tried.load([{ name: "test-views", facet }], context);
-				const declared = Kind === Declaring ? "test\\.own, test\\.named" : "";
-				assert.match(
-					String(loaded.failed[0]?.error),
-					new RegExp(
-						`${Kind.name.replace(".", "\\.")}: workspacePage's views \\[.*\\] are not the kind's declared views \\[${declared}\\]`,
-					),
-				);
-			} finally {
-				await tried.close(context);
-			}
-		}
+	it("workspacePage registers its own views and the all-workspace views it names, in the order given; none when left out", async () => {
 		const facet = defineFacet((_host, self) => {
-			workspacePage(self, Declaring, { title: title("kind"), Icon: View, views: [own, admin] });
-			workspacePage(self, Place, { title: title("plain"), Icon: View });
+			workspacePage(self, Place, { title: title("plain"), icon: View, views: [admin, own] });
+			workspacePage(self, Other, { title: title("other"), icon: View });
 		});
 		const page = await pageHost([{ name: "test-views", facet }]);
-		const entry = (await page.registry(WorkspacePages, context)).value.get(Declaring.name)?.value;
+		const pages = (await page.registry(WorkspacePages, context)).value;
 		assert.deepEqual(
-			entry?.views.map((view) => (view.kind === "own" ? view.entry.view : `named ${view.view}`)),
-			["test.own", "named test.named"],
+			pages.get(Place.name)?.value.views.map((view) => (view.kind === "own" ? view.entry.id : `named ${view.id}`)),
+			["named test.named", "test.own"],
 		);
-		// Type tests: never run, only checked.
-		const _typed = (self: FacetSelf) => {
-			// @ts-expect-error the declared views left out
-			workspacePage(self, Declaring, { title: title("kind"), Icon: View });
-			// @ts-expect-error a missing view
-			workspacePage(self, Declaring, { title: title("kind"), Icon: View, views: [own] });
-			// @ts-expect-error another order
-			workspacePage(self, Declaring, { title: title("kind"), Icon: View, views: [admin, own] });
-			// @ts-expect-error a view the kind doesn't declare
-			workspacePage(self, Place, { title: title("plain"), Icon: View, views: [own] });
-			workspacePage(self, Place, { title: title("plain"), Icon: View, views: [] });
-		};
+		assert.deepEqual(pages.get(Other.name)?.value.views, []);
+		assert.equal("views" in Place.info, false);
 	});
 });
 
 describe("the things plugin's web facet", () => {
 	it("gives each plugin its heading, its own texts, and its workspace kinds' page entries", async () => {
 		const facet = defineFacet((_host, self) =>
-			pluginTitle(self, { plugin: ids.plugin("test-board"), title: title("plugin"), Icon: View }),
+			pluginTitle(self, { plugin: ids.plugin("test-board"), title: title("plugin"), icon: View }),
 		);
 		const page = await pageHost([{ name: "test-board", facet }]);
 		const titles = (await page.registry(PluginTitles, context)).value;
@@ -432,20 +398,20 @@ describe("the things plugin's web facet", () => {
 describe("an interface on the page", () => {
 	it("takes its group's heading from its owner only, and offers every plugin's interface-wide views", async () => {
 		const views = (view: string) => [
-			{ view: ids.view(view), title: title(view), area: "main" as const, View: () => null },
+			{ id: ids.view(view), title: title(view), area: "main" as const, component: () => null },
 		];
 		const page = await pageHost([
 			{
 				name: "test-devices",
 				facet: defineFacet((_host, self) => {
-					interfaceHeading(self, Device, { title: title("devices"), Icon: View });
+					interfaceHeading(self, Device, { title: title("devices"), icon: View });
 					interfaceViews(self, Device, views("test.status"));
 				}),
 			},
 			{
 				name: "test-other",
 				facet: defineFacet((_host, self) => {
-					interfaceHeading(self, Device, { title: title("not-mine"), Icon: View });
+					interfaceHeading(self, Device, { title: title("not-mine"), icon: View });
 					interfaceViews(self, Device, views("test.terminal"));
 				}),
 			},
@@ -456,7 +422,7 @@ describe("an interface on the page", () => {
 		assert.equal(headingOf(headings, Device.name, undefined), undefined);
 		const offered = (await page.registry(InterfaceViews, context)).value.get(Device.name) ?? [];
 		assert.deepEqual(
-			offered.map(({ plugin, value }) => [plugin, value.views.map(({ view }) => view)]),
+			offered.map(({ plugin, value }) => [plugin, value.views.map(({ id }) => id)]),
 			[
 				["test-devices", ["test.status"]],
 				["test-other", ["test.terminal"]],

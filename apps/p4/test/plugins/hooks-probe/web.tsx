@@ -79,8 +79,10 @@ export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, HooksProbe);
 	thingPage(self, BellKind, {
 		title: messages.message("kindTitle"),
-		Icon: SettingsIcon,
-		views: [{ view: hooksProbePlugin.view("bell"), title: messages.message("view"), area: "main", View: BellView }],
+		icon: SettingsIcon,
+		views: [
+			{ id: hooksProbePlugin.view("bell"), title: messages.message("view"), area: "main", component: BellView },
+		],
 	});
 	self.contribute(Translations, [...messages.translations, ...PARTIAL]);
 });

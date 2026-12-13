@@ -24,7 +24,7 @@ import { type Availability, type Budget, mentionExpander } from "./contract.work
 import { ThingSubject } from "./thing-subject.ts";
 
 /** A thing kind as `thingMention` takes it: the parts of `ThingKind` `getThing` reads. */
-type MentionableKind = Pick<ThingKind, "kind" | "name" | "contract" | "info" | "~input" | "~views">;
+type MentionableKind = Pick<ThingKind, "kind" | "name" | "contract" | "info" | "~input">;
 
 /** What a kind gives its mentions on the worker: its own expansion of a thing (none: the generic one). */
 export type ThingMentionWorker<K extends MentionableKind> = {

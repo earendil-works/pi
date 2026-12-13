@@ -114,7 +114,7 @@ const NOTHING_SHOWN: ShownPage = { path: [], app: undefined, apps: undefined };
 function shownOf(page: PageShown, apps: RegisteredApps | undefined): ShownPage {
 	switch (page.kind) {
 		case "app":
-			return { path: page.path, app: page.app.app, apps: page.apps };
+			return { path: page.path, app: page.app.id, apps: page.apps };
 		case "target":
 			return { path: page.path, app: undefined, apps };
 		default:

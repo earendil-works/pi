@@ -32,7 +32,7 @@ export function HostedViewPart(props: HostedViewProps) {
 /** What `HostedViewPart` shows. */
 function Hosted({ target, view, piece, onPiece }: HostedViewProps) {
 	const asked = useViewOrder(target, { where: "tab", asked: view });
-	if (asked.kind === "view" && asked.shown.entry.view === view) {
+	if (asked.kind === "view" && asked.shown.entry.id === view) {
 		return <HostedShown target={target} shown={asked.shown} piece={piece} onPiece={onPiece} />;
 	}
 	return <Picked pick={asked.kind === "view" ? "denied" : asked.kind} />;
@@ -61,18 +61,18 @@ export function HostedShown({
 	const key = targetKey(target);
 	switch (shown.kind) {
 		case "workspace":
-			return <shown.entry.View key={key} workspace={target.workspace} route={route} />;
+			return <shown.entry.component key={key} workspace={target.workspace} route={route} />;
 		case "thing":
 			return target.kind === "thing" ? (
-				<shown.entry.View key={key} workspace={target.workspace} thing={target.thing} route={route} />
+				<shown.entry.component key={key} workspace={target.workspace} thing={target.thing} route={route} />
 			) : null;
 		case "person":
 			return target.kind === "person" ? (
-				<shown.entry.View key={key} workspace={target.workspace} person={target.person} route={route} />
+				<shown.entry.component key={key} workspace={target.workspace} person={target.person} route={route} />
 			) : null;
 		case "group":
 			return target.kind === "group" ? (
-				<shown.entry.View key={key} workspace={target.workspace} group={target.group} route={route} />
+				<shown.entry.component key={key} workspace={target.workspace} group={target.group} route={route} />
 			) : null;
 	}
 }

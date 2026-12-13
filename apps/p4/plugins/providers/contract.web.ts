@@ -10,7 +10,7 @@
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { plugin, type ReadData, useHeld, useHeldEach, useMessages } from "@earendil-works/p4/v1/web";
-import { type Ref as ReactRef, useMemo } from "react";
+import { type Ref as ReactRef, useMemo, useState } from "react";
 import { type ProviderId, type ProviderRows, SessionModels } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { modelOffer } from "./model-offer.ts";
@@ -91,7 +91,7 @@ export function useModelNotice(
 /**
  * The models some agents in `workspace` may use, as the picker takes them: `own`, the session `workspace`'s own agents;
  * `new`, a new session's agents there. `undefined` while loading, denied or no longer let in (nothing of an earlier
- * answer stays).
+ * answer stays); a provider joining later is left out until its models are in (`useRows`).
  */
 export function useSessionModels(
 	workspace: WorkspaceId | undefined,
@@ -99,7 +99,7 @@ export function useSessionModels(
 ): readonly ProviderRows[] | undefined {
 	const params = useMemo(() => (workspace === undefined ? undefined : { workspace, agents }), [workspace, agents]);
 	const hold = useHeld(SessionModels, params, LIST);
-	return useRows(hold.kind === "ready" ? hold.held.data : undefined);
+	return useRows(hold.kind === "ready" ? hold.held.data : undefined, params);
 }
 
 /** What `useSessionModels` reads of the list: its providers, their names and whether it is complete. */
@@ -111,21 +111,35 @@ const MODELS = ["providerName", "models"] as const;
 /** No providers. */
 const NONE: readonly ProviderId[] = [];
 
-/** The rows of the providers `list` names, once it is complete and each provider's hold is ready. */
-function useRows(list: ReadData<typeof SessionModels, typeof LIST> | undefined): readonly ProviderRows[] | undefined {
+/**
+ * The rows of the providers `list` (of the session models `of`) names: `undefined` until it is complete and every
+ * provider's hold has answered; then the ready providers' rows, a provider gone or refused left out. A provider joining
+ * later is left out while its hold loads, so the rows shown stay (an open model list stays open) and it comes in once
+ * ready.
+ */
+function useRows(
+	list: ReadData<typeof SessionModels, typeof LIST> | undefined,
+	of: object | undefined,
+): readonly ProviderRows[] | undefined {
 	const providers = list?.providers ?? NONE;
 	const params = useMemo(() => providers.map((provider) => ({ provider })), [providers]);
 	const holds = useHeldEach(ModelProviderModels, params, MODELS);
+	const complete = list?.complete === true;
+	const settled = holds.every((hold) => hold.kind !== "loading");
+	// The session models whose rows were answered once: a later load leaves out the provider it loads.
+	const [answered, setAnswered] = useState<object | undefined>(undefined);
+	if (complete && settled && answered !== of) setAnswered(of);
+	const shown = complete && (settled || answered === of);
 	return useMemo(() => {
-		if (list === undefined || !list.complete) return undefined;
+		if (!shown || list === undefined) return undefined;
 		const rows: ProviderRows[] = [];
 		for (const [at, provider] of providers.entries()) {
 			const hold = holds[at];
-			if (hold?.kind !== "ready") return undefined;
+			if (hold?.kind !== "ready") continue;
 			const { providerName, models } = hold.held.data;
 			// Named as the server names its row: the thing's name, else its provider's.
 			rows.push({ provider, name: list.names[provider] ?? providerName, providerName, models });
 		}
 		return rows;
-	}, [list, providers, holds]);
+	}, [shown, list, providers, holds]);
 }

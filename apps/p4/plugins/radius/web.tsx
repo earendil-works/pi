@@ -15,32 +15,28 @@ import { PROVIDER_READ, RadiusModelProviderSettings, RadiusModelProviderStatus }
 import { radiusPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: radiusPlugin.name, title: messages.message("plugin"), Icon: CloudIcon });
+	pluginTitle(self, { plugin: radiusPlugin.name, title: messages.message("plugin"), icon: CloudIcon });
 	thingPage(self, RadiusAccount, {
 		title: messages.message("accountTitle"),
-		Icon: CloudIcon,
+		icon: CloudIcon,
 		views: [],
-		Settings: RadiusAccountSettings,
+		settings: { component: RadiusAccountSettings },
 	});
 	// A machine: the computer every machine shows (This device, SSH hosts), not Radius's cloud.
 	thingPage(self, RadiusMachine, {
 		title: messages.message("radiusMachine"),
-		Icon: ComputerIcon,
+		icon: ComputerIcon,
 		views: [],
-		Settings: RadiusMachineSettings,
-		settingsRead: MACHINE_READ,
-		Status: RadiusMachineStatus,
-		statusRead: MACHINE_READ,
+		settings: { component: RadiusMachineSettings, read: MACHINE_READ },
+		status: { component: RadiusMachineStatus, read: MACHINE_READ },
 	});
 	// A model provider: the key every model provider shows, not Radius's cloud.
 	thingPage(self, RadiusModelProvider, {
 		title: messages.message("modelProviderTitle"),
-		Icon: KeyIcon,
+		icon: KeyIcon,
 		views: [],
-		Settings: RadiusModelProviderSettings,
-		settingsRead: PROVIDER_READ,
-		Status: RadiusModelProviderStatus,
-		statusRead: PROVIDER_READ,
+		settings: { component: RadiusModelProviderSettings, read: PROVIDER_READ },
+		status: { component: RadiusModelProviderStatus, read: PROVIDER_READ },
 	});
 	self.contribute(Translations, messages.translations);
 });

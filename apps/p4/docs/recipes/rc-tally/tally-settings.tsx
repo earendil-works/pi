@@ -4,7 +4,7 @@ import { type ThingSettingsProps, useAction, useMessages } from "@earendil-works
 import type { TallyKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-/** What the part reads: its registration's `settingsRead` (`web.tsx`). */
+/** What the part reads: its registration's `read` (`web.tsx`). */
 export const SETTINGS_READ = ["goal"] as const;
 
 /** The goal: a field for Edit (unless shown read-only), a line for a reader; the part draws nothing without Read. */

@@ -115,7 +115,7 @@ function Plugins({
 				row,
 				state: pluginState(row.plugin, marks, failing),
 				title: titled === undefined ? inWords(row.plugin) : text(titled.title),
-				Icon: titled?.Icon ?? ShapesIcon,
+				Icon: titled?.icon ?? ShapesIcon,
 			};
 		})
 		.sort((a, b) => STATE_ORDER[a.state.kind] - STATE_ORDER[b.state.kind] || a.title.localeCompare(b.title));

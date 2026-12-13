@@ -44,14 +44,13 @@ import {
 	type MergedContract,
 	type ThingKind,
 	defineThing as thingsKind,
-	type ViewIds,
 } from "../../../things/kind.ts";
 import { defineMark, type Mark, type MarkOptions, type MarkValue } from "../../../things/marks.ts";
 import { type PluginRole, pluginRole } from "../../../things/rungs.ts";
 import { defineSelection, type Selection, type SelectionDefinition } from "../../../things/selection-spec.ts";
 import { defineThingValue, type ThingValue, type ThingValueOptions } from "../../../things/thing-value.ts";
 import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../../things/workspace.ts";
-import { type PluginName, VIEW_ID_PATTERN, type ViewId } from "./ids.ts";
+import { type PluginName, VIEW_ID_PATTERN } from "./ids.ts";
 
 /**
  * A personal preference's schema, default and stored-value migration (target §16): what `plugin(...).preference`
@@ -90,11 +89,10 @@ export type Plugin<P extends string> = {
 		const E extends Events = Record<never, never>,
 		const I extends Schema = ReturnType<typeof obj<Record<never, never>>>,
 		const F extends ThingInterface | undefined = undefined,
-		const W extends ViewIds = readonly [],
 	>(
 		short: S,
-		declaration: Declaration<`${P}.${S}`, V, St, M, E, T, I, F, W>,
-	): ThingKind<MergedContract<`${P}.${S}`, V, St, M, E, T, F>, Static<I>, F, W>;
+		declaration: Declaration<`${P}.${S}`, V, St, M, E, T, I, F>,
+	): ThingKind<MergedContract<`${P}.${S}`, V, St, M, E, T, F>, Static<I>, F>;
 	/**
 	 * A value per thing of `Kind`, one of the plugin's own kinds (target §4, "A value per thing"): stored, versioned and
 	 * retired with its thing by the base; `thingServer(host, Kind, { values })` serves it.
@@ -105,10 +103,7 @@ export type Plugin<P extends string> = {
 		options: ThingValueOptions<T>,
 	): ThingValue<K, T>;
 	/** A workspace kind (target §8). */
-	workspace<const I extends Schema, const W extends readonly ViewId[] = readonly []>(
-		short: string,
-		declaration: WorkspaceDeclaration<I, W>,
-	): WorkspaceKind<Static<I>, W>;
+	workspace<const I extends Schema>(short: string, declaration: WorkspaceDeclaration<I>): WorkspaceKind<Static<I>>;
 	/** An interface (target §7). */
 	interface<
 		const S extends string,
@@ -173,7 +168,7 @@ export type Plugin<P extends string> = {
 	preference<T extends JsonValue>(short: string, declaration: Omit<Preference<T>, "name">): Preference<T>;
 	/** A Selection (target §14). */
 	selection(short: string, definition: SelectionDefinition): Selection;
-	/** A view's id (target §21, a `ViewId`), its name kept in the type (a kind's `views` and `ThingPart` read it). */
+	/** A view's id (target §21, a `ViewId`). */
 	view<const S extends string>(short: S): Brand<`${P}.${S}`, "view">;
 	/** An app's id (target §21). */
 	app<const S extends string>(short: S): Brand<`${P}.${S}`, "view">;

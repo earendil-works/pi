@@ -9,9 +9,9 @@ import { messages } from "./messages.ts";
 export default defineFacet((_host, self) => {
 	thingPage(self, CounterKind, {
 		title: messages.message("kindTitle"),
-		Icon: AddIcon,
+		icon: AddIcon,
 		views: [
-			{ view: CounterView, title: messages.message("view"), area: "main", View: CounterScreen, read: ["count"] },
+			{ id: CounterView, title: messages.message("view"), area: "main", component: CounterScreen, read: ["count"] },
 		],
 	});
 	self.contribute(Translations, messages.translations);

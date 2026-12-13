@@ -37,10 +37,10 @@ const APP = "p4-piece-probe.app";
 const pieceWeb = defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
-		app: probe.app("app"),
+		id: probe.app("app"),
 		title: messages.message("app"),
-		Icon: FolderIcon,
-		View: PieceApp,
+		icon: FolderIcon,
+		component: PieceApp,
 		route: {
 			parse: (piece) =>
 				piece.length === 0 || (piece.length === 1 && piece[0] === "ok")
@@ -61,10 +61,10 @@ const GEAR = "p4-gear-probe.app";
 const gearWeb = defineFacet((_host, self) => {
 	self.contribute(Translations, gearMessages.translations);
 	appView(self, {
-		app: gear.app("app"),
+		id: gear.app("app"),
 		title: gearMessages.message("app"),
-		Icon: FolderIcon,
-		View: GearApp,
+		icon: FolderIcon,
+		component: GearApp,
 		route: {
 			parse: (piece) =>
 				piece.length === 0
@@ -74,7 +74,7 @@ const gearWeb = defineFacet((_host, self) => {
 						: undefined,
 			format: (value) => (value === "settings" ? ["~settings"] : []),
 		},
-		settings: "settings",
+		settingsPiece: "settings",
 	});
 });
 
