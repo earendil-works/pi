@@ -1,13 +1,13 @@
 // The rail's foot (target §20, "The rail"; on a phone the drawer's foot): the person at the start (the chrome's
 // `Account`, the app placing the account itself: their account menu on a desktop, the account sheet with its status
-// lines on a phone) and at the end ⚙, Pi's Settings face in the app (`openTarget` with the Settings face, as the
+// lines on a phone) and at the end ⚙, Pi's Settings face in the app (`useLinks().open` with the Settings face, as the
 // session's gear: the app's `~settings` at Pi, a history entry; Pi is on every path the app shows, so no read) for
-// anyone present at Pi, shown pressed while it is open. In the collapsed sidebar compact: the person's initial over ⚙, each
-// named in a tooltip.
+// anyone present at Pi, shown pressed while it is open. In the collapsed sidebar compact: the person's initial over ⚙,
+// each named in a tooltip.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
-import { SettingsIcon, useMessages, useNames, useViewHost, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { SettingsIcon, useLinks, useMessages, useNames, useWorkspace } from "@earendil-works/p4/v1/web";
 import { Account, type ChromeVariant } from "@earendil-works/p4/v1/web/chrome";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
@@ -22,10 +22,10 @@ export function RailFoot({
 }) {
 	const { t } = useMessages(messages);
 	const names = useNames();
-	const host = useViewHost();
+	const links = useLinks();
 	// Pi: the page's one hold (the chrome holds it for the page's life).
-	const pi = useWorkspace(PI_WORKSPACE);
-	const info = useWatch(pi.kind === "ready" ? pi.ref.info : undefined);
+	const pi = useWorkspace(PI_WORKSPACE, INFO);
+	const info = pi.kind === "ready" ? pi.held.data.info : undefined;
 	const piSettings = info !== undefined && settingsOf === info.workspace;
 	return (
 		<div className={styles.railFoot} data-coding-rail-foot="">
@@ -34,13 +34,16 @@ export function RailFoot({
 				<Gear
 					label={t("settingsOf", names.place(info.kind, info.name))}
 					named={variant === "compact"}
-					onOpen={() => host.openTarget({ kind: "workspace", workspace: info.workspace }, SETTINGS)}
+					onOpen={() => links.open({ kind: "workspace", workspace: info.workspace }, SETTINGS)}
 					open={piSettings}
 				/>
 			) : null}
 		</div>
 	);
 }
+
+/** What the foot reads of Pi. */
+const INFO = ["info"] as const;
 
 const SETTINGS = { kind: "settings" } as const;
 

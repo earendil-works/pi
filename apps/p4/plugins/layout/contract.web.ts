@@ -2,16 +2,14 @@
 // the pane layout every view places (`PaneLayout`: its panes, and a tree of splits and tab groups the host keeps as
 // JSON), what a host does with that tree itself (plain data and pure functions: make one, open, activate, move, split
 // or close panes, keep only known ones, read one back from storage), how a component outside a layout starts a drag a
-// layout may accept (`startPaneDrag`), and each grid's storage, per person, device and host (`useStoredGrid`). Dragging
+// layout may accept (`startPaneDrag`), and each grid's arrangement, per person, device and host (`useStoredGrid`, a
+// page slot the base keeps). Dragging
 // and resizing are the component's; which panes close, and what the history does then, is the host's (`onClose`).
 
-import { plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType, ReactNode } from "react";
 import type { PaneDrop } from "./pane-drag.ts";
+import { layoutPlugin } from "./plugin.ts";
 import type { PaneEdge, PaneGroupId, PaneId, PaneNode } from "./tree.ts";
-
-/** The plugin's names on the page: its component tokens. */
-const layoutWeb = plugin("pi.layout");
 
 export { type StoredGrid, useStoredGrid } from "./grid-store.ts";
 // The plugin's message catalog, for translations (`translations-de`).
@@ -79,4 +77,4 @@ export type PaneLayoutProps = {
  * neighbour. Both show the same tree. Layouts nest: each takes drops only on its own groups, and a swipe acts on the
  * innermost.
  */
-export const PaneLayout = layoutWeb.component<PaneLayoutProps>("panes");
+export const PaneLayout = layoutPlugin.component<PaneLayoutProps>("panes");
