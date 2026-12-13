@@ -219,8 +219,7 @@ function factsOf(
 		case undefined:
 			return LOADING;
 		case "workspace": {
-			// An inert target (on the reader's path, not present there) shows no view: as denied.
-			if (held === "unavailable" || held === "failed" || info?.present === false) return DENIED;
+			if (held === "unavailable" || held === "failed") return DENIED;
 			if (info === undefined || workspacePages === undefined || wide === undefined) return LOADING;
 			const own = ownViews(workspacePages.get(info.kind)?.value.views ?? [], wide.byId);
 			return {

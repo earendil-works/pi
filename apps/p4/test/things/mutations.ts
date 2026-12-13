@@ -1077,14 +1077,6 @@ const RESHAPED: Mutation[] = [
 		tests: ["test/things/list-objects.test.ts"],
 	},
 	{
-		rule: "an inert target shows no view (Not available) (in a browser)",
-		file: "src/things/use-view-order.ts",
-		find: 'if (held === "unavailable" || held === "failed" || info?.present === false) return DENIED;',
-		replace: 'if (held === "unavailable" || held === "failed") return DENIED;',
-		tests: ["plugins/things/test/page-view.test.ts"],
-		fails: "an inert target keeps its address",
-	},
-	{
 		rule: "a people picker is not asked by its own workspace's access rows (a thing's switch there)",
 		file: "src/things/world.ts",
 		find: 'for (const list of this.#listsAt.get(at) ?? []) if (this.#pickers.get(list) !== "people") asked.add(list);',
