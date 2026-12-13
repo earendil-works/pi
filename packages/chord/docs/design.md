@@ -4483,9 +4483,12 @@ without polling).
   route resolves again, §3 above). The last holder's release alone keeps the stop: the route refuses the link, and
   the worker is gone when `stop` resolves. A stop of an address nobody holds suspends nothing (`RouteHandle.suspend`
   says so), marks no starting child (one that dies before its link is a failure a rollout recovers) and stops, at
-  its turn, the worker the start makes. A running worker's lost link (killed
-  after a 5 s grace) is a stop its holders start a new worker after (`worker_link_lost`); a second within a minute of
-  the last recovery fails the address (`worker lost its link`; decision "A lost worker link is recovered from").
+  its turn, the worker the start makes. A running worker's lost link (closed by
+  this side, the worker killed after a 5 s grace; or by the worker itself, which then exits 0 unasked: decision "A
+  running worker's own close of its link is a lost link"; any exit 0 of a running worker nobody asked for counts so,
+  a handled `SIGTERM` too) is a stop its holders start a new worker after (`worker_link_lost`); a second within a
+  minute of the last recovery fails the address (`worker lost its link`; decision "A lost worker link is recovered
+  from").
 - **A worker's exit** (decision "A worker's exit is published after its link's work ended", 2026-11-15): when a
   worker process exits, its link is closed first (what it sent and was not handled yet is dropped; the calls it made
   are aborted, so a transaction under a call's `ctx` not yet at its commit is refused), then the commits those calls

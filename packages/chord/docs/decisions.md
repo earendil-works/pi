@@ -5310,3 +5310,21 @@ Refines "A call that committed answers through a change of its admission" above,
   cannot see whether the call committed upstream. A host's revocation of a principal ends its objects
   `forbidden/revoked` as before (not an admission change). (Design §6 "A call that committed answers", "What a denial
   keeps", the watch table; §22.)
+
+## A running worker's own close of its link is a lost link (ERNDL-1786, 2026-12-13; the owner approved it)
+
+Refines "A lost worker link is recovered from" above.
+
+- **Problem:** that decision names the child closing its own link a lost link, but only a child that then lived on
+  past the grace counted as one. A child whose heartbeat closes its parent link (the server stalled past `close`, as
+  under memory pressure) gets the channel's `disconnect`, `workerMain` shuts down and exits 0: the component read that
+  exit as a crash (`worker exited (code 0)`) and failed the address until `retry` or a rollout. p4's runner, built the
+  same way, left a session unopenable on its live server that way.
+- **Rule:** a `running` child's exit with code 0 that no stop asked for is a lost link (`worker_link_lost`, recovered
+  from once a minute), whether or not its link's close was told before its exit: a server that stalled handles both
+  at once, in either order. The rule cannot tell why a child exited 0, so it also takes the other exits 0 nobody here
+  asked for: a `SIGTERM` or `SIGINT` someone sent the child (`workerMain` handles them and exits 0) and the app's own
+  `process.exit(0)`; each is recovered from the same way, once a minute. A non-zero exit, or an exit by a signal the
+  child did not handle, stays a crash; a child exiting before `ready` stays a failed start.
+- **How:** `#exited` records the lost link's cause before it reads what the child's events recorded
+  (`node/workers/workers.ts`). Design §23 "Workers".

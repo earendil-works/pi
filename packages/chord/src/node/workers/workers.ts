@@ -1,7 +1,8 @@
 // The workers component (slice 10 §3, §4; decision "Slice 10's points"): a forked worker process per address of one
 // host kind, started on demand by the route it owns, stopped when idle, never restarted by itself (R2): a crash, a
-// `fatal` or a failed start leaves the address failed until `retry` or a rollout. A running worker's lost link is a
-// stop its holders start a new worker after, once a minute (decision "A lost worker link is recovered from"). A stop
+// `fatal` or a failed start leaves the address failed until `retry` or a rollout. A running worker's lost link (this
+// side's close, or the child's own: an exit 0 nobody asked for) is a stop its holders start a new worker after, once
+// a minute (decision "A lost worker link is recovered from"). A stop
 // asked while a start runs is that start's: the link the route refuses for the suspension, or a child that dies before
 // it returned one, ends as the stop, never as a failure.
 // Per address, a child's events are recorded on that child as they happen; starts and stops run one after another.
@@ -767,14 +768,20 @@ class WorkersComponent implements Workers<HostKind> {
 	}
 
 	/**
-	 * `child` exited, its link closed before this was told (`WorkerProcess`): what it sent and was not handled yet is
-	 * dropped and the calls it made are aborted, so a transaction of theirs not yet at its commit is refused. Its
-	 * waiters end now; its exit is published (`#left`) once the commits queued in the server's store before now
-	 * settled (the only changes of its calls that can still land: a queued commit ignores its caller's abort). Until
-	 * then `state` still shows it, and its address's next start waits (`gone`).
+	 * `child` exited, its link closed before this was told (`WorkerProcess`); a running child's exit 0 nobody asked for
+	 * is a lost link. What it sent and was not handled yet is dropped and the calls it made are aborted, so a transaction
+	 * of theirs not yet at its commit is refused. Its waiters end now; its exit is published (`#left`) once the commits
+	 * queued in the server's store before now settled (the only changes of its calls that can still land: a queued
+	 * commit ignores its caller's abort). Until then `state` still shows it, and its address's next start waits
+	 * (`gone`).
 	 */
 	#exited(routed: Routed, child: Child, exit: Exit): void {
 		clearTimeout(child.grace);
+		// A running child exits 0 unasked once its link is gone by its own close (its heartbeat found the server silent;
+		// `workerMain` shuts down at its parent's disconnect), whether or not that close was told before its exit (a
+		// stalled server meets both at once): a lost link too. So is any other exit 0 nobody here asked for: a `SIGTERM`
+		// or `SIGINT` someone sent it (`workerMain` handles them and exits 0), the app's own `process.exit(0)`.
+		if (!child.stopping && child.status === "running" && exit.code === 0) child.cause ??= lostLink(child);
 		// Read now: what its events recorded up to its exit.
 		const clean = child.stopping && child.cause === undefined;
 		const cause: Cause = child.cause ?? { error: exitError(routed.address, exit, child) };

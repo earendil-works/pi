@@ -1,5 +1,5 @@
 // Fixture worker (slice 10): `workerMain` with a host at its address, the shipped plugins, and a core facet serving
-// `Control` (crash, fatal, block, busy, local calls) and `Busy` (the app's keep-alive counts). Its start data picks a
+// `Control` (crash, fatal, block, unlink, busy, local calls) and `Busy` (the app's keep-alive counts). Its start data picks a
 // behaviour for the tests: exit or throw before connecting, never connect, connect late or when the test lets it, drop
 // its channel before connecting or after its load, reloads that reject, a slow, gated or endless load, no load or a
 // failed one it goes on after, slow closers that log their order to a file, a closer importing a lazy module, a report
@@ -13,6 +13,7 @@ import { int, local, map, method } from "../../../../src/contracts/index.ts";
 import { defineDocument } from "../../../../src/documents/index.ts";
 import { createHost, defineFacet } from "../../../../src/host/index.ts";
 import * as chord from "../../../../src/index.ts";
+import type { Link } from "../../../../src/link/index.ts";
 import { PluginError } from "../../../../src/node/plugins/runtime.ts";
 import { workerMain } from "../../../../src/node/workers/index.ts";
 import { Control, Reports, type WorkerBehaviour } from "./control.ts";
@@ -31,6 +32,9 @@ const Counts = defineDocument("counts", { schema: map(int()), version: 1, initia
 
 /** The worker's host, set once made: a timer reaches its objects through it. */
 let host: ReturnType<typeof createHost>;
+
+/** The worker's link to the server, set once connected: `unlink` closes it. */
+let parentLink: Link;
 
 /** The server's `Reports`, held from its first use on: a report goes out in the turn that sends it. */
 let held: ReturnType<typeof holdReports> | undefined;
@@ -84,6 +88,11 @@ const core = defineFacet((facet) => {
 					while (Date.now() < until) {}
 					process.exit(9);
 				}, 10);
+				return null;
+			},
+			unlink: async () => {
+				// After this call returned: its answer may or may not reach the server before the link closes.
+				setImmediate(() => parentLink.close());
 				return null;
 			},
 			busy: async (ms, ctx) => {
@@ -158,6 +167,7 @@ workerMain(
 		if (behaviour.disconnectBeforeConnect === true) disconnectAndBlock();
 		// fd 3 is the IPC channel of a forked child (`stdio: [.., "ipc"]`).
 		if (behaviour.holdsChannel === true) spawn("sleep", ["60"], { stdio: ["ignore", "ignore", "ignore", 3] });
+		parentLink = parent;
 		worker.connect(parent, { principal: { kind: "server" }, trusted: true }, ctx);
 		if (behaviour.loadMs !== undefined) await sleep(behaviour.loadMs, undefined, { signal: ctx.abortSignal });
 		if (behaviour.loadAfter !== undefined) await fileExists(behaviour.loadAfter, ctx.abortSignal);

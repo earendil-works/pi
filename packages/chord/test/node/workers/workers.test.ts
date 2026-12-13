@@ -1,11 +1,11 @@
 // Tests of the workers component (slice 10 §3, §4): starts on demand (the link made at the fork, `started` on
 // `connect`, the start timer covering only the start), failures that stay (a crash, a `fatal`, a failed start: no fork
-// for a new hold, holders `failed { waiting }`) until `retry` or a rollout, a running worker's lost link recovered from
-// once a minute, idle stops and `busy`, `stop` and its suspension, the per-address queue, `close`, the rollout step,
-// nothing kept of 1,000 addresses, and the worker base (an edit after its build runs in no
-// worker; forks without source maps; a start waits for the build; a broken entry fails every start; close keeps the
-// files until its workers exited), a worker's exit published only after its link's work ended, and its incarnation in
-// the state before its first call is handled.
+// for a new hold, holders `failed { waiting }`) until `retry` or a rollout, a running worker's lost link (also its own
+// close of it, an exit 0 nobody asked for) recovered from once a minute, idle stops and `busy`, `stop` and its
+// suspension, the per-address queue, `close`, the rollout step, nothing kept of 1,000 addresses, and the worker base
+// (an edit after its build runs in no worker; forks without source maps; a start waits for the build; a broken entry
+// fails every start; close keeps the files until its workers exited), a worker's exit published only after its link's
+// work ended, and its incarnation in the state before its first call is handled.
 
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -420,6 +420,28 @@ describe("failures stay until retry or a rollout (R2)", () => {
 		expect(errors.find(({ kind }) => kind === "worker_failed")).toMatchObject({
 			error: { message: "worker: link lost" },
 		});
+		await until(() => notes.state.value.kind === "failed");
+		expect(starts).toEqual(["session|S1", "session|S1"]);
+		notes.release();
+		control.release();
+	});
+
+	it("a running worker that closes its own link (its heartbeat found the server silent) and exits 0 is a lost link: its holders get a new worker; a second within a minute fails the address", async () => {
+		const { server, workers, starts, errors } = await fleet();
+		const notes = await server.get(Notes, { id: "S1" }, context);
+		const control = await server.get(Control, { id: "S1" }, context);
+		// Its answer may lose the race with the worker's close of its link: either is an outcome.
+		await control.unlink(context).catch(() => null);
+		await until(() => starts.length === 2 && notes.state.value.kind === "live");
+		await until(() => stateOf(workers.state.value, "S1")?.status === "running");
+		expect(errors).toMatchObject([
+			{ kind: "worker_link_lost", address: "session|S1", error: { message: "worker: link lost" } },
+		]);
+		await until(() => control.state.value.kind === "live");
+		await control.unlink(context).catch(() => null);
+		await until(() => stateOf(workers.state.value, "S1")?.status === "failed");
+		expect(stateOf(workers.state.value, "S1")?.error?.message).toBe("worker lost its link");
+		expect(errors.map(({ kind }) => kind)).toEqual(["worker_link_lost", "worker_exited", "worker_failed"]);
 		await until(() => notes.state.value.kind === "failed");
 		expect(starts).toEqual(["session|S1", "session|S1"]);
 		notes.release();
