@@ -36,10 +36,11 @@ export const messages = thingsPlugin.messages({
 		groupNotManaged: "This group's members are changed by its manager, not here.",
 		ownersOnly: "Only an owner can do this.",
 		ownerNotRemoved: "Owners can't be removed here.",
+		machineOwnerStays: "This Pi's own owner stays an owner: the owner link signs in as them.",
 		fromAboveOnly: "Only inherited things can be disabled or enabled here.",
 		// Target §11: a workspace whose agents hold a role outside it stays Private until those rows are gone.
 		staysPrivate: "This stays Private while its agents have a role outside it.",
-		ownerRow: "The owner's role in Pi comes with being an owner: it can't be changed here.",
+		ownerRow: "An owner's role in Pi comes with being an owner: it can't be changed here.",
 		leafHoldsNoWorkspaces: "This holds no workspaces.",
 		appliesOnlyBelow: "This only applies to workspaces made below it, and this place holds none.",
 		mayNotMake: "You may not make this here.",

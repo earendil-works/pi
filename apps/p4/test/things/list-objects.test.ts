@@ -571,6 +571,37 @@ describe("the owners' rows", () => {
 		assert.deepEqual(await listed(ann.principal, team, places), ["Ann (here) editor", "Olga (Pi) admin owner"]);
 	});
 
+	it("lists a person made an owner, marked, from Pi, in every people list live, and drops them taken off", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const kim = await person("Kim");
+		const places = { [pi]: "Pi", [team]: "Team" };
+		await store.renamePerson({ person: (await store.machineOwner({}, context)).person, name: "Olga" }, context);
+		await holding<{ name: string; from: string | null; role: string; owner: boolean }>(
+			ann.principal,
+			ShareList,
+			{ workspace: team, thing: "" },
+			async (held, ctx) => {
+				const shown = () =>
+					held
+						.rows()
+						.map(
+							({ name, from, role, owner }) =>
+								`${name} (${from === null ? "here" : places[from]}) ${role}${owner ? " owner" : ""}`,
+						);
+				await store.setOwner({ person: kim.id, owner: true }, context);
+				await until(held.ref.list, () => shown().includes("Kim (Pi) admin owner"), within("Kim an owner", ctx));
+				await store.setOwner({ person: kim.id, owner: false }, context);
+				await until(
+					held.ref.list,
+					() => !shown().some((row) => row.startsWith("Kim")),
+					within("Kim taken off", ctx),
+				);
+				assert.deepEqual(shown(), ["Ann (here) editor", "Olga (Pi) admin owner"]);
+			},
+		);
+	});
+
 	it("reads no person beyond those with a row on the path (the owner by their Pi row)", async (t: TestContext) => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);

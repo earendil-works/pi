@@ -107,6 +107,7 @@ import {
 	Groups,
 	groupRefusal,
 	openPeopleTables,
+	ownerRefusal,
 	PeopleWrites,
 	PersonColumns,
 	Persons,
@@ -296,6 +297,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// live, so they read it set (`world!`); the handles other objects call may come before, so they ask
 		// (`world?.`).
 		let world: World | undefined;
+		// The machine's owner, the person the `owner` mark names (whom the owner link signs in as), read once by `open`.
+		// Kept, not read per use, only because the mark never changes: it is written once, at the first start, and nothing
+		// writes it again. It is no cache of the owner flag, which several persons may have and which changes: that is
+		// always read from the persons rows.
+		let machineOwner: PersonId | undefined;
 		// Opened before the store goes live (its caches loaded): Pi and the owner's person exist from the first start
 		// on, each made once (a start after the first writes nothing); the World works under the attempt's own context.
 		// Closed with the attempt: its watchers attach to the next attempt's World.
@@ -319,15 +325,17 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 								return found.rows;
 							}, ctx),
 						clock: SYSTEM_CLOCK,
+						machineOwner: () => machineOwner!,
 					},
 					ctx,
 				);
-				await self.tx(async (tx) => {
+				machineOwner = await self.tx(async (tx) => {
 					const pi = await tree.ensurePi(tx);
-					const owner = await people.ensureOwner(tx, runtime.value.machine.user);
+					const made = await people.ensureOwner(tx, runtime.value.machine.user);
 					// The owner made at the first start holds Pi as Admin (target §11): the row the owner flag writes.
-					if (owner === undefined) return null;
-					return roles.systemRow(tx, { kind: "owner", pi, person: { kind: "person", person: owner } });
+					if (made === undefined) return people.machineOwner(tx);
+					await roles.systemRow(tx, { kind: "owner", pi, person: { kind: "person", person: made } });
+					return made;
 				}, ctx);
 				return world;
 			},
@@ -723,6 +731,20 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					(tx, changes) => cleanup.removePerson(tx, changes, person),
 					ctx,
 					guarded(caller, ownerCheck, (asks) => removableRefusal(asks.reads, { person })),
+				),
+			setOwner: ({ caller, person, owner }, ctx) =>
+				write(
+					async (tx) => {
+						if (!(await people.setOwner(tx, { person, owner }))) return null;
+						const pi = world!.pi;
+						const party = { kind: "person", person } as const;
+						// The row at Pi comes and goes with the flag (target §11: only the flag changes it).
+						return owner
+							? roles.systemRow(tx, { kind: "owner", pi, person: party })
+							: roles.remove(tx, pi, party);
+					},
+					ctx,
+					guarded(caller, ownerCheck, (asks) => ownerRefusal(asks.reads, { person, owner }, machineOwner!)),
 				),
 			makeGroup: (args, ctx) => write((tx) => people.makeGroup(tx, args), ctx),
 			makeWorkspaceGroup: ({ workspace, name, caller }, ctx) =>

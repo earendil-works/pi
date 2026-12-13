@@ -68,6 +68,8 @@ export type ListReads = {
 	/** Counts one seek of an archive list's read (`archived-lists.ts`). */
 	readonly archivedSeek: () => void;
 	readonly now: () => number;
+	/** The machine's owner (`WorldSources.machineOwner`). */
+	readonly machineOwner: () => PersonId;
 };
 
 /** Which things a list shows: of a kind or an interface (`NO_KIND`: any), from here, from above, or both (`""`). */

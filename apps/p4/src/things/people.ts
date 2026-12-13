@@ -3,7 +3,8 @@
 // source, and the invite links that bring people in (their writes are `invites.ts`'s). The tables, and the writes on
 // persons and groups the store runs inside its transactions (`PeopleWrites`); what goes with a source when it goes is
 // the cleanup's (`cleanup.ts`). The machine owner's person is made at the store's first start and marked
-// (`pi.things.owner`): the person the owner link signs in as.
+// (`pi.things.owner`): the person the owner link signs in as, who stays an owner. Owners give others the flag and take
+// it (`setOwner`), so several persons may have it.
 
 import {
 	and,
@@ -211,6 +212,25 @@ export class PeopleWrites {
 		return person;
 	}
 
+	/** The machine's owner, the person the `owner` mark names (made by `ensureOwner` at the first start). */
+	async machineOwner(tx: Tx): Promise<PersonId> {
+		// Written with the first start's owner, in the transaction that made them, and never removed.
+		return (await tx.get(this.#t.owner, { mark: "owner" }))!.person;
+	}
+
+	/**
+	 * Gives person `person` the owner flag or takes it (`AllPeople.setOwner`, target §10); answers whether it changed
+	 * (their row at Pi goes with it: the store's). Decided by the write's check (`ownerRefusal`): the person exists.
+	 */
+	async setOwner(tx: Tx, { person, owner }: { person: PersonId; owner: boolean }): Promise<boolean> {
+		const row = await tx.get(this.#t.persons, { person });
+		const flag = owner ? 1 : 0;
+		// No person: the write's check refuses it in the commit step.
+		if (row === undefined || row.owner === flag) return false;
+		tx.update(this.#t.persons, { person }, { owner: flag });
+		return true;
+	}
+
 	/** Renames person `person` (target §10: their own rename, `Person.renamePerson`); refused for none. */
 	async renamePerson(tx: Tx, { person, name }: { person: PersonId; name: string }): Promise<null> {
 		const row = await tx.get(this.#t.persons, { person });
@@ -327,6 +347,23 @@ export function addToGroupRefusal(
 ): void {
 	if (c.groups.get({ group }) === undefined) throw invalid("args", `things: no group ${group}`);
 	if (c.persons.get({ person }) === undefined) throw invalid("args", `things: no person ${person}`);
+}
+
+/**
+ * Throws unless person `person` exists in `c`, and for taking the owner flag (`owner: false`), unless they are not the
+ * machine's owner `machineOwner` (`machineOwnerStays`): the owner link signs in as them, so they stay an owner, and
+ * since no owner is removed from the Pi there is always one (`AllPeople.setOwner`'s check, target §10).
+ */
+export function ownerRefusal(
+	c: Pick<Reads, "persons">,
+	{ person, owner }: { readonly person: PersonId; readonly owner: boolean },
+	machineOwner: PersonId,
+): void {
+	if (c.persons.get({ person }) === undefined) throw invalid("args", `things: no person ${person}`);
+	if (!owner && person === machineOwner)
+		throw invalid("args", `things: ${person} is the machine's owner`, {
+			message: messages.message("machineOwnerStays"),
+		});
 }
 
 /**

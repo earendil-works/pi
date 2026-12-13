@@ -1,6 +1,7 @@
 // The owner check for objects outside the things layer (`owner-access.ts`, target §10): `OwnerAccess` answers a
 // person's owner flag from their row (the machine's owner has it, a person made later has not, a session's agent and
-// the server never), and `admitOwner` admits an owner-only object for the owner alone.
+// the server never), and `admitOwner` admits an owner-only object for the owners alone; both follow the flag live as an
+// owner gives it to a person or takes it (`setOwner`): a held object is denied once it is taken.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -16,9 +17,10 @@ import {
 	type Reference,
 	Server,
 	type Source,
+	until,
 } from "@earendil-works/p4/v1";
 import { admitOwner, callerKey, OwnerAccess } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { type World, world } from "./world.ts";
 
@@ -92,5 +94,32 @@ describe("the owner check", () => {
 		assert.equal(await admitted({ kind: "person", person: id, name: "Leo" }), false);
 		assert.equal(await admitted({ kind: "worker", session: ids.session("s1") }), false);
 		assert.equal(await admitted({ kind: "server" }), false);
+	});
+});
+
+describe("the owner check follows the flag", () => {
+	it("admits a person made an owner, live, and denies their held object once the flag is taken", async () => {
+		const id = await store.createPerson({ name: "Leo", madeBy: BY }, context);
+		const leo: P4Principal = { kind: "person", person: id, name: "Leo" };
+		const access = await w.host.get(OwnerAccess, { callerKey: callerKey(leo) }, context);
+		assert.equal(access.owner.value, false);
+		await store.setOwner({ person: id, owner: true }, context);
+		await until(access.owner, (owner) => owner, within("the flag given", context));
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(OwnersOnly, {}, { readyTimeout: 500 });
+				assert.equal(ref.n.value, 1);
+				await store.setOwner({ person: id, owner: false }, context);
+				await until(
+					ref.state,
+					(state) => state.kind === "failed" && state.cause.kind === "denied",
+					within("the held object denied", ctx),
+				);
+			},
+			context,
+			{ principal: leo },
+		);
+		assert.equal(access.owner.value, false);
+		assert.equal(await admitted(leo), false);
 	});
 });

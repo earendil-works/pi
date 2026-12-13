@@ -257,6 +257,8 @@ export type WorldSources = {
 	readonly archived: (source: ArchivedRead, read: ArchivedReading) => Promise<ArchivedRow[]>;
 	/** What the views' time windows are measured against, and their timer (`expiries.ts`). */
 	readonly clock: WorldClock;
+	/** The machine's owner, the person the owner link signs in as (All people marks them: `machineOwner`). */
+	readonly machineOwner: () => PersonId;
 };
 
 /**
@@ -368,6 +370,8 @@ export class World {
 	readonly #linkExpiries: Expiries<RowsSource, null>;
 	/** The World's clock (an invite link's expiry). */
 	readonly #clock: WorldClock;
+	/** The machine's owner (`WorldSources.machineOwner`). */
+	readonly #machineOwner: () => PersonId;
 	/** The computed lists by their asker's party key (a person's, a session's agents'): what a role row of theirs asks. */
 	readonly #listsOf = new Map<PartyKey, Set<AskedSource>>();
 	/**
@@ -421,7 +425,7 @@ export class World {
 	/** The World over caches `c`, reading what `sources` give, its own work under `context` (the store attempt's). */
 	constructor(
 		c: Caches,
-		{ kinds, catalog, marks, summaries, selections, archived, clock }: WorldSources,
+		{ kinds, catalog, marks, summaries, selections, archived, clock, machineOwner }: WorldSources,
 		context: Context,
 	) {
 		this.c = c;
@@ -431,6 +435,7 @@ export class World {
 		this.#selections = selections;
 		this.#context = context;
 		this.#clock = clock;
+		this.#machineOwner = machineOwner;
 		this.#linkExpiries = new Expiries(
 			clock,
 			(due) => {
@@ -699,6 +704,7 @@ export class World {
 			pickerRead: this.#pickerRead,
 			archivedSeek: this.#archivedSeek,
 			now: () => this.#clock.now(),
+			machineOwner: this.#machineOwner,
 		};
 	}
 

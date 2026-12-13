@@ -3004,6 +3004,46 @@ const RENAME: readonly Mutation[] = [
 /** Owners see and remove every person (ERNDL-1607): All people, its acts, Revoke's removal of a link's people. */
 const PEOPLE: readonly Mutation[] = [
 	{
+		rule: "the machine's owner stays an owner, the last owner too",
+		file: "src/things/people.ts",
+		find: "if (!owner && person === machineOwner)",
+		replace: "if (!owner && person === undefined)",
+		tests: ["test/things/all-people.test.ts"],
+		fails: "Missing expected rejection",
+	},
+	{
+		rule: "the owner flag given writes the owner's Admin row at Pi",
+		file: "src/things/store.ts",
+		find: '? roles.systemRow(tx, { kind: "owner", pi, person: party })',
+		replace: "? null",
+		tests: ["test/things/all-people.test.ts"],
+		fails: "their row at Pi replaced by the owner's",
+	},
+	{
+		rule: "the owner flag taken takes the owner's Admin row at Pi",
+		file: "src/things/store.ts",
+		find: ": roles.remove(tx, pi, party);",
+		replace: ": null;",
+		tests: ["test/things/all-people.test.ts"],
+		fails: "the owner's row at Pi goes with the flag",
+	},
+	{
+		rule: "a non-owner's own row at Pi stays when the flag they lack is taken",
+		file: "src/things/people.ts",
+		find: "if (row === undefined || row.owner === flag) return false;",
+		replace: "if (row === undefined) return false;",
+		tests: ["test/things/all-people.test.ts"],
+		fails: "not an owner: their row at Pi is theirs",
+	},
+	{
+		rule: "All people marks the machine's owner alone",
+		file: "src/things/all-people.ts",
+		find: "machineOwner: person === machineOwner,",
+		replace: "machineOwner: owner === 1,",
+		tests: ["test/things/all-people.test.ts"],
+		fails: "only the machine's owner's row is marked",
+	},
+	{
 		rule: "a revoke's cleanup counts only a live place's role, as the links' preview does",
 		file: "src/things/cleanup.ts",
 		find: "and(inArray(r.partyKey, parties), eq(r.archivedAt, NOT_ARCHIVED))",

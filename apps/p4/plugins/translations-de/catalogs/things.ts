@@ -28,10 +28,11 @@ export const catalog = {
 		groupNotManaged: "Die Mitglieder dieser Gruppe werden von ihrer Verwaltung geändert, nicht hier.",
 		ownersOnly: "Nur Eigentümer können das tun.",
 		ownerNotRemoved: "Eigentümer können hier nicht entfernt werden.",
+		machineOwnerStays: "Der eigene Eigentümer dieses Pi bleibt Eigentümer: Der Eigentümer-Link meldet ihn an.",
 		fromAboveOnly: "Nur geerbte Dinge können hier deaktiviert oder aktiviert werden.",
 		staysPrivate: "Dies bleibt privat, solange seine Agenten außerhalb davon eine Rolle haben.",
 		ownerRow:
-			"Die Rolle des Eigentümers in Pi ergibt sich aus seinem Eigentümerstatus: Sie kann hier nicht geändert werden.",
+			"Die Rolle eines Eigentümers in Pi ergibt sich aus seinem Eigentümerstatus: Sie kann hier nicht geändert werden.",
 		leafHoldsNoWorkspaces: "Dies kann keine Arbeitsbereiche enthalten.",
 		appliesOnlyBelow:
 			"Dies gilt nur für Arbeitsbereiche, die darunter erstellt werden, und dieser Ort enthält keine.",

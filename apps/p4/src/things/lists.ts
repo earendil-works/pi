@@ -267,7 +267,8 @@ export type PiGroupRow = Static<typeof PiGroupRow>;
 
 /**
  * A person of the Pi, as the owners' All people lists them (target §10, §14, §20 "This Pi"): their id, name, whether
- * they are an owner, every role row naming them at a live place (`roles`: the workspace it is set at or the thing's
+ * they are an owner and whether they are the machine's owner (`machineOwner`: the person the owner link signs in as,
+ * who stays an owner), every role row naming them at a live place (`roles`: the workspace it is set at or the thing's
  * place, that place's name, the thing for a row on one, the rung or None and the plugin roles it adds) and the groups
  * they are in (`groups`, each once, with who manages it).
  */
@@ -275,6 +276,7 @@ export const PiPersonRow = obj({
 	person: PersonId,
 	name: str(),
 	owner: bool(),
+	machineOwner: bool(),
 	roles: arr(
 		obj({
 			workspace: WorkspaceId,
@@ -441,13 +443,13 @@ export const AllGroups = thingsPlugin.remote("all-groups", {
 /**
  * Every person in the Pi, for its owners (target §10, §20 "This Pi": All people): whole and live, each with their
  * roles by place and their groups (sign-ins are the sign-in plugin's: `PeopleSignIns`, which ends them too); and the
- * owners' removal of a person who is no owner (the caller included: an owner is never removed here), checked again at
- * the write's turn. It is this object's, not `Person`'s: removing a person ends every hold of them, so a call over one
- * could not answer.
+ * owners' removal of a person who is no owner (the caller included: an owner is never removed here) and their giving
+ * or taking the owner flag, each checked again at the write's turn. It is this object's, not `Person`'s: removing a
+ * person ends every hold of them, so a call over one could not answer; the flag is an owner's act on a person too.
  */
 export const AllPeople = thingsPlugin.remote("all-people", {
-	// 2: no `endSignIns` (the sign-in plugin's `PeopleSignIns.endSignIns`).
-	version: 2,
+	// 2: no `endSignIns` (the sign-in plugin's `PeopleSignIns.endSignIns`). 3: `setOwner`; a row's `machineOwner`.
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -459,6 +461,12 @@ export const AllPeople = thingsPlugin.remote("all-people", {
 		 * sessions they made and whom they brought in stay.
 		 */
 		removePerson: method(obj({ person: PersonId })),
+		/**
+		 * Makes `person` an owner (`owner: true`), with the Admin role in Pi that comes with it, or removes them as one,
+		 * that role going too (their other roles stay), in one commit; refused for the machine's owner, whom the owner link
+		 * signs in as.
+		 */
+		setOwner: method(obj({ person: PersonId, owner: bool() })),
 	},
 });
 
