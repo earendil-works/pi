@@ -39,6 +39,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no warning for a remount in one commit",
 	},
 	{
+		rule: "a page hold's hooks track nothing",
+		file: "src/things/page-holds.ts",
+		find: "collect(self, PageHolds, [untracked(Hold)]);",
+		replace: "collect(self, PageHolds, [Hold]);",
+		tests: ["test/read-tracker.test.tsx"],
+		fails: "the component's alone",
+	},
+	{
 		rule: "useSheet's isOpen asks the coordinator at the call (ERNDL-1732, in a browser)",
 		file: "src/api/v1/web/sheet.ts",
 		find: `(id: string) => sheets.isOpen(\`\${owner}:\${id}\`), [sheets, owner]`,
