@@ -15,6 +15,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, afterEach, type TestContext } from "node:test";
+import { WARNING_LINE } from "./warning-line.ts";
 
 /**
  * The Chromium binary the tests use, or `undefined`: Chromium, or a wrapper that exits only once its Chromium did (it
@@ -82,8 +83,15 @@ export class Browser {
 	#bars = { width: 0, height: 0 };
 	/** What the page logged, and its uncaught errors, in order. */
 	readonly console: string[] = [];
-	/** What the page logged as an error (`console.error`), and its uncaught errors, in order. */
+	/**
+	 * What the page logged as an error (`console.error`), its uncaught errors and, unless `allowWarnings` was called,
+	 * every line `reportWarning` wrote, in order.
+	 */
 	readonly errors: string[] = [];
+	/** Every line `reportWarning` wrote in the page, in order. */
+	readonly warnings: string[] = [];
+	/** Why this test lets the page warn (`allowWarnings`), if it does. */
+	#warningsAllowed: string | undefined;
 
 	private constructor(chromium: Chromium, context: string, devtools: DevTools) {
 		this.#chromium = chromium;
@@ -181,6 +189,25 @@ export class Browser {
 			await this.#waiting(`the document of ${url}`, (signal) =>
 				poll(() => this.#loaded.has(loader), Boolean, signal),
 			);
+	}
+
+	/**
+	 * Lets the page warn (`reportWarning`) without an error, for `reason`: the test's own (a probe that reads what it
+	 * never uses on purpose).
+	 */
+	allowWarnings(reason: string): void {
+		this.#warningsAllowed = reason;
+	}
+
+	/**
+	 * Leaves the page for `about:blank` and answers the warnings written meanwhile: the page hides (`pagehide`), so
+	 * what its mounted components read and never used is reported (`read-tracker.ts`) before the test's last look at
+	 * `errors`.
+	 */
+	async leave(): Promise<readonly string[]> {
+		const before = this.warnings.length;
+		await this.open("about:blank");
+		return this.warnings.slice(before);
 	}
 
 	/** Reloads the page and waits for its new document. */
@@ -389,6 +416,10 @@ export class Browser {
 			const text = (message.params?.args ?? []).map(argText).join(" ");
 			this.console.push(text);
 			if (message.params?.type === "error") this.errors.push(text);
+			if (message.params?.type === "warning" && WARNING_LINE.test(text)) {
+				this.warnings.push(text);
+				if (this.#warningsAllowed === undefined) this.errors.push(text);
+			}
 		}
 		if (message.method === "Runtime.exceptionThrown") {
 			const text = `uncaught: ${message.params?.exceptionDetails?.exception?.description ?? "?"}`;

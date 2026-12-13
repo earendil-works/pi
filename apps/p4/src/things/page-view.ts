@@ -42,6 +42,7 @@ import {
 	useRoute,
 } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { answerCache } from "../api/v1/web/answer-cache.ts";
 import { type Face, targetPath, useAddress } from "../api/v1/web/route.ts";
 import { type AppPick, appNamed, arrivalOf, pickApp, pickHomeApp } from "./app-order.ts";
 import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
@@ -407,13 +408,12 @@ function fromHome(route: Extract<Route, { readonly kind: "home" }>, app: AppPick
 		case "none":
 			return shown({ kind: "nothing" });
 		case "app": {
-			const choice = route.app;
-			if (choice?.app !== app.app.app)
+			if (route.app?.app !== app.app.app)
 				return { kind: "replace", path: homePath(route.piece, { kind: "app", app: app.app.app }) };
 			return shown({
 				kind: "app",
 				app: app.app,
-				choice,
+				choice: choiceOf(app.app),
 				root: null,
 				apps: app.apps,
 				target: undefined,
@@ -434,14 +434,20 @@ function fromApp(
 	app: Extract<AppPick, { readonly kind: "app" }>,
 ): Decided {
 	const { target, piece } = route;
-	const choice = appNamed(route.face);
-	if (choice?.app !== app.app.app) {
+	if (appNamed(route.face)?.app !== app.app.app) {
 		return { kind: "replace", path: targetPath(route.path, target, { kind: "app", app: app.app.app }, piece) };
 	}
 	const start = target.kind === "workspace" && target.workspace === app.root;
 	const focus = start ? null : target;
+	const choice = choiceOf(app.app);
 	return shown({ kind: "app", app: app.app, choice, root: app.root, apps: app.apps, target, path, end, focus, piece });
 }
+
+/**
+ * How the address names `app` (`AppProps.choice`): one object per registration, so an app keyed on its choice runs
+ * again only when the app does, never for a move inside it (the address's own `?app=` is a new object per address).
+ */
+const choiceOf = answerCache((app: RegisteredApp): AppChoice => ({ kind: "app", app: app.app }));
 
 /**
  * The Settings face of the target (its `/settings` address, any piece or choice after it replaced away), shown where

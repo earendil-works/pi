@@ -30,6 +30,7 @@ import {
 } from "../index.ts";
 import { type AnyHeld, type Held, heldOf, type Read } from "./access.ts";
 import { answerCache } from "./answer-cache.ts";
+import { namedHolder, ReadTracker, siteHolder } from "./read-tracker.ts";
 
 /** How long a reference no component uses stays held. */
 export const HELD_LINGER_MS = 30_000;
@@ -61,10 +62,24 @@ export function useHeld<C extends Contract, const R extends Read<C> = readonly [
 	params: ParamsOf<C> | undefined,
 	read: R,
 ): Hold<C, R> {
+	return useNamedHeld(undefined, Type, params, read);
+}
+
+/**
+ * `useHeld` for the base's own holders that know whose hold it is (`name`: a kind's view or Settings part by its
+ * registration), so a member read and never used is reported by that name (`read-tracker.ts`); `undefined`: by the
+ * hook's call site. Not exported from `/v1/web`.
+ */
+export function useNamedHeld<C extends Contract, const R extends Read<C> = readonly []>(
+	name: string | undefined,
+	Type: C,
+	params: ParamsOf<C> | undefined,
+	read: R,
+): Hold<C, R> {
 	const key = params === undefined ? undefined : paramsKey(params);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `key` is `params` by value.
 	const each = useMemo(() => (params === undefined ? NO_PARAMS : [params]), [key]);
-	return (useHeldEach(Type, each, read)[0] ?? LOADING) as Hold<C, R>;
+	return (useNamedHeldEach(name, Type, each, read)[0] ?? LOADING) as Hold<C, R>;
 }
 
 const NO_PARAMS: readonly never[] = [];
@@ -75,6 +90,19 @@ const NO_PARAMS: readonly never[] = [];
  * `useHeld`'s is. The same array while every answer is the same.
  */
 export function useHeldEach<C extends Contract, const R extends Read<C> = readonly []>(
+	Type: C,
+	params: readonly ParamsOf<C>[],
+	read: R,
+): readonly Hold<C, R>[] {
+	return useNamedHeldEach(undefined, Type, params, read);
+}
+
+/**
+ * `useHeldEach`, its holds answered through the call's `ReadTracker` (a ready one's `held.data` records what is got),
+ * named `name` (else by the call site) for the warning of a member read and never used.
+ */
+function useNamedHeldEach<C extends Contract, const R extends Read<C> = readonly []>(
+	name: string | undefined,
 	Type: C,
 	params: readonly ParamsOf<C>[],
 	read: R,
@@ -119,7 +147,13 @@ export function useHeldEach<C extends Contract, const R extends Read<C> = readon
 		() => new HoldsWatch(store, Type, same, read, readKey, errorText),
 		[store, Type, same, readKey, errorText],
 	);
-	return useSyncExternalStore(watch.subscribe, watch.snapshot, watch.snapshot) as readonly Hold<C, R>[];
+	const answers = useSyncExternalStore(watch.subscribe, watch.snapshot, watch.snapshot) as readonly Hold<C, R>[];
+	// One tracker per hook call, made at its first render (where its call site's stack is taken).
+	const tracker = useRef<ReadTracker | undefined>(undefined);
+	tracker.current ??= new ReadTracker(host, name === undefined ? siteHolder(Type.name) : namedHolder(name));
+	const reads = tracker.current;
+	useEffect(() => reads.mount(), [reads]);
+	return reads.wrap(answers);
 }
 
 /** A component's takes, with what they were taken for. */
