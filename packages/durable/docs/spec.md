@@ -4735,10 +4735,12 @@ it is placed in, and each spelling is placed only once the ones before
 it named nothing. An entry named as written wins even when it cannot be
 opened (a folder, a dangling link), so the tool fails on it rather than
 touching another file, and an `exists()` that fails (a file where a folder was
-expected, a lost link) ends the lookup with its error. A path with no other spelling is not looked up, and
-without a match the tool works on the path as written, so the error names it.
-On a match by another spelling, the tool's messages and `edit`'s patch name
-that spelling. NFD is only looked up, never written.
+expected, a lost link) ends the lookup with its error. A path with no other
+spelling is not looked up, and without a match the tool works on the path as
+written, so the error names it. On a match by another spelling, the tool's
+messages and `edit`'s patch name that spelling. NFD is only looked up, never
+written. A file URL's forms are written back name by name, percent-encoded, so
+a `%`, `\`, `?`, `#` or tab in a name stays part of it.
 
 `read` returns an image file, detected by content, as one image block with an
 `info` diagnostic (code `image`) saying its type and what was done to it, so

@@ -37,36 +37,50 @@ export async function resolveReadToolPath(env: ExecutionEnv, path: string, conte
 }
 
 /**
- * `path`'s spellings in the order tried, each once: the path as written first. A `file://` URL's decoded path is
- * varied, each spelling written back as a URL, so the environment still places it.
+ * `path`'s spellings in the order tried, each once: the path as written first. A `file://` URL as given, then its
+ * changed forms as URLs, so the environment still places each; a malformed one is an ordinary path, as the
+ * environment keeps it.
  */
 function spellings(path: string): string[] {
-	if (!path.startsWith("file://")) return [...new Set(forms(path))];
+	const urls = path.startsWith("file://") ? urlForms(path) : undefined;
+	return [...new Set(urls === undefined ? forms(path) : [path, ...urls])];
+}
+
+/** How many spellings `forms` gives every path. */
+const FORMS = 10;
+
+/**
+ * The changed spellings of file URL `href`: the forms of its decoded path, name by name, each name written back
+ * percent-encoded, so its `%`, `\`, `?`, `#`, tab or an encoded `/` stays part of it, and the host and a drive (`C:`)
+ * stay as they are. `undefined` for a malformed URL.
+ */
+function urlForms(href: string): string[] | undefined {
 	let url: URL;
-	let decoded: string;
+	let names: string[][];
 	try {
-		url = new URL(path);
-		decoded = decodeURIComponent(url.pathname);
+		url = new URL(href);
+		names = url.pathname.split("/").map((name) => forms(decodeURIComponent(name)));
 	} catch {
-		// A malformed URL is an ordinary path, as the environment keeps it.
-		return [...new Set(forms(path))];
+		return undefined;
 	}
-	const decodedForms = [...new Set(forms(decoded))];
-	if (decodedForms.length === 1) return [path];
-	const urls = decodedForms.map((form) => {
+	const changed: string[] = [];
+	for (let form = 1; form < FORMS; form++) {
+		if (names.every((name) => name[form] === name[0])) continue;
 		const varied = new URL(url);
-		varied.pathname = form;
-		return varied.href;
-	});
-	return [...new Set([path, ...urls])];
+		varied.pathname = names.map((name) => encodeURIComponent(name[form]).replace(/%3A/gi, ":")).join("/");
+		changed.push(varied.href);
+	}
+	return changed;
 }
 
 const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
 
-/** `path`'s variants, then those of `path` with its Unicode spaces as plain ones. */
+/**
+ * `path`'s variants, then those of `path` with its Unicode spaces as plain ones: always `FORMS` of them, in that
+ * order (repeats included), so a file URL's names are varied alike, form by form. Callers drop the repeats.
+ */
 function forms(path: string): string[] {
-	const spaced = path.replace(UNICODE_SPACES, " ");
-	return spaced === path ? variants(path) : [...variants(path), ...variants(spaced)];
+	return [...variants(path), ...variants(path.replace(UNICODE_SPACES, " "))];
 }
 
 const NARROW_NO_BREAK_SPACE = "\u202F";

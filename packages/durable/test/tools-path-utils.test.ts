@@ -6,7 +6,7 @@
 // written wins even when it can't be opened; an edit found by another spelling names that spelling.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, win32 } from "node:path";
+import { dirname, join, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
@@ -203,6 +203,47 @@ describe("the spellings tried", () => {
 		for (let next = names.find(held); next !== undefined; next = names.find(held)) {
 			expect((await resolveReadToolPath(env, path, BACKGROUND_CONTEXT)).absolutePath).toBe(join("/work", next));
 			files.delete(key(join("/work", next)));
+		}
+	});
+
+	// A file URL's forms are written back name by name, percent-encoded: a `%`, `\`, tab or `#` in a name stays in it.
+	for (const [given, wrong] of [
+		["Q%20A\u3000B.md", "Q A\u3000B.md"],
+		["Q\\A\u3000B.md", "Q/A\u3000B.md"],
+		["Q\tA\u3000B.md", "QA\u3000B.md"],
+		["Q#A\u3000B.md", "Q/A\u3000B.md"],
+	]) {
+		it.skipIf(process.platform === "win32")(
+			`edits only the plain-space spelling of ${JSON.stringify(given)}'s URL`,
+			async () => {
+				const dir = folder({});
+				const expected = join(dir, given.replace("\u3000", " "));
+				const sibling = join(dir, wrong);
+				mkdirSync(dirname(sibling), { recursive: true });
+				writeFileSync(expected, "before");
+				writeFileSync(sibling, "before");
+				await edit(dir, pathToFileURL(join(dir, given)).href);
+				expect([readFileSync(expected, "utf8"), readFileSync(sibling, "utf8")]).toEqual(["after", "before"]);
+			},
+		);
+	}
+
+	for (const name of ["100%.md", "100%\u3000done.md"]) {
+		it(`edits ${JSON.stringify(name)} through its own URL`, async () => {
+			const dir = folder({ [name]: "before" });
+			await edit(dir, pathToFileURL(join(dir, name)).href);
+			expect(readFileSync(join(dir, name), "utf8")).toBe("after");
+		});
+	}
+
+	it("keeps a file URL's host and drive in its forms", async () => {
+		for (const prefix of ["file:///C:/notes", "file://server/share"]) {
+			const { env, placed } = fakeEnv(
+				(path) => path,
+				() => false,
+			);
+			await resolveReadToolPath(env, `${prefix}/10%20AM.txt`, BACKGROUND_CONTEXT);
+			expect(placed.slice(0, 2)).toEqual([`${prefix}/10%20AM.txt`, `${prefix}/10%E2%80%AFAM.txt`]);
 		}
 	});
 
