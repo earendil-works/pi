@@ -183,8 +183,23 @@ export function systemShellSetup(): ShellSetup {
 	};
 }
 
-/** The variables a login shell starts with, as a terminal starts it: those of `env` that are set, nothing else. */
-const LOGIN_SHELL_VARIABLES = ["HOME", "USER", "LOGNAME", "SHELL", "PATH", "TERM", "LANG", "TMPDIR"] as const;
+/**
+ * The variables a login shell starts with, as a terminal starts it: those of `env` that are set, nothing else; with
+ * the two that say where the shell's own startup files are (`ZDOTDIR`, zsh's; `XDG_CONFIG_HOME`, fish's), which a
+ * terminal inherits from the session and the files to watch follow.
+ */
+const LOGIN_SHELL_VARIABLES = [
+	"HOME",
+	"USER",
+	"LOGNAME",
+	"SHELL",
+	"PATH",
+	"TERM",
+	"LANG",
+	"TMPDIR",
+	"ZDOTDIR",
+	"XDG_CONFIG_HOME",
+] as const;
 
 /**
  * The environment a login shell is started with: `LOGIN_SHELL_VARIABLES` of `env`, those set. Every other variable of

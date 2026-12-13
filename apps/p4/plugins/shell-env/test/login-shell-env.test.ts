@@ -204,7 +204,7 @@ describe("a login shell's read", () => {
 });
 
 describe("the shell's environment", () => {
-	it("is HOME, USER, LOGNAME, SHELL, PATH, TERM, LANG and TMPDIR, those set, nothing else of the server's", () => {
+	it("is HOME, USER, LOGNAME, SHELL, PATH, TERM, LANG, TMPDIR, ZDOTDIR and XDG_CONFIG_HOME, those set, nothing else", () => {
 		assert.deepEqual(
 			loginShellEnv({
 				HOME: "/Users/ann",
@@ -224,8 +224,19 @@ describe("the shell's environment", () => {
 				PATH: "/usr/bin",
 				LANG: "de_DE.UTF-8",
 				TMPDIR: "/tmp/ann",
+				ZDOTDIR: "/Users/ann/.zsh",
 			},
 		);
+	});
+
+	it("says where zsh's and fish's startup files are: ZDOTDIR's and XDG_CONFIG_HOME's files are watched", async () => {
+		const env = loginShellEnv({ HOME: "/Users/ann", ZDOTDIR: "/Users/ann/.zsh", XDG_CONFIG_HOME: "/Users/ann/cfg" });
+		const zshShell = standIn((_run, marker) => printed(marker, {}));
+		const zsh = await readLoginShell(ASKED, { ...mac("/bin/zsh", zshShell.run), env });
+		assert.ok(zsh.kind === "shell" && zsh.files.includes("/Users/ann/.zsh/.zshrc"), "zsh's from ZDOTDIR");
+		const fishShell = standIn((_run, marker) => printed(marker, {}));
+		const fish = await readLoginShell(ASKED, { ...mac("/usr/bin/fish", fishShell.run), env });
+		assert.ok(fish.kind === "shell" && fish.files.includes("/Users/ann/cfg/fish/config.fish"), "fish's from it");
 	});
 });
 
