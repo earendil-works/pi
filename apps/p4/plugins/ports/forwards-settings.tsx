@@ -7,26 +7,24 @@
 // opened. An owner gets "Forward a port" on a machine that can forward (`open-sheet.tsx`); read only (shown from above)
 // nothing to press. One column on a phone and a desktop alike.
 
-import { type PersonId, type WithTicks, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import type { PersonId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
+	type Access,
 	ActionRow,
 	RowHeading,
 	RowList,
 	RowNote,
 	type ThingSettingsProps,
 	useHeld,
-	useLive,
 	useMe,
 	useMessages,
 	useMessageText,
 	useNames,
 	usePerson,
 	useSheet,
-	useWatch,
 	useWorkspace,
-	useWorkspaceIf,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
@@ -38,16 +36,16 @@ import { OpenSheet } from "./open-sheet.tsx";
 import styles from "./ports.module.css";
 
 /** Port forwards as Manage gives them. */
-export type Managed = WithTicks<typeof PortsKind.contract, ["manage"]>;
+export type Managed = Access<typeof PortsKind.contract, "manage">;
 
 /** The Settings part: see the file's head. */
-export function ForwardsSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof PortsKind>) {
+export function ForwardsSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof PortsKind>) {
 	const { t } = useMessages(messages);
 	const me = useMe();
 	const machines = useMachines(workspace);
 	const session = useSessionAt(workspace);
 	// Opening, making public and closing are an owner's, and nobody's where the part is read only.
-	const manage = readOnly || me?.kind !== "person" || !me.owner ? undefined : withTicks(ref, "manage");
+	const manage = readOnly || me?.kind !== "person" || !me.owner ? undefined : held.can.manage;
 	if (machines === undefined || session === undefined) return null;
 	return (
 		<div className={styles.part} data-ports-settings={session === null ? "place" : "session"}>
@@ -67,13 +65,15 @@ export function ForwardsSettings({ workspace, thing, ref, readOnly }: ThingSetti
 	);
 }
 
-/** The session `workspace` is, `null` for any other place, `undefined` while loading. */
+/** The session `workspace` is, `null` for any other place (or one the reader can't read), `undefined` while loading. */
 function useSessionAt(workspace: WorkspaceId): WorkspaceId | null | undefined {
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	if (info === undefined) return held.kind === "denied" ? null : undefined;
-	return info.kind === SessionWorkspace.name ? workspace : null;
+	const place = useWorkspace(workspace, INFO);
+	if (place.kind === "loading") return undefined;
+	return place.kind === "ready" && place.held.data.info.kind === SessionWorkspace.name ? workspace : null;
 }
+
+/** What the part reads of a place or a person: its name and kind. */
+const INFO = ["info"] as const;
 
 /** One machine's forwards (only those `session`'s agents opened, when given): see the file's head. */
 function MachineForwards({
@@ -95,8 +95,10 @@ function MachineForwards({
 	const text = useMessageText();
 	const sheet = useSheet();
 	const [shown, setShown] = useState<Forward["forward"] | undefined>(undefined);
-	const state = useWatch(useLive(useHeld(ForwardsOn, { workspace, forwards, machine }))?.machine);
-	if (state === undefined || state.status.kind === "none") return null;
+	const forwardsOn = useHeld(ForwardsOn, { workspace, forwards, machine }, MACHINE);
+	if (forwardsOn.kind !== "ready") return null;
+	const state = forwardsOn.held.data.machine;
+	if (state.status.kind === "none") return null;
 	const rows = session === null ? state.forwards : state.forwards.filter((row) => openedBy(row.opened, session));
 	const open = rows.find((row) => row.forward === shown);
 	return (
@@ -129,6 +131,9 @@ function MachineForwards({
 		</section>
 	);
 }
+
+/** What a machine's section reads of its forwards. */
+const MACHINE = ["machine"] as const;
 
 /** The sheet forwarding a port. */
 const OPEN = "open";
@@ -185,15 +190,16 @@ export function OpenedBy({ opened }: { readonly opened: Opened | null }) {
 /** A person's name as the reader may see it (themselves, an owner); "someone" where they can't. */
 function PersonLabel({ person }: { readonly person: PersonId }) {
 	const { t } = useMessages(messages);
-	const info = useWatch(usePerson(person)?.info);
-	return <>{info === undefined ? t("aPerson") : info.name}</>;
+	const held = usePerson(person, INFO);
+	return <>{held.kind === "ready" ? held.held.data.info.name : t("aPerson")}</>;
 }
 
 /** A session's name as the reader may see it; "a session" where they can't. */
 function SessionName({ session }: { readonly session: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const names = useNames();
-	const held = useWorkspaceIf(session);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	return <>{info === undefined ? t("aSession") : names.place(info.kind, info.name)}</>;
+	const held = useWorkspace(session, INFO);
+	if (held.kind !== "ready") return <>{t("aSession")}</>;
+	const { info } = held.held.data;
+	return <>{names.place(info.kind, info.name)}</>;
 }
