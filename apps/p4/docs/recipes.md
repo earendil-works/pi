@@ -1687,7 +1687,7 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
   const narrow = useNarrowViewport();
   const links = useLinks();
   const { t } = useMessages(messages);
-  // Sorted once per list: an unchanged row keeps its props (its row and its address, a string) and doesn't render.
+  // Sorted once per change of the list: an unchanged row keeps its props (its row and its address, a string) and doesn't render.
   const rows = useMemo(() => (notebooks.kind === "ready" ? [...notebooks.rows].sort(compareNames) : []), [notebooks]);
   return (
     <Stack gap="medium" data-team-board={narrow ? "phone" : "desktop"}>
@@ -1737,7 +1737,7 @@ const Notebook = memo(function Notebook({ row, href }: { readonly row: ThingList
 - A row's `fixed`, `available` and `from` say what to offer: no Remove on a fixed thing, where it comes from with
   `<FromLabel from={row.from} />` (`null`: set here).
 - `kind` takes a kind or an interface token; the hook sends its name.
-- The answer is one object per change of the list (page.md, "Identity"): the sort above runs once per list.
+- The answer is one object per change of the list (page.md, "Identity"): the sort above runs once per change.
 - Each notebook is a link (`useLinks().href(target)`): its address names the target's ids, reads nothing while the
   list renders, and opens in a new tab or copies as any link does; the page finds the path on arrival. Inside an app
   it stays in that app (the hub shows the notebook's view there); a `{ kind: "view", view }` destination would name

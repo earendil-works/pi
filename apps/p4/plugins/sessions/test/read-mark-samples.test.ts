@@ -50,17 +50,17 @@ function messageOf(error: unknown): { readonly key: string } | undefined {
 }
 
 /**
- * The transcript plugin's `markRead` (`transcript/mark-read.ts`), with this file's `messageOf`, over the reference as
- * target §20's sample holds it (the plugin's takes the held snapshot and calls its `plain.set`).
+ * The transcript plugin's `markRead` (`transcript/mark-read.ts`), with this file's `messageOf`: it takes the held
+ * snapshot and calls its `plain.set`.
  */
 async function markRead(
-	marks: Reference<typeof MyMarks>,
+	marks: { readonly plain: Reference<typeof MyMarks> },
 	session: SessionId,
 	answeredAt: EpochMs,
 	ctx: Ctx<P4Principal>,
 ): Promise<void> {
 	try {
-		await marks.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx);
+		await marks.plain.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx);
 	} catch (failure: unknown) {
 		if (!(isChordError(failure, "invalid") && messageOf(failure)?.key === "markBelow")) throw failure;
 	}
@@ -81,13 +81,17 @@ function surroundings(marks: Reference<typeof MyMarks>, ctx: Ctx<P4Principal>) {
 			);
 		},
 	};
+	// The held snapshot both samples get (`MyMarks`' `set` is given by no tick): target §20's through `useHeld`, the
+	// recipe's as its `marks`.
+	const held = { data: {}, can: {}, plain: marks };
 	const scope = {
-		useHeld: () => marks,
+		useHeld: () => ({ kind: "ready", held, connection: "current" }),
 		useAction: () => action,
 		useRef: <T>(current: T) => ({ current }),
+		useCallback: <F>(fn: F) => fn,
 		useEffect: (effect: () => void) => effect(),
-		// The recipe's `marks`: the held snapshot (`MyMarks`' `set` is given by no tick).
-		marks: { data: {}, can: {}, plain: marks },
+		NO_READ: [],
+		marks: held,
 		action,
 		MyMarks,
 		ReadAt,
