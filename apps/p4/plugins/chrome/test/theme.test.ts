@@ -12,6 +12,9 @@ const trigger = `[data-preference-choice="${Theme.name}"]`;
 const html = "document.documentElement";
 
 async function pick(page: OpenedPage, value: "system" | "light" | "dark") {
+	// The person's groups draw above the editors once their hold answers: wait for them, or the click aims at the
+	// trigger's box and lands on what the groups pushed there.
+	await page.browser.wait(`document.querySelector("[data-things-person-groups]") !== null`);
 	await page.browser.click(trigger);
 	await page.browser.wait(
 		`document.querySelector(${JSON.stringify(trigger)})?.getAttribute("aria-expanded") === "true"`,
