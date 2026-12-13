@@ -5,7 +5,7 @@
 // start's steps took. A window off screen (another app in full screen) shows no page, as WebKit draws nothing there:
 // the wait then fails, and a failed test attaches the app's log, the Pi's server log and a screenshot. Run by
 // scripts/package-app.sh (`xcodebuild test -testPlan PackagedApp`); it takes the screen, as the UI tests do, and
-// refuses to run while another com.earendil.pi.dev app runs.
+// refuses to run while another app with its bundle id runs.
 
 import XCTest
 

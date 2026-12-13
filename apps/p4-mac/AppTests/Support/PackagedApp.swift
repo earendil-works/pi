@@ -11,24 +11,30 @@ import XCTest
 /// <root>/pi`: its `p4 start` runs in the login shell's real `HOME`, and would start the person's own default Pi
 /// without it. The root is `/tmp`'s real path because `proc_pidpath` gives a process's executable by its real path,
 /// which `server()` compares. The app names the root without `/private` (Foundation drops it from the home folder):
-/// what it runs from the copy (`p4 start`, `p4 status`, Node's first run) has `/tmp/…` as its first argument, what
-/// those start (the Pi's supervisor, server and workers, esbuild) `/private/tmp/…`.
+/// what it runs from the copy (`p4 start`, Node's first run) has `/tmp/…` as its first argument; what those start
+/// (the Pi's supervisor, server and workers, esbuild) and the test's own `p4 status` have `/private/tmp/…`.
 ///
 /// A bash wrapper whose stdin the runner holds ends them: when the runner closes the pipe or ends in any way, SIGKILL
 /// included, the wrapper kills the root's own processes and removes the root. Those are the processes whose first
-/// argument is a path in the root, with or without `/private`, and the app launched with `-PiDataDirectory <root>/pi`;
-/// a person's `tail -f <root>/…` is left alone.
+/// argument is a path in the root, with or without `/private`, and the app under test's executable launched with
+/// `-PiDataDirectory <root>/pi`; a person's `tail -f <root>/…` or a debugger is left alone.
 @MainActor
 final class PackagedApp {
 	/// The home the app is launched in.
 	let root: URL
 	private let wrapper: Process
 	private let input: Pipe
+	/// The app under test.
+	private let url: URL
+	/// Its executable's real path, as the process runs it.
+	private let executable: URL
 
-	private init(root: URL, wrapper: Process, input: Pipe) {
+	private init(root: URL, wrapper: Process, input: Pipe, url: URL, executable: URL) {
 		self.root = root
 		self.wrapper = wrapper
 		self.input = input
+		self.url = url
+		self.executable = executable
 	}
 
 	/// A new root (private to this user, as `mkdtemp` makes it), and the wrapper that removes it.
@@ -43,10 +49,16 @@ final class PackagedApp {
 			throw Failure("no root in /tmp: \(String(cString: strerror(errno)))")
 		}
 		let root = URL(filePath: path, directoryHint: .isDirectory)
+		// `PI_APP` (to xcodebuild: `TEST_RUNNER_PI_APP`), else this checkout's `build/Pi.app`.
+		let url = URL(
+			filePath: ProcessInfo.processInfo.environment["PI_APP"]
+				?? URL(filePath: #filePath).appending(path: "../../../build/Pi.app").standardized.path,
+			directoryHint: .isDirectory)
+		let executable = url.appending(path: "Contents/MacOS/Pi").resolvingSymlinksInPath()
 		let input = Pipe()
 		let wrapper = Process()
 		wrapper.executableURL = URL(filePath: "/bin/bash")
-		wrapper.arguments = ["-c", wrapperScript, "p4app", root.path]
+		wrapper.arguments = ["-c", wrapperScript, "p4app", root.path, executable.path]
 		wrapper.standardInput = input
 		do {
 			try wrapper.run()
@@ -56,18 +68,21 @@ final class PackagedApp {
 			throw error
 		}
 		print("p4app wrapper \(wrapper.processIdentifier) in \(root.path)")
-		return PackagedApp(root: root, wrapper: wrapper, input: input)
+		return PackagedApp(root: root, wrapper: wrapper, input: input, url: url, executable: executable)
 	}
 
-	/// The wrapper, run as `bash -c <script> p4app <root>`; exits 1 when a process of the root or the root itself is
-	/// left.
+	/// The wrapper, run as `bash -c <script> p4app <root> <app's executable>`; exits 1 when a process of the root or
+	/// the root itself is left, 2 when `pgrep` could not tell (the root is kept).
 	///
 	/// It kills until a round finds none (a supervisor may start a server meanwhile), for 10 s at most. While
-	/// `<root>/launching` is there, a launch was under way: its app may still come, so the wrapper sweeps until it came
-	/// and was killed, for 120 s at most, longer than XCUIAutomation waits for a launch. npm leaves read-only folders
-	/// (0555), which are made writable for the removal.
+	/// `<root>/launching` is there, `app.launch()` was under way: its app may still come, so the wrapper sweeps until it
+	/// came and was killed, for 120 s at most, longer than XCUIAutomation waits for a launch. npm leaves read-only
+	/// folders (0555), which are made writable for the removal.
 	private static let wrapperScript = #"""
-		root=$1 launching=$1/launching pi="^(/private)?${1#/private}/"
+		root=$1 launching=$1/launching
+		quote() { printf '%s' "$1" | sed -E 's/[].*^$+?(){}|\\[]/\\&/g'; }
+		pi="^(/private)?$(quote "${root#/private}")/"
+		app="^$(quote "$2")( .*)? -PiDataDirectory $(quote "$root/pi")( |$)"
 		exec >/dev/null 2>&1
 		cat
 		limit=10
@@ -76,11 +91,16 @@ final class PackagedApp {
 		while [ $SECONDS -lt $limit ]; do
 			killed=no
 			pkill -KILL -U "$UID" -f -- "$pi" && killed=yes
-			pkill -KILL -U "$UID" -f -- "-PiDataDirectory $root/pi" && killed=yes && rm -f "$launching"
+			pkill -KILL -U "$UID" -f -- "$app" && killed=yes && rm -f "$launching"
 			[ $killed = no ] && [ ! -e "$launching" ] && break
 			sleep 0.1
 		done
-		pgrep -U "$UID" -f -- "$pi|-PiDataDirectory $root/pi" && exit 1
+		pgrep -U "$UID" -f -- "$pi|$app"
+		case $? in
+		0) exit 1 ;;
+		1) ;;
+		*) exit 2 ;;
+		esac
 		find "$root" -type d ! -perm -u+w -exec chmod u+w {} +
 		rm -rf "$root"
 		[ ! -e "$root" ]
@@ -97,19 +117,13 @@ final class PackagedApp {
 		return app
 	}
 
-	/// The app under test: `PI_APP` (to xcodebuild: `TEST_RUNNER_PI_APP`), else this checkout's `build/Pi.app`.
-	private let url = URL(
-		filePath: ProcessInfo.processInfo.environment["PI_APP"]
-			?? URL(filePath: #filePath).appending(path: "../../../build/Pi.app").standardized.path,
-		directoryHint: .isDirectory)
-
 	/// The Pi's data directory.
 	private var data: String { root.appending(path: "pi").path }
 
 	/// Launches `app` once no other app with its bundle id runs, and returns its instance's pid.
 	///
 	/// Another one would be ended by the launch when it is at the same path, and else make the launch fail after a
-	/// minute and a half ("does not have a process ID"). `<root>/launching` tells the wrapper while the launch is
+	/// minute and a half ("does not have a process ID"). `<root>/launching` tells the wrapper while `app.launch()` is
 	/// under way.
 	///
 	/// - Throws: `Failure` naming the others, or unless exactly one instance runs afterwards.
@@ -123,13 +137,18 @@ final class PackagedApp {
 		let launching = root.appending(path: "launching")
 		try Data().write(to: launching)
 		app.launch()
+		// Launched: from here the wrapper's sweep finds the app, or it ended.
+		try FileManager.default.removeItem(at: launching)
 		// The list follows launches on the main run loop, which the wait runs.
 		let found = XCTNSPredicateExpectation(
 			predicate: NSPredicate { _, _ in Self.running(id).count == 1 }, object: nil)
 		_ = XCTWaiter.wait(for: [found], timeout: 10)
 		let launched = Self.running(id)
 		guard launched.count == 1 else { throw Failure("\(launched.count) instances of \(id) after the launch") }
-		try FileManager.default.removeItem(at: launching)
+		guard launched[0].executableURL?.resolvingSymlinksInPath() == executable else {
+			throw Failure(
+				"the instance of \(id) runs \(launched[0].executableURL?.path ?? "?"), not \(executable.path)")
+		}
 		return launched[0].processIdentifier
 	}
 
@@ -187,8 +206,11 @@ final class PackagedApp {
 	func end() -> String? {
 		try? input.fileHandleForWriting.close()
 		wrapper.waitUntilExit()
-		guard wrapper.terminationStatus != 0 else { return nil }
-		return "the wrapper \(wrapper.processIdentifier) left a process of \(root.path) or the root itself"
+		switch wrapper.terminationStatus {
+		case 0: return nil
+		case 2: return "the wrapper could not look for the processes of \(root.path) (pgrep failed): kept it"
+		default: return "the wrapper left a process of \(root.path) or the root itself"
+		}
 	}
 
 	/// Why the test cannot run the app.
