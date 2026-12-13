@@ -18,10 +18,10 @@ import { flowOf } from "@earendil-works/p4/v1/auth";
 import { BUILT_IN_MODEL_PROVIDERS } from "@earendil-works/p4/v1/providers";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
-import { EnvLogins } from "@earendil-works/p4/v1/server/providers";
 import { BROWSER_SKIP, type PageWorld, pageWorld, within } from "@earendil-works/p4/v1/testing";
 
 import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { ModelProviderStore } from "../own.server.ts";
 
 const KIND = "pi.providers.anthropic";
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === KIND)!;
@@ -71,9 +71,10 @@ describe("a login following an environment variable", { skip: BROWSER_SKIP }, ()
 			const w = await pageWorld({ plugins: [THINGS_PROBE], ...look });
 			try {
 				await envLogin(w);
-				// The login import's word that the login shell's watch stopped.
+				// The follower's word that the login shell's watch stopped.
 				await w.page.server.host.root(
-					async (ctx) => (await ctx.get(EnvLogins, {})).notFollowed({ variables: ["ANTHROPIC_API_KEY"] }, ctx),
+					async (ctx) =>
+						(await ctx.get(ModelProviderStore, {})).setNotFollowed({ variables: ["ANTHROPIC_API_KEY"] }, ctx),
 					context,
 				);
 				await w.shows(`[data-providers-followed="false"]`);

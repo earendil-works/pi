@@ -4,8 +4,10 @@
 // reload, the server's end); each value it reads is told to the followers of that variable, and to a follower that
 // starts following a variable already read. A watch that stopped (it failed again after starting over) tells every
 // follower its variables are not followed; until the object ends no watch starts again, and a follower following more
-// is told the same. Served untraced: its answers are values of the person's environment.
+// is told the same. Each start of the object has a new `instance`, so followers follow again after a reload. Served
+// untraced: its answers are values of the person's environment.
 
+import { randomUUID } from "node:crypto";
 import {
 	type Ctx,
 	defineFacet,
@@ -101,6 +103,8 @@ export function serveShellEnv(host: FacetHost<P4Principal>, setup: () => ShellSe
 				watch.follow(names);
 			};
 			return {
+				// Made anew with each start of this object: its followers follow again when it changes.
+				instance: self.derive([self.writable<string>(randomUUID())], ([id]) => id),
 				read: async ({ names }) => Object.fromEntries(await shellValues(new Set(names), setup())),
 				follow: async ({ follower, names }) => {
 					const before = followers.get(follower);

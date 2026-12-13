@@ -128,12 +128,31 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			const types = self.registry(ModelProviderTypes);
 			const runtime = self.registry(ServerRuntime);
 			const secrets = self.get(Secrets, {});
+			/** The variables the rows follow, each once, in order: what `variables` answers. */
+			const followed = self.writable<string[]>([]);
+			/**
+			 * Reads the variables the rows follow again, after a commit that may have changed them (a row made, signed in
+			 * again or removed); a set that stays the same keeps its value, so no follower follows again for nothing.
+			 */
+			const readVariables = async (context: Context) => {
+				const found: string[] = [];
+				// Index `by_variable`: the variables set, in order.
+				const following = query(Rows)
+					.where((row) => gt(row.variable, ""))
+					.orderBy((row) => row.variable);
+				for await (const { variable } of rows.rows(following, context)) {
+					if (found.at(-1) !== variable) found.push(variable);
+				}
+				const now = followed.value;
+				if (now.length !== found.length || found.some((variable, at) => now[at] !== variable)) followed.set(found);
+			};
 			self.open(
 				async (ctx) => {
 					// Every secret of a provider but its own goes (one a sign-in cancelled meanwhile put too).
 					for await (const { provider, token } of rows.rows(query(Rows), ctx)) {
 						await secrets.keepOnly({ thing: provider, token }, ctx);
 					}
+					await readVariables(ctx);
 				},
 				() => {},
 			);
@@ -386,6 +405,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					await secrets.remove({ thing: provider, token }, context).catch(() => undefined);
 					throw refused();
 				}
+				await readVariables(context);
 				if (selected.previous !== undefined) {
 					await secrets.remove({ thing: provider, token: selected.previous }, context).catch(() => undefined);
 				}
@@ -415,11 +435,11 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				),
 				create: (signIn, ctx) => selectSignIn("create", signIn, ctx),
 				replace: (signIn, ctx) => selectSignIn("replace", signIn, ctx),
-				remove: ({ provider }, ctx) =>
-					self.tx(async (tx) => {
-						tx.delete(rows, { provider });
-						return null;
-					}, ctx),
+				remove: async ({ provider }, ctx) => {
+					await self.tx(async (tx) => tx.delete(rows, { provider }), ctx);
+					await readVariables(ctx);
+					return null;
+				},
 				authorize: ({ provider }, ctx) =>
 					turns.run(provider, async () => {
 						const row = await read(provider, ctx);
@@ -459,15 +479,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						return requestAuth(result);
 					}),
 				settle: ({ provider, expectedToken, change }, ctx) => settle(provider, expectedToken, change, ctx),
-				variables: async (_args, ctx) => {
-					const found = new Set<string>();
-					// Index `by_variable`: the variables set, in order.
-					const following = query(Rows)
-						.where((row) => gt(row.variable, ""))
-						.orderBy((row) => row.variable);
-					for await (const { variable } of rows.rows(following, ctx)) found.add(variable);
-					return [...found];
-				},
+				variables: self.derive([followed], ([variables]) => variables),
 				keyChanged: ({ variable, key }, ctx) =>
 					changes.run(variable, async () => {
 						const providers: ProviderId[] = [];
@@ -479,6 +491,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							providers.push(provider);
 						}
 						let changed = false;
+						let failed = false;
 						for (const provider of providers) {
 							try {
 								if (await keepKey(provider, variable, key, ctx)) changed = true;
@@ -486,6 +499,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 								// A sign-in again that won meanwhile keeps its own credential: nothing to report then.
 								const now = await read(provider, ctx).catch(() => undefined);
 								if (now?.variable === variable) {
+									failed = true;
 									reportError(
 										`providers: model provider ${provider}: its key from ${variable} was not replaced`,
 										nameOf(error),
@@ -494,8 +508,8 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 								}
 							}
 						}
-						if (changed) log(`providers: ${variable} changed`);
-						return changed;
+						if (changed) console.info(`providers: ${variable} changed`);
+						return { changed, failed };
 					}),
 				setNotFollowed: async ({ variables }) => {
 					// The same variables again (a refresh hands them each time) keep the value, so no source derives again.
@@ -558,11 +572,6 @@ function sourceOf(variable: string): LoginSource {
 
 /** A credential used as stored. */
 const STORED: LoginSource = { kind: "stored" };
-
-/** Writes `line` (a fixed text naming a variable, never a value) to the server's log. */
-function log(line: string): void {
-	console.info(`${new Date().toISOString()} ${line}`);
-}
 
 const credentialDecoder = new TextDecoder("utf-8", { fatal: true });
 

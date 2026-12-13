@@ -63,8 +63,6 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 				await makeIn(pi, provider.kind, { name, input: { attempt: result.attempt } }, ctx);
 				made += 1;
 			}
-			// The logins made from a variable follow it from now on.
-			if (made > 0) await importer.made({}, ctx);
 			setFound(undefined);
 			setOutcome({ made, gone: held.some((result) => result.kind === "refused") });
 		});

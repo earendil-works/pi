@@ -1,9 +1,10 @@
-// A stand-in for the shell environment plugin in the login import's tests: it serves `ShellEnv` and
-// `ShellVariableFollowers` as that plugin does, over variables the test sets instead of a login shell. A read answers
-// what is set; a follower is told a variable's value when it starts following it and at each `set`, as the plugin
-// tells it after a read; `stop` tells each follower its variables are not followed, as the plugin does when its watch
-// failed twice.
+// A stand-in for the shell environment plugin in the providers plugin's tests: it serves `ShellEnv` and
+// `ShellVariableFollowers` as that plugin does, over variables the test sets instead of a login shell. Each start of
+// the object (a reload of the plugin) follows nothing and has a new `instance`; a read answers what is set; a follower
+// is told a variable's value when it starts following it and at each `set`, as the plugin tells it after a read; `stop`
+// tells each follower its variables are not followed, as the plugin does when its watch failed twice.
 
+import { randomUUID } from "node:crypto";
 import {
 	type Ctx,
 	defineFacet,
@@ -37,6 +38,8 @@ export function shellStandIn(): ShellStandIn {
 				keyedEntries(table, (followers) => Object.fromEntries(followers.map((one) => [one.follower, one])), report),
 		});
 		host.serve(ShellEnv, (_params, self) => {
+			// A new object follows nothing, as the plugin's does after a reload.
+			followed.clear();
 			const registry = self.registry(ShellVariableFollowers);
 			const live = Promise.withResolvers<Ctx<P4Principal>>();
 			self.onLive(async (ctx) => {
@@ -55,13 +58,14 @@ export function shellStandIn(): ShellStandIn {
 				for (const [follower, names] of followed) await registry.value.get(follower)?.value.notFollowed(names, ctx);
 			};
 			return {
+				instance: self.derive([self.writable<string>(randomUUID())], ([id]) => id),
 				read: async ({ names }) =>
 					Object.fromEntries(names.filter((name) => held.has(name)).map((name) => [name, held.get(name)!])),
 				follow: async ({ follower, names }) => {
 					const before = followed.get(follower) ?? [];
 					if (names.length === 0) followed.delete(follower);
 					else followed.set(follower, names);
-					for (const name of names) if (!before.includes(name)) void tellOne(follower, name);
+					for (const name of names) if (!before.includes(name)) void tellOne(follower, name).catch(() => {});
 					return null;
 				},
 			};

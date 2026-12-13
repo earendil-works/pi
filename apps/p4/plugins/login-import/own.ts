@@ -46,12 +46,12 @@ export type Held = Static<typeof Held>;
  * The owner's login import. `find` reads the server's machine and answers rows without credentials, keeping the
  * credentials in this object's memory while the caller holds it (the card on screen). `hold` turns the picked rows
  * into the caller's finished sign-ins (one attempt each), the credentials then dropped; a pick of nothing `find` kept
- * answers a refusal. `made`: the page made the logins of the sign-ins held, so the ones following a variable are
- * followed from now on.
+ * answers a refusal. A login made from a variable is followed by the providers plugin from its commit on.
  */
 export const LoginImport = loginImportPlugin.remote("import", {
-	// 2: rows are keys only (no subscriptions, no `method`); a page from before reloads.
-	version: 2,
+	// 2: rows are keys only (no subscriptions, no `method`); 3: no `made` (the providers plugin follows the logins'
+	// variables itself); a page from before reloads.
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	// An owner-only object's admission carries no data.
@@ -59,6 +59,5 @@ export const LoginImport = loginImportPlugin.remote("import", {
 	methods: {
 		find: method(obj({}), arr(FoundRow)),
 		hold: method(obj({ rows: arr(str()) }), arr(Held)),
-		made: method(obj({})),
 	},
 });

@@ -27,8 +27,9 @@ export const ShellVariableFollowers = shellEnvPlugin.registry<
 >("followers", { version: 1 });
 
 /**
- * The login shell's environment on the server's machine, one object for the server. `read` runs the shell now for
- * `names` and answers the values of those set (an unset one absent). `follow` sets the variables follower `follower`
+ * The login shell's environment on the server's machine, one object for the server. `instance` is new each time the
+ * object starts (a reload of the plugin, the server's start): it follows nothing then, so a follower follows again when
+ * it changes. `read` runs the shell now for `names` and answers the values of those set (an unset one absent). `follow` sets the variables follower `follower`
  * follows, and no others (none: it stops); its `ShellVariableFollowers` entry is told each one's value at its first
  * read and at every change after. The shell runs again only while something is followed, and only on a change: of one
  * of the startup files it read (Windows: of its registry's environment), never on a clock. When the watch fails and
@@ -36,9 +37,11 @@ export const ShellVariableFollowers = shellEnvPlugin.registry<
  * follower following more later, until the server starts again. Server code only.
  */
 export const ShellEnv = shellEnvPlugin.local("env", {
-	version: 1,
+	// 2: `instance`.
+	version: 2,
 	params: {},
 	members: {
+		instance: str(),
 		read: method(obj({ names: arr(str()) }), map(str())),
 		follow: method(obj({ follower: str(), names: arr(str()) })),
 	},

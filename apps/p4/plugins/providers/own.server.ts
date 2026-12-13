@@ -85,12 +85,15 @@ export type ProviderSignIn = Static<typeof ProviderSignInInput>;
  * no caller (the things layer admits them).
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
-	// 5: a row's `source`, the variables not followed; 6: `create` and `replace` take a finished sign-in's attempt.
-	version: 6,
+	// 5: a row's `source`, the variables not followed; 6: `create` and `replace` take a finished sign-in's attempt;
+	// 7: `variables` live, `keyChanged` says what failed.
+	version: 7,
 	params: {},
 	members: {
-		/** The variables whose changes are not picked up now (`EnvLogins.notFollowed`), in memory only. */
+		/** The variables whose changes are not picked up now (`setNotFollowed`), in memory only. */
 		notFollowed: arr(str()),
+		/** The environment variables model providers follow, each once, in order: live, as rows come and go. */
+		variables: arr(str()),
 		/** Model provider `provider`'s row, without its Secrets token. */
 		rows: queries(ModelProviderRow, { one: obj({ provider: ProviderId }) }),
 		/** Selects the maker's finished sign-in for a new model provider. */
@@ -103,11 +106,13 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		authorize: method(obj({ provider: ProviderId }), RequestAuth),
 		/** Changes metadata only while the row selects `expectedToken`; answers whether it did. */
 		settle: method(obj({ provider: ProviderId, expectedToken: str(), change: ProviderChange }), bool()),
-		/** The environment variables model providers follow (`EnvLogins.variables`). */
-		variables: method(obj({}), arr(str())),
-		/** Variable `variable` now holds `key`: the logins following it take it (`EnvLogins.keyChanged`). */
-		keyChanged: method(obj({ variable: str(), key: str({ min: 1 }) }), bool()),
-		/** Sets the variables whose changes are not picked up now (`EnvLogins.notFollowed`). */
+		/**
+		 * Variable `variable` now holds `key`: every login following it that holds another key takes it, at its
+		 * credential's token as a rotation, so a sign-in again meanwhile keeps its own; whether one did (`changed`), and
+		 * whether one still following it could not (`failed`: the vault failed, say).
+		 */
+		keyChanged: method(obj({ variable: str(), key: str({ min: 1 }) }), obj({ changed: bool(), failed: bool() })),
+		/** Sets the variables whose changes are not picked up now (the follower's watch failed): all of them. */
 		setNotFollowed: method(obj({ variables: arr(str()) })),
 		/** This Pi's device id, made at its first use (an OAuth sign-in that sends one). */
 		device: method(obj({}), DeviceId),

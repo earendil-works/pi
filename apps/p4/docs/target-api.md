@@ -193,7 +193,7 @@ The contracts' names now (each described in its section):
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
-| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `SignInMethod` | `EnvLogins`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `ModelProviderType`, `ModelProviderTypes` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `useModelNotice`, `useSessionModels` |
+| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `SignInMethod` | `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `ModelProviderType`, `ModelProviderTypes` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `useModelNotice`, `useSessionModels` |
 | radius | `AccountMachine`, `AccountState`, `InPi`, `ListedMachine`, `MachineFacts`, `MachineListing`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusSetup` |
 | secrets | `FileVaultKind`, `messages`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `secretError`, `Secrets`, `VaultBackend`, `VaultBackends`, `withSecret` |  |  |
 | shell-env |  | `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
@@ -1893,16 +1893,20 @@ for agents, gives `authorize` (one request's `RequestAuth`, refreshed on the ser
 time per model provider); Manage, for people, gives `signInAgain({ attempt })` (the caller's finished sign-in of the
 kind's flow replaces the credential); Use at Viewer (agents use a login that comes down at any rung), Manage Admin's
 (its maker is Admin of it). One kind per pi-ai built-in provider (`pi.providers.<id>`, `make: { atLeast: editor, for:
-"people" }`, input `{ attempt }`, no ticks of its own; version 2 adds one plain member, `source`, `LoginSource`: `stored`,
-or `{ kind: "env", variable }` for a login whose API key follows an environment variable of the login shell), made with
-the maker's own finished sign-in (section 15). Server code hands a finished sign-in with a source
-(`CredentialSignIns.hold({ flow, credential, source })`: the login import's keys from a variable); a sign-in again
-makes it `stored`. `EnvLogins` (`/v1/server/providers`) answers the variables such logins follow and takes a variable's
-new value (`keyChanged`): every login following it that holds another key takes it at its credential's token, as a
-rotation, so a sign-in again meanwhile keeps its own; one whose stored key can't be read (a restored Pi's) takes it as a
-new secret and works again; keys are compared on the server, never logged. The login import follows those variables
-through the shell environment plugin (`ShellEnv`, `ShellVariableFollowers`, `/v1/server/shell-env`), which reads the
-login shell (`$SHELL -l -i -c`, Windows' registry) and reads again when a startup file it traced changes. On a session's
+"people" }`, input `{ attempt }`, no ticks of its own; version 2 adds one plain member, `source`, `LoginSourceInfo`:
+`{ kind: "stored" }`, or `{ kind: "env", variable, followed }` for a login whose API key follows environment variable
+`variable` of the login shell, `followed` false while its changes are not picked up: the shell environment plugin's
+watch failed twice, until that plugin's object starts again, a reload or the server's start), made with the maker's own
+finished sign-in (section 15). Server code hands a finished sign-in with a source (`CredentialSignIns.hold({ flow,
+credential, source })`, `LoginSource`: `stored` or `{ kind: "env", variable }`: the login
+import's keys from a variable of the login shell); a sign-in again makes it `stored`. The providers plugin follows the
+variables of its logins itself, from each login's commit on (a login removed or signed in again stops it when it was
+the variable's last), through the shell environment plugin (`ShellEnv`, `ShellVariableFollowers`,
+`/v1/server/shell-env`), which reads the login shell (`$SHELL -l -i -c`, Windows' registry) and reads again when a
+startup file it traced changes: every login following a variable that holds another key takes its new value at its
+credential's token, as a rotation, so a sign-in again meanwhile keeps its own; one whose stored key can't be read (a
+restored Pi's) takes it as a new secret and works again; a value that failed for a login (the vault) is tried again;
+keys are compared on the server, never logged. On a session's
 worker the providers plugin's one interface-wide part gives a provider per held model provider with Use whose kind has request
 code, registered under the thing's id (two model providers of one pi-ai provider are two providers; a `ModelChoice`'s
 `provider` names the thing), holding only the models in use, each fetched as its definition (`SessionModels.definition`,

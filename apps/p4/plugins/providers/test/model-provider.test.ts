@@ -5,7 +5,7 @@
 // Manage (at Admin: its maker and the owner). Providers persists the Secrets token instead of the credential;
 // deleting the thing clears provider metadata before Things runs generic Secrets cleanup. A sign-in server code held
 // with a source (an environment variable its key follows) makes a login with that `source`, followed; the maker's
-// sign-in again makes it stored; while the variable is not followed (`EnvLogins.notFollowed`) its source says so and
+// sign-in again makes it stored; while the variable is not followed (the store's `notFollowed`) its source says so and
 // the login keeps its key.
 
 import assert from "node:assert/strict";
@@ -27,7 +27,6 @@ import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { EnvLogins } from "../contract.server.ts";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
@@ -348,12 +347,11 @@ describe("a login following an environment variable", () => {
 
 	it("says its variable is not followed while the server can't follow it, keeping its key", async () => {
 		const { ann, ws, thing, sourceNow } = await envLogin();
-		const logins = await s.host.get(EnvLogins, {}, context);
-		await logins.notFollowed({ variables: ["OTHER_KEY"] }, context);
-		assert.deepEqual(await sourceNow(), { kind: "env", variable: "ANTHROPIC_API_KEY", followed: true }, "another's");
-		await logins.notFollowed({ variables: ["OTHER_KEY", "ANTHROPIC_API_KEY"] }, context);
-		await eventually(sourceNow, (source) => source?.kind === "env" && !source.followed);
 		const store = await s.host.get(ModelProviderStore, {}, context);
+		await store.setNotFollowed({ variables: ["OTHER_KEY"] }, context);
+		assert.deepEqual(await sourceNow(), { kind: "env", variable: "ANTHROPIC_API_KEY", followed: true }, "another's");
+		await store.setNotFollowed({ variables: ["OTHER_KEY", "ANTHROPIC_API_KEY"] }, context);
+		await eventually(sourceNow, (source) => source?.kind === "env" && !source.followed);
 		assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "sk-env", "its last key");
 		assert.deepEqual(
 			(await holding(ann, ws, thing, async (ref) => ref.info.value)).status,
