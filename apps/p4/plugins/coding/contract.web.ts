@@ -23,7 +23,17 @@ import type { ComponentType } from "react";
 import { codingPlugin } from "./plugin.ts";
 import type { RailModel } from "./rail-model.ts";
 
-export type { RailModel } from "./rail-model.ts";
+export type {
+	HeldLevel,
+	LevelFacts,
+	LevelModel,
+	LevelSource,
+	LevelThings,
+	MenuLevels,
+	RailMenus,
+	RailModel,
+	RowMenu,
+} from "./rail-model.ts";
 
 /**
  * What a rail row is: a workspace (a level row or a session), or, in the things view, a thing listed at a level
@@ -54,9 +64,9 @@ export type RailRow =
 
 /**
  * A group of the rail, in order: the tree of places, Active, a plugin's own. `Section` draws it from the rail's model
- * (a plugin's section draws rows with `RailRowView`, so they open and have the row menu); `Hold`, when given, is
- * rendered by the app's frame for the app's whole life, outside the rail (which a phone's drawer unmounts), so what the
- * section holds through `useHeld` stays held while the drawer is closed and reopens with nothing sent.
+ * (a plugin's section draws rows with `RailRowView`, so they open and have the row menu) and holds what it draws: the
+ * rail stays mounted for the app's whole life (a phone's drawer keeps it while closed), so what a section holds stays
+ * held and its drawer reopens with nothing sent.
  */
 export type CodingRailSection = {
 	/** Its id: `<plugin>.<name>` (`pi.coding.active`, `pi.coding.places`, `acme.pins.pinned`). */
@@ -67,8 +77,6 @@ export type CodingRailSection = {
 	readonly order: number;
 	/** Draws the section; `root` is the place the rail is drawn from (an Opens with's place, else Pi). */
 	readonly Section: ComponentType<{ readonly root: WorkspaceId; readonly model: RailModel }>;
-	/** What the section holds for the app's life (see the type's head). */
-	readonly Hold?: ComponentType<{ readonly root: WorkspaceId }>;
 };
 
 /**

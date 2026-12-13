@@ -57,7 +57,7 @@ import type { SessionFrameProps } from "./contract.web.ts";
 import { HeaderPlace } from "./main-header.tsx";
 import { useMarkRead } from "./mark-read.ts";
 import { SessionArea } from "./session-area.tsx";
-import { type SessionInfo, SessionHeader } from "./session-header.tsx";
+import { SessionHeader, type SessionInfo } from "./session-header.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
 import { SessionThings, useSessionThings } from "./session-things.tsx";
 import { SettingsRoute } from "./settings-route.tsx";

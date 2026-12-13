@@ -2,8 +2,8 @@
 // `Account`, the app placing the account itself: their account menu on a desktop, the account sheet with its status
 // lines on a phone) and at the end ⚙, Pi's Settings face in the app (`useLinks().open` with the Settings face, as the
 // session's gear: the app's `~settings` at Pi, a history entry; Pi is on every path the app shows, so no read) for
-// anyone present at Pi, shown pressed while it is open. In the collapsed sidebar compact: the person's initial over ⚙, each
-// named in a tooltip.
+// anyone present at Pi, shown pressed while it is open. In the collapsed sidebar compact: the person's initial over ⚙,
+// each named in a tooltip.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";

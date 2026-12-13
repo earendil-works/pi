@@ -19,13 +19,7 @@
 // message back to the field with its reason.
 
 import { Heading } from "@earendil-works/elanor-react";
-import {
-	awaitWithContext,
-	type Context,
-	type SessionId,
-	sessionOf,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { awaitWithContext, type Context, type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { Location, ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import { AgentConversation, type SendPart, SessionWorkspace, type WhenBusy } from "@earendil-works/p4/v1/sessions";
@@ -83,7 +77,8 @@ export function StartComposerImpl({ place, onStarted }: StartComposerProps) {
 			? undefined
 			: {
 					make: held.kind === "ready" ? held.held.can.make : undefined,
-					model: shownModel, 					shared: defaults?.shared !== false,
+					model: shownModel,
+					shared: defaults?.shared !== false,
 					location,
 				};
 	const whenKnown = useWhenKnown(start);
