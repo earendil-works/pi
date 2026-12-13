@@ -2,25 +2,37 @@
 # it from npm (`npm run release:p4:local`, apps/p4/scripts/release-local.ts), then the test run against the install.
 # On Linux, where every case of it runs: `childrenOf` (apps/p4/test/support.ts) reads /proc.
 #
-#   daemons  every system's pi-env daemon, built from this commit (env-daemons.yml): what an npm release of this commit
-#            ships in pi-env's bin/ (build-binaries.yml's publish-npm takes the same artifacts), and what
-#            release-local.ts refuses to build without.
+# It tests one commit, `sha`: the Mac release workflow calls it with the commit it signs, and signs only when it passed;
+# a dispatch tests its input, or the dispatched ref's commit without one. A caller grants each of its jobs
+# `contents: read` at least: the jobs here ask for no more, and a called workflow can't have more than its caller gave.
+#
+#   daemons  every system's pi-env daemon, built from the commit (env-daemons.yml): what an npm release of it ships in
+#            pi-env's bin/ (build-binaries.yml's publish-npm takes the same artifacts), and what release-local.ts
+#            refuses to build without.
 #   release  the checkout installed with model data, the daemons in packages/env/bin/ with mode 755 again (artifacts
 #            lose it), then release:p4:local, which builds p4 and the workspace packages it ships, installs the tarballs
 #            in a temporary folder and runs the release test against it.
 #
-# Only a dispatch runs it for now; which pushes and pull requests trigger it, and a nightly, is p4's choice later.
+# No triggers of its own but a dispatch for now; which pushes and pull requests run it, and a nightly, is p4's choice
+# later. No concurrency group: a caller's signed run must never be cancelled or queued behind another run's test.
 
 name: p4-release
 
 on:
+  workflow_call:
+    inputs:
+      sha:
+        description: Full SHA of the commit to test
+        required: true
+        type: string
   workflow_dispatch:
+    inputs:
+      sha:
+        description: "Full SHA of the commit to test (default: the dispatched ref's commit)"
+        required: false
+        type: string
 
 permissions: {}
-
-concurrency:
-  group: p4-release-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
   # A Node p4 supports (apps/p4/package.json's engines: 26.3.1 or newer), pinned so two runs of one commit test alike:
@@ -33,8 +45,8 @@ jobs:
     # job's reusable workflow is read from this run's commit, never from a runner's files.
     uses: ./.github/workflows/env-daemons.yml # zizmor: ignore[self-repository]
     with:
-      # The commit this run tests, not whatever its branch holds once the job starts.
-      ref: ${{ github.sha }}
+      # The commit, never a branch, which could move before a job starts.
+      ref: ${{ inputs.sha || github.sha }}
     permissions:
       contents: read
 
@@ -50,6 +62,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.sha || github.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
