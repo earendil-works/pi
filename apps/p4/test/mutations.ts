@@ -23,12 +23,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "one warning for the member never used",
 	},
 	{
-		rule: "a hook call's wrapper is the same while its answer is",
+		rule: "a hook call's wrapper is the same while its answer is, wherever it moves in the list",
 		file: "src/api/v1/web/read-tracker.ts",
-		find: "(hold === this.#answers[at] ? this.#wrapped[at]! : this.#wrapOne(hold))",
-		replace: "this.#wrapOne(hold)",
+		find: "\t\tif (known !== undefined) return known;\n",
+		replace: "",
 		tests: ["test/read-tracker.test.tsx"],
-		fails: "the same array for the same answers",
+		fails: "the second answer, now first, keeps its wrapper",
 	},
 	{
 		rule: "a remount in one commit checks nothing",

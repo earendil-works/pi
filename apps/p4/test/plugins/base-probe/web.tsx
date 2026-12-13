@@ -1,7 +1,7 @@
 // The base probe's page: the page's one slot filled with what the base's page pieces' browser tests drive, chosen by
 // the address's `?probe=`: `component` (a component token rendered as written, one with no implementation rendering
 // nothing), `sheets` (two components opening sheets with one id, in `SheetFrame`; a sheet's address replaced in place
-// while it is open; two replaces or pushes in a row; the owners unmounted), `host` (`useLinks().open` and `replace` under two providers, one with no `replace`),
+// while it is open; two replaces or pushes in a row; the owners unmounted), `host` (`useLinks().open` and `replace` under a provider),
 // `held` (two components holding one `Counter` through `useHeld`, unmounted and mounted again), `hosts` (one reader
 // moved from one Chord host to another: each render's host and value kept in `window.heldReads`), `refused` (two
 // readers of one hold the host refuses, its params outside the schema; hidden and one shown again), `viewport` (a
@@ -165,25 +165,19 @@ function SheetOwner({ name }: { readonly name: string }) {
 	);
 }
 
-/** Two providers that record what their parts ask: one with `open` alone, one with `replace` too. */
+/** A provider that records what its part asks, each call counted (`data-recorded`: the count and the last call). */
 function HostProbe() {
-	const [recorded, setRecorded] = useState("");
+	const [recorded, setRecorded] = useState({ calls: 0, last: "" });
 	const opening: ViewHost = {
-		open: (target, to) => setRecorded(`open:${target.workspace}:${to?.kind ?? "view"}`),
-	};
-	const replacing: ViewHost = {
-		...opening,
-		replace: (target, to) => setRecorded(`replace:${target.workspace}:${to?.kind ?? "view"}`),
+		open: (target, to) =>
+			setRecorded((was) => ({ calls: was.calls + 1, last: `open:${target.workspace}:${to?.kind ?? "view"}` })),
 	};
 	return (
 		<>
 			<ViewHostProvider value={opening}>
 				<OpenButton name="provided" />
 			</ViewHostProvider>
-			<ViewHostProvider value={replacing}>
-				<OpenButton name="replacing" />
-			</ViewHostProvider>
-			<p data-recorded>{recorded}</p>
+			<p data-recorded>{`${recorded.calls} ${recorded.last}`}</p>
 		</>
 	);
 }

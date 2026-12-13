@@ -1,7 +1,7 @@
 // Which read members a holder uses (`src/api/v1/web/read-tracker.ts`), each rule a case.
 // - The tracker alone: a ready answer's wrapper keeps the shared values, `can` and `plain` (the same objects), is the
-//   same while the answer is and new when it changes; the array keeps its identity while each answer does; a wrapper's
-//   reference is the shared `Held`'s (`useAction`).
+//   same while the answer is and new when it changes, also when it moves in the list (a front entry dropped); the array
+//   keeps its identity while each answer does; a wrapper's reference is the shared `Held`'s (`useAction`).
 // - On page stand-ins, a component holding Pi's workspace reading `info`:
 //   - never using it is reported once its component unmounts, once per component and member however many instances,
 //     named by its call site;
@@ -17,7 +17,7 @@ import { afterEach, describe, it } from "node:test";
 import { type Contract, BACKGROUND_CONTEXT as context, defineFacet, Workspace } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { pageHold, useHeldEach, useWorkspace } from "@earendil-works/p4/v1/web";
+import { type Hold, pageHold, useHeldEach, useWorkspace } from "@earendil-works/p4/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { type ReactNode, StrictMode, useEffect, useState } from "react";
 import { type AnyHeld, heldOf, resourceOf } from "../src/api/v1/web/access.ts";
@@ -110,6 +110,23 @@ function Each() {
 
 const EACH = [{ workspace: pi }, { workspace: team }];
 
+/** Every answer `Moving` got last. */
+let moving: readonly Hold<typeof Workspace, typeof INFO>[] = [];
+
+/** Holds `places` reading `info`, shows their names. */
+function Moving({ places }: { readonly places: readonly (typeof pi)[] }) {
+	moving = useHeldEach(
+		Workspace,
+		places.map((workspace) => ({ workspace })),
+		INFO,
+	);
+	return (
+		<p data-probe="moving">
+			{moving.map((hold) => (hold.kind === "ready" ? hold.held.data.info.name : "-")).join(",")}
+		</p>
+	);
+}
+
 /** A page hold keeping Pi with `info` followed for the page's life, using nothing of it (it shows its kind for the test). */
 function UnusedHold() {
 	const hold = useWorkspace(pi, INFO);
@@ -201,6 +218,29 @@ describe("a hook call's tracker", () => {
 		const next = tracker.wrap([answer({ name: "Pi 2" })]);
 		assert.notEqual(next, wrapped);
 		assert.notEqual((next[0] as typeof first).held, held, "a new wrapper for a new answer");
+	});
+
+	it("keeps an answer's wrapper when it moves in the list", () => {
+		const tracker = new ReadTracker({}, namedHolder("probe"));
+		const first = answer({ name: "Pi" });
+		const second = answer({ name: "Team" });
+		const both = tracker.wrap([first, second]);
+		assert.equal(tracker.wrap([second])[0], both[1], "the second answer, now first, keeps its wrapper");
+		assert.equal(tracker.wrap([second, first])[1], both[0], "and the first, back in second place");
+	});
+
+	it("keeps a retained hold's identity when an entry before it goes (useHeldEach)", async () => {
+		const page = await opened();
+		try {
+			page.render(<Moving places={[pi, team]} />);
+			await waitFor(() => assert.equal(document.querySelector('[data-probe="moving"]')?.textContent, "Root,Team"));
+			const before = moving;
+			page.render(<Moving places={[team]} />);
+			await waitFor(() => assert.equal(moving.length, 1));
+			assert.equal(moving[0], before[1], "Team's state, grant and data did not change");
+		} finally {
+			await page.close(context);
+		}
 	});
 
 	it("files a wrapper under the shared Held's reference (useAction's resource)", () => {

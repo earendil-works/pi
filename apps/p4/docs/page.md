@@ -10,7 +10,7 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 | your `web.tsx` | `defineFacet((host, self) => …)`: `thingPage`, `workspacePage`, `workspaceView`, `appView`, `toolCard`, `pageHold`, `Components`, `Translations` |
 | `src/web/page.tsx` (base) | starts the history owner, follows the links to the page's own addresses (`followLinks`), renders `PageRoot` (the chrome's `frame.tsx`: every `pageHold`, the bars, `PageView`) |
 | `src/things/page-view.ts`, `view-host.ts` | the page host: which app or view draws the address, an arrival address resolved; links and moves to a target (`useLinks`) |
-| `src/api/v1/web/{held,route,links,sheet,page-history,popup,viewport}.ts` (base) | holds, the address, the link base and the links' listener, sheets, history, menus, the phone form |
+| `src/api/v1/web/{held,access,action,read-tracker,page-slot,route,links,sheet,page-history,popup,viewport}.ts` (base) | holds, their snapshots (`read`, `can`, `plain`), actions on a hold (`useAction`), the read-but-never-used check, page slots, the address, the link base and the links' listener, sheets, history, menus, the phone form |
 
 - Imports and host packages: [plugins.md](plugins.md) §1. Icons come from `/v1/web`. A contract is bundled into each
   importer as a copy, so what several plugins share on the page is named, never a module's object: a component by its
@@ -383,7 +383,7 @@ fonts its page links outside the bundle. What it keeps, by request:
 
 | Request | Rule |
 | --- | --- |
-| a top-level navigation to an app address: `/`, `/me` (or `/me/`), `/-/…`, `/w/<id>/…`, as `routeOf` reads them | the network; the kept page when it fails or has not answered in 3 s. Only an ok, basic HTML page naming its base bundle is kept, with the web surface's files it names: one page, the same at every address. A framed page (in the Radius shell's frame) is the network's |
+| a top-level navigation to an app address: `/`, `/me` (or `/me/`), `/-/…`, `/w/<id>/…`, an arrival address `/at/w/<id>…`, as `routeOf` reads them | the network; the kept page when it fails or has not answered in 3 s. Only an ok, basic HTML page naming its base bundle is kept, with the web surface's files it names: one page, the same at every address. A framed page (in the Radius shell's frame) is the network's |
 | `/_chord/web/…` but the base hash | the cache, then the network (kept in the kept page's version's cache): named by content, never stale. The newest two base versions are kept |
 | `/tokens.css`, `/fonts/…` (p4 only) | the network, the last copy kept in the shell cache (a failed write changes no answer); that copy when the network fails. The install keeps the stylesheets the page links (each settled on its own: a failed one, or a failed page file, ends no wait for the others), so one visit starts offline with its colours and layout; a font file is kept once a page loaded it through the worker, from the second load on |
 | everything else: `/_p4/…`, a plugin's `/x/…`, `/_chord/web/base`, non-GET, other origins | the network, untouched |
@@ -473,10 +473,11 @@ const links = useLinks(); // one object while the drawing app, the link base and
   facts then (a target moved since is found where it is now). Why it matters: a hold per rendered row is one server
   object per row, and nothing bounds the holds a page makes.
 - **`open`** moves through the nearest view host: a host showing targets in its own parts (an app's panes) provides
-  one (`ViewHostProvider`, `ViewHost { open, replace? }`); with none, the page navigates: straight to the full address
+  one (`ViewHostProvider`, `ViewHost { open }`); with none, the page navigates: straight to the full address
   where the target's workspace is on the path the page shows (no read: the gear to Pi), else to the arrival address.
   **`replace`** is the same in place of the current entry (an app correcting an arriving address into its own form:
-  a push would leave a wrong Back step); a host without `replace` gets `open`.
+  a push would leave a wrong Back step); under a provider, which keeps no history of the page's, it is the provider's
+  `open`.
 - **Ids in the address** ([target-api.md](target-api.md) §2, "Names"): view and app ids are full names
   (`pi.transcript.session`), as they are, in a query value (`?view=`, `?app=`, `?from=`) and inside a path segment (a
   piece, a tab key: `~v.pi.transcript.session`): no name holds `/` or `~`. A segment read back is checked against its
