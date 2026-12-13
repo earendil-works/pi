@@ -58,6 +58,8 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useState } from "react";
+import { INFO, useWorkspaceInfo } from "./workspace-info.ts";
+import { useKindsData } from "./kinds-data.ts";
 import { ErrorLine } from "./error-line.tsx";
 import own from "./move-dialog.module.css";
 import { page } from "./page-messages.ts";
@@ -207,14 +209,14 @@ function Level({
 	const icon = useKindIcon();
 	const names = useNames();
 	// No level yet: Pi's.
-	const held = useWorkspace(at ?? PI_WORKSPACE, LEVEL);
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
+	const held = useWorkspace(at ?? PI_WORKSPACE, LEVEL, INFO);
+	const ready = held.kind === "ready" ? held.held : undefined;
+	const info = ready?.data.info;
 	const children = useWatch(ref?.children);
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.workspaceKinds);
+	const kinds = useKindsData(["workspaceKinds"])?.workspaceKinds;
 	if (info === undefined || children === undefined || kinds === undefined) return null;
 	const rows = [...children.rows].sort(compareNames);
-	const here = { workspace: info.workspace, kind: info.kind, move: withTicks(ref, "move") !== undefined };
+	const here = { workspace: info.workspace, kind: info.kind, move: ready?.can.move !== undefined };
 	return (
 		<ChoiceList>
 			{info.parent === null ? null : (

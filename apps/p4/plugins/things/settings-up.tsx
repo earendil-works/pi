@@ -13,6 +13,7 @@ import {
 	useWatch,
 	useWorkspaceIf,
 } from "@earendil-works/p4/v1/web";
+import { useWorkspaceInfo } from "./workspace-info.ts";
 import { page } from "./page-messages.ts";
 import styles from "./thing-settings.module.css";
 

@@ -40,6 +40,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement, useMemo, useState } from "react";
+import { useWorkspaceInfo } from "./workspace-info.ts";
 import { AddPeople } from "./add-people.tsx";
 import { ErrorLine } from "./error-line.tsx";
 import { useFromText } from "./from-label.tsx";
@@ -281,8 +282,7 @@ function PartySheet({
 	const from = useFromText(row.from);
 	const names = useNames();
 	// The place above a role comes from, by name ("keeps Global").
-	const above = useWorkspaceIf(row.from);
-	const aboveInfo = useWatch(above.kind === "ready" ? above.ref.info : undefined);
+	const aboveInfo = useWorkspaceInfo(row.from);
 	const aboveName = aboveInfo === undefined ? "" : names.place(aboveInfo.kind, aboveInfo.name);
 	const held = useWorkspace(workspace);
 	const placeInfo = useWatch(held.kind === "ready" ? held.ref.info : undefined);

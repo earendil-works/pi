@@ -46,6 +46,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
+import { INFO, useWorkspaceInfo } from "./workspace-info.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { Invite } from "./invite-dialog.tsx";
 import { LinkRows } from "./link-rows.tsx";
@@ -69,7 +70,7 @@ export function GroupScreen({ workspace, group }: GroupViewProps) {
 	const held = useThingHold(Group, { group }, MEMBERS);
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ref?.info);
-	const change = withTicks(ref, "change");
+	const change = ready?.can.change;
 	// The page's own answer for the group here (one hold per page): its path names the managing workspace at its home.
 	const located = useLocate({ workspace, group });
 	// Where its manager acts (adds members, invites into it, removes it): the managing workspace, or, for a group the
@@ -298,12 +299,12 @@ function MemberSheet({
 function UsedIn({ group, workspace }: { readonly group: GroupId; readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
 	const located = useLocate({ workspace, group });
-	const held = useWorkspace(workspace);
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
+	const held = useWorkspace(workspace, INFO);
+	const ready = held.kind === "ready" ? held.held : undefined;
+	const info = ready?.data.info;
 	const names = useNames();
 	const place = info === undefined ? "" : names.place(info.kind, info.name);
-	const share = withTicks(ref, "share");
+	const share = ready?.can.share;
 	const action = useAction();
 	// Nothing guessed before the answer; nothing for a reader not present there.
 	if (located.kind === "loading" || (located.kind === "ready" && located.path.at(-1)?.present === false)) return null;

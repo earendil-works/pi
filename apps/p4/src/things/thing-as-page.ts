@@ -17,12 +17,14 @@ import {
 } from "@earendil-works/p4/v1";
 import { type Hold, type Read, useHeld, useRegistry } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo } from "react";
+import { answerCache } from "../api/v1/web/answer-cache.ts";
 import { type Advertised, advertisedKinds, INTERFACE_MISMATCH, INTERFACE_VERSION, pageBinding } from "./binding.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { IdOf } from "./kind.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
+import { useErrorText } from "./texts.ts";
 import { type ThingPage, ThingPages } from "./thing-page.ts";
 
 /**
@@ -49,6 +51,7 @@ export function useThingAs<I extends ThingInterface, const R extends Read<I["con
 		[Interface, kind, page, kinds, pages],
 	);
 	const bound = choice?.kind === "bound" ? choice.binding : undefined;
+	const errorText = useErrorText();
 	const hold = useHeld<Contract, readonly string[]>(
 		bound?.contract ?? Interface.contract,
 		bound === undefined || thing === undefined ? undefined : { workspace, thing },
@@ -57,7 +60,8 @@ export function useThingAs<I extends ThingInterface, const R extends Read<I["con
 	useEffect(() => {
 		if (choice?.kind === "refused" && page !== undefined) reportOnce(page.value, Interface, choice.error);
 	}, [choice, page, Interface]);
-	if (located.kind === "denied" || choice?.kind === "refused") return UNAVAILABLE;
+	if (located.kind === "denied") return UNAVAILABLE;
+	if (choice?.kind === "refused") return refusedOf(choice.error, errorText);
 	if (choice === undefined) return LOADING;
 	// The bound version implements `Interface` exactly (its identity): its members are the interface's, by name.
 	return hold as Hold<I["contract"], R>;
@@ -79,6 +83,12 @@ export function useKindsView(): Advertised | undefined {
 const LOADING = { kind: "loading" } as const;
 
 const UNAVAILABLE = { kind: "unavailable", why: undefined } as const;
+
+/** A binding refused, as the hook answers it: unavailable, why in its words; one answer per refusal and words. */
+const refusedOf = answerCache(
+	(error: PluginError, errorText: (error: unknown) => string) =>
+		({ kind: "unavailable", why: errorText(error) }) as const,
+);
 
 /** The registrations a refusal was told for, per interface: each told once per registration of the kind. */
 const told = new WeakMap<ThingPage, Set<string>>();
