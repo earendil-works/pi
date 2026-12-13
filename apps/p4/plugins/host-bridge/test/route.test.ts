@@ -39,8 +39,11 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 			await app.ready();
 			const told = await browser.evaluate<PageMessage[]>("window.__told");
 			for (const message of told) assert.equal(checkValue(PageMessage, message), undefined, JSON.stringify(message));
-			// The address opened, reported first (home; the page may move on from it as it renders).
-			assert.deepEqual(told[0], { kind: "route", version: VERSION, key: "/", title: "Pi", entry: "replace" });
+			// The page's address, reported first: home as opened, or as the page named its screen already (`?app=`, a
+			// replace in place that can land before the bridge's first report).
+			const first = told[0];
+			assert.ok(first?.kind === "route" && ["/", "/?app=pi.home.app"].includes(first.key), JSON.stringify(first));
+			assert.deepEqual(first, { kind: "route", version: VERSION, key: first.key, title: "Pi", entry: "replace" });
 		});
 	});
 
