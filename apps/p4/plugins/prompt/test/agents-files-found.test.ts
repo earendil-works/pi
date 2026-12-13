@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { FileError, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
@@ -18,7 +18,11 @@ class LostEnv extends NodeExecutionEnv {
 	}
 }
 
-/** The case's folder: a home with the global file, and a working folder with its AGENTS.md. */
+/**
+ * The case's folder: a home with the global file, and a working folder with its AGENTS.md. The walk from `/` also finds
+ * a file in a folder above it, outside the case (`~/AGENTS.md` when the temporary folder is under the home): a case
+ * checks the files in its own folder.
+ */
 let folder: string | undefined;
 /** `HOME` before the case, put back after it. */
 let home: string | undefined;
@@ -55,7 +59,7 @@ describe("the files found at a location", () => {
 	it("finds no file in a folder that isn't there", async () => {
 		const files = await foundFiles(where(join(folder!, "work/gone")), context);
 		assert.deepEqual(
-			files.map((file) => file.path),
+			files.map((file) => file.path).filter((path) => path.startsWith(`${folder}${sep}`)),
 			[join(folder!, "home/.pi/p4/AGENTS.md"), join(folder!, "work/AGENTS.md")],
 			"the global file and the existing folder's",
 		);
