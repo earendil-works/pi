@@ -4,6 +4,7 @@
 
 import { readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { type FileInfo, Files, FilesFolder, type FileWrite } from "../../../src/node/app/index.ts";
@@ -92,6 +93,22 @@ describe("paths and folders", () => {
 		expect(await names(files, "empty")).toEqual(["empty/inner/"]);
 		expect((await files.mkdir({ space: "shared", path: "docs" }, context)).path).toBe("docs");
 		await files.close();
+	});
+
+	it("gives folders UUIDv7 ids, which sort in the order the folders were made", async () => {
+		const files = await filesOf();
+		const made = ["a", "a/b", "a/b/c", "z", "m", "m/n"];
+		await files.mkdir({ space: "shared", path: "a/b/c" }, context);
+		await put(files, "z/file.txt", "z");
+		await files.mkdir({ space: "shared", path: "m/n" }, context);
+		const dataDir = files.started.dataDir;
+		await files.close();
+		const db = new DatabaseSync(join(dataDir, "server", "store.sqlite"), { readOnly: true });
+		const rows = db.prepare(`SELECT id, path FROM "chord.app.files:folders"`).all() as { id: string; path: string }[];
+		db.close();
+		for (const { id } of rows)
+			expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+		expect(rows.sort((x, y) => (x.id < y.id ? -1 : 1)).map((row) => row.path)).toEqual(made);
 	});
 
 	it("pages a listing across its folders and files with cursors", async () => {
