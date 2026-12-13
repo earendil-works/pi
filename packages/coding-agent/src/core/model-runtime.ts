@@ -197,6 +197,8 @@ export class ModelRuntime implements Models {
 	private readonly providerAvailabilitySeq = new Map<string, number>();
 	private availabilityError: string | undefined;
 	private readonly credentialOperations = new Map<string, Promise<unknown>>();
+	/** Aborted by dispose(), so a replaced runtime starts no new OAuth refresh. */
+	private readonly lifetime = new AbortController();
 
 	private constructor(
 		credentials: RuntimeCredentials,
@@ -563,8 +565,10 @@ export class ModelRuntime implements Models {
 		providerOrModel: string | AnyModel,
 		overrides: ModelRuntimeAuthOverrides = {},
 	): Promise<AuthResult | undefined> {
-		if (typeof providerOrModel === "string") return this.models.getAuth(providerOrModel, overrides);
-		const resolution = await this.models.getAuth(providerOrModel, overrides);
+		// Auth resolution refreshes an expiring OAuth token, so it stops with the runtime.
+		const resolutionOverrides = { ...overrides, signal: this.withLifetime(overrides.signal) };
+		if (typeof providerOrModel === "string") return this.models.getAuth(providerOrModel, resolutionOverrides);
+		const resolution = await this.models.getAuth(providerOrModel, resolutionOverrides);
 		if (!resolution) return undefined;
 		const configuredHeaders = resolveConfiguredModelHeaders(
 			providerOrModel,
@@ -650,6 +654,21 @@ export class ModelRuntime implements Models {
 	 */
 	settleCredentialWrites(): Promise<void> {
 		return this.credentials.settled();
+	}
+
+	/**
+	 * Retire this runtime when a session replaces it: its catalog refreshes and auth resolution stop,
+	 * so it starts no new OAuth refresh. Resolves when credential writes in progress are saved. pi-ai
+	 * finishes and saves an OAuth refresh whose token request has started even when it is aborted, so
+	 * a rotated refresh token is never lost (#11692).
+	 */
+	dispose(): Promise<void> {
+		this.lifetime.abort();
+		return this.credentials.settled();
+	}
+
+	private withLifetime(signal: AbortSignal | undefined): AbortSignal {
+		return signal ? AbortSignal.any([signal, this.lifetime.signal]) : this.lifetime.signal;
 	}
 
 	listCredentials(options?: AuthOperationOptions): Promise<readonly CredentialInfo[]> {
@@ -900,14 +919,17 @@ export class ModelRuntime implements Models {
 		} else {
 			this.rebuildProviders();
 		}
+		// A catalog refresh resolves (and so refreshes) expired OAuth credentials; it stops with the runtime.
+		const signal = this.withLifetime(options.signal);
 		const refreshOptions = {
 			...options,
+			signal,
 			allowNetwork: options.allowNetwork ?? this.modelNetworkEnabled,
 		};
 		// Published pi-ai builds before ModelsStore returned void and accepted a provider ID.
 		// The fallback keeps source-mode CLI tests working without rebuilding workspace dependencies.
 		const result = ((await this.models.refresh(refreshOptions)) as ModelsRefreshResult | undefined) ?? {
-			aborted: refreshOptions.signal?.aborted ?? false,
+			aborted: signal.aborted,
 			errors: new Map(),
 		};
 		const errors = new Map(result.errors);
@@ -916,9 +938,9 @@ export class ModelRuntime implements Models {
 			await Promise.all(
 				[...new Set(options.providers)].map(async (providerId) => {
 					try {
-						await this.refreshProviderAvailability(providerId, operationSignal(options.signal));
+						await this.refreshProviderAvailability(providerId, signal);
 					} catch (error) {
-						if (!options.signal?.aborted) {
+						if (!signal.aborted) {
 							errors.set(providerId, error instanceof Error ? error : new Error(String(error)));
 						}
 					}
@@ -926,12 +948,12 @@ export class ModelRuntime implements Models {
 			);
 		} else {
 			try {
-				await this.queueAvailabilityRefresh(options.signal);
+				await this.queueAvailabilityRefresh(signal);
 			} catch {
 				// Availability errors are recorded by the latest pass; refreshed models remain usable.
 			}
 		}
-		return { aborted: result.aborted || (options.signal?.aborted ?? false), errors };
+		return { aborted: result.aborted || signal.aborted, errors };
 	}
 
 	registerNativeProvider(provider: Provider): void {

@@ -5,6 +5,7 @@
 ### Added
 
 - Added the `markdown.showLinkUrls` setting ("Show link URLs" in `/settings`) to print link targets next to clickable links
+- Added `ModelRuntime.dispose()`, which stops a model runtime's catalog refreshes and auth resolution and resolves when its credential writes are saved. `AgentSessionRuntime` calls it on a model runtime that a session replacement retires; a factory that gives every session the same model runtime keeps it usable ([#11692](https://github.com/earendil-works/pi/issues/11692))
 
 ### Changed
 
@@ -18,6 +19,7 @@
 - Fixed self-rendered tool rows (the `edit` tool) building their lines again on every frame, which made the whole transcript compare and copy them: an unchanged row returns the same lines ([#13060](https://github.com/earendil-works/pi/pull/13060))
 - Fixed cached colors going stale after a theme change in an editor or dialog that was hidden at the time (restored after `/settings` or a covered extension dialog), after previewing a theme that fails to load, and when the theme file changes while a `session_start` dialog is open ([#13061](https://github.com/earendil-works/pi/pull/13061))
 - Fixed the footer walking every session entry on every frame to find the session name: the lookup keeps its answer and walks only entries appended since ([#11567](https://github.com/earendil-works/pi/issues/11567), [#13078](https://github.com/earendil-works/pi/pull/13078))
+- Fixed an OAuth login still being lost when pi exits during an OAuth token refresh after `/new`, `/resume`, `/fork` or an RPC `new_session`: exit waited only for the current session's credential writes. A replaced session's model runtime now starts no new OAuth refresh, and exit waits for the refreshes it already started ([#11692](https://github.com/earendil-works/pi/issues/11692))
 
 ## [1.10.0] - 2026-12-11
 
