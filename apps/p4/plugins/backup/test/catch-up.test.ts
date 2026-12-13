@@ -151,20 +151,18 @@ describe("the sessions pending", () => {
 			const more: SessionId[] = [];
 			for (let i = 0; i < 60; i++) more.push(await newSession(world, `s${i}`));
 			const pages: SessionId[][] = [];
+			const late: SessionId[] = [];
 			await walk(world, async (sessions) => {
 				pages.push(sessions);
-				// A session made meanwhile: taken if its id sorts after the rows walked, else by a later run.
-				await newSession(world, `late${pages.length}`);
+				// A session made meanwhile, while the first page is handed over: its id (a UUIDv7, made later) sorts after
+				// the rows walked, so this walk takes it. One only: a session made at every page would keep the walk going.
+				if (pages.length === 1) late.push(await newSession(world, "late"));
 				return true;
 			});
 			const walked = pages.flat();
 			assert.ok(pages.length >= 2 && pages[0]!.length === 50, `pages of ${pages.map((page) => page.length)}`);
 			assert.deepEqual(walked, [...walked].sort(), "in id order");
-			const before = sorted(a, b, ...more);
-			assert.deepEqual(
-				walked.filter((session) => before.includes(session)),
-				before,
-			);
+			assert.deepEqual(walked, sorted(a, b, ...more, ...late), "every session once, the one made meanwhile too");
 		});
 	});
 
