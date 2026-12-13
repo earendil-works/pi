@@ -22,6 +22,7 @@ import {
 	useHeld,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
+import { memo } from "react";
 import { SkillsKind, type SkillsSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { offered } from "./offered.ts";
@@ -69,8 +70,18 @@ export function SkillsSettings({ workspace, thing, held, readOnly }: ThingSettin
 	);
 }
 
-/** The skills the switches shown offer at the location, and the files left out. */
-function Skills({ workspace, machine, folder, switches, heading }: ListAt & { readonly switches: SkillsSwitches }) {
+/**
+ * The skills the switches shown offer at the location, and the files left out. Memoized, as its rows by their fields:
+ * the Settings part's own changes (a call pending, its refusal) draw none of it again, and a new list (new objects with
+ * every change) draws only the rows that changed.
+ */
+const Skills = memo(function Skills({
+	workspace,
+	machine,
+	folder,
+	switches,
+	heading,
+}: ListAt & { readonly switches: SkillsSwitches }) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(SkillsList, { workspace, machine, folder }, FOUND);
 	if (hold.kind === "unavailable") return <Line line="denied" />;
@@ -93,14 +104,8 @@ function Skills({ workspace, machine, folder, switches, heading }: ListAt & { re
 				<>
 					<RowNote data={{ "data-skills-heading": "" }}>{t(HEADINGS[heading])}</RowNote>
 					<RowList>
-						{skills.map((skill) => (
-							<TextRow
-								data={{ "data-skills-skill": skill.name }}
-								empty=""
-								key={skill.path}
-								text={`${skill.name}\n${skill.description}\n${skill.path}`}
-								whole
-							/>
+						{skills.map(({ name, description, path }) => (
+							<SkillRow description={description} key={path} name={name} path={path} />
 						))}
 					</RowList>
 				</>
@@ -109,21 +114,33 @@ function Skills({ workspace, machine, folder, switches, heading }: ListAt & { re
 				<>
 					<RowNote data={{ "data-skills-skipped-heading": "" }}>{t("skillsSkipped")}</RowNote>
 					<RowList>
-						{skipped.map((file) => (
-							<TextRow
-								data={{ "data-skills-skipped": file.path }}
-								empty=""
-								key={file.path}
-								text={`${file.path}\n${file.why}`}
-								whole
-							/>
+						{skipped.map(({ path, why }) => (
+							<SkippedRow key={path} path={path} why={why} />
 						))}
 					</RowList>
 				</>
 			)}
 		</>
 	);
-}
+});
+
+/** A skill's row, one line each: its name, its description, its file. */
+const SkillRow = memo(function SkillRow({
+	name,
+	description,
+	path,
+}: {
+	readonly name: string;
+	readonly description: string;
+	readonly path: string;
+}) {
+	return <TextRow data={{ "data-skills-skill": name }} empty="" text={`${name}\n${description}\n${path}`} whole />;
+});
+
+/** A skill file left out: its path, and why. */
+const SkippedRow = memo(function SkippedRow({ path, why }: { readonly path: string; readonly why: string }) {
+	return <TextRow data={{ "data-skills-skipped": path }} empty="" text={`${path}\n${why}`} whole />;
+});
 
 /** What `Skills` reads of the list: what was found. */
 const FOUND = ["skills"] as const;

@@ -97,8 +97,11 @@ export type RailAction = {
 	readonly Icon?: ComponentType;
 	/** Left out: every row. */
 	readonly appliesTo?: (row: RailRow) => boolean;
-	/** Runs on `row`; `links` moves the page as the rail's own items do (`useLinks()` from the app drawing the rail). */
-	readonly run: (row: RailRow, ctx: Context, links: Links) => Promise<void>;
+	/**
+	 * Runs the item on `row`: a call (a refusal it throws shows above the menu's items), or a move through `links` (the
+	 * rail's own `useLinks().open`, from the component the menu is drawn in).
+	 */
+	readonly run: (row: RailRow, ctx: Context, links: Pick<Links, "open">) => Promise<void>;
 };
 
 /** How rows of one kind (a workspace kind, or a thing kind in the things view) look and what their menu adds. */

@@ -31,7 +31,7 @@ import {
 	useOverriddenStart,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { AgentsFilesList } from "./agents-files-list.ts";
 import { AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -57,14 +57,18 @@ function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
 	return start === undefined ? null : <MakeForm {...props} start={start} />;
 }
 
-/** The three switches, as Read gives them; `undefined` until all three are in. */
+/** The three switches, as Read gives them; `undefined` until all three are in. One object while the three stay. */
 function useSwitches(read: ReadOf<typeof AgentsFilesKind> | undefined): AgentsFilesSwitches | undefined {
 	const serverGlobal = useWatch(read?.serverGlobal);
 	const machineGlobal = useWatch(read?.machineGlobal);
 	const workingFolder = useWatch(read?.workingFolder);
-	return serverGlobal === undefined || machineGlobal === undefined || workingFolder === undefined
-		? undefined
-		: { serverGlobal, machineGlobal, workingFolder };
+	return useMemo(
+		() =>
+			serverGlobal === undefined || machineGlobal === undefined || workingFolder === undefined
+				? undefined
+				: { serverGlobal, machineGlobal, workingFolder },
+		[serverGlobal, machineGlobal, workingFolder],
+	);
 }
 
 /** The make form over the switches `start`: the note and the switches, each turn telling the frame. */
@@ -113,8 +117,17 @@ export function AgentsFilesSettings({ workspace, thing, held, readOnly }: ThingS
 	);
 }
 
-/** The files the server finds at the location, kept by the switches shown. */
-function Files({ workspace, machine, folder, switches, heading }: ListAt & { readonly switches: AgentsFilesSwitches }) {
+/**
+ * The files the server finds at the location, kept by the switches shown. Memoized: the Settings part's own changes (a
+ * call pending, its refusal) don't draw it again.
+ */
+const Files = memo(function Files({
+	workspace,
+	machine,
+	folder,
+	switches,
+	heading,
+}: ListAt & { readonly switches: AgentsFilesSwitches }) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(AgentsFilesList, { workspace, machine, folder }, FILES);
 	if (hold.kind === "unavailable") return <Line line="denied" />;
@@ -132,7 +145,7 @@ function Files({ workspace, machine, folder, switches, heading }: ListAt & { rea
 			</RowList>
 		</>
 	);
-}
+});
 
 /** What `Files` reads of the list: the files found. */
 const FILES = ["files"] as const;

@@ -31,7 +31,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type { McpServerKind, McpStatus, McpTool, McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { MCP_FLOW, OAUTH, OAUTH_START_PATH, sameTransport, statusProblem } from "./own.ts";
@@ -51,16 +51,16 @@ export function McpServerStatus({ held }: ThingSettingsProps<typeof McpServerKin
 	const status = useWatch(read?.status);
 	const tools = useWatch(read?.tools);
 	if (status === undefined || tools === undefined) return null;
-	return <StatusLine count={tools.length} status={status} />;
+	return <StatusLine count={tools.length} status={status.kind} />;
 }
 
 /** A connection's status in one line: its dot, then Connected with its tools' `count`, Connecting…, Can't connect. */
-export function StatusLine({ status, count }: { readonly status: McpStatus; readonly count: number }) {
+export function StatusLine({ status, count }: { readonly status: McpStatus["kind"]; readonly count: number }) {
 	const { t } = useMessages(messages);
 	return (
-		<Text data-mcp-status={status.kind}>
-			<StatusDot status={status.kind} />
-			{status.kind === "connected" ? t("connectedTools", count) : t(status.kind)}
+		<Text data-mcp-status={status}>
+			<StatusDot status={status} />
+			{status === "connected" ? t("connectedTools", count) : t(status)}
 		</Text>
 	);
 }
@@ -284,18 +284,29 @@ function Reconnecting({ edit, held }: { readonly edit: Edit; readonly held: Held
 	);
 }
 
-/** The tools the server lists, each its name (or title) and description. */
-export function ToolList({ tools }: { readonly tools: readonly McpTool[] }) {
+/**
+ * The tools the server lists, each its name (or title) and description. Memoized, and each tool's row by its fields:
+ * an open sheet doesn't draw its tools again while only the connection changes, nor an unchanged tool when one changes
+ * (a file server's status arrives as new objects with every change).
+ */
+export const ToolList = memo(function ToolList({ tools }: { readonly tools: readonly McpTool[] }) {
 	const { t } = useMessages(messages);
 	if (tools.length === 0) return <Text>{t("noTools")}</Text>;
 	return (
 		<ul className={styles.tools}>
-			{tools.map((tool) => (
-				<li className={styles.tool} data-mcp-tool={tool.name} key={tool.name}>
-					<span className={styles.name}>{tool.title === "" ? tool.name : tool.title}</span>
-					{tool.description === "" ? null : <span className={styles.muted}>{tool.description}</span>}
-				</li>
+			{tools.map(({ name, title, description }) => (
+				<ToolRow description={description} key={name} name={name} title={title} />
 			))}
 		</ul>
 	);
-}
+});
+
+/** One tool: its title (else its name) and its description. */
+const ToolRow = memo(function ToolRow({ name, title, description }: McpTool) {
+	return (
+		<li className={styles.tool} data-mcp-tool={name}>
+			<span className={styles.name}>{title === "" ? name : title}</span>
+			{description === "" ? null : <span className={styles.muted}>{description}</span>}
+		</li>
+	);
+});

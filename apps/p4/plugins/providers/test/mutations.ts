@@ -352,7 +352,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session's model rows are named as its list names them",
 		file: `${P}/contract.web.ts`,
-		find: "name: list.names[provider] ?? providerName,",
+		find: "name: names[provider] ?? providerName,",
 		replace: "name: providerName,",
 		tests: [`${P}/test/contract.web.test.tsx`],
 	},

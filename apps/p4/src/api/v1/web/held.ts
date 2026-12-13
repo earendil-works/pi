@@ -12,7 +12,7 @@
 
 import { followedNames } from "@earendil-works/chord";
 import { useHost, watchStore } from "@earendil-works/chord/react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { messageOf, useErrorText } from "../../../things/texts.ts";
 import {
 	BACKGROUND_CONTEXT,
@@ -30,7 +30,7 @@ import {
 } from "../index.ts";
 import { type AnyHeld, type Held, heldOf, type Read } from "./access.ts";
 import { answerCache } from "./answer-cache.ts";
-import { namedHolder, ReadTracker, siteHolder } from "./read-tracker.ts";
+import { namedHolder, ReadTracker, siteHolder, Tracking } from "./read-tracker.ts";
 
 /** How long a reference no component uses stays held. */
 export const HELD_LINGER_MS = 30_000;
@@ -148,12 +148,15 @@ function useNamedHeldEach<C extends Contract, const R extends Read<C> = readonly
 		[store, Type, same, readKey, errorText],
 	);
 	const answers = useSyncExternalStore(watch.subscribe, watch.snapshot, watch.snapshot) as readonly Hold<C, R>[];
-	// One tracker per hook call, made at its first render (where its call site's stack is taken).
+	// One tracker per hook call, made at its first tracked render (where its call site's stack is taken); none under a
+	// page hold.
+	const tracking = useContext(Tracking);
 	const tracker = useRef<ReadTracker | undefined>(undefined);
-	tracker.current ??= new ReadTracker(host, name === undefined ? siteHolder(Type.name) : namedHolder(name));
-	const reads = tracker.current;
-	useEffect(() => reads.mount(), [reads]);
-	return reads.wrap(answers);
+	if (tracking)
+		tracker.current ??= new ReadTracker(host, name === undefined ? siteHolder(Type.name) : namedHolder(name));
+	const reads = tracking ? tracker.current : undefined;
+	useEffect(() => reads?.mount(), [reads]);
+	return reads === undefined ? answers : reads.wrap(answers);
 }
 
 /** A component's takes, with what they were taken for. */

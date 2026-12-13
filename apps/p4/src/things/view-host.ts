@@ -107,11 +107,14 @@ type ShownPage = {
 
 const NOTHING_SHOWN: ShownPage = { path: [], app: undefined, apps: undefined };
 
-/** What the page's host moves from while `page` shows, among `apps`. */
+/**
+ * What the page's host moves from while `page` shows, among `apps` (an app's page: the apps it was picked from, which
+ * hold it, whatever this reading of the registry has caught up with).
+ */
 function shownOf(page: PageShown, apps: RegisteredApps | undefined): ShownPage {
 	switch (page.kind) {
 		case "app":
-			return { path: page.path, app: page.app.id, apps };
+			return { path: page.path, app: page.app.id, apps: page.apps };
 		case "target":
 			return { path: page.path, app: undefined, apps };
 		default:
@@ -132,12 +135,16 @@ class PageHost {
 
 	/**
 	 * Moves the page by `step` (a push or a replace) to the arrival `at` names: its full address at once where its
-	 * target's workspace is on the shown path (no read), else the arrival address, which the page resolves in place.
+	 * target's workspace is on the shown path (no read) and the apps it names are among the shown page's, else the
+	 * arrival address, which the page resolves in place with the live registry (an app the shown page's apps don't
+	 * hold yet, as a link drawn in the very commit of its app's first render may name: its Settings piece would be
+	 * missed).
 	 */
 	#move(at: RouteOf<"at">, step: (path: string) => void): void {
 		const { path, apps } = this.#shown;
 		const end = path.findIndex((row) => row.workspace === at.target.workspace);
-		if (end === -1 || apps === undefined) {
+		const named = [at.from, at.face.kind === "app" ? at.face.app : undefined];
+		if (end === -1 || apps === undefined || named.some((app) => app !== undefined && !apps.byId.has(app))) {
 			step(atPath(at));
 			return;
 		}

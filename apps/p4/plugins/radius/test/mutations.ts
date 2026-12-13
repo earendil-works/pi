@@ -559,6 +559,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: MACHINE_FORWARDS,
 		fails: "the old agent refused",
 	},
+	{
+		rule: "a machine row takes its machine's fields: one machine changing renders its row alone",
+		file: `${R}/account-machines.tsx`,
+		find: "const MachineRow = memo(function MachineRow({",
+		replace: "const MachineRow = (function MachineRow({",
+		tests: [`${R}/test/account-machines.test.tsx`],
+	},
 ];
 
 await mutate(MUTATIONS);

@@ -9,9 +9,12 @@
 // when the page hides (`pagehide`), each member some ready answer offered and nothing got is reported once per page,
 // component and member (`reportWarning`). The component is named by its registration where the base knows it (a
 // kind's view or Settings part), else by the hook's call site: the first frame of a stack captured at the hook's first
-// render outside the hooks (its file, `use…` functions), formatted only when a warning is reported. Base page code
-// (`/v1/web`'s holds).
+// render outside the hooks (its file, `use…` functions), formatted only when a warning is reported. A page hold
+// (`pageHold`) is tracked by none: it exists to keep a hold, with its follow set, for the page's life, so the first
+// answer carries what later readers need, and reads members it never renders by design; the base renders it inside
+// `untracked`, whose context turns tracking off for every hook below it. Base page code (`/v1/web`'s holds).
 
+import { type ComponentType, createContext, createElement } from "react";
 import { BACKGROUND_CONTEXT, reportWarning } from "../index.ts";
 import { type AnyHeld, registerResource } from "./access.ts";
 
@@ -112,6 +115,16 @@ export class ReadTracker {
 		registerResource(held, hold.held);
 		return { kind: "ready", held, connection: hold.connection };
 	}
+}
+
+/** Whether the hooks below track what they read: off under a page hold. */
+export const Tracking = createContext(true);
+
+/** `Hold` rendered with tracking off for every hook below it (a page hold: see the file's head). */
+export function untracked(Hold: ComponentType): ComponentType {
+	const Untracked = () => createElement(Tracking.Provider, { value: false }, createElement(Hold));
+	Untracked.displayName = Hold.displayName ?? Hold.name;
+	return Untracked;
 }
 
 /** A holder named by the base: a kind's view or Settings part by its registration. */
