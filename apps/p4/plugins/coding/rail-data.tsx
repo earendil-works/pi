@@ -9,7 +9,7 @@
 // page state of the frame: a level on the address's path opens when the path first reaches it, then only the person's
 // folds and expansions decide.
 
-import type { KindName, PathRow, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
+import type { KindName, PathRow, ThingId, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type AppChoice,
 	Apps,
@@ -25,7 +25,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
 	CodingRailActions,
 	type CodingRailRow,
@@ -38,8 +38,10 @@ import {
 	type LevelFacts,
 	type LevelMay,
 	type LevelSource,
+	type Opening,
 	type RailActs,
 	type RailModel,
+	type RailState,
 	railMenusOf,
 	railModelOf,
 } from "./rail-model.ts";
@@ -67,18 +69,24 @@ export function useRailModel(
 	focus: Target | null,
 ): RailModel {
 	const [switches, setSwitches] = useRailSwitches();
-	const [opened, setOpened] = useState<ReadonlyMap<WorkspaceId, boolean>>(
-		() => new Map(path.map((row) => [row.workspace, true])),
-	);
-	// A level on the address's path opens the first time the path reaches it; from then on only the person's folds and
-	// expansions decide (leaving the path folds nothing). Set while rendering, so the first frame already shows it.
-	const unseen = path.filter((row) => !opened.has(row.workspace));
-	if (unseen.length > 0) setOpened(new Map([...opened, ...unseen.map((row) => [row.workspace, true] as const)]));
-	const expanded = useCallback((workspace: WorkspaceId) => opened.get(workspace) === true, [opened]);
-	const toggle = useCallback(
-		(workspace: WorkspaceId, open: boolean) => setOpened((before) => new Map(before).set(workspace, open)),
-		[],
-	);
+	// The address's choice by value: each navigation names it afresh, the model stays.
+	const chosen = choice.app;
+	const app = useMemo((): AppChoice => ({ kind: "app", app: chosen }), [chosen]);
+	const selected =
+		focus === null
+			? undefined
+			: focus.kind === "workspace"
+				? focus.workspace
+				: focus.kind === "thing"
+					? focus.thing
+					: undefined;
+	// The frame's one state for its life: made with the address it starts at, so the first frame already shows it.
+	const [frame] = useState(() => new FrameState(selected, path));
+	// What the main area shows, and a level on the address's path the first time the path reaches it (from then on only
+	// the person's folds and expansions decide: leaving the path folds nothing); before the browser draws.
+	useLayoutEffect(() => frame.select(selected), [frame, selected]);
+	useLayoutEffect(() => frame.reach(path), [frame, path]);
+	const state = useMemo(() => stateOf(frame), [frame]);
 	const sections = useRegistry(CodingRailSections) ?? NO_SECTIONS;
 	const rows = useRegistry(CodingRailRows) ?? NO_ROWS;
 	const actions = useRegistry(CodingRailActions) ?? NO_ACTIONS;
@@ -90,11 +98,11 @@ export function useRailModel(
 	const act = useMemo<RailActs>(
 		() => ({
 			setSwitches,
-			toggle,
+			toggle: frame.toggle,
 			open: links.open,
 			copyLink: (href) => navigator.clipboard.writeText(new URL(href, location.href).href),
 		}),
-		[setSwitches, toggle, links],
+		[setSwitches, frame, links],
 	);
 	const rootPath = useSameIds(
 		useMemo(() => {
@@ -102,24 +110,16 @@ export function useRailModel(
 			return at === -1 ? [root] : path.slice(0, at + 1).map((row) => row.workspace);
 		}, [path, root]),
 	);
-	const selected =
-		focus === null
-			? undefined
-			: focus.kind === "workspace"
-				? focus.workspace
-				: focus.kind === "thing"
-					? focus.thing
-					: undefined;
 	const menus = useMemo(
-		() => railMenusOf({ root, choice, rows, actions, apps, appTitle, href: links.href, source: FRAME_LEVELS, act }),
-		[root, choice, rows, actions, apps, appTitle, links, act],
+		() => railMenusOf({ root, choice: app, rows, actions, apps, appTitle, links, source: FRAME_LEVELS, act }),
+		[root, app, rows, actions, apps, appTitle, links, act],
 	);
 	return useMemo(
 		() =>
 			railModelOf({
 				root,
 				rootPath,
-				choice,
+				choice: app,
 				sections,
 				rows,
 				actions,
@@ -128,32 +128,73 @@ export function useRailModel(
 				thingName: names.thing,
 				appTitle,
 				switches,
-				expanded,
-				selected,
-				href: links.href,
+				state,
+				links,
 				source: FRAME_LEVELS,
 				act,
 				menus,
 			}),
-		[
-			root,
-			rootPath,
-			choice,
-			sections,
-			rows,
-			actions,
-			iconOf,
-			apps,
-			names,
-			appTitle,
-			switches,
-			expanded,
-			selected,
-			links,
-			act,
-			menus,
-		],
+		[root, rootPath, app, sections, rows, actions, iconOf, apps, names, appTitle, switches, state, links, act, menus],
 	);
+}
+
+/**
+ * The rail's state for one frame (see `RailState`): what the main area shows and how each level stands, changed by the
+ * frame's address and the person's folds; each row reads its own answer, so a change renders only the rows it changes.
+ */
+class FrameState {
+	#selected: WorkspaceId | ThingId | undefined;
+	readonly #openings = new Map<WorkspaceId, Opening>();
+	readonly #listeners = new Set<() => void>();
+
+	constructor(selected: WorkspaceId | ThingId | undefined, path: readonly PathRow[]) {
+		this.#selected = selected;
+		for (const row of path) this.#openings.set(row.workspace, "path");
+	}
+
+	/** Follows every change until the returned call (`useSyncExternalStore`). */
+	readonly subscribe = (changed: () => void): (() => void) => {
+		this.#listeners.add(changed);
+		return () => this.#listeners.delete(changed);
+	};
+
+	readonly selected = (): WorkspaceId | ThingId | undefined => this.#selected;
+
+	readonly opening = (workspace: WorkspaceId): Opening => this.#openings.get(workspace) ?? "folded";
+
+	/** The main area shows `selected` now. */
+	select(selected: WorkspaceId | ThingId | undefined): void {
+		if (selected === this.#selected) return;
+		this.#selected = selected;
+		this.#changed();
+	}
+
+	/** The address's path reaches `path`: each level on it the frame never met opens. */
+	reach(path: readonly PathRow[]): void {
+		const unseen = path.filter((row) => !this.#openings.has(row.workspace));
+		if (unseen.length === 0) return;
+		for (const row of unseen) this.#openings.set(row.workspace, "path");
+		this.#changed();
+	}
+
+	/** The person opens or folds level `workspace`. A property: the rail's acts keep it. */
+	readonly toggle = (workspace: WorkspaceId, open: boolean): void => {
+		this.#openings.set(workspace, open ? "person" : "folded");
+		this.#changed();
+	};
+
+	#changed(): void {
+		for (const changed of this.#listeners) changed();
+	}
+}
+
+/** `frame` as the rows read it: each answer one row's (see `RailState`). */
+function stateOf(frame: FrameState): RailState {
+	return {
+		useSelected: (key) => useSyncExternalStore(frame.subscribe, () => frame.selected() === key),
+		useSelection: () => useSyncExternalStore(frame.subscribe, frame.selected),
+		useOpening: (workspace) => useSyncExternalStore(frame.subscribe, () => frame.opening(workspace)),
+	};
 }
 
 /**
@@ -177,6 +218,9 @@ const INFO_CHILDREN = ["info", "children"] as const;
 /** What a place row (and its open level, the same hold) reads: its info and what the reader may make there. */
 const INFO_MAKES = ["info", "makes"] as const;
 
+/** What a level its row holds reads when it is open as it mounts: its children too, with the first answer. */
+const INFO_MAKES_CHILDREN = ["info", "makes", "children"] as const;
+
 /** What an open menu reads of a level (a session's own, a level no row holds): its info. */
 const INFO = ["info"] as const;
 
@@ -197,6 +241,11 @@ export const FRAME_LEVELS: LevelSource = {
 		// that long; a watch ends with the fold.
 		const children = useWatch(held?.plain.children)?.rows;
 		return useLevelOf(useFactsOf(held, held?.data.makes), path, children);
+	},
+	usePathLevel: (workspace, path) => {
+		const hold = useWorkspace(workspace, INFO_MAKES_CHILDREN);
+		const held = hold.kind === "ready" ? hold.held : undefined;
+		return useLevelOf(useFactsOf(held, held?.data.makes), path, held?.data.children.rows);
 	},
 	useFacts: (workspace) => {
 		const hold = useWorkspace(workspace, INFO);

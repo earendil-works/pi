@@ -54,7 +54,7 @@ const other = plugin("other");
 const messages = other.messages({ en: { title: "Other" } });
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	appView(self, { app: other.app("app"), title: messages.message("title"), Icon: () => null, View: Other });
+	appView(self, { id: other.app("app"), title: messages.message("title"), icon: () => null, component: Other });
 });
 function Other({ path }) {
 	const links = useLinks();
@@ -90,7 +90,7 @@ const messages = other.messages({ en: { title: "Other" } });
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
-		app: other.app("app"), title: messages.message("title"), Icon: () => null, View: Other,
+		id: other.app("app"), title: messages.message("title"), icon: () => null, component: Other,
 		${own ? `frame: "own",` : ""}
 		${route ? "route: { parse: (piece) => ({ value: piece[0], inner: piece.slice(1) }), format: (value) => (value ? [value] : []) }," : ""}
 	});
@@ -121,7 +121,7 @@ const messages = other.messages({ en: { title: "Other" } });
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
-		app: other.app("app"), title: messages.message("title"), Icon: () => null, View: Other,
+		id: other.app("app"), title: messages.message("title"), icon: () => null, component: Other,
 		route: { parse: (piece) => ({ value: piece[0], inner: piece.slice(1) }), format: (value) => (value ? [value] : []) },
 	});
 });
@@ -594,7 +594,7 @@ const other = plugin("other");
 const messages = other.messages({ en: { title: "Other" } });
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	appView(self, { app: other.app("app"), title: messages.message("title"), Icon: () => null, View: Other, ${own} });
+	appView(self, { id: other.app("app"), title: messages.message("title"), icon: () => null, component: Other, ${own} });
 });
 function Other({ path, route }) {
 	${nested}

@@ -5,10 +5,10 @@
 
 import { useRegistry } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
-import { callStatus, toolCallOf } from "../cards.ts";
+import { toolCallOf } from "../cards.ts";
 import { ToolCards } from "../contract.web.ts";
 import type { CallRef } from "../rows.ts";
-import { useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { useCallStatus, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import styles from "./rows.module.css";
 
 /** `calls`' results, in order; `inline` for one shown in place. */
@@ -27,9 +27,8 @@ function Result({ call, inline }: { readonly call: CallRef; readonly inline: boo
 	const { session } = useTranscript();
 	const slot = useLiveSlice(`slot:${call.toolCall}`);
 	const nested = useLiveSlice(`nested:${call.toolCall}`);
-	const busy = useLiveSlice("busy");
+	const status = useCallStatus(call);
 	const Card = useRegistry(ToolCards)?.get(call.name)?.value.card.Result;
-	const status = callStatus(call, slot, busy);
 	const tool = useMemo(() => toolCallOf(call, slot, nested, status, session), [call, slot, nested, status, session]);
 	return Card === undefined ? null : <Card call={tool} inline={inline} />;
 }

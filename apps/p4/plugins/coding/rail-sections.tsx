@@ -34,7 +34,7 @@ import {
 	useNarrowViewport,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type ReactNode, useState } from "react";
+import { type ComponentType, memo, type ReactNode, useState } from "react";
 import { type RailRow, RailRowView } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
@@ -190,7 +190,7 @@ function OwnLevel({
 	return held === undefined ? null : <LevelView held={held} model={model} />;
 }
 
-/** An open present place: its row holds its `Workspace` already; this watches its children while it is open. */
+/** An open present place the person opened: its row holds its `Workspace` already; this watches its children. */
 function RowLevel({
 	row,
 	model,
@@ -202,12 +202,25 @@ function RowLevel({
 	return held === undefined ? null : <LevelView held={held} model={model} />;
 }
 
+/** An open present place the address's path opened: its children read, so its first answer carries them. */
+function PathLevel({
+	row,
+	model,
+}: {
+	readonly row: RailRow & { readonly kind: "workspace" };
+	readonly model: RailModel;
+}) {
+	const held = model.source.usePathLevel(row.workspace, row.path);
+	return held === undefined ? null : <LevelView held={held} model={model} />;
+}
+
 /** The rows of a held level (see the file's head). */
 function LevelView({ held, model }: { readonly held: HeldLevel; readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const [olderShown, setOlderShown] = useState(false);
 	const level = model.level(held);
-	const older = olderShown || level.older.some((row) => rowKey(row) === model.selected);
+	const selection = model.state.useSelection();
+	const older = olderShown || level.older.some((row) => rowKey(row) === selection);
 	return (
 		<SideNavigation.Root data-coding-level={level.workspace}>
 			<SideNavigation.List>
@@ -262,7 +275,13 @@ function rowKey(row: RailRow): string {
  * A workspace's item: its row, and below it while expanded its level (an inert place always; a session, with things
  * on, its things).
  */
-function WorkspaceItem({ row, model }: { readonly row: RailRow; readonly model: RailModel }) {
+const WorkspaceItem = memo(function WorkspaceItem({
+	row,
+	model,
+}: {
+	readonly row: RailRow;
+	readonly model: RailModel;
+}) {
 	const session = row.kind === "workspace" && row.workspaceKind === SessionWorkspace.name;
 	return (
 		<SideNavigation.Item data-coding-item={rowKey(row)} data-coding-item-of={session ? "session" : "place"}>
@@ -270,7 +289,7 @@ function WorkspaceItem({ row, model }: { readonly row: RailRow; readonly model: 
 			{row.kind === "workspace" ? <Below model={model} row={row} session={session} /> : null}
 		</SideNavigation.Item>
 	);
-}
+});
 
 /** What shows below a workspace's row: its level while open (see `WorkspaceItem`), nothing while folded. */
 function Below({
@@ -282,13 +301,14 @@ function Below({
 	readonly session: boolean;
 	readonly model: RailModel;
 }) {
+	const opening = model.state.useOpening(row.workspace);
 	if (row.presence.kind === "inert")
 		return (
 			<div className={styles.nested}>
 				<OwnLevel model={model} path={row.path} workspace={row.workspace} />
 			</div>
 		);
-	if (!model.folds(row) || !model.expanded(row.workspace)) return null;
+	if (!model.folds(row) || opening === "folded") return null;
 	return (
 		<div className={styles.nested}>
 			{session ? (
@@ -297,6 +317,8 @@ function Below({
 						<LevelThingRows model={model} path={row.path} workspace={row.workspace} />
 					</SideNavigation.List>
 				</SideNavigation.Root>
+			) : opening === "path" ? (
+				<PathLevel model={model} row={row} />
 			) : (
 				<RowLevel model={model} row={row} />
 			)}

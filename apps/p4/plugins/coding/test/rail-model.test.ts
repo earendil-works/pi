@@ -144,7 +144,7 @@ describe("the rail model's levels", () => {
 	it("keeps a level's rows the same objects while its held level is (the views memoize on them)", () => {
 		const fixture = railFixtures.tree();
 		const first = levelAt(modelOver(fixture), fixture.levels, RAIL.project);
-		const second = levelAt(modelOver(fixture, { selected: RAIL.fixDeploy }), fixture.levels, RAIL.project);
+		const second = levelAt(modelOver(fixture, { switches: { showThings: true } }), fixture.levels, RAIL.project);
 		assert.equal(first, second);
 		const again = { ...fixture.levels.get(RAIL.project)! };
 		const third = modelOver(fixture).level(again);

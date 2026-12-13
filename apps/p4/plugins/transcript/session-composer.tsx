@@ -55,8 +55,11 @@ import { useTouch } from "./touch.ts";
 /** A hold reading no member: the feed's view is the model's to follow, `Mentions` has none. */
 const NO_READ = [] as const;
 
-/** What the composer reads of the session's agent thing: the choices, the session's model, the reports, the main one. */
-const COMPOSER_READ = ["settings", "model", "conversations", "main"] as const;
+/** What the composer reads of the session's agent thing: the choices, the session's model, the main one. */
+const COMPOSER_READ = ["settings", "model", "main"] as const;
+
+/** What a subagent's composer reads besides: A's reports (a subagent's model follows its reported one). */
+const REPORTS = ["conversations"] as const;
 
 /** The session's composer (see the file's head). */
 export function SessionComposerView(props: SessionComposerProps & { readonly models: ConversationModels }) {
@@ -87,12 +90,11 @@ function Wired(
 		(listener) => model.live.subscribe("busy", listener),
 		() => model.live.get("busy"),
 	);
-	// The session's own agent thing, held once per page with its choices and conversations.
+	// The session's own agent thing, held once per page with its choices.
 	const hold = useSessionAgent(session, COMPOSER_READ);
 	const agent = hold.kind === "ready" ? hold.held : undefined;
 	const settings = agent?.data.settings;
 	const sessionModel = agent?.data.model;
-	const conversations = agent?.data.conversations;
 	// The session's main conversation (a switch of the session's tree moves it).
 	const main = agent?.data.main ?? undefined;
 	const configure = agent?.can.configure;
@@ -100,6 +102,10 @@ function Wired(
 	// Watched, not read: A follows them only while a subagent's composer shows.
 	const subagent = main !== undefined && conversation !== main;
 	const archived = useWatch(subagent ? agent?.plain.archivedConversations : undefined);
+	// A's reports, read only by a subagent's composer: the main conversation's follows the session's model, so other
+	// conversations' activity renders it not.
+	const reports = useSessionAgent<typeof REPORTS | typeof NO_READ>(session, subagent ? REPORTS : NO_READ);
+	const conversations = subagent && reports.kind === "ready" ? reports.held.data.conversations : undefined;
 	const restore = useRestore(agent?.can.archive, conversation, main, archived?.rows);
 	// This conversation's own choice, else what it follows: the session's model for the main conversation, a
 	// subagent's own reported model for another (archived or not); the agent thing is the one source the session header

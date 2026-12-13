@@ -159,9 +159,11 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	useEffect(() => {
 		if (sending === undefined || !store.take(sending.sent)) return;
 		// Its answer through `run`: a refusal in the reader's words.
-		void latest.current.run(() => sending.sent).then((result) => {
-			if (result.kind === "failed") store.refused(partsValue(sending.parts), result.error);
-		});
+		void latest.current
+			.run(() => sending.sent)
+			.then((result) => {
+				if (result.kind === "failed") store.refused(partsValue(sending.parts), result.error);
+			});
 	}, [sending, store]);
 	// Elanor's `submit` calls `onSubmit` at once, or not at all.
 	const sendAs = useCallback((whenBusy: WhenBusy) => {

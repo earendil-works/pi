@@ -342,9 +342,10 @@ function goesOn(event: MouseEvent | KeyboardEvent): boolean {
 
 /**
  * Elanor's list for `match`: `shown` (none yet: empty), "Searching…" until `done`, then "Nothing found", or why a
- * search failed (`error`); for a query holding a space, none of the three, and no list once it answered with nothing.
+ * search failed (`error`); for a query holding a space, none of the three, and no list once it answered with nothing. A
+ * memo: a source's report that changes nothing shown (one of several still answering) renders not the list or its rows.
  */
-function SuggestionsPopup(props: {
+const SuggestionsPopup = memo(function SuggestionsPopup(props: {
 	readonly match: ComposerSuggestionMatch;
 	readonly shown: ShownList | undefined;
 	readonly done: boolean;
@@ -402,7 +403,7 @@ function SuggestionsPopup(props: {
 			</Composer.SuggestionPortal>
 		</Composer.Suggestions>
 	);
-}
+});
 
 /** A group as the list shows it: its heading and items. */
 type ShownGroup = { readonly key: string; readonly title: string; readonly items: readonly Item[] };

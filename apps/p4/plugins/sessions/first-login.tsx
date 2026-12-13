@@ -46,14 +46,16 @@ export function FirstLogin({
 	const [adding, setAdding] = useState(false);
 	// A provider listed reaches them: the list keeps it while a provider coming makes the list incomplete again.
 	const reached = models !== undefined && models.providers.length > 0;
+	// Read up front: it decides what renders on every path (a holder reading a member must use it).
+	const complete = models?.complete === true;
 	// Once asked, the ask stays while the list is incomplete (a provider coming, its rows loading): it goes only once
 	// one is listed. Hiding it meanwhile would mount the import card anew mid-import.
 	const [asked, setAsked] = useState(false);
-	if (!reached && models?.complete === true && !asked) setAsked(true);
+	if (!reached && complete && !asked) setAsked(true);
 	if (reached) {
 		if (importCard === undefined) return null;
 	} else {
-		if (models?.complete !== true && !asked) return null;
+		if (!complete && !asked) return null;
 		if (makes === undefined || kinds === undefined) return null;
 		if (!makes.some((kind) => kinds[kind]?.implements === ModelProviderV1.name))
 			return (

@@ -26,7 +26,8 @@ import {
 } from "react";
 import { KnownMentionsContext } from "./answer-chips.tsx";
 import { Arrivals } from "./arrivals.ts";
-import { resultPlacement, standaloneTools } from "./cards.ts";
+import { standaloneTools } from "./cards.ts";
+import { sharedRows } from "./committed-rows.ts";
 import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
 import { type Quote, type ToolCardEntry, ToolCards, type TranscriptProps, useSessionSide } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
@@ -44,13 +45,10 @@ import { ConversationPathReader } from "./path-reader.tsx";
 import { PictureUrls } from "./picture-urls.ts";
 import { PictureViewer } from "./picture-viewer.tsx";
 import { openedTexts, Reveals } from "./reveals.ts";
-import { RowCache } from "./row-cache.ts";
 import { RowView } from "./rows/row-view.tsx";
 import {
 	type AnyRow,
-	CallCache,
 	type CallRef,
-	committedRows,
 	goingIndex,
 	goingRow,
 	type Row,
@@ -175,15 +173,13 @@ function Conversation(props: HeldProps) {
 	const { t } = useMessages(messages);
 	const { model, parts, session, conversation, withdraw } = props;
 	const items = useSyncExternalStore(model.subscribe, () => model.items());
-	const caches = useRef<{ rows: RowCache<Row>; calls: CallCache } | undefined>(undefined);
-	caches.current ??= { rows: new RowCache(), calls: new CallCache() };
 	const cards = useRegistry(ToolCards);
 	const standalone = useMemo(() => standaloneTools(cards), [cards]);
-	const placement = useMemo(() => resultPlacement(cards, session), [cards, session]);
 	const [detail] = usePreference(DetailLevel);
+	// Shared with the steps view at the same level: one build per commit.
 	const committed = useMemo(
-		() => committedRows(items, caches.current!.rows, caches.current!.calls, standalone, placement, detail),
-		[items, standalone, placement, detail],
+		() => sharedRows(model, items, cards, session, detail),
+		[model, items, cards, session, detail],
 	);
 	// One per shown conversation (`Conversation` is keyed by it): the texts there as it opens show at once.
 	const [reveals] = useState(() => new Reveals(openedTexts(committed, model.live.get("answer"))));
@@ -266,10 +262,26 @@ function Conversation(props: HeldProps) {
 		[parts.heights, session, conversation],
 	);
 	const { estimator } = parts;
-	const estimate = useCallback((row: AnyRow) => estimator.estimate(estimable(row, model)), [estimator, model]);
+	// Each row's estimable, made once per row object (rows are kept while unchanged): a layout after each commit asks
+	// for every row not measured yet, and would read their texts again. A streaming or queued row's text changes under
+	// one object: made anew each time.
+	const estimables = useMemo(() => new WeakMap<AnyRow, Estimable>(), []);
+	const estimableOf = useCallback(
+		(row: AnyRow) => {
+			if (row.kind === "streaming" || row.kind === "queued") return estimable(row, model);
+			let known = estimables.get(row);
+			if (known === undefined) {
+				known = estimable(row, model);
+				estimables.set(row, known);
+			}
+			return known;
+		},
+		[estimables, model],
+	);
+	const estimate = useCallback((row: AnyRow) => estimator.estimate(estimableOf(row)), [estimator, estimableOf]);
 	const measured = useCallback(
-		(row: AnyRow, height: number) => estimator.learn(estimable(row, model), height),
-		[estimator, model],
+		(row: AnyRow, height: number) => estimator.learn(estimableOf(row), height),
+		[estimator, estimableOf],
 	);
 	const renderRow = useCallback((row: AnyRow) => <RowView row={row} />, []);
 	const onEarlier = useCallback(() => model.loadEarlier(), [model]);

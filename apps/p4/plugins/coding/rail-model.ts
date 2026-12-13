@@ -105,14 +105,39 @@ export type HeldLevel = LevelFacts & {
 export type LevelSource = {
 	/** An open level no row holds (the root, an inert level): its facts and children, read together. */
 	useLevel(workspace: WorkspaceId, path: readonly WorkspaceId[]): HeldLevel | undefined;
-	/** An open level its own row holds already (a present place): its children watched only while it is open. */
+	/**
+	 * An open level its own row holds already (a present place) the person opened: its children watched while it is
+	 * open, so a fold stops them.
+	 */
 	useRowLevel(workspace: WorkspaceId, path: readonly WorkspaceId[]): HeldLevel | undefined;
+	/**
+	 * An open level its own row holds already that the address's path opened: its children read, so its first answer
+	 * carries them (they stay followed until its row unmounts).
+	 */
+	usePathLevel(workspace: WorkspaceId, path: readonly WorkspaceId[]): HeldLevel | undefined;
 	/** A workspace's own facts (`undefined`: holds nothing). */
 	useFacts(workspace: WorkspaceId | undefined): LevelFacts | undefined;
 	/** A level's management listing, whole and live. */
 	useThings(workspace: WorkspaceId): WholeHold<ManagedRow>;
 	/** How things group by kind; `undefined` while the kinds' data loads. */
 	useGrouping(): KindGrouping | undefined;
+};
+
+/** How a level stands in the rail: folded, opened as the address's path reached it, or opened by the person. */
+export type Opening = "folded" | "path" | "person";
+
+/**
+ * The rail's state each row reads on its own: what the main area shows, how each level stands. Hooks over the frame's
+ * state (`rail-data.tsx`; a fixture's: its named state), so a click or a fold renders again only the rows whose answer
+ * changed, never a new model.
+ */
+export type RailState = {
+	/** Whether `key` (a workspace's or a thing's) is what the main area shows. */
+	useSelected(key: WorkspaceId | ThingId): boolean;
+	/** What the main area shows (none: nothing the rail names). */
+	useSelection(): WorkspaceId | ThingId | undefined;
+	/** How level `workspace` stands. */
+	useOpening(workspace: WorkspaceId): Opening;
 };
 
 /** What the rail does on the page: the frame binds them (`rail-data.tsx`). */
@@ -144,10 +169,9 @@ export type RailInputs = {
 	/** An app's title in the reader's language (the menu's "Open in <App>"). */
 	readonly appTitle: (title: MessageData) => string;
 	readonly switches: RailSwitches;
-	readonly expanded: (workspace: WorkspaceId) => boolean;
-	readonly selected: WorkspaceId | ThingId | undefined;
-	/** A link's `href` to a target from the app drawing the rail (`useLinks().href`). */
-	readonly href: Links["href"];
+	readonly state: RailState;
+	/** Links and moves from the app drawing the rail (`useLinks()`): rows' links, and what plugin actions get. */
+	readonly links: Links;
 	readonly source: LevelSource;
 	readonly act: RailActs;
 	/** The rows' menus over these inputs (`railMenusOf`). */
@@ -162,8 +186,8 @@ export type RailModel = {
 	readonly sections: readonly CodingRailSection[];
 	readonly showThings: boolean;
 	setShowThings(on: boolean): void;
-	/** What the main area shows. */
-	readonly selected: WorkspaceId | ThingId | undefined;
+	/** What the main area shows and how each level stands, read row by row (see `RailState`). */
+	readonly state: RailState;
 	/** Where the levels come from: the hooks the views call (see `LevelSource`). */
 	readonly source: LevelSource;
 	/** A held level's rows (`source.useLevel`'s answer). */
@@ -175,7 +199,6 @@ export type RailModel = {
 		listed: WholeHold<ManagedRow>,
 		grouping: KindGrouping | undefined,
 	): LevelThings;
-	expanded(workspace: WorkspaceId): boolean;
 	toggle(workspace: WorkspaceId, open: boolean): void;
 	/** Whether a row has a fold: a present place, or a present session with things on. */
 	folds(row: RailRow): boolean;
@@ -213,7 +236,7 @@ export type RailMenus = {
 /** What the menus are computed from: the part of the model's inputs a menu reads. */
 export type MenuInputs = Pick<
 	RailInputs,
-	"root" | "choice" | "rows" | "actions" | "apps" | "appTitle" | "href" | "source" | "act"
+	"root" | "choice" | "rows" | "actions" | "apps" | "appTitle" | "links" | "source" | "act"
 >;
 
 /** The rows' menus over `inputs` (see `RailMenus`). */
@@ -338,11 +361,10 @@ export function railModelOf(inputs: RailInputs): RailModel {
 		sections: inputs.sections,
 		showThings,
 		setShowThings: (on) => act.setSwitches({ showThings: on }),
-		selected: inputs.selected,
+		state: inputs.state,
 		source,
 		level: levelModel,
 		things: (workspace, path, listed, grouping) => thingsOf(workspace, path, listed, grouping, inputs.thingName),
-		expanded: inputs.expanded,
 		toggle: act.toggle,
 		folds: (row) =>
 			row.kind === "workspace" &&
@@ -350,7 +372,7 @@ export function railModelOf(inputs: RailInputs): RailModel {
 			(row.workspaceKind !== SessionWorkspace.name || showThings),
 		holdsOwn,
 		look: (row) => lookOf(row, inputs),
-		linkOf: (row) => inputs.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS : undefined),
+		linkOf: (row) => inputs.links.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS : undefined),
 		opensIn: (row, own) => {
 			const app = holdsOwn(row) ? ownApp(own?.opensWith ?? null, inputs) : undefined;
 			return app === undefined ? undefined : appOf(app, inputs);
@@ -360,7 +382,7 @@ export function railModelOf(inputs: RailInputs): RailModel {
 		newIn: (row, own) => holdsOwn(row) && (own?.makes.length ?? 0) > 0,
 		settingsOf: (row) =>
 			row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name
-				? inputs.href(targetOf(row), SETTINGS)
+				? inputs.links.href(targetOf(row), SETTINGS)
 				: undefined,
 	};
 }
@@ -538,7 +560,7 @@ function menuOf(row: RailRow, { own, parent }: MenuLevels, inputs: MenuInputs): 
 	// An inert row is a way through to the reader's places: named, nothing to do on it.
 	if (row.kind === "workspace" && row.presence.kind === "inert") return NO_ITEMS;
 	const target = targetOf(row);
-	const href = inputs.href(target, row.kind === "thing" && !row.letIn ? SETTINGS : undefined);
+	const href = inputs.links.href(target, row.kind === "thing" && !row.letIn ? SETTINGS : undefined);
 	const base: MenuItem[] = [];
 	let remove: MenuItem | undefined;
 	const removeItem = (call: (ctx: Context) => Promise<unknown>): MenuItem => ({
@@ -691,7 +713,7 @@ function menuOf(row: RailRow, { own, parent }: MenuLevels, inputs: MenuInputs): 
 				icon: action.Icon,
 				danger: false,
 				kind: "run",
-				run: (ctx) => action.run(row, ctx, { open: act.open }),
+				run: (ctx) => action.run(row, ctx, inputs.links),
 			}),
 		);
 	return { kind: "ready", items: [...base, ...plugin, ...(remove === undefined ? [] : [remove])] };

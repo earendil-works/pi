@@ -604,8 +604,8 @@ export function goingRow(row: Row, busy: boolean, answering: boolean): Row {
  * (`working`), the streaming answer from its first words that show (keyed as its committed answer will be, so the list
  * keeps its height; `showsWords`), the line of its calls after its text, queued inputs, a failed run. At detail 1 the
  * answer being written has no row (its text may still turn out a note of the run: it shows once committed as the
- * answer) and the run's line goes on through it. `last` is the last committed row; `previous` is kept when its rows
- * draw the same.
+ * answer) and the run's line goes on through it. `last` is the last committed row; a row of `previous` drawing the same
+ * is kept, and `previous` itself when all of them are.
  */
 export function tailRows(
 	slices: Pick<LiveSlices, "answer" | "busy" | "failure" | "compactions" | "queued" | "nested">,
@@ -657,7 +657,14 @@ export function tailRows(
 	// A stopped run shows as the "Stopped" marker of its committed answer; any other failure as a notice here.
 	if (slices.failure !== undefined && slices.failure.reason !== "aborted" && !slices.busy)
 		rows.push({ kind: "run-failed", key: `rf:${slices.failure.taskId}` });
-	return rows.length === previous.length && rows.every((row, i) => sameTail(row, previous[i]!)) ? previous : rows;
+	// Each row drawing the same as one before keeps that one's object (a queued input's row as another one leaves), so
+	// its memo row renders not; the array is the one before when every row is.
+	const before = new Map(previous.map((row) => [row.key, row]));
+	const kept = rows.map((row) => {
+		const old = before.get(row.key);
+		return old !== undefined && sameTail(row, old) ? old : row;
+	});
+	return kept.length === previous.length && kept.every((row, i) => row === previous[i]) ? previous : kept;
 }
 
 // An opening fence or table header can have text but nothing to display. Even an empty row's padding would

@@ -12,8 +12,8 @@ import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { markOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
-import { useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type OpenConversation, useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
+import { memo, type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { AgentList, runMark } from "./agent-list.tsx";
 import { type Agents, type Subagent, useAgents } from "./agents.ts";
 import { messages } from "./messages.ts";
@@ -32,40 +32,28 @@ function Bar({ session, agents }: { readonly session: SessionId; readonly agents
 	const narrow = useNarrowViewport();
 	const open = useOpenConversation();
 	const popup = usePopup();
-	// One array while A's lists don't change (`useAgents` keeps its value): the pills are measured again only then.
+	// One array while no subagent changed (`useAgents` keeps it): the pills are measured again only then.
 	const ordered = agents.subagents;
 	const pills = useRef<HTMLDivElement>(null);
 	const fit = useFitting(pills, ordered, narrow);
 	// Each opening starts the list afresh: its filter, its fold.
 	const [opening, setOpening] = useState(0);
+	// A row's press closes the list and opens it: one function while the popup and the host's opener stay.
+	const { onOpenChange } = popup;
+	const openFromList = useCallback(
+		(conversation: ConversationKey) => {
+			onOpenChange(false);
+			open?.(conversation);
+		},
+		[onOpenChange, open],
+	);
 	const hidden = ordered.length - fit;
 	return (
 		<div className={styles.bar} data-subagents-bar="">
 			<div className={styles.chips} data-subagents-chips="" ref={pills}>
-				{ordered.map(({ name, row }, at) => {
-					const mark = runMark(row.run);
-					return (
-						<Chip.Root
-							className={styles.chip}
-							data-cut={at < fit ? undefined : ""}
-							data-subagents-chip={name}
-							data-subagents-chip-state={row.run.kind}
-							key={row.conversation}
-							render={
-								<button onClick={() => open?.(row.conversation)} tabIndex={at < fit ? 0 : -1} type="button" />
-							}
-							variant="soft"
-						>
-							{/* An idle one has no mark: no empty slot before its name. */}
-							{markOf(mark) === "idle" ? null : (
-								<Chip.Icon>
-									<SessionMark row={mark} />
-								</Chip.Icon>
-							)}
-							<Chip.Label>{name}</Chip.Label>
-						</Chip.Root>
-					);
-				})}
+				{ordered.map(({ name, row }, at) => (
+					<SubagentChip key={row.conversation} name={name} onOpen={open} row={row} shown={at < fit} />
+				))}
 				{hidden > 0 ? (
 					<Popover.Root
 						onOpenChange={(next) => {
@@ -90,15 +78,7 @@ function Bar({ session, agents }: { readonly session: SessionId; readonly agents
 							{/* Above the bar, never flipped over the composer: its height is the room above (the list scrolls). */}
 							<Popover.Positioner align="start" collisionAvoidance={{ side: "none" }} side="top" sideOffset={4}>
 								<Popover.Popup aria-label={t("listTitle")} className={styles.popup} data-subagents-list="">
-									<AgentList
-										agents={agents}
-										key={opening}
-										onOpen={(conversation: ConversationKey) => {
-											popup.onOpenChange(false);
-											open?.(conversation);
-										}}
-										session={session}
-									/>
+									<AgentList agents={agents} key={opening} onOpen={openFromList} session={session} />
 								</Popover.Popup>
 							</Popover.Positioner>
 						</Popover.Portal>
@@ -108,6 +88,42 @@ function Bar({ session, agents }: { readonly session: SessionId; readonly agents
 		</div>
 	);
 }
+
+/**
+ * A subagent's pill: its status mark before its name while it works or failed, a press opening it; `shown` while it
+ * fits the line (else cut, out of the tab order). A memo: a pill renders only when its row, name or place changes.
+ */
+const SubagentChip = memo(function SubagentChip({
+	name,
+	row,
+	shown,
+	onOpen,
+}: {
+	readonly name: string;
+	readonly row: Subagent["row"];
+	readonly shown: boolean;
+	readonly onOpen: OpenConversation | undefined;
+}) {
+	const mark = runMark(row.run);
+	return (
+		<Chip.Root
+			className={styles.chip}
+			data-cut={shown ? undefined : ""}
+			data-subagents-chip={name}
+			data-subagents-chip-state={row.run.kind}
+			render={<button onClick={() => onOpen?.(row.conversation)} tabIndex={shown ? 0 : -1} type="button" />}
+			variant="soft"
+		>
+			{/* An idle one has no mark: no empty slot before its name. */}
+			{markOf(mark) === "idle" ? null : (
+				<Chip.Icon>
+					<SessionMark row={mark} />
+				</Chip.Icon>
+			)}
+			<Chip.Label>{name}</Chip.Label>
+		</Chip.Root>
+	);
+});
 
 /** The room kept for "+N" when the pills don't all fit, in pixels (its width at the bar's type). */
 const MORE_ROOM = 40;

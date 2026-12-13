@@ -1,6 +1,6 @@
 // The live slices (`live-store.ts`): a view's documents mark only the slices whose object changed; listeners hear of
 // them once per frame however many values came; a token notifies the streaming answer's listeners alone, a slot's
-// output its call's alone; unchanged slots keep the map.
+// output its call's alone; unchanged slots keep the map, unchanged nested groups theirs.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -85,6 +85,21 @@ describe("the live slices", () => {
 		frame();
 		assert.deepEqual([...counts], [["slot:c1", 1]]);
 		assert.equal(live.get("slot:c1"), undefined);
+	});
+
+	it("keeps the nested map while its groups stay: an inbox change notifies nothing nested", () => {
+		const { live, frame } = store();
+		const doc = {
+			nestedTools: [{ parentCallId: "s", callId: "s/c1", name: "read", arguments: {}, status: "running" }],
+		};
+		live.set({ "pi.live": doc });
+		frame();
+		const before = live.get("nested");
+		const counts = counting(live, ["nested", "nested:s", "queued"]);
+		live.set({ "pi.live": doc, "pi.inbox": { items: [{ id: 1, mode: "followUp", content: "new input" }] } });
+		frame();
+		assert.equal(live.get("nested"), before, "the same map");
+		assert.deepEqual([...counts], [["queued", 1]]);
 	});
 });
 
