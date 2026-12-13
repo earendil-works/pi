@@ -7,7 +7,8 @@
 // nothing checked is not stored; no lines left keeps nothing; the composer's check is a person's; the feed empties the
 // expansions; on the page, obsolete reports are dropped, a late check rechecks, a draft's subject is checked, the
 // groups keep their fixed order, the things list is split once, punctuation matches no words; the `@` query holds two
-// spaces, and words matching nothing after it show no list (ERNDL-1612). Run by hand (through
+// spaces, and words matching nothing after it show no list (ERNDL-1612); a space after a mention's text makes its chip,
+// and a changed query cancels its running search (ERNDL-1768). Run by hand (through
 // `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/mentions/test/mutations.ts
 
@@ -16,7 +17,9 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const M = "plugins/mentions";
 const WORKER = [`${M}/test/worker.test.ts`];
 const THINGS = [`${M}/test/things-type.test.ts`];
-const PAGE = [`${M}/test/web.test.ts`];
+// The page's rules on page stand-ins (`web.test.tsx`; ERNDL-1768): a wait there that a mutant hangs prints no
+// expression at the case's timeout, so their `fails` name the failed case.
+const PAGE = [`${M}/test/web.test.tsx`];
 const MARKS = ["plugins/transcript/test/mention-marks.test.ts"];
 
 /** The mutations, one per rule. */
@@ -36,6 +39,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const quiet = false;",
 		tests: PAGE,
 		fails: "✖ a query holds up to two spaces",
+	},
+	{
+		rule: "a space typed after a mention's text makes its chip",
+		file: "plugins/transcript/suggestions.tsx",
+		find: "if (spaced === undefined) return;",
+		replace: "return;",
+		tests: PAGE,
+		fails: "✖ a space typed after a mention's text makes its chip",
+	},
+	{
+		rule: "a changed query cancels its running search",
+		file: `${M}/mention-search.ts`,
+		find: "\t\t\tclearTimeout(timer);\n\t\t\tcancel();",
+		replace: "\t\t\tclearTimeout(timer);",
+		tests: PAGE,
+		fails: "the old search cancelled",
 	},
 	{
 		rule: "a thing the agents can't open is unavailable: no id, no content",
@@ -203,7 +222,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\tif (found.query !== match.query || !sources.includes(source))\n\t\t\t\treturn seen === before.seen ? before : { ...before, seen };\n",
 		replace: "",
 		tests: PAGE,
-		fails: '[data-suggestion="X now"]',
+		fails: "✖ a late report for an older query",
 	},
 	{
 		rule: "a composer whose check comes or changes checks its chips again",
@@ -211,7 +230,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (check !== undefined) marks.recheck();",
 		replace: "",
 		tests: PAGE,
-		fails: "[data-message] [data-mention-unavailable]",
+		fails: "✖ a restored draft is checked again",
 	},
 	{
 		rule: "a draft's subject is checked before its type's describe",
@@ -219,7 +238,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (entry === undefined || checkValue(entry.type.subject, chip.subject) !== undefined) return chip.label;",
 		replace: "if (entry === undefined) return chip.label;",
 		tests: PAGE,
-		fails: "reading 'kind'",
+		fails: "✖ a draft's mention whose subject its type refuses",
 	},
 	{
 		rule: "a source whose list loads reports nothing yet: the groups keep their fixed order",
