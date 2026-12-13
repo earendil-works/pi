@@ -1,8 +1,9 @@
 // Following variables (`env-watch.ts`) on a stand-in machine (its reads, folder watches, registry helpers, stamps,
 // links and settle timer all the test's): the first read tells every followed variable, a new one is read at once; a
 // watched file's event waits for the settle time, compares, and reads again only when a stamp changed, telling only
-// what changed; a file that changed while the shell ran reads again, at most once in a row (a startup that writes a
-// watched file itself settles); another file's event in the folder (a history file's, after every command) costs a
+// what changed; a file that changed while the shell ran reads again, and so does a read of files watched for the first
+// time (verified against their first stamps), at most once in a row (a startup that writes a watched file itself
+// settles); another file's event in the folder (a history file's, after every command) costs a
 // name compare only; a linked dotfile's target folder is watched too; a folder's watch started for fewer of its files
 // starts again; a missing folder is watched through its nearest existing parent, and watched itself once made; a
 // watched folder that went traces again. Nothing runs on a clock: no interval anywhere in the plugin, no timer or stamp without an event.
@@ -197,11 +198,11 @@ describe("reading", () => {
 		]);
 		watch.follow(new Set(["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"]));
 		await drained();
-		assert.equal(m.reads, 2, "a new variable is read at once");
+		assert.equal(m.reads, 3, "a new variable is read at once");
 		assert.deepEqual(m.told.at(-1), ["GEMINI_API_KEY", undefined], "only the new one told");
 		watch.follow(new Set(["OPENAI_API_KEY"]));
 		await drained();
-		assert.equal(m.reads, 2, "following fewer reads nothing");
+		assert.equal(m.reads, 3, "following fewer reads nothing");
 		watch.close();
 	});
 });
@@ -227,7 +228,7 @@ describe("no clock", () => {
 		assert.equal(pending(), 0, "no timer");
 		assert.equal(m.timers.length, 0, "none ever set");
 		assert.equal(m.stamped, stamped, "no stamp taken");
-		assert.equal(m.reads, 1);
+		assert.equal(m.reads, 2, "the first read, then the one that verifies it");
 		watch.close();
 	});
 });
@@ -247,10 +248,10 @@ describe("watching the startup files", () => {
 		m.folders.get("/home/ann")?.onEvent({ kind: "change", name: ".zshrc" });
 		assert.equal(pending(), 1, "events wait for the settle time, as one");
 		assert.equal(m.timers[0]?.ms, SETTLE_MS);
-		assert.equal(m.reads, 1, "nothing read before it");
+		assert.equal(m.reads, 2, "nothing read before it");
 		settle();
 		await drained();
-		assert.equal(m.reads, 2, "read again: the file changed");
+		assert.equal(m.reads, 3, "read again: the file changed");
 		assert.deepEqual(m.told, [["OPENAI_API_KEY", "sk-2"]], "only what changed");
 		watch.close();
 	});
@@ -268,7 +269,26 @@ describe("watching the startup files", () => {
 		m.gate = undefined;
 		gate.resolve();
 		await drained();
-		assert.equal(m.reads, 3, "the read under the change, then one more");
+		assert.equal(m.reads, 4, "the read under the change, then one more");
+		watch.close();
+	});
+
+	it("verifies a read of files watched for the first time: an edit between the shell's read and the first stamp is read", async () => {
+		m.stamps.set("/home/ann/.zshrc", "1");
+		let reads = 0;
+		// The shell reads the file as it was; the edit lands before the watch's first stamp of it.
+		m.answer = () => shell({ OPENAI_API_KEY: reads++ === 0 ? "sk-old" : "sk-new" });
+		const gate = Promise.withResolvers<void>();
+		m.gate = gate.promise;
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		m.stamps.set("/home/ann/.zshrc", "2");
+		m.gate = undefined;
+		gate.resolve();
+		await drained();
+		assert.equal(m.reads, 2, "the first read, then the one that verifies it");
+		assert.deepEqual(m.told.at(-1), ["OPENAI_API_KEY", "sk-new"], "the edit's value, not the stamp's stale read");
 		watch.close();
 	});
 
@@ -283,19 +303,19 @@ describe("watching the startup files", () => {
 		const watch = watching();
 		watch.follow(new Set(["OPENAI_API_KEY"]));
 		await drained();
-		assert.equal(m.reads, 1, "the first read has no stamps to compare");
+		assert.equal(m.reads, 2, "the first read, then the one that verifies it, which writes again: no more");
 		watch.follow(new Set(["OPENAI_API_KEY", "GEMINI_API_KEY"]));
 		await drained();
-		assert.equal(m.reads, 3, "the read that saw its own write, then one more, then none");
+		assert.equal(m.reads, 4, "the read that saw its own write, then one more, then none");
 		m.folders.get("/home/ann/.config/fish")?.onEvent({ kind: "change", name: "fish_variables" });
 		settle();
 		await drained();
-		assert.equal(m.reads, 3, "the startup's own write, stamped after the last read, reads nothing");
+		assert.equal(m.reads, 4, "the startup's own write, stamped after the last read, reads nothing");
 		m.stamps.set("/home/ann/.config/fish/fish_variables", "edited");
 		m.folders.get("/home/ann/.config/fish")?.onEvent({ kind: "change", name: "fish_variables" });
 		settle();
 		await drained();
-		assert.equal(m.reads, 5, "a later change reads again, once more for the write it saw, then settles");
+		assert.equal(m.reads, 6, "a later change reads again, once more for the write it saw, then settles");
 		watch.close();
 	});
 
@@ -309,7 +329,7 @@ describe("watching the startup files", () => {
 		m.folders.get("/home/ann")?.onEvent({ kind: "change", name: ".zshrc" });
 		settle();
 		await drained();
-		assert.equal(m.reads, 1, "the same stamp: no read");
+		assert.equal(m.reads, 2, "the same stamp: no read");
 		watch.close();
 	});
 
@@ -324,7 +344,7 @@ describe("watching the startup files", () => {
 		await drained();
 		assert.equal(pending(), 0, "no settle timer");
 		assert.equal(m.stamped, stamped, "no stamp taken");
-		assert.equal(m.reads, 1, "no read");
+		assert.equal(m.reads, 2, "no read");
 		watch.close();
 	});
 
@@ -359,7 +379,7 @@ describe("watching the startup files", () => {
 		m.folders.get("/home/ann/dotfiles")?.onEvent({ kind: "change", name: "zshrc" });
 		settle();
 		await drained();
-		assert.equal(m.reads, 2, "the target's change reads again");
+		assert.equal(m.reads, 3, "the target's change reads again");
 		watch.close();
 	});
 
@@ -379,12 +399,12 @@ describe("watching the startup files", () => {
 		settle();
 		await drained();
 		assert.deepEqual(open(), ["/home/ann/.config/fish"], "the folder made is watched, the parent no more");
-		assert.equal(m.reads, 1, "no file yet: nothing read");
+		assert.equal(m.reads, 2, "no file yet: nothing read");
 		m.stamps.set("/home/ann/.config/fish/config.fish", "1");
 		m.folders.get("/home/ann/.config/fish")?.onEvent({ kind: "change", name: "config.fish" });
 		settle();
 		await drained();
-		assert.equal(m.reads, 2, "the new file reads again");
+		assert.equal(m.reads, 3, "the new file reads again");
 		watch.close();
 	});
 
@@ -398,7 +418,7 @@ describe("watching the startup files", () => {
 		m.folders.get("/home/ann/.config/fish/conf.d")?.onEvent({ kind: "gone" });
 		settle();
 		await drained();
-		assert.equal(m.reads, 2, "traced again, though no stamp changed");
+		assert.equal(m.reads, 3, "traced again, though no stamp changed");
 		assert.deepEqual(open(), ["/home/ann/.config/fish"], "the parent watches for it");
 		assert.deepEqual(m.stopped, [], "a folder gone is no failure");
 		watch.close();
@@ -415,7 +435,7 @@ describe("a folder's watch failing", () => {
 		first?.onEvent({ kind: "failed", code: "EMFILE" });
 		await drained();
 		assert.equal(first?.closed, true, "the broken watch closed");
-		assert.equal(m.reads, 2, "traced again");
+		assert.equal(m.reads, 4, "traced again, and verified: every file is watched anew");
 		assert.notEqual(m.folders.get("/home/ann"), first, "watched anew");
 		assert.deepEqual(open(), ["/home/ann"]);
 		assert.deepEqual(m.stopped, [], "still following");
@@ -431,7 +451,7 @@ describe("a folder's watch failing", () => {
 		m.failing.set("/home/ann", "ENOSPC");
 		m.folders.get("/home/ann")?.onEvent({ kind: "failed", code: "ENOSPC" });
 		await drained();
-		assert.equal(m.reads, 2, "started over once");
+		assert.equal(m.reads, 3, "started over once");
 		assert.deepEqual(m.stopped, [{ kind: "folder", folder: "/home/ann", code: "ENOSPC" }]);
 		assert.deepEqual(m.log, [
 			"shell-env: the watch of /home/ann failed (ENOSPC); changes of the followed variables are not picked up until the server starts again",
@@ -440,7 +460,7 @@ describe("a folder's watch failing", () => {
 		assert.deepEqual(open(), [], "nothing watched");
 		watch.follow(new Set(["OPENAI_API_KEY", "GEMINI_API_KEY"]));
 		await drained();
-		assert.equal(m.reads, 2, "nothing read after");
+		assert.equal(m.reads, 3, "nothing read after");
 		assert.equal(m.stopped.length, 1, "told once");
 		watch.close();
 	});
@@ -557,7 +577,7 @@ describe("closing", () => {
 		m.answer = () => shell({ OPENAI_API_KEY: "sk-late", GEMINI_API_KEY: "sk-g" });
 		watch.follow(new Set(["OPENAI_API_KEY", "GEMINI_API_KEY"]));
 		await drained();
-		assert.equal(m.reads, 2, "a read under way");
+		assert.equal(m.reads, 3, "a read under way");
 		watch.close();
 		assert.ok(
 			m.made.every(({ closed }) => closed),

@@ -131,8 +131,9 @@ export class EnvWatch {
 	/** A watched folder went: the next comparison reads again whatever the stamps say. */
 	#retrace = false;
 	/**
-	 * The last read was a read again for a file that changed while the shell ran: one more such change reads nothing,
-	 * as a startup that writes one of its own files (fish's `set -U`, zsh's `compinit`) changes it at every read.
+	 * The last read was a read again, for a file that changed while the shell ran or one watched for the first time: one
+	 * more such read reads nothing, as a startup that writes one of its own files (fish's `set -U`, zsh's `compinit`)
+	 * changes it at every read.
 	 */
 	#rereadForChange = false;
 	#busy = false;
@@ -192,7 +193,8 @@ export class EnvWatch {
 
 	/**
 	 * One read: watches what it named, then tells what changed. A file of the last read that changed while the shell ran
-	 * (its stamp before the read differs from the one after) reads again: the shell may have read it before the change.
+	 * (its stamp before the read differs from the one after) reads again: the shell may have read it before the change;
+	 * so does a file watched for the first time (the first read's every file), whose stamp came after the shell read it.
 	 * Never twice in a row: a startup that writes a watched file itself would read for good. The stamps after the second
 	 * read hold the startup's own write, so a change after it still reads again through its event.
 	 */
@@ -232,7 +234,10 @@ export class EnvWatch {
 				const changed = [...before].some(
 					([path, stamp]) => this.#stamps.has(path) && this.#stamps.get(path) !== stamp,
 				);
-				const again = changed && !this.#rereadForChange;
+				// A path first watched now was read by the shell before its stamp: changed in between, the stamp holds the
+				// new content and the read the old value, so one read against these stamps verifies it.
+				const discovered = [...this.#stamps.keys()].some((path) => !before.has(path));
+				const again = (changed || discovered) && !this.#rereadForChange;
 				this.#rereadForChange = again;
 				if (again) this.#wantRead = true;
 				break;
