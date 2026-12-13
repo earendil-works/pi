@@ -148,7 +148,11 @@ describe("a fresh Pi's coding app on the page", { skip: BROWSER_SKIP }, () => {
 				const entry = `[data-switcher-popup] [data-switcher-app="pi.coding.app"]`;
 				await browser.wait(`document.querySelector(${JSON.stringify(entry)}) !== null`);
 				await browser.click(entry);
-				if (viewport.phone) await browser.click("[data-coding-rail-open]");
+				if (viewport.phone) {
+					await browser.click("[data-coding-rail-open]");
+					// The drawer slides in: a tap aimed while it moves lands elsewhere.
+					await browser.settled("[data-coding-drawer]");
+				}
 				await browser.wait(`document.querySelector("[data-coding-rail='${pi}']") !== null`);
 				assert.equal(await browser.evaluate("location.pathname + location.search"), "/?app=pi.coding.app");
 				assert.deepEqual(browser.errors, []);

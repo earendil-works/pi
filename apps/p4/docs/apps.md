@@ -249,9 +249,12 @@ redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the da
   pure functions of plain inputs (the composed registries, the frame's state: the things switch and which levels are
   open, the page's lookups, callbacks); the frame's hook (`coding/rail-data.tsx`, `useRailModel`) feeds it. What it
   shows of each level comes from its level source (`model.source`, a `LevelSource`): hooks a view calls where it draws,
-  each holding what it reads (`useLevel` for an open level no row holds, the root's and an inert one's; `useRowLevel`
-  for an open place its row holds; `useFacts` for a place row's own facts and an open menu's levels; `useThings`,
-  `useGrouping` with things on), so the rail is plain recursion: a component per open level, a fold unmounting it. The
+  each holding what it reads (`useLevel` for an open level no row holds, the root's and an inert one's; `usePathLevel`
+  for a place its row holds that the address opened, its children read; `useRowLevel` for one the person opened, its
+  children watched; `useFacts` for a place row's own facts and an open menu's levels; `useThings`, `useGrouping` with
+  things on), so the rail is plain recursion: a component per open level, a fold unmounting it. What the main area
+  shows and how each level stands is the model's `state` (`RailState`), hooks each row reads on its own, so a click or
+  a fold renders only the rows whose answer changed. The
   model turns their answers into everything a view needs: sections in order, a level's rows (`level(held)`), its
   things (`things(...)`), looks, links (`linkOf`: the row's target by id, `useLinks().href`), the app a place opens in
   (`opensIn(row, facts)`), `newIn`, `settingsOf`, and the menus (`model.menus`: `levelsOf(row)` names what an open

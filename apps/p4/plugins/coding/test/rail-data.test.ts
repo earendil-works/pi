@@ -291,7 +291,11 @@ describe("the rail's data, held by the app's frame", { skip: BROWSER_SKIP }, () 
 				),
 				true,
 			);
-			assert.deepEqual(await sentFrames(w.page), []);
+			// No hold, follow, call or release (a heartbeat of the link may fall in the window).
+			assert.deepEqual(
+				(await sentFrames(w.page)).filter((frame) => frame.kind !== "other"),
+				[],
+			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

@@ -128,7 +128,11 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 				const start = w.at([w.pi, w.loose]);
 				await w.page.open(start);
 				await browser.wait(`document.querySelector("[data-coding-session='${w.loose}']") !== null`);
-				if (viewport.phone) await browser.click("[data-coding-rail-open]");
+				if (viewport.phone) {
+					await browser.click("[data-coding-rail-open]");
+					// The drawer slides in: a tap aimed while it moves lands elsewhere.
+					await browser.settled("[data-coding-drawer]");
+				}
 				const plus = `[data-coding-item='${w.p3}'] [data-coding-row-new]`;
 				await browser.wait(`document.querySelector(${JSON.stringify(plus)}) !== null`);
 				await browser.click(plus);

@@ -308,7 +308,11 @@ describe("Pi opening with the coding app", { skip: BROWSER_SKIP }, () => {
 				await w.page.open(pathTo([w.pi]));
 				await browser.wait(`location.search === "?app=pi.coding.app"`);
 				// The rail rooted at Pi (on a phone in its drawer).
-				if (viewport.phone) await browser.click("[data-coding-rail-open]");
+				if (viewport.phone) {
+					await browser.click("[data-coding-rail-open]");
+					// The drawer slides in: a tap aimed while it moves lands elsewhere.
+					await browser.settled("[data-coding-drawer]");
+				}
 				await browser.wait(`document.querySelector("[data-coding-rail='${w.pi}']") !== null`);
 				await w.page.open(pathTo([w.pi, w.p3]));
 				await browser.wait(`location.search === "?app=pi.coding.app"`);
