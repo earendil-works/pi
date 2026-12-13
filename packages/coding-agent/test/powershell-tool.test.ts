@@ -6,7 +6,7 @@ import type * as Shell from "../src/utils/shell.ts";
 import { getPowerShellConfig, POWERSHELL_ARGS } from "../src/utils/shell.ts";
 
 const { shellOverride } = vi.hoisted(() => ({
-	shellOverride: { path: undefined as string | undefined, lookups: 0, failLookups: 0 },
+	shellOverride: { path: undefined as string | undefined, lookups: 0 },
 }));
 
 vi.mock("../src/utils/shell.ts", async (importOriginal) => {
@@ -15,10 +15,6 @@ vi.mock("../src/utils/shell.ts", async (importOriginal) => {
 		...actual,
 		getPowerShellConfig: () => {
 			shellOverride.lookups++;
-			if (shellOverride.failLookups > 0) {
-				shellOverride.failLookups--;
-				throw new Error("No PowerShell executable found");
-			}
 			return shellOverride.path
 				? { shell: shellOverride.path, args: [...actual.POWERSHELL_ARGS] }
 				: actual.getPowerShellConfig();
@@ -51,18 +47,17 @@ beforeEach(() => {
 
 afterEach(() => {
 	shellOverride.path = undefined;
-	shellOverride.failLookups = 0;
 	vi.unstubAllEnvs();
 });
 
 describe("powershell resolution", () => {
-	const missingShell = win32.join("Z:\\pi-missing", "pwsh.exe");
 	const execIgnoringFailure = async (operations: ReturnType<typeof createLocalPowerShellOperations>) => {
 		await operations.exec("1", process.cwd(), { onData: () => {} }).catch(() => {});
 	};
 
-	it("resolves PowerShell once per operations instance", async () => {
-		shellOverride.path = missingShell;
+	it("looks PowerShell up once per operations instance while it exists", async () => {
+		// Any existing file works: the command fails, the lookup count is what matters.
+		shellOverride.path = process.execPath;
 		const operations = createLocalPowerShellOperations();
 		await execIgnoringFailure(operations);
 		await execIgnoringFailure(operations);
@@ -72,13 +67,9 @@ describe("powershell resolution", () => {
 		expect(shellOverride.lookups).toBe(2);
 	});
 
-	it("looks up again after a failed lookup", async () => {
-		shellOverride.path = missingShell;
-		shellOverride.failLookups = 1;
+	it("looks PowerShell up again when the one found is gone", async () => {
+		shellOverride.path = win32.join("Z:\\pi-missing", "pwsh.exe");
 		const operations = createLocalPowerShellOperations();
-		await expect(operations.exec("1", process.cwd(), { onData: () => {} })).rejects.toThrow(
-			"No PowerShell executable found",
-		);
 		await execIgnoringFailure(operations);
 		await execIgnoringFailure(operations);
 		expect(shellOverride.lookups).toBe(2);

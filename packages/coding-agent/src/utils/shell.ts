@@ -195,6 +195,19 @@ export function getShellConfig(customShellPath?: string): ShellConfig {
 	return { shell: "sh", args: ["-c"] };
 }
 
+/**
+ * Wrap a shell lookup so it runs again only when the shell it found is gone. A lookup may start `where` or `which`
+ * synchronously (~100 to 250 ms on Windows); checking the found file is one access() call, as `/bin/bash` is checked.
+ * A failed lookup throws and is not kept.
+ */
+export function cacheShellConfig(resolve: () => ShellConfig): () => ShellConfig {
+	let cached: ShellConfig | undefined;
+	return () => {
+		if (!cached || !shellPathExists(cached.shell)) cached = resolve();
+		return cached;
+	};
+}
+
 export const POWERSHELL_ARGS = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"] as const;
 
 /** Resolve PowerShell on Windows, preferring PowerShell 7 when available. */

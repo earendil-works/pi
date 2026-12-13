@@ -723,6 +723,16 @@ describe("Coding Agent Tools", () => {
 			expect(getShellConfigSpy).toHaveBeenCalledWith("/custom/bash");
 		});
 
+		it("should look the shell up once per operations instance while it exists", async () => {
+			const getShellConfigSpy = vi
+				.spyOn(shellModule, "getShellConfig")
+				.mockReturnValue({ shell: process.execPath, args: ["-e", ""] });
+			const ops = createLocalBashOperations();
+			await ops.exec("first", testDir, { onData: () => {} });
+			await ops.exec("second", testDir, { onData: () => {} });
+			expect(getShellConfigSpy).toHaveBeenCalledTimes(1);
+		});
+
 		it("should send commands over stdin when shell resolution requires it", async () => {
 			vi.spyOn(shellModule, "getShellConfig").mockReturnValue({
 				shell: process.execPath,
