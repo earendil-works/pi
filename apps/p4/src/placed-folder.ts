@@ -25,7 +25,7 @@ export async function placedFolder(
 	if (!info.ok) return info;
 	if (info.value.kind !== "directory") return refused("not_directory", `${path} is no folder`, path);
 	const folder = mintedFolder(real.value);
-	// A machine answering no full path for a realpath (a `\\?\` prefix kept) is a machine's bug, said as such.
+	// A machine answering no full path for a realpath is a machine's bug, said as such.
 	if (folder === undefined) return refused("invalid", `the machine spelled ${path} as ${real.value}`, path);
 	return { ok: true, value: folder };
 }

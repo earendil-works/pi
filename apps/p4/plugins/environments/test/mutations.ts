@@ -398,6 +398,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "? undefined : undefined",
 		tests: [`${E}/test/worker.test.ts`],
 	},
+	{
+		rule: "the keeper's place refuses a folder the machine doesn't have",
+		file: `${E}/keeper.ts`,
+		find: "if (placed.ok) return placed.value;",
+		replace: "return placed.ok ? placed.value : (path as never);",
+		tests: ["plugins/sessions/test/session-tools.test.ts"],
+		fails: "a folder missing on the machine refused",
+	},
 ];
 
 await mutate(MUTATIONS);

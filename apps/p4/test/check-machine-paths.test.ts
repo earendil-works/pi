@@ -64,6 +64,7 @@ describe("the machine-paths guard", () => {
 				"plugins/acme/helper.ts:1",
 				"plugins/acme/worker.ts:1",
 			],
+			"the guard's findings",
 		);
 	});
 
@@ -83,7 +84,7 @@ describe("the machine-paths guard", () => {
 			"src/api/v1/shared/ids.ts": "return joined as FolderPath;\n",
 		});
 		t.after(() => rm(root, { recursive: true, force: true }));
-		assert.deepEqual(guard(root), { code: 0, lines: [] });
+		assert.deepEqual(guard(root), { code: 0, lines: [] }, "nothing reported");
 	});
 
 	it("passes p4's own code", () => {

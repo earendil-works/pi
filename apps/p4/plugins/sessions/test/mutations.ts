@@ -949,6 +949,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
 		fails: "the second pick went with the first still out",
 	},
+	{
+		rule: "a move stores and answers the folder placed on its machine",
+		file: `${S}/choice-checks.ts`,
+		find: "return placedLocation(session, location, ctx);",
+		replace: "return location as never;",
+		tests: [`${S}/test/session-tools.test.ts`],
+		fails: "the move answers the placed folder",
+	},
 ];
 
 await mutate(MUTATIONS);

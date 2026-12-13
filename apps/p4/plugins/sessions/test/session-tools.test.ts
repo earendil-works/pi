@@ -271,7 +271,11 @@ describe("moving the session with edit", () => {
 		const moved = (await script(
 			`return await tools.pi__sessions__session__edit({ location: { folder: ${typed} } });`,
 		)) as { location: unknown; note: string };
-		assert.equal(moved.note, `You'll work in ${folder} on This device from your next run (after this answer).`);
+		assert.equal(
+			moved.note,
+			`You'll work in ${folder} on This device from your next run (after this answer).`,
+			"the move answers the placed folder",
+		);
 		const location = { machine: before.machine, folder };
 		assert.deepEqual(moved.location, location);
 		assert.deepEqual(await stored(), { location, main: location }, "the default and the main conversation");

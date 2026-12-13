@@ -170,7 +170,7 @@ describe("the folder target", () => {
 		assert.equal(outcome(await open("Backups")), "invalid notAbsolute");
 		assert.equal(outcome(await open("c:\\users\\ann\\.pi\\p4\\backups")), "invalid insidePiData");
 		const result = await open("D:\\Backups\\");
-		assert.ok(result.kind === "open");
+		assert.ok(result.kind === "open", "a drive's folder with a trailing separator opens, joined");
 		await result.target.deleteSession(ids.session("s1"), context);
 		assert.deepEqual(removed, ["D:\\Backups\\s1"]);
 	});

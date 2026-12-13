@@ -54,7 +54,7 @@ describe("a typed path, placed", () => {
 	it("is a link's target, so a link to a folder and the folder place alike", async () => {
 		const target = await folder("target");
 		await symlink(target, join(root, "link"), "dir");
-		assert.equal(await placed(join(root, "link")), target);
+		assert.equal(await placed(join(root, "link")), target, "a link places as its target");
 	});
 
 	it("keeps CJK names and an ideographic space as the disk does", async () => {
@@ -63,11 +63,25 @@ describe("a typed path, placed", () => {
 	});
 
 	it("refuses a missing folder, a file, and a path that is not full", async () => {
-		assert.equal(await placed(join(root, "missing")), "refused not_found");
+		assert.equal(await placed(join(root, "missing")), "refused not_found", "a missing folder refused");
 		await writeFile(join(root, "file.txt"), "x");
-		assert.equal(await placed(join(root, "file.txt")), "refused not_directory");
-		assert.equal(await placed("relative/path"), "refused invalid");
+		assert.equal(await placed(join(root, "file.txt")), "refused not_directory", "a file refused");
+		assert.equal(await placed("relative/path"), "refused invalid", "a relative path refused");
 		assert.equal(isFullPath("relative/path"), false);
+	});
+
+	it("refuses what a machine answers that is no full path (a machine's bug, never a placed folder)", async () => {
+		// A stand-in machine whose realpath answers a relative path.
+		const odd = {
+			canonicalPath: async () => ({ ok: true, value: "relative" }),
+			fileInfo: async () => ({ ok: true, value: { kind: "directory" } }),
+		} as unknown as NodeExecutionEnv;
+		const answer = await placedFolder(odd, "/x", context);
+		assert.equal(
+			answer.ok ? answer.value : answer.error.code,
+			"invalid",
+			"a machine's answer that is no full path refused",
+		);
 	});
 });
 
