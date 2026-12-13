@@ -8,9 +8,9 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
-import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
+import { DESKTOP, ids, PHONE, targetPath, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandInPlace } from "@earendil-works/p4/v1/testing/page";
-import { targetPath, useRoute, useSheet } from "@earendil-works/p4/v1/web";
+import { useRoute, useSheet } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { codingRoute, SETTINGS as SETTINGS_ROUTE } from "../app-route.ts";
 import { CodingApp, Project } from "../contract.ts";

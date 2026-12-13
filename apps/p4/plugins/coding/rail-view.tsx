@@ -31,10 +31,12 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 	// Whether the add sheet is open at the root.
 	const [adding, setAdding] = useState(false);
 	const newSession = useNewSession();
+	// The root's facts: whether the reader may make anything there ("+ New").
+	const root = model.source.useFacts(model.root);
 	return (
 		<nav aria-label={t("rail")} className={styles.rail} data-coding-rail={model.root}>
 			<div className={styles.top}>
-				{model.offersAny(model.root) ? (
+				{model.offersAny(root) ? (
 					<button
 						className={styles.plainRow}
 						data-coding-new=""

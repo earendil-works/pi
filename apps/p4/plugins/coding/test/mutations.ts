@@ -409,10 +409,11 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a level's rows are kept while its held level is",
 		file: `${C}/rail-model.ts`,
-		find: "\tif (\n\t\tkept !== undefined &&\n\t\tkept.showThings === showThings &&\n\t\tkept.thingName === inputs.thingName &&\n\t\tkept.grouping === inputs.grouping\n\t)\n\t\treturn kept.level;\n",
+		find: "\tif (kept !== undefined) return kept;\n",
 		replace: "",
 		tests: MODEL,
 	},
+
 	{
 		rule: "4b things here and from above apart, the hidden ones apart",
 		file: `${C}/rail-model.ts`,
@@ -428,12 +429,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/open-dialog.test.ts`],
 	},
 	{
-		rule: "4b a menu holds the levels its row needs that no level holds",
-		file: `${C}/rail-data.tsx`,
-		find: "const menuNeeds = needs.filter((needed) => !levels.has(needed.at(-1)!));",
-		replace: "const menuNeeds = NO_NEEDS;",
+		rule: "4b a menu holds the levels its row needs while it is open",
+		file: `${C}/rail-menu.tsx`,
+		find: "const own = menus.source.useFacts(held ? levels.own : undefined);",
+		replace: "const own = menus.source.useFacts(undefined);",
 		tests: [`${C}/test/rail-view.test.ts`],
 	},
+
 	{
 		rule: "ERNDL-1592 a level lists its sessions, newest first, before its places",
 		file: `${C}/rail-model.ts`,
@@ -444,81 +446,76 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1592 a level's things come after its sessions and places",
 		file: `${C}/rail-sections.tsx`,
-		find: "\t\t\t\t{level.places.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n\t\t\t\t{level.things === undefined ? null : <ThingRows model={model} things={level.things} />}\n",
+		find: "\t\t\t\t{level.places.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n\t\t\t\t{model.showThings && held.present ? (\n\t\t\t\t\t<LevelThingRows model={model} path={held.path} workspace={level.workspace} />\n\t\t\t\t) : null}\n",
 		replace:
-			"\t\t\t\t{level.things === undefined ? null : <ThingRows model={model} things={level.things} />}\n\t\t\t\t{level.places.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n",
+			"\t\t\t\t{model.showThings && held.present ? (\n\t\t\t\t\t<LevelThingRows model={model} path={held.path} workspace={level.workspace} />\n\t\t\t\t) : null}\n\t\t\t\t{level.places.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n",
 		tests: [`${C}/test/rail-view.test.ts`],
 	},
+
 	{
-		rule: "4b a dialog keeps its row's menu open while it is",
+		rule: "4b a dialog keeps its row's levels held while it is open",
 		file: `${C}/rail-menu.tsx`,
-		find: "\t\tif (dialog === undefined) return;\n\t\topener.current.openMenu(row);",
-		replace: "\t\tif (dialog === undefined) return;",
+		find: "const held = open || dialog !== undefined;",
+		replace: "const held = open;",
 		tests: [`${C}/test/rail-view.test.ts`],
 	},
+
 	{
-		rule: "4b no link while a held level on the way isn't known",
-		file: `${C}/rail-model.ts`,
-		find: "return held.opensWith === undefined ? UNKNOWN : held.opensWith;",
-		replace: "return held.opensWith ?? null;",
-		tests: MODEL,
-	},
-	{
-		rule: "4b no link while the tree is about to hold the row's own level",
-		file: `${C}/rail-model.ts`,
-		find: "if (held === undefined) return treeHolds(row.path, row.path.length - 1, rootIndex, inputs) ? UNKNOWN : null;",
-		replace: "if (held === undefined) return null;",
-		tests: MODEL,
-	},
-	{
-		rule: "4b a folded level's children are not followed",
+		rule: "4b a folded level's children are not followed: an open level its row holds watches them",
 		file: `${C}/rail-data.tsx`,
-		find: "const hold = useWorkspace(workspace, NO_FOLLOW);",
-		replace: 'const hold = useWorkspace(workspace, { follow: ["children"] });',
+		find: "const hold = useWorkspace(workspace, INFO_MAKES);",
+		replace: 'const hold = useWorkspace(workspace, ["info", "makes", "children"]);',
 		tests: [`${C}/test/rail-data.test.ts`],
 	},
+
 	{
-		rule: "4b a level and its listing stay one object while both are",
+		rule: "4b a level's facts stay one object while what the rail reads of them stays",
 		file: `${C}/rail-data.tsx`,
-		find: "const level = kept?.listed === listed ? kept.level : { ...held.level, things: listed };",
-		replace: "const level = { ...held.level, things: listed };",
+		find: "\t\t[kind, name, opensWith, present, makes, may],\n",
+		replace: "\t\t[kind, name, opensWith, present, makes, may, info],\n",
 		tests: [`${C}/test/rail-data.test.ts`],
 	},
+
 	{
 		rule: "a place row's own Opens with names the app its tap opens",
 		file: `${C}/rail-model.ts`,
-		find: 'return appOfLink(inputs.choice, { kind: "workspace", workspace: row.workspace }, own, inputs.apps);',
-		replace: "return inputs.choice;",
+		find: 'if (own?.kind !== "app" || inputs.apps?.byId.has(own.app) !== true) return undefined;',
+		replace: 'if (own?.kind !== "app") return undefined;',
 		tests: MODEL,
 	},
+
 	{
-		rule: "ERNDL-1550 a row's icon reads its own Opens with as its link does (the open menu's level too)",
+		rule: "a place row's mark reads its own facts",
 		file: `${C}/rail-model.ts`,
-		find: "const held = inputs.levels.get(row.workspace) ?? inputs.menuLevels.get(row.workspace);",
-		replace: "const held = inputs.levels.get(row.workspace);",
+		find: "const app = holdsOwn(row) ? ownApp(own?.opensWith ?? null, inputs) : undefined;",
+		replace: "const app = holdsOwn(row) ? ownApp(null, inputs) : undefined;",
 		tests: MODEL,
 	},
+
 	{
 		rule: "a session or a thing below a place opening with another app stays in the app drawing the rail",
 		file: `${C}/rail-model.ts`,
-		find: '\tif (row.kind === "thing" || row.workspaceKind === SessionWorkspace.name) return null;\n',
-		replace: "",
+		find: "const away = row.workspaceKind === SessionWorkspace.name ? undefined : ownApp(own.opensWith, inputs);",
+		replace: "const away = ownApp(own.opensWith, inputs);",
 		tests: MODEL,
 	},
+
 	{
 		rule: "4b a thing the reader only manages opens its Settings face",
 		file: `${C}/rail-model.ts`,
-		find: "return row.letIn ? targetPath(row.path, target, to) : targetPath(row.path, target, to, SETTINGS_PIECE);",
-		replace: "return targetPath(row.path, target, to);",
+		find: 'linkOf: (row) => inputs.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS : undefined),',
+		replace: "linkOf: (row) => inputs.href(targetOf(row)),",
 		tests: MODEL,
 	},
+
 	{
 		rule: "Open in Coding only where the row's tap leaves the coding app",
 		file: `${C}/rail-model.ts`,
-		find: "const openIn = tap.app !== inputs.choice.app ? inputs.choice : undefined;",
-		replace: "const openIn = inputs.choice;",
+		find: "const shown = away === undefined ? undefined : appOf(inputs.choice.app, inputs);",
+		replace: "const shown = appOf(inputs.choice.app, inputs);",
 		tests: MODEL,
 	},
+
 	{
 		rule: "a phone's × on the shown view shows the transcript (in a browser)",
 		file: `${C}/area-moves.ts`,
@@ -536,24 +533,27 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a session's menu waits for its own Workspace",
 		file: `${C}/rail-model.ts`,
-		find: "if (own?.may === undefined || own.makes === undefined) return LOADING;",
+		find: "if (own === undefined || (!isRoot && parent === undefined)) return LOADING;",
 		replace: "if (own === undefined) return NO_ITEMS;",
 		tests: MODEL,
 	},
+
 	{
 		rule: "4b Rename by the row's own tick",
 		file: `${C}/rail-model.ts`,
-		find: "if (own.may.rename && row.workspaceKind !== Pi.name)",
-		replace: "if (true)",
+		find: "if (rename !== undefined && row.workspaceKind !== Pi.name)",
+		replace: "if (row.workspaceKind !== Pi.name)",
 		tests: MODEL,
 	},
+
 	{
 		rule: "4b Move, Archive and Remove by the parent's Move",
 		file: `${C}/rail-model.ts`,
-		find: "if (!isRoot && parent!.may!.move) {",
-		replace: "if (!isRoot) {",
+		find: "const move = isRoot ? undefined : parent?.may.move;",
+		replace: "const move = isRoot ? undefined : own.may.move;",
 		tests: MODEL,
 	},
+
 	{
 		rule: "4b no Share on the root",
 		file: `${C}/rail-model.ts`,
@@ -564,10 +564,11 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a thing the reader isn't let in on is never moved",
 		file: `${C}/rail-model.ts`,
-		find: "if (here && may.move && !row.fixed && row.letIn)",
-		replace: "if (here && may.move && !row.fixed)",
+		find: "if (here && move !== undefined && !row.fixed && row.letIn)",
+		replace: "if (here && move !== undefined && !row.fixed)",
 		tests: MODEL,
 	},
+
 	{
 		rule: "4b plugin items only where they apply",
 		file: `${C}/rail-model.ts`,
@@ -578,17 +579,20 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b + New only where makes offers something",
 		file: `${C}/rail-model.ts`,
-		find: "(heldOf(row.workspace)?.makes?.length ?? 0) > 0,",
-		replace: "true,",
+		find: "newIn: (row, own) => holdsOwn(row) && (own?.makes.length ?? 0) > 0,",
+		replace: "newIn: (row) => holdsOwn(row),",
 		tests: MODEL,
 	},
+
 	{
 		rule: "4b no ⚙ on a session",
 		file: `${C}/rail-model.ts`,
-		find: 'row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name',
-		replace: 'row.kind === "workspace" && row.presence.kind === "present"',
+		find: 'row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name\n\t\t\t\t? inputs.href(targetOf(row), SETTINGS)',
+		replace:
+			'row.kind === "workspace" && row.presence.kind === "present"\n\t\t\t\t? inputs.href(targetOf(row), SETTINGS)',
 		tests: MODEL,
 	},
+
 	{
 		rule: "4b a repeated id is reported and dropped",
 		file: `${C}/registries.ts`,
@@ -647,11 +651,12 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "4b a level's things are held only while it is expanded",
-		file: `${C}/rail-data.tsx`,
-		find: "listThings={showThings && open && !inert}",
-		replace: "listThings={showThings && !inert}",
+		file: `${C}/rail-sections.tsx`,
+		find: "\tif (!model.folds(row) || !model.expanded(row.workspace)) return null;\n",
+		replace: "\tif (!model.folds(row)) return null;\n",
 		tests: [`${C}/test/rail-data.test.ts`],
 	},
+
 	{
 		rule: "4b a row's line draws again only for its own change",
 		file: `${C}/rail-row-view.tsx`,
@@ -660,12 +665,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/rail-data.test.ts`],
 	},
 	{
-		rule: "4b a plugin section's Hold is rendered by the frame",
-		file: `${C}/rail-data.tsx`,
-		find: "section.Hold === undefined ? null : <section.Hold key={section.id} root={root} />,",
-		replace: "null,",
-		tests: [`${C}/test/rail-view.test.ts`],
+		rule: "the phone's drawer keeps the rail mounted while closed",
+		file: `${C}/app-frame.tsx`,
+		find: "<Drawer.Portal keepMounted>",
+		replace: "<Drawer.Portal>",
+		tests: [`${C}/test/rail-view.test.ts`, `${C}/test/rail-data.test.ts`],
 	},
+
 	{
 		rule: "ERNDL-1547: the agents' project make passes `private` on: Private in its make's commit when asked",
 		file: `${C}/worker.ts`,
@@ -677,15 +683,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "things-decisions 235: Hide on every thing from above, an override kind's too",
 		file: `${C}/rail-model.ts`,
-		find: "if (!here && may.hide)",
-		replace: "if (!here && may.hide && row.hidden)",
+		find: "if (!here && hide !== undefined)",
+		replace: "if (!here && hide !== undefined && row.hidden)",
 		tests: MODEL,
 	},
+
 	{
 		rule: "a tap in Things · N opens the thing in the session's area, in the view its row picks",
 		file: `${C}/session-things.tsx`,
-		find: 'const view = face === undefined || face.kind === "view";',
-		replace: "const view = face === undefined;",
+		find: 'const view = to === undefined || to.kind === "view";',
+		replace: "const view = to === undefined;",
 		tests: [`${C}/test/open-area.test.ts`],
 		fails: "~thing/",
 	},

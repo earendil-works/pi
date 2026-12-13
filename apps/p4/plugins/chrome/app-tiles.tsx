@@ -20,12 +20,12 @@ export function AppTilesPart() {
 
 /** The tiles of `page`'s switcher, but for the app drawing it. */
 function Tiles({ page }: { readonly page: PageShown }) {
-	const drawing = page.kind === "app" ? page.app.app : undefined;
-	const entries = useSwitcherEntries(page).filter((entry) => entry.app.app !== drawing);
+	const drawing = page.kind === "app" ? page.app.id : undefined;
+	const entries = useSwitcherEntries(page).filter((entry) => entry.app.id !== drawing);
 	return (
 		<Grid.Root data-app-tiles="">
 			{entries.map((entry) => (
-				<Grid.Item key={entry.app.app} span={{ base: 6, xSmall: 4, small: 3, large: 2 }}>
+				<Grid.Item key={entry.app.id} span={{ base: 6, xSmall: 4, small: 3, large: 2 }}>
 					<Tile entry={entry} href={entry.href} />
 				</Grid.Item>
 			))}
@@ -36,10 +36,10 @@ function Tiles({ page }: { readonly page: PageShown }) {
 /** One tile: the app's icon and title; a link at `href` (its entry's). */
 function Tile({ entry, href }: { readonly entry: SwitcherEntry; readonly href: string }) {
 	const text = useMessageText();
-	const { Icon } = entry.app;
+	const { icon: Icon } = entry.app;
 	return (
 		<Card
-			data-app-tile={entry.app.app}
+			data-app-tile={entry.app.id}
 			// biome-ignore lint/a11y/useAnchorContent: Elanor's Card renders its children (the icon, the title) inside it.
 			render={<a href={href} />}
 		>

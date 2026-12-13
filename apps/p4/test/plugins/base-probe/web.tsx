@@ -8,7 +8,8 @@
 // reader of `useNarrowViewport`, rendering again on a click, and unmounted), `links` (links the base's listener follows
 // or leaves to the browser: to an address of the page's own, under the link base, prevented by a handler, with a
 // target, a download, a fragment of this page, elsewhere, to a plugin's or the base's route, one its own handler
-// removes, an editable one, one targeting `_SELF`, and an Elanor menu's link item that closes on a click). Test code:
+// removes, an editable one, one targeting `_SELF`, and an Elanor menu's link item that closes on a click), `unused` (a
+// reader of a member it never uses, unmounted on a click). Test code:
 // plain elements where Elanor's would add nothing to what is tested.
 
 import { Menu } from "@earendil-works/elanor-react";
@@ -70,6 +71,7 @@ function BaseProbe() {
 			{probe === "sheets" && <SheetsProbe />}
 			{probe === "host" && <HostProbe />}
 			{probe === "held" && <HeldProbe />}
+			{probe === "unused" && <UnusedProbe />}
 			{probe === "hosts" && <HostsProbe />}
 			{probe === "refused" && <RefusedProbe />}
 			{probe === "viewport" && <ViewportProbe />}
@@ -246,6 +248,28 @@ function HeldProbe() {
 			{shown && <HeldCounter name="second" />}
 		</>
 	);
+}
+
+/**
+ * A reader of `Counter { id: "y" }` reading `made` and never using it, shown until `[data-unused-unmount]` is clicked:
+ * its hold's state alone shows (`data-unused`), so the read member is reported when it unmounts or the page hides.
+ */
+function UnusedProbe() {
+	const [shown, setShown] = useState(true);
+	return (
+		<>
+			<button type="button" data-unused-unmount onClick={() => setShown(false)}>
+				unmount
+			</button>
+			{shown ? <UnusedReader /> : null}
+		</>
+	);
+}
+
+/** Reads `made` and uses nothing of the hold but its state. */
+function UnusedReader() {
+	const hold = useHeld(Counter, { id: "y" }, MADE);
+	return <p data-unused={hold.kind} />;
 }
 
 /** `Counter { id: "x" }` through `useHeld`: how many objects the server made. */

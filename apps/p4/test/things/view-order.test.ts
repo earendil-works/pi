@@ -30,9 +30,9 @@ import {
 /** A view entry with `view` as its id. */
 function entry<P>(view: string, nests = true): HostedEntry<P> {
 	return {
-		view: ids.view(view),
+		id: ids.view(view),
 		title: { namespace: "test", key: view, params: [] },
-		View: () => null,
+		component: () => null,
 		route: undefined,
 		area: "main",
 		nests,
@@ -52,7 +52,7 @@ const OWN = { ...entry<never>("test.own"), kinds: undefined } as WorkspaceEntry;
 
 /** The all-workspace views `entries`, as the registry composes them. */
 function wideOf(entries: readonly WorkspaceEntry[]): RegisteredWorkspaceViews {
-	return registeredWorkspaceViews(new Map(entries.map((value) => [value.view, { value, plugin: "test" }])));
+	return registeredWorkspaceViews(new Map(entries.map((value) => [value.id, { value, plugin: "test" }])));
 }
 
 /** A workspace's facts (of kind `test.kind`), `over` replacing some. */
@@ -68,8 +68,8 @@ function facts(over: Partial<WorkspaceFacts> = {}): WorkspaceFacts {
 }
 
 /** The id an order picked, `settings` or `none`. */
-function picked(ordered: { readonly kind: string; readonly entry?: { readonly view: string } }): string {
-	return ordered.entry?.view ?? ordered.kind;
+function picked(ordered: { readonly kind: string; readonly entry?: { readonly id: string } }): string {
+	return ordered.entry?.id ?? ordered.kind;
 }
 
 describe("the order of a workspace at the page level", () => {
@@ -116,11 +116,11 @@ describe("the view choices", () => {
 	it("offers its kind's own views, those offered on its kind, those on every kind, each id once", () => {
 		const offered = workspaceChoices(facts({ own: [OWN, WIDE] }), "page");
 		assert.deepEqual(
-			offered.map(({ view }) => view),
+			offered.map(({ id }) => id),
 			["test.own", "test.wide", "test.for-kind", "test.solo"],
 		);
 		assert.deepEqual(
-			workspaceChoices(facts(), "tab").map(({ view }) => view),
+			workspaceChoices(facts(), "tab").map(({ id }) => id),
 			["test.own", "test.for-kind", "test.wide"],
 		);
 	});

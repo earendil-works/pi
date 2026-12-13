@@ -11,7 +11,6 @@ export const CounterView = counterPlugin.view("counter");
 export const CounterKind = counterPlugin.thing("counter", {
 	version: 1,
 	make: { atLeast: editor },
-	views: [CounterView],
 	state: { count: int() },
 	methods: {
 		/** Adds one to the count. */

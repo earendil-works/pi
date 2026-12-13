@@ -11,7 +11,12 @@ const messages = testTilesPlugin.messages({ en: { tiles: "Tiles" } });
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	appView(self, { app: testTilesPlugin.app("app"), title: messages.message("tiles"), Icon: AppsIcon, View: Tiles });
+	appView(self, {
+		id: testTilesPlugin.app("app"),
+		title: messages.message("tiles"),
+		icon: AppsIcon,
+		component: Tiles,
+	});
 });
 
 /** The page's tiles. */

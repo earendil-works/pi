@@ -12,7 +12,6 @@ import {
 	useMessages,
 	useNames,
 	useNarrowViewport,
-	useWatch,
 	useWorkspace,
 	WorkspaceTitle,
 } from "@earendil-works/p4/v1/web";
@@ -78,10 +77,13 @@ export function PlaceSettings({ workspace }: { readonly workspace: WorkspaceId }
 	);
 }
 
+/** What a place's header reads of it. */
+const INFO = ["info"] as const;
+
 /** A place's header row (`MainHeader`): its name (renamed in place while its Settings show) and its gear. */
 export function PlaceHeader({ workspace }: { readonly workspace: WorkspaceId }) {
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const held = useWorkspace(workspace, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	const settings = useContext(SettingsRoute).shown;
 	const names = useNames();
 	return (

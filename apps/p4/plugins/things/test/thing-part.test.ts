@@ -1,8 +1,9 @@
 // A kind's parts embedded (`thing-part.ts`): `ThingPart` finds the thing's kind where it sits (`useLocate`, the World's
 // over the real store) and renders that kind's part as its plugin registered it (notes' Settings and its view, holding
 // the thing as the person; the Settings part without its writes when `readOnly`); nothing for a part the kind doesn't
-// have, a bare row, or a thing not located; `part` typed by a given kind's declared views. `KindMake` renders a kind's
-// make step and hands its input on. Browser cases skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// have (a view id its kind's page doesn't register), a bare row, or a thing not located; `part` is `"Settings"`,
+// `"Status"` or any view id (kinds declare no view ids: the page's registration is the one list). `KindMake` renders a
+// kind's make step and hands its input on. Browser cases skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -14,12 +15,11 @@ import type { ThingPartProps } from "@earendil-works/p4/v1/web";
 const PLUGINS = ["test/plugins/lists-probe"];
 
 describe("ThingPart's part, typed", () => {
-	it("takes Settings or one of the kind's declared views", () => {
-		const parts: ThingPartProps<typeof NotesKind>["part"][] = ["Settings", NotesView];
-		// @ts-expect-error a view notes doesn't declare
-		const other: ThingPartProps<typeof NotesKind>["part"] = "notes.other";
-		const untyped: ThingPartProps["part"] = ids.view("any.view");
-		assert.deepEqual([parts.length, other, untyped], [2, "notes.other", "any.view"]);
+	it("takes Settings, Status or any view id: a typo renders an empty part, as a wrong id does at runtime", () => {
+		const parts: ThingPartProps["part"][] = ["Settings", "Status", NotesView, ids.view("any.view"), "notes.other"];
+		// @ts-expect-error a part is text
+		const wrong: ThingPartProps["part"] = 1;
+		assert.deepEqual([parts.length, wrong], [5, 1]);
 	});
 });
 

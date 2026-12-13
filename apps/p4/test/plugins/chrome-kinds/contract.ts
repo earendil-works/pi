@@ -21,7 +21,6 @@ export const CardKind = chromeKindsPlugin.thing("card", {
 	make: { atLeast: "editor" },
 	implements: ShapeV1,
 	version: 1,
-	views: [chromeKindsPlugin.view("front"), chromeKindsPlugin.view("poster")],
 	ticks: {},
 });
 

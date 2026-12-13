@@ -14,21 +14,21 @@ import { McpServerMake } from "./server-make.tsx";
 import { McpServerSettings, McpServerStatus } from "./server-settings.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: mcpPlugin.name, title: messages.message("plugin"), Icon: LanIcon });
+	pluginTitle(self, { plugin: mcpPlugin.name, title: messages.message("plugin"), icon: LanIcon });
 	thingPage(self, McpServerKind, {
 		title: messages.message("kindTitle"),
-		Icon: LanIcon,
+		icon: LanIcon,
 		views: [],
-		Make: McpServerMake,
-		Settings: McpServerSettings,
-		Status: McpServerStatus,
+		make: { component: McpServerMake },
+		settings: { component: McpServerSettings },
+		status: { component: McpServerStatus },
 	});
 	thingPage(self, McpFilesKind, {
 		title: messages.message("filesTitle"),
-		Icon: DataObjectIcon,
+		icon: DataObjectIcon,
 		views: [],
-		Make: McpFilesMake,
-		Settings: McpFilesSettings,
+		make: { component: McpFilesMake },
+		settings: { component: McpFilesSettings },
 		hiddenLine: messages.message("filesHidden"),
 	});
 	self.contribute(Translations, messages.translations);

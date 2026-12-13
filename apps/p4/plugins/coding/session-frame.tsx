@@ -17,21 +17,20 @@
 // conversation's answers mark the session read. Archived or gone for the reader, it is "Not available" in place, the
 // address kept. Placed by another app (`SessionFrame`, `contract.web.ts`: `PlacedSessionFrame`), the frame keeps its
 // focused view and conversation in its own state, never the address (no history step: Back is the placing app's), and
-// its gear opens the session's Settings face where moves go (the page's view host). The header goes to the window's
+// its gear opens the session's Settings face where moves go (`useLinks().open`). The header goes to the window's
 // title bar, a placed frame's to the frame's own top (`MainHeader`, `HeaderPlace`).
 
 import { Skeleton } from "@earendil-works/elanor-react";
-import { type SessionId, type Workspace, withTicks } from "@earendil-works/p4/v1";
+import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
+	ErrorLine,
 	NotAvailable,
-	type ThingHold,
 	useHeld,
 	useHostedRoute,
-	useLive,
+	useLinks,
 	useRegistry,
-	useViewHost,
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
@@ -58,7 +57,7 @@ import type { SessionFrameProps } from "./contract.web.ts";
 import { HeaderPlace } from "./main-header.tsx";
 import { useMarkRead } from "./mark-read.ts";
 import { SessionArea } from "./session-area.tsx";
-import { SessionHeader } from "./session-header.tsx";
+import { SessionHeader, type SessionInfo } from "./session-header.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
 import { SessionThings, useSessionThings } from "./session-things.tsx";
 import { SettingsRoute } from "./settings-route.tsx";
@@ -73,16 +72,16 @@ export function PlacedSessionFrame({ session }: SessionFrameProps) {
 function Placed({ session }: SessionFrameProps) {
 	const [piece, setPiece] = useState<readonly string[]>([]);
 	const route = useHostedRoute(codingRoute, piece, setPiece);
-	const host = useViewHost();
+	const links = useLinks();
 	// The gear opens the session's Settings face where moves go (the placing app's Settings piece, else the base's face):
 	// it never shows in the frame, so there is nothing to close.
 	const settings = useMemo(
 		() => ({
 			shown: false,
-			open: () => host.openTarget({ kind: "workspace", workspace: session }, { kind: "settings" }),
+			open: () => links.open({ kind: "workspace", workspace: session }, SETTINGS),
 			close: () => {},
 		}),
-		[host, session],
+		[links, session],
 	);
 	return (
 		<SettingsRoute.Provider value={settings}>
@@ -95,6 +94,11 @@ function Placed({ session }: SessionFrameProps) {
 	);
 }
 
+const SETTINGS = { kind: "settings" } as const;
+
+/** What the frame reads of the session's workspace: its header's name and row facts. */
+const INFO = ["info"] as const;
+
 /** Session `session`'s frame over the app's `route` (the conversation it is bound to, its area's focused view). */
 export function RoutedSessionFrame({
 	session,
@@ -103,7 +107,7 @@ export function RoutedSessionFrame({
 	readonly session: SessionId;
 	readonly route: ViewRoute<CodingRoute>;
 }) {
-	const held = useWorkspace(session);
+	const held = useWorkspace(session, INFO);
 	const entries = useRegistry(SessionParts);
 	const parts = useMemo(() => (entries === undefined ? undefined : frameParts(entries)), [entries]);
 	// The session's main conversation (A's `main`; the transcript loads until A answers it): a switch of the session's
@@ -113,7 +117,7 @@ export function RoutedSessionFrame({
 	const named = conversationOf(route.value);
 	const bound = named === main ? null : named;
 	const area = useStoredGrid(areaGridKey(session, bound), { parse: parseAreaGrid, initial: FRESH_AREA });
-	const denied = held.kind === "denied";
+	const denied = held.kind === "unavailable";
 	const [, , drop] = area;
 	// Met archived or gone for the reader: its stored area goes (the record of a session never met again, and a
 	// subagent's area not shown then, are bounded by the grid store's eviction).
@@ -121,12 +125,13 @@ export function RoutedSessionFrame({
 		if (denied) drop();
 	}, [denied, drop]);
 	if (denied) return <NotAvailable />;
+	if (held.kind === "failed") return <ErrorLine text={held.error} />;
 	if (parts === undefined) return <Skeleton data-coding-frame-loading="" />;
 	return (
 		<FrameBody
 			area={area}
 			bound={bound}
-			held={held}
+			info={held.kind === "ready" ? held.held.data.info : undefined}
 			// Each conversation's view starts over: its own area, header and composer.
 			key={bound ?? ""}
 			main={main}
@@ -149,13 +154,16 @@ function conversationOf(route: CodingRoute): ConversationKey | null {
 	}
 }
 
+/** The conversation's hold reads nothing: only whether the reader may Send. */
+const NO_READ = [] as const;
+
 /**
  * The frame of a session the reader may see, bound to conversation `bound` (`null`: the main one, `main` once A
  * answers it), with the registry's `parts` there and that conversation's stored `area`.
  */
 function FrameBody({
 	session,
-	held,
+	info,
 	parts,
 	route,
 	bound,
@@ -163,7 +171,8 @@ function FrameBody({
 	area,
 }: {
 	readonly session: SessionId;
-	readonly held: ThingHold<typeof Workspace>;
+	/** The session's info, once its hold answered. */
+	readonly info: SessionInfo | undefined;
 	readonly parts: FrameParts;
 	readonly route: ViewRoute<CodingRoute>;
 	readonly bound: ConversationKey | null;
@@ -179,8 +188,8 @@ function FrameBody({
 	const shown = bound ?? main;
 	const subagent = bound !== null;
 	// The same reference the transcript and the composer hold (`useHeld`): Send gives the composer, so the Quote.
-	const feed = useLive(useHeld(AgentConversation, shown === undefined ? undefined : { session, conversation: shown }));
-	const writes = withTicks(feed, "send") !== undefined;
+	const feed = useHeld(AgentConversation, shown === undefined ? undefined : { session, conversation: shown }, NO_READ);
+	const writes = feed.kind === "ready" && feed.held.can.send !== undefined;
 	const { act } = moves;
 	const open = useCallback<OpenConversation>(
 		(conversation) => act.conversation(conversation === main ? null : conversation),
@@ -224,8 +233,8 @@ function FrameBody({
 						session={session}
 						side={parts.toggles}
 						subagent={subagent}
+						info={info}
 						things={moves.narrow ? undefined : thingsButton}
-						workspace={held}
 					/>
 					<SessionArea
 						conversation={shown}

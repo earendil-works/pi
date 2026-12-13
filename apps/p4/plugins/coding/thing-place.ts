@@ -4,7 +4,8 @@
 
 import type { ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ThingPlace } from "@earendil-works/p4/v1";
-import { useHeldOutcome, useLive, useRefState, useWatch } from "@earendil-works/p4/v1/web";
+import { useHeld } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 
 /** Where `thing` lives for the reader: loading, denied (gone, archived, not let in: one answer), or its workspace. */
 export type Placed =
@@ -16,18 +17,27 @@ const LOADING: Placed = { kind: "loading" };
 
 const DENIED: Placed = { kind: "denied" };
 
-/** Where `thing` lives for the reader (see `Placed`), through the page's one reference to its `ThingPlace`. */
+/** What the place's hold reads. */
+const WORKSPACE = ["workspace"] as const;
+
+/**
+ * Where `thing` lives for the reader (see `Placed`), through the page's one reference to its `ThingPlace`: one answer
+ * per place, so a memo keyed on it runs again only when the thing moved.
+ */
 export function useThingPlace(thing: ThingId): Placed {
-	const outcome = useHeldOutcome(ThingPlace, { thing });
-	const ref = outcome.kind === "held" ? outcome.ref : undefined;
-	const state = useRefState(ref);
-	const live = useLive(ref);
-	const workspace = useWatch(live?.workspace);
-	if (outcome.kind === "refused") return DENIED;
-	// The frame that denies carries no place (`""`): never shown as one.
-	if (live !== undefined && workspace !== undefined) return workspace === "" ? DENIED : { kind: "ready", workspace };
-	// A transient failure retries and one waiting is woken: both still load; a denial or an end does not.
-	if (state?.kind === "ended") return DENIED;
-	if (state?.kind === "failed" && state.cause.kind !== "transient" && state.cause.kind !== "waiting") return DENIED;
-	return LOADING;
+	const hold = useHeld(ThingPlace, { thing }, WORKSPACE);
+	const workspace = hold.kind === "ready" ? hold.held.data.workspace : undefined;
+	return useMemo((): Placed => {
+		switch (hold.kind) {
+			case "loading":
+				return LOADING;
+			// A hold the host refused or a broken object places nothing: as denied.
+			case "unavailable":
+			case "failed":
+				return DENIED;
+			case "ready":
+				// The frame that denies carries no place (`""`): never shown as one.
+				return workspace === undefined || workspace === "" ? DENIED : { kind: "ready", workspace };
+		}
+	}, [hold.kind, workspace]);
 }

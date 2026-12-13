@@ -7,6 +7,38 @@ import { type Mutation, mutate } from "./mutate.ts";
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "a hook call's data records each member got",
+		file: "src/api/v1/web/read-tracker.ts",
+		find: "touched.add(member);",
+		replace: "void member;",
+		tests: ["test/read-tracker.test.tsx"],
+		fails: "no warning for a member used",
+	},
+	{
+		rule: "only a member some ready answer offered is reported",
+		file: "src/api/v1/web/read-tracker.ts",
+		find: "for (const member of Object.keys(data)) this.#offered.add(member);",
+		replace: "",
+		tests: ["test/read-tracker.test.tsx"],
+		fails: "one warning for the member never used",
+	},
+	{
+		rule: "a hook call's wrapper is the same while its answer is",
+		file: "src/api/v1/web/read-tracker.ts",
+		find: "(hold === this.#answers[at] ? this.#wrapped[at]! : this.#wrapOne(hold))",
+		replace: "this.#wrapOne(hold)",
+		tests: ["test/read-tracker.test.tsx"],
+		fails: "the same array for the same answers",
+	},
+	{
+		rule: "a remount in one commit checks nothing",
+		file: "src/api/v1/web/read-tracker.ts",
+		find: "\t\t\t\tif (this.#mounts > 0) return;\n",
+		replace: "",
+		tests: ["test/read-tracker.test.tsx"],
+		fails: "no warning for a remount in one commit",
+	},
+	{
 		rule: "useSheet's isOpen asks the coordinator at the call (ERNDL-1732, in a browser)",
 		file: "src/api/v1/web/sheet.ts",
 		find: `(id: string) => sheets.isOpen(\`\${owner}:\${id}\`), [sheets, owner]`,

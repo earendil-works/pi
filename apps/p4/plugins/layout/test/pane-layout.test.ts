@@ -18,7 +18,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Source, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type PersonId, type Source, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -31,10 +31,13 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { at, attributeValues, historyMoves, LOOKS, recordAttribute, recordHistory } from "../../../test/page-tools.ts";
 import { paging } from "../../../test/test-app-page.ts";
-import { gridRecord } from "../grid-store.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
+/** The storage name of `person`'s grid `key` (the layout's page slot's record, the base's naming). */
+function gridRecord(person: PersonId, key: string): string {
+	return `pi.page-slot:${person}:pi.layout.grids:${key}`;
+}
 /** A page as Anna, present in an app workspace A with two children C and D, the tabs host open on A with C's tab. */
 async function nested(
 	fn: (
@@ -394,7 +397,7 @@ describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
 				// Stored before anything on the page reads it, then read by a new document (counted from its start).
 				await page.open("/");
 				await page.browser.evaluate(
-					`localStorage.setItem(${JSON.stringify(gridRecord(person.anna, `p4-test-app.tabs:${A}`))}, ${JSON.stringify(JSON.stringify({ lastUse: Date.now(), grid }))})`,
+					`localStorage.setItem(${JSON.stringify(gridRecord(person.anna, `p4-test-app.tabs:${A}`))}, ${JSON.stringify(JSON.stringify({ version: 1, lastUse: Date.now(), value: grid }))})`,
 				);
 				// No tab focused by the address: the host writes nothing before it read the stored grid.
 				await page.open(`/w/${pi}/${A}?view=p4-test-app.tabs`);

@@ -32,7 +32,6 @@ import {
 	type TickName,
 	tickMapping,
 	ticksOf,
-	type ViewId,
 } from "@earendil-works/p4/v1";
 import type { Remote, ThingRemoteContract, ThingRemoteInput } from "../api/v1/shared/plugin.ts";
 import { THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
@@ -136,11 +135,6 @@ export type KindInfo = {
 	/** The schema of what the make step hands over (an object; `obj({})` when nothing is asked). */
 	readonly input: Schema;
 	readonly seed: SeedDeclaration | undefined;
-	/**
-	 * The ids of its views, in order (the first is its default): what its `thingPage` registers, exactly (target §5).
-	 * Page data, not versioned: every version keeps them.
-	 */
-	readonly views: readonly string[];
 	/** The interface it implements at its current version (`undefined`: none, for its whole history). */
 	readonly interface: ThingInterface | undefined;
 	/** Its rows' summary (target §14; `undefined`: none). */
@@ -351,7 +345,7 @@ type NotLater = {
  * `defineThing` types a kind implementing none; the default `unknown` stands for any, as consumers take a kind), and
  * how to make its next version.
  */
-export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown, W extends ViewIds = ViewIds> = {
+export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown> = {
 	/** What it is, beside an interface where a helper takes either (`thingHarness`). */
 	readonly kind: "thing";
 	readonly name: KindName;
@@ -361,8 +355,6 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown, W
 	readonly "~input"?: I;
 	/** The interface it implements (type only: `info.interface` at runtime). */
 	readonly "~interface"?: F;
-	/** Its view ids, in order (type only: `info.views` at runtime), which type its `thingPage` and `ThingPart`. */
-	readonly "~views"?: W;
 	/**
 	 * The kind's next version: its contract `evolve(contract, edit)` (member and tick edits; `name` kept, its
 	 * interface's part untouched), its things data carried over and overridden by `data` (typed by the next version's
@@ -373,7 +365,7 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown, W
 		data?: KindData<Exclude<TickName<Next<C, E>>, keyof Inherited<F>["ticks"]>, In> & {
 			readonly implements?: undefined;
 		},
-	): ThingKind<Next<C, E>, [In] extends [never] ? I : Static<In>, F, W>;
+	): ThingKind<Next<C, E>, [In] extends [never] ? I : Static<In>, F>;
 	/**
 	 * The kind's next version implementing `implements`, a later version of its interface: the interface's steps
 	 * applied to its contract first (Chord's own edits, as the interface recorded them), then the kind's own `edit`, in
@@ -389,13 +381,9 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown, W
 	): ThingKind<
 		Next<C, WithChanges<E, InterfaceChanges<F, IC>>>,
 		[In] extends [never] ? I : Static<In>,
-		ThingInterface<IC>,
-		W
+		ThingInterface<IC>
 	>;
 };
-
-/** A kind's view ids, in order. */
-export type ViewIds = readonly ViewId[];
 
 /**
  * The id of a thing of kind or interface `K` (`IdOf<typeof NotesKind>`): a `ThingId` that also carries `K`'s name, and
@@ -447,7 +435,7 @@ export function idOf<K extends Pick<AnyKind, "name" | "contract" | "~input"> | T
  * A kind as the host helpers and the holding take it: its name, contract, data and input's type. Not `ThingKind`
  * itself: its `evolve` is typed by its own contract and interface, which `ThingKind<Contract>` can't stand for.
  */
-export type AnyKind = Pick<ThingKind, "kind" | "name" | "contract" | "info" | "~input" | "~views">;
+export type AnyKind = Pick<ThingKind, "kind" | "name" | "contract" | "info" | "~input">;
 
 /** The state a kind's contract has: its own, and `name`. */
 type WithName<S extends States> = S & NameState;
@@ -501,7 +489,6 @@ export type Declaration<
 	T extends ChordTicks,
 	I extends Schema,
 	F = undefined,
-	W extends ViewIds = readonly [],
 > = {
 	readonly implements?: F;
 	readonly version: V;
@@ -534,8 +521,6 @@ export type Declaration<
 	readonly seed?: SeedDeclaration<Static<I>>;
 	/** Its rows' summary (`defineSummary`, target §14), shown to anyone who sees a row of it. */
 	readonly summary?: SummaryDeclaration;
-	/** Its view ids, in order (the first is its default): its `thingPage` registers exactly these. None by default. */
-	readonly views?: W;
 };
 
 /** The contract of a kind declared with these members and ticks, implementing `F` (its members and ticks merged in). */
@@ -573,12 +558,11 @@ export function defineThing<
 	const E extends Events = Record<never, never>,
 	const I extends Schema = ReturnType<typeof obj<Record<never, never>>>,
 	const F extends ThingInterface | undefined = undefined,
-	const W extends ViewIds = readonly [],
 >(
 	name: N,
-	declaration: Declaration<N, V, S, M, E, T, I, F, W>,
+	declaration: Declaration<N, V, S, M, E, T, I, F>,
 	remote: Remote,
-): ThingKind<MergedContract<N, V, S, M, E, T, F>, Static<I>, F, W> {
+): ThingKind<MergedContract<N, V, S, M, E, T, F>, Static<I>, F> {
 	// Declaration policy JavaScript callers can skip (the types refuse it): `name` is the things layer's, on every
 	// reference.
 	if (Object.hasOwn(declaration.state ?? {}, "name"))
@@ -621,15 +605,11 @@ export function defineThing<
 		onePerPlace: declaration.onePerPlace ?? false,
 		input: declaration.input ?? obj({}),
 		seed: declaration.seed,
-		views: declaration.views ?? NO_VIEWS,
 		interface: face,
 		summary: declaration.summary,
 		versions: [{ contract, implements: face?.identity, changes: NO_CHANGES }],
 	});
 }
-
-/** A kind's views when it declares none. */
-const NO_VIEWS: ViewIds = [];
 
 /** A first version's changes: none. */
 const NO_CHANGES: StepChanges = new Set();
@@ -708,10 +688,10 @@ function checkPlain(
  * The kind of `contract` with `data` and its rung table, checked against the declaration policy; how its next version
  * is made.
  */
-export function kindOf<C extends Contract, I, F = undefined, W extends ViewIds = ViewIds>(
+export function kindOf<C extends Contract, I, F = undefined>(
 	contract: C,
 	data: Omit<KindInfo, "table">,
-): ThingKind<C, I, F, W> {
+): ThingKind<C, I, F> {
 	checkKind(data);
 	const info: KindInfo = { ...data, table: rungTableOf(tableTicksOf(data), data.name) };
 	return {
@@ -721,7 +701,7 @@ export function kindOf<C extends Contract, I, F = undefined, W extends ViewIds =
 		info,
 		// One implementation for both overloads: the types of each are checked at its call.
 		evolve: ((edit: (editor: object) => object, data: KindData & { readonly implements?: ThingInterface } = {}) =>
-			kindOf(...nextVersion(contract, info, edit, data))) as ThingKind<C, I, F, W>["evolve"],
+			kindOf(...nextVersion(contract, info, edit, data))) as ThingKind<C, I, F>["evolve"],
 	};
 }
 
