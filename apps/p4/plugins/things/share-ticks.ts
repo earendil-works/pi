@@ -5,7 +5,7 @@
 // are those the kinds here name in a tick (a thing's Share: its kind's), for people and for a session's agents apart,
 // each with its label from the kind's data (`KindView.roles`).
 
-import type { KindName, RoleValue, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { KindName, RoleValue, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type Audience,
 	covers,
@@ -15,7 +15,7 @@ import {
 	ThingKindsView,
 	type Workspace,
 } from "@earendil-works/p4/v1";
-import { type Access, locatedThing, useHeld, useLocate, useWorkspace } from "@earendil-works/p4/v1/web";
+import { type Access, useHeld, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 
 /**
@@ -25,15 +25,13 @@ import { useMemo } from "react";
 export type ShareTicks = Access<typeof Workspace, "share">;
 
 /**
- * `workspace`'s Share where the reader may change roles of `thing` there (of the workspace itself when `thing` is
- * undefined): Share at `workspace`, and for a thing its row's `shares`; else `undefined`.
+ * `workspace`'s Share where the reader may change roles there: Share at `workspace`, and for a thing its located row's
+ * `shares` (`shares`: true for the workspace itself); else `undefined`.
  */
-export function useShareTicks(workspace: WorkspaceId, thing: ThingId | undefined): ShareTicks | undefined {
+export function useShareTicks(workspace: WorkspaceId, shares: boolean): ShareTicks | undefined {
 	const held = useWorkspace(workspace, NO_READ);
 	const here = held.kind === "ready" ? held.held.can.share : undefined;
-	const located = useLocate(thing === undefined ? undefined : { workspace, thing });
-	if (here === undefined || thing === undefined) return here;
-	return locatedThing(located)?.shares === true ? here : undefined;
+	return shares ? here : undefined;
 }
 
 /** The plugin roles "More roles" offers, for people's rows and for a session's agents' rows. */

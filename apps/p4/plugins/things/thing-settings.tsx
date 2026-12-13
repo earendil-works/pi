@@ -54,7 +54,6 @@ import {
 	useMessages,
 	useMessageText,
 	useNames,
-	usePeople,
 	useRegistry,
 	useThingFaces,
 	useWatch,
@@ -62,7 +61,7 @@ import {
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
-import { type RefObject, useContext, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SettingsNavigation } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
@@ -71,7 +70,6 @@ import { page } from "./page-messages.ts";
 import { useRenameStart } from "./renaming.ts";
 import { SETTINGS, SettingsUp } from "./settings-up.tsx";
 import { ShareRows } from "./share-rows.tsx";
-import { useShareTicks } from "./share-ticks.ts";
 import styles from "./thing-settings.module.css";
 import { Name } from "./thing-title.tsx";
 import { INFO } from "./workspace-info.ts";
@@ -92,7 +90,7 @@ export function ThingSettings({
 	return <Face key={thing} manage={manage} thing={thing} titled={titled} workspace={workspace} />;
 }
 
-/** The face (see the file's head). */
+/** The face (see the file's head), once its row is located. */
 function Face({
 	workspace,
 	thing,
@@ -104,18 +102,36 @@ function Face({
 	readonly titled: "host" | undefined;
 	readonly manage: readonly SettingsManage[];
 }) {
-	const navigation = useContext(SettingsNavigation);
 	const located = useLocate({ workspace, thing });
-	const share = useShareTicks(workspace, thing);
-	const people = usePeople(workspace, { thing });
-	const pages = useRegistry(ThingPages);
-	const faces = useThingFaces();
-	const root = useRef<HTMLDivElement>(null);
-	const drawn = useDrawn(root, pages === undefined || people.kind === "loading");
 	if (located.kind !== "ready") return null;
 	const row = locatedThing(located);
 	if (row === undefined) return null;
-	const { path } = located;
+	return <FaceRows manage={manage} path={located.path} row={row} titled={titled} workspace={workspace} />;
+}
+
+/**
+ * The face of located `row`: mounted with its root, so its wait for its parts starts as it shows (see the file's head).
+ * Share shows for a reader let in on the thing, or one who may share it here (its row's `shares`).
+ */
+function FaceRows({
+	workspace,
+	row,
+	path,
+	titled,
+	manage,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly row: ManagedRow;
+	readonly path: readonly PathRow[];
+	readonly titled: "host" | undefined;
+	readonly manage: readonly SettingsManage[];
+}) {
+	const navigation = useContext(SettingsNavigation);
+	const pages = useRegistry(ThingPages);
+	const faces = useThingFaces();
+	const root = useRef<HTMLDivElement>(null);
+	const drawn = useDrawn(root, pages === undefined);
+	const { thing } = row;
 	const here = row.from === null;
 	const page = pages?.get(row.kind)?.value;
 	const face = faces(row.kind);
@@ -146,7 +162,12 @@ function Face({
 					<ThingPart part="Settings" readOnly={!here} thing={thing} workspace={workspace} />
 				</div>
 			) : null}
-			{face.share && (row.letIn || share !== undefined) ? <ShareRows thing={thing} workspace={workspace} /> : null}
+			{face.share && (row.letIn || row.shares) ? (
+				// Share draws nothing until its list is in: the face waits for it.
+				<div className={styles.part} data-things-awaits="">
+					<ShareRows thing={thing} workspace={workspace} />
+				</div>
+			) : null}
 			{here && !row.fixed ? <Manage face={face} manage={manage} row={row} workspace={workspace} /> : null}
 		</div>
 	);
@@ -157,25 +178,25 @@ const DRAW_WAIT_MS = 400;
 
 /**
  * Whether the face under `root` has drawn: nothing is `waiting` (the face's own reads) and every part it awaits
- * (`data-things-awaits`) has drawn something, or `DRAW_WAIT_MS` passed; once drawn it stays so.
+ * (`data-things-awaits`) has drawn something, or `DRAW_WAIT_MS` passed since the face mounted; once drawn it stays so.
  */
 function useDrawn(root: RefObject<HTMLDivElement | null>, waiting: boolean): boolean {
 	const [drawn, setDrawn] = useState(false);
+	useEffect(() => {
+		const timer = setTimeout(() => setDrawn(true), DRAW_WAIT_MS);
+		return () => clearTimeout(timer);
+	}, []);
 	useLayoutEffect(() => {
 		const element = root.current;
-		if (drawn || element === null) return;
+		if (drawn || waiting || element === null) return;
 		const check = () => {
 			const parts = element.querySelectorAll("[data-things-awaits]");
-			if (!waiting && [...parts].every((part) => part.firstElementChild !== null)) setDrawn(true);
+			if ([...parts].every((part) => part.firstElementChild !== null)) setDrawn(true);
 		};
 		check();
 		const observer = new MutationObserver(check);
 		observer.observe(element, { childList: true, subtree: true });
-		const timer = setTimeout(() => setDrawn(true), DRAW_WAIT_MS);
-		return () => {
-			observer.disconnect();
-			clearTimeout(timer);
-		};
+		return () => observer.disconnect();
 	}, [root, drawn, waiting]);
 	return drawn;
 }

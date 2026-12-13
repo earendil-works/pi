@@ -424,7 +424,7 @@ function AddMember({
 function GroupInvites({ at, group }: { readonly at: WorkspaceId; readonly group: HeldGroup }) {
 	const { t } = useMessages(page);
 	const { info } = group.data;
-	const share = useShareTicks(at, undefined);
+	const share = useShareTicks(at, true);
 	const located = useLocate({ workspace: at, group: info.group });
 	const [inviting, setInviting] = useState(false);
 	if (share === undefined) return null;
@@ -471,7 +471,7 @@ function DeleteGroup({
 	const { t } = useMessages(page);
 	const links = useLinks();
 	const { info, members } = group.data;
-	const share = useShareTicks(at, undefined);
+	const share = useShareTicks(at, true);
 	const [asking, setAsking] = useState(false);
 	if (share === undefined) return null;
 	const count = joinedBy(members.rows, (row) => row.person).length;
