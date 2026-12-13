@@ -10,7 +10,7 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 | your `web.tsx` | `defineFacet((host, self) => …)`: `thingPage`, `workspacePage`, `workspaceView`, `appView`, `toolCard`, `pageHold`, `Components`, `Translations` |
 | `src/web/page.tsx` (base) | starts the history owner, follows the links to the page's own addresses (`followLinks`), renders `PageRoot` (the chrome's `frame.tsx`: every `pageHold`, the bars, `PageView`) |
 | `src/things/page-view.ts`, `view-host.ts` | the page host: which app or view draws the address, an arrival address resolved; links and moves to a target (`useLinks`) |
-| `src/api/v1/web/{held,route,links,sheet,page-history,popup,viewport}.ts` (base) | holds, the address, the link base and the links' listener, sheets, history, menus, the phone form |
+| `src/api/v1/web/{held,access,action,read-tracker,page-slot,route,links,sheet,page-history,popup,viewport}.ts` (base) | holds, their snapshots (`read`, `can`, `plain`), actions on a hold (`useAction`), the read-but-never-used check, page slots, the address, the link base and the links' listener, sheets, history, menus, the phone form |
 
 - Imports and host packages: [plugins.md](plugins.md) §1. Icons come from `/v1/web`. A contract is bundled into each
   importer as a copy, so what several plugins share on the page is named, never a module's object: a component by its
