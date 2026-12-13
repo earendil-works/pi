@@ -20,7 +20,7 @@ import { preferencesPlugin } from "./plugin.ts";
 export type PreferenceView = {
 	readonly preference: Preference;
 	readonly title: MessageData;
-	readonly View: ComponentType;
+	readonly component: ComponentType;
 };
 
 /** The /me preference editors in plugin and contribution order. */

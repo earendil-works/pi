@@ -19,7 +19,7 @@ export type DropTarget =
 /** What a drag shows while it moves: its pane's icon (none from outside a layout) and title, beside the pointer. */
 export type Ghost = {
 	readonly title: string;
-	readonly Icon?: ComponentType;
+	readonly icon?: ComponentType;
 	readonly x: number;
 	readonly y: number;
 };

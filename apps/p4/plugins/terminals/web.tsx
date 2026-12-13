@@ -19,7 +19,7 @@ export default defineFacet((_host, self) => {
 		sidePart({
 			token: TerminalsPane,
 			title: messages.message("title"),
-			Icon: TerminalIcon,
+			icon: TerminalIcon,
 			component: TerminalsPaneView,
 			route: terminalRoute,
 			// A terminal works beside the conversation it serves: under it, the transcript keeping most of the height.
@@ -28,7 +28,7 @@ export default defineFacet((_host, self) => {
 	]);
 	self.contribute(MachineSettingsParts, {
 		part: terminalsPlugin.id("machine-terminals"),
-		Settings: MachineTerminalsPart,
+		component: MachineTerminalsPart,
 	});
 	terminalToolCards(self);
 	self.contribute(Translations, messages.translations);

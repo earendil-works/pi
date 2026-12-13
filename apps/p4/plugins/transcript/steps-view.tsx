@@ -305,7 +305,7 @@ function CallItem(props: {
 			: input === null || card?.input === undefined
 				? undefined
 				: firstLine(input.code));
-	const { Detail } = card ?? {};
+	const { detail: Detail } = card ?? {};
 	return (
 		<Timeline.Item value={id} data-step={id} data-transcript-step={call.name} status={timelineStatus(call.status)}>
 			<Timeline.Trigger

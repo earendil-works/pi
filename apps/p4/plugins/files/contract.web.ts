@@ -88,7 +88,7 @@ export type FileViewer = {
 	readonly title: MessageData;
 	readonly extensions: readonly string[];
 	readonly holds: "text" | "bytes";
-	readonly Viewer: ComponentType<FileViewerProps>;
+	readonly component: ComponentType<FileViewerProps>;
 };
 
 /**

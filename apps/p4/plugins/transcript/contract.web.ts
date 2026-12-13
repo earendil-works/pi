@@ -276,7 +276,7 @@ export type EntryRendererProps<D extends JsonValue> = {
 /** One entry kind's renderer, as `EntryRenderers` keeps it. */
 export type EntryRendererEntry = {
 	readonly kind: string;
-	readonly Render: ComponentType<EntryRendererProps<JsonValue>>;
+	readonly component: ComponentType<EntryRendererProps<JsonValue>>;
 };
 
 /** Every entry kind's renderer, by kind (the first by plugin name wins a kind; a second is reported). */
@@ -295,7 +295,7 @@ export function entryRenderer<D extends JsonValue>(
 ): void {
 	// A renderer is picked by its entry's kind, which types its data (Durable's `defineEntry<D>`): the registry keeps
 	// it erased.
-	collect(self, EntryRenderers, [{ kind: entry.kind, Render: Render as EntryRendererEntry["Render"] }]);
+	collect(self, EntryRenderers, [{ kind: entry.kind, component: Render as EntryRendererEntry["component"] }]);
 }
 
 /** A tool call's state: live from Durable's slots, then from its result entry. */
@@ -401,7 +401,7 @@ export type ToolCard = {
 	 * nothing.
 	 */
 	hasResult?(call: ToolCall): "after" | "inline" | false;
-	Result?: ComponentType<{ call: ToolCall; inline: boolean }>;
+	result?: ComponentType<{ call: ToolCall; inline: boolean }>;
 	/**
 	 * What the call was given, as code, in its step in the steps view (a command, a script, a file's new content);
 	 * `null`: nothing worth showing (a read, whose path is its description). Left out: its arguments as JSON. Not
@@ -415,10 +415,10 @@ export type ToolCard = {
 	 * the tool whose arguments are whole and whose card has no `CallDetail`, given as a call of the run: no diagnostics
 	 * or images, `details` only while it runs, its error as its output once it failed.
 	 */
-	Detail?: ComponentType<{ call: ToolCall }>;
+	detail?: ComponentType<{ call: ToolCall }>;
 	/** When a script calls it. */
-	CallInput?: ComponentType<{ call: NestedCall }>;
-	CallDetail?: ComponentType<{ call: NestedCall }>;
+	callInput?: ComponentType<{ call: NestedCall }>;
+	callDetail?: ComponentType<{ call: NestedCall }>;
 	/**
 	 * Its calls also show as rows of their own: a script's call right after the script's card (besides its place in the
 	 * script's detail), drawn by `CallDetail` (else its words); a top-level call outside its turn's activity row, as an
@@ -504,7 +504,7 @@ export type SessionPart =
 			readonly slot: "side";
 			readonly part: string;
 			readonly title: MessageData;
-			readonly Icon: ComponentType;
+			readonly icon: ComponentType;
 			readonly component: ComponentType<SideHostProps>;
 			/** The piece of `value`, a value of the entry's token's type (`useSessionSide().open` passes one). */
 			readonly pieceOf: (value: unknown) => readonly string[];
@@ -535,7 +535,7 @@ export type SidePlacement = "beside" | "below" | "apart";
 type SideEntry<V> = {
 	readonly token: SidePartToken<V>;
 	readonly title: MessageData;
-	readonly Icon: ComponentType;
+	readonly icon: ComponentType;
 	readonly component: ComponentType<SidePartProps<V>>;
 	readonly placement?: SidePlacement;
 	readonly opens?: SideOpens;
@@ -556,7 +556,7 @@ export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<
 		slot: "side",
 		part: entry.token.part,
 		title: entry.title,
-		Icon: entry.Icon,
+		icon: entry.icon,
 		component: Hosted,
 		// A value `open` passes is typed by this entry's own token: the same `V` as `shape`'s.
 		pieceOf: (value) => (shape === undefined ? [] : shape.format(value as V)),
@@ -719,16 +719,16 @@ export type TextItem = {
  * entry took with another `position` or `spaces` is reported and left out.
  */
 export type ComposerPart =
-	| { readonly slot: "controls"; readonly part: string; readonly Button: ComponentType<ComposerButtonProps> }
-	| { readonly slot: "footer"; readonly part: string; readonly Button: ComponentType<ComposerButtonProps> }
-	| { readonly slot: "attach"; readonly part: string; readonly Attacher: ComponentType<AttacherProps> }
+	| { readonly slot: "controls"; readonly part: string; readonly button: ComponentType<ComposerButtonProps> }
+	| { readonly slot: "footer"; readonly part: string; readonly button: ComponentType<ComposerButtonProps> }
+	| { readonly slot: "attach"; readonly part: string; readonly attacher: ComponentType<AttacherProps> }
 	| {
 			readonly slot: "suggestions";
 			readonly part: string;
 			readonly trigger: ComposerSuggestionTrigger;
 			readonly completes:
 				| { readonly kind: "mentions"; readonly types: "all" | readonly MentionTypeName[] }
-				| { readonly kind: "text"; readonly title: MessageData; readonly Source: ComponentType<TextSourceProps> };
+				| { readonly kind: "text"; readonly title: MessageData; readonly source: ComponentType<TextSourceProps> };
 	  };
 
 /** Every plugin's composer parts, by part name in plugin order (the first wins a name; a second is reported). */

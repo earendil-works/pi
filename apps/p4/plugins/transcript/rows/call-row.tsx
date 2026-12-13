@@ -53,7 +53,7 @@ function CardHead({ card, call }: { readonly card: ToolCard | undefined; readonl
 
 /** A contributed card's result (and detail). */
 function CardBody({ card, call }: { readonly card: ToolCard; readonly call: ToolCall }) {
-	const { Result, Detail } = card;
+	const { result: Result, detail: Detail } = card;
 	const placement = card.hasResult?.(call) ?? (Result === undefined ? false : "after");
 	return (
 		<>

@@ -28,9 +28,9 @@ export function partyPage(self: FacetSelf): void {
 		PartyMention,
 		{
 			title: messages.message("peopleAndAgents"),
-			Icon: PersonIcon,
-			Source: PartySource,
-			Chip: PartyChip,
+			icon: PersonIcon,
+			source: PartySource,
+			chip: PartyChip,
 			open: (subject, _label, where) =>
 				subject.kind === "person"
 					? { kind: "target", target: { kind: "person", workspace: where.workspace, person: subject.person } }
@@ -69,14 +69,14 @@ function PartySource({ query, where, base, report }: SourceProps<PartySubject>) 
 					key: "agent",
 					subject: { kind: "agent", session: where.session },
 					label: AGENT_HANDLE,
-					Icon: SmartToyIcon,
+					icon: SmartToyIcon,
 					score: score + 0.5,
 				});
 		}
 		for (const { party, name } of rows) {
 			if (party.kind !== "person" || name === "") continue;
 			const score = rankLabel(query, name);
-			if (score > 0) items.push({ key: party.person, subject: party, label: name, Icon: PersonIcon, score });
+			if (score > 0) items.push({ key: party.person, subject: party, label: name, icon: PersonIcon, score });
 		}
 		report({ query, items: topItems(items), done: true });
 	}, [query, rows, list.kind, where.session, base, report]);

@@ -28,7 +28,7 @@ function entry(
 ): TableItem<MentionTypeEntry> {
 	const page: MentionTypePage<{ readonly workspace: WorkspaceId }> = {
 		title: { namespace: "test", key: "title", params: [] },
-		Icon: () => null,
+		icon: () => null,
 		...(scope === undefined ? {} : { scope }),
 	};
 	// The registry keeps every type erased, as `registerMentionType` does.

@@ -120,7 +120,7 @@ function searchItem(
 	return {
 		key: fileKey(subject),
 		subject,
-		Icon: kind === "directory" ? FolderIcon : DescriptionIcon,
+		icon: kind === "directory" ? FolderIcon : DescriptionIcon,
 		// The server's order (dotted paths last, then by rank) kept: a group orders by score.
 		score,
 	};
@@ -191,7 +191,7 @@ async function completed(
 		label,
 		...typedAs(step.typed, label),
 		hint: mentionFolder,
-		Icon: FolderIcon,
+		icon: FolderIcon,
 		score: step.prefix === "" ? found.entries.length + 1 : 0,
 	});
 	return items;

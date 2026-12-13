@@ -95,7 +95,7 @@ function Known(
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const { entry, subject, label, where, place, outcome } = props;
-	const Own = entry.page.Chip;
+	const Own = entry.page.chip;
 	const chip: ChipProps<JsonValue> = { subject, label, where, place, outcome, WithTooltip };
 	const drawn = Own === undefined ? <GenericChip {...chip} entry={entry} /> : <Own {...chip} />;
 	const at = place === "transcript" ? entry.page.open?.(subject, label, where) : undefined;
@@ -136,7 +136,7 @@ function Known(
 function GenericChip(props: ChipProps<JsonValue> & { readonly entry: MentionTypeEntry }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
-	const { Icon, title, describe } = props.entry.page;
+	const { icon: Icon, title, describe } = props.entry.page;
 	const warning = notRead(props.outcome, props.place);
 	const what = describe?.(props.subject) ?? title;
 	return (

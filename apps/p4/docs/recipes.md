@@ -900,7 +900,7 @@ export const FilesPane = filesWeb.sidePart<FilesSpot | undefined>("pane");
 // files/web.tsx
 self.contribute(SessionParts, [
 	{ slot: "header", part: teamPlugin.id("chip"), component: SessionChip }, // gets { session }
-	sidePart({ token: FilesPane, title: messages.message("files"), Icon: FolderIcon,
+	sidePart({ token: FilesPane, title: messages.message("files"), icon: FolderIcon,
 		component: FilesPaneView, route: filesRoute }), // FilesPaneView gets { session, route: ViewRoute<FilesSpot | undefined> }
 ]);
 ```
@@ -933,7 +933,7 @@ your web facet with `fileViewer` (`/v1/web/files`); your component draws inside 
 fileViewer(self, {
 	viewer: mdPlugin.id("rendered"), title: messages.message("rendered"), extensions: ["md", "markdown"],
 	holds: "text", // the text viewer stays a tab after yours; "bytes" leaves it out
-	Viewer: ({ file, place, onStatus }) => { /* file.text(ctx), file.url("once", ctx); onStatus({ kind: "shown" }) */ },
+	component: ({ file, place, onStatus }) => { /* file.text(ctx), file.url("once", ctx); onStatus({ kind: "shown" }) */ },
 });
 ```
 
@@ -2784,16 +2784,16 @@ import { messages } from "./messages.ts";
     }),
     summary: (count) => ({ message: messages.message("cardCountedTimes", count), count }), // "Counted 3 times"
     hasResult: (call) => (call.status === "done" ? "after" : false),
-    Result: ({ call }) => <p>{call.output}</p>,
+    result: ({ call }) => <p>{call.output}</p>,
   });
 ```
 
 - `call.status` is the call's state, live from its slot, then from its result: `parked` while its slot sleeps,
   `interrupted` (a restart cut it) counts as an error. `call.session` is the session, for `useThing` in a card.
 - The first card in plugin order wins a tool name; a second is reported.
-- The transcript draws `Result` and `Detail` only when the call's activity row is open; keep them cheap.
+- The transcript draws `result` and `detail` only when the call's activity row is open; keep them cheap.
 - A call people should see without opening anything: `standalone: true`. A script's call of the tool is then also a
-  row of its own right after the script's, drawn by `CallDetail`; a top-level call is a card row outside the activity.
+  row of its own right after the script's, drawn by `callDetail`; a top-level call is a card row outside the activity.
 - To react when a call ends while someone watches (not on a reload): `arrived(call, { reader, side })`, once per call
   that ends without error; the agents' `open` opens its thing for the person it was shown to there
   (`apps/p4/plugins/harness/open-card.tsx`).
@@ -2844,7 +2844,7 @@ import { TallyKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
   // Its things in the composer's "Things here", with the kind's title and icon (the generic source and chip).
-  thingMention(self, TallyKind, { title: messages.message("kindTitle"), Icon: BuildIcon });
+  thingMention(self, TallyKind, { title: messages.message("kindTitle"), icon: BuildIcon });
 ```
 ```ts
 // rc-tally/worker.ts
@@ -2903,7 +2903,7 @@ import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
 
   // A button in the row below the field: it writes a request into the message, where the caret is.
-  composerPart(self, { slot: "footer", part: tallyPlugin.id("count-it"), Button: CountIt });
+  composerPart(self, { slot: "footer", part: tallyPlugin.id("count-it"), button: CountIt });
 
 /** The composer button: inserts "Count it" and gives the focus back to the text. */
 function CountIt({ insert, focus }: ComposerButtonProps) {

@@ -55,7 +55,7 @@ export function FileView({
 			// An attachment: the browser saves it and stays on the page.
 			window.location.assign(url);
 		});
-	const { Viewer } = viewer;
+	const { component: Viewer } = viewer;
 	return (
 		<div className={styles.file} data-files-file={entry.path} data-files-place={place}>
 			<FileCard.Root

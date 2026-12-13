@@ -65,7 +65,7 @@ const NestedStep = memo(function NestedStep(props: { readonly call: NestedCall; 
 	const failure = useFailureWord(call.status, call.status === "error" ? card?.failure?.(tool) : undefined);
 	const word = failure ?? (call.status === "cancelled" ? t("statusCancelled") : undefined);
 	const description = status === "failed" ? undefined : card?.description?.(tool);
-	const { CallInput, CallDetail, Detail } = card ?? {};
+	const { callInput: CallInput, callDetail: CallDetail, detail: Detail } = card ?? {};
 	// Its card's part for a script's call, else the one its calls of the run open to (a command's terminal, an edit's
 	// changes) while its arguments are whole; arguments kept only cut no card can read: their text, as its input.
 	const part: CallPart =

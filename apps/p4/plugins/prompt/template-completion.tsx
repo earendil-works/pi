@@ -21,7 +21,7 @@ export function templateCompletion(self: FacetSelf): void {
 		slot: "suggestions",
 		part: promptPlugin.id("templates"),
 		trigger: { character: "/", position: "start" },
-		completes: { kind: "text", title: messages.message("templatesTitle"), Source: TemplateSource },
+		completes: { kind: "text", title: messages.message("templatesTitle"), source: TemplateSource },
 	});
 }
 
