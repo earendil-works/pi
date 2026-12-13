@@ -8,7 +8,7 @@
 // page shows (no read: the same rule the arrival applies, `arrivalOf`), else to the arrival address. A target denied
 // there shows "Not available" at that address, a history entry Back leaves. `replace` is `open` in place of the
 // current entry (an app correcting an arriving address into its own form, which a push would leave as a wrong Back
-// step). The page's host is one per Chord host, bound to what the page still draws (`PageHostBinding`, a page hold),
+// step); under a provider, which keeps no history of the page's, it is the provider's `open`. The page's host is one per Chord host, bound to what the page still draws (`PageHostBinding`, a page hold),
 // which also tells the app drawing the page. Named apart from Chord React's `useHost`/`HostProvider`, which `/v1/web`
 // exports too and which mean a Chord host (where code runs). Browser only, in the base's page code (`/v1/web`): the one
 // copy the page's view and every part share.
@@ -29,8 +29,9 @@ export type Links = {
 	/** Moves to `target` going to `to`, through the nearest view host (never while rendering): a history step. */
 	open(target: Target, to?: Destination): void;
 	/**
-	 * `open` in place of the current entry, no history step (an app correcting an arriving address into its own form):
-	 * the nearest view host's `replace`, else its `open`; the page's host by the same rule as `open`.
+	 * `open` in place of the current entry, no history step (an app correcting an arriving address into its own form),
+	 * by the page's host's rule for `open`; under a view host's provider, which keeps no history of the page's, the
+	 * provider's `open`.
 	 */
 	replace(target: Target, to?: Destination): void;
 };
@@ -39,8 +40,6 @@ export type Links = {
 export type ViewHost = {
 	/** Shows `target` where this host shows targets, going to `to` (left out: as the host resolves it). */
 	open(target: Target, to?: Destination): void;
-	/** `open` in place of what shows, where the host keeps a history of its own; without, `open` serves. */
-	replace?(target: Target, to?: Destination): void;
 };
 
 const ViewHostContext = createContext<ViewHost | undefined>(undefined);
@@ -63,9 +62,7 @@ export function useLinks(): Links {
 			open: (target: Target, to?: Destination) =>
 				provided === undefined ? page.open(arrivalAt(target, to, drawing)) : provided.open(target, to),
 			replace: (target: Target, to?: Destination) =>
-				provided === undefined
-					? page.replace(arrivalAt(target, to, drawing))
-					: (provided.replace ?? provided.open)(target, to),
+				provided === undefined ? page.replace(arrivalAt(target, to, drawing)) : provided.open(target, to),
 		}),
 		[provided, page, drawing, based],
 	);

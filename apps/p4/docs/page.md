@@ -473,10 +473,11 @@ const links = useLinks(); // one object while the drawing app, the link base and
   facts then (a target moved since is found where it is now). Why it matters: a hold per rendered row is one server
   object per row, and nothing bounds the holds a page makes.
 - **`open`** moves through the nearest view host: a host showing targets in its own parts (an app's panes) provides
-  one (`ViewHostProvider`, `ViewHost { open, replace? }`); with none, the page navigates: straight to the full address
+  one (`ViewHostProvider`, `ViewHost { open }`); with none, the page navigates: straight to the full address
   where the target's workspace is on the path the page shows (no read: the gear to Pi), else to the arrival address.
   **`replace`** is the same in place of the current entry (an app correcting an arriving address into its own form:
-  a push would leave a wrong Back step); a host without `replace` gets `open`.
+  a push would leave a wrong Back step); under a provider, which keeps no history of the page's, it is the provider's
+  `open`.
 - **Ids in the address** ([target-api.md](target-api.md) §2, "Names"): view and app ids are full names
   (`pi.transcript.session`), as they are, in a query value (`?view=`, `?app=`, `?from=`) and inside a path segment (a
   piece, a tab key: `~v.pi.transcript.session`): no name holds `/` or `~`. A segment read back is checked against its
