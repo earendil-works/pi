@@ -149,7 +149,12 @@ async function openCall(w: CodingWorld, index: number): Promise<string> {
 	// call's icon beside it breathes and never settles.
 	await w.page.browser.settled(`${item} button`);
 	await w.page.browser.click(`${item} button`);
-	await w.page.browser.wait(`document.querySelector('${item} [role="region"]')?.checkVisibility() === true`);
+	// Opened for good: while its panel grows (its height's transition, from 0 in its first frame), the calls below it
+	// move, and a click on the next one aimed before lands in this one's code (under load, ERNDL-1770).
+	const panel = `document.querySelector('${item} [role="region"]')`;
+	await w.page.browser.wait(
+		`${panel}?.checkVisibility() === true && ${panel}.getAnimations().length === 0 && ${panel}.clientHeight === ${panel}.scrollHeight`,
+	);
 	return w.page.browser.evaluate<string>(`document.querySelector('${item} [role="region"]').textContent`);
 }
 
