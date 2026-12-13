@@ -1,19 +1,20 @@
-// The model providers' server store keeps an opaque Secrets token and account metadata per thing. Each sign-in
-// selects a new secret; the named query each holder reads leaves out its token. Only the server resolves credentials.
+// The model providers' server store keeps an opaque Secrets token and account metadata per thing. Each sign-in selects
+// a new secret; the named query each holder reads leaves out its token. Only the server resolves credentials.
 //
 // A login may follow an environment variable (its source, `LoginSource`; the login import makes such logins): its key
 // is pi-ai's API key like a typed one, and whoever follows the variable hands its new value (`keyChanged`), which
-// replaces the key at the row's token, as a rotation does, so a sign-in again that won meanwhile keeps its own. A
-// sign-in again sets the source anew: a typed key's ends the following. A stored key that can't be read (a restored
-// Pi's, sealed by the old machine's vault) counts as another: a new secret holds the variable's value, so the login
-// works again by itself. Keys are compared here only, never logged or answered; the log names the variable alone. The
-// variables whose changes are not picked up now (the follower's watch failed) are kept in memory (`notFollowed`), for
-// the logins' `source`: a restart of the server follows them again.
+// writes a new secret and selects it only while the row still selects the one it compared, so a sign-in again or a
+// newer value that won meanwhile keeps its own (never written over at the row's token: a store a reload replaced may
+// still be writing). A sign-in again sets the source anew: a typed key's ends the following. A stored key that can't be
+// read (a restored Pi's, sealed by the old machine's vault) counts as another: the login works again by itself. Keys
+// are compared here only, never logged or answered; the log names the variable alone. The variables whose changes are
+// not picked up now (the follower's watch failed) are kept in memory (`notFollowed`), for the logins' `source`: the
+// shell environment plugin's next start (a reload or the server's start) follows them again.
 //
-// A provider may refuse its old refresh token after rotating it. The row's lease serializes refresh across reloads,
-// and background writes outlive the caller and store object. A refresh updates only the secret it leased. Its
-// metadata updates and lease release count only while the row still selects that token. A lease of a server host
-// that is gone holds nothing; one still running never has its refresh token sent a second time.
+// A provider may refuse its old refresh token after rotating it. The row's lease serializes refresh across reloads, and
+// background writes outlive the caller and store object. A refresh updates only the secret it leased. Its metadata
+// updates and lease release count only while the row still selects that token. A lease of a server host that is gone
+// holds nothing; one still running never has its refresh token sent a second time.
 
 import {
 	type Api,
@@ -55,7 +56,7 @@ import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/
 import { ModelProviderTypes } from "./contract.server.ts";
 import { type LoginSource, ModelId, ProviderId, ProviderTypeId, type RequestAuth, SignInMethod } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { DeviceId, ModelProviderStore, type ProviderChange, type ProviderSignIn } from "./own.server.ts";
+import { DeviceId, ModelProviderStore, type ProviderChange, type ProviderSignIn, STORED } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
 import { Turns } from "./turns.ts";
 
@@ -312,13 +313,13 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					return renew(row, next, context);
 				}
 				if (same) return false;
-				await replaceCredential(runtime.value.host, row, next);
-				// Counts only while the row still selects the secret written: a sign-in again meanwhile keeps its own.
-				return settle(provider, row.token, { failedAt: NO_TIME }, context);
+				// Never written over at the row's token: a store this one replaced (a reload) may still be writing there.
+				return renew(row, next, context);
 			};
 			/**
 			 * Selects a new secret holding `next` for `row`'s model provider while it still selects `row.token` and follows
-			 * `row.variable`, working again (`failedAt` cleared); the unusable one removed. Whether it did.
+			 * `row.variable` (whoever selected another meanwhile, a sign-in again or a newer rotation, keeps it), working
+			 * again (`failedAt` cleared); the replaced one removed, or the new one when it lost. Whether it did.
 			 */
 			const renew = async (row: ProviderRow, next: Credential, context: Context) => {
 				const { provider } = row;
@@ -402,7 +403,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							method,
 							status: failedAt > 0 ? ("signInAgain" as const) : ("signedIn" as const),
 							models,
-							source: sourceOf(variable),
+							source: variable === "" ? STORED : { kind: "env" as const, variable },
 						}),
 						// The Secrets token is never read for the many holders of a model provider.
 						reads: ["provider", "providerType", "method", "failedAt", "models", "variable"],
@@ -411,6 +412,12 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					{
 						one: ({ provider }: { provider: ProviderId }) =>
 							query(Rows).where((row) => eq(row.provider, provider)),
+						// Index `by_variable`: the rows following a variable, by variable then provider.
+						following: (_args: Record<string, never>) =>
+							query(Rows)
+								.where((row) => gt(row.variable, ""))
+								.orderBy((row) => row.variable)
+								.orderBy((row) => row.provider),
 					},
 				),
 				create: (signIn, ctx) => selectSignIn("create", signIn, ctx),
@@ -459,15 +466,6 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						return requestAuth(result);
 					}),
 				settle: ({ provider, expectedToken, change }, ctx) => settle(provider, expectedToken, change, ctx),
-				variables: async (_args, ctx) => {
-					const found = new Set<string>();
-					// Index `by_variable`: the variables set, in order.
-					const following = query(Rows)
-						.where((row) => gt(row.variable, ""))
-						.orderBy((row) => row.variable);
-					for await (const { variable } of rows.rows(following, ctx)) found.add(variable);
-					return [...found];
-				},
 				keyChanged: ({ variable, key }, ctx) =>
 					changes.run(variable, async () => {
 						const providers: ProviderId[] = [];
@@ -479,6 +477,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							providers.push(provider);
 						}
 						let changed = false;
+						let failed = false;
 						for (const provider of providers) {
 							try {
 								if (await keepKey(provider, variable, key, ctx)) changed = true;
@@ -486,6 +485,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 								// A sign-in again that won meanwhile keeps its own credential: nothing to report then.
 								const now = await read(provider, ctx).catch(() => undefined);
 								if (now?.variable === variable) {
+									failed = true;
 									reportError(
 										`providers: model provider ${provider}: its key from ${variable} was not replaced`,
 										nameOf(error),
@@ -494,11 +494,11 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 								}
 							}
 						}
-						if (changed) log(`providers: ${variable} changed`);
-						return changed;
+						if (changed) console.info(`providers: ${variable} changed`);
+						return { changed, failed };
 					}),
 				setNotFollowed: async ({ variables }) => {
-					// The same variables again (a refresh hands them each time) keep the value, so no source derives again.
+					// The same variables again keep the value, so no source derives again.
 					const now = notFollowed.value;
 					const same = now.length === variables.length && variables.every((variable) => now.includes(variable));
 					if (!same) notFollowed.set(variables);
@@ -549,19 +549,6 @@ function unusable(error: unknown): boolean {
 /** The column of `source`: its variable, `""` for a credential used as stored (also absent: a sign-in's own). */
 function variableOf(source: LoginSource | undefined): string {
 	return source?.kind === "env" ? source.variable : "";
-}
-
-/** The source of a row whose `variable` column is `variable`. */
-function sourceOf(variable: string): LoginSource {
-	return variable === "" ? STORED : { kind: "env", variable };
-}
-
-/** A credential used as stored. */
-const STORED: LoginSource = { kind: "stored" };
-
-/** Writes `line` (a fixed text naming a variable, never a value) to the server's log. */
-function log(line: string): void {
-	console.info(`${new Date().toISOString()} ${line}`);
 }
 
 const credentialDecoder = new TextDecoder("utf-8", { fatal: true });

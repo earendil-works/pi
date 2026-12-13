@@ -34,6 +34,9 @@ import {
 } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
 
+/** A credential used as stored: the source of a row with no variable, and of a model provider with no row. */
+export const STORED: LoginSource = { kind: "stored" };
+
 /**
  * A model provider as its many holders read it: its thing, its pi-ai provider, how it signed in, whether its last
  * refresh worked, the ids of its account's models (`null`: all of its provider's), and where its credential comes from.
@@ -85,14 +88,18 @@ export type ProviderSignIn = Static<typeof ProviderSignInInput>;
  * no caller (the things layer admits them).
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
-	// 5: a row's `source`, the variables not followed; 6: `create` and `replace` take a finished sign-in's attempt.
-	version: 6,
+	// 5: a row's `source`, the variables not followed; 6: `create` and `replace` take a finished sign-in's attempt;
+	// 7: `keyChanged` says what failed, `rows.following` the rows following a variable.
+	version: 7,
 	params: {},
 	members: {
-		/** The variables whose changes are not picked up now (`EnvLogins.notFollowed`), in memory only. */
+		/** The variables whose changes are not picked up now (`setNotFollowed`), in memory only. */
 		notFollowed: arr(str()),
-		/** Model provider `provider`'s row, without its Secrets token. */
-		rows: queries(ModelProviderRow, { one: obj({ provider: ProviderId }) }),
+		/**
+		 * Model provider `provider`'s row (`one`), and the rows following an environment variable, by variable then
+		 * provider (`following`, read whole), each without its Secrets token.
+		 */
+		rows: queries(ModelProviderRow, { one: obj({ provider: ProviderId }), following: obj({}) }),
 		/** Selects the maker's finished sign-in for a new model provider. */
 		create: method(ProviderSignInInput),
 		/** Selects a finished sign-in of the same provider type, replacing the old secret and its source. */
@@ -103,11 +110,16 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		authorize: method(obj({ provider: ProviderId }), RequestAuth),
 		/** Changes metadata only while the row selects `expectedToken`; answers whether it did. */
 		settle: method(obj({ provider: ProviderId, expectedToken: str(), change: ProviderChange }), bool()),
-		/** The environment variables model providers follow (`EnvLogins.variables`). */
-		variables: method(obj({}), arr(str())),
-		/** Variable `variable` now holds `key`: the logins following it take it (`EnvLogins.keyChanged`). */
-		keyChanged: method(obj({ variable: str(), key: str({ min: 1 }) }), bool()),
-		/** Sets the variables whose changes are not picked up now (`EnvLogins.notFollowed`). */
+		/**
+		 * Variable `variable` now holds `key`: every login following it that holds another key takes it, at its
+		 * credential's token as a rotation, so a sign-in again meanwhile keeps its own; whether one did (`changed`), and
+		 * whether one still following it could not (`failed`: the vault failed, say).
+		 */
+		keyChanged: method(
+			obj({ variable: str({ min: 1 }), key: str({ min: 1 }) }),
+			obj({ changed: bool(), failed: bool() }),
+		),
+		/** Sets the variables whose changes are not picked up now (the follower's watch failed): all of them. */
 		setNotFollowed: method(obj({ variables: arr(str()) })),
 		/** This Pi's device id, made at its first use (an OAuth sign-in that sends one). */
 		device: method(obj({}), DeviceId),

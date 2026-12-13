@@ -18,7 +18,7 @@ import { thingServer } from "@earendil-works/p4/v1/server";
 import type { ModelProviderType } from "./contract.server.ts";
 import type { LoginSource, LoginSourceInfo, ModelProviderInfo } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { ModelProviderAccount, type ModelProviderRow, ModelProviderStore } from "./own.server.ts";
+import { ModelProviderAccount, type ModelProviderRow, ModelProviderStore, STORED } from "./own.server.ts";
 import type { BuiltInModelProvider } from "./own.ts";
 
 /** Who makes or signs in again: a person (a credential is a person's decision), by their id. */
@@ -74,9 +74,6 @@ function personOf(by: By, flow: FlowName): PersonId {
 	}
 	return by.person;
 }
-
-/** The source of a model provider with no row. */
-const STORED: LoginSource = { kind: "stored" };
 
 /** `source` as everyone let in sees it: a variable's with whether it is followed now (none of `notFollowed`). */
 function sourceInfo(source: LoginSource, notFollowed: readonly string[]): LoginSourceInfo {

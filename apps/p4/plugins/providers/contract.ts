@@ -54,11 +54,12 @@ export type SignInMethod = Static<typeof SignInMethod>;
 /**
  * Where a model provider's credential comes from, as everyone let in on it sees it: `LoginSource`, and for a key from
  * a variable whether the server follows it now (`followed` false: its watch of the login shell failed, so changes there
- * are not picked up until the server starts again; the login keeps its last key).
+ * are not picked up until the shell environment plugin starts again, a reload or the server's start; the login keeps
+ * its last key).
  */
 export const LoginSourceInfo = union([
 	obj({ kind: lit("stored") }),
-	obj({ kind: lit("env"), variable: str(), followed: bool() }),
+	obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
 ]);
 
 /** Where a model provider's credential comes from, as everyone let in on it sees it (see `LoginSourceInfo`). */

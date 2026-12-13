@@ -1,8 +1,9 @@
 // The login import card (`import-logins.tsx`) in a browser, on the home app of a fresh Pi with every built-in plugin,
-// the server's machine a stand-in (`environment.ts`: two keys, and pi's auth.json with a key and a subscription): the
-// owner looks, gets a row per distinct key with where it was and its last four characters, never a secret, every row
-// ticked (two different OpenAI keys are two rows), a variable's named by it and said to follow it, auth.json's an API
-// key said to be a copy, the subscription not offered; imports them, and Pi has a login of each provider, so the
+// the server's machine a stand-in (`environment.ts`: a key in the login shell's startup file, one in the server's own
+// environment, and pi's auth.json with a key and a subscription): the owner looks, gets a row per distinct key with
+// where it was and its last four characters, never a secret, every row ticked (two different OpenAI keys are two rows),
+// the login shell's variable's named by it and said to follow it, the server's own variable's and auth.json's said to
+// be copies, the subscription not offered; imports them, and Pi has a login of each provider, so the
 // first-login card goes; looking again offers the same rows ticked the same way; a member present in Pi gets no card.
 // Desktop and phone.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -40,8 +41,10 @@ before(async () => {
 			anthropic: { type: "oauth", access: "access", refresh: "refresh-oauth-7777", expires: 1 },
 		}),
 	);
-	// The in-process server's environment: the home and two keys.
-	restore = standIn({ HOME: home, ANTHROPIC_API_KEY: "sk-ant-env-1234", OPENAI_API_KEY: "sk-env-openai-9999" });
+	// The login shell's startup file: Anthropic's key, followed. The in-process server's environment: the home and
+	// OpenAI's key, which no login shell has: a copy.
+	await writeFile(join(home, ".profile"), "export ANTHROPIC_API_KEY=sk-ant-env-1234\n");
+	restore = standIn({ HOME: home, OPENAI_API_KEY: "sk-env-openai-9999" });
 });
 
 after(async () => {
@@ -86,7 +89,8 @@ function kindName(providerType: string): KindName {
 	return kind.name;
 }
 
-describe("the login import card", { skip: BROWSER_SKIP }, () => {
+// POSIX only besides: on Windows the server's login shell is the machine's registry, which no test stands in for.
+describe("the login import card", { skip: BROWSER_SKIP || process.platform === "win32" }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
 
@@ -100,16 +104,16 @@ describe("the login import card", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(
 					`${present('[data-login-import-row="anthropic"]')} && ${present('[data-login-import-row="openai"]')}`,
 				);
-				// Two different OpenAI keys are two rows, both ticked: the variable's following it, auth.json's a copy.
+				// Two different OpenAI keys are two rows, both ticked, both copies: the server's own variable's, auth.json's.
 				assert.deepEqual(
 					await browser.evaluate(
 						`[...document.querySelectorAll('[data-login-import-row="openai"]')].map((row) => [row.innerText.includes("9999"), row.innerText.includes("From OPENAI_API_KEY"), row.querySelector("[data-login-import-follows]") !== null, row.querySelector('[role="checkbox"]')?.getAttribute("aria-checked")])`,
 					),
 					[
-						[true, true, true, "true"],
+						[true, true, false, "true"],
 						[false, false, false, "true"],
 					],
-					"two OpenAI rows, both ticked: the variable's named by it and following it, auth.json's a copy",
+					"two OpenAI rows, both ticked: the server's variable's named by it, a copy; auth.json's a copy",
 				);
 				// Anthropic's key in its variable only: its subscription in auth.json is not offered.
 				assert.deepEqual(

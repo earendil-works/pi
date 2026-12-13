@@ -2,8 +2,10 @@
 // variable, pi-ai's names per provider as pi takes them (`apiKeyVariables`), from the login shell there (the shell
 // environment plugin's read: what a terminal the owner opens has, so a Pi started as an app finds them too), then
 // from the server's own `process.env`; and pi's API keys in its `auth.json` (in `$PI_CODING_AGENT_DIR`, else
-// `~/.pi/agent`, as pi finds it). Each is pi-ai's API key; where it was says what its login is: one from a variable
-// follows the variable in the login shell, one from `auth.json` is a copy. Only API keys are read: a subscription in
+// `~/.pi/agent`, as pi finds it). Each is pi-ai's API key; where it was says what its login is: one from the login
+// shell's variable follows it there; one from the server's own environment is a copy (the login shell is started with
+// a minimal environment, so it never sees what was exported where Pi started, and following would hand the login the
+// shell's value, another key, or none); one from `auth.json` is a copy. Only API keys are read: a subscription in
 // `auth.json` is left where it is. Every other variable is never kept. Nothing is logged: a shell or a file that can't
 // be read gives no candidates, never an error with its content.
 
@@ -23,15 +25,18 @@ export type ReadShell = (names: string[]) => Promise<Readonly<Record<string, str
  */
 export async function readLogins(providerTypes: readonly ProviderTypeId[], readShell: ReadShell): Promise<Candidate[]> {
 	const variables = new Map(providerTypes.map((providerType) => [providerType, apiKeyVariables(providerType)]));
-	const shell = await shellValues([...new Set([...variables.values()].flat())], readShell);
+	const shell = await loginShellValues([...new Set([...variables.values()].flat())], readShell);
 	const found: Candidate[] = [];
-	for (const values of [shell, process.env]) {
+	for (const [values, kind] of [
+		[shell, "shell"],
+		[process.env, "server"],
+	] as const) {
 		for (const [providerType, names] of variables) {
 			const variable = names.find((name) => Object.hasOwn(values, name) && values[name] !== "");
 			const key = variable === undefined ? undefined : values[variable];
 			if (variable === undefined || key === undefined) continue;
 			const credential = { type: "api_key", key };
-			found.push({ providerType, source: { kind: "env", variable }, secret: key, credential });
+			found.push({ providerType, source: { kind, variable }, secret: key, credential });
 		}
 	}
 	found.push(...(await piLogins(join(agentDir(), "auth.json"), providerTypes)));
@@ -39,7 +44,7 @@ export async function readLogins(providerTypes: readonly ProviderTypeId[], readS
 }
 
 /** The values of `names` in the login shell; none when it can't be read. */
-async function shellValues(
+async function loginShellValues(
 	names: string[],
 	readShell: ReadShell,
 ): Promise<Readonly<Record<string, string | undefined>>> {
