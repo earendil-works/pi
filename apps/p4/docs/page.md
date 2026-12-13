@@ -103,7 +103,10 @@ held.plain.more; // what no tick gives, for anyone let in
   `p4: <component> reads "<member>" but never uses it: it re-renders on every change to it. Drop it from read.` The
   component is named by its registration (a kind's view or Settings part) or by the hook's call site (a source-mapped
   location in the page's bundle). Tests fail on it ([testing.md](testing.md)). A member a component uses in a branch it
-  rarely takes still renders it at every change: hold it where that branch draws.
+  rarely takes still renders it at every change: hold it where that branch draws. A page hold (`pageHold`) is never
+  warned about: it exists to keep a hold with its follow set for the page's life, so the first answer carries what
+  later readers need, and reads members it never renders by design (the base renders it with tracking off; the
+  readers of the same object elsewhere are still tracked).
 
 ```tsx
 // wrong: every caller re-renders at each change of `conversations`, which only the subagents' bar shows
