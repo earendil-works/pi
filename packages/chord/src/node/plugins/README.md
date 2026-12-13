@@ -223,6 +223,14 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   starts (an edit since the build has no later event) and at each event, the reads of one path in order (the latest
   decides); a file two records read with different bytes stays marked, as does one whose record holds a hash no bytes
   have (the kit's latched post-start-edit rule, `src/node/app/README.md`).
+  An event that changed no plugin's code marks nothing (an event says only that something about an entry changed, and
+  Windows reports a read as one, its last access time): a directory still the one tracked there changed its attributes
+  only (its entries' changes are events of its own watch; Linux names a watched directory by its own name in an event
+  of its own); a file plugins read is marked only once its bytes differ from what one of them read, compared as the
+  sweep compares them, its size and modification time first (as they were when its bytes were last found unchanged,
+  nothing is read; a write that keeps both is left to the sweep before the next apply); and a `change` of a file no
+  build read is none of the code of a plugin that has builds (they name every file they read). A file added or removed
+  (a `rename`), a `package.json`, and any change in a plugin never built mark as before.
   Every ancestor of a base directory or of a recorded file's directory is watched alone too: an entry on that way
   created, removed, moved or replaced (an ancestor renamed, a directory made again) renews every base watch under it and
   compares its files. Each plugin mark records the generation of its latest change (generations only increase): a change

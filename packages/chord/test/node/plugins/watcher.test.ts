@@ -3,14 +3,16 @@
 // keeping its mark, `node_modules` and `.git` ignored, real file events, the marks as a JSON watchable, and single-file
 // plugins' files; the sweep (D136, D154): every save before an apply counts without events, its baselines taken only with
 // its marks, every reader's hash, rediscovery of a tree's own directory and of a link renamed over another, the close
-// ending it, reads bounded and a want of descriptors never read as a change.
+// ending it, reads bounded and a want of descriptors never read as a change; an event that changed no plugin's code (a
+// file read or touched with the bytes its readers read, a file no build of a built plugin read, a directory still the
+// one tracked) marking nothing.
 
 import { execFile } from "node:child_process";
 import { EventEmitter } from "node:events";
 import type * as Fs from "node:fs";
 import { mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type * as FsPromises from "node:fs/promises";
-import { chmod, mkdir, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, realpath, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import type * as Path from "node:path";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -362,6 +364,95 @@ describe("the watcher's marks", () => {
 		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["a"] }));
 		await delivered();
 		expect(changes.at(-1)).toMatchObject({ kind: "value", value: { dirty: ["a"] } });
+		watcher.close();
+	});
+});
+
+describe("events that change nothing: Windows' reads, attributes, the same bytes, files no build read", () => {
+	/**
+	 * A root with plugin `a`, its worker facet built from `worker.ts` as it is now, plugin `b` (never built: what it
+	 * hears says the events before it were handled), and a watcher of the root.
+	 */
+	async function builtAsItIs() {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "a", { "worker.ts": "export const a = 1;\n", "lib/util.ts": "export {};\n" });
+		await writePlugin(root, "b", { "server.ts": "" });
+		await settleFileEvents();
+		const watcher = new PluginWatcher(
+			{ roots: [root], base: [], kinds: KINDS, failed: () => {}, compareFailed: () => {} },
+			new Batch(() => {}, undefined),
+		);
+		watcher.know(await discoverPlugins([root], { kinds: KINDS }, context), watcher.discoverySnapshot());
+		const file = join(root, "a", "worker.ts");
+		await builtFrom(watcher, "a", "worker", [file]);
+		await handled(root, watcher);
+		return { root, file, watcher };
+	}
+
+	/**
+	 * Waits until the events of the edits so far were handled and their checks ended: a file added to plugin `b` after
+	 * them marks `b` (one process's events come in order), then `b`'s mark is cleared.
+	 */
+	async function handled(root: string, watcher: PluginWatcher): Promise<void> {
+		await settleFileEvents();
+		await writeFile(join(root, "b", `heard-${crypto.randomUUID()}.ts`), "");
+		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: expect.arrayContaining(["b"]) }));
+		await watcher.changedBaseNow();
+		watcher.applied(["b"], watcher.snapshot(["b"]));
+	}
+
+	it("marks nothing for an event of a file its readers read with these bytes; other bytes mark", async () => {
+		const { root, file, watcher } = await builtAsItIs();
+		// An event whose file keeps its bytes: its times set (as `touch` does; Windows' read sets its access time).
+		await utimes(file, new Date(), new Date(Date.now() + 60_000));
+		await handled(root, watcher);
+		expect(watcher.value).toMatchObject({ dirty: [] });
+		await writeFile(file, "export const a = 2;\n");
+		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["a"] }));
+		watcher.close();
+	});
+
+	it("reads such a file once while its size and modification time stay", async () => {
+		const { root, file, watcher } = await builtAsItIs();
+		const before = opens(file);
+		await utimes(file, new Date(), new Date(Date.now() + 60_000));
+		await handled(root, watcher);
+		expect(opens(file)).toBe(before + 1);
+		// Only its mode changes: an event, its size and modification time as the check found them.
+		await chmod(file, 0o600);
+		await handled(root, watcher);
+		expect(opens(file)).toBe(before + 1);
+		expect(watcher.value).toMatchObject({ dirty: [] });
+		watcher.close();
+	});
+
+	it("marks nothing for an event of a directory still the one tracked there; a file added in it marks", async () => {
+		const { root, watcher } = await builtAsItIs();
+		const dir = join(root, "a", "lib");
+		await utimes(dir, new Date(), new Date(Date.now() + 60_000));
+		await handled(root, watcher);
+		expect(watcher.value).toMatchObject({ dirty: [] });
+		await writeFile(join(dir, "more.ts"), "export const more = 1;\n");
+		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["a"] }));
+		watcher.close();
+	});
+
+	it("marks nothing for a change of a file no build read in a plugin that has builds; one never built marks", async () => {
+		const { root, watcher } = await builtAsItIs();
+		await writeFile(join(root, "a", "lib", "util.ts"), "export const util = 1;\n");
+		await handled(root, watcher);
+		expect(watcher.value).toMatchObject({ dirty: [] });
+		// Plugin `b` was never built: a change of a file it holds may be what it needs.
+		await writeFile(join(root, "b", "server.ts"), "export {};\n");
+		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["b"] }));
+		watcher.close();
+	});
+
+	it.skipIf(process.platform !== "win32")("marks nothing for a read, which Windows reports as a change", async () => {
+		const { root, file, watcher } = await builtAsItIs();
+		readFileSync(file);
+		await handled(root, watcher);
+		expect(watcher.value).toMatchObject({ dirty: [] });
 		watcher.close();
 	});
 });

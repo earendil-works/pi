@@ -108,6 +108,12 @@ export class Fingerprints {
 		}
 	}
 
+	/** Every reader's hash of the file at `path`; `undefined` when no reader holds it. */
+	readerHashes(path: string): readonly (string | undefined)[] | undefined {
+		const entry = this.#entries.get(path);
+		return entry?.kind === "file" ? hashesOf(entry) : undefined;
+	}
+
 	/** Lets go of `reader`'s hold of the file at `path`; the file is forgotten with its last reader. */
 	releaseFile(path: string, reader: string): void {
 		const entry = this.#entries.get(path);

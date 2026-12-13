@@ -5310,3 +5310,27 @@ Refines "A call that committed answers through a change of its admission" above,
   cannot see whether the call committed upstream. A host's revocation of a principal ends its objects
   `forbidden/revoked` as before (not an admission change). (Design §6 "A call that committed answers", "What a denial
   keeps", the watch table; §22.)
+
+## An event that changed no plugin's code marks nothing (2026-12-13; proposed, awaiting the owner)
+
+- **Problem:** `fs.watch` says only that something about an entry changed. On Windows libuv watches a directory with
+  `ReadDirectoryChangesW` and a filter that includes the last access time, so a read is reported as `change`
+  (measured: reading 8 files of a watched directory gave 8 events). The watcher marked a plugin dirty at every event
+  of a file in it, so the reads of a server's own start build marked every plugin "changed" (p4 on Windows: "32
+  changes to apply" right after a start, nothing edited). On every system `touch`, `chmod`, a checkout or a save of the
+  same bytes marked too, and each mark rebuilt and rolled out its plugin for nothing.
+- **Rule:** an event marks a plugin only for a change: a directory still the one tracked there (same identity) changed
+  its attributes only, its entries' changes being events of its own watch, and Linux's event of a watched directory's
+  own attributes (named by the directory's own name) is one; a file plugin builds read is marked only once its bytes
+  differ from what one of its readers read, the comparison the sweep makes. Its size and modification time decide first:
+  as they were when its bytes were last found unchanged, nothing is read. A write that keeps both (the same size within
+  the file system's time resolution) is not marked live; the sweep before the next apply compares every tracked file's
+  bytes whatever the events said, so no apply misses it. A `change` of a file no build read (a test, a README) marks no
+  plugin that has builds: they name every file they read ("Every file a build reads is an input"), so it is none of
+  their code; Windows' indexer and antivirus read such files at any time (measured: 239 events in 20 s, nothing
+  edited). A plugin with no successful build marks at any change, as before; so do an addition or a removal (a
+  `rename`), a `package.json` (installs) and a replaced directory.
+- **Cost:** one `stat` per event of a file plugins read, a read and hash only when its size or modification time
+  changed; one stamp per file a check found unchanged, dropped with the file's last reader or a new build's bytes. Events
+  of one path are checked in order with its base comparisons (`changedBaseNow` waits for them).
+

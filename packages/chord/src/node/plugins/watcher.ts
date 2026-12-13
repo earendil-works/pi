@@ -20,7 +20,12 @@
 // hash (`fingerprints.ts`: a build's, a record's), lists every tracked directory, and marks what changed as its event
 // would have, so it sees every save completed before it, also one whose event is not delivered yet or was lost (no
 // timestamps); a directory new to it is tracked with the listing that named its files to compare. Nothing under
-// `node_modules` or `.git` is tracked or read.
+// `node_modules` or `.git` is tracked or read. An event says only that something about an entry changed, and Windows
+// reports a read as one (it updates the file's last access time), so an event that changed no plugin's code marks
+// nothing: a directory still the one tracked there changed only its attributes (its entries' changes are events of its
+// own watch), a file every plugin reader read with the bytes it holds now changed none of them (`#markIfChanged`: its
+// size and modification time tell first, then its bytes, as the sweep compares them), and a file no build read is no
+// code of a plugin that has builds (`#outsideBuilds`).
 
 import {
 	closeSync,
@@ -34,6 +39,8 @@ import {
 	readdirSync,
 	readFileSync,
 	realpathSync,
+	statSync,
+	type WatchEventType,
 	watch,
 } from "node:fs";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
@@ -142,6 +149,11 @@ export class PluginWatcher extends Source {
 	readonly #unverified = new Set<string>();
 	/** Each path's comparison under way: the next one runs after it (the latest read decides). */
 	readonly #comparing = new Map<string, Promise<unknown>>();
+	/**
+	 * Each plugin file an event's check found with the bytes its readers read, with its size and modification time then
+	 * (`stampOf`): the next event finding the same reads nothing. Dropped once a reader takes new bytes or lets it go.
+	 */
+	readonly #unchanged = new Map<string, string>();
 	/** Where base code lives: the base directories and the directories of recorded files outside them. */
 	readonly #locations = new Set<string>();
 	/** The locations and every ancestor of theirs: an entry there created, removed, moved or replaced concerns base code. */
@@ -393,8 +405,12 @@ export class PluginWatcher extends Source {
 		// it shares with another reader is tracked for that one, and what its facet held while another root won the plugin
 		// is let go (D207). A file under `node_modules` (a plugin's dependency) is never read by a sweep.
 		const held = this.#fingerprinted(built.plugin) ? files : NOTHING_HELD;
-		for (const file of held) if (!ignored(file)) this.#pluginSeen.holdFile(file, key, hashes.get(file));
-		for (const file of before ?? []) if (!held.has(file)) this.#pluginSeen.releaseFile(file, key);
+		for (const file of held) {
+			if (ignored(file)) continue;
+			this.#pluginSeen.holdFile(file, key, hashes.get(file));
+			this.#unchanged.delete(file);
+		}
+		for (const file of before ?? []) if (!held.has(file)) this.#releasePluginFile(file, key);
 		this.#used.set(key, { plugin: built.plugin, files: resolved, tops: new Set(built.tops) });
 		return files;
 	}
@@ -762,6 +778,7 @@ export class PluginWatcher extends Source {
 		this.#pluginSeen.clear();
 		this.#recorded.clear();
 		this.#unverified.clear();
+		this.#unchanged.clear();
 		this.#records.length = 0;
 	}
 
@@ -843,7 +860,15 @@ export class PluginWatcher extends Source {
 	 * `context`; what the read gave (`undefined`: the context ended first, nothing changed).
 	 */
 	#compare(path: string, context: Context): Promise<ContentRead | undefined> {
-		const next = (this.#comparing.get(path) ?? Promise.resolve()).then(() => this.#compareNow(path, context));
+		return this.#inOrder(path, () => this.#compareNow(path, context));
+	}
+
+	/**
+	 * Runs `step` (a read of `path` and what follows from it) once the steps of `path` under way are done: the reads of
+	 * one path run in order, so the latest decides; `changedBaseNow` waits for them.
+	 */
+	#inOrder<T>(path: string, step: () => Promise<T>): Promise<T> {
+		const next = (this.#comparing.get(path) ?? Promise.resolve()).then(step);
 		this.#comparing.set(path, next);
 		void next.then(() => {
 			if (this.#comparing.get(path) === next) this.#comparing.delete(path);
@@ -928,7 +953,13 @@ export class PluginWatcher extends Source {
 		const used = this.#used.get(key);
 		if (used === undefined) return;
 		this.#used.delete(key);
-		for (const file of used.files) this.#pluginSeen.releaseFile(file, key);
+		for (const file of used.files) this.#releasePluginFile(file, key);
+	}
+
+	/** Lets go of `key`'s hold of plugin file `path`; what an event's check knew of it goes with its last reader. */
+	#releasePluginFile(path: string, key: string): void {
+		this.#pluginSeen.releaseFile(path, key);
+		if (this.#pluginSeen.readerHashes(path) === undefined) this.#unchanged.delete(path);
 	}
 
 	/** Whether `file` (at a plugin's top) is named as a facet file of one of the app's kinds. */
@@ -1081,8 +1112,8 @@ export class PluginWatcher extends Source {
 		if (this.#watchers.has(dir) || this.#reported) return;
 		let watcher: FSWatcher;
 		try {
-			watcher = watch(dir, (_event, file) => {
-				if (file !== null) this.#changedIn(join(dir, file));
+			watcher = watch(dir, (event, file) => {
+				if (file !== null && !this.#ofItself(dir, file)) this.#changedIn(join(dir, file), event);
 			});
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") this.#failed(error);
@@ -1092,19 +1123,78 @@ export class PluginWatcher extends Source {
 		this.#watchers.set(dir, watcher);
 	}
 
+	/**
+	 * Whether an event naming `file` in watched directory `dir` is of the attributes of `dir` itself, which changed nothing
+	 * in it: Linux names a watched directory by its own name in an event of its own. Taken so only while `dir` is still
+	 * the directory watched (one removed or replaced is no attribute change) and the watcher knows of nothing by that name
+	 * in it (an entry of that name removed meanwhile is left to the sweep, which lists every tracked directory).
+	 */
+	#ofItself(dir: string, file: string): boolean {
+		const path = join(dir, file);
+		return (
+			file === basename(dir) &&
+			!this.#tracked.has(path) &&
+			this.#pluginSeen.readerHashes(path) === undefined &&
+			!existsSync(path) &&
+			!this.#replaced(dir)
+		);
+	}
+
 	/** The fingerprints a tree directory belongs to: the base paths' inside a base directory, else the plugin paths'. */
 	#seenOf(dir: string): Fingerprints {
 		return this.#inBaseDir(dir) ? this.#baseSeen : this.#pluginSeen;
 	}
 
 	/**
-	 * An event for `path` in a watched directory: a directory gets its watches (renewed when it is another directory than
-	 * the one watched: removed and made again, its old watches dead, its inode possibly reused), a removed one loses
-	 * them; marked.
+	 * An `event` for `path` in a watched directory: a directory gets its watches (renewed when it is another directory
+	 * than the one watched: removed and made again, its old watches dead, its inode possibly reused), a removed one loses
+	 * them; marked, unless nothing its plugins' code is changed: a directory still the one tracked there changed only its
+	 * attributes, a file plugins read is marked only once its bytes differ from theirs (`#markIfChanged`), and a file no
+	 * build read is no code of a plugin that has builds (`#outsideBuilds`). A base file is compared anyway.
 	 */
-	#changedIn(path: string): void {
+	#changedIn(path: string, event: WatchEventType): void {
+		const sameDirectory = this.#tracked.has(path) && isDirectory(path) && !this.#replaced(path);
 		this.#retrack(path);
-		this.mark(path);
+		if (sameDirectory || ignored(path)) return;
+		if (this.#isBase(path)) this.#compareAt(path);
+		if (this.#pluginSeen.readerHashes(path) !== undefined) void this.#inOrder(path, () => this.#markIfChanged(path));
+		else if (event !== "change" || !this.#outsideBuilds(path)) this.#markPlugins(path);
+	}
+
+	/**
+	 * Whether a `change` of `path`, a file no build read, leaves its plugin's code as it is: the plugin has a record of
+	 * its builds, which name every file they read (each an input), so the file is none of theirs. A plugin never built
+	 * (or whose every build failed) has no record: any change there may be what it needs. A file added or removed is a
+	 * `rename`, and a `package.json` asks for an install whatever the event.
+	 */
+	#outsideBuilds(path: string): boolean {
+		if (basename(path) === "package.json") return false;
+		const plugin = this.#discovery.plugins.find((each) => owns(each, path));
+		if (plugin === undefined) return false;
+		for (const { plugin: built } of this.#used.values()) if (built === plugin.name) return true;
+		return false;
+	}
+
+	/**
+	 * Marks what a change of plugin file `path` asks (`#markPlugins`) unless it holds the bytes each of its readers read:
+	 * Windows reports a read as an event, and a save of the same bytes changes nothing either. Its size and modification
+	 * time as they were when its bytes were last found unchanged read nothing; else it is read and compared, as the sweep
+	 * compares it. A write that keeps both is left to the sweep before the next apply, which compares every tracked
+	 * file's bytes whatever the events said. A read that finds no descriptor marks, as an event always did.
+	 */
+	async #markIfChanged(path: string): Promise<void> {
+		const stamp = stampOf(path);
+		if (stamp !== undefined && this.#unchanged.get(path) === stamp) return;
+		const read = await this.#reads.read(path, this.#closingContext);
+		// Ended with the close: nothing changes.
+		if (read === undefined || this.#closed) return;
+		const hashes = this.#pluginSeen.readerHashes(path);
+		if (stamp !== undefined && hashes !== undefined && hashes.length > 0 && !differs(read, hashes)) {
+			this.#unchanged.set(path, stamp);
+			return;
+		}
+		this.#unchanged.delete(path);
+		this.#markPlugins(path);
 	}
 
 	/**
@@ -1299,6 +1389,20 @@ function hashNow(path: string): string | undefined {
 		return undefined;
 	} finally {
 		if (fd !== undefined) closeSync(fd);
+	}
+}
+
+/**
+ * The size and modification time of the file at `path`, as one text (`undefined`: none there, or not readable): what a
+ * read leaves as it was, and almost every write changes (the modification time to the nanosecond where the file system
+ * keeps it).
+ */
+function stampOf(path: string): string | undefined {
+	try {
+		const stats = statSync(path, { bigint: true, throwIfNoEntry: false });
+		return stats === undefined ? undefined : `${stats.size}:${stats.mtimeNs}`;
+	} catch {
+		return undefined;
 	}
 }
 
