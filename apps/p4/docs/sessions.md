@@ -177,7 +177,8 @@ message is theirs alone. The session's own worker and the server are refused, as
 
 **Entries** are Durable's: committed entries never change, so the page merges each view into Durable's
 `ConversationTranscript` (`conversation-model.ts`), which only grows and loads earlier pages and gaps through
-`entries`. The feed's `view` is `unknown` on the wire: cast it to `ConversationView | null` (`/v1/web`, with
+`entries`; a page or a gap that fails to load says so with Retry and asks no more until it is pressed (the list asks
+for earlier entries at every scroll frame), and so does a watch of the view that failed. The feed's `view` is `unknown` on the wire: cast it to `ConversationView | null` (`/v1/web`, with
 `EntryRecord`); it holds a window of the newest 50 to 100 entries. Rows are built from the entries only when they
 change, never per token; the streaming answer and queued
 inputs are a live tail. Another plugin draws its own entry kind with `entryRenderer(self, Entry, Render)` and its tool's
@@ -194,9 +195,11 @@ summary) with its step count and the run's time. Its steps are never rows: insid
 the line is a button with a chevron that shows the run in the steps view (`StepsPane`, `steps-view.tsx` on the Timeline
 stand-in, `stand-ins/timeline.tsx`) at the step in front, the run named by its first step (`stepId`), never by its
 row's key, which follows the row before it; the line keeps its pressed look while the view shows its run
-(`steps-shown.ts`, a page slot the view writes). The view finds the run in the rows it builds as the transcript does,
+(`steps-shown.ts`, a page slot per session in which each steps view keeps its own entry, so closing one view leaves
+another's line pressed; a line reads only whether its own run shows). The view finds the run in the rows it builds as the transcript does,
 from the same model (`ConversationModels`), with the streaming answer's steps while the run goes on
-(`streaming-steps.ts`); a run the loaded entries don't hold shows what to press. What a turn's calls made for the reader
+(`streaming-steps.ts`); a run the loaded entries don't hold shows what to press, while the feed loads, without Read
+or when it failed the view says that instead (`conversation-hold.ts`, the transcript's and the composer's hold too). What a turn's calls made for the reader
 is a `results` row (each card's `result`, `rows/results-row.tsx`): after the turn's answer once the turn is over, under
 a quiet heading in the cards' summary words ("Wrote 2 files", `activityWords` as a run's line), or in place right
 after its call (no heading), the run's line split around it, live while the call runs (the line before it goes on
