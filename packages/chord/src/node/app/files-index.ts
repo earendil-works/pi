@@ -11,7 +11,7 @@ import { arr, int, obj, opt, type Schema, str, unknown } from "../../contracts/i
 import type { Principal } from "../../data/index.ts";
 import { invalid } from "../../data/internal.ts";
 import { defineDocument, type KeyedHandle, type SingletonHandle, type Tx } from "../../documents/index.ts";
-import type { StoreSelf } from "../../host/index.ts";
+import { type StoreSelf, uuidv7 } from "../../host/index.ts";
 import type { JsonValue } from "../../json.ts";
 import {
 	add,
@@ -586,7 +586,7 @@ export class FilesIndex {
 			if (missing.length === 0 && (await this.#folder(space, folder, context)) !== undefined) continue;
 			if ((await this.#version(space, folder, undefined, context)) !== undefined)
 				throw clash(space, folder, "is a file");
-			missing.push({ id: crypto.randomUUID(), space, parent: parentOf(folder), path: folder, created });
+			missing.push({ id: uuidv7(), space, parent: parentOf(folder), path: folder, created });
 		}
 		return missing;
 	}

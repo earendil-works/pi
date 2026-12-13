@@ -8,7 +8,6 @@
 // base) and records the base code the `base` mark compares: a change of any of it asks for a restart, the marks'
 // `base` and `applyChanges` name the files (decision "A base change answers restart needed").
 
-import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdtemp, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
@@ -24,7 +23,14 @@ import {
 import { type Address, type HostKind, hostKind, type KindShape } from "../../contracts/index.ts";
 import { isChordError, type Principal } from "../../data/index.ts";
 import { principalKey, samePrincipal } from "../../data/principal.ts";
-import { createHost, type Host, type HostError, type PluginFacet, type PrincipalAttributes } from "../../host/index.ts";
+import {
+	createHost,
+	type Host,
+	type HostError,
+	type PluginFacet,
+	type PrincipalAttributes,
+	uuidv7,
+} from "../../host/index.ts";
 import { isJsonValue, type JsonValue } from "../../json.ts";
 import { openNodeSqliteDatabase } from "../../sqlite/node.ts";
 import { decodeJsonl, encodeJsonl, openStore, type Store, sqliteBackend } from "../../store/index.ts";
@@ -871,7 +877,7 @@ class RunningApp<P extends Principal> implements App<P> {
 			// (1) Unpacked whole into staging: nothing changed yet.
 			const bounds = { bytes: limits.importBytes, entries: limits.importEntries };
 			const { staging } = await unpackStaging(resolve(archive), dirname(dir), accept, bounds, context);
-			const aside = existing === "replace" && (await exists(dir)) ? `${dir}.aside-${randomUUID()}` : undefined;
+			const aside = existing === "replace" && (await exists(dir)) ? `${dir}.aside-${uuidv7()}` : undefined;
 			let placed = false;
 			const undo = async (): Promise<void> => {
 				await rm(placed ? dir : staging, { recursive: true, force: true });
