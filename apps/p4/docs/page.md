@@ -170,8 +170,10 @@ const agent = useSessionAgent(session, ["main"]); // the composer: its conversat
   server, worker and test code, and for one-shot page logic outside a component (a `MoveOption`'s offer,
   `docs/recipes/rc-team/move-board.ts`). `test/api-surface.test.ts` refuses it in every `.tsx` and `contract.web.ts`
   file under `src/` and `plugins/` (tests aside).
-- A reference no component uses lingers 30 s, at most 32 at once (`HELD_LINGER_MS`, `HELD_LINGER_CAP` in
-  `src/api/v1/web/held-store.ts`), still following: Back within that time sends nothing.
+- A reference no component uses lingers 30 s, still following: Back within that time sends nothing. At most 32
+  linger after each synchronous burst: one queued microtask releases the oldest still unused first, so a burst that
+  gives references back and takes them again (StrictMode's replayed mount) finds them (`HELD_LINGER_MS`,
+  `HELD_LINGER_CAP` in `src/api/v1/web/held-store.ts`).
 - A hold the host refuses (params its schema refuses, a contract it doesn't know) is reported once, never thrown: the
   hook answers `failed`, the list hooks `failed`.
 

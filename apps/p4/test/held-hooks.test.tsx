@@ -293,9 +293,9 @@ describe("a list of holds that changes", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	// StrictMode replays a mount's effects (cleanup, then setup) in development: the replay's give-back must not reach the
-	// linger, or past its cap it would release references the replayed setup takes again (each anew: a flicker). A root
-	// of its own, whose StrictMode replays effects (the stand-in's page root doesn't).
+	// StrictMode replays a mount's effects (cleanup, then setup) in development: the replay gives every reference back
+	// into the linger, past its cap, and takes each again before the queued eviction runs, so none is released and held
+	// anew (a flicker). A root of its own, whose StrictMode replays effects (the stand-in's page root doesn't).
 	it("takes each reference once through StrictMode's replayed mount: nothing lingers, nothing is held twice", async () => {
 		const store = heldStoreOf(page.host);
 		let holds = 0;
