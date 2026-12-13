@@ -145,22 +145,23 @@ export type CodeModeReply<T, D extends JsonValue = JsonValue, C extends JsonValu
 	| ToolPark<C>;
 
 /**
- * The value schema `S` accepts, as JSON: its static type (`JsonObjectOf`), or any JSON for a schema without one (an
+ * The value schema `S` accepts, as JSON: its static type (`AsJson`), or any JSON for a schema without one (an
  * MCP server's).
  */
-type SchemaValue<S> = unknown extends Static<S> ? JsonValue : JsonObjectOf<Static<S>>;
+type SchemaValue<S> = unknown extends Static<S> ? JsonValue : AsJson<Static<S>>;
 
 /**
- * `T`, and when it is an object type other than an array also a JSON object: TypeScript lets a scalar or an array
- * through to an object type whose fields they have (`{}`, every field optional, `{ length: number }`), and a JSON
- * object is none of them. Not distributed: a union of objects (a tagged answer) is one JSON object. Only the value's
- * own type: an object type nested in it stays TypeScript's (`{}` there takes anything but null and undefined).
+ * `T` as JSON, member by member of a union: a scalar (branded ones too: `ThingId`) as it is, an array also a JSON
+ * array, an object type also a JSON object. TypeScript lets a scalar or an array through to an object type whose
+ * fields they have (`{}`, every field optional, `{ length: number }`), and a JSON object is none of them; an array of
+ * `unknown()` is `unknown[]` until it is a JSON array. Only the value's own members: an object type nested in it
+ * stays TypeScript's (`{}` there takes anything but null and undefined).
  */
-type JsonObjectOf<T> = [T] extends [object]
-	? [T] extends [readonly unknown[]]
-		? T
-		: T & { [key: string]: JsonValue }
-	: T;
+type AsJson<T> = T extends null | boolean | number | string
+	? T
+	: T extends readonly unknown[]
+		? T & JsonValue[]
+		: T & { [key: string]: JsonValue };
 
 /** A tool also offered to the model (Durable's coding tools, a subagent tool); scripts may call it too. */
 export type DirectTool<

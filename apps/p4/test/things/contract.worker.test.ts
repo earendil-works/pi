@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
 	arr,
+	EpochMs,
 	int,
 	type JsonValue,
 	lit,
@@ -19,6 +20,7 @@ import {
 	type Schema,
 	type Static,
 	str,
+	ThingId,
 	union,
 	unknown,
 } from "@earendil-works/p4/v1";
@@ -171,8 +173,8 @@ describe("defineTool", () => {
 		assert.equal(ok.name, "pi__probe__probe__add");
 	});
 
-	it("refuses Astra's schema-only tool: a schema declared, its value never answered", () => {
-		// The server and worker review's probe: it compiled, and code mode failed it at run time, after its work.
+	it("refuses a tool that declares a schema and never answers its value", () => {
+		// Without the type, code mode would fail the call at run time, after the tool's work.
 		defineTool({
 			name: "schema-only",
 			description: "Negative typing probe.",
@@ -240,7 +242,7 @@ describe("defineTool", () => {
 	});
 });
 
-// Round 1 of the review (Astra's probe and type checks): the value a schema types, case by case.
+// The value an output schema types, case by case.
 describe("CodeModeReply: the value an output schema types", () => {
 	const base = { name: "pi__probe__probe__edit", description: "Updates.", parameters: obj({ n: int() }) };
 	const item = { ...base, structuredOutputSchema: obj({ item: str() }) };
@@ -455,14 +457,78 @@ describe("CodeModeReply: the value an output schema types", () => {
 		assert.deepEqual([part.tools?.length, add.name], [1, base.name]);
 	});
 
+	it("types each member of a union as JSON: branded scalars, arrays and objects", () => {
+		const row = obj({ name: str() });
+		const rowsOrError = union([arr(row), obj({ error: str() })]);
+		const all = { ...base, structuredOutputSchema: rowsOrError };
+		const list: KindTool = defineTool({ ...all, execute: async () => answered([{ name: "ok" }]) });
+		const err: KindTool = defineTool({ ...all, execute: async () => answered({ error: "none" }) });
+		const either: KindTool = defineTool({
+			...all,
+			execute: async ({ n }) => (n ? answered([{ name: "ok" }]) : answered({ error: "none" })),
+		});
+		// @ts-expect-error a wrong array element
+		defineTool({ ...all, execute: async () => answered([{ name: 3 }]) });
+		const itemOrTexts = { ...base, structuredOutputSchema: union([obj({ item: str() }), arr(str())]) };
+		defineTool({ ...itemOrTexts, execute: async () => answered(["x"]) });
+		defineTool({ ...itemOrTexts, execute: async () => answered({ item: "a" }) });
+		// @ts-expect-error neither an object nor an array of text
+		defineTool({ ...itemOrTexts, execute: async () => answered(42) });
+		// @ts-expect-error an array of numbers
+		defineTool({ ...itemOrTexts, execute: async () => answered([1]) });
+		const maybeEmpty = { ...base, structuredOutputSchema: union([obj({}), nul()]) };
+		defineTool({ ...maybeEmpty, execute: async () => answered(null) });
+		defineTool({ ...maybeEmpty, execute: async () => answered({}) });
+		// @ts-expect-error a nullable empty object is not a number
+		defineTool({ ...maybeEmpty, execute: async () => answered(123) });
+		// @ts-expect-error nor text
+		defineTool({ ...maybeEmpty, execute: async () => answered("oops") });
+		defineTool({
+			...base,
+			structuredOutputSchema: union([obj({ length: int() }), nul()]),
+			// @ts-expect-error an object or null is still not a string with a length
+			execute: async () => answered("oops"),
+		});
+		const thing = "t1" as ThingId;
+		const at = 1 as EpochMs;
+		const byId: KindTool = defineTool({
+			...base,
+			structuredOutputSchema: ThingId,
+			execute: async () => answered(thing),
+		});
+		const byTime: KindTool = defineTool({
+			...base,
+			structuredOutputSchema: EpochMs,
+			execute: async () => answered(at),
+		});
+		// @ts-expect-error raw text is no `ThingId`
+		defineTool({ ...base, structuredOutputSchema: ThingId, execute: async () => answered("thing") });
+		const values = { ...base, structuredOutputSchema: arr(unknown()) };
+		const many: KindTool = defineTool({ ...values, execute: async () => answered([1, "yes", null]) });
+		// @ts-expect-error a `Date` is no JSON
+		defineTool({ ...values, execute: async () => ({ structuredOutput: [new Date()] }) });
+		const mixed = { ...base, structuredOutputSchema: union([obj({ data: unknown() }), nul()]) };
+		const objectOrNull: KindTool = defineTool({ ...mixed, execute: async () => answered({ data: 1 }) });
+		// @ts-expect-error a nullable object of `unknown()` is still JSON
+		defineTool({ ...mixed, execute: async () => ({ structuredOutput: { data: new Date() } }) });
+		assert.equal(
+			[list, err, either, byId, byTime, many, objectOrNull].every((tool) => tool.name === base.name),
+			true,
+		);
+	});
+
 	it("lets a generic adapter build a `CodeModeTool`, its own parameters typed by the schema", () => {
 		// An adapter generic over the value builds the tool as a `CodeModeTool` (any JSON value): its own signature
 		// ties the value to the schema for its callers. `defineTool` can't check a generic value against the schema's
 		// object type (a JSON object or not depends on `T`).
-		function readTool<T extends JsonValue>(schema: Schema<T>, read: () => T): CodeModeTool {
+		// `NoInfer` on the whole callback: the schema alone decides `T`, so a callback can't widen it (a wrong tag).
+		function readTool<T extends JsonValue>(schema: Schema<T>, read: NoInfer<() => T>): CodeModeTool {
 			return { ...base, structuredOutputSchema: schema, execute: async () => answered(read()) };
 		}
-		function replyTool<T extends JsonValue>(schema: Schema<T>, reply: () => Promise<CodeModeReply<T>>): CodeModeTool {
+		function replyTool<T extends JsonValue>(
+			schema: Schema<T>,
+			reply: NoInfer<() => Promise<CodeModeReply<T>>>,
+		): CodeModeTool {
 			return { ...base, structuredOutputSchema: schema, execute: reply };
 		}
 		function definedTool<T extends JsonValue>(schema: Schema<T>, read: () => T) {
@@ -470,9 +536,19 @@ describe("CodeModeReply: the value an output schema types", () => {
 			return defineTool({ ...base, structuredOutputSchema: schema, execute: async () => answered(read()) });
 		}
 		readTool(obj({ item: str() }), () => ({ item: "a" }));
+		readTool(lit("ok"), () => "ok");
+		readTool(obj({ kind: lit("ok") }), () => ({ kind: "ok" }));
 		// @ts-expect-error the adapter's own parameters check its callers' values
 		readTool(obj({ item: str() }), () => ({ item: 1 }));
+		// @ts-expect-error a literal the schema doesn't give
+		readTool(lit("ok"), () => "no");
+		// @ts-expect-error a scalar of another type
+		readTool(str(), () => 1);
+		// @ts-expect-error a wrong tag
+		readTool(obj({ kind: lit("ok") }), () => ({ kind: "no" }));
 		replyTool(str(), async () => answered("a"));
+		// @ts-expect-error a reply's literal the schema doesn't give
+		replyTool(lit("ok"), async () => answered("no"));
 		assert.equal(typeof definedTool, "function");
 	});
 });
