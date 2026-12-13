@@ -22,7 +22,7 @@ import {
 	usePerson,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { page } from "./page-messages.ts";
 import { type Joined, joinedBy, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
 import { PersonActs, PersonRoles, useSignInsByPerson } from "./person-manage.tsx";
@@ -30,9 +30,6 @@ import { TitleInPlace } from "./title-in-place.tsx";
 
 /** What the person's hold reads: their info and groups (the first answer carries them). */
 const GROUPS = ["info", "groups"] as const;
-
-/** What the name reads: the person's info alone. */
-const NAME = ["info"] as const;
 
 /** Person `person`'s details, for themself and the owners. */
 export function PersonDetails({ person }: { readonly person: PersonId }) {
@@ -42,9 +39,10 @@ export function PersonDetails({ person }: { readonly person: PersonId }) {
 
 /** Person `person`'s name as the head's title, renamed in place by themself; nothing for anyone else. */
 export function PersonName({ person }: { readonly person: PersonId }) {
-	// The details' reference, reading the name alone: a group change renders no name.
-	const hold = usePerson(useAdmitted(person), NAME);
-	return hold.kind === "ready" ? <NamePart person={hold.held} /> : null;
+	// The details' read set, so whichever holds first follows both (no second follow); the name part takes the info and
+	// the rename alone, so a group change renders no name.
+	const hold = usePerson(useAdmitted(person), GROUPS);
+	return hold.kind === "ready" ? <NamePart info={hold.held.data.info} rename={hold.held.can.rename} /> : null;
 }
 
 /** `person` while the reader is them or an owner (whom `Person` admits), else `undefined`: nothing held. */
@@ -53,17 +51,21 @@ function useAdmitted(person: PersonId): PersonId | undefined {
 	return me?.kind === "person" && (me.person === person || me.owner) ? person : undefined;
 }
 
-/** The held person's name as the title; for themself (the tick `rename` gives `renamePerson`) renamed in place. */
-function NamePart({ person }: { readonly person: Held<typeof Person, typeof NAME> }) {
-	const { info } = person.data;
-	const rename = person.can.rename;
+/** The person's name as the title; for themself (`rename`, the tick giving `renamePerson`) renamed in place. */
+const NamePart = memo(function NamePart({
+	info,
+	rename,
+}: {
+	readonly info: Held<typeof Person, typeof GROUPS>["data"]["info"];
+	readonly rename: Held<typeof Person>["can"]["rename"];
+}) {
 	return (
 		<TitleInPlace
 			name={info.name}
 			onRename={rename === undefined ? undefined : (name, ctx) => rename.renamePerson({ name }, ctx)}
 		/>
 	);
-}
+});
 
 /** The groups of the held person `person`. */
 function Details({ person }: { readonly person: Held<typeof Person, typeof GROUPS> }) {
