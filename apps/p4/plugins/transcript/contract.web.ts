@@ -167,15 +167,13 @@ export type ComposerProps = {
 	readonly sending?: { readonly parts: readonly SendPart[]; readonly sent: Promise<unknown> } | undefined;
 	/**
 	 * An event notice from the placing view (a refused model pick), shown above the field before the draft's notices;
-	 * its × and the next send call `onClose`. Keep the same object while it shows: a new one renders the composer's
-	 * root again.
+	 * its × and the next send call `onClose` (read when called: a new function renders nothing).
 	 */
 	readonly notice?: { readonly text: string; readonly onClose: () => void } | undefined;
 	/**
 	 * A state from the placing view (no model to answer here), shown above the field first, a warning without a ×,
 	 * while it is given; `live` when it started while the person watched (it is announced then), not when it was there
-	 * as the placing view's data arrived. Keep the same object while it shows: a new one renders the composer's root
-	 * again.
+	 * as the placing view's data arrived.
 	 */
 	readonly state?: { readonly text: string; readonly live: boolean } | undefined;
 	/**

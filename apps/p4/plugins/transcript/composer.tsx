@@ -210,7 +210,16 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		store.dismiss();
 		focusText();
 	}, [store, focusText]);
-	const { footer, where, notice, state, placeholder } = props;
+	// The placing view's notice and state by their fields: a new object of the same words renders nothing; the
+	// notice's `onClose` read when its × is pressed.
+	const { footer, where, placeholder } = props;
+	const noticeText = props.notice?.text;
+	const stateText = props.state?.text;
+	const stateLive = props.state?.live;
+	const closeNotice = useCallback(() => {
+		latest.current.props.notice?.onClose();
+		focusText();
+	}, [focusText]);
 	const slots = props.slots ?? (where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);
 	const controls = slots.includes("controls");
 	const attaching = slots.includes("attach");
@@ -263,21 +272,13 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			<>
 				<StoppingPanel stop={stoppable ? stop : undefined} onFocus={marks.recheck}>
 					<Composer.Header>
-						{state === undefined ? null : (
-							<Notice.Root data-composer-state="" key={state.text} live={state.live} semantic="warning">
+						{stateText === undefined ? null : (
+							<Notice.Root data-composer-state="" key={stateText} live={stateLive} semantic="warning">
 								<Notice.Icon />
-								<Notice.Title>{state.text}</Notice.Title>
+								<Notice.Title>{stateText}</Notice.Title>
 							</Notice.Root>
 						)}
-						{notice === undefined ? null : (
-							<EventNotice
-								onClose={() => {
-									notice.onClose();
-									focusText();
-								}}
-								text={notice.text}
-							/>
-						)}
+						{noticeText === undefined ? null : <EventNotice onClose={closeNotice} text={noticeText} />}
 						<DraftNotices onClose={onClose} store={store} />
 						<UploadNotices focus={focusText} uploads={uploads} />
 					</Composer.Header>
@@ -298,8 +299,10 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			footer,
 			footed,
 			footers,
-			notice,
-			state,
+			noticeText,
+			closeNotice,
+			stateText,
+			stateLive,
 			suggestions,
 			store,
 			stoppable,

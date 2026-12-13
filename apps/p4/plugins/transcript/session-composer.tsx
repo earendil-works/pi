@@ -132,16 +132,13 @@ function Wired(
 	// A subagent's composer names it: its registry name on A.
 	const name =
 		conversation === main ? undefined : settings?.rows.find((row) => row.conversation === conversation)?.name;
-	const state = useMemo(
-		() =>
-			// An archived subagent's note first: a send restores it before anything answers.
-			restore?.kind === "archived"
-				? { text: t("restoresSubagent"), live: false }
-				: noModel !== undefined
-					? { text: noModel, live: answering }
-					: undefined,
-		[noModel, answering, restore, t],
-	);
+	// An archived subagent's note first: a send restores it before anything answers.
+	const state =
+		restore?.kind === "archived"
+			? { text: t("restoresSubagent"), live: false }
+			: noModel !== undefined
+				? { text: noModel, live: answering }
+				: undefined;
 	const picker = useRef<ModelPickerHandle>(null);
 	const field = useRef<ComposerHandle>(null);
 	useImperativeHandle(
