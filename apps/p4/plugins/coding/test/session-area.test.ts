@@ -5,10 +5,10 @@
 // `go` pushes and its `replace` replaces, its × closes in place (the transcript whole again) and Back reopens it; a thing
 // opens with the focus (`~thing/<thing>`, a push) shown where it lives, a second as a tab in that pane, a drag of it to
 // the pane's edge splits it off and the next open goes where it landed; a press on a card in the transcript while a
-// thing is focused focuses the transcript in place (a replace, back to the entry below where that one shows the
-// transcript focused), so the open after it is one push; a press waiting behind a traversal composes with the view's
-// replace after it (also across a render in between), and a press whose move Back dropped or the browser refused never
-// keeps the next press of that view from moving; a press folding onto a deep link's entry below keeps the document; the
+// thing is focused is that card's open alone (one push, no focus of the transcript before it), so Back returns to the
+// thing, and a press in it that opens nothing focuses it in place (a replace); a press waiting behind a traversal
+// composes with the view's replace after it (also across a render in between), and a press whose move Back dropped or
+// the browser refused never keeps the next press of that view from moving; a press folding onto a deep link's entry below keeps the document; the
 // agent's open (no focus; its card pressed from the keyboard, as the agent's own open comes with no press) moves no
 // history and keeps the address, its tab active in a pane not focused, inactive with its dot in the focused one until
 // shown; closing the last view gives the transcript the whole area; a reload keeps the layout and the focused view; a
@@ -46,7 +46,7 @@ import {
 	writeCall,
 } from "../../../test/coding-area.ts";
 import { codingWorld } from "../../../test/coding-world.ts";
-import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
+import { HOLD_TRAVERSALS, PRESS_ASKED, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import { at, historyMoves, recordHistory } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
@@ -176,24 +176,29 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(
 				`[...document.querySelectorAll("[data-coding-area] [data-pane-group]")].some((group) => group.querySelector("[data-pane-tab='${thingPane(notes)}']") !== null && group.querySelector("[data-pane-tab='${thingPane(ideas)}']") !== null)`,
 			);
-			// The press on Ideas' card focuses the transcript in place (Notes' entry replaced); its address is the entry
-			// below's, so the history owner goes back to that entry (one Back always moves), then the open pushes: Back from
-			// Ideas lands on the transcript focused, where the person was when they opened it.
-			seen = await moved(page, seen, ["replaceState", "traverseTo", "pushState"], "the next open");
+			// The press on Ideas' card opens it: the open's push is the only step, no focus of the transcript before it.
+			seen = await moved(page, seen, ["pushState"], "the next open");
 			await page.browser.screenshot(join(SHOTS, "session-area-1300-split.png"));
-			// With another entry below, the press is a plain replace: Notes' tab (a step), then Plan's card from the
-			// transcript.
+			// Notes' tab (a step), then Plan's card from the transcript: its open alone.
 			await settledArea(page);
 			await page.browser.click(`[data-coding-area] [data-pane-tab='${thingPane(notes)}'] [role='tab']`);
 			await at(page, address(deployFix, ["~thing", notes]));
 			seen = await moved(page, seen, ["pushState"], "Notes' tab");
 			await page.browser.click(`[data-thing-open='${plan}']`);
 			await at(page, address(deployFix, ["~thing", plan]));
-			await moved(page, seen, ["replaceState", "pushState"], "a press, then an open: one step");
-			await page.browser.back();
+			seen = await moved(page, seen, ["pushState"], "a press that opens: one step");
+			// A press in the transcript that opens nothing focuses it in place: a plain replace, Notes below.
+			await settledArea(page);
+			await page.browser.click(`[data-coding-area] [data-pane='${TRANSCRIPT}']`);
 			await at(page, address(deployFix));
+			await moved(page, seen, ["replaceState"], "a press that opens nothing: in place");
+			// Back returns to each thing shown before.
+			await page.browser.back();
+			await at(page, address(deployFix, ["~thing", notes]));
 			await page.browser.back();
 			await at(page, address(deployFix, ["~thing", ideas]));
+			await page.browser.back();
+			await at(page, address(deployFix, ["~thing", notes]));
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -265,6 +270,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 				if (between) {
 					// A press in Notes (its focus waits behind the traversal), the area drawn again, then its own replace.
 					await page.browser.click(`[data-coding-area] [data-pane='${sidePane(NOTES)}']`);
+					await page.browser.evaluate(PRESS_ASKED);
 					const shares = await page.browser.evaluate<string>(SHARES_TEXT);
 					await page.browser.evaluate(`document.querySelector("[data-coding-area] [data-pane-divider]").focus()`);
 					for (const type of ["keyDown", "keyUp"])
@@ -278,8 +284,9 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 					await page.browser.evaluate(`document.querySelector("[data-side-replace]").focus()`);
 					await page.browser.enter();
 				} else {
-					// A press in Notes (its focus waits behind the traversal) on its own replace.
+					// A press in Notes on its own replace: the replace, then the press's focus, which waits behind the traversal.
 					await page.browser.click("[data-side-replace]");
+					await page.browser.evaluate(PRESS_ASKED);
 				}
 				await page.browser.evaluate("window.releaseTraversals()");
 				await page.browser.evaluate(TRAVERSALS_SETTLED);
@@ -320,6 +327,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 					const from = await page.browser.evaluate<number>("navigation.currentEntry.index");
 					// A press in Notes waits behind the traversal; the person's Back drops it.
 					await page.browser.click(notes);
+					await page.browser.evaluate(PRESS_ASKED);
 					await page.browser.back();
 					await page.browser.wait(`navigation.currentEntry.index === ${from - 1}`);
 					await page.browser.evaluate("window.releaseTraversals()");
@@ -327,8 +335,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 					assert.equal(await page.browser.evaluate(here), address(deployFix), "Back dropped the press's move");
 					await settledArea(page);
 					await page.browser.click(notes);
-					await page.browser.evaluate(TRAVERSALS_SETTLED);
-					assert.equal(await page.browser.evaluate(here), address(deployFix, ["~side", NOTES]), "the next press");
+					await at(page, address(deployFix, ["~side", NOTES]));
 					noErrors(w);
 				} else {
 					// The browser refuses the press's replace (WebKit past its rate), then takes the next one.
@@ -336,9 +343,10 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 						`(() => { const real = history.replaceState.bind(history); history.replaceState = () => { history.replaceState = real; throw new DOMException("refused", "SecurityError"); }; })()`,
 					);
 					await page.browser.click(chat);
+					await page.browser.evaluate(PRESS_ASKED);
 					assert.equal(await page.browser.evaluate(here), address(deployFix, ["~side", NOTES]), "refused");
 					await page.browser.click(chat);
-					assert.equal(await page.browser.evaluate(here), address(deployFix), "the next press");
+					await at(page, address(deployFix));
 					assert.equal(page.browser.errors.length, 1, "the refusal reported");
 				}
 			} finally {

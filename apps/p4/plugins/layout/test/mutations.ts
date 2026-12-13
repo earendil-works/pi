@@ -46,7 +46,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'at.closest("[data-pane-tabs], [data-pane-divider]") === null',
 		replace: "true",
 		tests: [`${L}/test/pane-layout.test.ts`],
-		fails: "a resize moves no history",
+		fails: "a divider press moves no history",
 	},
 	{
 		rule: "ERNDL-1734: a press in nested panes focuses from the inside out",
@@ -55,6 +55,30 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "for (const focus of focuses) focus();",
 		tests: [`${L}/test/pane-layout.test.ts`],
 		fails: "one replace",
+	},
+	{
+		rule: "ERNDL-1770: a press whose click opens something is that open alone, no focus of its own",
+		file: `${L}/pane-splits.tsx`,
+		find: "if (moves.current.moves === at) focus();",
+		replace: "focus();",
+		tests: [`${L}/test/pane-focus.test.tsx`],
+		fails: "the press's click opened: no focus",
+	},
+	{
+		rule: "ERNDL-1770: a press's click that opened counts as a move also once Back returned to its entry",
+		file: `${L}/pane-splits.tsx`,
+		find: "if (seen.current.screen !== screen) seen.current = { screen, moves: seen.current.moves + 1 };",
+		replace: "seen.current = { screen, moves: screen.length };",
+		tests: [`${L}/test/pane-focus.test.tsx`],
+		fails: "the press's click opened, Back or not: no focus",
+	},
+	{
+		rule: "ERNDL-1770: a press's focus waits for its click to be over, also a click the view stopped",
+		file: `${L}/pane-splits.tsx`,
+		find: 'page.addEventListener("click", clicked, true);',
+		replace: 'page.addEventListener("click", clicked, false);',
+		tests: [`${L}/test/pane-focus.test.tsx`],
+		fails: "a stopped click's press focuses",
 	},
 ];
 

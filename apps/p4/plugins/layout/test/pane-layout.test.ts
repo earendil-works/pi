@@ -30,7 +30,7 @@ import {
 	SHOTS,
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
-import { TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
+import { PRESS_ASKED, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import {
 	at,
 	attributeValues,
@@ -541,9 +541,10 @@ async function besideO(
 }
 
 describe("a layout nested in a pane not focused", { skip: BROWSER_SKIP }, () => {
-	// Astra, ERNDL-1734 round 1: the outer pane took a nested drag's or resize's press as its own, a replace.
-	it("takes a resize or a tab drag in the nested layout as that layout's: no focus, no history move", async () => {
-		for (const gesture of ["resize", "tab drag"]) {
+	// Astra, ERNDL-1734 round 1: the outer pane took a nested drag's or resize's press as its own, a replace. A press on
+	// the divider is a click, after which the outer pane's focus would be asked.
+	it("takes a resize, a press on a divider or a tab drag in the nested layout as that layout's: no focus, no history move", async () => {
+		for (const gesture of ["resize", "divider press", "tab drag"]) {
 			await paging("anna", async (page, tree) => {
 				const { C } = tree;
 				await besideO(page, tree);
@@ -554,6 +555,10 @@ describe("a layout nested in a pane not focused", { skip: BROWSER_SKIP }, () => 
 					await page.browser.drag(divider, box.x + 75, box.y + box.height / 2);
 					await page.browser.evaluate(TRAVERSALS_SETTLED);
 					assert.ok((await page.browser.box(divider)).x > box.x, "resized");
+				} else if (gesture === "divider press") {
+					await page.browser.click(`[data-items="${C}"] [data-pane-divider]`);
+					await page.browser.evaluate(PRESS_ASKED);
+					await page.browser.evaluate(TRAVERSALS_SETTLED);
 				} else {
 					const into = await page.browser.box(`[data-items="${C}"] [data-pane-body][data-pane="p1"]`);
 					await page.browser.drag(
@@ -581,6 +586,7 @@ describe("a layout nested in a pane not focused", { skip: BROWSER_SKIP }, () => 
 				const before = (await historyMoves(page)).length;
 				const { index } = await page.browser.history();
 				await page.browser.click(`[data-items="${C}"] [data-pane-body][data-pane="p2"]`);
+				await page.browser.evaluate(PRESS_ASKED);
 				await page.browser.evaluate(TRAVERSALS_SETTLED);
 				assert.deepEqual(
 					[

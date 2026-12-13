@@ -9,7 +9,8 @@
 // layout that can't close, so the layout always names what it shows. Which group holds the focused pane shows only on
 // its band (its tab in use at full strength), so a lone group has no mark of its own. A press on a tab focuses its pane
 // as a step (`onFocus` with `by: "tab"`), a press in a group's active pane (its header or body) focuses it in place
-// (`by: "press"`), one in the focused pane moves nothing. Drops land only on this layout's own groups (`dropAt` with
+// (`by: "press"`) once its click is over, unless that click opened something (an open's step is the only one), one in
+// the focused pane moves nothing. Drops land only on this layout's own groups (`dropAt` with
 // this layout's root), so a drag never crosses into a nested layout; a drag from outside (`startPaneDrag`) is previewed
 // and taken where the host accepts outside drops. Each group's active pane is rendered at one place for the layout's
 // life (a portal into its own element, which the group's body holds), so a pane whose group moves in the tree (the
@@ -18,7 +19,7 @@
 // over plain elements (not in Elanor); the ghost itself is Elanor's chip.
 
 import { Chip } from "@earendil-works/elanor-react";
-import { createPortal, useMessages } from "@earendil-works/p4/v1/web";
+import { createPortal, useMessages, useScreenId } from "@earendil-works/p4/v1/web";
 import {
 	Fragment,
 	type PointerEvent as ReactPointerEvent,
@@ -60,6 +61,8 @@ import {
 type Shared = {
 	readonly props: PaneLayoutProps;
 	readonly latest: { readonly current: PaneLayoutProps };
+	/** The page's moves to another history entry (`useMoves`): a press's click that made one opened something. */
+	readonly moves: Moves;
 	readonly panes: ReadonlyMap<PaneId, Pane>;
 	readonly target: DropTarget | undefined;
 	readonly startDrag: (pane: PaneId, event: ReactPointerEvent) => void;
@@ -73,6 +76,7 @@ type Shared = {
 export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<HTMLDivElement | null> }) {
 	const latest = useRef<PaneLayoutProps>(props);
 	latest.current = props;
+	const moves = useMoves();
 	const [drag, setDrag] = useState<{ readonly target: DropTarget | undefined; readonly ghost: Ghost } | undefined>(
 		undefined,
 	);
@@ -129,6 +133,7 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 	const shared: Shared = {
 		props,
 		latest,
+		moves,
 		panes,
 		target: drag?.target ?? outside.target,
 		startDrag,
@@ -298,9 +303,47 @@ function Divider(props: {
 
 /**
  * The focus calls of the groups a press is in, gathered as it passes them from the outside in (the capture phase) and
- * made by the innermost, innermost first.
+ * made by the innermost, innermost first, once the press's click is over (`afterClick`).
  */
 const pressed = new WeakMap<Event, (() => void)[]>();
+
+/** The page's history entry as a render last saw it, and how often it went to another one. */
+type Moves = { readonly current: { readonly screen: string; readonly moves: number } };
+
+/**
+ * Counts the page's moves to another history entry (each change of `useScreenId` a render saw): a count, not the entry,
+ * so a move and a Back back to the entry still count as moves.
+ */
+function useMoves(): Moves {
+	const screen = useScreenId();
+	const seen = useRef({ screen, moves: 0 });
+	if (seen.current.screen !== screen) seen.current = { screen, moves: seen.current.moves + 1 };
+	return seen;
+}
+
+/**
+ * Makes a press's `focus` once its click is over: a task after the click, so after the click's own handlers, also those
+ * of a view that stopped its propagation. Not when the page went to another history entry since the press (`moves`):
+ * the click opened something, and the open's step is the only one (target §21). Not when no click follows the press (a
+ * drag, a scroll): the next press or a cancel drops it.
+ */
+function afterClick(page: Window, moves: Moves, focus: () => void): void {
+	const at = moves.current.moves;
+	const end = () => {
+		page.removeEventListener("click", clicked, true);
+		page.removeEventListener("pointerdown", end, true);
+		page.removeEventListener("pointercancel", end, true);
+	};
+	const clicked = () => {
+		end();
+		page.setTimeout(() => {
+			if (moves.current.moves === at) focus();
+		});
+	};
+	page.addEventListener("click", clicked, true);
+	page.addEventListener("pointerdown", end, true);
+	page.addEventListener("pointercancel", end, true);
+}
 
 /** A group: its band of tabs, its active pane's header and body, the drop's preview while something is dragged over. */
 function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }) {
@@ -326,12 +369,12 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 		return () => element.remove();
 	}, [activePane, bodyOf]);
 	// A press in the active pane (its header or body, a layout nested in it included) focuses it in place (`by: "press"`:
-	// the host moves no history step). A native listener in the capture phase: the pane's view is portalled from the
-	// layout's root, so its React events never pass this group, and a view stopping a press must not keep its pane from
-	// the focus. Presses on this group's band are its tabs' own (`show`), and so are a nested layout's band and dividers:
-	// a nested tab's click focuses through its host's step, a nested drag or resize moves nothing. A press in nested
-	// panes focuses from the inside out (`pressed`), so the host of an outer pane focuses it once, with what the inner
-	// pane's host made of its piece.
+	// the host moves no history step) once its click is over, unless that click opened something (`afterClick`). A native
+	// listener in the capture phase: the pane's view is portalled from the layout's root, so its React events never pass
+	// this group, and a view stopping a press must not keep its pane from the focus. Presses on this group's band are its
+	// tabs' own (`show`), and so are a nested layout's band and dividers: a nested tab's click focuses through its host's
+	// step, a nested drag or resize moves nothing. A press in nested panes focuses from the inside out (`pressed`), so the
+	// host of an outer pane focuses it once, with what the inner pane's host made of its piece.
 	const section = useRef<HTMLElement>(null);
 	const header = useRef<HTMLDivElement>(null);
 	useEffect(() => {
@@ -348,18 +391,22 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 			if (activePane !== undefined && at.closest("[data-pane-tabs], [data-pane-divider]") === null)
 				focuses.push(() => {
 					const latest = shared.latest.current;
-					if (latest.focused !== activePane) latest.onFocus(activePane, { by: "press" });
+					// The click may have closed the pane (a view's own close): nothing left to focus.
+					if (latest.focused !== activePane && groupOf(latest.tree, activePane) !== undefined)
+						latest.onFocus(activePane, { by: "press" });
 				});
 			// The innermost group the press is in (its own header or body the nearest) is the last to meet it.
 			const part = at.closest("[data-pane-body], [data-pane-header]");
 			if (part !== body.current && part !== header.current) return;
 			pressed.delete(event);
-			for (const focus of focuses.reverse()) focus();
+			afterClick(element.ownerDocument.defaultView!, shared.moves, () => {
+				for (const focus of focuses.reverse()) focus();
+			});
 		};
 		const element = section.current!;
 		element.addEventListener("pointerdown", press, { capture: true });
 		return () => element.removeEventListener("pointerdown", press, { capture: true });
-	}, [shared.latest, activePane]);
+	}, [shared.latest, shared.moves, activePane]);
 	return (
 		<section
 			className={styles.group}

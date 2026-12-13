@@ -7,14 +7,16 @@
 // the CSP, and one its element can't play says so; a PDF shows in the browser's viewer under the CSP, and says it can't
 // where the browser has none; an HTML file shows as its page, its styles drawn and its script not run, its source a
 // tab; a folder in the File pane opens in the Files pane; the crumbs go up a step; the pieces are `<machine>/<path…>`,
-// so a reload lands on the file and Back returns; a refused path says so; without a location it starts at This device's
-// home, or says no machine is there; a write tool card's result after the turn's answer, under the results' heading
-// ("Wrote 2 files"): its file's chip (the answer's, `PathChip`) opens the file beside the conversation (on a phone as a
-// view of its own), Back returning, and a picture it wrote shows in place (a text file doesn't); on a phone the file is
-// a view of its own. Uploads: a file picked or dropped on the tree's free space lands in its folder, a name already
-// there (a dangling link too) asked first; Cancel during the name's check or the upload's address lands nothing. The
-// tree's More, a drop on a folder's row and Retry are `files-tree.test.ts`'s; "Upload here…" on a phone
-// `files-rows.test.ts`'s. Screenshots go to `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// so a reload lands on the file and Back returns (a file opened from the tree is that open's step alone, also while
+// another file is shown); a press in the tree that opens nothing (a folder folded) focuses the Files pane in place; a
+// refused path says so; without a location it starts at This device's home, or says no machine is there; a write tool
+// card's result after the turn's answer, under the results' heading ("Wrote 2 files"): its file's chip (the answer's,
+// `PathChip`) opens the file beside the conversation (on a phone as a view of its own), Back returning, and a picture it
+// wrote shows in place (a text file doesn't); on a phone the file is a view of its own. Uploads: a file picked or
+// dropped on the tree's free space lands in its folder, a name already there (a dangling link too) asked first; Cancel
+// during the name's check or the upload's address lands nothing. The tree's More, a drop on a folder's row and Retry
+// are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to `SHOTS`. Skipped
+// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -200,6 +202,33 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.back();
 			await at(page, address(w.path, piece(w, join(w.dir, "src"))));
 			await showing(w, join(w.dir, "src"));
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("focuses the Files pane in place by a press in its tree that opens nothing, while a file is shown", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await page.open(address(w.path));
+			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await at(page, address(w.path, ["~side", PANE]));
+			await showing(w, w.dir);
+			await settledArea(page);
+			await page.browser.click(`[data-files-entry="src"]`);
+			await lists(w, "app.ts");
+			await page.browser.click(`[data-files-entry="app.ts"]`);
+			await at(page, address(w.path, piece(w, join(w.dir, "src", "app.ts"), FILE)));
+			await text(w, "export const app = 1;");
+			const seen = (await historyMoves(page)).length;
+			// Folding the folder opens nothing: the press focuses the Files pane in place, whose address is the entry
+			// below's, so the page goes back to it.
+			await page.browser.click(`[data-files-entry="src"]`);
+			await at(page, address(w.path, ["~side", PANE]));
+			await moved(page, seen, ["replaceState", "traverseTo"], "a press that opens nothing focuses in place");
+			await text(w, "export const app = 1;");
 			noErrors(w);
 		} finally {
 			await w.close();
