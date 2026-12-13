@@ -1,8 +1,8 @@
 // The frame (`frame.tsx`) in a browser: the page host asked once, the bar around the main area, the view keeping its
-// place, inset as the bar is (a whole-page view and an app drawing its own bar to the window's edges), at both widths;
-// `/me` and an unknown path the chrome's own; home without an app says there is nothing yet, its address as it is; the
-// things plugin's page hold of the install's default app is held from the page's start, whatever the address (the
-// page's holds across navigations: `workspace-switcher.test.ts`, `hold-boundary.test.ts`). The page's view host is
+// place, inset as the bar is (a whole-page view and an app placing the chrome's items to the window's edges), at both
+// widths; `/me` and an unknown path the chrome's own; home without an app says there is nothing yet, its address as it
+// is; the things plugin's page hold of the install's default app is held from the page's start, whatever the address
+// (the page's holds across navigations: `workspace-switcher.test.ts`, `hold-boundary.test.ts`). The page's view host is
 // bound to the chrome's own pages too: a page-level open pending on `/me` is dropped at Back, and its refusal shows
 // there until the next move; one owner binds it, so another reader of the page, mounted or gone, changes nothing. In an
 // app (ERNDL-1209) the bar, the desktop's and the phone's, keeps to the titlebar area: at its top, its height but at
@@ -88,7 +88,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 		["desktop", DESKTOP],
 		["phone", PHONE],
 	] as const) {
-		it(`insets a main-area view as the bar is, a whole-page view and an app drawing its own bar not at all (${width})`, async () => {
+		it(`insets a main-area view as the bar is, a whole-page view and an app placing the chrome's items not at all (${width})`, async () => {
 			await chromePage(
 				"anna",
 				async (page, { pi, A }) => {
@@ -119,7 +119,11 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 					await page.open("/?app=p4-test-app.own");
 					await page.browser.wait(`document.querySelector("[data-own-bar] [data-switcher]") !== null`);
 					const own = await page.browser.evaluate<{ inline: string; end: string; block: string }>(padding);
-					assert.deepEqual([own.inline, own.end, own.block], ["0px", "0px", "0px"], "an app's own bar");
+					assert.deepEqual(
+						[own.inline, own.end, own.block],
+						["0px", "0px", "0px"],
+						"an app placing the chrome's items",
+					);
 				},
 				{ viewport },
 			);

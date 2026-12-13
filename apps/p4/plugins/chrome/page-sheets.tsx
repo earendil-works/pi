@@ -76,7 +76,7 @@ function HomeMark() {
 }
 
 /**
- * The account sheet (the phone's account button, an app's own bar's 👤): who is signed in as its title; the Plugins
+ * The account sheet (the phone's account button, an app's own 👤): who is signed in as its title; the Plugins
  * chip and the connection when there is something to say; their own page and Sign out; a failure
  * under them (the page stays signed in, Sign out offered again).
  */

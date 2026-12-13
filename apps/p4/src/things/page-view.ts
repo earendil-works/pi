@@ -101,7 +101,7 @@ export type PageContent =
 /**
  * What the page shows for its address, the address replaced in place where it doesn't name its screen, and "Not
  * available" (`denied`) while a target the page's view host found denied shows on this screen. A reading: any number
- * of callers (the frame, an app's own bar) answer the same.
+ * of callers (the frame, the switcher an app places) answer the same.
  */
 export function usePageView(): PageShown {
 	const route = useRoute();

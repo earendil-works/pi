@@ -472,7 +472,7 @@ export type TitleGear = {
 
 /** What a `TitleRow` takes; `level` its heading's level (the page's own, 1; in an app, 2). */
 export type TitleRowProps = {
-	/** First in the row (a phone's ☰). */
+	/** First in the row. */
 	readonly lead?: ReactNode;
 	/** Before the title (a kind's icon). */
 	readonly mark?: ReactNode;
