@@ -15,12 +15,13 @@
 // an override kind's offer reads); Pi opens with nothing there, so its places draw their own views. Every built-in
 // plugin is in, the coding plugin too: the app switcher reads only page-wide holds (the `Apps` registry, Pi,
 // `DefaultApp`), so it adds no wave to a reload or a typed link (ERNDL-1510). A place's Settings face from the coding
-// app's header gear (Pi opening with the coding app, as on a fresh Pi): 0, the app holding what it reads already.
+// app's header button: a project needs its settings lists together in one wave, reopening it needs none.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { Project } from "@earendil-works/p4/v1/coding";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -123,7 +124,17 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 						);
 					const team = await make(pi, "Team");
 					const team2 = await make(pi, "Team 2");
-					const project = await make(team, "Project");
+					// Unlike a plain Place, a project has an ordinary view to enter Settings from.
+					const project = await store.makeWorkspace(
+						{
+							kind: Project.name,
+							workspace: team,
+							name: "Project",
+							input: { folder: "/home/anna/project" },
+							by: BY,
+						},
+						r,
+					);
 					const notes: string[] = [];
 					for (let i = 0; i < 5; i++) {
 						notes.push(
@@ -286,9 +297,9 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			seen.sheet = await waves(
 				page,
 				click(`[data-things-kind-item="${tree.notes[0]}"]`),
-				present("[data-things-thing-sheet] [data-things-row-open]"),
+				present("[data-things-thing-sheet] [data-things-row-view]"),
 			);
-			seen.notebook = await waves(page, click("[data-things-thing-sheet] [data-things-row-open]"), notebook);
+			seen.notebook = await waves(page, click("[data-things-thing-sheet] [data-things-row-view]"), notebook);
 			// Its title row's ⚙: the notebook's Settings face, Share's rows.
 			seen.face = await waves(page, click('[data-target-settings="off"]'), face);
 			seen.backToNotebook = await waves(page, "history.back()", notebook);
@@ -345,9 +356,9 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			seen.sheet = await waves(
 				page,
 				click(`[data-things-kind-item="${tree.notes[0]}"]`),
-				present("[data-things-thing-sheet] [data-things-row-open]"),
+				present("[data-things-thing-sheet] [data-things-row-view]"),
 			);
-			seen.notebook = await waves(page, click("[data-things-thing-sheet] [data-things-row-open]"), notebook);
+			seen.notebook = await waves(page, click("[data-things-thing-sheet] [data-things-row-view]"), notebook);
 			seen.backToTeam = await waves(page, "history.back()", workspace(tree.team));
 			assert.deepEqual(seen, { link: 2, list: 0, sheet: 0, notebook: 1, backToTeam: 0 });
 			assert.deepEqual(page.browser.errors, []);
@@ -362,24 +373,28 @@ describe("request waves of a place's Settings face in the coding app", { skip: B
 		["desktop", DESKTOP],
 		["phone", PHONE],
 	] as const) {
-		it(`the header's gear opens the face over what the app holds: 0 (${form})`, async () => {
-			// The coding plugin kept: its starter pass makes Pi open with the coding app, so Team draws in it.
+		it(`the project's settings load just the lists together, reopening sends nothing (${form})`, async () => {
 			const { page, tree } = await annasPage(viewport);
 			try {
-				await page.open(pathTo([tree.pi, tree.team]));
-				await page.browser.wait(present("[data-coding-settings-gear]"));
+				await page.open(pathTo([tree.pi, tree.team, tree.project]));
+				await page.browser.wait(present('[data-coding-settings-gear][aria-label="Project settings"]'));
 				const b = page.browser;
 				await b.wait(QUIET);
 				const mark = await b.evaluate<number>(
 					`(() => { const at = window.__frames.length; ${click("[data-coding-settings-gear]")}; return at; })()`,
 				);
 				await b.wait(
-					`${present('[data-things-settings="workspace"] [data-things-here]')} && ${present(`[data-things-share="${tree.team}"] [data-things-share-row]`)}`,
+					`${present('[data-things-settings="workspace"] [data-things-here]')} && ${present(`[data-things-share="${tree.project}"] [data-things-share-row]`)}`,
 				);
 				await b.wait(QUIET);
 				const held = heldPerWave(await b.evaluate(`window.__frames.slice(${mark})`));
-				// The app holds the place, its management listing and the kinds view already: the face asks nothing.
-				assert.deepEqual(held, []);
+				// A plain Place is already in Settings. From a project's ordinary view only the lists are new,
+				// never a hold per ancestor in the title.
+				assert.deepEqual(held, [
+					["pi.things.invite-links", "pi.things.share-list", "pi.things.managed-things-list"],
+				]);
+				assert.equal(await waves(page, click("[data-coding-settings-close]"), present("[data-coding-project]")), 0);
+				assert.equal(await waves(page, click("[data-coding-settings-gear]"), present("[data-things-here]")), 0);
 				assert.deepEqual(page.browser.errors, []);
 			} finally {
 				await page.close(context);

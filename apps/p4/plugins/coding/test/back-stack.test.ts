@@ -258,7 +258,7 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`a thing opened from Settings stays in the coding app, below a place opening with another app (${form})`, async () => {
+		it(`a notebook opened from Settings stays in Settings in the coding app, below a place opening with another app (${form})`, async () => {
 			const w = await world(viewport);
 			try {
 				const { browser } = w.page;
@@ -283,8 +283,8 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 				const before = await index(w);
 				await browser.click(`[data-things-row='${notebook}']`);
 				await browser.click("[data-things-row-open]");
-				await at(w, pathTo([w.pi, w.p3], `/t/${notebook}?app=pi.coding.app`));
-				await browser.wait(shows("[data-coding-app]"));
+				await at(w, pathTo([w.pi, w.p3], `/t/${notebook}/-/~settings?app=pi.coding.app`));
+				await browser.wait(shows("[data-coding-app] [data-things-thing-settings]"));
 				assert.equal(await index(w), before + 1, "the row's sheet's entry became the thing's");
 				await browser.back();
 				await at(w, settings);

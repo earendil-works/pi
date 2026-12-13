@@ -1,7 +1,7 @@
 // The session frame (target §20): the main area for a session inside the coding app, bound to one of its conversations
 // (the main one, or a subagent's after `~c/<conversation>`, target §9 "Subagents"): its header (the session's name and
 // status mark, or for a subagent "‹ session › subagent" (`SubagentTitle`, ‹ back to the main one); the conversation's
-// location; gear, the header items of `SessionParts`, a toggle per side entry a toggle opens: pressed while the entry
+// location; settings button, the header items of `SessionParts`, a toggle per side entry a toggle opens: pressed while the entry
 // is open in the area; Things · N, which on a phone ends the area's strip instead), then the conversation's area
 // (`session-area.tsx`): its transcript and composer (the `Transcript` and `SessionComposer` tokens: a plugin swaps
 // either through `Components`; the composer's pickers set its model), a drop zone for files together (`AttachDrop`:
@@ -17,7 +17,7 @@
 // conversation's answers mark the session read. Archived or gone for the reader, it is "Not available" in place, the
 // address kept. Placed by another app (`SessionFrame`, `contract.web.ts`: `PlacedSessionFrame`), the frame keeps its
 // focused view and conversation in its own state, never the address (no history step: Back is the placing app's), and
-// its gear opens the session's Settings face where moves go (`useLinks().open`). The header goes to the window's
+// its settings button opens the session's Settings face where moves go (`useLinks().open`). The header goes to the window's
 // title bar, a placed frame's to the frame's own top (`MainHeader`, `HeaderPlace`).
 
 import { Skeleton } from "@earendil-works/elanor-react";
@@ -60,7 +60,7 @@ import { SessionArea } from "./session-area.tsx";
 import { SessionHeader, type SessionInfo } from "./session-header.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
 import { SessionThings, useSessionThings } from "./session-things.tsx";
-import { SettingsRoute } from "./settings-route.tsx";
+import { OpenSettings } from "./settings-route.tsx";
 
 /** Session `session`'s frame placed by another app: `SessionFrame`'s implementation (see the file's head). */
 export function PlacedSessionFrame({ session }: SessionFrameProps) {
@@ -73,24 +73,20 @@ function Placed({ session }: SessionFrameProps) {
 	const [piece, setPiece] = useState<readonly string[]>([]);
 	const route = useHostedRoute(codingRoute, piece, setPiece);
 	const links = useLinks();
-	// The gear opens the session's Settings face where moves go (the placing app's Settings piece, else the base's face):
+	// The settings button opens the session's Settings face where moves go (the placing app's Settings piece, else the base's face):
 	// it never shows in the frame, so there is nothing to close.
-	const settings = useMemo(
-		() => ({
-			shown: false,
-			open: () => links.open({ kind: "workspace", workspace: session }, SETTINGS),
-			close: () => {},
-		}),
+	const settings = useCallback(
+		() => links.open({ kind: "workspace", workspace: session }, SETTINGS),
 		[links, session],
 	);
 	return (
-		<SettingsRoute.Provider value={settings}>
+		<OpenSettings.Provider value={settings}>
 			<HeaderPlace.Provider value="frame">
 				<div className={styles.placed}>
 					<RoutedSessionFrame route={route} session={session} />
 				</div>
 			</HeaderPlace.Provider>
-		</SettingsRoute.Provider>
+		</OpenSettings.Provider>
 	);
 }
 

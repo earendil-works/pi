@@ -1,7 +1,7 @@
 // The coding app: chosen by the address (Pi opens with it: written in place as `?app=pi.coding.app` at an address with
 // no choice, for a guest below Pi too; a place opening with a view is drawn by that view in the app's main area), the
 // main area by focus (the start at the rail's root, a project's screen, a session's frame, a thing's own view hosted, a
-// thing with no view its own Settings face, drawn by `~settings` too with its gear pressed, a session archived while
+// thing with no view its own Settings face, drawn by `~settings` too with a way out, a session archived while
 // shown going up to its place, its row back after Restore), named by `?app=` at home its rail rooted at Pi, the
 // first-login ask gone live once a model reaches Pi, and a project made with the rail's + New (its folder picked in the
 // folder picker) opened in the app. The app fills the page's main area below the bar, in a browser and in an app's
@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { CodingApp } from "@earendil-works/p4/v1/coding";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { codingWorld } from "../../../test/coding-world.ts";
@@ -187,6 +188,81 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`Settings shows the session path, links to parent Settings and closes back to the session (${form})`, async () => {
+			const w = await codingWorld(viewport, viewport.phone ? "dark" : "light");
+			try {
+				const { browser } = w.page;
+				const session = w.at([w.pi, w.p3, w.deployFix]);
+				await w.page.open(session);
+				await browser.click('[data-coding-settings-gear][aria-label="Session settings"]');
+				const path = "[data-coding-settings-path]";
+				await browser.wait(`document.querySelector("${path} [aria-current]")?.textContent === "Deploy fix"`);
+				assert.equal(await browser.evaluate(`document.querySelector("[data-things-settings-up]") === null`), true);
+				await browser.screenshot(join(SHOTS, `coding-settings-${form}.png`));
+				if (viewport.phone) await browser.click("[data-coding-settings-more]");
+				await browser.click(`[data-coding-ancestor="${w.p3}"]`);
+				await browser.wait(`document.querySelector('[data-things-workspace-settings="${w.p3}"]') !== null`);
+				await browser.click("[data-coding-settings-close]");
+				await browser.wait(
+					`location.pathname + location.search === ${JSON.stringify(session)} && document.querySelector("[data-coding-session]") !== null`,
+				);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
+	it("Close returns to the session when Global settings changed the root of the rail", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await w.store(async (store, ctx) => {
+				await store.setOpensWith({ workspace: w.pi, opensWith: null }, ctx);
+				await store.setOpensWith({ workspace: w.p3, opensWith: { kind: "app", app: CodingApp } }, ctx);
+			});
+			const session = w.at([w.pi, w.p3, w.deployFix]);
+			await w.page.open(session);
+			await browser.wait(`document.querySelector('[data-coding-rail="${w.p3}"]') !== null`);
+			await browser.click('[data-coding-pi-settings][aria-label="Global settings"]');
+			await browser.wait(
+				`document.querySelector('[data-coding-settings-path] [aria-current]')?.textContent === "Global"`,
+			);
+			await browser.click("[data-coding-settings-close]");
+			await browser.wait(
+				`location.pathname + location.search === ${JSON.stringify(session)} && document.querySelector("[data-coding-session]") !== null`,
+			);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("a notebook created in Settings opens its settings, Back returns to the project settings", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			const at = pathTo([w.pi, w.p3], "/-/~settings?app=pi.coding.app");
+			await w.page.open(at);
+			await browser.click("[data-things-new-here]");
+			await browser.click(`[data-things-make="${NotesKind.name}"]`);
+			await browser.wait(`document.querySelector("[data-things-thing-settings]") !== null`);
+			assert.equal(await browser.evaluate(`location.pathname.endsWith("/-/~settings")`), true);
+			await browser.back();
+			await browser.wait(
+				`location.pathname + location.search === ${JSON.stringify(at)} && document.querySelector("[data-things-new-here]") !== null`,
+			);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("starts a session from a place's Settings face's + New here on the start screen there, as from the rail (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
@@ -215,16 +291,13 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			// p3's fixed Defaults: their kind has no view, so the order ends at Settings.
 			const defaults = await w.store(async (store, ctx) => (await store.placesIn(w.p3, ctx))[0]!.thing);
 			await w.page.open(pathTo([w.pi, w.p3], `/t/${defaults}?app=pi.coding.app`));
-			// Its Settings face is its view: drawn in the app, its header's gear pressed and inert (no other face).
+			// Its Settings face is its only view: Close on a direct link must still leave Settings.
 			await browser.wait(
 				`document.querySelector("[data-coding-hosted] [data-things-settings='thing']") !== null && document.querySelector("[data-things-settings='workspace']") === null`,
 			);
-			assert.deepEqual(
-				await browser.evaluate(
-					`(({ dataset, ariaDisabled }) => [dataset.codingSettingsGear, ariaDisabled])(document.querySelector("[data-coding-settings-gear]"))`,
-				),
-				["on", "true"],
-			);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-settings-gear]") === null`), true);
+			await browser.click("[data-coding-settings-close]");
+			await browser.wait(`document.querySelector("[data-coding-start]") !== null`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -232,14 +305,14 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("draws `~settings` on a thing whose only face is Settings as that face, its gear pressed (desktop)", async () => {
+	it("draws `~settings` on a thing whose only face is Settings with a close button (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
 			const defaults = await w.store(async (store, ctx) => (await store.placesIn(w.p3, ctx))[0]!.thing);
 			await w.page.open(pathTo([w.pi, w.p3], `/t/${defaults}/-/~settings?app=pi.coding.app`));
 			await browser.wait(
-				`document.querySelector("[data-coding-hosted] [data-things-settings='thing']") !== null && document.querySelector('[data-coding-settings-gear="on"]') !== null`,
+				`document.querySelector("[data-coding-hosted] [data-things-settings='thing']") !== null && document.querySelector('[data-coding-settings-close]') !== null`,
 			);
 			assert.equal(
 				await browser.evaluate(`document.querySelector("[data-things-settings='workspace']") === null`),

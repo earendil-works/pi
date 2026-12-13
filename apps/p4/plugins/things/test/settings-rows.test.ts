@@ -31,7 +31,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 				await renameIn(w, `${sheet} [data-things-row-rename="${plan}"]`, "[data-things-row-rename]", "Plan B");
 				await w.page.browser.wait(`document.querySelector(${JSON.stringify(row)})?.textContent === "Plan B"`);
 				// Open shows the thing.
-				await press(w, `${sheet} [data-things-row-open="${plan}"]`);
+				await press(w, `${sheet} [data-things-row-view="${plan}"]`);
 				await w.page.browser.wait(`location.pathname.endsWith(${JSON.stringify(`/${plan}`)})`);
 				await w.probe("settings");
 				await press(w, row);

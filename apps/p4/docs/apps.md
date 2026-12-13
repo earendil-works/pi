@@ -209,6 +209,16 @@ Never send the reader to the address without `?app=` yourself: the path's Opens 
 
 ### Settings screens
 
+In the coding app the rail foot's gear opens Global settings. The title bar's gear opens settings for the
+current project, session or thing. Only Settings shows a path: `Settings › Global › p3 › Deploy fix`. The ancestors
+the reader is present in link to their Settings (in a menu when space runs out); the current name can be changed
+in place. Back undoes one move. Close returns to the view where the reader entered Settings, even after changing
+levels. With no previous view it shows the target's ordinary view or, for a target with none, the app's start.
+
+The path comes from `AppProps.path`, not a hold per ancestor. A host showing it wraps `Settings` in
+`SettingsNavigation.Provider` (`/v1/web/things`, value `"path"`) instead of also showing the face's parent link.
+The row sheet and New here open a thing's Settings explicitly; Open is a separate action for its content.
+
 An app's settings are best the base's Settings face (`Settings`, target §18; §20 "A place's Settings"): an app that
 declares its Settings piece (`appView`'s `settingsPiece`) draws every Settings face opened while it shows in its own main
 area, as the coding app does. **An app with Move, Archive and Delete of its own** (a rail's ⋯, row sheets) passes the
@@ -297,7 +307,7 @@ redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the da
   session in its pane as the coding app shows it (header, area with its side views, subagents' bar, Things · N,
   composer), its header at the frame's top, not in the window's title bar. Its focused view and conversation are its
   own state, never the address (no history step: Back is the placing app's); its layout is the session's stored area,
-  as in the coding app; its gear opens the session's Settings
+  as in the coding app; its settings button opens the session's Settings
   face where moves go; several frames on one page keep theirs apart (`test/plugins/coding-frame-probe`).
 
 ## Latency and cost
@@ -373,7 +383,7 @@ itself is keyed by the one it shows: [page.md "Memo and keys"](page.md#memo-and-
   `coding/session-area.tsx` and `coding/session-strip.tsx` (desktop grid, phone strip); `things/add-thing.tsx` (`AddThing`'s `added`: a late make opens nothing).
 - Settings screens: `things/workspace-settings.tsx` (a place's Settings face: Here, From <place>, of an `override`
   kind the one in effect), `src/things/override-state.ts` (`overrideStateOf`, for an app's own screen),
-  `coding/settings-route.tsx` (the app's gear: its Settings piece `~settings`, a history entry, closed in place).
+  `coding/settings-header.tsx` (the path), `coding/settings-route.tsx` (where Close returns from `~settings`).
 - Once per Pi: `coding/starter.ts` (Pi's Opens with set while `null`, a record), `coding/test/starter.test.ts`.
 
 ## Where to read next

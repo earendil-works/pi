@@ -201,7 +201,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a focused thing with no view shows its Settings face in the app",
 		file: `${C}/coding-app.tsx`,
-		find: '<Settings manage={CODING_MANAGE} target={target} titled={target.kind === "thing" ? "host" : undefined} />',
+		find: '<Settings manage={CODING_MANAGE} target={target} titled="host" />',
 		replace: "null",
 		tests: APP,
 	},

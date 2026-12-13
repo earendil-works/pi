@@ -12,7 +12,7 @@
 //   "Machines"): a group with one thing shows the thing, one with more one row named by the kind or heading, their
 //   count as its value ("Model provider", "2 ›"), whose sheet lists them by name with a search over their names (the
 //   place's managed things are read whole, `useManagedThings`, as the rail reads them; the sheet filters and searches
-//   those rows on the page). A row opens the thing (its view, else its Settings face). Inherit things (with Hide, below
+//   those rows on the page). A row opens a sheet leading to its Settings. Inherit things (with Hide, below
 //   Pi, where the face and the host offer it) sits between Here and the From groups it turns off. Hidden here (N),
 //   folded last, each with Show for a Hide holder.
 // - This Pi (at Pi, for its owners): Start app (`DefaultApp`), then the rows plugins contribute (`PiSettings`: the
@@ -78,13 +78,14 @@ import {
 	WorkspacePages,
 	workspaceFaceOf,
 } from "@earendil-works/p4/v1/web";
-import { memo, useMemo, useState } from "react";
+import { memo, useContext, useMemo, useState } from "react";
+import { SettingsNavigation } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { OpensWithRow, useOpensWithChoices } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import { AllGroupsRow, AllLinksRow, AllPeopleRow } from "./pi-overviews.tsx";
 import { ConfirmSheet } from "./row-sheet.tsx";
-import { SettingsUp } from "./settings-up.tsx";
+import { SETTINGS, SettingsUp } from "./settings-up.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";
 import styles from "./thing-settings.module.css";
@@ -125,6 +126,8 @@ function Face({
 	const kinds = kindsView.kind === "ready" ? kindsView.held.data.kinds : undefined;
 	const pages = useRegistry(WorkspacePages);
 	const me = useMe();
+	const navigation = useContext(SettingsNavigation);
+	const links = useLinks();
 	const [adding, setAdding] = useState(false);
 	// The lists below are memo parts given values made once per change of what they are made of (the rows, the kinds,
 	// the face), never of the place's facts (`info` changes with a running session's activity): a facts change renders
@@ -149,7 +152,7 @@ function Face({
 	const owner = me?.kind === "person" && me.owner;
 	return (
 		<div className={styles.face} data-things-workspace-settings={workspace}>
-			<SettingsUp to={info.parent} />
+			{navigation === "parent" ? <SettingsUp to={info.parent} /> : null}
 			{titled === "host" ? null : <Head workspace={workspace} />}
 			{here === undefined ? null : (
 				<>
@@ -176,7 +179,15 @@ function Face({
 			{face.share ? <ShareRows workspace={workspace} /> : null}
 			<Manage offered={offered} workspace={workspace} />
 			{adding ? (
-				<AddThing onAdded={() => setAdding(false)} onClose={() => setAdding(false)} opens workspace={workspace} />
+				<AddThing
+					onAdded={(added) => {
+						setAdding(false);
+						if (added.kind === "thing") links.open({ kind: "thing", workspace, thing: added.thing }, SETTINGS);
+						else links.open(added);
+					}}
+					onClose={() => setAdding(false)}
+					workspace={workspace}
+				/>
 			) : null}
 		</div>
 	);
@@ -348,6 +359,7 @@ const KindGroups = memo(function KindGroups({
 			)}
 			{chosen === undefined ? null : (
 				<ThingRowSheet
+					destination={tap === "open" ? "view" : "settings"}
 					from={place}
 					onClose={() => setChosen(undefined)}
 					row={rows.find((row) => row.thing === chosen.thing) ?? chosen}

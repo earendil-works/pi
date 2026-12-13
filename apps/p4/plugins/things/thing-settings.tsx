@@ -51,7 +51,8 @@ import {
 	useWorkspace,
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useContext, useLayoutEffect, useRef, useState } from "react";
+import { SettingsNavigation } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import { OpensWithRow, useOpensWithChoices, viewOpensWith } from "./opens-with-choice.tsx";
@@ -91,6 +92,7 @@ function Face({
 	readonly titled: "host" | undefined;
 	readonly manage: readonly SettingsManage[];
 }) {
+	const navigation = useContext(SettingsNavigation);
 	const located = useLocate({ workspace, thing });
 	const share = useShareTicks(workspace, thing);
 	const people = usePeople(workspace, { thing });
@@ -113,9 +115,11 @@ function Face({
 			ref={root}
 		>
 			{/* Awaited as a part is: the face shows whole, the way up included (it reads the place's info). */}
-			<div className={styles.part} data-things-awaits="">
-				<SettingsUp to={workspace} />
-			</div>
+			{navigation === "parent" ? (
+				<div className={styles.part} data-things-awaits="">
+					<SettingsUp to={workspace} />
+				</div>
+			) : null}
 			{titled === "host" ? (
 				row.letIn ? (
 					<Status awaits={page?.status !== undefined} row={row} workspace={workspace} />
