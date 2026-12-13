@@ -12,5 +12,7 @@ export const catalog = {
 		keyMissing: "Der gespeicherte Wert kann nicht mehr entschlüsselt werden.",
 		accessDenied: "Du hast keinen Zugriff auf diesen gespeicherten Wert.",
 		vaultFailed: "Auf den gespeicherten Wert konnte nicht zugegriffen werden. Versuche es erneut.",
+		notOnWindows:
+			"Gespeicherte Werte sind unter Windows noch nicht verfügbar: p4 on Windows is in progress (ERNDL-1059).",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

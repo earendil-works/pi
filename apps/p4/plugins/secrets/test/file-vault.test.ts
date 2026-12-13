@@ -1,4 +1,5 @@
-// The file vault's key file: private provisioning, exact lookup and refusal of unsafe filesystem entries.
+// The file vault's key file: private provisioning, exact lookup and refusal of unsafe filesystem entries. On Windows
+// (that case runs there only) the backend refuses every key in the words every Windows refusal of p4 shares.
 
 import assert from "node:assert/strict";
 import { timingSafeEqual } from "node:crypto";
@@ -9,7 +10,7 @@ import { describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, PluginError } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { gateKeyRead, fileVaultKeyPath as helperKeyPath } from "../../../test/vault-key.ts";
-import { FileVaults, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
+import { FileVaults, fileVaultBackend, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
 import { messages } from "../messages.ts";
 import { secretsPlugin } from "../plugin.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
@@ -157,5 +158,20 @@ describe("the file vault key store", () => {
 			assert.ok(!JSON.stringify({ message: error.message, details: error.details }).includes(unavailable));
 			return true;
 		});
+	});
+});
+
+describe("the file vault on Windows", { skip: process.platform !== "win32" }, () => {
+	it("refuses every key, saying p4 on Windows is in progress", async (t) => {
+		const { dataDir } = await setup(t);
+		const backend = fileVaultBackend(() => dataDir);
+		for (const refused of [backend.provisionKey(VAULT, context), backend.loadKey(VAULT, "0".repeat(64), context)]) {
+			await assert.rejects(refused, (error: unknown) => {
+				assert.ok(error instanceof PluginError);
+				assert.equal(error.code, secretsPlugin.id("not-on-windows"));
+				assert.match(error.message, /p4 on Windows is in progress \(ERNDL-1059\)/);
+				return true;
+			});
+		}
 	});
 });

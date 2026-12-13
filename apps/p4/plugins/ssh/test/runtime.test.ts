@@ -1,6 +1,8 @@
 // The server's running SSH helpers (`runtime.ts`), against a disposable sshd that offers passwords and refuses every
 // one a test sends: a password host's sign-in the host refused is not tried again at the same revision (a password
 // tried on every connection could lock the account), only after the sign-in or the address changed (a new revision).
+// On Windows (that case runs there only) the runtime refuses to start, for good, in the words every Windows refusal
+// of p4 shares.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -73,5 +75,16 @@ describe("a password host's master", { skip: SSHD_SKIP }, () => {
 		assert.equal(sshd.connections(), tried, "no new connection to the host");
 		assert.match(await refusal(runtime.master(BOX, 2, to, wrong)), /Permission denied/, "a new revision tries again");
 		assert.equal(sshd.connections(), tried + 1);
+	});
+});
+
+describe("the runtime on Windows", { skip: process.platform !== "win32" }, () => {
+	it("refuses to start, for good, saying p4 on Windows is in progress", async () => {
+		const data = await mkdtemp(join(tmpdir(), "p4-ssh-windows-"));
+		try {
+			await assert.rejects(HostRuntime.start(data), /p4 on Windows is in progress \(ERNDL-1059\)/);
+		} finally {
+			await rm(data, { recursive: true, force: true });
+		}
 	});
 });

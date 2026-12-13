@@ -57,9 +57,11 @@ go. The Mac app then signs in once more (it keeps its website data per data dire
 
 The command talks to its Pi's server over a socket in the data directory (`server.sock`; the directory is private),
 not over HTTP, and sends no token: the trust boundary is the OS user. Every process of the owner's user may stop or
-apply (the owner's programs, plugins, an agent's tools); no other user can. This holds on POSIX systems (Linux, macOS,
-Android) only: p4 does not run on Windows yet, where the socket would be a named pipe every local user can reach
-(ERNDL-1059).
+apply (the owner's programs, plugins, an agent's tools); no other user can. On Windows the socket is a named pipe,
+whose name any local user could take: there the server proves itself with a key in the data directory before the
+command asks, so another user can keep a Pi from starting but never answer as it. p4 runs on Windows, and every command
+says first that "p4 on Windows is in progress (ERNDL-1059)": a stop that has to kill ends each process at once (no
+process groups, no graceful signals there), and SSH hosts and the built-in key vault refuse with those same words.
 
 A stop that has to kill a server that does not stop kills the session workers its status names. A server that does not
 answer at all names none: its workers end once it is gone, unless they are stuck too.
