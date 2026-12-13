@@ -8,8 +8,8 @@
 // `PickerShell`, `ThingTitle`, `WorkspaceTitle`, `TitleRow`; the settings rows', `row-tokens.ts`), what "+ New"
 // recommends (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options
 // (`move-drop.ts`, `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded
-// (`thing-part.ts`), the views' order (`use-view-order.ts`), which app draws and where a move or a link goes
-// (`pickApp`, `appOfLink`, `app-order.ts`) and whether a component renders inside a hosted view
+// (`thing-part.ts`), the views' order (`use-view-order.ts`), which app draws (`pickApp`, `app-order.ts`), links and
+// moves to a target (`useLinks`, `Destination`, `view-host.ts`, `destination.ts`) and whether a component renders inside a hosted view
 // (`hosted-view-scope.ts`). Tokens,
 // data and hooks only, in the base's page code (`/v1/web`); the components behind the tokens are the things plugin's
 // (`plugins/things/web.tsx`), so a live apply of that plugin changes them on every open page.
@@ -37,13 +37,7 @@ import { Workspace } from "./workspace.ts";
 /** The things layer's names on the page: its component tokens. */
 const thingsWeb = plugin("pi.things");
 
-export {
-	type AppLinkTo,
-	type AppPick,
-	appOfLink,
-	pickApp,
-	pickHomeApp,
-} from "./app-order.ts";
+export { type AppPick, pickApp, pickHomeApp } from "./app-order.ts";
 export {
 	type AppProps,
 	Apps,
@@ -52,6 +46,7 @@ export {
 	type RegisteredApp,
 	type RegisteredApps,
 } from "./apps.ts";
+export type { Destination } from "./destination.ts";
 export { useDialog } from "./dialog.ts";
 export { compareNames, matchesWords } from "./fold.ts";
 export type { MakeProps, MakeState } from "./hooks.ts";
@@ -93,7 +88,14 @@ export { type OnePerPlaceState, onePerPlaceStateOf } from "./one-per-place-state
 export { type OverriddenStart, type ReadOf, useOverriddenStart } from "./overridden-start.ts";
 export { type OverrideState, overrideStateOf } from "./override-state.ts";
 export { type PageHoldEntry, PageHolds, pageHold } from "./page-holds.ts";
-export { type PageContent, PageHostBinding, type PageShown, useDrawnPage, usePageView } from "./page-view.ts";
+export {
+	type PageContent,
+	PageHostBinding,
+	type PageShown,
+	useDrawnPage,
+	usePageStep,
+	usePageView,
+} from "./page-view.ts";
 export { type PathRows, usePathRows } from "./path-rows.ts";
 export { useGroup, useMe, usePerson } from "./people-page.ts";
 export { type PiSetting, PiSettings } from "./pi-settings.ts";
@@ -152,7 +154,7 @@ export {
 } from "./thing-page.ts";
 export { KindMake, type KindMakeProps, ThingPart, type ThingPartProps } from "./thing-part.ts";
 export { type Shown, useViewChoices, useViewOrder, type ViewChoice, type ViewPick } from "./use-view-order.ts";
-export { useDrawingApp, useOpenWorkspace, useViewHost, type ViewHost, ViewHostProvider } from "./view-host.ts";
+export { type Links, useDrawingApp, useLinks, type ViewHost, ViewHostProvider } from "./view-host.ts";
 export {
 	type GroupViewProps,
 	groupView,
