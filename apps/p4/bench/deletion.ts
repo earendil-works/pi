@@ -1,9 +1,10 @@
 // Deleting a thing's numbers (target §22, option R): what counting the calls running on each thing costs, and how a
 // delete behaves beside calls.
 // - The count per call: a no-op call through the process's `RunningCalls` counted under a thing and its workspace,
-// under its thing alone, and unwrapped (the method called directly), each awaited one after another, alternated over
-// the rounds; the time counting adds over the unwrapped call, against the budget of about 150 ns per call (target
-// §22), the workspace's entry apart; the heap allocated per awaited call, counted and unwrapped.
+// under its thing alone, rotating over 1,000 things in 10 workspaces (each call's ids new to the count), and unwrapped
+// (the method called directly), each awaited one after another, alternated over the rounds; the time counting adds over
+// the unwrapped call, against the budget of about 150 ns per call (target §22), the workspace's entry apart; the heap
+// allocated per awaited call, counted (one thing, and rotating) and unwrapped.
 // - A no-op method on a server-held reference of a kind served by `thingServer` (counted): calls per second.
 // - A delete with no call beside it: its removal until its `deleted` ran (one run).
 // - Things deleted, each with a call beside it: `deleted` runs per thing once every call ended (two), and the entries
@@ -38,6 +39,10 @@ const BESIDE = results.runs(1_000, 100);
 /** Calls over `THINGS` things whose entries must all be gone after. */
 const SPREAD = results.runs(100_000, 10_000);
 const THINGS = 1_000;
+
+/** The things and workspaces the rotating calls go round (each call's ids new to the count). */
+const ROTATING = Array.from({ length: 1_000 }, (_, n) => `thing-${n}`);
+const ROTATING_IN = Array.from({ length: 10 }, (_, n) => `workspace-${n}`);
 
 /** The budget of what counting adds to a call (target §22: about 150 ns), in milliseconds. */
 const ADDED_BUDGET_MS = 150 / 1e6;
@@ -86,13 +91,18 @@ const READINGS = results.runs(5, 3);
 
 /** The per-call measures, alternated: unwrapped, thing alone, thing and workspace, each round in a new order. */
 async function countCost(calls: RunningCalls): Promise<void> {
+	let next = 0;
 	const sides = {
 		unwrapped: () => noop(undefined, undefined),
 		thing: () => calls.run("thing", "thing", noop, undefined, undefined),
 		both: () => calls.run("thing", "workspace", noop, undefined, undefined),
+		rotating: () => {
+			next = (next + 1) % ROTATING.length;
+			return calls.run(ROTATING[next]!, ROTATING_IN[next % ROTATING_IN.length]!, noop, undefined, undefined);
+		},
 	};
 	const names = Object.keys(sides) as (keyof typeof sides)[];
-	const ns: Record<keyof typeof sides, number[]> = { unwrapped: [], thing: [], both: [] };
+	const ns: Record<keyof typeof sides, number[]> = { unwrapped: [], thing: [], both: [], rotating: [] };
 	for (let round = 0; round < ROUNDS; round++) {
 		const order = names.map((_, i) => names[(i + round) % names.length]!);
 		for (const side of order) ns[side].push(await perCall(sides[side]));
@@ -101,6 +111,7 @@ async function countCost(calls: RunningCalls): Promise<void> {
 	const [unwrappedCold, ...unwrappedRest] = ns.unwrapped;
 	const [thingCold, ...thingRest] = ns.thing;
 	const [bothCold, ...bothRest] = ns.both;
+	const [rotatingCold, ...rotatingRest] = ns.rotating;
 	results.opsPerSecond("a no-op call, unwrapped", opsPerSecond(unwrappedRest), {
 		cold: 1e9 / unwrappedCold!,
 	});
@@ -109,6 +120,9 @@ async function countCost(calls: RunningCalls): Promise<void> {
 	});
 	results.opsPerSecond("a no-op call counted under its thing and workspace", opsPerSecond(bothRest), {
 		cold: 1e9 / bothCold!,
+	});
+	results.opsPerSecond("a no-op call counted, rotating over 1,000 things", opsPerSecond(rotatingRest), {
+		cold: 1e9 / rotatingCold!,
 	});
 	const ms = (a: readonly number[], b: readonly number[]) => a.map((each, i) => (each - b[i]!) / 1e6);
 	results.time("added per call: thing and workspace counted", ms(bothRest, unwrappedRest), {
@@ -124,6 +138,10 @@ async function countCost(calls: RunningCalls): Promise<void> {
 	results.perOperation(
 		"heap allocated per awaited call: counted under its thing and workspace",
 		await readings(sides.both),
+	);
+	results.perOperation(
+		"heap allocated per awaited call: counted, rotating over 1,000 things",
+		await readings(sides.rotating),
 	);
 }
 

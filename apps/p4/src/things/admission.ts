@@ -13,6 +13,7 @@ import {
 	deny,
 	type FacetHost,
 	type P4Principal,
+	PI_WORKSPACE,
 	type Reference,
 	type Static,
 	type ThingId,
@@ -84,6 +85,8 @@ function serverRow(
  * told and its cleanup ran; a reference held there to a thing that lives on elsewhere starts no call writing for it).
  */
 function holderLine(store: Reference<typeof ThingsStore>, workspace: WorkspaceId, self: AdmitSelf): Watchable<boolean> {
+	// Pi's alias names no stored line, and Pi is never removed.
+	if (workspace === PI_WORKSPACE) return constant(true);
 	const line = self.liveQuery(store.workspaces.one, { workspace }, { first: 1 });
 	return self.derive([line], ([{ rows }]) => rows.length > 0);
 }

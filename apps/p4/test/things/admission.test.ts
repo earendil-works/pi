@@ -25,6 +25,7 @@ import {
 	method,
 	type P4Principal,
 	type Party,
+	PI_WORKSPACE,
 	plugin,
 	type Reference,
 	type Role,
@@ -285,6 +286,19 @@ describe("calls after a thing went (target §22)", () => {
 		assert.equal(await here.doRead!(context), "server");
 		here.release();
 		held.release();
+	});
+
+	it("a server reference held through Pi's alias (`PI_WORKSPACE`) is let in: Pi is never removed", async () => {
+		const thing = await board(pi, "Shared");
+		const read = await w.host.get(Board.contract, { workspace: PI_WORKSPACE, thing }, context).then(
+			async (held) => {
+				const answer = await held.doRead!(context);
+				held.release();
+				return answer;
+			},
+			() => "denied",
+		);
+		assert.equal(read, "server", "a reference held at Pi's alias is admitted");
 	});
 });
 

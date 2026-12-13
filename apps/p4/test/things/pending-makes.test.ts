@@ -528,7 +528,8 @@ describe("a `made` running when its thing is removed (target §22)", () => {
 describe("a `made` retried after its thing moved out of a removed workspace (target §4's rule)", () => {
 	it("writes its thing's rows, and per-workspace rows only as updates: the gone workspace's row stays gone", async (t) => {
 		t.mock.method(console, "error", () => {});
-		// The kind's store: rows keyed by its thing, and per-workspace rows its `making` puts and `workspaceGone` clears.
+		// The kind's store: rows keyed by its thing, and per-workspace rows (one there before the make, as a call on
+		// another of its things would have put it) that `workspaceGone` clears.
 		const own = new Set<string>();
 		const here = new Map<string, number>();
 		const entered = Promise.withResolvers<void>();
@@ -539,7 +540,6 @@ describe("a `made` retried after its thing moved out of a removed workspace (tar
 		const mover = defineFacet((host) =>
 			thingServer(host, Mover, {
 				implement: () => ({}),
-				making: async ({ workspace }) => void here.set(workspace, 0),
 				made: async ({ thing, workspace }) => {
 					if (++tries === 1) {
 						entered.resolve();
@@ -564,6 +564,7 @@ describe("a `made` retried after its thing moved out of a removed workspace (tar
 			{ kind: TestArea.name, name: "Team", workspace: pi, input: {}, by: BY },
 			context,
 		);
+		here.set(team, 0);
 		const thing = await store.make({ kind: Mover.name, name: "m", workspace: team, input: {}, by: BY }, context);
 		await entered.promise;
 		await store.move({ workspace: pi, from: team, thing }, context);

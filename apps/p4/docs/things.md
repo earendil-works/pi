@@ -117,10 +117,10 @@ parties, labels, presence), drops memos at and below changed workspaces, asks th
 workspaces at and below them (by key), patches by key what only changed a shown field, then settles the open views. A
 change that can't reach a watcher touches nothing.
 
-**Admission** (`admission.ts`): the server gets every tick while the thing's row and the line of the workspace it holds
-it in exist, then is denied; anyone else
-gets their answer from `Gives`, else `notGiven`, or `catchingUp` while the answer was read at another contract version
-(right after a reload of the kind's plugin). `thing-server.ts` serves a kind's object with it and its `accepts`.
+**Admission** (`admission.ts`): the server gets every tick while the thing's row and the line of the workspace the
+reference is held in exist (Pi's alias `PI_WORKSPACE` always), then is denied; anyone else gets their answer from
+`Gives`, else `notGiven`, or `catchingUp` while the answer was read at another contract version (right after a reload
+of the kind's plugin). `thing-server.ts` serves a kind's object with it and its `accepts`.
 `Workspace` admits present, inert (on a path to presence: `info` without facts, `children` toward it, nothing else) or
 denied.
 
@@ -294,7 +294,9 @@ thing's or workspace's retirement (a keyed make of its own id, say): the retirem
 
 **A `made` that puts a workspace's row.** `made` is retried until it succeeds, also after its thing moved out of a
 workspace that went since; its `workspaceGone` ran already, so a put brings the gone workspace's row back for good.
-`made` writes rows keyed by its thing, and a per-workspace row only as an update of one still there.
+`made` writes rows keyed by its thing, and a per-workspace row only as an update of one still there. `making` likewise
+prepares only what the thing's own `deleted` clears (rows keyed by the new thing): a refused make clears by the
+thing's id, so a workspace-only row it put would rely on `workspaceGone`, which may have run already.
 
 ```ts
 // wrong

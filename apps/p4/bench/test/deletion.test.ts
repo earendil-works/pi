@@ -1,7 +1,8 @@
-// The deletion bench (`bench/deletion.ts`) in the result format: run quick, it records what counting a call costs (calls
-// per second unwrapped, counted under its thing alone and under its thing and workspace; the time it adds, within its
-// budget of 150 ns; the heap per awaited call, counted and unwrapped), a held reference's no-op method, a delete with no call beside it, the runs per thing of
-// deletes with a call beside each and the entries left, and the entries left after calls over 1,000 things.
+// The deletion bench (`bench/deletion.ts`) in the result format: run quick, it records what counting a call costs
+// (calls per second unwrapped, counted under its thing alone, under its thing and workspace, and rotating over 1,000 things;
+// the time it adds, within its budget of 150 ns; the heap per awaited call, counted and unwrapped), a held reference's
+// no-op method, a delete with no call beside it, the runs per thing of deletes with a call beside each and the entries
+// left, and the entries left after calls over 1,000 things.
 // Rates with the default -10 %, times +10 %, bytes per call +8, counts any increase.
 
 import assert from "node:assert/strict";
@@ -19,10 +20,12 @@ describe("the deletion bench", () => {
 				["a no-op call, unwrapped", "ops/s", undefined, true, 3],
 				["a no-op call counted under its thing alone", "ops/s", undefined, true, 3],
 				["a no-op call counted under its thing and workspace", "ops/s", undefined, true, 3],
+				["a no-op call counted, rotating over 1,000 things", "ops/s", undefined, true, 3],
 				["added per call: thing and workspace counted", "ms", 150 / 1e6, false, 3],
 				["added per call: the workspace's entry", "ms", undefined, false, 3],
 				["heap allocated per awaited call: unwrapped", "bytes/op", undefined, false, 3],
 				["heap allocated per awaited call: counted under its thing and workspace", "bytes/op", undefined, false, 3],
+				["heap allocated per awaited call: counted, rotating over 1,000 things", "bytes/op", undefined, false, 3],
 				["a no-op method on a server-held reference (counted)", "ops/s", undefined, true, 3],
 				["a delete with no call beside it: its removal until its deleted ran", "ms", undefined, true, 4],
 				["things deleted, each with a call beside it: deleted runs per thing", "count", undefined, false, 1],

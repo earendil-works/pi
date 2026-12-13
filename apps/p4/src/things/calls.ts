@@ -14,25 +14,16 @@ type Watched = { starts: number; watchers: number; idle: PromiseWithResolvers<vo
 /** What a watch reads of its id's calls when a cleanup run starts (`CallWatch.mark`). */
 type CallMark = { readonly running: number; readonly starts: number };
 
-/**
- * How many ids at rest (no call running) the count keeps before it drops them: an id called again soon (a session's
- * agent writing to one notebook) reuses its entry, since dropping and adding a map entry per call costs about 100 ns
- * and 150 bytes (`bench/deletion.ts`); past this floor, ids at rest are dropped once they are half the map.
- */
-const RESTING_FLOOR = 64;
-
 /** The calls running under each id (a thing's or a workspace's), in memory (see the file's head). */
 export class RunningCalls {
-	/** How many calls run under each id: a number per id, 0 for an id at rest kept for reuse (`RESTING_FLOOR`). */
+	/** How many calls run under each id: a number per id while one runs (no object), gone once none does. */
 	readonly #running = new Map<string, number>();
-	/** How many of `#running`'s ids are at rest. */
-	#resting = 0;
 	/** The ids a cleanup watches, with the calls started since: an entry only while one watches. */
 	readonly #watched = new Map<string, Watched>();
 
 	/**
 	 * Calls `call(first, second)` counted under `thing` and under `workspace` (once when they are one id): counted from
-	 * now until its answer settles, whatever it ends in; answers that answer. Takes the method and its two arguments
+	 * now until its answer settles, whatever it ends in; returns that answer. Takes the method and its two arguments
 	 * (Chord calls a method with `(args, ctx)`, one without arguments with `(ctx)`), so a call allocates no argument
 	 * array or entry: only the reaction to its answer that ends the count (`bench/deletion.ts` measures it).
 	 */
@@ -71,21 +62,14 @@ export class RunningCalls {
 
 	/** How many ids have a call running under them or a cleanup watching them now. */
 	get size(): number {
-		let size = this.#running.size - this.#resting;
-		for (const id of this.#watched.keys()) if ((this.#running.get(id) ?? 0) === 0) size++;
+		let size = this.#running.size;
+		for (const id of this.#watched.keys()) if (!this.#running.has(id)) size++;
 		return size;
-	}
-
-	/** How many entries the count keeps, ids at rest included: never more than `RESTING_FLOOR` past the busy ones. */
-	get kept(): number {
-		return this.#running.size;
 	}
 
 	/** A call starts under `id`. */
 	#enter(id: string): void {
-		const now = this.#running.get(id);
-		if (now === 0) this.#resting--;
-		this.#running.set(id, (now ?? 0) + 1);
+		this.#running.set(id, (this.#running.get(id) ?? 0) + 1);
 		const watched = this.#watched.get(id);
 		if (watched !== undefined) watched.starts++;
 	}
@@ -96,23 +80,18 @@ export class RunningCalls {
 		if (workspace !== thing) this.#leave(workspace);
 	}
 
-	/** A call under `id` settled: once none runs, the id rests and a cleanup waiting for it goes on. */
+	/** A call under `id` settled: once none runs, its count goes and a cleanup waiting for it goes on. */
 	#leave(id: string): void {
 		const running = this.#running.get(id)! - 1;
-		this.#running.set(id, running);
-		if (running > 0) return;
-		this.#resting++;
-		if (this.#resting > RESTING_FLOOR && this.#resting * 2 > this.#running.size) this.#dropResting();
+		if (running > 0) {
+			this.#running.set(id, running);
+			return;
+		}
+		this.#running.delete(id);
 		const watched = this.#watched.get(id);
 		if (watched?.idle === undefined) return;
 		watched.idle.resolve();
 		watched.idle = undefined;
-	}
-
-	/** Drops every id at rest (one pass, once they are half the map: constant time per call over the passes). */
-	#dropResting(): void {
-		for (const [id, running] of this.#running) if (running === 0) this.#running.delete(id);
-		this.#resting = 0;
 	}
 
 	/** A cleanup's watch of `id` ended: its entry goes once nobody else watches. */
@@ -159,7 +138,7 @@ class CallWatch {
 		this.#release();
 	}
 
-	/** How many calls run under the id now (an id at rest, or one with no entry: none). */
+	/** How many calls run under the id now. */
 	#runningNow(): number {
 		return this.#running.get(this.#id) ?? 0;
 	}
@@ -173,8 +152,8 @@ export const CLEANUP_RERUNS = thingsPlugin.id("cleanup-reruns");
 
 /**
  * Runs `cleanup` until one run had no call under `id` beside it (the file's head): after a run beside a call, waits
- * until no call runs, counts a rerun, and runs it again. `ctx`'s abort ends it before any further run (rethrown: a
- * job's run resumes and waits again); a throw of `cleanup` ends it too.
+ * until no call runs, counts a rerun, and runs it again. `ctx`'s abort ends it before any run, the first too (rethrown:
+ * a job's run resumes and waits again); a throw of `cleanup` ends it too.
  */
 export async function untilQuiet(
 	calls: RunningCalls,
@@ -184,14 +163,14 @@ export async function untilQuiet(
 ): Promise<void> {
 	const watch = calls.watch(id);
 	try {
-		for (;;) {
+		for (let run = 0; ; run++) {
+			// A stopped job starts no run, also when it was stopped before the first or its calls had ended already.
+			ctx.abortSignal?.throwIfAborted();
+			if (run > 0) ctx.telemetry.metrics?.counter(CLEANUP_RERUNS).add(1);
 			const mark = watch.mark();
 			await cleanup();
 			if (watch.quietSince(mark)) return;
 			await watch.idle(ctx);
-			// A stopped job starts no further run, also when its calls had ended already.
-			ctx.abortSignal?.throwIfAborted();
-			ctx.telemetry.metrics?.counter(CLEANUP_RERUNS).add(1);
 		}
 	} finally {
 		watch.release();

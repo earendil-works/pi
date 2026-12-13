@@ -6359,13 +6359,13 @@ a call on N writes once, then works on ─ N removed ─ deleted(N) clears ─ t
    memory: every method of a kind's object, for every caller (`thingServer` wraps them), counts under its thing and
    under the workspace it is held in, and so does an older holder's replacement of a removed method, from its entry
    until it settles (however many current methods it awaits); the things store's own `made` hook calls count the same
-   way. If calls on N ran
-   while the run ran, it runs again once the last of them has ended, until a run had no call beside it; then the job
-   finishes. A late write is therefore removed by the next run. A removed workspace's own `deleted` and its
-   `workspaceGone` telling run the same way under the workspace's id, so a write through a thing held in it (a
-   session's agent thing writing the session's row) is removed too. The counts are **one set per server process**:
-   the things layer's facet (base code, never reloaded live) makes it, so a kind plugin's reload keeps them and a
-   call still draining on the old code is waited for. Only a test that reloads `pi.things` itself starts fresh counts.
+   way. If calls on N ran while the run ran, it runs again once the last of them has ended, until a run had no call
+   beside it; then the job finishes. A late write is therefore removed by the next run. A removed workspace's own
+   `deleted` and its `workspaceGone` telling run the same way under the workspace's id, so a write through a thing held
+   in it (a session's agent thing writing the session's row) is removed too. The counts are **one set per server
+   process**: the things layer's facet (base code, never reloaded live) makes it, so a kind plugin's reload keeps them
+   and a call still draining on the old code is waited for. Only a test that reloads `pi.things` itself starts fresh
+   counts.
 4. **Restart:** a run cut off by a restart is run again at the start; the counts start empty (nothing from before a
    restart still runs), so that run is the last.
 5. **Server callers:** the server's admission on a thing denies once the thing's row is gone, or once the workspace
@@ -6374,10 +6374,12 @@ a call on N writes once, then works on ─ N removed ─ deleted(N) clears ─ t
    are given.
 
 Cost: a budget of about 150 ns per method call for the two counts (`bench/deletion.ts` checks it before landing);
-per call, the reaction to its answer that ends the count (about 200 bytes measured, against an awaited call
-unwrapped), no entry object: a count is a number per id, an id at rest kept for reuse (at most 64 past the busy ones),
-an entry per id only while a cleanup watches it; per held object, its declared read of the counts' registry and one
-wrapper per method, made once per object; nothing per state read or event. Normally one hook run per delete; one
+per call about 360 bytes over an awaited call unwrapped (the reaction to its answer that ends the count, and each
+id's map entry, added at its first call and dropped when its last ends), the same whether calls repeat one thing or go
+round many; no entry object (a count is a number per id while calls run under it), an entry per id only while a
+cleanup watches it; per held object, its declared read of the counts' registry and one wrapper per method, made once
+per object; per server reference, the admission's one live read of the line of the workspace it is held in, beside
+the thing's row; nothing per state read or event. Normally one hook run per delete; one
 more per round of calls beside it. The kinds' own gone tables (notes, checklist, canvas) go.
 
 **Limits.** An orphan lives until the call that wrote it ends, plus one run. Any long call on a thing held in

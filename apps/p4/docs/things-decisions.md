@@ -3329,11 +3329,13 @@ builds it.
        agent thing writing its session's row, a kind's per-workspace rows written through a call on a thing held there)
        to the "update existing rows" rule: a call inserting such a row is not covered by it. The cost: one more map
        update per call, within a budget of about 150 ns per call for both (`bench/deletion.ts` checks it before
-       landing); per call the reaction to its answer that ends the count (about 200 bytes), no entry object (a count is
-       a number per id, an id at rest kept for reuse up to 64 past the busy ones, since dropping and adding a map
-       entry per call cost about 100 ns and 150 bytes more); per held object its declared read of the counts'
-       registry and one wrapper per method. An older holder's replacement of a removed
-       method counts from its entry until it settles, however many current methods it awaits.
+       landing); per call about 360 bytes over the call unwrapped (the reaction to its answer that ends the count, and
+       each id's map entry added and dropped), no entry object (a count is a number per id while calls run under it);
+       per held object its declared read of the counts' registry and one wrapper per method; per server reference one
+       live read of its holder workspace's line. Rejected: keeping ids whose calls ended for reuse (it saved about 160
+       bytes per call repeating one thing but cost about 120 more going round many, measured with the bench's rotating
+       calls), and an `async` wrapper (about 430 bytes per call). An older holder's replacement of a removed method
+       counts from its entry until it settles, however many current methods it awaits.
      - **One set per server process**, made and served (base-internal, `pi.things.calls`) by the things layer's facet,
        base code never reloaded live: a kind plugin's reload keeps the counts, so a call draining on the old code is
        still waited for. Rejected: counts per kind plugin generation, which lose a draining call when the things layer

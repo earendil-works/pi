@@ -3148,12 +3148,12 @@ const RUNNING_CALLS: readonly Mutation[] = [
 		fails: "a call started after the mark is seen",
 	},
 	{
-		rule: "ERNDL-1251 ids at rest are dropped past the floor",
+		rule: "ERNDL-1251 an id's count goes once its calls ended",
 		file: "src/things/calls.ts",
-		find: "\t\tif (this.#resting > RESTING_FLOOR && this.#resting * 2 > this.#running.size) this.#dropResting();\n",
-		replace: "",
+		find: "\t\tthis.#running.delete(id);\n",
+		replace: "\t\tthis.#running.set(id, 0);\n",
 		tests: [CALLS],
-		fails: "ids at rest are dropped past the floor",
+		fails: "no entry is left once the calls ended",
 	},
 	{
 		rule: "ERNDL-1251 a call's count ends when its answer settles",
@@ -3243,6 +3243,22 @@ const RUNNING_CALLS: readonly Mutation[] = [
 			"\t\t\t\t\t: serverDecision(found, contract, ({ name }) => allow({ granted: all, caller: SERVER, name })),\n",
 		tests: ["test/things/admission.test.ts"],
 		fails: "denied once its workspace is gone",
+	},
+	{
+		rule: "ERNDL-1251 a server reference held at Pi's alias is let in",
+		file: "src/things/admission.ts",
+		find: "\tif (workspace === PI_WORKSPACE) return constant(true);\n",
+		replace: "",
+		tests: ["test/things/admission.test.ts"],
+		fails: "a reference held at Pi's alias is admitted",
+	},
+	{
+		rule: "ERNDL-1251 a stopped cleanup starts no run, the first too",
+		file: "src/things/calls.ts",
+		find: "\t\t\tctx.abortSignal?.throwIfAborted();\n\t\t\tif (run > 0)",
+		replace: "\t\t\tif (run > 1) ctx.abortSignal?.throwIfAborted();\n\t\t\tif (run > 0)",
+		tests: [CALLS],
+		fails: "a stopped job starts no run",
 	},
 ];
 

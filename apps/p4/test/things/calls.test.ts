@@ -1,11 +1,12 @@
 // The running calls (`calls.ts`, target §22 step 3): a call is counted under its thing and its workspace (once when they
 // are one id) from its start until it settles, whatever it ends in; an id's entry lives only while a call runs under it
-// or a cleanup watches it (thousands of calls leave none busy, and at most 64 ids at rest kept for reuse), and calls one
-// after another make no entry object per call (a number per id); a watch counts the calls started while it watches, so a call that started and ended after a run's
-// mark is still seen; `idle` resolves at the last call's end and rejects on the context's abort; `untilQuiet` runs a
-// cleanup once when no call ran beside it, again after each round of calls beside it (counted), starts no run once its
-// context aborted, rethrows the abort and a cleanup's throw, and releases its watch either way. The things facet serves
-// one `RunningCalls` for the host, kept across a kind plugin's reload.
+// or a cleanup watches it (thousands of calls leave none; ids whose calls ended are not kept beside busy ones), and
+// calls one after another make no entry object per call (a number per id); a watch counts the calls started while it
+// watches, so a call that started and ended after a run's mark is still seen; `idle` resolves at the last call's end
+// and rejects on the context's abort; `untilQuiet` runs a cleanup once when no call ran beside it, again after each
+// round of calls beside it (counted), starts no run once its context aborted (before the first too), rethrows the abort
+// and a cleanup's throw, and releases its watch either way. The things facet serves one `RunningCalls` for the host,
+// kept across a kind plugin's reload.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -50,7 +51,8 @@ after(async () => {
 /** Runs `fn` with a server ctx of the test host (aborted by `abort`, if given). */
 function withCtx<R>(fn: (ctx: Ctx<P4Principal>) => Promise<R>, abort?: AbortSignal): Promise<R> {
 	const { context: cancellable, cancel } = withCancel(context);
-	abort?.addEventListener("abort", () => cancel(), { once: true });
+	if (abort?.aborted === true) cancel();
+	else abort?.addEventListener("abort", () => cancel(), { once: true });
 	return w.host.root(fn, cancellable);
 }
 
@@ -110,8 +112,8 @@ describe("counting a call", () => {
 		});
 		for (let i = 0; i < 100; i++) await calls.run("thing", "workspace", async () => null, undefined, undefined);
 		t.mock.restoreAll();
-		// Its count set as each call starts and ends; the id kept at rest in between.
-		assert.equal(kept.length, 200);
+		// Its count set as each call starts; dropped as it ends.
+		assert.equal(kept.length, 100);
 		assert.ok(
 			kept.every((value) => typeof value === "number"),
 			"a call one after another makes no object for its id",
@@ -126,8 +128,21 @@ describe("counting a call", () => {
 		assert.equal(calls.size, 1010);
 		for (const each of running) each.resolve("ok");
 		await Promise.all(running.map((each) => each.answer));
-		assert.equal(calls.size, 0, "no id is busy once the calls ended");
-		assert.ok(calls.kept <= 64, `ids at rest are dropped past the floor: ${calls.kept} kept`);
+		assert.equal(calls.size, 0, "no entry is left once the calls ended");
+	});
+
+	it("keeps no id whose calls ended beside busy ones: 512 things busy, 500 more called one after another", async () => {
+		const calls = new RunningCalls();
+		const hold = Promise.withResolvers<null>();
+		const busy = Array.from({ length: 512 }, (_, n) =>
+			calls.run(`busy-${n}`, "W", () => hold.promise, undefined, undefined),
+		);
+		for (let n = 0; n < 500; n++) await calls.run(`past-${n}`, "W", async () => null, undefined, undefined);
+		// The 512 busy things and their workspace: none of the 500 whose calls ended.
+		assert.equal(calls.size, 513, "an id whose calls ended is not kept");
+		hold.resolve(null);
+		await Promise.all(busy);
+		assert.equal(calls.size, 0);
 	});
 });
 
@@ -264,6 +279,21 @@ describe("untilQuiet", () => {
 		assert.deepEqual(runs, [1, 2, 3]);
 		assert.equal(w.count(CLEANUP_RERUNS) - reruns, 2);
 		assert.equal(calls.size, 0);
+	});
+
+	it("starts no run for a job already stopped", async () => {
+		const calls = new RunningCalls();
+		const abort = new AbortController();
+		abort.abort();
+		let runs = 0;
+		const outcome = await withCtx(
+			(ctx) => untilQuiet(calls, "thing", async () => void runs++, ctx),
+			abort.signal,
+		).then(
+			() => "done",
+			() => "aborted",
+		);
+		assert.deepEqual([runs, outcome, calls.size], [0, "aborted", 0], "a stopped job starts no run");
 	});
 
 	it("starts no run once its context aborted, also when the calls beside the last one ended already", async () => {
