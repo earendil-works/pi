@@ -458,9 +458,9 @@ function intendedAt(
 
 /**
  * What a nested call's tool's `subject()` reads: the tool and a copy of the call's final arguments (its recorded
- * intent), taken before the tool's code runs: a first run's `execute` gets the live object and may change it (a stored
- * checkpoint, which the other paths read, is read-only). None for a model-issued call, without the tool, or for a tool
- * without `subject` (whose arguments are never copied).
+ * intent), taken before the tool's code runs: a first run's `execute` gets the live object and may change it (a park
+ * stores this copy instead; a stored checkpoint, which the other paths read, is read-only). None for a model-issued
+ * call, without the tool, or for a tool without `subject` (whose arguments are never copied).
  */
 function intendedOf(input: ToolTaskInput, tool: ToolRegistration | undefined, args: JsonObject): Intended | undefined {
 	if (input.kind !== "nested" || tool?.subject === undefined) return undefined;
@@ -716,7 +716,9 @@ async function run(
 	const pending = await attempt.end();
 	try {
 		if (isPark(returned)) {
-			const invalid = await park(runtime, input, call, tool, args, returned, attempt, context);
+			// The park stores the arguments the call runs with again once woken: the recorded intent, never what `execute`
+			// did to its object (the copy `subject()` reads, where there is one).
+			const invalid = await park(runtime, input, call, tool, intended?.args ?? args, returned, attempt, context);
 			if (invalid === undefined) {
 				for (const waiter of pending) waiter.resolve();
 				return;
@@ -1316,8 +1318,9 @@ async function settle(
 	// Tool code: outside the commit, once per settling attempt (an abort winning before the commit, or a crash, settles
 	// again and calls it again; only the committed result counts).
 	const listed = intended === undefined ? NOT_LISTED : listedSubject(intended);
-	// A tool's bug, as a broken `structuredOutput` is: its author hears of it, not only the caller.
-	if (listed.dropped !== undefined) runtime.report(new Error(listed.dropped.message));
+	// A tool's bug, as a broken `structuredOutput` is: reported as its extension's, so its author hears of it.
+	if (intended !== undefined && listed.dropped !== undefined)
+		await reportToolError(runtime, intended.tool, new Error(listed.dropped.message), context);
 	await runtime.commit(async (tx, current) => {
 		const conversationId = runtime.conversationId;
 		// The call's whole span, parks, reruns, and downtime included (spec suspendable §4.2); a record from before

@@ -4121,8 +4121,9 @@ the listed arguments are the request, which `prepareArguments` and `beforeTool`
 may change. A tool says what such a list should keep by declaring
 `subject(args)`: a small object from the call's recorded final arguments (after
 `prepareArguments`, validation, and `beforeTool`, as the intent stores them,
-whatever `execute` or `cancel` later does to the object it gets), such as the
-path a file tool acts on; `write` and `edit` declare `{ path }`. It must be pure
+whatever `execute` or `cancel` later does to the object it gets; a park of such
+a tool stores that copy, so the woken run gets it too), such as the path a file
+tool acts on; `write` and `edit` declare `{ path }`. It must be pure
 and fast. It is called outside the result commit when a nested call that reached
 intent settles, whatever its ending (done, an error result, a throw, an invalid
 park, interrupted, cut off `restartLimit` times, aborted while running or
@@ -4141,8 +4142,9 @@ calls are not bounded in number, so each stays small, with room for a long file
 path (1,024 is macOS's `PATH_MAX`) and its JSON quoting. A longer subject, a
 value that is not strict JSON, or a throw is dropped, never cut (a cut would not
 be JSON): the nested result gets a `warn` diagnostic `subject_dropped` saying
-why, and the Harness reports the tool's bug (`HarnessOptions.onReport`), as it
-does a tool's invalid `structuredOutput`. A stored result written before
+why, and the Harness reports the tool's bug as an `extension_error` naming the
+tool's extension (section 10.1), as it does a tool's invalid
+`structuredOutput`. A stored result written before
 subjects existed has none; readers treat it as absent.
 
 The nested call's result does not go into its receipt, which stays
@@ -7193,9 +7195,11 @@ views keep it.
   (`missing_task`), older than the task (`task_too_old`), or newer without a
   `migrate` (`migration_failed`);
 - `task_error`: a task's own `runtime.report()`, or a failure running it;
-- `extension_error`: hooks, wrappers, system prompt sections, and a tool's
-  invalid structured output, with the task that ran them, or for a wrapper
-  outside a task the conversation whose agent was resolved;
+- `extension_error`: hooks, wrappers, system prompt sections, a tool's
+  invalid structured output, and a nested call's dropped subject (a tool's
+  `subject()` threw or gave one too long or not strict JSON), with the task
+  that ran them, or for a wrapper outside a task the conversation whose agent
+  was resolved;
 - `host_error`: a host callback, by its `HarnessOptions` name: `now`,
   `settings`, `registry`, `env`, `models` for provider calls such as cancelling
   a deferred response, `setTimer`, `onWake`, or `telemetry` for a telemetry

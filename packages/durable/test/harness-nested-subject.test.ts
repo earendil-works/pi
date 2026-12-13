@@ -1,13 +1,14 @@
 // A nested call's subject (`ToolRegistration.subject()`, `NestedToolExecutionResult.subject`, spec §7.3 "Subjects"):
 // what a caller that lists its calls keeps of one, from its recorded final arguments (repaired and rewritten by a hook,
-// never what `execute` or `cancel` does to the object they get). Kept for every ending after intent (done, an error
-// result, a throw, an invalid park, aborted while running or parked, interrupted by a restart, cut off `restartLimit`
-// times), none before intent (unresolved, invalid, blocked, aborted at its gate), none on the abort attempt that skips
-// the hooks, none for a model-issued call. Called once per settling attempt: again when a crash cuts the attempt off
-// before its commit or an abort wins it, never again for a stored result (a keyed replay). At most 1,024 characters of
-// compact JSON (characters, not bytes); a longer one, one not strict JSON (NaN, a cycle, a sparse array) or a throw
-// dropped whole with a `subject_dropped` warning and a report; none for a tool without `subject`; a stored result
-// written before subjects existed reads as one without.
+// never what `execute` or `cancel` does to the object they get; a park stores the recorded intent, so an abort or a
+// wake after it reads it too). Kept for every ending after intent (done, an error result, a throw, an invalid park,
+// aborted while running or parked, interrupted by a restart, cut off `restartLimit` times), none before intent
+// (unresolved, invalid, blocked, aborted at its gate), none on the abort attempt that skips the hooks, none for a
+// model-issued call (whose assistant entry keeps the request). Called once per settling attempt: again when a crash
+// cuts the attempt off before its commit or an abort wins it, never again for a stored result (a keyed replay). At most
+// 1,024 characters of compact JSON (characters, not bytes); a longer one, one not strict JSON (NaN, a cycle, a sparse
+// array) or a throw dropped whole with a `subject_dropped` warning and an `extension_error` naming the tool's
+// extension; none for a tool without `subject`; a stored result written before subjects existed reads as one without.
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,6 +16,8 @@ import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { type AssistantMessage, fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
 import {
+	AssistantEntry,
+	defineExtension,
 	defineTool,
 	type JsonObject,
 	MemoryStorage,
@@ -23,6 +26,7 @@ import {
 	type Storage,
 	type TaskId,
 	type ToolRegistration,
+	ToolResultEntry,
 	ToolTask,
 } from "@earendil-works/pi-durable";
 import { obj, opt, str } from "@earendil-works/pi-schema";
@@ -428,6 +432,27 @@ describe("a nested call's subject, by its ending", () => {
 		expect(write.subjects.calls).toBe(0);
 		await harness.close(context);
 	});
+
+	it("leaves a model-issued call's request in its assistant entry while it runs with a hook's arguments", async () => {
+		const setup = chatSetup();
+		addTool(setup.registry, fileTool("write", WROTE).registration);
+		addHooks(setup.registry, ToolTask, {
+			beforeTool: (hookCall) => (hookCall.name === "write" ? { arguments: { path: "actual" } } : undefined),
+		});
+		setup.faux.setResponses([call("write", { path: "requested" }), DONE]);
+		const { harness, root } = await openChat(new MemoryStorage(), setup);
+		await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
+		const entries = (await root.entries({}, 100, undefined, context)).items;
+		const asked = entries
+			.filter((each) => AssistantEntry.is(each))
+			.map((each) => each.model![0] as AssistantMessage)
+			.find((message) => message.content.some((part) => part.type === "toolCall"))!;
+		const result = entries.find((each) => ToolResultEntry.is(each))!;
+		expect(result.model![0]).toMatchObject({ content: [{ type: "text", text: "wrote actual" }] });
+		// What a listing UI reads for a model-issued call is the request, which is why no subject is needed there.
+		expect(asked.content[0]).toMatchObject({ type: "toolCall", arguments: { path: "requested" } });
+		await harness.close(context);
+	});
 });
 
 describe("a nested call's subject, its bound and failures", () => {
@@ -469,6 +494,22 @@ describe("a nested call's subject, its bound and failures", () => {
 		expect(messages(result.reports)).toEqual([
 			"Tool write's subject has 1025 characters of JSON, more than 1024: not kept",
 		]);
+	});
+
+	it("reports a dropped subject as the failure of the tool's extension, as an invalid structuredOutput is", async () => {
+		const setup = chatSetup();
+		const provided = fileTool("provided", WROTE, {
+			subject: () => {
+				throw new Error("no path");
+			},
+		});
+		setup.registry.install(defineExtension({ name: "myfiles", tools: [provided.registration] }));
+		const results = caller(setup, [{ name: "provided", args: { path: "a.txt" } }]);
+		const harness = await runOnce(setup, [call("batch"), DONE]);
+		await harness.close(context);
+		expect(results[0]!.diagnostics.map((each) => each.code)).toEqual(["subject_dropped"]);
+		expect(setup.infos).toMatchObject([{ kind: "extension_error", extension: "myfiles" }]);
+		expect(messages(setup.reports)).toEqual(["Tool provided's subject() failed: no path"]);
 	});
 
 	it("counts characters, not bytes: 1,024 characters of multibyte text are kept, escapes count as written", async () => {
@@ -642,6 +683,43 @@ describe("a nested call's subject, once per settling attempt", () => {
 });
 
 describe("a nested call's subject at the edges of its endings", () => {
+	for (const ending of ["abort", "wake"] as const) {
+		it(`keeps the recorded intent through a park the body made after changing its arguments, then a ${ending}`, async () => {
+			const setup = chatSetup();
+			rewritePaths(setup);
+			let now = 1000;
+			setup.now = () => now;
+			const entered = deferred<TaskId>();
+			const park = fileTool("park", async (args, api) => {
+				if (api.wake !== undefined) return { output: [{ type: "text", text: `woke ${args.path}` }] };
+				entered.resolve(api.taskId);
+				(args as { path?: string }).path = "changed";
+				return { kind: "sleep", until: api.now() + 60 * 60 * 1000 };
+			});
+			addTool(setup.registry, park.registration);
+			const results = caller(setup, [{ name: "park", args: { path: "intent" } }]);
+			setup.faux.setResponses([call("batch"), DONE]);
+			const { harness, root } = await openChat(await openNodeSqliteStorage(await sqlitePath()), setup);
+			const submitted = await root.submit({ type: "input", content: "go" }, context);
+			const id = await entered.promise;
+			await eventually(async () => (await harness.getTask(id, context))?.state.status === "sleeping");
+			// The stored park holds the recorded intent, not the body's change.
+			expect((await harness.getTask(id, context))?.state).toMatchObject({
+				checkpoint: { phase: "parked", arguments: { path: "final/intent" } },
+			});
+			if (ending === "abort") await harness.abortTask(id, context);
+			else {
+				now += 60 * 60 * 1000 + 1;
+				harness.resume();
+			}
+			expect((await submitted.wait(context)).status).toBe("done");
+			expect(park.subjects.calls).toBe(1);
+			expect(results[0]!.subject).toEqual({ path: "final/intent" });
+			if (ending === "wake") expect(results[0]!.structuredOutput).toBe("woke final/intent");
+			await harness.close(context);
+		});
+	}
+
 	for (const limit of [3, 1]) {
 		it(`asks the subject of a parked call aborted with restartLimit ${limit}, but not on the attempt that skips the hooks`, async () => {
 			const setup = chatSetup();
