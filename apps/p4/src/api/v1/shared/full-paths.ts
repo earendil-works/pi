@@ -270,12 +270,16 @@ const WINDOWS_ROOT_SEGMENT = /^(?:[A-Za-z]:|\\\\(?!(?:\.\.?|\?)\\)[^\\/]+\\(?!\.
  * or holds a separator of its rules.
  */
 export function segmentsPath(segments: readonly string[]): string | undefined {
-	const unescaped = segments.map(nameOf);
-	if (unescaped.some((name) => name === undefined)) return undefined;
-	const [first, ...rest] = unescaped as string[];
+	const unescaped: string[] = [];
+	for (const segment of segments) {
+		const name = nameOf(segment);
+		if (name === undefined) return undefined;
+		unescaped.push(name);
+	}
+	const [first, ...rest] = unescaped;
 	const windows = first !== undefined && WINDOWS_ROOT_SEGMENT.test(first);
 	const rules = windows ? WINDOWS_PATHS : POSIX_PATHS;
-	const names = windows ? rest : (unescaped as string[]);
+	const names = windows ? rest : unescaped;
 	if (names.some((name) => name === "" || name === "." || name === ".." || [...name].some(rules.separates)))
 		return undefined;
 	return pathOf({ rules, root: windows ? `${first}\\` : "/", names });

@@ -132,7 +132,8 @@ describe("a transfer's start", () => {
 					method,
 					signal: AbortSignal.timeout(30_000),
 				});
-				assert.notEqual(response.status, 400, `${method} ${address}: routed`);
+				// Unsigned: Files' own answer, past the router (a 400 is the router's refusal, a 404 no route).
+				assert.equal(response.status, 401, `${method} ${address}: routed to Files`);
 			}
 			// The pane's piece as the page writes it into the address (each segment encoded, `:` kept).
 			const piece = filesRoute
@@ -142,7 +143,7 @@ describe("a transfer's start", () => {
 			const page = await fetch(`http://127.0.0.1:${server.port}/w/${pi}/-/~side/pi.files.pane/${piece}`, {
 				signal: AbortSignal.timeout(30_000),
 			});
-			assert.notEqual(page.status, 400, `${path}: a pasted Files link loads`);
+			assert.equal(page.status, 200, `${path}: a pasted Files link loads`);
 		}
 	});
 });

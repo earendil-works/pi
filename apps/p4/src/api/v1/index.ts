@@ -644,6 +644,7 @@ export {
 	lastName,
 	lastSeparator,
 	type PathParts,
+	type PathRules,
 	PLACED_PATH_PATTERN,
 	parentPath,
 	pathBelow,

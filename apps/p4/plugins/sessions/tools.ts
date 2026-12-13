@@ -83,7 +83,7 @@ function makeDefaults(here: SessionObjects["here"], harness: { readonly value: O
 		parameters: obj({ workspace: WorkspaceId, name: opt(str({ min: 1, max: 200 })), ...DefaultsFields }),
 		structuredOutputSchema: obj({ defaults: SessionDefaultsId }),
 		execute: async ({ workspace, name = "Defaults", ...given }, _api, context) => {
-			const placed = await withPlacedLocation(given, (location) => placedLocation(harness.value, location, context));
+			const placed = await withPlacedLocation(given, (location) => placedByAgents(harness.value, location, context));
 			const defaults = await chord(async (ctx) => {
 				const nearest = await inEffectAt(here, workspace, SessionDefaultsKind, ctx);
 				const from = withTicks(nearest, "read")?.defaults.value ?? FIRST_DEFAULTS;
@@ -105,7 +105,7 @@ function makeDefaults(here: SessionObjects["here"], harness: { readonly value: O
  * Work, as the server's machine rule asks of them); refused, saying why, where they get none or the machine can't
  * place the folder.
  */
-async function placedLocation(
+async function placedByAgents(
 	harness: OpenHarness | undefined,
 	location: LocationInput,
 	context: Context,
