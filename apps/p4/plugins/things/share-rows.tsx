@@ -12,7 +12,6 @@
 // Then the open invite links (`LinkRows`), only when there are some.
 
 import {
-	AllPeople,
 	matchesWords,
 	type PersonId,
 	RUNGS,
@@ -37,7 +36,6 @@ import {
 	SearchField,
 	useAction,
 	useAllPeople,
-	useHeld,
 	useLinks,
 	useLocate,
 	useMe,
@@ -56,7 +54,7 @@ import { LinkRows } from "./link-rows.tsx";
 import { MakeGroup } from "./make-group.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { partyIcon, usePartyLabel, usePartyMark } from "./party-label.ts";
-import { MachineOwnerLine, OwnerAct } from "./person-manage.tsx";
+import { MachineOwnerLine, OwnerAct, usePeopleActs } from "./person-manage.tsx";
 import { PrivateSwitch } from "./private-switch.tsx";
 import { labelsOf, type RoleChoice, roleText, targetOf, write } from "./share.ts";
 import { hereFirst, inheritedChoice, isHere, shareOrder } from "./share-order.ts";
@@ -317,7 +315,6 @@ function PartySheet({
 	const line = row.from === null ? t("roleIn", role, placeName) : `${role} · ${from}`;
 	const removal = !editable ? undefined : row.from === null ? "remove" : "notHere";
 	const me = useMe();
-	// An owner reading a person's row: Make owner or Remove as owner.
 	// An owner reading another person's row (on their own nothing is offered, so nothing is held).
 	const owning =
 		me?.kind === "person" && me.owner && row.party.kind === "person" && row.party.person !== me.person
@@ -412,19 +409,16 @@ function PartySheet({
  */
 function PersonOwnerAct({ person }: { readonly person: PersonId }) {
 	const listed = useAllPeople();
-	const owners = useHeld(AllPeople, {}, NO_READ);
+	const people = usePeopleActs();
 	const row = listed.kind === "ready" ? listed.rows.find((each) => each.person === person) : undefined;
-	if (row === undefined || owners.kind !== "ready") return null;
+	if (row === undefined || people === undefined) return null;
 	if (row.machineOwner) return <MachineOwnerLine person={person} />;
 	return (
 		<RowList>
-			<OwnerAct people={owners.held.plain} row={row} />
+			<OwnerAct people={people} row={row} />
 		</RowList>
 	);
 }
-
-/** A hold reading no member: All people held for its methods. */
-const NO_READ = [] as const;
 
 /** Use inherited's value among the role's picks (no rung is named so). */
 const INHERIT = "inherit";

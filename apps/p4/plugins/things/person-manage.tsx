@@ -8,6 +8,7 @@
 // (`AllPeople`'s method: a call over the person's own `Person` could not answer once the removal ends every hold of
 // them). No act on the reader's own row; the machine's owner's a line saying they stay one; another owner's a line
 // saying they are removed as owner first.
+
 import { AllPeople, type PersonId, PI_WORKSPACE, type PiPersonRow } from "@earendil-works/p4/v1";
 import { PeopleSignIns, type PersonSignIns } from "@earendil-works/p4/v1/sign-in";
 import {
@@ -129,12 +130,12 @@ type PeopleActs = Held<typeof AllPeople>["plain"];
 export function PersonActs({ row, signIns }: PersonPartProps) {
 	const { t } = useMessages(page);
 	const [asking, setAsking] = useState<"end" | "remove" | undefined>(undefined);
-	const owners = useHeld(AllPeople, {}, NO_READ);
+	const acts = usePeopleActs();
 	const signInsHold = useHeld(PeopleSignIns, {}, NO_READ);
 	const peopleSignIns = signInsHold.kind === "ready" ? signInsHold.held.plain : undefined;
 	const me = useMe();
 	const own = me?.kind === "person" && me.person === row.person;
-	const people = own || owners.kind !== "ready" ? undefined : owners.held.plain;
+	const people = own ? undefined : acts;
 	const manage = row.owner ? undefined : people;
 	const person = { person: row.person };
 	return (
@@ -189,6 +190,14 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 			) : null}
 		</>
 	);
+}
+
+/**
+ * All people's acts on a person for its holder, an owner (`AllPeople` held for its methods); none until it is there.
+ */
+export function usePeopleActs(): PeopleActs | undefined {
+	const owners = useHeld(AllPeople, {}, NO_READ);
+	return owners.kind === "ready" ? owners.held.plain : undefined;
 }
 
 /**
