@@ -206,6 +206,8 @@ describe("a path's shape", () => {
 			["src\\app.ts", "src\\app.ts"],
 			["..\\x", "..\\x"],
 			["file:///C:/Users/a/x%20y.txt", "C:/Users/a/x y.txt"],
+			// Astra B, round 1: a drive's root as a file URL is explicit (`C:\` alone in prose names nothing).
+			["file:///C:/", "C:/"],
 		])
 			assert.equal(pathOf(written), path, written);
 		for (const written of ["C:\\", "\\\\host\\share\\x", "\\n", "\\d+"])

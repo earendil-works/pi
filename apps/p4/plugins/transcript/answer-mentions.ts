@@ -173,23 +173,22 @@ const DOT_FILE = /^\.[\p{L}\p{N}_-][\p{L}\p{N}_.-]*$/u;
 const DRIVE_PATH = /^[A-Za-z]:[\\/]/;
 
 /**
- * `written` as a path, its `file://` scheme and a line after it left out: full (`/…`, a Windows drive's `C:\…`), from
+ * `written` as a path, its `file://` scheme and a line after it left out: full (`/…`, a Windows drive's `C:\…`; a root
+ * alone only as a `file:` URL), from
  * home (`~`, `~/…`, `~\…`), relative with a separator in it (`/`, or Windows' `\`), or a file's name alone;
  * `undefined` for anything else (code, an address, a word).
  */
 export function pathOf(written: string): string | undefined {
 	if (written.length === 0 || written.length > PATH_MAX || NOT_PATH.test(written)) return undefined;
-	const path = written.startsWith("file://")
-		? fileAddress(written)
-		: !DRIVE_PATH.test(written) && SCHEME.test(written)
-			? undefined
-			: written;
+	const url = written.startsWith("file://");
+	const path = url ? fileAddress(written) : !DRIVE_PATH.test(written) && SCHEME.test(written) ? undefined : written;
 	if (path === undefined) return undefined;
 	const bare = path.replace(LINE, "");
 	if (bare === "~" || bare.startsWith("~/") || bare.startsWith("~\\")) return bare;
 	// Another person's home (`~anna/`) only the machine's shell knows; `//` and `\\` start a network share.
 	if (bare.startsWith("~") || bare.startsWith("//") || bare.startsWith("\\\\")) return undefined;
-	if (isFullPath(bare)) return /[\\/]./.test(bare) ? bare : undefined;
+	// A root alone is a path only as a `file:` URL (`file:///C:/`): in prose a lone `/` or `C:\` names nothing.
+	if (isFullPath(bare)) return url || /[\\/]./.test(bare) ? bare : undefined;
 	// A `\` first is an escape in code (`\n`, `\d`), never a relative path's.
 	if (/[\\/]/.test(bare) && !bare.startsWith("\\")) return /[\p{L}\p{N}]/u.test(bare) ? bare : undefined;
 	return FILE_NAME.test(bare) || DOT_FILE.test(bare) ? bare : undefined;

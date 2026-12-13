@@ -53,6 +53,18 @@ describe("a written path", () => {
 		});
 	});
 
+	it("names the file as the machine answered it, its spelling, whatever the case written", async () => {
+		// Astra B, round 1: the subject kept the written `c:\work\a.md` where the machine spells `C:\Work\A.md`.
+		const held = {
+			home: async () => "C:\\Users\\anna" as FolderPath,
+			info: async () => ({ name: "A.md", path: "C:\\Work\\A.md", kind: "file", size: 1, modified: 0 }) as FileEntry,
+		};
+		assert.deepEqual(await filePathRead(held, MACHINE, "C:\\Work")("c:/work/a.md"), {
+			machine: MACHINE,
+			path: "C:\\Work\\A.md",
+		});
+	});
+
 	it("names a file on a Windows machine by its rules: full, relative, `~/` or `~\\` in home", async () => {
 		const home = "C:\\Users\\anna";
 		const held = files(["C:\\work\\src\\app.ts", "C:\\Users\\anna\\notes.md"]);
