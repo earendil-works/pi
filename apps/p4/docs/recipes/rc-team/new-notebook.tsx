@@ -5,21 +5,22 @@ import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
 	SheetFrame,
 	useAction,
+	useLinks,
 	useMakeIn,
 	useMessages,
 	useSheet,
-	useViewHost,
-	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { messages } from "./messages.ts";
 
+/** What the button reads of the workspace: what the reader may make there. */
+const MAKES = ["makes"] as const;
+
 /** The button and its sheet; nothing while the workspace offers no notebooks to make. */
 export function NewNotebook({ workspace }: { readonly workspace: WorkspaceId }) {
-	const held = useWorkspace(workspace);
-	const makes = useWatch(held.kind === "ready" ? held.ref.makes : undefined);
-	if (makes === undefined || !mayMake(makes, NotesKind)) return null;
+	const hold = useWorkspace(workspace, MAKES);
+	if (hold.kind !== "ready" || !mayMake(hold.held.data.makes, NotesKind)) return null;
 	// The sheet's owner is mounted only while the make is offered: losing it unmounts the owner, and its open sheet
 	// leaves its history entry with it.
 	return <NewNotebookSheet workspace={workspace} />;
@@ -29,14 +30,14 @@ export function NewNotebook({ workspace }: { readonly workspace: WorkspaceId }) 
 function NewNotebookSheet({ workspace }: { readonly workspace: WorkspaceId }) {
 	const sheet = useSheet();
 	const makeIn = useMakeIn();
-	const host = useViewHost();
+	const links = useLinks();
 	const action = useAction();
 	const [name, setName] = useState("");
 	const { t } = useMessages(messages);
 	const make = () =>
 		action.run(async (ctx) => {
 			const { thing } = await makeIn(workspace, NotesKind, { name, input: {} }, ctx);
-			host.openTarget({ kind: "thing", workspace, thing }); // the page navigates; a host shows it its way
+			links.open({ kind: "thing", workspace, thing }); // the page navigates; a host shows it its way
 			sheet.close(); // a navigation's page took the sheet's entry and closed it; else this does
 		});
 	return (
