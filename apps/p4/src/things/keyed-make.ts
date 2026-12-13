@@ -3,8 +3,8 @@
 // its id derives from that key (`derivedId`), so a thing deleted and made again comes back under the same id and
 // everything naming it (a session's model choice, a conversation's location) works again. The id is a UUIDv5 whose
 // namespace is Pi's id (stable within one Pi, another in every other Pi) and whose name is the kind's name and the key
-// (one kind's keys never give another kind's ids); a random id is a v4, so the two never meet. Only `Things.make` takes
-// a key, so no make over the wire takes a plugin's id first.
+// (one kind's keys never give another kind's ids); every other id is a UUIDv7 (an older one a v4), so the two never
+// meet. Only `Things.make` takes a key, so no make over the wire takes a plugin's id first.
 //
 // The store's jobs are keyed by the thing's id (`pi.things.making`, `pi.things.made`, `pi.things.retire`), and Chord
 // joins a start to an unsettled run of the same key. Reused at once, an id breaks both ways: the earlier thing's

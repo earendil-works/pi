@@ -3,7 +3,6 @@
 // plugin's remotes (`server.ts`) are doors to it. Version 1 in p4's own data directory; until p4's first lasting deploy
 // its tables change in place (decision 144).
 
-import { randomUUID } from "node:crypto";
 import {
 	and,
 	bool,
@@ -28,6 +27,7 @@ import {
 	type TableItem,
 	union,
 	unknown,
+	uuidv7,
 } from "@earendil-works/p4/v1";
 import { Things } from "@earendil-works/p4/v1/server";
 import { BackupState, BackupStatus, BackupTargetId, ChosenTarget, Counts, TargetChoice } from "./contract.ts";
@@ -191,7 +191,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						row !== undefined && row.type === choice.type && type!.samePlace(row.settings, choice.settings)
 							? row.target
 							: // A target's id is made here.
-								(randomUUID() as BackupTargetId);
+								(uuidv7() as BackupTargetId);
 					tx.put(targetRows, { ...PI, ...choice, target });
 					return null;
 				}, ctx);

@@ -39,6 +39,9 @@ import type {
 // level, so a module whose first import is this one finds `/v1` loaded.
 import "./index.ts";
 
+// Chord's `uuidv7`, `/v1`'s: it takes the place of pi-ai's (its root is re-exported whole below), so every `/v1*` entry
+// has the same one, one generator per process, and the ids a process makes sort in the order it made them.
+export { uuidv7 } from "@earendil-works/chord";
 export * from "@earendil-works/chord/http";
 // Whether a value is strict JSON (finite numbers, plain objects and arrays, no cycles): stored by a JSON column as is.
 export { isJsonValue } from "@earendil-works/chord/json";

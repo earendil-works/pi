@@ -313,10 +313,10 @@ the coding app's session frame shows it; the session's own view shows none of it
 ```ts
 // the main conversation: A's `main` (a page: `useMainConversation(session)`)
 const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: agent.main.value }), "send");
-await feed!.submit({ parts: [text], whenBusy: "steer", requestId: crypto.randomUUID() }, ctx); // ctx: the person's
+await feed!.submit({ parts: [text], whenBusy: "steer", requestId: uuidv7() }, ctx); // ctx: the person's
 ```
 
-A request id is its sender's own: a retry with the same id sends once. The server and the session's own worker may
+A request id is its sender's own, a new `uuidv7()` (`/v1`) per input: a retry with the same id sends once. The server and the session's own worker may
 hold worker objects (the route and `admitBySessionAccess` admit them; the start pass holds `SessionStart`), but an input has an
 author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own.
 

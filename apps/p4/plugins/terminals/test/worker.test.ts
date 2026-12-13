@@ -10,12 +10,11 @@
 // The commands print their markers through the shell (`re''ady`), so the typed command line's echo never matches.
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until, uuidv7 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import { OneThing } from "@earendil-works/p4/v1/server";
@@ -170,7 +169,7 @@ describe("a replayed open", () => {
 		const { person, name } = await machineOwner(t, context);
 		const open = await h.harness(context);
 		const author = { kind: "person", person, name } as const;
-		const id = await open.submit(undefined, { text: "go", requestId: randomUUID(), author }, context);
+		const id = await open.submit(undefined, { text: "go", requestId: uuidv7(), author }, context);
 		// The open reached the server: its terminal is there while the call still waits.
 		await eventually(windows, (listed) => listed.some((window) => window.name === "once"));
 		await h.restart(context);

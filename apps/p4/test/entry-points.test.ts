@@ -209,6 +209,13 @@ describe("the entry points", () => {
 		]);
 	});
 
+	it("one uuidv7 in every /v1* entry that has one: Chord's, also where pi-ai's root is re-exported whole", () => {
+		assert.equal(v1.uuidv7, chord.uuidv7);
+		assert.equal(server.uuidv7, chord.uuidv7);
+		assert.equal(worker.uuidv7, chord.uuidv7);
+		assert.notEqual(ai.uuidv7, chord.uuidv7);
+	});
+
 	it("`/v1/server`: Chord's HTTP surface, Durable's and pi-ai's roots, and p4's own names", () => {
 		for (const surface of [http, ai, durable]) assert.deepEqual(missing(server, surface), []);
 		assert.deepEqual(own(server, http, ai, durable), [

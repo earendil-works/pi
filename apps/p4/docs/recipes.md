@@ -1964,9 +1964,8 @@ export async function startSession(
 ```ts
 // rc-ops/test/ops.test.ts
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
-import { idOf, ThingsList, until, Workspace, withTicks } from "@earendil-works/p4/v1";
+import { idOf, ThingsList, until, uuidv7, Workspace, withTicks } from "@earendil-works/p4/v1";
 import { AgentConversation, AgentKind } from "@earendil-works/p4/v1/sessions";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/web";
 import { within } from "@earendil-works/p4/v1/testing";
@@ -1986,8 +1985,8 @@ describe("a session", () => {
       const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });
       const main = (await until(agent.main, (key) => key !== null, within("A's main", ctx)))!;
       const feed = await ctx.get(AgentConversation, { session, conversation: main });
-      // A random id per input: a retry with the same id is taken once.
-      await withTicks(feed, "send")!.submit({ parts: ["Hi!"], whenBusy: "steer", requestId: randomUUID() }, ctx);
+      // A new id per input: a retry with the same id is taken once.
+      await withTicks(feed, "send")!.submit({ parts: ["Hi!"], whenBusy: "steer", requestId: uuidv7() }, ctx);
       const read = withTicks(feed, "read")!;
       // The feed's `view` and entries are Durable's shapes, sent as `unknown()` (no schema): typed here as Durable's.
       await until(read.view, (view) => answered(view as ConversationView | null), within("the answer", ctx));

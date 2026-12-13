@@ -91,7 +91,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1331 r2: ask sends its input under a request id of its own",
 		file: "src/api/v1/testing/test-harness.ts",
-		find: "requestId: randomUUID(),",
+		find: "requestId: uuidv7(),",
 		replace: 'requestId: "ask-1",',
 		tests: ["test/test-harness.test.ts"],
 		fails: "ask's input took the other submission's place",

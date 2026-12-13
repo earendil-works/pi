@@ -27,6 +27,7 @@ import {
 	type TableDefinition,
 	type ThingId,
 	type Tx,
+	uuidv7,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { hashToken, matchesHash, newToken } from "@earendil-works/p4/v1/server";
@@ -125,7 +126,7 @@ export class InviteWrites {
 		const now = epochNow();
 		await this.#sweep(tx, now);
 		// An invite's id is made here.
-		const invite = crypto.randomUUID() as InviteId;
+		const invite = uuidv7() as InviteId;
 		const secret = newToken();
 		tx.put(this.#t.invites, {
 			invite,

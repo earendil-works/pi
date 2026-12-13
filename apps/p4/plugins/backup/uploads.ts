@@ -11,7 +11,6 @@
 // every later `begin` is refused, and nothing that began before is still writing. A lane holding nothing leaves the
 // map. `SessionBackup` (`server.ts`) is the door: the session comes from the worker.
 
-import { randomUUID } from "node:crypto";
 import {
 	BACKGROUND_CONTEXT,
 	bool,
@@ -31,6 +30,7 @@ import {
 	type Static,
 	str,
 	type TableItem,
+	uuidv7,
 } from "@earendil-works/p4/v1";
 import { type PutBatchResult, Things } from "@earendil-works/p4/v1/server";
 import type { TargetChoice } from "./contract.ts";
@@ -176,7 +176,7 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 			// Answered without the body (the slot is taken, the history ends elsewhere), or failed before asking for it.
 			if (upload.answered) return { kind: "result", result: putResultOf(await upload.result) };
 			// An upload's id is made here.
-			const current: Current = { upload: randomUUID() as UploadId, streamed: upload, finishing: false };
+			const current: Current = { upload: uuidv7() as UploadId, streamed: upload, finishing: false };
 			lane.current = current;
 			const ended = () => {
 				if (lane.current !== current) return;
