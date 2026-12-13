@@ -288,7 +288,7 @@ export const AppCannotShow = thingsWeb.component<{ readonly target: Target; read
  * there, as the caller chose them): by kind, a kind with one thing its row, one with more a row "<Kind> N" whose sheet
  * lists them with a search. A thing's row opens its one sheet (`tap: "sheet"`, the default: Settings' rule); with
  * `tap: "open"` (a list for opening things: the coding app's Things · N) its tap opens the thing through the view host
- * (`useViewHost`, so a host providing its own opens it where it shows things) and its ⋯ the sheet. Rows only: placed
+ * (`useLinks().open`, so a host providing its own opens it where it shows things) and its ⋯ the sheet. Rows only: placed
  * in a `RowList`.
  */
 export const HereRows = thingsWeb.component<{
