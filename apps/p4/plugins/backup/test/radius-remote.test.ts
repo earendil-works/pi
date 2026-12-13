@@ -2,8 +2,8 @@
 // taken only as the request reads it), a slot's upload names the server and the archive in its path and carries the
 // bearer and the protocol header; Radius's conflicts map to Chord's results (a taken slot, another head, an integrity
 // conflict as another head) and an unknown one is an error; reads and description writes carry the protocol too; a
-// missing session lists empty and a missing description is none; a session is deleted with DELETE; a malformed answer
-// fails.
+// missing session lists empty and a missing description is none; a session's head slot's server and time pass
+// through; a session is deleted with DELETE; a malformed answer fails.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -145,6 +145,17 @@ describe("reading", () => {
 		});
 	});
 
+	it("passes each session's head slot's server and time through", async () => {
+		const page = {
+			sessions: [{ id: SESSION, head: 3, meta: null, headDevice: SERVER, headAt: 7 }],
+			cursor: 9,
+			more: false,
+		};
+		assert.deepEqual((await remote(Response.json(page)).sessions(undefined, context)).sessions, [
+			{ id: SESSION, head: 3, meta: undefined, headDevice: SERVER, headAt: 7 },
+		]);
+	});
+
 	it("deletes a session with DELETE on its path, and fails when Radius refuses", async () => {
 		const requests: Request[] = [];
 		await remote(new Response(null, { status: 204 }), requests).deleteSession(SESSION, context);
@@ -161,5 +172,7 @@ describe("reading", () => {
 			remote(Response.json({ batches: [{ after: -1 }], snapshots: [] })).list(SESSION, context),
 			/a malformed answer/,
 		);
+		const page = { sessions: [{ id: SESSION, head: 3, meta: null, headAt: "today" }], cursor: 9, more: false };
+		await assert.rejects(remote(Response.json(page)).sessions(undefined, context), /a malformed answer/);
 	});
 });

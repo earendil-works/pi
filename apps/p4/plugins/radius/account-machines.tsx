@@ -1,4 +1,4 @@
-// The Radius thing's machines, below its sign-in in its Settings part while the Pi is signed in, as rows: the switch
+// The Radius thing's machines, below its connection in its Settings part while the Pi is connected, as rows: the switch
 // "Add my Radius machines to Pi" (an owner's to turn; anyone else reads it), saying that each machine shows in Pi by
 // itself and that one deleted in Pi stays out until added back; for an owner "Add a machine" (`enrollment-sheet.tsx`);
 // then the owner's machines Radius lists, each its name over its state (online, or offline and when last seen) and

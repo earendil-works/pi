@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added the optional `catchRedirect` member to `AuthInteraction` (types `AuthRedirectRequest`, `AuthRedirectAccepts`, `AuthRedirect`): an app can catch a browser sign-in's redirect itself, for example on its own web server, instead of the flow's loopback callback server; `Models.login` forwards it. The Radius browser sign-in uses it, and also takes the pasted redirect URL and falls back to a free port when its callback port is taken. See [OAuth Providers](README.md#oauth-providers)
+- Added optional `source` to `ModelsStoreEntry`: where a provider fetched a persisted catalog from, for providers whose source can change between runs (Radius stores its gateway's origin). Stores keep it verbatim
+- Added the issuing gateway to Radius OAuth credentials (`gateway`, its origin), recorded at sign-in and at each refresh
+- Added optional `default` to the `select` login prompt (`AuthPrompt`): the option an app may pick without asking. The Anthropic, OpenAI Codex and Radius logins set it to their browser login; apps that ignore it ask as before
+
+### Fixed
+
+- Fixed Radius credentials being sent to another gateway than the one that issued them (after `PI_RADIUS_GATEWAY` changed, for example): refresh, request auth and the catalog refresh refuse such a credential with "Sign in to Radius again" before sending anything. Credentials without the field, from before, work as before and gain it at their next refresh
+- Fixed a cached Radius catalog of another gateway being restored, which could send the configured gateway's bearer to that catalog's `baseUrl`: the catalog is stored with its gateway and only the configured gateway's is restored. A catalog cached before, without a gateway, is discarded and fetched again
+
 ## [1.10.0] - 2026-12-11
 
 ### Added

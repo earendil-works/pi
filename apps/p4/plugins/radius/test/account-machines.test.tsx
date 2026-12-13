@@ -11,6 +11,7 @@ import { useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { RadiusAccountSettings } from "../account-settings.tsx";
 import { type AccountMachine, type MachineListing, RadiusAccount } from "../contract.ts";
+import { RadiusLogin } from "../own.ts";
 
 const pi = ids.workspace("pi");
 const account = ids.thing("radius", RadiusAccount);
@@ -56,22 +57,21 @@ describe("the Radius thing's machines on the page", () => {
 						account: () =>
 							constant({
 								status: "signedIn",
+								provider: ids.thing("radius-login", RadiusLogin),
 								user: "owner",
 								organization: "org",
 								gateway: "https://radius.example",
 							}),
 						sync: () => constant(true),
 						machines: () => machines.watch(self),
-						models: () => constant(false),
 						tools: () => constant(false),
 						remote: () => constant(false),
-						link: () => constant({ status: "off" }),
+						remoteStatus: () => constant({ status: "off" }),
 						signIn: (args, ctx) => answer("signIn", args, ctx),
-						cancel: (args, ctx) => answer("cancel", args, ctx),
+						signInWith: (args, ctx) => answer("signInWith", args, ctx),
 						signOut: (args, ctx) => answer("signOut", args, ctx),
 						setSync: (args, ctx) => answer("setSync", args, ctx),
 						addMachine: (args, ctx) => answer("addMachine", args, ctx),
-						setModels: (args, ctx) => answer("setModels", args, ctx),
 						setTools: (args, ctx) => answer("setTools", args, ctx),
 						setRemote: (args, ctx) => answer("setRemote", args, ctx),
 					})),

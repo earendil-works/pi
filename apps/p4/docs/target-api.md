@@ -148,7 +148,7 @@ entry point exports a plugin's name.
 | Entry point | Holds |
 |---|---|
 | `@earendil-works/p4/v1` (shared) | every host: `plugin()` (the one way a plugin makes a name, "Names" below; no raw definer), `defineFacet` typed with p4's principals, the host kinds and typed ids, the things layer's shared names (kinds, interfaces, workspaces, roles and ticks, marks, Selections, the lists and objects it serves: sections 3 to 14), the page's sign-in constants and the base's addresses, the helpers for plugins (`withTicks`, `checkValue`, `described`, `contribute`, `until`, `reportError`). Re-exported: Chord's root less its raw definers (`local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`, `defineJob`, `defineMessages`, `defineColumns`, `hostKind`), pi-schema's root whole, pi-ai's provider and auth types, Durable's typed entry kinds. Its own names: `admin`, `advertisedKinds`, `agentKind`, `agentTool`, `allOf`, `AllPeople`, `anyOf`, `AppliedHost`, `ApplyRecord`, `ArchivedList`, `ArchivedRow`, `AssistantEntry`, `ATTENTION`, `attention`, `awaitWithContext`, `BACKGROUND_CONTEXT`, `BaseComparison`, `Caller`, `CallerKey`, `callerKeyOf`, `checkValue`, `ChildPresence`, `ChildRow`, `collect`, `collectedByKey`, `collectedByPlugin`, `CompactionEntry`, `compareNames`, `contribute`, `covers`, `DefaultApp`, `defineSummary`, `described`, `editor`, `EpochMs`, `epochNow`, `epochOf`, `epochPlus`, `evolveInterface`, `FailedPlugin`, `FolderPath`, `foldName`, `forgetSignIn`, `Group`, `GroupId`, `GroupMember`, `GroupView`, `HostFailures`, `idOf`, `INVITE_PATH`, `InviteUses`, `ItemKey`, `KindName`, `kindOfAgent`, `KindView`, `LINK_PROTOCOL`, `LinkRow`, `Locate`, `LocateAnswer`, `ManagedBy`, `ManagedByKey`, `ManagedRow`, `ManagedThingsList`, `marked`, `matches`, `matchesWords`, `mayMake`, `Me`, `MyMarks`, `NAME_MAX`, `NO_KIND`, `NO_TIME`, `NOT_ASKED`, `OpensWith`, `P4Principal`, `PAGE_SIGN_IN_STORAGE`, `pageBinding`, `participant`, `Party`, `PartyKey`, `partyKey`, `PathRow`, `Person`, `PersonGroup`, `PersonId`, `PersonView`, `Pi`, `PI_WORKSPACE`, `PickerRow`, `PiGroupRow`, `PiLinkRow`, `PiPersonRow`, `plugin`, `PluginMarks`, `PluginName`, `PluginPath`, `PluginRow`, `Problem`, `ProblemRow`, `QUERY_MAX`, `reaches`, `reportError`, `ResetEntry`, `Role`, `RolePlaceRow`, `RolePlaces`, `RoleValue`, `Rung`, `RUNGS`, `RunningHost`, `selectBinding`, `SelectionList`, `SelectionRow`, `SelectionRowKey`, `SelectionSpec`, `Server`, `ServerBase`, `Session`, `SessionId`, `sessionOf`, `ShareRow`, `ShareSetter`, `SIGN_IN_STORAGE`, `SIGN_OUT_PATH`, `SignInId`, `Source`, `sourceKey`, `SourceKey`, `SystemEntry`, `ThingId`, `ThingKindsView`, `ThingListRow`, `ThingOrWorkspaceId`, `ThingPlace`, `ThingsList`, `thingsMessages`, `TOKEN_PROTOCOL`, `toolOfAgent`, `ToolResultEntry`, `touchedWithin`, `UNINSTALLED`, `unread`, `until`, `UserEntry`, `VIEW_ID_PATTERN`, `viewer`, `ViewId`, `withAbortSignal`, `withCancel`, `withTicks`, `wordsOf`, `Workspace`, `WorkspaceId`, `WorkspacePath`. |
-| `/v1/server` | server only: the things layer's server side (`thingServer`, `workspaceServer` and their hooks, `Things`, `People`, `OneThing`, `ThingRecords`, `ThingCleanups`, `PersonsRemoved`, `makeThing`, the owner check), the registries the base serves (`ServerRuntime`, `ServerCommands`, ...), the route to session workers (`SessionAccess`), the base's plugin state (read only, section 21), the runner's control messages, the token helpers. Re-exported: Chord's HTTP surface whole, its sync layer, process locks and SQLite opener; Durable's and pi-ai's roots whole (but pi-ai's `uuidv7`: `/v1`'s, Chord's, takes its place), Durable's environments; pi-env's and pi-mcp's clients; `ws`'s WebSocket. Its own names: `abortWhenLost`, `acceptHostKey`, `admitOwner`, `attachTerminal`, `callerKey`, `callerOf`, `callerOfPrincipal`, `checkValue`, `closeTerminal`, `completeMcpSignIn`, `completeStaged`, `Connection`, `createMcpAuthProvider`, `crossed`, `crossedReport`, `FileError`, `FileSyncStateStore`, `FileSystemSyncRemote`, `findEnvKeys`, `FlushScheduler`, `forgetHostKey`, `Gives`, `givesTo`, `hashToken`, `isJsonValue`, `LinkOpened`, `listenForLoopbackSignIn`, `listTerminals`, `loadProvider`, `LocalExecutionEnv`, `LOG_START`, `makeThing`, `makeWorkspace`, `matchesHash`, `McpAuthRequiredError`, `McpClient`, `McpConnectionClosedError`, `McpError`, `McpHttpError`, `McpInitializeRejectedError`, `McpOAuthAuthorizationRequiredError`, `McpSessionExpiredError`, `McpSignInCancelledError`, `McpTimeoutError`, `NEW_AGENTS`, `newToken`, `NodeExecutionEnv`, `OAuthError`, `OneThing`, `openNodeSqliteDatabase`, `openProcess`, `openTerminal`, `OwnerAccess`, `parseWwwAuthenticate`, `People`, `PersonsRemoved`, `piEnvDaemons`, `processLock`, `pullSession`, `Redeemed`, `RefusalReason`, `RemoteExecutionEnv`, `runsAll`, `sameStart`, `scanHostKey`, `serveMarks`, `ServerCommands`, `ServerRuntime`, `serveSelections`, `serveThingReferences`, `SessionAccess`, `setRowFacts`, `SignedOutPageScripts`, `Spent`, `sshArguments`, `sshConnection`, `stagedDir`, `startMcpSignIn`, `startSetOf`, `STATELESS_PROTOCOL_VERSION`, `StdioTransport`, `StreamableHttpTransport`, `SYNC_PROTOCOL`, `thingAs`, `ThingCleanups`, `thingIdFor`, `thingInterface`, `ThingInterfaces`, `ThingKinds`, `ThingRecordRow`, `ThingRecords`, `Things`, `thingServer`, `uncrossed`, `uncrossedReport`, `uploadSession`, `waitForLoopbackSignIn`, `WebSocket`, `workerControl`, `workerMessage`, `WorkerRunners`, `WorkerRunnerWraps`, `WorkspaceKindOf`, `workspaceServer`. |
+| `/v1/server` | server only: the things layer's server side (`thingServer`, `workspaceServer` and their hooks, `Things`, `People`, `OneThing`, `ThingRecords`, `ThingCleanups`, `PersonsRemoved`, `makeThing`, the owner check), the registries the base serves (`ServerRuntime`, `ServerCommands`, ...), the route to session workers (`SessionAccess`), the base's plugin state (read only, section 21), the runner's control messages, the token helpers. Re-exported: Chord's HTTP surface whole, its sync layer, process locks and SQLite opener; Durable's and pi-ai's roots whole (but pi-ai's `uuidv7`: `/v1`'s, Chord's, takes its place), Durable's environments; pi-env's and pi-mcp's clients; `ws`'s WebSocket. Its own names: `abortWhenLost`, `acceptHostKey`, `admitOwner`, `attachTerminal`, `callerKey`, `callerOf`, `callerOfPrincipal`, `checkValue`, `closeTerminal`, `completeMcpSignIn`, `completeStaged`, `Connection`, `createMcpAuthProvider`, `crossed`, `crossedReport`, `FileError`, `FileSyncStateStore`, `FileSystemSyncRemote`, `findEnvKeys`, `FlushScheduler`, `forgetHostKey`, `Gives`, `givesTo`, `hashToken`, `isJsonValue`, `LinkOpened`, `listenForLoopbackSignIn`, `listTerminals`, `loadProvider`, `LocalExecutionEnv`, `LOG_START`, `makeThing`, `makeWorkspace`, `matchesHash`, `McpAuthRequiredError`, `McpClient`, `McpConnectionClosedError`, `McpError`, `McpHttpError`, `McpInitializeRejectedError`, `McpOAuthAuthorizationRequiredError`, `McpSessionExpiredError`, `McpSignInCancelledError`, `McpTimeoutError`, `NEW_AGENTS`, `newToken`, `NodeExecutionEnv`, `OAuthError`, `OneThing`, `openNodeSqliteDatabase`, `openProcess`, `openTerminal`, `OwnerAccess`, `parseWwwAuthenticate`, `People`, `PersonsRemoved`, `piEnvDaemons`, `processLock`, `pullSession`, `radiusGateway`, `Redeemed`, `RefusalReason`, `RemoteExecutionEnv`, `runsAll`, `sameStart`, `scanHostKey`, `serveMarks`, `ServerCommands`, `ServerRuntime`, `serveSelections`, `serveThingReferences`, `SessionAccess`, `setRowFacts`, `SignedOutPageScripts`, `Spent`, `sshArguments`, `sshConnection`, `stagedDir`, `startMcpSignIn`, `startSetOf`, `STATELESS_PROTOCOL_VERSION`, `StdioTransport`, `StreamableHttpTransport`, `SYNC_PROTOCOL`, `thingAs`, `ThingCleanups`, `thingIdFor`, `thingInterface`, `ThingInterfaces`, `ThingKinds`, `ThingRecordRow`, `ThingRecords`, `Things`, `thingServer`, `uncrossed`, `uncrossedReport`, `uploadSession`, `waitForLoopbackSignIn`, `WebSocket`, `workerControl`, `workerMessage`, `WorkerRunners`, `WorkerRunnerWraps`, `WorkspaceKindOf`, `workspaceServer`. |
 | `/v1/worker` | worker only: the worker's process values (`WorkerRuntime`) and what keeps it alive (`WorkerBusy`), `chord` and `hold` (a tool's Chord scope, section 6), `admitBySessionAccess`, `loadProvider`, `piEnvDaemons`. Re-exported: Durable's and pi-ai's roots whole (but pi-ai's `uuidv7`: `/v1`'s, Chord's, takes its place) with Durable's store storage, environments, image fitting and code mode, pi-codemode's sandbox, pi-env's client, pi-mcp's tool helpers, its client over a program's pipes (the stdio servers of `mcp.json` files) and its check of an `mcpServers` entry, Chord's sync uploads. Its own names: `admitBySessionAccess`, `chord`, `CODEMODE_TOOL_NAME`, `CodemodeSandbox`, `Connection`, `createCodemodeExtension`, `createCodingTools`, `createFitImagesExtension`, `createMcpResultSchema`, `createMcpToolName`, `FileSyncStateStore`, `fitImages`, `FlushScheduler`, `hold`, `imageLimits`, `isMcpServerOverride`, `loadProvider`, `LocalExecutionEnv`, `McpClient`, `McpConnectionClosedError`, `McpError`, `McpHttpError`, `McpInitializeRejectedError`, `mcpServerSummary`, `McpSessionExpiredError`, `McpTimeoutError`, `namespacesOf`, `NodeExecutionEnv`, `normalizeMcpInputSchema`, `openProcess`, `piEnvDaemons`, `PipeTransport`, `RemoteExecutionEnv`, `sshConnection`, `STATELESS_PROTOCOL_VERSION`, `StoreStorage`, `toCodemodeIdentifier`, `toMcpModelContent`, `uploadSession`, `validateMcpServerConfig`, `withChordHost`, `WorkerBusy`, `WorkerRuntime`. |
 | `/v1/web` | page only: the page's slot (`PageRoot`), component tokens (`plugin(...).component`, `Components`, `useComponent`), named contexts (`namedContext`: one context per name, whichever copy of a contract asks), the page's address (`Route`, `useRoute`, `homePath`, `navigate`, `ViewRoute`, ...), links and moves to a target (`useLinks`), the things layer's page side (`thingPage`, `workspacePage`, `appView` with `frame`, the view host, the hooks, the row components and sheets of section 18), sheets, popups, the viewport and the icon set. Re-exported: Chord's React bindings a page uses (`useWatch`, `useEvents`, `useHost`, `HostProvider`, `useRegistry`, `useMessages`, `watchStore`, `ExternalStore`; no raw-reference hooks), React DOM's `createPortal`, the transcript's message types and Durable's client-side transcript (types). Its own names (icons left out: `ActionRow`, `AddThing`, `AppCannotShow`, `appNamed`, `Apps`, `appView`, `CheckRow`, `ChoiceList`, `ChoiceRow`, `componentOf`, `Components`, `ConfirmSheet`, `ConversationTranscript`, `createPortal`, `ErrorLine`, `EVERY_MANAGE`, `FromLabel`, `groupRows`, `groupView`, `headingOf`, `HereRows`, `homePath`, `HostedView`, `InHostedView`, `InputRow`, `interfaceHeading`, `InterfaceHeadings`, `interfaceViews`, `Invite`, `kindGrouping`, `KindMake`, `LinkBase`, `locatedThing`, `MakeElsewhere`, `ManageDialog`, `messageOf`, `MoveDialog`, `MovedNotice`, `moveOption`, `MoveOptions`, `namedContext`, `navigate`, `NotAvailable`, `overrideStateOf`, `PageConnection`, `PageCurrent`, `pageHold`, `pageSlot`, `PageHolds`, `PageRoot`, `PageView`, `PersonDetails`, `PersonName`, `personView`, `PickerShell`, `PickRow`, `PiMark`, `PiSettings`, `plugin`, `pluginTitle`, `PluginTitles`, `PrivateChoice`, `Recommended`, `recommendedAt`, `redirect`, `RowHeading`, `RowList`, `RowNote`, `RowSheet`, `SearchField`, `Settings`, `slotOf`, `Share`, `SheetFrame`, `SwitchRow`, `TextRow`, `thingFaceOf`, `thingPage`, `ThingPages`, `ThingPart`, `ThingTitle`, `TitleRow`, `useAction`, `Result`, `Hold`, `Held`, `useAgentName`, `useAgentsPicker`, `useAllGroups`, `useAllInviteLinks`, `useAllPeople`, `useArchived`, `useComponent`, `useDialog`, `useDrawingApp`, `useDrawnPage`, `useErrorText`, `useHeld`, `useHeldEach`, `useHostedRoute`, `useHostedView`, `useInviteLinks`, `useKindGrouping`, `useKindHeading`, `useKindIcon`, `useLinkHref`, `useLinks`, `useLocate`, `useMakeIn`, `useMakeState`, `useManagedThings`, `useMe`, `useMessageText`, `useMove`, `useMoveDrop`, `useNames`, `useNarrowViewport`, `useOpensWith`, `useOpenThing`, `useOverriddenStart`, `usePageSlot`, `usePageStep`, `usePageView`, `usePathRows`, `usePeople`, `usePerson`, `usePicker`, `usePlaceAt`, `usePopup`, `useRolePlaces`, `useRoute`, `useScreenId`, `useSelection`, `useSheet`, `useThing`, `useThingAs`, `useThingFaces`, `useThings`, `useViewChoices`, `useViewOrder`, `useWorkspace`, `useWorkspaceDrag`, `ValueRow`, `ViewHostProvider`, `workspaceFaceOf`, `workspacePage`, `WorkspacePages`, `WorkspaceTitle`, `workspaceView`. |
 | `/v1/testing` | a plugin's tests (tests never reload, so this entry may run built-in plugins' code): `testPlugin`, `testServer`, `workerScripts`, `testHarness`, `testModelProvider` with `TEST_MODEL_PROVIDER`, `person`, `owner`, `openPage` with `Browser`, `ids`, `within` (a named wait), a kind's server tier (`kindServer` with `refused`, `runTool`, `toolNames`), the things layer as server code (`thingsStore`: `TestThings` and its rows), a page test's world (`pageWorld`), the places test plugin (`Place`, `TEST_PLACES`), another plugin's facet built as a Pi builds it (`pluginFacet`, `builtInPlugin`), and the contract test kits of the interfaces plugins implement (`machineConnectorCases`, `modelProviderCases`, `vaultBackendCases`: cases a plugin's test runs against its own implementation). Its own names: `Browser`, `BROWSER_SKIP`, `builtInPlugin`, `callAnswer`, `callsAnswer`, `DESKTOP`, `ids`, `kindServer`, `machineConnectorCases`, `modelProviderCases`, `openPage`, `owner`, `pageWorld`, `person`, `PHONE`, `Place`, `pluginFacet`, `refused`, `ROOT_CONVERSATION`, `runTool`, `SHOTS`, `TEST_MODEL_PROVIDER`, `TEST_PLACES`, `testHarness`, `testModelProvider`, `testPlugin`, `testServer`, `thingsStore`, `toolNames`, `vaultBackendCases`, `within`, `workerScripts`. |
@@ -193,8 +193,8 @@ The contracts' names now (each described in its section):
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
-| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `LoginSource`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `SignInMethod` | `EnvLogins`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `ModelProviderType`, `ModelProviderTypes` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `useModelNotice`, `useSessionModels` |
-| radius | `AccountMachine`, `AccountState`, `InPi`, `ListedMachine`, `MachineFacts`, `MachineListing`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusModelProvider`, `RadiusModelProviderId`, `RadiusServerId`, `RemoteLink` | `RadiusAccess`, `RadiusAccessValue` |  |  |
+| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `SignInMethod` | `EnvLogins`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `ModelProviderType`, `ModelProviderTypes` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `useModelNotice`, `useSessionModels` |
+| radius | `AccountMachine`, `AccountState`, `InPi`, `ListedMachine`, `MachineFacts`, `MachineListing`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusSetup` |
 | secrets | `FileVaultKind`, `messages`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `secretError`, `Secrets`, `VaultBackend`, `VaultBackends`, `withSecret` |  |  |
 | shell-env |  | `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
 | sessions | `AddAgent`, `AgentConversation`, `AgentKind`, `AgentKindV1`, `AgentKindV2`, `AgentKindV3`, `AgentThingId`, `CompactionOrNull`, `CompactionSettings`, `ConversationInfo`, `ConversationSetting`, `DefaultsFields`, `EntriesPage`, `EntriesQuery`, `FIRST_DEFAULTS`, `FIRST_HERE`, `ImageRef`, `ImageReference`, `LocationOrNull`, `messages`, `ModelChoiceOrNull`, `PresentPerson`, `ReadAt`, `ReplySchema`, `RunState`, `SAID_MAX`, `Send`, `SendPart`, `SessionDefaults`, `SessionDefaultsId`, `SessionDefaultsKind`, `SessionHere`, `SessionPresence`, `SessionStart`, `SessionSummary`, `SessionWorkspace`, `StartLocation`, `Step`, `ViewOrNull`, `Withdraw`, `Withdrawal`, `Work` | `modelOfferedCheck`, `nearestDefaults` | `PlaceInput`, `placeOf`, `stopConversation`, `StopsDoc` | `FirstLogin`, `LocationPicker`, `LocationPickerProps`, `markOf`, `RowStatus`, `SessionLocation`, `SessionMark`, `SessionMarkProps`, `SessionStatus`, `StartLocationPicker`, `TimeAgo`, `useConversationLocation`, `useMainConversation`, `useNearestDefaults`, `useSessionAgent` |
@@ -1770,13 +1770,13 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   when the target changed (an address, a route, a master, or its revision, raised by each change of trust or sign-in).
 - **The Radius machine** (`pi.radius.machine`, the Radius plugin; version 1, ERNDL-1560, ERNDL-721): a machine running
   `pi-env agent`, enrolled with the Radius this Pi is signed in to (`RadiusAccess`, `/v1/server/radius`) and reached
-  through it. It has no make: the plugin's sync makes them. While the Pi is signed in and the sync is on (the Radius
-  thing's switch, on until an owner turns it off), the server lists the owner's machines at Radius (at the sign-in,
+  through it. It has no make: the plugin's sync makes them. While the Pi is signed in and the sync is on (the switch
+  "Show my Radius machines in Pi" in Settings → Radius, on until an owner turns it off), the server lists the owner's machines at Radius (at the sign-in,
   about once a minute, right after an enrollment or a removal) and makes one in Pi for each machine new at Radius (by
   the owner, named as Radius names it), deletes the thing of one gone from Radius, and renames one renamed at Radius
   unless it was renamed in Pi since. Signed out, or with the sync off, nothing in Pi changes; a sign-in to another
-  organization leaves the first one's. A thing deleted by hand isn't made again until an owner adds it back from the
-  Radius thing's Settings, which list the machines with their state and where each is in Pi, and offer "Add a machine"
+  organization leaves the first one's. A thing deleted by hand isn't made again until an owner adds it back from
+  Settings → Radius, which list the machines with their state and where each is in Pi, and offer "Add a machine"
   (a one-time code with the `sh` and PowerShell install commands). A machine's thing is made with its Radius server id
   as its key (section 4, "Things kept by server code keep their id"): made again (back in the listing, added back), it
   has the same id, and sessions working on it keep their location. Edit gives `machine` (its Radius id) and `problem`
@@ -1786,7 +1786,7 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   (`/v1/servers/<id>/connect`, `pi-server.client.v2`, the head `{ type: "pi-env", token }`, then pi-env's bytes) opens
   on the server, through its relay socket (`<ticket> <token>` per connection): the connector's and each worker's
   (`RadiusTargets { workspace, machine }`, for the session's agent with Work there, answers the socket and its ticket),
-  so workers never get the bearer. A refused upgrade says why from its own status (signed out, the sign-in refused, the
+  so workers never get the bearer. A refused upgrade says why from its own status (signed out, the session ended, the
   machine offline or removed). An agent's Work is checked at each channel and followed: its loss closes the agent's
   channels; a delete closes the machine's, a sign-out every one.
 - **A machine's folders on the page** are the files plugin's: `Files { workspace, machine }` (held by a person with
@@ -1890,7 +1890,7 @@ answered for nobody. A delete meanwhile waits for the kind's `deleted` hook. Rei
 | Interface | Kinds | What each kind supplies |
 |---|---|---|
 | `pi.environments.machine` | `pi.environments.this-device`, `pi.ssh.host` (the ssh plugin), `pi.radius.machine` (the Radius plugin) | server: its `MachineHosts` connector; worker: its execution environment (`MachineEnvs`); page: title, icon, Settings, Make (none for a Radius machine: the sync makes them) ([ERNDL-1261 p4: environments reimplemented](https://linear.app/earendil/issue/ERNDL-1261)) |
-| `pi.providers.model-provider` | one per pi-ai built-in provider (`pi.providers.<id>`, `BUILT_IN_MODEL_PROVIDERS`), `pi.radius.model-provider` (the Radius plugin: Radius's models through the Pi's Radius sign-in), a compatible endpoint (ERNDL-1330, planned) | server: its sign-in flow (`CredentialFlows`) and its models' definitions (`ModelDefinitions`); worker: the provider's request code (`ModelProviderCode`); page: the sign-in form as Make, Settings ([ERNDL-1260 p4: providers reimplemented](https://linear.app/earendil/issue/ERNDL-1260)) |
+| `pi.providers.model-provider` | one per pi-ai built-in provider (`pi.providers.<id>`, `BUILT_IN_MODEL_PROVIDERS`; `pi.providers.radius` is also the Radius account the Pi's sign-in to Radius points at, section 15), a compatible endpoint (ERNDL-1330, planned) | server: its sign-in flow (`CredentialFlows`) and its models' definitions (`ModelDefinitions`); worker: the provider's request code (`ModelProviderCode`); page: the sign-in form as Make, Settings ([ERNDL-1260 p4: providers reimplemented](https://linear.app/earendil/issue/ERNDL-1260)) |
 | `pi.secrets.vault` | `pi.secrets.file`, its one thing fixed in Pi | server: its built-in file key custody ([ERNDL-1282 p4: The vault](https://linear.app/earendil/issue/ERNDL-1282)) |
 
 `VaultV1` identifies the built-in key-custodian role so Things can record `pi.secrets.file`; it is not
@@ -1929,13 +1929,27 @@ run(interaction, { method, thing, browserOrigin? }, ctx) }`, its methods each wi
 a device code, an API key), `run` asking and telling the person through `interaction` (pi-ai's prompts and events:
 a question, a secret, an address to open, a device code, progress) and answering the credential. `thing` is the thing
 this attempt signs in for (an MCP server's sign-in, its OAuth at the server's address), else `null`. A page starts only a
-sign-in for no thing (`CredentialSignIn.start({ flow, method })`); one for a thing is started by its kind's server code
+sign-in for no thing: the shared form over Auth's HTTP start (`POST /x/pi.auth/start`, body `{ flow, method }`, a
+person only), which gives the attempt the origin Chord admitted the request from (`browserOrigin`, never the page's
+input), or over its link (`CredentialSignIn.start({ flow, method })`, no origin); one for a thing is started by its kind's server code
 behind the thing's own tick (`CredentialSignIns.start({ flow, method, thing })`: the MCP server's `startSignIn`, Edit),
 so a flow checks no person, and adopted with the flow and thing it must be (`adopt({ attempt, flow, thing })`: another
 is refused and left in place). The attempt makes nothing: whoever adopts it checks (a make's Make, a tick). A flow its
 plugin replaced or removed (a reload) interrupts its running attempt and drops its unadopted result. Another plugin's
-page shows the sign-in with `SignInForm` (`/v1/web/auth`; `forThing` starts it through the thing). The first in plugin
-order wins a flow, so a plugin adds its own or stands in for a built-in kind's (a test's scripted flow,
+page shows the sign-in with `SignInForm` (`/v1/web/auth`; `methods` narrows the methods it offers, the Pi's Radius
+connection's OAuth only; `label` and `press` its press, a button or a row; `forThing` starts it through the thing).
+Nothing starts until the person presses Sign in: the press starts the attempt and, for a method whose sign-in starts
+at the provider's page (`CredentialMethod.browser`), opens that page in a new tab (a blank tab opened in the click,
+pointed at the address when it comes, closed when the flow shows anything else first; the address's link row stays
+for a browser that refuses the tab). A choice the flow asks with a default (pi-ai's `select` prompt's `default`: a
+browser login over a headless one) is answered with it, never shown. Once the sign-in waits in the browser, "Doesn't
+work?" opens a sheet: the address the browser ended on, pasted (the flow's pasted-code question, while it asks one),
+and the choice's other way in the person's words ("Use a code on another device", "Paste a code instead": the attempt
+started again on it, its pasted code then asked in place). The form answers the choice of way by one rule: by its
+default after the press, by the way asked for after "Doesn't work?", and after a failure by what the failure allows:
+Try again repeats the way this page answered where the same way may work again (an old or wrong paste, time running
+out), Sign in another way beside it, which, as Try again after any other failure, asks the person the way. The first
+in plugin order wins a flow, so a plugin adds its own or stands in for a built-in kind's (a test's scripted flow,
 `test/plugins/flows-probe`). A flow that throws ends the attempt; its `failures` says whose words the error's text is.
 `"own"` (the MCP server's): written for the person, it is the person's message as it is ("Signing in failed." when it
 has none). `"pi-ai"`, the default (the model providers' flows): pi-ai's login's, written for a terminal and possibly
@@ -1962,6 +1976,21 @@ reconciles interrupted writes against the token it actually selected.
 `OAuthReturnReceiver` (`/v1/server/auth`) holds pending browser returns for the server. It matches a reply by state
 and exact return origin and path, and delivers it once. The consumer serves its own callback route, exchanges the
 code and checks who can keep the resulting credential. No return is saved across reload.
+
+**The redirect catcher.** An attempt that knows the browser's origin (Auth's HTTP start, an MCP server's) gives its
+flow pi-ai's optional `catchRedirect` on the login interaction (`CredentialInteraction`; pi-ai's `AuthRedirectRequest`,
+`AuthRedirect` and `AuthRedirectAccepts`, re-exported by `/v1`), so pi-ai's browser flows return the browser to Pi
+itself instead of listening on a loopback port of their own. Its address is Auth's callback on that origin (`GET
+/x/pi.auth/callback`); it catches only where the provider accepts that address: a `loopback` flow on a loopback `http:`
+origin with an explicit port (`localhost`, `127.0.0.1`: every page of a Pi a browser signs in from on this machine) and
+that path when the flow names one, an `any` flow there or on an `https:` origin, an `exact` address never (it is the
+flow's own; a desktop app's catcher is planned, [ERNDL-1689 OAuth redirects back to a remote
+Pi](https://linear.app/earendil/issue/ERNDL-1689)), and a flow sending no `state` never (the return is routed by it);
+else it answers undefined and the flow listens itself, pasting the address working either way. The callback is public
+(another site's navigation, never signed in) and answers a static page, no links, `no-store`: it hands the matching
+return (`OAuthReturnReceiver`, by state, origin and path) to its still-running attempt once, as the address the browser
+reached; a denial ends the attempt; the flow's abort, the attempt's end or a reload of Auth closes it. MCP keeps its
+own return route (`/x/pi.mcp/oauth/callback`) for now.
 
 **MCP OAuth in Settings.** The authenticated HTTP start calls the MCP server Thing's Edit method, which passes the
 request's admitted `browserOrigin` to the flow. Only server code starting an attempt can supply this value. The flow
@@ -4170,7 +4199,7 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   coordinates concurrent replacements.
 - **One current secret per thing:** `Secrets.keepOnly({ thing, token? })` removes every secret of `thing` but `token`
   (none given: every one), without a key lookup, once the puts already queued on the things store landed; a plugin
-  keeping one current secret per thing (an MCP server's sign-in, a model provider's credential, the Radius sign-in)
+  keeping one current secret per thing (an MCP server's sign-in, a model provider's credential)
   runs it as it starts, for the secrets it replaced or a sign-in cancelled meanwhile left.
 - **Providers cross the boundary safely:** a model provider serializes its adopted credential into a temporary byte
   buffer, puts it in Secrets, clears the buffer, and stores only the opaque token and safe account metadata.
@@ -4183,32 +4212,66 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
 - **Agents never get the stored value:** a worker cannot hold `Secrets`. Provider server code resolves the credential
   only to construct request-scoped authorization; no stored credential, token, ciphertext or key reaches a
   page, worker store, tool result, prompt, transcript or model context.
-- **The Pi's Radius sign-in** (the Radius plugin, ERNDL-721): one per Pi, the owner's, held by the Radius thing seeded
-  in Pi (`pi.radius.account`, fixed there; Manage an Admin's, signing in and out an owner's). A device code at Radius's
-  OAuth (`pi-gateway`, `gateway offline_access`); the credential is that thing's secret, read only to refresh (one
-  refresh at a time, the rotated one saved through the server's host), removed at sign-out. Server code uses it through
-  `RadiusAccess` (`/v1/server/radius`, section 19); the commands `radius-status`, `radius-login`, `radius-logout` are
-  `ServerCommands`. While the Pi is signed in and the Radius thing's switch "Add Radius models to Pi" is on (it is until
-  an owner turns it off), the plugin keeps exactly one Radius model provider (`pi.radius.model-provider`) in Pi, made by
-  the owner and named "Radius models": at a sign-in, when the switch is turned on, and at the start when it is missing.
-  Turned off, the plugin deletes the one it made; deleted by hand, the switch turns off and it isn't made again; signed
-  out, it stays. It is made with the key `models` (section 4, "Things kept by server code keep their id"): on again, it
-  comes back under the same id, and every model choice naming it works again. A provider an owner made by hand is left
-  alone. The same way, while its second switch "Add Radius tools to Pi" is on (it is until an owner turns it off), the
-  plugin keeps exactly one MCP server in Pi (the mcp plugin's kind), named "radius", made by the plugin at the gateway's
-  `/mcp` with the key `pi.radius.mcp` (the kind is the mcp plugin's, so the key names the plugin), signed in through the
-  plugin's sign-in source (`McpSignInSources`, `/v1/server/mcp`: the Pi's Radius sign-in, its token fresh at each
-  request, for that address only; only the source's maker makes such a server, and nobody changes its address or signs
-  it in otherwise). Agents get its tools as any MCP server's (`mcp__radius__<tool>`), through Use where it lives: Pi, so
-  every session there by default; its Share narrows it.
-- **This Pi through Radius** (the Radius plugin, `remote.ts`, ERNDL-721): the Radius thing's switch "Register this Pi
-  with Radius" (`remote`, `setRemote`; off until an owner turns it on: it opens the Pi to the owner's Radius account)
+- **The Pi's sign-in to Radius** (the Radius plugin, ERNDL-721): one per Pi, the owner's, shown by the Radius thing
+  seeded in Pi as Settings → Radius (`pi.radius.account`, version 4, fixed there; Manage an Admin's; signing in,
+  picking an account and signing out an owner's). It is a pointer, never a credential: which Radius account the Pi is
+  signed in with, a `pi.providers.radius` model provider (pi-ai's Radius flow by browser or device code; the providers
+  plugin stores and refreshes its credential), the gateway it signed in through, and who it is at Radius (principal
+  id, organization id and name, the person's name), read with `/v1/context` when it is set (`account`,
+  `AccountState`: signed out with the account it was last signed in with, signed in, or to sign in again and why,
+  `SignInAgainWhy`: its session ended, it signs in to another Radius account or by an API key now, or Radius changed
+  for this Pi, another gateway). Which gateway this Pi uses is one rule of the base's, `radiusGateway` (`/v1/server`:
+  `P4_RADIUS_GATEWAY`'s origin when set, `https:` or a loopback `http:`, else Radius's own), which also gives pi-ai's
+  Radius provider its gateway. An owner signs in with a finished OAuth sign-in of that flow (`signIn { attempt }`: the
+  plugin makes the account, named "Radius", in their name; Settings → Radius and Home's Radius card draw Auth's
+  `SignInForm` with `methods: ["oauth"]`, one component for both) or with an OAuth Radius account in Pi they manage
+  (`signInWith { provider }`, offered as "Use the Radius account “<name>”", the one last signed in with first, named
+  by its name in Pi only: someone with Manage may have signed it in again since, so whom it signs in as is read when
+  it is used, and Settings shows it then); an account by API key can't sign it in. `signOut` clears the pointer: the account
+  stays (its models keep working; deleting it is the providers' Delete) and is offered first at the next sign-in, and
+  deleting the account signs the Pi out. Every choice (a sign-in, a sign-out, the commands' sign-in) takes a generation as it starts and commits only while no later choice came, so a slow one (a command's sign-in
+  approved after `radius-logout`) never overwrites a newer one. Server
+  code uses the sign-in through `RadiusAccess` (`/v1/server/radius`, section 19): its bearer is the account's request
+  auth (`authorize`, called as the server, one call for every caller asking meanwhile), answered only when what
+  `authorize` answered is an OAuth credential's (pi-ai's `source`, `"OAuth"`: the method read before the call may
+  change meanwhile) and only once verified: a bearer other than the last verified one (only its hash is kept) is
+  checked with `/v1/context` against the pinned principal first, so another person's account behind it (signed in
+  again by someone else with Manage) or an account by API key now asks the owner to sign in again before its bearer
+  goes anywhere. A sign-in made through another gateway than the one this Pi uses now asks for it the same way (it
+  follows the configuration); only a fresh sign-in is offered then, never the account as it is (made under the other
+  gateway). The access names the verified principal, which remote access uses (below). A non-default gateway's
+  account lists no models until pi-ai's live catalogs reach p4 ([ERNDL-1730 Live model
+  catalogs](https://linear.app/earendil/issue/ERNDL-1730)): its models come from the gateway's own catalog, which p4
+  doesn't read yet. A Radius credential names the gateway that issued it (pi-ai's Radius flow records it, and its
+  refresh, request auth and catalog refresh refuse another gateway's before sending anything), so when an operator
+  changes `P4_RADIUS_GATEWAY` a Radius account made under the other gateway says to sign in again (the providers
+  store takes pi-ai's OAuth refusal outside a refresh as a failed refresh: sign in again, refused at once for a
+  while), and signing the Pi in with it is refused the same way; a credential made before pi-ai recorded the gateway
+  carries none and is not bound. The commands `radius-status`, `radius-login` (the same Radius flow by device code
+  on the server, its credential held for the owner, `CredentialSignIns.hold`, then signed in, its claim checked before
+  the credential is held and before an account is made; what the gateway answers a failed one is never shown or
+  logged; the server's stop ends it quietly) and `radius-logout` (signs out, ending a command's sign-in under way) are
+  `ServerCommands`; a sign-in on the page ends a command's sign-in under way too. Nothing of the version before moves
+  (p4 is unreleased; its stores start fresh at the first release): its own device-code sign-in is dropped, and an
+  owner signed in with it signs in to Radius again once; a Radius model provider it kept (`pi.radius.model-provider`,
+  a kind gone with it) stays as an unavailable row until deleted, as any uninstalled kind's thing (§7). While the
+  switch "Add Radius tools to Pi" in Settings → Radius is on (it is until an owner turns it off), the
+  plugin keeps exactly one MCP server in Pi (the mcp plugin's kind), named "radius", made by the plugin at the
+  gateway's `/mcp` with the key `pi.radius.mcp` (the kind is the mcp plugin's, so the key names the plugin), signed in
+  through the plugin's sign-in source (`McpSignInSources`, `/v1/server/mcp`: the Pi's sign-in to Radius, its token
+  fresh at each request, for that address only; only the source's maker makes such a server, and nobody changes its
+  address or signs it in otherwise): made while signed in, deleted when turned off; deleted by hand, the switch turns
+  off. Agents get its tools as any MCP server's (`mcp__radius__<tool>`), through Use where it lives: Pi, so every
+  session there by default; its Share narrows it.
+- **Remote access through Radius** (the Radius plugin, `remote.ts`, ERNDL-721): the switch "Remote access" in Settings
+  → Radius (`remote`, `setRemote`; off until an owner turns it on: it opens the Pi to the owner's Radius account)
   keeps, while the Pi is signed in, one host link to Radius's relay (`wss://<gateway>/v1/servers/<server id>/connect`,
   `pi-server.host.v5`, the sign-in's bearer fresh at each connect, `name` the machine's host name (p4 has no Pi name
   yet, so no rename is sent), `bridge=pi-host`, `replace=1` unless another host replaced it); the thing shows how it
-  stands (`link`: off, connecting, connected with the Pi's page in the Radius shell, retrying and why). The server id
-  is a UUID kept in the plugin's store, new only when another account or gateway connects (Radius derives the Pi's
-  origin from it). Channels go to p4 on loopback, marked as relayed by the plugin's `HttpRelay` (a per-process secret,
+  stands (`remoteStatus`, `RemoteStatus`: off, connecting, online with the Pi's page in the Radius shell, offline and
+  trying again, and why). The server id is a UUID kept in the plugin's store, new only when another account or gateway
+  signs in (the sign-in's verified
+  principal and organization, `RadiusAccess`; Radius derives the Pi's origin from them). Channels go to p4 on loopback, marked as relayed by the plugin's `HttpRelay` (a per-process secret,
   the public origin, the shell from cortex's `x-radius-shell-origin` when it is the gateway's own: `P4_RADIUS_SHELL`
   for another gateway): HTTP ones on the host socket with credit, WebSocket ones on a socket of their own. Only the
   owner's channels (principal id and organization) to p4's own page are opened; members, guests, streams and Pi
@@ -4887,7 +4950,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server | `pi.server-commands`, `pi.link-opened`, `pi.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps; `p4 apply` and the owner's `pi.control.plugins` (section 21) call the base's one apply path | kept |
 | server | `SignedOutPageScripts` (`pi.signed-out-page-scripts`) | plain script a page with no sign-in runs (`SignedOutPageScript`, run as section 10 says: the host bridge's tells the page's host, ERNDL-1474) (new) | |
 | server | `ForwardCarriers` (`pi.ports.carriers`, `/v1/server/ports`; its name and the plugin's, `pi.ports`, Mario's to confirm) | a machine kind's forward carrier, by kind (`{ kind, follow, read, open, setPublic, close }`: a machine's forwards, followed or read now, and whether it can forward; opening a port, one forward per port, making one public or private, closing it), read by the ports plugin; the Radius plugin contributes This device's and the Radius machine's; a kind contributed twice is reported, the first in plugin order kept; a machine kind with none (an SSH host) can't forward (ERNDL-1623) | |
-| server | `RadiusAccess` (`pi.radius.access`, `/v1/server/radius`) | the owner's Radius sign-in for server code (`RadiusAccessValue`: gateway, organization, a fresh bearer), served and contributed by the Radius plugin (`pi.radius`, section 15; a real-Radius test leaves it out and loads `test/plugins/radius-access`, which serves it in its place); the first contribution by plugin name | |
+| server | `RadiusAccess` (`pi.radius.access`, `/v1/server/radius`, version 2) | the owner's sign-in to Radius for server code (`RadiusAccessValue`: gateway, the verified principal, organization, a fresh bearer of its Radius account, never another principal's), served and contributed by the Radius plugin (`pi.radius`, section 15; a real-Radius test leaves it out and loads `test/plugins/radius-access`, which serves it in its place); the first contribution by plugin name | |
 | server, page | `Translations` | the plugin's messages in every language | kept |
 | page | `thingPage` (views, settings, status, make), `personView`, `groupView` | a kind's views and parts; views of persons and groups (the things plugin's `pi.things.person` and `pi.things.group`, section 10) | replace `ThingParts`, `Views` |
 | page | `thingPage(self, Kind, parts?)` without parts | a kind registered on the page with its data and version chain, no look (new) | |
@@ -6094,14 +6157,29 @@ is an app, `appView(self, { id: HomeApp, title, icon, component: HomeAppView })`
 start the plugin offers it as the install's default (`offerDefaultApp`, above). It draws a launcher: every listed app as
 tiles, the chrome's `AppTiles` (the app switcher's own entries, so the same apps in the same order, new apps
 showing up by themselves; each tile the app's icon and title, a link to where the switcher's entry goes; at home, home's
-own app has none, nor has the app drawing the page). Above the tiles, while no model provider reaches a new session in
-Pi (`SessionModels` of a new session's agents at Pi complete and listing none: the card reads that list, never a provider's models, which the
-picker's hooks follow), the sessions plugin's `FirstLogin` at Pi (section 20): a reader whose `makes` in Pi offers a
-model provider kind gets "No model yet: sign in to a model provider to start a session." with Sign in, which opens
-`AddThing` over `ModelProviderV1` in Pi; anyone else present in Pi (a reader inert there, a guest below, gets no card) a
-line that the owner signs in; it goes once a provider reaches the reader. Below them a card on why a Pi connects to
-Radius (static copy: connecting from home is not built yet). Not yet: the app and plugin builder, tiles for providers,
-people and groups, a Radius connection on first start, a tour of the tiles.
+own app has none, nor has the app drawing the page). First, for Pi's owner (anyone else gets nothing), the Radius
+plugin's `RadiusSetup` (`/v1/web/radius`), signing this Pi in to Radius one step at a time over the Radius thing in
+Pi (section 15, "The Pi's sign-in to Radius"), each step a card headed "Radius" with at most one line of words and its
+buttons: signed out, one line of what it brings (this Pi from anywhere, Radius models, the owner's machines, backups),
+the ways to sign in Settings → Radius
+draws too (one component: "Use the Radius account “<name>”" for each OAuth Radius account in Pi the owner manages, the
+one last signed in with first, Sign in to Radius the press of Auth's `SignInForm` of
+a Radius account, OAuth only, shown in place, its finished sign-in signing in at once), and Not now, which puts the step off to one
+line on this device (the browser's storage) that opens it again; signed in with remote access off, who it is and Turn
+on remote access, an explicit choice (Not now the same way); signed in with remote access on,
+one line with the Pi's page at Radius ("Open in Radius", or its status meanwhile); to sign in again, it says why with
+its way out (its session ended: the account's Settings, where it signs in again; another Radius account: a fresh
+sign-in, the account as it is now, Settings → Radius; an API key, or Radius changed for this Pi: a fresh sign-in and
+Settings → Radius). Without the Radius plugin a
+static About Radius card shows under the tiles instead. Then, while no model provider reaches a new session in Pi
+(`SessionModels` of a new session's agents at Pi complete and listing none: the card reads that list, never a provider's
+models, which the picker's hooks follow), the sessions plugin's `FirstLogin` at Pi (section 20): a reader whose `makes`
+in Pi offers a model provider kind gets "Models", "Sign in to a model provider to start a session." and a card per way
+in, one line and a button each (Sign in, which opens `AddThing` over `ModelProviderV1` in Pi; the login import's
+"Import logins"); Home keeps every card to a short heading, at most one line of words and its buttons; anyone else present in Pi (a reader inert there, a guest below,
+gets no card) a line that the owner signs in; it goes once a provider reaches the reader (once signed in to Radius,
+the Radius account does), and the owner's restore of a new Pi (the backup plugin's `RestoreBackup`). Not yet: the app and plugin
+builder, tiles for providers, people and groups, a tour of the tiles.
 
 Start in (section 16) redirects only a page load that starts at `/`; navigating to `/` inside the page (the
 switcher's Home, closing the last tab at home, Back to a home entry) shows home, resolved as above.
@@ -6441,10 +6519,7 @@ calls are not counted (below).
 - **Every stored-data change bumps its version** (Mario, 2026-12-04; how: [data.md](data.md)): a table's with
   `evolveTable`; a document's with its migration; a kind's change, of its members or its ticks, is its next version
   (below); a contract's change, its `evolve`. Nothing changes in place, and a test opens the old store. Decisions 125
-  and 144, which kept version 1 in place until a first lasting deploy, are superseded. Each plugin commits its stored
-  definitions' versions and Chord's fingerprints (`stored.json`), and `p4 stored` fails on one changed in place (p4's
-  own in `npm run check`; data.md, "The repo check"). An apply refusing one is planned ([ERNDL-1751 Stored
-  definitions: refuse an in-place edit at apply](https://linear.app/earendil/issue/ERNDL-1751)).
+  and 144, which kept version 1 in place until a first lasting deploy, are superseded.
 - **The built-in names moved in one step, twice** ([ERNDL-1539 Names: every declared name is `<package>.<name>`, checked
   at registration](https://linear.app/earendil/issue/ERNDL-1539), then [ERNDL-1542 Plain plugin names and Chord's plugin
   layout (several plugins per repo, shared package.json)](https://linear.app/earendil/issue/ERNDL-1542); section 2,

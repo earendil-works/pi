@@ -2,10 +2,11 @@
 // base's `ServerRuntime` as far as the things plugin reads it, and the test's facets, loaded as modules on a host with a
 // SQLite store in a file of its own and the in-memory telemetry adapter (counted work), or none (a bench measuring
 // memory and time without the recorder's records); `reload` renews a plugin's facet object, as after an edit, and
-// `rows` reads a table of the things store from the file, as a test checks what is on disk. With `http`, Chord's HTTP
-// component is loaded first (no listener): `fetch` answers a Web request as a server would. Only `kindServer`'s narrow
-// view of it (`KindServerHost`) is `/v1/testing`'s; the rest (`rows`, `runs`, `http`, `without`, `crash`, the choice of
-// telemetry) serves the built-ins' tests only (`kindServerOn`, `test/things/world.ts`).
+// `rows` reads a table of the things store from the file, as a test checks what is on disk. Chord's HTTP component is
+// loaded first (no listener), as the server's host always has it: a plugin contributing routes (Auth's, MCP's, the
+// sign-in's) finds the registry it contributes to served, and `fetch` answers a Web request as a server would. Only
+// `kindServer`'s narrow view of it (`KindServerHost`) is `/v1/testing`'s; the rest (`rows`, `runs`, `fetch`, `without`,
+// `crash`, the choice of telemetry) serves the built-ins' tests only (`kindServerOn`, `test/things/world.ts`).
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -52,7 +53,7 @@ export const RUNTIME: PluginFacet<P4Principal> = {
 /** A running test host. */
 export type ThingsHost = {
 	readonly host: Host<P4Principal>;
-	/** Answers `request` through Chord's HTTP component (a world made with `http`; otherwise it throws). */
+	/** Answers `request` through Chord's HTTP component. */
 	fetch(request: Request): Promise<Response>;
 	/** The store's SQLite file. */
 	readonly path: string;
@@ -95,13 +96,12 @@ export type Recording = "recorded" | "none";
 
 /**
  * Where a test host's store lives (`at`: the file of a store an older version wrote, which the caller removes; else a
- * file of its own), how it records telemetry (`recorded` unless said), whether it answers HTTP (`http`), and the plugins
- * it leaves out (`without`, by name: a kind's plugin uninstalled across a restart).
+ * file of its own), how it records telemetry (`recorded` unless said), and the plugins it leaves out (`without`, by
+ * name: a kind's plugin uninstalled across a restart).
  */
 export type ThingsHostOptions = {
 	readonly at?: string;
 	readonly recording?: Recording;
-	readonly http?: boolean;
 	readonly without?: readonly string[];
 };
 
@@ -112,7 +112,7 @@ export type ThingsHostOptions = {
 export async function thingsHost(
 	context: Context,
 	more: readonly PluginFacet<P4Principal>[] = [],
-	{ at, recording = "recorded", http: withHttp = false, without = [] }: ThingsHostOptions = {},
+	{ at, recording = "recorded", without = [] }: ThingsHostOptions = {},
 ): Promise<ThingsHost> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-things-"));
 	const path = at ?? join(dir, "store.sqlite");
@@ -136,16 +136,17 @@ export async function thingsHost(
 		onError: (error) => errors.push(error),
 	});
 	const base = more.some(({ name }) => name === RUNTIME.name) ? [] : [RUNTIME];
-	const http = withHttp
-		? createHttp(host, { onError: (error) => console.error("thingsHost: http:", error) }, context)
-		: undefined;
-	const core = http === undefined ? [] : [{ name: "chord.http", facet: http.facet }];
-	let facets: readonly PluginFacet<P4Principal>[] = [...core, THINGS, ...base, ...more].filter(
-		({ name }) => !without.includes(name),
-	);
+	const http = createHttp(host, { onError: (error) => console.error("thingsHost: http:", error) }, context);
+	let facets: readonly PluginFacet<P4Principal>[] = [
+		{ name: "chord.http", facet: http.facet },
+		THINGS,
+		...base,
+		...more,
+	].filter(({ name }) => !without.includes(name));
 	let stopped: Promise<void> | undefined;
 	const stop = (ctx: Context) => {
-		stopped ??= (http === undefined ? Promise.resolve() : http.close(ctx))
+		stopped ??= http
+			.close(ctx)
 			.then(() => host.close(ctx))
 			.then(() => store.close(ctx));
 		return stopped;
@@ -164,11 +165,9 @@ export async function thingsHost(
 	}
 	return {
 		host,
-		fetch: (request) => {
-			if (http === undefined) throw new Error("thingsHost: made without `http`");
+		fetch: (request) =>
 			// As the listener on 127.0.0.1:80 knows it: a loopback request.
-			return http.fetch(request, { localAddress: "127.0.0.1", localPort: 80, remoteAddress: "127.0.0.1" });
-		},
+			http.fetch(request, { localAddress: "127.0.0.1", localPort: 80, remoteAddress: "127.0.0.1" }),
 		path,
 		errors,
 		count: (name) => {
@@ -193,6 +192,7 @@ export async function thingsHost(
 		crash: async (ctx) => {
 			stopped ??= store
 				.close(ctx)
+				.then(() => http.close(ctx))
 				.then(() => host.close(ctx))
 				.catch(() => {});
 			await stopped;

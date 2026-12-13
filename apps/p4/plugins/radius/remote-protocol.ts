@@ -6,7 +6,7 @@
 // channel (`CHANNEL_SUBPROTOCOL`).
 
 import { arr, checkValue, int, lit, obj, oneOf, opt, type Static, str, union } from "@earendil-works/p4/v1";
-import { open } from "./oauth.ts";
+import { open } from "./radius-api.ts";
 
 /**
  * The host subprotocol this Pi offers, the only one: the relay picks the newest a host offers, Radius is a service

@@ -264,7 +264,18 @@ function changesOf(body: unknown): SessionChanges {
 			throw malformed("list sessions");
 		// Parsed from JSON: a JSON object.
 		const meta = isObject(session.meta) ? (session.meta as JsonObject) : undefined;
-		return { id: session.id, head: session.head, meta };
+		// The server and time of the slot ending its history: absent with none, or from a Radius from before it gave
+		// them. The time's range is checked where it is used (`backupsAt`), for every target alike.
+		const { headDevice, headAt } = session;
+		if (headDevice !== undefined && typeof headDevice !== "string") throw malformed("list sessions");
+		if (headAt !== undefined && typeof headAt !== "number") throw malformed("list sessions");
+		return {
+			id: session.id,
+			head: session.head,
+			meta,
+			...(headDevice === undefined ? {} : { headDevice }),
+			...(headAt === undefined ? {} : { headAt }),
+		};
 	});
 	return { sessions, cursor: String(body.cursor), more: body.more };
 }

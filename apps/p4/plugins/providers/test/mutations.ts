@@ -573,6 +573,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${P}/test/model-list.test.ts`],
 		fails: "equal ranks in the groups' order",
 	},
+	{
+		rule: "pi-ai's OAuth refusal outside a refresh asks for a sign-in again",
+		file: `${P}/model-provider-store.ts`,
+		find: "if (isOAuthRefusal(error) && (await settle(provider, row.token, { failedAt: epochNow() }, ctx))) {",
+		replace: "if (false) {",
+		tests: [`${P}/test/model-provider-store.test.ts`],
+		fails: "refused as needing a sign-in",
+	},
 ];
 
 await mutate(MUTATIONS);

@@ -26,6 +26,12 @@ const SLOT_NAME = /^(\d{16})\.json$/;
 const SNAPSHOT_NAME = /^(\d{16})\.batch$/;
 const SESSION_ID = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
 
+/**
+ * A session's head file: where its history ends, and the device and creation time (milliseconds since the epoch, by
+ * the clock of the host writing the directory) of the slot that ends it; a file from before they were kept has neither.
+ */
+type HeadFile = { readonly head: Seq; readonly device?: string; readonly at?: number };
+
 /** A session ID names a file or directory: refuse anything that could leave the root. */
 export function checkSessionId(sessionId: string): string {
 	if (!SESSION_ID.test(sessionId)) throw new Error(`Invalid session ID for a sync directory: ${sessionId}`);
@@ -47,13 +53,14 @@ export function checkSessionId(sessionId: string): string {
  * its first file, with their names flushed in the session's directory and the session's in the root. The root is the
  * host's: never made here (a missing root fails the write: it may be a drive not connected), and its own name is the
  * host's to flush. The head of a session's history is kept in a file, written after each slot, so creating one reads a
- * few files, not every slot.
+ * few files, not every slot; it also names the slot's device and when it was created, for the listing.
  *
  * ```text
  * {root}/{session}/slots/{after}.json     { after, to, device, archive?, folded? }, written once
  * {root}/{session}/batches/{after}.batch  the commits (or an archive), until folded
  * {root}/{session}/snapshots/{to}.batch   a store archive
- * {root}/{session}/head.json             { head }: where the history ends, or a little before it
+ * {root}/{session}/head.json             { head, device, at }: where the history ends, or a little before it, and
+ *                                        the device and time of the slot that ends there
  * {root}/{session}/meta.json             the host's description, last write wins
  * ```
  */
@@ -105,7 +112,7 @@ export class FileSystemSyncRemote implements SessionSyncMaintenance {
 		const existing = await this.#slot(sessionId, after, context);
 		if (existing !== undefined) return { type: "exists", to: existing.to, device: existing.device };
 		const filed = await this.#headFile(sessionId, context);
-		const head = await this.#chainEnd(sessionId, filed ?? LOG_START, context);
+		const { head } = await this.#chainEnd(sessionId, filed?.head ?? LOG_START, context);
 		if (after !== head) return { type: "not_head", head };
 		if (filed === undefined) await this.#makeDirectories(sessionId, context);
 		await this.#write(sessionId, ["batches"], `${pad(after)}.batch`, body, context);
@@ -122,7 +129,7 @@ export class FileSystemSyncRemote implements SessionSyncMaintenance {
 			sessionId,
 			[],
 			"head.json",
-			once(new TextEncoder().encode(JSON.stringify({ head: to }))),
+			once(new TextEncoder().encode(JSON.stringify({ head: to, device, at: Date.now() } satisfies HeadFile))),
 			context,
 		);
 		return { type: "created" };
@@ -132,23 +139,55 @@ export class FileSystemSyncRemote implements SessionSyncMaintenance {
 	 * Where the session's history ends: the head file, then the chain of slots after it. A crash between a slot and the
 	 * head file leaves the file behind by that slot; a directory written before head files walks the chain once.
 	 */
-	async #head(sessionId: string, context: Context): Promise<Seq> {
-		return this.#chainEnd(sessionId, (await this.#headFile(sessionId, context)) ?? LOG_START, context);
-	}
-
-	/** The head the session's head file names; `undefined` before its first slot. */
-	async #headFile(sessionId: string, context: Context): Promise<Seq | undefined> {
-		const bytes = await this.#read(context, sessionId, "head.json");
-		return bytes === undefined ? undefined : (JSON.parse(new TextDecoder().decode(bytes)) as { head: Seq }).head;
-	}
-
-	/** Where the chain of slots from `at` ends. */
-	async #chainEnd(sessionId: string, at: Seq, context: Context): Promise<Seq> {
-		for (let next = await this.#slot(sessionId, at, context); next !== undefined; ) {
-			at = next.to;
-			next = await this.#slot(sessionId, at, context);
+	async #head(sessionId: string, context: Context): Promise<HeadFile> {
+		const filed = await this.#headFile(sessionId, context);
+		const { head, last } = await this.#chainEnd(sessionId, filed?.head ?? LOG_START, context);
+		// Past the file: the last slot's device, and no time (the file was to keep it).
+		if (last !== undefined) return { head, device: last.device };
+		if (filed?.device !== undefined || head === LOG_START) return filed ?? { head };
+		// A head file from before it named the device: the slot that ends the history, the one starting last below the
+		// head (its name only read for each slot; a slot created since is past the head and left out).
+		let start: Seq | undefined;
+		for (const name of await this.#names(context, sessionId, "slots")) {
+			const match = SLOT_NAME.exec(name);
+			const after = match === null ? undefined : Number(match[1]);
+			if (after !== undefined && after < head && (start === undefined || after > start)) start = after;
 		}
-		return at;
+		const end = start === undefined ? undefined : await this.#slot(sessionId, start, context);
+		return end?.to === head ? { head, device: end.device } : { head };
+	}
+
+	/**
+	 * What the session's head file holds; `undefined` before its first slot, or for a file this code did not write (the
+	 * chain from the start finds the head then). A device or time of another shape is left out.
+	 */
+	async #headFile(sessionId: string, context: Context): Promise<HeadFile | undefined> {
+		const bytes = await this.#read(context, sessionId, "head.json");
+		if (bytes === undefined) return undefined;
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(new TextDecoder().decode(bytes));
+		} catch {
+			return undefined;
+		}
+		if (typeof parsed !== "object" || parsed === null) return undefined;
+		const { head, device, at } = parsed as { head?: unknown; device?: unknown; at?: unknown };
+		if (typeof head !== "number" || !Number.isSafeInteger(head) || head < 0) return undefined;
+		return {
+			head,
+			...(typeof device === "string" ? { device } : {}),
+			...(typeof at === "number" && typeof device === "string" ? { at } : {}),
+		};
+	}
+
+	/** Where the chain of slots from `at` ends, and its last slot past `at` (none when nothing follows `at`). */
+	async #chainEnd(sessionId: string, at: Seq, context: Context): Promise<{ head: Seq; last?: BatchInfo }> {
+		let last: BatchInfo | undefined;
+		for (let next = await this.#slot(sessionId, at, context); next !== undefined; ) {
+			last = next;
+			next = await this.#slot(sessionId, next.to, context);
+		}
+		return { head: last?.to ?? at, ...(last === undefined ? {} : { last }) };
 	}
 
 	/**
@@ -248,10 +287,13 @@ export class FileSystemSyncRemote implements SessionSyncMaintenance {
 					.sort();
 		const sessions = [];
 		for (const id of names) {
+			const { head, device, at } = await this.#head(id, context);
 			sessions.push({
 				id,
-				head: await this.#head(id, context),
+				head,
 				meta: await this.getMeta(id, context),
+				...(device === undefined ? {} : { headDevice: device }),
+				...(at === undefined ? {} : { headAt: at }),
 			});
 		}
 		return { sessions, cursor: "", more: false };

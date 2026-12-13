@@ -56,7 +56,7 @@ import {
 	SessionDefaultsKind,
 	SessionWorkspace,
 } from "../contract.ts";
-import { DefaultsStore } from "../defaults-store.ts";
+import { DefaultsStore } from "../defaults.ts";
 import {
 	grantedOn,
 	NO_PRESET,

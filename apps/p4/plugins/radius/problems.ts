@@ -1,21 +1,21 @@
-// What a failed sign-in, refresh, request or connection says to a person: a `PluginError` carrying the problem (in plain
+// What a failed sign-in, request or channel says to a person: a `PluginError` carrying the problem (in plain
 // words with what to do, and Radius's own words, a status or a fixed reason as details), which crosses a link as is and
-// which `problemOf` reads back; any other failure says what was tried failed, with its words in the details. And what
-// the server's log gets of Radius's words about a machine: the bearer redacted.
+// which `problemOf` reads back; any other failure says what was tried failed, with its words in the details. What the
+// server's log gets of Radius's words about a machine: the bearer redacted; of what pi-ai's Radius flow threw (a sign-in,
+// a refresh, an account's request auth): its kind only (`nameOf`).
 
 import { type MessageData, PluginError, type Problem } from "@earendil-works/p4/v1";
+import { ModelsError } from "@earendil-works/p4/v1/server";
 import { radiusPlugin } from "./plugin.ts";
 
 /** The code of the plugin's errors. */
 const CODE = radiusPlugin.id("problem");
 
 /** What signed out says to an agent or a log, with the fix. */
-export const SIGNED_OUT_FIX =
-	"this Pi isn't signed in to Radius: an owner signs it in on the Radius thing's Settings, in Global";
+export const SIGNED_OUT_FIX = "This Pi isn't signed in to Radius. The owner signs it in at Settings → Radius.";
 
 /** What remote access off says to an agent or a log, with the fix. */
-export const REMOTE_OFF_FIX =
-	"remote access is off: an owner turns on Register this Pi with Radius under Remote access, in the Radius thing's Settings in Global";
+export const REMOTE_OFF_FIX = "Remote access is off. The owner turns it on at Settings → Radius.";
 
 /** An error saying `message`, with `details` (what Radius or pi-env said; `""`: none). */
 export function radiusError(message: MessageData, details: string): PluginError {
@@ -27,10 +27,15 @@ export function radiusError(message: MessageData, details: string): PluginError 
 	);
 }
 
+/** Whether `error` is one of the plugin's own: a problem in fixed words (`radiusError`). */
+export function isRadiusError(error: unknown): error is PluginError {
+	return error instanceof PluginError && error.code === CODE;
+}
+
 /** The problem `error` is: its own when it is the plugin's, else `otherwise` with its words. */
 export function problemOf(error: unknown, otherwise: MessageData): Problem {
 	// The plugin's own errors carry their problem as details (`radiusError`).
-	if (error instanceof PluginError && error.code === CODE) return error.details as Problem;
+	if (isRadiusError(error)) return error.details as Problem;
 	const text = error instanceof Error ? error.message : String(error);
 	return { message: otherwise, details: text.trim() };
 }
@@ -38,4 +43,27 @@ export function problemOf(error: unknown, otherwise: MessageData): Problem {
 /** `text` with `bearer`, and any other bearer it names, left out: for the server's log. */
 export function redacted(text: string, bearer: string): string {
 	return (bearer === "" ? text : text.replaceAll(bearer, "[redacted]")).replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
+}
+
+/** pi-ai's `ModelsError` codes: fixed texts, the only part of a thrown value that is shown or logged. */
+const CODES: ReadonlySet<unknown> = new Set([
+	"model_source",
+	"model_validation",
+	"provider",
+	"stream",
+	"auth",
+	"oauth",
+]);
+
+/**
+ * A thrown value as it may be shown and logged: pi-ai's `ModelsError` by its code, anything else as an error. pi-ai's
+ * flow errors carry what the gateway answered (its `error_description`, a whole body), and its fields may throw.
+ */
+export function nameOf(error: unknown): string {
+	try {
+		if (error instanceof ModelsError && CODES.has(error.code)) return `ModelsError(${error.code})`;
+	} catch {
+		// A value whose field throws: named as any other.
+	}
+	return "an error";
 }

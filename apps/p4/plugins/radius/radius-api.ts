@@ -1,8 +1,8 @@
 // Radius's API as the owner: `RadiusApi`, the plugin's own way to it with the owner's
 // access (`RadiusAccess`, read at each call), for its server code: listing the owner's machines (servers of kind `env`),
 // minting an enrollment code with the commands that install the agent, and removing a machine. Every answer is wire
-// input, checked; every failure is a problem in plain words (`problems.ts`): signed out, Radius unreachable, the
-// sign-in refused, or the status Radius answered (its body only in the server's log, the bearer redacted).
+// input, checked; every failure is a problem in plain words (`problems.ts`): not connected, Radius unreachable, the
+// bearer refused, or the status Radius answered (its body only in the server's log, the bearer redacted).
 
 import {
 	arr,
@@ -51,8 +51,8 @@ export function serveApi(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** `schema`, open: Radius may add fields to its answers (they are ignored). */
-function open<T>(schema: Schema<T>): Schema<T> {
+/** `schema`, open: Radius may add fields to its answers and messages (they are ignored). */
+export function open<T>(schema: Schema<T>): Schema<T> {
 	// A closed object's schema with its unknown fields allowed: the same shape otherwise.
 	return { ...schema, additionalProperties: true } as Schema<T>;
 }
@@ -131,7 +131,7 @@ async function listOwn(access: RadiusAccessValue | undefined, context: Context) 
 }
 
 /** Radius's `answer`, wire input, checked against `schema`; an answer of another shape is a problem. */
-function checked<T>(schema: Schema<T>, answer: unknown): T {
+export function checked<T>(schema: Schema<T>, answer: unknown): T {
 	const wrong = checkValue(schema, answer);
 	if (wrong !== undefined) throw radiusError(messages.message("radiusFailed"), `unexpected answer: ${wrong}`);
 	// Checked against the schema just now.
@@ -153,11 +153,8 @@ async function radiusJson(
 	});
 }
 
-/** How long one request to Radius may take. */
-const REQUEST_MS = 30_000;
-
 /**
- * One request to Radius's API as the owner, with its response as it came and the bearer it went with; signed out or
+ * One request to Radius's API as the owner, with its response as it came and the bearer it went with; not connected or
  * unreachable rejects.
  */
 async function radiusFetch(
@@ -169,10 +166,28 @@ async function radiusFetch(
 ): Promise<{ readonly response: Response; readonly bearer: string }> {
 	if (access === undefined) throw radiusError(messages.message("notSignedIn"), "");
 	const bearer = await access.token(context);
+	return { response: await radiusRequest(access.gateway, bearer, method, path, context, body), bearer };
+}
+
+/** How long one request to Radius may take. */
+const REQUEST_MS = 30_000;
+
+/**
+ * One request to `path` at `gateway` with `bearer` (a JSON `body` when given), its response as it came: no status is
+ * judged here. Unreachable (or past `REQUEST_MS`) rejects with its problem.
+ */
+export async function radiusRequest(
+	gateway: string,
+	bearer: string,
+	method: "GET" | "POST" | "DELETE",
+	path: string,
+	context: Context,
+	body?: object,
+): Promise<Response> {
 	const timeout = AbortSignal.timeout(REQUEST_MS);
 	const signal = context.abortSignal === undefined ? timeout : AbortSignal.any([timeout, context.abortSignal]);
 	try {
-		const response = await fetch(new URL(path, access.gateway), {
+		return await fetch(new URL(path, gateway), {
 			method,
 			headers: {
 				authorization: `Bearer ${bearer}`,
@@ -180,10 +195,11 @@ async function radiusFetch(
 				...(body === undefined ? {} : { "content-type": "application/json" }),
 			},
 			...(body === undefined ? {} : { body: JSON.stringify(body) }),
+			redirect: "error",
 			signal,
 		});
-		return { response, bearer };
 	} catch (error) {
+		if (context.abortSignal?.aborted === true) throw error;
 		// A refused connection to a host with several addresses is an AggregateError without a message: its cause says.
 		const cause = (error as { cause?: { code?: string; message?: string } }).cause;
 		const words = [error instanceof Error ? error.message : String(error), cause?.code ?? cause?.message ?? ""];
@@ -192,13 +208,13 @@ async function radiusFetch(
 }
 
 /**
- * Radius's refusal as a problem, from its status alone (the sign-in refused for 401): its body goes only to the server's
+ * Radius's refusal as a problem, from its status alone (the bearer refused for 401): its body goes only to the server's
  * log, the bearer redacted (a gateway echoing the request must not put it into a problem anyone sees).
  */
 async function refused(response: Response, bearer: string): Promise<Error> {
 	const body = (await response.text().catch(() => "")).slice(0, 500);
 	console.warn(`radius: Radius refused a request (${response.status}): ${redacted(body, bearer)}`);
 	const details = `Radius answered ${response.status}`;
-	if (response.status === 401) return radiusError(messages.message("signInRefused"), details);
+	if (response.status === 401) return radiusError(messages.message("sessionEnded"), details);
 	return radiusError(messages.message("radiusFailed"), details);
 }

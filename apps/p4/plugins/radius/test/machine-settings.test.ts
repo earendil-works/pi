@@ -1,4 +1,4 @@
-// A Radius machine's Settings part (`machine-settings.tsx`) in a browser on the real server, signed in to a stand-in
+// A Radius machine's Settings part (`machine-settings.tsx`) in a browser on the real server, connected to a stand-in
 // Radius through the real plugin, its machine made by the sync, at the phone's and the desktop's widths, light and
 // dark: the owner sees the status line under the name, the machine (its Radius id and its state at Radius) and removes it from Radius
 // after confirming in the one confirm (the sync on, its thing goes too); Anna as a Participant (Use only) sees the
@@ -11,9 +11,9 @@ import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type PageWorld, pageWorld, SHOTS } from "@earendil-works/p4/v1/testing";
 import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { signInRadius } from "../../../test/radius-stand-in.ts";
 import { eventually } from "../../../test/until.ts";
 import type { RadiusMachineId } from "../contract.ts";
-import { signInRadius } from "./oauth-stand-in.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
 import { machinesIn, syncNow } from "./radius-world.ts";
 
@@ -37,7 +37,7 @@ function visible(w: PageWorld, selector: string): Promise<boolean> {
 	);
 }
 
-/** Signs `w`'s Pi in and syncs: the Radius machine of Radius server `server`, living in Pi. */
+/** Connects `w`'s Pi and syncs: the Radius machine of Radius server `server`, living in Pi. */
 async function synced(w: PageWorld, server: string): Promise<RadiusMachineId> {
 	await signInRadius(w.page.server.host, context);
 	await syncNow(w.page.server.host);

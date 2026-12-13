@@ -70,6 +70,9 @@ export function StatusDot({ status }: { readonly status: McpStatus["kind"] }) {
 	return <span className={styles.dot} data-status={status} />;
 }
 
+/** The sign-in methods an HTTP page offers. */
+const HTTP_PAGE_METHODS = [OAUTH];
+
 /** The Settings part: see the file's head. */
 export function McpServerSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof McpServerKind>) {
 	const { t } = useMessages(messages);
@@ -90,7 +93,6 @@ export function McpServerSettings({ workspace, thing, held, readOnly }: ThingSet
 		const https = location.protocol === "https:";
 		return {
 			thing,
-			...(https ? {} : { methods: [OAUTH] }),
 			start: async (method: string, context: Context) => {
 				const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);
 				if (!https || method !== OAUTH || token === null) return edit.startSignIn({ method }, context);
@@ -145,6 +147,8 @@ export function McpServerSettings({ workspace, thing, held, readOnly }: ThingSet
 					<SignInForm
 						flow={MCP_FLOW}
 						forThing={forThing}
+						// A page not served over HTTPS has no HTTPS return: its browser method returns locally already.
+						methods={location.protocol === "https:" ? undefined : HTTP_PAGE_METHODS}
 						name={nameOf(transport)}
 						onDone={async (attempt) => {
 							const signed = await action.run((ctx) => edit.signIn({ attempt }, ctx));

@@ -3,7 +3,7 @@
 // machine and its last connection problem (a person with Use only gets none of it); deleting one forgets its data and
 // leaves it enrolled at Radius; nobody makes one by hand. `RadiusMachines` is the owner's: it lists their machines,
 // enrolls one (a code with the install commands) and removes one. Radius's answers are wire input; signed out, or with
-// a sign-in Radius refuses, a request says so in plain words. `RadiusTargets` admits only a session's agent with Work
+// a bearer Radius refuses, a request says so in plain words. `RadiusTargets` admits only a session's agent with Work
 // there. With a pi-env daemon: withdrawn Work, a deleted machine and a sign-out close the open channels and refuse the
 // next.
 
@@ -139,7 +139,7 @@ describe("the owner's machines at Radius", () => {
 
 	it("are read as wire input: an answer of another shape is a problem", async () => {
 		await w.signIn();
-		// The sign-in's own pass first: the broken answer is the next listing's.
+		// The connect's own pass first: the broken answer is the next listing's.
 		await w.sync();
 		w.radius.breakListing({ servers: [{ serverId: 7 }] });
 		assert.equal(await refusal(radiusAs(w.owner, (machines, ctx) => machines.list(ctx))), "radiusFailed");
@@ -149,7 +149,7 @@ describe("the owner's machines at Radius", () => {
 		assert.equal(await refusal(radiusAs(w.owner, (machines, ctx) => machines.list(ctx))), "notSignedIn");
 		await w.signIn();
 		w.radius.refusing = true;
-		assert.equal(await refusal(radiusAs(w.owner, (machines, ctx) => machines.list(ctx))), "signInRefused");
+		assert.equal(await refusal(radiusAs(w.owner, (machines, ctx) => machines.list(ctx))), "sessionEnded");
 	});
 });
 

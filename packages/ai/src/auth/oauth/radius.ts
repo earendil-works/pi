@@ -5,13 +5,26 @@
  * gateway; only the interactive browser authorization endpoint is discovered.
  * Model catalog loading is owned by the Radius provider.
  *
+ * Browser sign-in sends the browser back to the app's redirect catcher when the app has one
+ * (`AuthInteraction.catchRedirect`), else to this flow's own loopback callback server; pasting the
+ * final address from the browser finishes it too.
+ *
  * NOTE: This module uses node:http (via callback-server.ts) for the OAuth callback server.
  * It is only intended for CLI use, not browser environments.
  */
 
-import { normalizeRadiusGatewayUrl } from "../../providers/radius-config.ts";
+import {
+	assertRadiusCredentialGateway,
+	normalizeRadiusGatewayUrl,
+	type RadiusOAuthCredential,
+} from "../../providers/radius-config.ts";
 import type { OAuthAuth, OAuthCredential, ProviderAuthInteraction } from "../types.ts";
-import { startOAuthCallbackServer } from "./callback-server.ts";
+import {
+	authorizationCodeFromRedirect,
+	catchOAuthRedirectInApp,
+	startOAuthCallbackServer,
+	waitForCallbackOrManualInput,
+} from "./callback-server.ts";
 import { pollOAuthDeviceCodeFlow } from "./device-code.ts";
 import { generatePKCE } from "./pkce.ts";
 import { trustedHttpUrl } from "./trusted-url.ts";
@@ -19,7 +32,6 @@ import { trustedHttpUrl } from "./trusted-url.ts";
 const CALLBACK_HOST = "127.0.0.1";
 const CALLBACK_PORT = 1456;
 const CALLBACK_PATH = "/oauth/callback";
-const REDIRECT_URI = `http://${CALLBACK_HOST}:${CALLBACK_PORT}${CALLBACK_PATH}`;
 const TOKEN_EXPIRY_SKEW_MS = 60_000;
 const LOGIN_METHOD_BROWSER = "browser";
 const LOGIN_METHOD_DEVICE_CODE = "device-code";
@@ -97,7 +109,7 @@ async function requestOAuthToken(
 	gateway: string,
 	body: URLSearchParams,
 	signal: AbortSignal,
-): Promise<OAuthCredential> {
+): Promise<RadiusOAuthCredential> {
 	let response: Response;
 	try {
 		response = await fetch(new URL("/v1/oauth/token", gateway), {
@@ -130,6 +142,8 @@ async function requestOAuthToken(
 		refresh: data.refresh_token,
 		expires: Date.now() + data.expires_in * 1000 - TOKEN_EXPIRY_SKEW_MS,
 		scope: data.scope,
+		// The issuer, so another configured gateway later never gets these tokens.
+		gateway: new URL(gateway).origin,
 	};
 }
 
@@ -140,49 +154,68 @@ async function loginWithBrowser(
 ): Promise<OAuthCredential> {
 	const { verifier, challenge } = await generatePKCE();
 	const state = crypto.randomUUID();
-	const authorizeUrl = new URL(authorizationEndpoint);
-	authorizeUrl.search = new URLSearchParams({
-		response_type: "code",
-		client_id: OAUTH_CLIENT_ID,
-		redirect_uri: REDIRECT_URI,
-		scope: OAUTH_SCOPE,
-		code_challenge: challenge,
-		code_challenge_method: "S256",
-		handoff: "url",
-		state,
-	}).toString();
+	const exchange = (code: string, redirectUri: string): Promise<OAuthCredential> =>
+		requestOAuthToken(
+			gateway,
+			new URLSearchParams({
+				grant_type: "authorization_code",
+				client_id: OAUTH_CLIENT_ID,
+				redirect_uri: redirectUri,
+				code,
+				code_verifier: verifier,
+			}),
+			interaction.signal,
+		);
+	const listen = (port: number) =>
+		startOAuthCallbackServer({
+			providerName: "Radius",
+			host: CALLBACK_HOST,
+			port,
+			path: CALLBACK_PATH,
+			state,
+			complete: exchange,
+			signal: interaction.signal,
+		});
 
-	const callback = await startOAuthCallbackServer({
+	// Radius accepts any loopback redirect with an explicit port. The app's catcher comes first; else this flow listens
+	// on its usual port, then on a free one.
+	const caught = await catchOAuthRedirectInApp(interaction, {
 		providerName: "Radius",
-		host: CALLBACK_HOST,
-		port: CALLBACK_PORT,
-		path: CALLBACK_PATH,
+		accepts: { type: "loopback" },
 		state,
-		complete: (code) =>
-			requestOAuthToken(
-				gateway,
-				new URLSearchParams({
-					grant_type: "authorization_code",
-					client_id: OAUTH_CLIENT_ID,
-					redirect_uri: REDIRECT_URI,
-					code,
-					code_verifier: verifier,
-				}),
-				interaction.signal,
-			),
-		signal: interaction.signal,
+		complete: exchange,
 	});
-	interaction.notify({ type: "progress", message: `Listening for OAuth callback on ${REDIRECT_URI}` });
-	interaction.notify({
-		type: "auth_url",
-		url: authorizeUrl.toString(),
-		instructions: "Continue in your browser.",
-	});
+	const callback = caught ?? (await listen(CALLBACK_PORT).catch(() => listen(0)));
+	const { redirectUri } = callback;
 
 	try {
-		const credential = await callback.wait();
-		if (!credential) throw new Error("OAuth callback did not complete.");
-		return credential;
+		const authorizeUrl = new URL(authorizationEndpoint);
+		authorizeUrl.search = new URLSearchParams({
+			response_type: "code",
+			client_id: OAUTH_CLIENT_ID,
+			redirect_uri: redirectUri,
+			scope: OAUTH_SCOPE,
+			code_challenge: challenge,
+			code_challenge_method: "S256",
+			handoff: "url",
+			state,
+		}).toString();
+		if (!caught) interaction.notify({ type: "progress", message: `Listening for OAuth callback on ${redirectUri}` });
+		interaction.notify({
+			type: "auth_url",
+			url: authorizeUrl.toString(),
+			instructions: "Continue in your browser.",
+		});
+
+		const result = await waitForCallbackOrManualInput(interaction, callback, {
+			message:
+				"Continue in your browser. If the browser is on another machine, paste the final address from its address bar here:",
+			placeholder: redirectUri,
+		});
+		if (result.type === "callback") return result.value;
+		const code = authorizationCodeFromRedirect(result.input, "Radius", state);
+		interaction.notify({ type: "progress", message: "Exchanging authorization code for tokens..." });
+		return await exchange(code, redirectUri);
 	} finally {
 		callback.close();
 	}
@@ -295,6 +328,7 @@ export function createRadiusOAuth(options: RadiusOAuthOptions): OAuthAuth {
 						label: "Sign in with device code (when signing in from another device)",
 					},
 				],
+				default: LOGIN_METHOD_BROWSER,
 			});
 
 			if (loginMethod === LOGIN_METHOD_DEVICE_CODE) {
@@ -308,6 +342,7 @@ export function createRadiusOAuth(options: RadiusOAuthOptions): OAuthAuth {
 		},
 
 		async refresh(credential, signal): Promise<OAuthCredential> {
+			assertRadiusCredentialGateway(credential, gateway);
 			const refreshed = await requestOAuthToken(
 				gateway,
 				new URLSearchParams({
@@ -321,6 +356,7 @@ export function createRadiusOAuth(options: RadiusOAuthOptions): OAuthAuth {
 		},
 
 		async toAuth(credential) {
+			assertRadiusCredentialGateway(credential, gateway);
 			return { apiKey: credential.access };
 		},
 	};

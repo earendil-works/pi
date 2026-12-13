@@ -10,18 +10,28 @@ import type { CredentialFlow, CredentialMethod } from "@earendil-works/p4/v1/ser
 import { messages } from "./messages.ts";
 import { ModelProviderStore } from "./own.server.ts";
 
-/** The labels of a provider's sign-in methods (pi-ai's texts): OAuth's, and its API key's when the key has a login. */
-export type SignInLabels = { readonly oauth?: string; readonly apiKey?: string };
+/**
+ * The labels of a provider's sign-in methods (pi-ai's texts): OAuth's, and its API key's when the key has a login; and
+ * whether its OAuth shows a device code only (`deviceCode`), else it opens the provider's page first.
+ */
+export type SignInLabels = { readonly oauth?: string; readonly apiKey?: string; readonly deviceCode?: true };
 
 /**
  * The flow of model provider kind `flow` (its kind's name), signing in with the pi-ai provider `load` answers: by OAuth
- * when `labels` has it (first: a subscription, mostly), by an API key when it has the key's.
+ * when `labels` has it (first: a subscription, mostly; opening the provider's page first unless it shows a device code
+ * only), by an API key when it has the key's.
  */
 export function modelProviderFlow(flow: FlowName, labels: SignInLabels, load: () => Promise<Provider>): CredentialFlow {
 	const methods: CredentialMethod[] = [
 		...(labels.oauth === undefined
 			? []
-			: [{ method: "oauth", label: messages.message("providerText", labels.oauth) }]),
+			: [
+					{
+						method: "oauth",
+						label: messages.message("providerText", labels.oauth),
+						...(labels.deviceCode === true ? {} : { browser: true as const }),
+					},
+				]),
 		...(labels.apiKey === undefined
 			? []
 			: [{ method: "api_key", label: messages.message("providerText", labels.apiKey) }]),

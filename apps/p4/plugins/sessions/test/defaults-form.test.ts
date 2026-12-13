@@ -13,7 +13,7 @@ import { OneThing } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, PHONE, pageWorld, within } from "@earendil-works/p4/v1/testing";
 import { THINGS_PROBE } from "../../../test/page-tools.ts";
 import { type SessionDefaults, SessionDefaultsKind } from "../contract.ts";
-import { DefaultsStore } from "../defaults-store.ts";
+import { DefaultsStore } from "../defaults.ts";
 
 const DEFAULTS = SessionDefaultsKind.name;
 const KEPT: SessionDefaults = { model: null, location: null, shared: false, opensWith: null };

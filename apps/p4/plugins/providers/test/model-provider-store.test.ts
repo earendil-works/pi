@@ -1,10 +1,10 @@
 // The model providers' store: refresh leases, persisted rotation, sign-in selecting a new secret, stale refresh
-// results, cooling, cancellation, interrupted token switches and their recovery on activation, sanitized failures
-// and the serialized credential bound; a login following an environment variable: its key in Secrets as pi-ai's API
-// key and its variable as the row's source (`EnvLogins.variables` answering it), a new key replacing it at the same
-// token and logged by the variable's name only, the same key or another variable's changing nothing, a stored key
-// that can't be read (a restored Pi's) replaced by a new secret, a sign-in again with a typed key ending the
-// following; and rows version 1 wrote read as stored.
+// results, cooling, an OAuth auth refused outside a refresh asking for a sign-in again, cancellation, interrupted token
+// switches and their recovery on activation, sanitized failures and the serialized credential bound; a login following
+// an environment variable: its key in Secrets as pi-ai's API key and its variable as the row's source
+// (`EnvLogins.variables` answering it), a new key replacing it at the same token and logged by the variable's name
+// only, the same key or another variable's changing nothing, a stored key that can't be read (a restored Pi's) replaced
+// by a new secret, a sign-in again with a typed key ending the following; and rows version 1 wrote read as stored.
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, rename } from "node:fs/promises";
@@ -88,10 +88,11 @@ const testType = (provider: Provider) => ({
 function oauthProvider() {
 	const faux = fauxProvider({ provider: "test-oauth", models: [{ id: "small" }, { id: "large" }, { id: "fresh" }] });
 	type Pause = { started: PromiseWithResolvers<string>; release: PromiseWithResolvers<void> };
-	const state: { refreshes: number; fail: boolean; failModelCut: boolean; pause?: Pause } = {
+	const state: { refreshes: number; fail: boolean; failModelCut: boolean; refuseAuth: boolean; pause?: Pause } = {
 		refreshes: 0,
 		fail: false,
 		failModelCut: false,
+		refuseAuth: false,
 	};
 	const provider: Provider = {
 		...faux.provider,
@@ -122,7 +123,11 @@ function oauthProvider() {
 						expires: Date.now() + 3_600_000,
 					};
 				},
-				toAuth: async (credential) => ({ apiKey: credential.access }),
+				toAuth: async (credential) => {
+					// As pi-ai's Radius flow refuses a credential of another gateway, before anything is sent.
+					if (state.refuseAuth) throw new Error(DIAGNOSTIC);
+					return { apiKey: credential.access };
+				},
 			},
 		},
 		filterModels: (models, credential) => {
@@ -448,6 +453,24 @@ describe("refreshing", () => {
 		mock.method(Date, "now", () => now + 2 * 60_000 + 1);
 		assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "access-2");
 		assert.equal((await rowOf(thing))?.status, "signedIn");
+	});
+
+	it("asks for a sign-in again when pi-ai refuses a credential's auth outside a refresh, logging no provider text", async () => {
+		const logged: string[] = [];
+		mock.method(console, "error", (...args: unknown[]) => logged.push(args.map(String).join(" ")));
+		const valid = {
+			type: "oauth",
+			access: "valid-access",
+			refresh: "faux-refresh-valid",
+			expires: 4_000_000_000_000,
+		} as const;
+		await store.create(await holdSignIn(thing, valid), context);
+		test.state.refuseAuth = true;
+		await assert.rejects(store.authorize({ provider: thing }, context), signInAgain, "refused as needing a sign-in");
+		assert.equal((await rowOf(thing))?.status, "signInAgain");
+		assert.equal(test.state.refreshes, 0, "no refresh");
+		await assert.rejects(store.authorize({ provider: thing }, context), signInAgain, "refused at once meanwhile");
+		assert.ok(logged.length > 0 && logged.every((line) => !line.includes(DIAGNOSTIC)));
 	});
 
 	it("keeps a rotated credential when its model cut fails without exposing provider diagnostics", async () => {

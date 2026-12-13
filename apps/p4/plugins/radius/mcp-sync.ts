@@ -1,6 +1,6 @@
 // Radius's MCP server the plugin keeps in Pi (`McpSync`, server code of this plugin only; how it is kept:
 // `kept-thing.ts`): an MCP server (the mcp plugin's kind) named "radius", made by this plugin at Radius's MCP address,
-// signed in through the Pi's Radius sign-in: the plugin's sign-in source (`McpSignInSources`, "pi.radius"), whose
+// signed in through the Pi's sign-in to Radius: the plugin's sign-in source (`McpSignInSources`, "pi.radius"), whose
 // requests carry the sign-in's fresh token and whose address is the gateway's `/mcp`, so the token goes nowhere else.
 // Its deletion reaches the plugin through the source (`gone`). Made under the key `pi.radius.mcp` (qualified: the kind is
 // the mcp plugin's), it comes back under the same id when it is made again.
@@ -59,7 +59,7 @@ export function serveMcpSync(host: FacetHost<P4Principal>): void {
 		const access = self.registry(RadiusAccess);
 		const keeping = keepOne(self, self.document(Served), "MCP server", async (ctx) => {
 			const gateway = access.value?.gateway;
-			// A pass makes one only while signed in.
+			// A pass makes one only while connected.
 			if (gateway === undefined) return undefined;
 			const workspace = await things.pi({}, ctx);
 			const input = { transport: { kind: "http" as const, url: mcpUrl(gateway) }, source: SOURCE };

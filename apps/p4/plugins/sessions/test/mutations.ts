@@ -326,7 +326,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the nearest defaults leave out a thing hidden where the session is made",
-		file: `${S}/defaults-store.ts`,
+		file: `${S}/defaults.ts`,
 		find: "findLast((row) => !row.hidden)",
 		replace: "findLast(() => true)",
 		tests: SESSION,

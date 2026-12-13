@@ -71,6 +71,17 @@ export type SessionSummary = {
 	/** Where its history ends; `LOG_START` for a session with a description and no history. */
 	readonly head: Seq;
 	readonly meta: JsonObject | undefined;
+	/**
+	 * The device whose slot ends the history: the one that continued the session last. Missing with no history, or
+	 * where the remote does not know it.
+	 */
+	readonly headDevice?: string;
+	/**
+	 * When that slot was created, in milliseconds since the epoch: when the session was last uploaded. By the remote's
+	 * clock, or for a directory remote the writing host's. Missing as `headDevice` is, or where the remote kept no time
+	 * for it (a slot from before it did).
+	 */
+	readonly headAt?: number;
 };
 
 /** Sessions changed after a cursor, and the cursor to continue from. */
