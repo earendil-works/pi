@@ -497,7 +497,8 @@ function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
 				tree={tree}
 				onChange={setTree}
 				focused={focused}
-				onFocus={(pane) => route.go(pane)}
+				// A tab is a step, a press inside a pane moves the focus in place.
+				onFocus={(pane, { by }) => (by === "tab" ? route.go(pane) : route.replace(pane))}
 				onClose={(closed) => {
 					const next = closePanes(tree, closed, focused);
 					setTree(next.tree);
@@ -616,9 +617,12 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 				onChange={(tree) => setGrid({ ...grid, tree })}
 				onExternalDrop={(_at, drop) => route.go({ workspace: drop.key, view: testAppPlugin.view("items") }, [])}
 				focused={focusedKey === undefined ? undefined : tabPane(focusedKey)}
-				onFocus={(key) => {
+				onFocus={(key, { by }) => {
 					const tab = grid.tabs[key];
-					if (tab !== undefined) route.go({ workspace: key, view: tab.view }, tab.piece);
+					if (tab === undefined) return;
+					// A tab is a step, a press inside a pane moves the focus in place.
+					if (by === "tab") route.go({ workspace: key, view: tab.view }, tab.piece);
+					else route.replace({ workspace: key, view: tab.view }, tab.piece);
 				}}
 				onClose={(closed) => {
 					const next = closePanes(grid.tree, closed, focusedKey === undefined ? undefined : tabPane(focusedKey));

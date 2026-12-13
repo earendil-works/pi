@@ -7,8 +7,9 @@
 // bar's "+n" menu lists the hidden tabs and shows one picked, the pick one push in its click ("Close others" keeping
 // the focused tab moves nothing). The band: a tab draws its pane's icon where the pane has one; its ⋯ holds the close
 // menu of the tab in use, closing through the host; only the band of the group holding the focused pane reads its tab
-// in use at full strength (no other mark of the focus), and a press on the tab in use of another group focuses it. A
-// drag changes the arrangement only: dragging the focused tab or another one to a
+// in use at full strength (no other mark of the focus), and a press on the tab in use of another group focuses it (a
+// push), a press in its body too, in place (a replace, or back to the entry below where that one shows it; one in the
+// focused pane's moves nothing). A drag changes the arrangement only: dragging the focused tab or another one to a
 // group's edge adds no history entry and keeps the focus (the address). A bar reads each pane a bounded number of
 // times, however many tabs it has. Its form is the viewport's: only ever chips on a phone and splits on a desktop, from
 // the first render (every form recorded; light and dark), following the viewport across 48rem; a pane's body is the
@@ -29,7 +30,15 @@ import {
 	SHOTS,
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
-import { at, attributeValues, historyMoves, LOOKS, recordAttribute, recordHistory } from "../../../test/page-tools.ts";
+import {
+	at,
+	attributeValues,
+	type HistoryMove,
+	historyMoves,
+	LOOKS,
+	recordAttribute,
+	recordHistory,
+} from "../../../test/page-tools.ts";
 import { paging } from "../../../test/test-app-page.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -277,6 +286,32 @@ describe("a group's band", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual([p1![2], p2![2]], ["none", "none"], "no group is framed or marked");
 			await page.browser.click("[data-items] [data-pane-tab='p1'] [role='tab']");
 			await page.browser.wait(`document.querySelector("[data-items]").dataset.focused === "p1"`);
+		});
+	});
+
+	it("focuses a pane by a press in its body in place, by its tab as a step; a press in the focused one moves nothing", async () => {
+		await nested(async (page) => {
+			await splitOff(page);
+			const focused = (pane: string) =>
+				page.browser.wait(`document.querySelector("[data-items]").dataset.focused === "${pane}"`);
+			let seen = (await historyMoves(page)).length;
+			const moved = async (calls: readonly HistoryMove[], flow: string) => {
+				const moves = await historyMoves(page);
+				assert.deepEqual(moves.slice(seen), calls, flow);
+				seen = moves.length;
+			};
+			await page.browser.click("[data-items] [data-pane-body][data-pane='p2']");
+			await focused("p2");
+			await moved(["replaceState"], "a press in another pane's body: in place");
+			await page.browser.click("[data-items] [data-pane-body][data-pane='p2']");
+			await moved([], "a press in the focused pane: no move");
+			await page.browser.click("[data-items] [data-pane-tab='p1'] [role='tab']");
+			await focused("p1");
+			await moved(["pushState"], "a press on another pane's tab: one step, its band's press no focus of its own");
+			// In place, onto the entry below, which shows p2 already: the history owner goes back to it.
+			await page.browser.click("[data-items] [data-pane-body][data-pane='p2']");
+			await focused("p2");
+			await moved(["replaceState", "traverseTo"], "a press onto the entry below's address");
 		});
 	});
 });

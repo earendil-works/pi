@@ -32,6 +32,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${L}/test/pane-layout.test.ts`],
 		fails: "the query follows the pane",
 	},
+	{
+		rule: "ERNDL-1734: a press inside another pane focuses it in place (by press), not as a step (by tab)",
+		file: `${L}/pane-splits.tsx`,
+		find: 'latest.onFocus(pane, { by: "press" })',
+		replace: 'latest.onFocus(pane, { by: "tab" })',
+		tests: [`${L}/test/pane-focus.test.tsx`],
+		fails: "a press in another pane's body",
+	},
 ];
 
 await mutate(MUTATIONS);

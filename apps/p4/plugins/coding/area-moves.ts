@@ -7,7 +7,8 @@
 // area. Showing a subagent's area is a step; going back to the main one's a replace (a Back when the entry below shows
 // it).
 //
-// On a desktop focusing a view (its tab, a toggle, an open with the focus, an entry's `go`) is a history step;
+// On a desktop focusing a view (its tab, a toggle, an open with the focus, an entry's `go`) is a history step, but a
+// press inside a view focuses it in place (a replace: a press that then opens something is one step, not two);
 // closing one is a replace (the focus goes to its neighbour, else the transcript); the agent's open without the focus,
 // drags, splits and resizes write the stored area only. On a phone one view shows at a time: from the transcript to a
 // view, or back to it, is a step; from one view to another a replace, so Back from any view lands on the transcript;
@@ -19,7 +20,14 @@
 import type { ThingId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { type SidePartToken, useNarrowViewport, type ViewRoute } from "@earendil-works/p4/v1/web";
-import { groupOf, keepPanes, type PaneId, type PaneNode, type StoredGrid } from "@earendil-works/p4/v1/web/layout";
+import {
+	groupOf,
+	keepPanes,
+	type PaneFocus,
+	type PaneId,
+	type PaneNode,
+	type StoredGrid,
+} from "@earendil-works/p4/v1/web/layout";
 import type { SessionSide, SideOpenOptions, SidePlacement } from "@earendil-works/p4/v1/web/transcript";
 import { useEffect, useMemo, useRef } from "react";
 import { type CodingRoute, MAIN } from "./app-route.ts";
@@ -57,8 +65,11 @@ export type AreaMoves = {
 
 /** What changes the area, each acting on the area, the focus and the route as they are at the call. */
 export type AreaActions = {
-	/** Focuses the view `pane` (a tab, a bar, a chip; the transcript too). */
-	focus(pane: PaneId): void;
+	/**
+	 * Focuses the view `pane` (the transcript too): by its tab, a bar or a chip as `show` steps, by a press inside it in
+	 * place (a replace).
+	 */
+	focus(pane: PaneId, how: PaneFocus): void;
 	/** Closes the views `panes`; when the focus moves, the address is replaced (no Back step). */
 	close(panes: readonly PaneId[]): void;
 	/** The person's arrangement (a drag, a split, a resize, a tab shown): the area only, never the focus. */
@@ -150,10 +161,13 @@ function areaActions(latest: { current: Latest }): AreaActions {
 		latest.current.setStored(next);
 	};
 	const actions: AreaActions = {
-		focus: (pane) => {
-			const { grid, focused } = latest.current;
+		focus: (pane, { by }) => {
+			const { grid, focused, route, conversation } = latest.current;
 			if (pane === focused) return;
-			show(latest.current, pane === TRANSCRIPT ? undefined : grid.views[pane]);
+			const view = pane === TRANSCRIPT ? undefined : grid.views[pane];
+			if (by === "tab") show(latest.current, view);
+			else if (view === undefined) route.replace(transcriptRoute(conversation));
+			else route.replace(routeOfView(view, conversation), view.piece);
 		},
 		close: (panes) => {
 			const { grid, focused, route, conversation, narrow } = latest.current;

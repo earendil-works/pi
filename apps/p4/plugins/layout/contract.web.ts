@@ -50,6 +50,15 @@ export type Pane = {
 	readonly render: () => ReactNode;
 };
 
+/**
+ * How the person chose another pane, which says what the host's history does (target §21, "The pane grid"): `tab`, by
+ * its tab, a pick from the band's "+n", or on a phone its chip or a swipe to it, a history step (the host pushes its
+ * address); `press`, by a press inside it (its header or body, a layout nested in it included) while another pane had
+ * the focus, the focus moved in place (the host replaces its address), so a press that then opens something is one
+ * step, not two. A press in the focused pane calls nothing.
+ */
+export type PaneFocus = { readonly by: "tab" | "press" };
+
 /** Where on a group something from outside the layout is dropped: the group's body at an edge, or its middle. */
 export type PaneDropAt = { readonly paneGroup: PaneGroupId; readonly edge: PaneEdge | "center" };
 
@@ -57,16 +66,16 @@ export type PaneDropAt = { readonly paneGroup: PaneGroupId; readonly edge: PaneE
  * What a pane layout takes: the host's panes (a pane the tree names without one here is not shown), the tree, which the
  * host keeps (`onChange` gets every move, split and resize: a drag changes the arrangement only, never the focus, so
  * never the history), the focused pane (the one the host's route names) and its change (`onFocus`: the person chose
- * another pane, by its tab or by a click in it), the panes the person closes (`onClose`: by ×, middle click or the
- * close menu; the host closes them with `closePanes` and replaces its address when the focus moved), and, where the
- * host accepts them, drops from outside the layout (`onExternalDrop`, a payload `startPaneDrag` began).
+ * another pane, by its tab or by a press in it, `PaneFocus`), the panes the person closes (`onClose`: by ×, middle click
+ * or the close menu; the host closes them with `closePanes` and replaces its address when the focus moved), and, where
+ * the host accepts them, drops from outside the layout (`onExternalDrop`, a payload `startPaneDrag` began).
  */
 export type PaneLayoutProps = {
 	readonly panes: readonly Pane[];
 	readonly tree: PaneNode;
 	readonly onChange: (tree: PaneNode) => void;
 	readonly focused: PaneId | undefined;
-	readonly onFocus: (pane: PaneId) => void;
+	readonly onFocus: (pane: PaneId, how: PaneFocus) => void;
 	readonly onClose: (panes: readonly PaneId[]) => void;
 	readonly onExternalDrop?: (at: PaneDropAt, drop: PaneDrop) => void;
 };

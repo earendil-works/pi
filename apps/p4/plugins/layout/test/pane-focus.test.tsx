@@ -1,0 +1,86 @@
+// How the pane layout tells its host the person chose another pane (`PaneLayoutProps.onFocus`, `PaneFocus`), on page
+// stand-ins with the layout's real page facet on a desktop, two panes side by side: a press in another pane's body or
+// header focuses it by press (the host moves the focus in place), a press on another pane's tab by tab (a step, and no
+// press before it: the band is the tabs' own), and a press in the focused pane calls nothing. The history moves a host
+// makes of them: `pane-layout.test.ts`, in a browser.
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { DESKTOP } from "@earendil-works/p4/v1/testing";
+import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PaneFocus,
+	type PaneId,
+	PaneLayout,
+	type PaneNode,
+	parsePaneTree,
+} from "@earendil-works/p4/v1/web/layout";
+import { waitFor } from "@testing-library/dom";
+import { useState } from "react";
+
+/** Two groups side by side, p1's and p2's, each its pane active. */
+const TWO = parsePaneTree({
+	kind: "split",
+	direction: "row",
+	sizes: [0.5, 0.5],
+	children: [
+		{ kind: "group", paneGroup: "g1", tabs: ["p1"], active: "p1" },
+		{ kind: "group", paneGroup: "g2", tabs: ["p2"], active: "p2" },
+	],
+})!;
+
+/** A host of the two panes, p1 focused at first, p1 with a header; each focus change recorded in `calls`. */
+function Host({ calls }: { readonly calls: [PaneId, PaneFocus["by"]][] }) {
+	const [tree, setTree] = useState<PaneNode>(TWO);
+	const [focused, setFocused] = useState("p1" as PaneId);
+	const panes = (["p1", "p2"] as PaneId[]).map((pane) => ({
+		pane,
+		title: pane,
+		closable: false,
+		header: pane === "p1" ? <span data-head="p1">head</span> : undefined,
+		render: () => <p data-content={pane}>{pane}</p>,
+	}));
+	return (
+		<PaneLayout
+			focused={focused}
+			onChange={setTree}
+			onClose={() => undefined}
+			onFocus={(pane, { by }) => {
+				calls.push([pane, by]);
+				setFocused(pane);
+			}}
+			panes={panes}
+			tree={tree}
+		/>
+	);
+}
+
+/** The first element `selector` matches, once drawn. */
+async function drawn(selector: string): Promise<Element> {
+	return waitFor(() => {
+		const element = document.querySelector(selector);
+		assert.ok(element !== null, selector);
+		return element;
+	});
+}
+
+describe("a pane's focus by press and by tab", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("focuses by press in another pane's body or header, by tab on its tab; a press in the focused pane calls nothing", async () => {
+		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		const calls: [PaneId, PaneFocus["by"]][] = [];
+		page.render(<Host calls={calls} />);
+		await page.user.click(await drawn("[data-content='p2']"));
+		assert.deepEqual(calls, [["p2", "press"]], "a press in another pane's body");
+		await page.user.click(await drawn("[data-content='p2']"));
+		assert.deepEqual(calls, [["p2", "press"]], "a press in the focused pane: nothing");
+		await page.user.click(await drawn("[data-head='p1']"));
+		assert.deepEqual(calls.slice(1), [["p1", "press"]], "a press in another pane's header");
+		await page.user.click(await drawn("[data-pane-tab='p2'] [role='tab']"));
+		assert.deepEqual(calls.slice(2), [["p2", "tab"]], "a press on another pane's tab: by tab alone");
+		assert.deepEqual(page.errors, []);
+	});
+});
