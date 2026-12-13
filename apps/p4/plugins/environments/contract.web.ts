@@ -3,7 +3,7 @@
 // answers them, held once per page (`useHeld`), by name.
 
 import { foldName, type Static, type WorkspaceId } from "@earendil-works/p4/v1";
-import { useHeld, useLive, useWatch } from "@earendil-works/p4/v1/web";
+import { useHeld } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { type MachineRow, Machines } from "./contract.ts";
 
@@ -19,10 +19,14 @@ export {
  * machine's id breaking ties): `undefined` while loading, or when the person is not present there.
  */
 export function useMachines(workspace: WorkspaceId): readonly Static<typeof MachineRow>[] | undefined {
-	const machines = useWatch(useLive(useHeld(Machines, { workspace }))?.machines);
+	const hold = useHeld(Machines, { workspace }, MACHINES);
+	const machines = hold.kind === "ready" ? hold.held.data.machines : undefined;
 	// Sorted again only when the rows change (a new array per change), each name folded once.
 	return useMemo(() => (machines === undefined ? undefined : byName(machines)), [machines]);
 }
+
+/** What the hook reads: the machines' rows. */
+const MACHINES = ["machines"] as const;
 
 /** `rows` by folded name, the machine's id breaking ties. */
 function byName(rows: readonly Static<typeof MachineRow>[]): Static<typeof MachineRow>[] {
