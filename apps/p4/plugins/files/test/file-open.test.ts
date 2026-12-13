@@ -106,10 +106,18 @@ describe("the path completion's reading of a query", () => {
 			prefix: "do",
 			typed: "\\\\server/share/",
 		});
-		assert.deepEqual(pathStep("~/src\\app", home, start), { folder: "C:\\home\\src", prefix: "app", typed: "~/src\\" });
+		assert.deepEqual(pathStep("~/src\\app", home, start), {
+			folder: "C:\\home\\src",
+			prefix: "app",
+			typed: "~/src\\",
+		});
 		assert.deepEqual(pathStep("src\\app", home, start), { folder: "C:\\work\\src", prefix: "app", typed: "src\\" });
 		// A POSIX folder's `\` is part of a name.
-		assert.deepEqual(pathStep("src\\app", "/home/a", "/home/a/w"), { folder: "/home/a/w", prefix: "src\\app", typed: "" });
+		assert.deepEqual(pathStep("src\\app", "/home/a", "/home/a/w"), {
+			folder: "/home/a/w",
+			prefix: "src\\app",
+			typed: "",
+		});
 	});
 
 	it("appends a listing's relative names by its folder's rules: in a POSIX folder `C:\\x` is a name", () => {

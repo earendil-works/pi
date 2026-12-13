@@ -481,7 +481,7 @@ Paths under `apps/p4/plugins/`.
   smallest kind with its own data: `sessions/defaults.ts` (`DefaultsStore`).
 - The agent thing: `sessions/agent-thing.ts` (`serveAgentThing`); the session's `making`: `sessions/session.ts`;
   `sessions/start-location.ts` (`startLocation`); checks beyond a tick: `sessions/choice-checks.ts` (`checkModel`,
-  `checkMove`).
+  `placedMove`: the machine rule, then the folder placed).
 - The report fence: `sessions/store.ts` (`report`, `fence`); live admission from the World: `sessions/own-agent.ts`
   (`serveOwnAgent`, `admitOwnAgent`).
 - Publishing a projection after your own commit: `sessions/facts.ts` (`serveFacts`); the start pass:

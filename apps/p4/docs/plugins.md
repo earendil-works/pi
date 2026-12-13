@@ -458,7 +458,8 @@ keeps as NFD, a link) is not the machine's spelling, and two spellings of one fo
 machine before you store, compare or answer it: `placedFolder(host.env, path, ctx)` (`/v1/server`) with a host,
 `placedLocation(workspace, location, ctx)` (`/v1/server/environments`) with only a `ctx`; both refuse a missing folder.
 Requests take a `TypedPath` (or `LocationInput`), rows and answers a `FolderPath` (a column: `FolderColumn`), which only
-`placedFolder` mints: never `as FolderPath`. Then compare with `===`. Take a path apart with `/v1`'s `full-paths.ts`
+`placedFolder` mints: never `as FolderPath`, and never `FolderPath` in a request's schema (decoding a request brands a
+path nobody placed, and its strict pattern refuses `c:/work/`). Then compare with `===`. Take a path apart with `/v1`'s `full-paths.ts`
 (`pathParts`, `parentPath`, `lastName`, `pathSegments`), never `split("/")` or `node:path` in a page or worker facet:
 the machine may be Windows under a Linux server. Never `.normalize()` a path. `npm run check:machine-paths` (part of
 `npm run check`) reports a split, a hand-minted `FolderPath` and `node:path` where a page or worker loads it; a line that
