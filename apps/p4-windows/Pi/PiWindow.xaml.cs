@@ -177,16 +177,19 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// The channel to the Pi: the default Pi on this PC once p4 made its data directory (<c>p4</c> started it once:
+	/// The channel to the Pi: the Pi in the data directory the command line chooses (<c>-PiDataDirectory</c>, PiChoice
+	/// in Pi.Core), else the default Pi on this PC once p4 made its data directory (<c>p4</c> started it once:
 	/// <c>%LOCALAPPDATA%\Pi\Pis\default</c>, p4's <c>piDirsOn</c>), over its command channel (LocalPiChannel in
-	/// Pi.Core), which needs nothing in the web view; else the stand-in, which serves its page there. The channel to a
-	/// remote Pi comes beside them (ERNDL-1227).
+	/// Pi.Core), which needs nothing in the web view; else the stand-in, which serves its page there. A chosen Pi is
+	/// never the stand-in: one that isn't there is a Pi that isn't reachable. The channel to a remote Pi comes beside
+	/// them (ERNDL-1227).
 	/// </summary>
 	static (IPiChannel Channel, Action<CoreWebView2> Prepare) ChannelOf()
 	{
-		string data = Path.Combine(
+		string? chosen = PiChoice.DataDirectory(Environment.GetCommandLineArgs());
+		string data = chosen ?? Path.Combine(
 			Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pi", "Pis", "default");
-		if (Directory.Exists(data))
+		if (chosen is not null || Directory.Exists(data))
 		{
 			// By its real path, as p4 names its pipe and as the profile's key needs it.
 			string real = PiDataDirectory.RealPath(data);
