@@ -175,7 +175,7 @@ async function completed(
 			subject: { machine, path },
 			label,
 			...typedAs(`${step.typed}${name}${folder ? "/" : ""}`, label),
-			Icon: folder ? FolderIcon : DescriptionIcon,
+			icon: folder ? FolderIcon : DescriptionIcon,
 			// The server's order (dotted names last, then by rank, folders first among equals) kept: a group orders by
 			// score.
 			score: found.entries.length - index,

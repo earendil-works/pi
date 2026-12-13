@@ -477,7 +477,7 @@ function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
 	const panes = ITEMS.map((pane) => ({
 		pane,
 		title: pane,
-		Icon: pane === "p1" ? FolderIcon : undefined,
+		icon: pane === "p1" ? FolderIcon : undefined,
 		closable: true,
 		render: () => <p data-item={pane} />,
 	}));
