@@ -420,9 +420,18 @@ export const runShell: RunShell = (file, args, { env, cwd }) =>
 				// Gone already.
 			}
 		};
+		let settled = false;
+		// Once: a descendant in another process group (the kill misses it) may hold the pipes open and go on printing,
+		// so each is destroyed (its writer then gets EPIPE) and what was read dropped.
 		const fail = (text: string) => {
+			if (settled) return;
+			settled = true;
 			clearTimeout(timer);
 			kill();
+			for (const stream of [stdout, stderr, fd3]) stream.destroy();
+			out.length = 0;
+			err.length = 0;
+			trace.length = 0;
 			reject(new Error(text));
 		};
 		const timer = setTimeout(() => fail("shell-env: the login shell took too long"), READ_TIMEOUT_MS);
@@ -443,6 +452,8 @@ export const runShell: RunShell = (file, args, { env, cwd }) =>
 		});
 		child.on("error", () => fail("shell-env: the login shell could not start"));
 		child.on("close", (code) => {
+			if (settled) return;
+			settled = true;
 			clearTimeout(timer);
 			resolve({ code, stdout: Buffer.concat(out), stderr: Buffer.concat(err), trace: Buffer.concat(trace) });
 		});

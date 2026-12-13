@@ -6,7 +6,7 @@
 // traced command, which holds expanded values; never a pipe under `/proc` or `/dev`, which `source <(…)` traces) and
 // each shell's own and fish's files and folders, never Linux's session environment; nushell not run; Windows' registry,
 // the user's over the system's, with `%VAR%` expanded; and a real `/bin/sh` reading a startup file, killed when it runs
-// too long; a real zsh and bash reading a value from `source <(…)`, watching no pipe; a real bash startup file sending
+// too long, dropped whole (a descendant holding its output stops printing); a real zsh and bash reading a value from `source <(…)`, watching no pipe; a real bash startup file sending
 // its errors to a file, which gets no expanded value.
 
 import assert from "node:assert/strict";
@@ -15,6 +15,7 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { eventually } from "../../../test/until.ts";
 import {
 	bashSourced,
 	loginShellEnv,
@@ -422,6 +423,33 @@ describe("on this machine", { skip: process.platform === "win32" }, () => {
 		});
 		assert.ok(read.kind === "shell" && read.values.get("OPENAI_API_KEY") === "sk-in-a-trace");
 		assert.equal((await readFile(join(home, "errors"), "utf8")).includes("sk-in-a-trace"), false, "no trace there");
+	});
+
+	it("drops a shell that ran too long whole: a descendant of another process group holding its output stops printing", async () => {
+		const pidFile = join(home, "pid");
+		const slow = join(home, "slow.sh");
+		// The descendant leaves the shell's process group (the kill misses it) and keeps the output pipe, printing on.
+		await writeFile(
+			slow,
+			`#!/bin/sh\nperl -e 'setpgrp(0, 0); open(my $f, ">", "${pidFile}"); print $f $$; close $f; $| = 1; while (1) { print "x"; select(undef, undef, undef, 0.05) }' &\nsleep 30\n`,
+		);
+		await chmod(slow, 0o755);
+		await assert.rejects(runShell(slow, [], { env: { PATH: process.env.PATH }, cwd: home }), {
+			message: "shell-env: the login shell took too long",
+		});
+		const pid = Number(await readFile(pidFile, "utf8"));
+		// Its pipe destroyed, its next write fails (EPIPE, SIGPIPE): it ends.
+		await eventually(
+			async () => {
+				try {
+					process.kill(pid, 0);
+					return true;
+				} catch {
+					return false;
+				}
+			},
+			(alive) => !alive,
+		);
 	});
 
 	it("kills a shell that runs too long, with a fixed text", async () => {
