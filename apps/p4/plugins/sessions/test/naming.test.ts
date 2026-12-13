@@ -280,7 +280,11 @@ describe("in the coding app", { skip: BROWSER_SKIP }, () => {
 			const field = `[data-coding-start-composer] [data-message]`;
 			await browser.wait(`document.querySelector(${JSON.stringify(field)}) !== null`);
 			await browser.wait(`document.querySelector("[data-sessions-first-login]") === null`);
+			// Typed once the screen is still: its place and machine pills come as they load and move the field, so a click
+			// to focus it before then can miss it and the words go nowhere (as coding's start-composer test types).
+			await browser.settled(field);
 			await browser.type(field, "Ship the  rail\nto everyone");
+			await browser.wait(`document.querySelector(${JSON.stringify(field)}).textContent.includes("to everyone")`);
 			await browser.click("[data-coding-start-composer] [data-composer-send]");
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
 			const session = await browser.evaluate<string>(`location.pathname.split("/").at(-1)`);
