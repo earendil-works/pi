@@ -207,6 +207,7 @@ export function registerResource(wrapper: AnyHeld, held: AnyHeld): void {
 }
 
 /** The reference `held` was made of (`useAction`'s resource). */
-export function resourceOf(held: AnyHeld): object | undefined {
-	return resources.get(held);
+export function resourceOf(held: AnyHeld): object {
+	// Every `Held` is filed at its making (`heldOf`, a wrapper by `registerResource`).
+	return resources.get(held)!;
 }
