@@ -281,6 +281,15 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/code-block.test.tsx`],
 		fails: "a context line reads as the new side has it",
 	},
+	{
+		rule: "a written file's chip is named as the tools write it, a leading `@` kept",
+		file: `${T}/coding-cards.tsx`,
+		find: "<PathChip path={path} />",
+		replace: '<PathChip label={path.replace(/^@/, "")} path={path} />',
+		// The result after the answer, with the files plugin's chip and File pane, in a browser.
+		tests: ["plugins/files/test/pane.test.ts"],
+		fails: "@@会議",
+	},
 ];
 
 await mutate(MUTATIONS);

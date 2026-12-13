@@ -35,7 +35,7 @@ describe("a tool card's path", () => {
 		assert.equal(fullPath("../x/./y", "/home/anna"), "/home/x/y");
 	});
 
-	// ERNDL-1783: a write card links to the file the write made, whose name is never rewritten.
+	// A write card links to the file the write made, whose name is never rewritten.
 	it("is as the coding tools write it: `@` and Unicode spaces kept, a file URL's path", () => {
 		assert.equal(fullPath("@types/global.d.ts", "/home/anna/webshop"), "/home/anna/webshop/@types/global.d.ts");
 		assert.equal(fullPath("会議\u3000メモ.md", "/home/anna"), "/home/anna/会議\u3000メモ.md");

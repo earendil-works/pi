@@ -39,7 +39,7 @@ function FileResult({ call }: { readonly call: ToolCall }) {
 	const path = pathOf(call) ?? "";
 	return (
 		<div className={styles.result}>
-			<PathChip label={path} path={path} />
+			<PathChip path={path} />
 			{call.status === "done" ? <FilePreview path={path} session={call.session} /> : null}
 		</div>
 	);

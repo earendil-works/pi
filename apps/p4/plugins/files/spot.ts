@@ -23,17 +23,17 @@ export const filesRoute: RouteShape<FilesSpot | undefined> = {
 };
 
 /**
- * Path `path` as a tool's call names it, full: as the coding tools write it (as written, a leading `@` and Unicode
- * spaces kept; a `file://` URL as its path), as it is when full, else in `folder` (a session's location), its `.` and
+ * Path `path` as a tool's call names it, full: as the coding tools place it (as written, a leading `@` and Unicode
+ * spaces kept, a `file://` URL as its path), as it is when full, else in `folder` (a session's location), its `.` and
  * `..` resolved; none for a relative path without a folder, or one from a home folder (`~`), which only the machine
  * knows.
  */
 export function fullPath(path: string, folder: string | undefined): string | undefined {
-	const spelled = urlPath(path);
-	if (spelled.startsWith("~")) return undefined;
-	if (!spelled.startsWith("/") && folder === undefined) return undefined;
+	const named = urlPath(path);
+	if (named.startsWith("~")) return undefined;
+	if (!named.startsWith("/") && folder === undefined) return undefined;
 	const names: string[] = [];
-	const joined = spelled.startsWith("/") ? spelled : [folder, spelled].join("/");
+	const joined = named.startsWith("/") ? named : [folder, named].join("/");
 	for (const name of joined.split("/")) {
 		if (name === "" || name === ".") continue;
 		if (name === "..") names.pop();

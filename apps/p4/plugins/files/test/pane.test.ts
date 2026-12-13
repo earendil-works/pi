@@ -98,17 +98,22 @@ async function framedPage(w: FilesWorld, name: string): Promise<string | undefin
 }
 
 /**
- * A turn that wrote two files, `notes.md` (made here: a write's file exists) and `a.txt`, then answered.
+ * A turn that wrote two files, `notes.md` and `MEMO` (`@会議　メモ.md`: a leading `@` and U+3000, which the tools keep
+ * in the name), each made here (a write's file exists), then answered.
  */
 async function written(w: FilesWorld): Promise<void> {
 	await writeFile(join(w.dir, "notes.md"), "# Notes");
+	await writeFile(join(w.dir, MEMO), "memo line");
 	await w.page.server.host.root(async (ctx) => {
 		const answer = await ctx.get(TranscriptAnswer, { session: w.session });
 		await answer.call({ tool: "write", what: "notes", path: "notes.md", result: "Wrote notes.md" }, ctx);
-		await answer.call({ tool: "write", what: "a", path: "a.txt", result: "Wrote a.txt" }, ctx);
+		await answer.call({ tool: "write", what: "memo", path: MEMO, result: `Wrote ${MEMO}` }, ctx);
 		await answer.answer({ text: "Done." }, ctx);
 	}, context);
 }
+
+/** The second written file: its name as the tool's call wrote it (in the address, percent-encoded). */
+const MEMO = "@会議\u3000メモ.md";
 
 /** The results after the answer once both files' chips show: the heading's words, then each chip's. */
 async function results(w: FilesWorld): Promise<string[]> {
@@ -120,7 +125,7 @@ async function results(w: FilesWorld): Promise<string[]> {
 	);
 }
 
-/** The second written file's chip, `a.txt` (the heading comes first). */
+/** The second written file's chip, `MEMO` (the heading comes first). */
 const SECOND_CHIP = `[data-transcript-results] > :nth-child(3) [data-mention-open="pi.files.file"]`;
 
 /** DevTools' frame tree, as far as `framedPage` reads it. */
@@ -426,12 +431,12 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			const { page } = w;
 			await written(w);
 			await page.open(address(w.path));
-			assert.deepEqual(await results(w), ["Wrote 2 files", "@notes.md", "@a.txt"]);
+			assert.deepEqual(await results(w), ["Wrote 2 files", "@notes.md", `@${MEMO}`]);
 			await page.browser.settled("[data-transcript-results]");
 			await page.browser.screenshot(join(SHOTS, "files-results.png"));
 			await page.browser.click(SECOND_CHIP);
-			await at(page, address(w.path, piece(w, join(w.dir, "a.txt"), FILE)));
-			await text(w, "first line");
+			await at(page, address(w.path, piece(w, join(w.dir, MEMO), FILE).map(encodeURIComponent)));
+			await text(w, "memo line");
 			await page.browser.back();
 			await at(page, address(w.path));
 			noErrors(w);
@@ -628,12 +633,12 @@ describe("the Files pane on a phone", { skip: BROWSER_SKIP }, () => {
 			const { page } = w;
 			await written(w);
 			await page.open(address(w.path));
-			assert.deepEqual(await results(w), ["Wrote 2 files", "@notes.md", "@a.txt"]);
+			assert.deepEqual(await results(w), ["Wrote 2 files", "@notes.md", `@${MEMO}`]);
 			await page.browser.settled("[data-transcript-results]");
 			await page.browser.screenshot(join(SHOTS, "files-results-phone.png"));
 			await page.browser.click(SECOND_CHIP);
-			await at(page, address(w.path, piece(w, join(w.dir, "a.txt"), FILE)));
-			await text(w, "first line");
+			await at(page, address(w.path, piece(w, join(w.dir, MEMO), FILE).map(encodeURIComponent)));
+			await text(w, "memo line");
 			await page.browser.back();
 			await at(page, address(w.path));
 			noErrors(w);
