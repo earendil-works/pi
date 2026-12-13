@@ -3206,8 +3206,8 @@ const PEOPLE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1592 a place's Delete shows the place above it",
 		file: "plugins/things/workspace-settings.tsx",
-		find: 'if (parent !== null) links.open({ kind: "workspace", workspace: parent });',
-		replace: "",
+		find: 'links.open({ kind: "workspace", workspace: parent });',
+		replace: "{}",
 		tests: ["plugins/things/test/settings-manage.test.ts"],
 	},
 	{
