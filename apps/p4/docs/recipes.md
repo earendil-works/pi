@@ -3024,8 +3024,8 @@ them).
 
 - A tick taken back between two calls refuses the second: give the agents a lower role on the server between two
   scripts (`plugins/notes/test/worker.test.ts`, "refuse a write ...").
-- Only a script through code mode catches a tool that drops `structuredOutput` (the types require the schema, not the
-  value).
+- The type check catches a tool that drops `structuredOutput` on a success or answers a value of another shape;
+  only a script through code mode catches an extra field, which Durable refuses for a closed `obj`.
 
 With an agent on a faux model, from any plugin's tests (`/v1/testing` only): `testHarness(t, { plugins }, ctx)` runs
 the session's worker in the test's process, linked to a `testServer` that loads your plugin and `TEST_MODEL_PROVIDER`.

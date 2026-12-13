@@ -997,7 +997,7 @@ What a part may return (all optional):
 | Field | Meaning |
 |---|---|
 | `description`, `instructions` | the kind's namespace line and its longer how-to (`describeNamespace`); the harness names the namespace (`agentKind`) |
-| `tools` | tools (`defineTool`), each with `direct?`, `scope?: "main"`, and `structuredOutputSchema` unless direct (code mode, below) |
+| `tools` | tools (`defineTool`), each with `direct?`, `scope?: "main"`, and `structuredOutputSchema` (its value answered on every success) unless direct (code mode, below) |
 | `namespaces` | namespaces declared besides the tools' (Durable's `ToolNamespace`, an MCP server's): one marked `pending` lets a script call its tools before they are listed, the call waiting for them |
 | `prompt` | prompt sections (`PromptSection` or an array: Durable's `{ key, render }`, rendered at each request) |
 | `hooks` | Durable hooks (`hook(ToolTask, { beforeTool })`, ...), in the kind's extension only while a thing of the kind is held (a part called with none installs none), compared by identity like the tools: approvals and policies, section 12 |
@@ -1239,11 +1239,23 @@ session's logins. No `tool_search` is installed.
   nearest coding tools thing doesn't switch off (its `disabled`, read through the agents' Use), marks them `direct:
   true`, and refuses a call once that thing's reference no longer grants Use or switches the tool off (a call already
   running finishes).
-- **Values for scripts:** a tool behind code mode must declare `structuredOutputSchema` (the type of `HarnessTool`
-  requires the schema, not the returned value) and return `structuredOutput` (`answered(value)` gives both); a
-  successful answer without it makes the script's call reject ("Tool … returned no structuredOutput"). So a script
-  gets the tool's answer as a value (`pi__notes__notes__add`: `{ note }`);
-  `output` stays the model's text. A tool with no real output schema (an MCP server's tool, a skill's text) declares
+- **Values for scripts:** a tool behind code mode must declare `structuredOutputSchema` and return `structuredOutput`
+  on every success (`answered(value)` gives both). The types hold both: `defineTool` infers the value's type from the
+  schema and its `execute` answers a `CodeModeReply` (`/v1/worker/harness`): a success carries that value, an error
+  result (`isError: true`) may (Durable checks one it carries against the schema), a park (`{ kind: "sleep" }`,
+  `{ kind: "wait" }`) carries none. A success without it, or with a value of another shape, fails the type check:
+
+  ```ts
+  structuredOutputSchema: obj({ note: NoteId }),
+  execute: async () => answered({ note }),                                 // ok, as is { output, structuredOutput: { note } }
+  execute: async () => ({ output: [{ type: "text", text: "added" }] }),    // fails the check: no value
+  execute: async () => ({ output: [...], isError: true }),                 // ok: an error result
+  ```
+
+  At run time Durable checks the value against the schema (an extra field, which the types let through, fails a
+  closed `obj` there); a successful answer without it makes the script's call reject ("Tool … returned no
+  structuredOutput"), for a write after its effect. So a script gets the tool's answer as a value
+  (`pi__notes__notes__add`: `{ note }`); `output` stays the model's text. A tool with no real output schema (an MCP server's tool, a skill's text) declares
   `str()` and returns its text as `structuredOutput` on success; an error result leaves `structuredOutput` out, so the
   script's call rejects with the result's text (with a value, a schema tool's error result resolves, as `bash`'s `{
   exitCode }` does). A direct tool may leave the schema out. One exception, stated: `HarnessPlugins` takes Durable's
@@ -1256,7 +1268,7 @@ session's logins. No `tool_search` is installed.
 - **`scope: "main"`** (top-level conversations only) holds for nested calls: a script in a subagent can't call a
   main-only tool. The tool refuses when it runs, after the call's `beforeTool` hooks (section 12).
 - `defineTool` from `/v1/worker/harness` is the harness's: Durable's, typed with p4's `direct?` and `scope?`
-  (`HarnessTool`).
+  (`HarnessTool`), and, behind code mode, with its result typed by its output schema (`CodeModeReply`).
 
 ### Who sent an input
 

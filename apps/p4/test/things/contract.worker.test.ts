@@ -1,14 +1,15 @@
 // The things layer's worker contract (`contract.worker.ts`, target §6), its types: `defineTool` takes `direct` and
 // `scope` and infers `args` from `parameters`; a declaration without `direct` is a `CodeModeTool` and must declare
-// `structuredOutputSchema`, one with `direct: true` is a `DirectTool` and need not; neither takes `deferred` or
-// `callers`; a part's tools are checked the same way. The cases are type checks
-// (`npm run check` fails when one breaks); each also runs, so a renamed export fails here too.
+// `structuredOutputSchema` and answer its value on every success (error results and parks may leave it out), one with
+// `direct: true` is a `DirectTool` and need not; neither takes `deferred` or `callers`; a part's tools are checked the
+// same way. The cases are type checks (`npm run check` fails when one breaks); each also runs, so a renamed export fails
+// here too.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { obj, str } from "@earendil-works/p4/v1";
+import { int, obj, str } from "@earendil-works/p4/v1";
 import type { CodeModeTool, DirectTool, HarnessPart } from "@earendil-works/p4/v1/worker/harness";
-import { defineTool } from "@earendil-works/p4/v1/worker/harness";
+import { answered, defineTool } from "@earendil-works/p4/v1/worker/harness";
 
 /** A tool's answer for the cases. */
 const answer = async (text: string) => ({ output: [{ type: "text" as const, text }], structuredOutput: text });
@@ -97,7 +98,7 @@ describe("defineTool", () => {
 			// @ts-expect-error the harness gives `callers` (no overload takes a direct tool with them).
 			direct: true,
 			callers: ["tools"],
-			execute: async () => ({ output: [] }),
+			execute: async () => answer(""),
 		});
 		defineTool({
 			name: "pi__notes__notes__list",
@@ -110,6 +111,89 @@ describe("defineTool", () => {
 		});
 	});
 
+	it("requires the schema's value on a successful result", () => {
+		const item = { name: "pi__probe__probe__add", description: "Adds.", parameters: obj({ n: int() }) };
+		const ok = defineTool({
+			...item,
+			structuredOutputSchema: obj({ item: str() }),
+			execute: async () => answered({ item: "a" }),
+		});
+		defineTool({
+			...item,
+			structuredOutputSchema: obj({ item: str() }),
+			execute: async () => ({ output: [], structuredOutput: { item: "a" } }),
+		});
+		defineTool({
+			...item,
+			structuredOutputSchema: obj({ item: str() }),
+			// @ts-expect-error the value is of the schema's type.
+			execute: async () => answered({ item: 42 }),
+		});
+		defineTool({
+			...item,
+			structuredOutputSchema: obj({ item: str() }),
+			// @ts-expect-error the value is of the schema's type, also in a literal.
+			execute: async () => ({ output: [], structuredOutput: { item: 42 } }),
+		});
+		defineTool({
+			...item,
+			structuredOutputSchema: obj({ item: str() }),
+			// @ts-expect-error `isError: false` is a success: it carries the value.
+			execute: async () => ({ output: [], isError: false }),
+		});
+		defineTool({
+			...item,
+			structuredOutputSchema: obj({ item: str() }),
+			// @ts-expect-error a result that may be a success (`isError` a boolean) carries the value.
+			execute: async ({ n }) => ({ output: [], isError: n > 1 }),
+		});
+		assert.equal(ok.name, "pi__probe__probe__add");
+	});
+
+	it("refuses Astra's schema-only tool: a schema declared, its value never answered", () => {
+		// The server and worker review's probe: it compiled, and code mode failed it at run time, after its work.
+		defineTool({
+			name: "schema-only",
+			description: "Negative typing probe.",
+			parameters: obj({}),
+			structuredOutputSchema: obj({ item: str() }),
+			replay: "safe",
+			// @ts-expect-error a successful result of a tool with a schema carries its value.
+			execute: async () => ({ output: [{ type: "text", text: "done" }] }),
+		});
+	});
+
+	it("lets error results and parks leave the value out", () => {
+		const item = {
+			name: "pi__probe__probe__add",
+			description: "Adds.",
+			parameters: obj({ n: int() }),
+			structuredOutputSchema: obj({ item: str() }),
+		};
+		defineTool({ ...item, execute: async () => ({ output: [{ type: "text", text: "no" }], isError: true }) });
+		defineTool({ ...item, execute: async () => ({ output: [], isError: true, structuredOutput: { item: "a" } }) });
+		defineTool({
+			...item,
+			// @ts-expect-error an error result's value is checked against the schema too.
+			execute: async () => ({ output: [], isError: true, structuredOutput: { item: 1 } }),
+		});
+		defineTool({
+			...item,
+			execute: async ({ n }) => ({ output: [], isError: n > 1, structuredOutput: { item: "a" } }),
+		});
+		defineTool({ ...item, execute: async () => ({ kind: "sleep", until: 1 }) });
+		defineTool({ ...item, execute: async () => ({ kind: "wait", on: [], policy: "allSettled" }) });
+		const mixed = defineTool({
+			...item,
+			execute: async ({ n }) => {
+				if (n < 0) return { output: [{ type: "text", text: "negative" }], isError: true };
+				if (n === 0) return { kind: "sleep", until: 1 };
+				return answered({ item: String(n) });
+			},
+		});
+		assert.equal(mixed.name, "pi__probe__probe__add");
+	});
+
 	it("checks a part's tools the same way", () => {
 		const part: HarnessPart = {
 			tools: [
@@ -120,9 +204,17 @@ describe("defineTool", () => {
 					parameters: obj({}),
 					execute: async () => answer(""),
 				},
+				// @ts-expect-error a part's tool behind code mode answers a value on success.
+				{
+					name: "pi__notes__notes__read",
+					description: "Reads.",
+					parameters: obj({}),
+					structuredOutputSchema: str(),
+					execute: async () => ({ output: [] }),
+				},
 				{ name: "read", description: "Reads.", parameters: obj({}), direct: true, execute: async () => answer("") },
 			],
 		};
-		assert.equal(part.tools?.length, 2);
+		assert.equal(part.tools?.length, 3);
 	});
 });

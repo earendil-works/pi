@@ -254,8 +254,10 @@ with a note after it.
   [ERNDL-1597 Chord: schema helpers take field descriptions, so tools explain their fields to the model](https://linear.app/earendil/issue/ERNDL-1597),
   which moves descriptions into Chord's helpers.
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
-  (`answered(value)` gives both; `HarnessTool`'s type requires the schema, not the value); `output` is the model's text.
-  A text-only tool declares `str()`.
+  on every success (`answered(value)` gives both); `output` is the model's text. A text-only tool declares `str()`.
+  `defineTool` types the value by the schema (`CodeModeReply`): a success without it, or with a value of another
+  shape, fails the type check; an error result (`isError: true`) and a park may leave it out. The types check the
+  value's shape; an extra field compiles and Durable rejects it at run time for a closed `obj`.
 - **Replay.** Reads set `replay: "safe"`; writes keep Durable's default (`"unsafe"`): a restart answers them
   `interrupted` instead of running them twice. A write whose call must outlive a restart is replay safe with its own
   idempotency, memoized before its effect (`api.memo`): the control plugin's `pi__control__plugins__restart` memoizes
@@ -442,11 +444,11 @@ await edit.add(args, ctx).catch((error) => reportGone(thing, error)); // or let 
 ```
 
 **Text where a script wants a value.** A tool with a `structuredOutputSchema` that answers without
-`structuredOutput` (its text alone) makes the script's call reject: "Tool … returned no structuredOutput". The type
-requires the schema, not the returned value.
+`structuredOutput` (its text alone) would make the script's call reject ("Tool … returned no structuredOutput"), for
+a write after its effect; `defineTool`'s type refuses it.
 
 ```ts
-// wrong: the script's call rejects
+// wrong: fails the type check (and would reject the script's call)
 return { output: [{ type: "text", text: JSON.stringify(rows) }] };
 // right: both, from one value
 return answered(rows);
