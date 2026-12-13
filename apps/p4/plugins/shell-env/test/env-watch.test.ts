@@ -2,23 +2,23 @@
 // links and settle timer all the test's): the first read tells every followed variable, a new one is read at once; a
 // watched file's event waits for the settle time, compares, and reads again only when a stamp changed, telling only
 // what changed; a file that changed while the shell ran reads again, and so does a read of files watched for the first
-// time (verified against their first stamps), at most once in a row (a startup that writes a watched file itself
-// settles); another file's event in the folder (a history file's, after every command) costs a name compare only; a
-// linked dotfile's target folder is watched too; a file watched itself where the platform asks (macOS) has its watch
-// dropped at a change and started again by the comparison; a folder's watch is kept when a read names more of its
-// files; a missing folder is watched through its nearest existing parent, and watched itself once made; a watched
-// folder that went traces again. Nothing runs on a clock: no interval anywhere in the plugin, no timer or stamp without
-// an event. Failures: a folder's watch that can't start or breaks starts over once (every watch closed, read and
-// watched anew), and a second failure stops following, told once with why, logged in one line (folder and code, never a
-// value); a first read that fails starts over the same way; a shell that is not read stops at once. Windows' registry:
-// a helper starts after the first read, each line it prints reads once, its end starts over once, a second end stops;
-// it is stopped with the watch. Close ends the watches, the helper and the timer, and a read under way tells nothing
-// after it. On this machine, a folder's real watch (`fs.watch`) tells an entry's change, a missing folder as missing,
-// and its folder removed, or made again at its path, as gone (each once the watch is live: on macOS a folder's watch
-// misses what changed before); on macOS a file's own watch tells a change written right after it started, and an
-// editor's replacement by a rename; no file is watched itself elsewhere, nor a folder or a missing file; a folder's
-// stamp is its entries' names (nothing below it read); a pipe's stamp is nothing, never read (a read of one may never
-// end), also one the path became after its check.
+// time (verified against their first stamps), not again for a file that changed during the last read too (a startup
+// that writes a watched file itself settles; an edit during a verifying read still reads); another file's event in the
+// folder (a history file's, after every command) costs a name compare only; a linked dotfile's target folder is watched
+// too; a file watched itself where the platform asks (macOS) has its watch dropped at a change and started again by the
+// comparison; a folder's watch is kept when a read names more of its files; a missing folder is watched through its
+// nearest existing parent, and watched itself once made; a watched folder that went traces again. Nothing runs on a
+// clock: no interval anywhere in the plugin, no timer or stamp without an event. Failures: a folder's watch that can't
+// start or breaks starts over once (every watch closed, read and watched anew), and a second failure stops following,
+// told once with why, logged in one line (folder and code, never a value); a first read that fails starts over the same
+// way; a shell that is not read stops at once. Windows' registry: a helper starts after the first read, each line it
+// prints reads once, its end starts over once, a second end stops; it is stopped with the watch. Close ends the
+// watches, the helper and the timer, and a read under way tells nothing after it. On this machine, a folder's real
+// watch (`fs.watch`) tells an entry's change, a missing folder as missing, and its folder removed, or made again at its
+// path, as gone (each once the watch is live: on macOS a folder's watch misses what changed before); on macOS a file's
+// own watch tells a change written right after it started, and an editor's replacement by a rename; no file is watched
+// itself elsewhere, nor a folder or a missing file; a folder's stamp is its entries' names (nothing below it read); a
+// pipe's stamp is nothing, never read (a read of one may never end), also one the path became after its check.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -312,7 +312,30 @@ describe("watching the startup files", () => {
 		watch.close();
 	});
 
-	it("reads again at most once in a row for a file changed while the shell ran: a startup writing its own file settles", async () => {
+	it("reads again for an edit during the verifying read: a newly dirty file is never taken for the startup's own write", async () => {
+		m.stamps.set("/home/ann/.zshrc", "1");
+		let reads = 0;
+		m.answer = () => shell({ OPENAI_API_KEY: reads++ < 2 ? "sk-old" : "sk-new" });
+		const watch = watching();
+		const gate = Promise.withResolvers<void>();
+		// The first read runs; the verifying one waits while the person edits the file.
+		const first = m.deps.read;
+		let count = 0;
+		(m.deps as { read: typeof first }).read = async (names) => {
+			if (++count === 2) await gate.promise;
+			return first(names);
+		};
+		watch.follow(new Set(["OPENAI_API_KEY"]));
+		await drained();
+		m.stamps.set("/home/ann/.zshrc", "2");
+		gate.resolve();
+		await drained();
+		assert.equal(m.reads, 3, "the edit during the verifying read reads again");
+		assert.deepEqual(m.told.at(-1), ["OPENAI_API_KEY", "sk-new"]);
+		watch.close();
+	});
+
+	it("reads again for a file changed while the shell ran, not when it changed during the last read too: a startup writing its own file settles", async () => {
 		m.stamps.set("/home/ann/.config/fish/fish_variables", "0");
 		const fish = () => shell({ OPENAI_API_KEY: "sk-1" }, ["/home/ann/.config/fish/fish_variables"]);
 		m.answer = () => {
@@ -323,10 +346,10 @@ describe("watching the startup files", () => {
 		const watch = watching();
 		watch.follow(new Set(["OPENAI_API_KEY"]));
 		await drained();
-		assert.equal(m.reads, 2, "the first read, then the one that verifies it, which writes again: no more");
+		assert.equal(m.reads, 3, "the first read, the one verifying it, one for the write seen then: no more");
 		watch.follow(new Set(["OPENAI_API_KEY", "GEMINI_API_KEY"]));
 		await drained();
-		assert.equal(m.reads, 4, "the read that saw its own write, then one more, then none");
+		assert.equal(m.reads, 4, "the startup's own write again: no more");
 		m.folders.get("/home/ann/.config/fish")?.onEvent({ kind: "change", name: "fish_variables" });
 		settle();
 		await drained();
@@ -335,7 +358,7 @@ describe("watching the startup files", () => {
 		m.folders.get("/home/ann/.config/fish")?.onEvent({ kind: "change", name: "fish_variables" });
 		settle();
 		await drained();
-		assert.equal(m.reads, 6, "a later change reads again, once more for the write it saw, then settles");
+		assert.equal(m.reads, 5, "a later change reads again; its own write again reads nothing more");
 		watch.close();
 	});
 

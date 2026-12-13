@@ -1,11 +1,12 @@
 // Reading the login shell's environment (`login-shell-env.ts`): each shell run as it must be (zsh with its source
-// trace, its files absolute, bash untraced, an interactive login shell first, a login shell when that fails; the server's started with a
-// minimal environment, so its own exports mask no startup file), values alone read untraced, only the variables asked
-// for written back, through private files (never the shell's output), a run whose command never ran failing; the files to watch from zsh's trace (never a pipe
-// under `/proc` or `/dev`, which `source <(…)` traces) and each shell's own and fish's files and folders (each `*.fish`
-// snippet of `conf.d` a file), never Linux's session environment; nushell not run; Windows' registry, the user's over
-// the system's, with `%VAR%` expanded, a user key that failed to read failing the read; and a real `/bin/sh` reading a
-// startup file, one logging its output getting no value, killed when it runs too long, dropped whole (a descendant holding its output stops printing); a real zsh
+// trace, its files absolute, bash untraced, an interactive login shell first, a login shell when that fails; the
+// server's started with a minimal environment, so its own exports mask no startup file), values alone read untraced,
+// only the variables asked for written back, through private files (never the shell's output), a run whose command
+// never ran failing; the files to watch from zsh's trace (never a pipe under `/proc` or `/dev`, which `source <(…)`
+// traces) and each shell's own and fish's files and folders (each `*.fish` snippet of `conf.d` a file), never Linux's
+// session environment; nushell not run; Windows' registry, the user's over the system's, with `%VAR%` expanded, a user
+// key that failed to read failing the read; and a real `/bin/sh` reading a startup file, one logging its output getting
+// no value, killed when it runs too long, dropped whole (a descendant holding its output stops printing); a real zsh
 // and bash reading a value from `source <(…)`, watching no pipe; a real bash startup file sending its errors to a file,
 // which gets no expanded value.
 

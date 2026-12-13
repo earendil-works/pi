@@ -123,11 +123,10 @@ export class EnvWatch {
 	/** A watched folder went: the next comparison reads again whatever the stamps say. */
 	#retrace = false;
 	/**
-	 * The last read was a read again, for a file that changed while the shell ran or one watched for the first time:
-	 * one more such read reads nothing, as a startup that writes one of its own files (fish's `set -U`, zsh's
-	 * `compinit`) changes it at every read.
+	 * The files that changed while the last read's shell ran: one changing again during the next read is the startup's
+	 * own write (fish's `set -U`, zsh's `compinit` change theirs at every read) and reads nothing more.
 	 */
-	#rereadForChange = false;
+	#changedLast: ReadonlySet<string> = new Set();
 	#busy = false;
 	/** Closed by its owner, or stopped by a second failure: nothing runs or is told after. */
 	#ended = false;
@@ -187,8 +186,9 @@ export class EnvWatch {
 	 * One read: watches what it named, then tells what changed. A file of the last read that changed while the shell
 	 * ran (its stamp before the read differs from the one after) reads again: the shell may have read it before the
 	 * change; so does a file watched for the first time (the first read's every file), whose stamp came after the shell
-	 * read it. Never twice in a row: a startup that writes a watched file itself would read for good. The stamps after
-	 * the second read hold the startup's own write, so a change after it still reads again through its event.
+	 * read it. A file that changed during the last read too is not read again for: a startup that writes a watched file
+	 * itself would read for good; the stamps after the read hold its write, so a change after it still reads again
+	 * through its event, and any other file's change during a read still reads again.
 	 */
 	async #readOnce(): Promise<void> {
 		const names = this.#names;
@@ -223,15 +223,19 @@ export class EnvWatch {
 					return;
 				}
 				this.#stamps = watched.stamps;
-				const changed = [...before].some(
-					([path, stamp]) => this.#stamps.has(path) && this.#stamps.get(path) !== stamp,
+				const changed = new Set(
+					[...before]
+						.filter(([path, stamp]) => this.#stamps.has(path) && this.#stamps.get(path) !== stamp)
+						.map(([path]) => path),
 				);
 				// A path first watched now was read by the shell before its stamp: changed in between, the stamp holds
 				// the new content and the read the old value, so one read against these stamps verifies it.
 				const discovered = [...this.#stamps.keys()].some((path) => !before.has(path));
-				const again = (changed || discovered) && !this.#rereadForChange;
-				this.#rereadForChange = again;
-				if (again) this.#wantRead = true;
+				// A file that changed during this read and not during the last is newly dirty: read again. One that
+				// changed during both is the startup writing it.
+				const dirty = [...changed].some((path) => !this.#changedLast.has(path));
+				this.#changedLast = changed;
+				if (discovered || dirty) this.#wantRead = true;
 				break;
 			}
 		}
@@ -401,6 +405,7 @@ export class EnvWatch {
 		this.#retried = true;
 		this.#traced = undefined;
 		this.#stamps = new Map();
+		this.#changedLast = new Set();
 		this.#schedule("read");
 	}
 
