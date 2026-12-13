@@ -16,7 +16,7 @@
 // held only while the feed is held with Send (so asking never starts a worker the feed hadn't).
 
 import { Composer as ElanorComposer } from "@earendil-works/elanor-react";
-import type { Context, SessionId } from "@earendil-works/p4/v1";
+import { type Context, type SessionId, uuidv7 } from "@earendil-works/p4/v1";
 import type { ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
 import { Mentions, type MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
@@ -32,6 +32,7 @@ import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import {
 	type RefObject,
 	useCallback,
+	useEffect,
 	useImperativeHandle,
 	useMemo,
 	useRef,
@@ -56,6 +57,9 @@ import { useSliceSubscribe } from "./transcript-context.ts";
 
 /** A hold reading no member: `Mentions` has none. */
 const NO_READ = [] as const;
+
+/** What the composer's following of the model listens with: nothing, it only keeps the model following. */
+const FOLLOW = (): void => {};
 
 /** What the composer reads of the session's agent thing: the choices, the session's model, the main one. */
 const COMPOSER_READ = ["settings", "model", "main"] as const;
@@ -85,7 +89,8 @@ function Wired(
 	},
 ) {
 	const { model, feed, sender, session, conversation } = props;
-	useSyncExternalStore(model.subscribe, () => model.state());
+	// The conversation's model follows its view while the composer shows (its live slices: `busy`, the figures).
+	useEffect(() => model.subscribe(FOLLOW), [model]);
 	const busy = useSyncExternalStore(useSliceSubscribe(model.live, "busy"), () => model.live.get("busy"));
 	// The session's own agent thing, held once per page with its choices.
 	const hold = useSessionAgent(session, COMPOSER_READ);
@@ -172,7 +177,7 @@ function Wired(
 			// An archived subagent is restored before it gets the message (a refused restore sends nothing).
 			if (restore?.kind === "archived") await restore.archive.archiveAgent({ conversation, archived: false }, ctx);
 			// The send's request id (the worker drops a repeat of it), no stored id.
-			return sender.submit({ parts: [...parts], whenBusy, requestId: crypto.randomUUID() }, ctx);
+			return sender.submit({ parts: [...parts], whenBusy, requestId: uuidv7() }, ctx);
 		},
 		[sender, restore, conversation],
 	);
