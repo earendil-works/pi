@@ -1,7 +1,7 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the tools plugin's rules (ERNDL-1268, ERNDL-1503):
 // the coding tools kind's declaration, its server, its harness part, its Settings part and its make step; a written
-// file's result named as the file (browser: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`); a script's file call named by its
-// tool's summary.
+// file's result named as the file (browser: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), only for a write that made its
+// file; a script's write named by its tool's subject, a read by its arguments.
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/tools/test/mutations.ts
 
@@ -292,20 +292,36 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "@@会議",
 	},
 	{
-		rule: "a settled script's file call is named by its tool's summary",
+		rule: "a settled script's write is named by its subject, over its arguments",
 		file: `${T}/coding-words.ts`,
-		find: 'const path = call.args.kind === "object" ? stringArg(call, "path") : call.summary?.path;',
-		replace: 'const path = call.args.kind === "object" ? stringArg(call, "path") : undefined;',
+		find: 'const path = call.subject === undefined ? stringArg(call, "path") : call.subject?.path;',
+		replace: 'const path = stringArg(call, "path") ?? call.subject?.path;',
 		tests: [`${T}/test/coding-words.test.ts`],
-		fails: "named by its summary's path",
+		fails: "the subject over the request",
 	},
 	{
-		rule: "a call's whole arguments name its file, never a summary",
+		rule: "a write listed without a subject names no file",
 		file: `${T}/coding-words.ts`,
-		find: 'const path = call.args.kind === "object" ? stringArg(call, "path") : call.summary?.path;',
-		replace: 'const path = call.summary?.path ?? stringArg(call, "path");',
+		find: 'const path = call.subject === undefined ? stringArg(call, "path") : call.subject?.path;',
+		replace: 'const path = call.subject?.path ?? stringArg(call, "path");',
 		tests: [`${T}/test/coding-words.test.ts`],
-		fails: "whole arguments name the file",
+		fails: "names a settled script's write by its subject's path",
+	},
+	{
+		rule: "a read is named by its arguments, never a subject",
+		file: `${T}/coding-words.ts`,
+		find: 'describe: (call) => ({ label: fileLabel(readPath(call), "read", "cardRead") }),',
+		replace: 'describe: (call) => ({ label: fileLabel(targetOf(call), "read", "cardRead") }),',
+		tests: [`${T}/test/coding-words.test.ts`],
+		fails: "a read by its arguments",
+	},
+	{
+		rule: "the write card's result only for a write that didn't fail or end unrun",
+		file: `${T}/coding-cards.tsx`,
+		find: 'hasResult: (call) => (targetOf(call) === undefined || UNMADE.has(call.status) ? false : "after"),',
+		replace: 'hasResult: (call) => (targetOf(call) === undefined ? false : "after"),',
+		tests: [`${T}/test/file-result.test.tsx`],
+		fails: "refused",
 	},
 ];
 

@@ -79,28 +79,28 @@ export function commandErrors(call: ToolCall): string | undefined {
  * file's language.
  */
 export const readWords: CodingWords = {
-	describe: (call) => ({ label: fileLabel(call, "read", "cardRead") }),
-	running: (call) => fileLabel(call, "read", "cardReading"),
-	description: (call) => fileFailure(call) ?? linesOf(call) ?? pathOf(call),
+	describe: (call) => ({ label: fileLabel(readPath(call), "read", "cardRead") }),
+	running: (call) => fileLabel(readPath(call), "read", "cardReading"),
+	description: (call) => fileFailure(call, readPath(call)) ?? linesOf(call) ?? readPath(call),
 	summary: (count) => ({ message: messages.message("readFiles", count), count }),
 	// Its path is its description, what it read its output.
 	input: () => null,
-	outputLanguage: (call) => fileLanguage(call),
+	outputLanguage: (call) => fileLanguage(readPath(call)),
 };
 
 /** write's words: "Wrote" the file's name, described by its path. Its step shows its content (`file-details.tsx`). */
 export const writeWords: CodingWords = {
-	describe: (call) => ({ label: fileLabel(call, "edit", "cardWrote") }),
-	running: (call) => fileLabel(call, "edit", "cardWriting"),
-	description: (call) => fileFailure(call) ?? pathOf(call),
+	describe: (call) => ({ label: fileLabel(targetOf(call), "edit", "cardWrote") }),
+	running: (call) => fileLabel(targetOf(call), "edit", "cardWriting"),
+	description: (call) => fileFailure(call, targetOf(call)) ?? targetOf(call),
 	summary: (count) => ({ message: messages.message("wroteFiles", count), count }),
 };
 
 /** edit's words: "Edited" the file's name, described by its path. Its step shows its changes (`file-details.tsx`). */
 export const editWords: CodingWords = {
-	describe: (call) => ({ label: fileLabel(call, "edit", "cardEdited") }),
-	running: (call) => fileLabel(call, "edit", "cardEditing"),
-	description: (call) => fileFailure(call) ?? pathOf(call),
+	describe: (call) => ({ label: fileLabel(targetOf(call), "edit", "cardEdited") }),
+	running: (call) => fileLabel(targetOf(call), "edit", "cardEditing"),
+	description: (call) => fileFailure(call, targetOf(call)) ?? targetOf(call),
 	summary: (count) => ({ message: messages.message("editedFiles", count), count }),
 };
 
@@ -108,7 +108,7 @@ export const editWords: CodingWords = {
 export function writtenContent(call: ToolCall): StepCode | undefined {
 	const content = stringArg(call, "content");
 	if (content === undefined) return undefined;
-	const language = fileLanguage(call);
+	const language = fileLanguage(targetOf(call));
 	return language === undefined ? { code: content } : { code: content, language };
 }
 
@@ -121,7 +121,7 @@ export type Changes = StepCode & { readonly diff?: DiffForm };
  * as such, as they are (JSON).
  */
 export function editChanges(call: ToolCall): Changes | undefined {
-	const language = fileLanguage(call);
+	const language = fileLanguage(targetOf(call));
 	const changed = changedOf(call);
 	if (changed !== undefined)
 		return { code: changed, diff: "numbered", ...(language === undefined ? {} : { language }) };
@@ -188,25 +188,22 @@ const FILE_ERRORS: readonly { readonly match: RegExp; readonly key: "noSuchFile"
 	{ match: /^EISDIR:|\bError code: is_directory\.$/, key: "isFolder" },
 ];
 
-/** A failed file tool's line: a known error in the card's words with the call's path, else its first line. */
-function fileFailure(call: ToolCall): MessageData | string | undefined {
+/** A failed file tool's line: a known error in the card's words with the file's `path`, else its first line. */
+function fileFailure(call: ToolCall, path: string | undefined): MessageData | string | undefined {
 	const line = failureLine(call);
 	const error = call.diagnostics.findLast((each) => each.severity === "error")?.message.trim();
-	const path = pathOf(call);
 	if (line === undefined || error === undefined || path === undefined) return line;
 	const known = FILE_ERRORS.find((each) => each.match.test(error));
 	return known === undefined ? line : messages.message(known.key, path);
 }
 
-/** A file tool's label: `verb` with the file's name (its path's last part). */
+/** A file tool's label: `verb` with the file's name (its `path`'s last part). */
 function fileLabel(
-	call: CardCall,
+	path: string | undefined,
 	kind: Label["kind"],
 	verb: "cardRead" | "cardReading" | "cardWrote" | "cardWriting" | "cardEdited" | "cardEditing",
 ): Label {
-	const name = pathOf(call)
-		?.split("/")
-		.findLast((part) => part !== "");
+	const name = path?.split("/").findLast((part) => part !== "");
 	return { kind, verb: messages.message(verb), ...(name === undefined ? {} : { object: name }) };
 }
 
@@ -275,19 +272,25 @@ export function commandOf(call: CardCall): string {
 	return stringArg(call, "command") ?? "";
 }
 
-/** The language of the file a call names, by its name (`codeLanguage`); none without a path. */
-function fileLanguage(call: CardCall): string | undefined {
-	const path = pathOf(call);
+/** The language of a file by its name (`codeLanguage`); none without a path. */
+function fileLanguage(path: string | undefined): string | undefined {
 	return path === undefined ? undefined : codeLanguage(path);
 }
 
+/** The file a read reads: its `path` argument, none when empty (Durable's `read` keeps no subject). */
+function readPath(call: CardCall): string | undefined {
+	const path = stringArg(call, "path");
+	return path === "" ? undefined : path;
+}
+
 /**
- * The file a call names: its `path` argument when its arguments are whole, else (a settled script's call, its arguments
- * cut) the path its tool's summary kept (Durable's `write` and `edit` keep `{ path }`); a model's or a stored value: a
- * trust boundary, so only a non-empty text.
+ * The file a write or an edit acts on: a settled script's call's by its tool's subject (`subject`, Durable's `{ path }`:
+ * the recorded intent, over `args`, the script's request), none when its list kept none (a script stored before
+ * subjects existed); any other call's by its `path` argument. A model's or a stored value: a trust boundary, so only a
+ * non-empty text.
  */
-export function pathOf(call: CardCall): string | undefined {
-	const path = call.args.kind === "object" ? stringArg(call, "path") : call.summary?.path;
+export function targetOf(call: CardCall): string | undefined {
+	const path = call.subject === undefined ? stringArg(call, "path") : call.subject?.path;
 	return typeof path === "string" && path !== "" ? path : undefined;
 }
 

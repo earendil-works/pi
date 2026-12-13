@@ -5,8 +5,8 @@
 // file's name, their descriptions (a failure's first line, a missing or refused file or a folder in their words as This
 // device and pi-env's daemon word them, never matched inside a path, else a read's lines, else the path); a write's
 // content in its language, an edit's changes (Durable's diff once done, else the replacements read as Durable's edit
-// reads its arguments, else the arguments), a failure's error; a settled script's file call named by its tool's
-// summary where its arguments are cut; and each tool's summary.
+// reads its arguments, else the arguments), a failure's error; a settled script's write or edit named by its tool's
+// subject (none for one listed without), a read by its arguments; and each tool's summary.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -213,21 +213,27 @@ describe("write's card", () => {
 		assert.equal(writeWords.summary!(1).message.key, "wroteFiles");
 	});
 
-	it("names a settled script's write by its summary's path, its arguments cut; one listed before summaries by its verb", () => {
+	it("names a settled script's write by its subject's path, over its arguments; one listed without a subject by its verb", () => {
 		const cut = { ...call("write", {}), args: { kind: "cut", text: '{"content":"a long te...' } } as const;
-		const scripted = { ...cut, summary: { path: "out/from-script.txt" } };
+		const scripted = { ...cut, subject: { path: "out/from-script.txt" } };
 		const label = writeWords.describe!(scripted).label;
-		assert.deepEqual([label.verb.key, label.object], ["cardWrote", "from-script.txt"], "named by its summary's path");
+		assert.deepEqual([label.verb.key, label.object], ["cardWrote", "from-script.txt"], "named by its subject's path");
 		assert.equal(writeWords.description!(scripted), "out/from-script.txt");
-		assert.equal(writeWords.describe!(cut).label.object, undefined);
-		// A stored value: a summary path that isn't text names nothing.
-		assert.equal(writeWords.describe!({ ...cut, summary: { path: 3 } }).label.object, undefined);
-		// Whole arguments are the call's own: a summary never stands in for them.
-		assert.equal(
-			writeWords.description!({ ...call("write", { path: "a.ts" }), summary: { path: "b.ts" } }),
-			"a.ts",
-			"whole arguments name the file",
-		);
+		// The script asked for one file, a hook made it write another: the subject is what it wrote.
+		const rewritten = { ...call("write", { path: "requested.txt", content: "x" }), subject: { path: "actual.txt" } };
+		assert.equal(writeWords.description!(rewritten), "actual.txt", "the subject over the request");
+		// A script stored before subjects existed: its list kept none, so no file is named, also with whole arguments.
+		assert.equal(writeWords.describe!({ ...cut, subject: null }).label.object, undefined);
+		assert.equal(writeWords.description!({ ...call("write", { path: "a.ts" }), subject: null }), undefined);
+		// A stored value: a subject path that isn't text names nothing.
+		assert.equal(writeWords.describe!({ ...cut, subject: { path: 3 } }).label.object, undefined);
+		// A call of the run (no subject at all) is named by its arguments.
+		assert.equal(writeWords.description!(call("write", { path: "a.ts" })), "a.ts");
+	});
+
+	it("names a script's read by its arguments: a read keeps no subject", () => {
+		const read = { ...call("read", { path: "src/a.ts" }), subject: null };
+		assert.equal(readWords.describe!(read).label.object, "a.ts", "a read by its arguments");
 	});
 
 	it("shows the content in the file's language by its name, none for a name that names none", () => {

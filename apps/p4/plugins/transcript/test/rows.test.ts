@@ -9,7 +9,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
+import { ids } from "@earendil-works/p4/v1/testing";
 import type { EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
+import type { NestedCall } from "../contract.web.ts";
 import { RowCache } from "../row-cache.ts";
 import {
 	afterKey,
@@ -441,6 +443,17 @@ describe("an answer's thinking", () => {
 	});
 });
 
+/** A settled script's call `toolCall` of `write`, as `resultPlacement` builds it. */
+const written = (toolCall: string): NestedCall => ({
+	name: "write",
+	args: { kind: "cut", text: "{…" },
+	status: "done",
+	session: ids.session("s"),
+	toolCall,
+	depth: 1,
+	subject: { path: "a.txt" },
+});
+
 describe("results for the reader", () => {
 	/** `c1`'s result shows after the turn's answer, `c3`'s in place: the rest none. */
 	const placed: ResultPlacement = {
@@ -480,15 +493,16 @@ describe("results for the reader", () => {
 		];
 		const scripted = (listed: readonly string[]): ResultPlacement => ({
 			of: (each) => (each.toolCall === "c1" || each.toolCall === "c4" ? "after" : false),
-			nested: (each) =>
-				each.name === "codemode" ? listed.map((at) => ({ toolCall: `${each.toolCall}/${at}`, name: "write" })) : [],
+			nested: (each) => (each.name === "codemode" ? listed.map((at) => written(`${each.toolCall}/${at}`)) : []),
 		});
 		const cache = new RowCache<Row>();
 		const calls = new CallCache();
 		const rows = committedRows(items, cache, calls, NONE, scripted(["c1", "c2"]), 2);
 		const results = rows.at(-1) as Extract<Row, { kind: "results" }>;
 		assert.deepEqual(
-			results.results.map((each) => (each.kind === "call" ? each.call.toolCall : `${each.toolCall} ${each.name}`)),
+			results.results.map((each) =>
+				each.kind === "call" ? each.call.toolCall : `${each.nested.toolCall} ${each.nested.name}`,
+			),
 			["c1", "s1/c1 write", "s1/c2 write", "c4"],
 			"a script's calls at its place, in order",
 		);
@@ -507,7 +521,7 @@ describe("results for the reader", () => {
 		];
 		const placement: ResultPlacement = {
 			of: () => false,
-			nested: (each) => (each.name === "codemode" ? [{ toolCall: "s1/c1", name: "write" }] : []),
+			nested: (each) => (each.name === "codemode" ? [written("s1/c1")] : []),
 		};
 		const rows = committedRows(items, new RowCache(), new CallCache(), NONE, placement, 4);
 		assert.deepEqual(kinds(rows), ["edge", "user", "step", "answer", "results"]);

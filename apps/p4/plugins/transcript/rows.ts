@@ -21,6 +21,7 @@ import { INPUT_ENTRY, type InputAuthor, inputAuthor } from "@earendil-works/p4/v
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import { CODEMODE_TOOL } from "./cards.ts";
 import { answerOf, entryTime } from "./content.ts";
+import type { NestedCall } from "./contract.web.ts";
 import type { Detail } from "./detail.ts";
 import type { LiveSlices } from "./live-store.ts";
 import type { RowCache } from "./row-cache.ts";
@@ -73,14 +74,14 @@ export function thoughtId(at: number): string {
 export type ResultPlacement = {
 	/** Where `call`'s result shows (its card's `hasResult`): after its turn's answer, in place, or nowhere. */
 	readonly of: (call: CallRef) => "after" | "inline" | false;
-	/** Settled script `call`'s calls whose results show after its turn's answer, in order: each call's id and tool. */
-	readonly nested: (call: CallRef) => readonly { readonly toolCall: string; readonly name: string }[];
+	/** Settled script `call`'s calls whose results show after its turn's answer, in order, as their cards get them. */
+	readonly nested: (call: CallRef) => readonly NestedCall[];
 };
 
-/** A result for the reader: a call's own, or settled script `call`'s call `toolCall` (of tool `name`). */
+/** A result for the reader: a call's own, or settled script `call`'s call `nested`, built once with the rows. */
 export type ResultRef =
 	| { readonly kind: "call"; readonly call: CallRef }
-	| { readonly kind: "nested"; readonly call: CallRef; readonly toolCall: string; readonly name: string };
+	| { readonly kind: "nested"; readonly call: CallRef; readonly nested: NestedCall };
 
 /** What a marker row marks: the context compacted, handed off or begun anew, or a run stopped. */
 export type MarkerKind = "compacted" | "handoff" | "reset" | "stopped";
@@ -450,8 +451,7 @@ class Activity {
 			this.#results(`r:${call.toolCall}`, [{ kind: "call", call }], "inline");
 		}
 		if (call.kind === "call") {
-			for (const { toolCall, name } of this.#placement.nested(call))
-				this.#after.push({ kind: "nested", call, toolCall, name });
+			for (const nested of this.#placement.nested(call)) this.#after.push({ kind: "nested", call, nested });
 		}
 		const shown = this.#shownCalls(call);
 		if (shown.length === 0) return;
@@ -511,7 +511,7 @@ class Activity {
 	 */
 	#results(key: string, results: readonly ResultRef[], placed: "after" | "inline"): void {
 		const inputs = results.flatMap((result) =>
-			result.kind === "call" ? [result.call] : [result.call, result.toolCall],
+			result.kind === "call" ? [result.call] : [result.call, result.nested.toolCall],
 		);
 		this.#rows.push(this.#cache.row(key, inputs, () => ({ kind: "results", key, results, placed })));
 	}

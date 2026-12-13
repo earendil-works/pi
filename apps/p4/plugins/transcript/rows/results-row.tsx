@@ -9,8 +9,8 @@
 import { Text } from "@earendil-works/elanor-react";
 import { useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
-import { activityWords, callStatus, nestedToolCall, toolCallOf } from "../cards.ts";
-import { ToolCards } from "../contract.web.ts";
+import { activityWords, nestedToolCall, toolCallOf } from "../cards.ts";
+import { type NestedCall, ToolCards } from "../contract.web.ts";
 import { messages } from "../messages.ts";
 import type { CallRef, ResultRef } from "../rows.ts";
 import { useCallStatus, useLiveSlice, useTranscript } from "../transcript-context.ts";
@@ -25,7 +25,7 @@ export function ResultsRow({ results, inline }: { readonly results: readonly Res
 				result.kind === "call" ? (
 					<Result key={result.call.toolCall} call={result.call} inline={inline} />
 				) : (
-					<NestedResult key={result.toolCall} call={result.call} toolCall={result.toolCall} name={result.name} />
+					<NestedResult key={result.nested.toolCall} nested={result.nested} />
 				),
 			)}
 		</div>
@@ -39,7 +39,7 @@ function Heading({ results }: { readonly results: readonly ResultRef[] }) {
 	const cards = useRegistry(ToolCards);
 	// A script's call counts under its own tool, as a call of the run.
 	const calls = results.map((result) =>
-		result.kind === "call" ? result.call : { kind: "call" as const, name: result.name },
+		result.kind === "call" ? result.call : { kind: "call" as const, name: result.nested.name },
 	);
 	const words = activityWords(
 		calls,
@@ -66,16 +66,12 @@ function Result({ call, inline }: { readonly call: CallRef; readonly inline: boo
 	return Card === undefined ? null : <Card call={tool} inline={inline} />;
 }
 
-/** Settled script `call`'s call `toolCall` (of tool `name`): its result by its tool's card, from the script's list. */
-function NestedResult(props: { readonly call: CallRef; readonly toolCall: string; readonly name: string }) {
-	const { call, toolCall, name } = props;
-	const { session } = useTranscript();
-	const Card = useRegistry(ToolCards)?.get(name)?.value.card.result;
-	const tool = useMemo(() => {
-		const nested = toolCallOf(call, undefined, undefined, callStatus(call, undefined, false), session).calls?.find(
-			(each) => each.toolCall === toolCall,
-		);
-		return nested === undefined ? undefined : nestedToolCall(nested);
-	}, [call, session, toolCall]);
-	return Card === undefined || tool === undefined ? null : <Card call={tool} inline={false} />;
+/**
+ * A settled script's call `nested` (built once with the rows, `resultPlacement`): its result by its tool's card, as a
+ * call of the run.
+ */
+function NestedResult({ nested }: { readonly nested: NestedCall }) {
+	const Card = useRegistry(ToolCards)?.get(nested.name)?.value.card.result;
+	const tool = useMemo(() => nestedToolCall(nested), [nested]);
+	return Card === undefined ? null : <Card call={tool} inline={false} />;
 }

@@ -329,10 +329,12 @@ export type CardCall = {
 	 */
 	readonly turn?: InputAuthor;
 	/**
-	 * A settled script's call: what its tool's `summarize()` kept of it (a file tool's `{ path }`), whole where `args`
-	 * is cut; absent for any other call, a tool without one, and a script stored before summaries existed.
+	 * A settled script's call: what it acted on, as its tool's `subject()` kept it from the call's final arguments (a file
+	 * tool's `{ path }`, authoritative over `args`, which are the script's request and may be cut); `null` when the
+	 * script's list kept none (a tool without one, a script stored before subjects existed). Absent for any other call (a
+	 * call of the run, a running script's call), whose `args` are what it runs with.
 	 */
-	readonly summary?: JsonObject;
+	readonly subject?: JsonObject | null;
 };
 
 /** An image a call's result shows: a reference, its bytes loaded when drawn. */

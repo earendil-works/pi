@@ -6,7 +6,7 @@
 // view's composer only with Send; a side entry's route of one type from the entry to its host, parsed by its own shape;
 // an opened step's lines (nothing after a card's own part, Waiting whatever draws, pictures counting as output); a
 // turn's results under their heading (none in place), the cards' summaries joined, a settled script's calls' among them
-// by their cards and tools' summaries; `PathChip` the path's chip.
+// by their cards and tools' subjects; `PathChip` the path's chip.
 // `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
@@ -277,8 +277,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "only code mode's result lists nested calls",
 		file: `${T}/cards.ts`,
-		find: "call.name === CODEMODE_TOOL\n",
-		replace: "true\n",
+		find: "if (call.name !== CODEMODE_TOOL || call.result === undefined) return undefined;",
+		replace: "if (call.result === undefined) return undefined;",
 		tests: [`${T}/test/cards.test.ts`],
 	},
 	{
@@ -687,7 +687,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a settled script's calls' results show after the answer at its place",
 		file: `${T}/rows.ts`,
-		find: '\t\t\tfor (const { toolCall, name } of this.#placement.nested(call))\n\t\t\t\tthis.#after.push({ kind: "nested", call, toolCall, name });',
+		find: 'for (const nested of this.#placement.nested(call)) this.#after.push({ kind: "nested", call, nested });',
 		replace: "",
 		tests: [`${T}/test/rows.test.ts`],
 		fails: "a script's calls at its place, in order",
@@ -695,7 +695,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a results row is the same while each script's call is",
 		file: `${T}/rows.ts`,
-		find: 'result.kind === "call" ? [result.call] : [result.call, result.toolCall],',
+		find: 'result.kind === "call" ? [result.call] : [result.call, result.nested.toolCall],',
 		replace: "[result.call],",
 		tests: [`${T}/test/rows.test.ts`],
 		fails: "another script's call: another row",
@@ -717,17 +717,17 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "only the calls their cards show a result of",
 	},
 	{
-		rule: "a settled script's call has its tool's summary",
+		rule: "a settled script's call has its tool's subject, null when its list kept none",
 		file: `${T}/cards.ts`,
-		find: "\t\t...(listed.summary === undefined ? {} : { summary: listed.summary }),\n",
-		replace: "",
+		find: "subject: listed.subject ?? null,",
+		replace: "subject: listed.subject,",
 		tests: [`${T}/test/cards.test.ts`],
-		fails: "the listed summary, passed on",
+		fails: "a settled script's call whose list kept none: null",
 	},
 	{
 		rule: "a script's call counts under its own tool in the results' heading",
 		file: `${T}/rows/results-row.tsx`,
-		find: '{ kind: "call" as const, name: result.name }',
+		find: '{ kind: "call" as const, name: result.nested.name }',
 		replace: '{ kind: "call" as const, name: "codemode" }',
 		tests: [`${T}/test/results-row.test.tsx`],
 		fails: "Made 2 charts",

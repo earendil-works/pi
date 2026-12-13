@@ -7,7 +7,7 @@
 // with them; the activity row's words from the cards' summaries and the generic words (also for a call known only by
 // its result); where a call's result shows: nowhere without a `Result`, after the answer by default, else as its card's
 // `hasResult` says, given the call as it ended (pending while it runs); a settled script's calls with their tools'
-// summaries, and which of them show a result (a card's `Result` and `hasResult`, standalone tools left out).
+// subjects, and which of them show a result (a card's `Result` and `hasResult`, standalone tools left out).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -123,10 +123,10 @@ describe("a call's fields", () => {
 		assert.deepEqual(settled.args, { kind: "object", value: { command: "ls" } });
 	});
 
-	it("a settled script's call has its tool's summary, also as a call of the run; one listed before summaries none", () => {
+	it("a settled script's call has its tool's subject, also as a call of the run; one listed before subjects null", () => {
 		const listed = {
 			calls: [
-				{ id: 1, name: "write", args: '{"content":"long…', status: "ok", summary: { path: "from-script.txt" } },
+				{ id: 1, name: "write", args: '{"content":"long…', status: "ok", subject: { path: "from-script.txt" } },
 				{ id: 2, name: "write", args: '{"content":"older…', status: "ok" },
 			],
 		};
@@ -137,10 +137,9 @@ describe("a call's fields", () => {
 			"done",
 			ids.session("s1"),
 		);
-		assert.deepEqual(settled.calls?.[0]?.summary, { path: "from-script.txt" }, "the listed summary, passed on");
-		assert.equal(settled.calls?.[1]?.summary, undefined);
-		assert.ok(!Object.hasOwn(settled.calls![1]!, "summary"));
-		assert.deepEqual(nestedToolCall(settled.calls![0]!).summary, { path: "from-script.txt" });
+		assert.deepEqual(settled.calls?.[0]?.subject, { path: "from-script.txt" }, "the listed subject, passed on");
+		assert.equal(settled.calls?.[1]?.subject, null, "a settled script's call whose list kept none: null");
+		assert.deepEqual(nestedToolCall(settled.calls![0]!).subject, { path: "from-script.txt" });
 	});
 
 	// Astra, round 1 (must 6): a tool's JSON details with a field named `calls` crashed its card.
@@ -405,13 +404,13 @@ describe("where a call's result shows", () => {
 
 describe("which of a settled script's calls show a result", () => {
 	const Result = () => null;
-	/** A file card's: a result where its summary names a file (`write`), a standalone one (`open`), none for `read`. */
+	/** A file card's: a result where its subject names a file (`write`), a standalone one (`open`), none for `read`. */
 	const cards = new Map(
 		(
 			[
 				[
 					"write",
-					{ result: Result, hasResult: (each: ToolCall) => (each.summary?.path === undefined ? false : "inline") },
+					{ result: Result, hasResult: (each: ToolCall) => (each.subject?.path === undefined ? false : "inline") },
 				],
 				["open", { result: Result, standalone: true }],
 				["read", {}],
@@ -424,20 +423,20 @@ describe("which of a settled script's calls show a result", () => {
 		const placement = resultPlacement(cards, ids.session("s"));
 		const shown = placement.nested(
 			script([
-				{ id: 1, name: "write", args: "{…", status: "ok", summary: { path: "a.txt" } },
+				{ id: 1, name: "write", args: "{…", status: "ok", subject: { path: "a.txt" } },
 				{ id: 2, name: "read", args: '{"path":"b.txt"}', status: "ok" },
 				{ id: 3, name: "open", args: '{"thing":"t"}', status: "ok" },
 				{ id: 4, name: "write", args: "{…", status: "ok" },
-				{ id: 5, name: "write", args: "{…", status: "error", summary: { path: "c.txt" } },
+				{ id: 5, name: "write", args: "{…", status: "error", subject: { path: "c.txt" } },
 			]),
 		);
 		assert.deepEqual(
-			shown,
+			shown.map((each) => [each.toolCall, each.name, each.subject]),
 			[
-				{ toolCall: "c1/c1", name: "write" },
-				{ toolCall: "c1/c5", name: "write" },
+				["c1/c1", "write", { path: "a.txt" }],
+				["c1/c5", "write", { path: "c.txt" }],
 			],
-			"only the calls their cards show a result of",
+			"only the calls their cards show a result of, built as their cards get them",
 		);
 	});
 
