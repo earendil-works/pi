@@ -298,7 +298,7 @@ for (const [form, viewport] of [
 							await page.server.apply(context);
 							await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
 							await page.browser.evaluate(PAINTED);
-							assert.equal(await page.browser.evaluate(bar), "none");
+							assert.deepEqual(await page.browser.evaluate(bar), ["none", "none"]);
 							assert.equal(await mark(page, "drawing"), "none");
 						} else {
 							// Its own items gone either way; "piece": no route of its own any more, so `details` is none of its.
