@@ -7,7 +7,7 @@ import { thingMention } from "@earendil-works/p4/v1/web/mentions";
 import { NotesKind, NotesView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { NotesSettings } from "./notes-settings.tsx";
-import { NotesScreen } from "./notes-view.tsx";
+import { NOTES_READ, NotesScreen } from "./notes-view.tsx";
 import { notesPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
@@ -21,7 +21,7 @@ export default defineFacet((_host, self) => {
 				title: messages.message("view"),
 				area: "main",
 				View: NotesScreen,
-				follow: ["list"],
+				read: NOTES_READ,
 			},
 		],
 		Settings: NotesSettings,

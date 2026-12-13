@@ -1,7 +1,6 @@
 // The notes kind's Settings part (target §24): the notebook's order as a row, shown to a reader, changed by a writer
 // (unless the part is shown read-only), at once. Nothing without Read.
 
-import { withTicks } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	PickRow,
@@ -18,11 +17,11 @@ import { messages } from "./messages.ts";
 const ORDERS: readonly NotesOrder[] = ["newest", "oldest"];
 
 /** The Settings part: the order, which a caller with Write changes where the part isn't read-only. */
-export function NotesSettings({ ref, readOnly }: ThingSettingsProps<typeof NotesKind>) {
-	// `undefined` without Read; `set` without Write.
-	const order = useWatch(withTicks(ref, "read")?.order);
-	const set = readOnly ? undefined : withTicks(ref, "write");
-	const action = useAction();
+export function NotesSettings({ held, readOnly }: ThingSettingsProps<typeof NotesKind>) {
+	// `undefined` without Read (a member only some readers have: watched through its tick); `set` without Write.
+	const order = useWatch(held.can.read?.order);
+	const set = readOnly ? undefined : held.can.write;
+	const action = useAction(held);
 	const { t } = useMessages(messages);
 	if (order === undefined) return null;
 	return (
