@@ -12,7 +12,7 @@
 ### Fixed
 
 - Fixed Radius credentials being sent to another gateway than the one that issued them (after `PI_RADIUS_GATEWAY` changed, for example): refresh, request auth and the catalog refresh refuse such a credential with "Sign in to Radius again" before sending anything. Credentials without the field, from before, work as before and gain it at their next refresh
-- Fixed a cached Radius catalog of another gateway being restored, which could send the configured gateway's bearer to that catalog's `baseUrl`: the catalog is stored with its gateway and only the configured gateway's is restored. A catalog cached before, without a gateway, is discarded and fetched again
+- Fixed a cached Radius catalog of another gateway being restored, which could send the configured gateway's bearer to that catalog's `baseUrl`: the catalog is stored with its gateway and only the configured gateway's is restored. A catalog cached before without a gateway, also one a pre-ModelsStore credential carries (`gatewayConfig`), is discarded and fetched again
 - Fixed `Models.checkAuth()` and `getAvailable()` able to refresh an expired OAuth token, which checking must never do: for a provider with an API key and OAuth, the check read the credential a second time and could find an OAuth credential written after the first read ([#11692](https://github.com/earendil-works/pi/issues/11692))
 
 ## [1.10.0] - 2026-12-11
