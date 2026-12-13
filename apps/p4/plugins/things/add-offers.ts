@@ -160,6 +160,22 @@ export function offersOf(
 /** No Configuration part: nothing folded here, or a search. */
 const NO_CHOICES: readonly ThingChoice[] = [];
 
+/**
+ * The kinds an interface's step lists: the offered thing kinds implementing `name` that `recommended` doesn't show, by
+ * title (as `offersOf` counts them for the interface's row, read again from the offers as they are now).
+ */
+export function interfaceOffers(
+	offers: readonly Offer[],
+	recommended: readonly KindName[],
+	name: KindName,
+): readonly Offer[] {
+	return offers
+		.filter((offer) => offer.makes === "thing" && offer.implements === name && !recommended.includes(offer.kind))
+		.map((offer) => ({ offer, key: foldName(offer.title) }))
+		.sort((a, b) => compare(a.key, b.key))
+		.map(({ offer }) => offer);
+}
+
 /** Appends `offer` to `groups`' own array for `key` (made at its first offer): one push, no copy per insertion. */
 function appended(groups: Map<KindName, Offer[]>, key: KindName, offer: Offer): void {
 	const group = groups.get(key);

@@ -52,7 +52,7 @@ import {
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isFolded, type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
+import { interfaceOffers, isFolded, type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import makeStyles from "./make-step.module.css";
@@ -70,6 +70,9 @@ export type AddStart = { readonly kind: KindName; readonly overrides?: ThingId }
  * coding app's own Session, opening its start screen in place).
  */
 export type AddInstead = ReadonlyMap<KindName, (workspace: WorkspaceId) => void>;
+
+/** An interface's row picked: its name and heading; its kinds are read from the offers as they are now. */
+type Group = { readonly name: KindName; readonly title: string };
 
 /** The add sheet of `workspace` (see the file's head). */
 export function AddThing({
@@ -180,8 +183,9 @@ function Steps({
 		if (open === undefined) setChosen(offer);
 		else open(workspace);
 	};
-	// The interface row picked in More, its kinds the step shown (and the one a make step's back returns to).
-	const [group, setGroup] = useState<Extract<ThingChoice, { readonly kind: "interface" }> | undefined>(undefined);
+	// The interface row picked in More (its name and heading), its kinds the step shown, as `offers` lists them now (and
+	// the step a make step's back returns to).
+	const [group, setGroup] = useState<Group | undefined>(undefined);
 	// The search's words and whether Configuration is open, kept across the steps.
 	const [query, setQuery] = useState("");
 	const [unfolded, setUnfolded] = useState(false);
@@ -217,7 +221,17 @@ function Steps({
 		);
 	// Not offered yet (`makes` and the kinds view come a moment after the sheet), or not to this reader here.
 	if (start !== undefined) return offers === undefined ? null : <p className={styles.faded}>{t("notOffered")}</p>;
-	if (group !== undefined) return <GroupStep back={() => setGroup(undefined)} group={group} onChoose={choose} />;
+	if (group !== undefined)
+		return (
+			<GroupStep
+				back={() => setGroup(undefined)}
+				group={group}
+				kind={kind}
+				offers={offers}
+				onChoose={choose}
+				workspace={workspace}
+			/>
+		);
 	return (
 		<Choices
 			kind={kind}
@@ -256,7 +270,7 @@ function Choices({
 	readonly unfolded: boolean;
 	readonly onFold: () => void;
 	readonly onChoose: (offer: Offer) => void;
-	readonly onGroup: (group: Extract<ThingChoice, { readonly kind: "interface" }>) => void;
+	readonly onGroup: (group: Group) => void;
 }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
@@ -376,7 +390,7 @@ function GroupRow({
 	readonly group: Extract<ThingChoice, { readonly kind: "interface" }>;
 	readonly Icon: ComponentType;
 	readonly marked: boolean;
-	readonly onGroup: (group: Extract<ThingChoice, { readonly kind: "interface" }>) => void;
+	readonly onGroup: (group: Group) => void;
 }) {
 	const { t } = useMessages(page);
 	return (
@@ -390,18 +404,27 @@ function GroupRow({
 			}
 			Icon={Icon}
 			name={group.title}
-			onChoose={() => onGroup(group)}
+			onChoose={() => onGroup({ name: group.name, title: group.title })}
 		/>
 	);
 }
 
-/** An interface's step: its back control to the list, its heading, then its kinds by title, each naming its plugin. */
+/**
+ * An interface's step: its back control to the list, its heading, then its kinds by title, each naming its plugin: the
+ * kinds `offers` lists of it now that Recommended doesn't show, as the interface's row counted them.
+ */
 function GroupStep({
+	workspace,
+	kind,
 	group,
+	offers,
 	back,
 	onChoose,
 }: {
-	readonly group: Extract<ThingChoice, { readonly kind: "interface" }>;
+	readonly workspace: WorkspaceId;
+	readonly kind: ListKind | undefined;
+	readonly group: Group;
+	readonly offers: readonly Offer[] | undefined;
 	readonly back: () => void;
 	readonly onChoose: (offer: Offer) => void;
 }) {
@@ -409,6 +432,11 @@ function GroupStep({
 	const text = useMessageText();
 	const titles = useRegistry(PluginTitles);
 	const icon = useKindIcon();
+	const recommended = useRecommended(workspace, kind);
+	const kinds = useMemo(
+		() => interfaceOffers(offers ?? [], recommended ?? [], group.name),
+		[offers, recommended, group.name],
+	);
 	return (
 		<Stack align="stretch" data-things-interface-step={group.name} gap="medium">
 			<div>
@@ -418,7 +446,7 @@ function GroupStep({
 			</div>
 			<Heading level={4}>{group.title}</Heading>
 			<ChoiceList>
-				{group.offers.map((offer) => {
+				{kinds.map((offer) => {
 					const plugin = titles?.get(offer.plugin)?.title;
 					return (
 						<OfferRow
@@ -569,18 +597,24 @@ function MakeStep({
 	);
 	const [state, setState] = useState<MakeState<unknown>>(WAITING);
 	const blocked = make === undefined || action.pending || madeAlready;
-	const run = (input: unknown) =>
-		action.run(async (ctx) => {
+	// This step's refusal: the sheet's one action is every step's, so a refusal of another step never shows here.
+	const [refusal, setRefusal] = useState<string | undefined>(undefined);
+	const run = async (input: unknown) => {
+		setRefusal(undefined);
+		const result = await action.run(async (ctx) => {
 			if (make === undefined) return;
 			const args = { kind: offer.kind, name: name.trim(), input };
 			if (offer.makes === "workspace")
 				onAdded({ kind: "workspace", workspace: (await make.makeWorkspace(args, ctx)).workspace });
 			else onAdded({ kind: "thing", thing: (await make.makeThing(args, ctx)).thing });
 		});
-	// A kind without a make form: made once, as soon as the make tick is in.
+		if (result.kind === "failed") setRefusal(result.error);
+	};
+	// A kind without a make form: made once, as soon as nothing holds Make (the make tick in, no make of the sheet's
+	// out, none succeeded).
 	const atOnce = useRef(false);
 	useEffect(() => {
-		if (form !== false || make === undefined || atOnce.current) return;
+		if (form !== false || blocked || atOnce.current) return;
 		atOnce.current = true;
 		run({});
 	});
@@ -628,7 +662,7 @@ function MakeStep({
 				/>
 			) : null}
 			<div className={makeStyles.foot} data-narrow={narrow ? "" : undefined}>
-				<ErrorLine text={action.error} />
+				<ErrorLine text={refusal} />
 				{missing === undefined ? null : (
 					<Text className={makeStyles.missing} data-things-make-missing="">
 						{missing}
