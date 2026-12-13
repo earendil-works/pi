@@ -16,7 +16,7 @@ import {
 	useOverriddenStart,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { SkillsKind, TemplatesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { Switches } from "./offered.ts";
@@ -36,11 +36,11 @@ export type SwitchesLook = {
 	};
 };
 
-/** The two switches, as Read gives them; `undefined` until both are in. */
+/** The two switches, as Read gives them; `undefined` until both are in. One object while both stay. */
 export function useSwitches(read: ReadOf<SwitchesKind> | undefined): Switches | undefined {
 	const user = useWatch(read?.user);
 	const project = useWatch(read?.project);
-	return user === undefined || project === undefined ? undefined : { user, project };
+	return useMemo(() => (user === undefined || project === undefined ? undefined : { user, project }), [user, project]);
 }
 
 /** What a new thing starts with when it overrides none: both switches on. */

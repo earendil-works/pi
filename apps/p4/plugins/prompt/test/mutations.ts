@@ -536,6 +536,20 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/prompt/test/agents-files-session.test.ts"],
 		fails: "the nearer setting's line",
 	},
+	{
+		rule: "the switches' hook answers one object while both switches stay",
+		file: `${P}/switches-form.tsx`,
+		find: "return useMemo(() => (user === undefined || project === undefined ? undefined : { user, project }), [user, project]);",
+		replace: "return user === undefined || project === undefined ? undefined : { user, project };",
+		tests: [`${P}/test/switches-form.test.tsx`],
+	},
+	{
+		rule: "a skill's row takes its fields: one skill changing draws its row alone",
+		file: `${P}/skills-form.tsx`,
+		find: "const SkillRow = memo(function SkillRow({",
+		replace: "const SkillRow = (function SkillRow({",
+		tests: [`${P}/test/skills-form.test.tsx`],
+	},
 ];
 
 await mutate(MUTATIONS);
