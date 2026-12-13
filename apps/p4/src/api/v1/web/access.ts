@@ -61,6 +61,9 @@ export type ValueOf<C extends Contract, M extends StateName<C>> = string extends
  */
 export type Read<C extends Contract> = readonly StateName<C>[];
 
+/** A read set naming nothing: the base's holders that read no member. */
+export const NO_READ = [] as const;
+
 /** The values of the members `R` names. */
 export type ReadData<C extends Contract, R extends Read<C>> = { readonly [M in R[number]]: ValueOf<C, M> };
 

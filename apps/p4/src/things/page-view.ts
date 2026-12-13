@@ -42,6 +42,7 @@ import {
 	useRoute,
 } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { NO_READ } from "../api/v1/web/access.ts";
 import { answerCache } from "../api/v1/web/answer-cache.ts";
 import { type Face, targetPath, useAddress } from "../api/v1/web/route.ts";
 import { type AppPick, appNamed, arrivalOf, pickApp, pickHomeApp } from "./app-order.ts";
@@ -339,9 +340,6 @@ function shownOf(decided: Decided): PageShown {
 }
 
 const LOADING = { kind: "loading" } as const;
-
-/** A read set naming nothing. */
-const NO_READ = [] as const;
 
 /** What the page reads of the install's default. */
 const APP = ["app"] as const;

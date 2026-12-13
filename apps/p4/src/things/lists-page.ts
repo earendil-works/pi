@@ -25,6 +25,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { type Hold, type Read, useHeld, useScreenId } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useState } from "react";
+import { NO_READ } from "../api/v1/web/access.ts";
 import { answerCache } from "../api/v1/web/answer-cache.ts";
 import { NO_KIND } from "./contract.ts";
 import type { ThingInterface } from "./interface.ts";
@@ -278,9 +279,6 @@ const LIST = ["list"] as const;
 
 /** What `useLocate` reads. */
 const LOCATED = ["located"] as const;
-
-/** A hold reading no member. */
-const NO_READ = [] as const;
 
 /** The whole list objects of `lists.ts`: each has a `list` member of all its rows, given by no tick. */
 type WholeContract =

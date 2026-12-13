@@ -10,6 +10,7 @@
 import type { ThingId, TickName, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Access } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
+import { NO_READ } from "../api/v1/web/access.ts";
 import type { AnyKind, IdOf } from "./kind.ts";
 import { useThing } from "./thing-page.ts";
 
@@ -47,6 +48,3 @@ export function useOverriddenStart<K extends AnyKind, T>(
 	else if (start === undefined && source === "denied") setStart(first);
 	return useMemo(() => ({ start, source }), [start, source]);
 }
-
-/** A hold reading no member: the form reads through `useValue`. */
-const NO_READ = [] as const;

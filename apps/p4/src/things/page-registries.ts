@@ -10,6 +10,7 @@
 
 import { defineFacet, type FacetHost, type FacetSelf, type P4Principal, Translations } from "@earendil-works/p4/v1";
 import { FolderIcon, useHeld } from "@earendil-works/p4/v1/web";
+import { NO_READ } from "../api/v1/web/access.ts";
 import { serveApps } from "./apps.ts";
 import { collectedByKey, collectedByPlugin } from "./collect.ts";
 import { DefaultApp } from "./default-app.ts";
@@ -76,6 +77,3 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 	workspacePage(self, Pi, { title: messages.message("root"), icon: FolderIcon });
 	self.contribute(Translations, messages.translations);
 }
-
-/** Nothing read: a hold kept for its readers. */
-const NO_READ = [] as const;

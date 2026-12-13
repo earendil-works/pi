@@ -369,10 +369,11 @@ function notReady(state: RefState, errorText: (error: unknown) => string): Hold<
 /** A state member as a hold reads it: its value now (throwing its own failure, or while it has none). */
 type Member = NativeWatchable<unknown> & { readonly value: unknown };
 
-const LOADING = { kind: "loading" } as const;
+/** Loading: one answer object for every hold that loads. */
+export const LOADING = { kind: "loading" } as const;
 
-/** Unavailable with no words: a read member the grant doesn't give. */
-const UNAVAILABLE = { kind: "unavailable", why: undefined } as const;
+/** Unavailable with no words (a read member the grant doesn't give, a denial with none). */
+export const UNAVAILABLE = { kind: "unavailable", why: undefined } as const;
 
 /** Unavailable by `error`: its message's words where it carries one (`messageOf`), else none. */
 function unavailableOf(error: unknown, errorText: (error: unknown) => string): Hold<Contract, Read<Contract>> {

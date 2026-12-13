@@ -9,6 +9,7 @@
 import type { Contract, KindName, MessageData, TableItem, ThingId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import { type Hold, type Target, useRegistry } from "@earendil-works/p4/v1/web";
 import { useCallback, useMemo } from "react";
+import { NO_READ } from "../api/v1/web/access.ts";
 import { useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
 import { locateOf } from "./path-rows.ts";
@@ -350,6 +351,3 @@ function ownViews(
 function choice(entry: { readonly id: ViewId; readonly title: MessageData }): ViewChoice {
 	return { kind: "view", view: entry.id, title: entry.title };
 }
-
-/** A read set naming nothing. */
-const NO_READ: readonly string[] = [];

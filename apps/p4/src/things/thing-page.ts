@@ -34,6 +34,7 @@ import {
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement, type ReactNode, useCallback } from "react";
+import { NO_READ } from "../api/v1/web/access.ts";
 import { useNamedHeld } from "../api/v1/web/held.ts";
 import { collect } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
@@ -41,7 +42,7 @@ import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
 import type { AnyKind, IdOf, InputOf, KindInfo } from "./kind.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { thingsPlugin } from "./plugin.ts";
-import { useThingAs } from "./thing-as-page.ts";
+import { KINDS_VIEW, useThingAs } from "./thing-as-page.ts";
 import { type HostedEntry, hostedEntry, type ViewOf, type WorkspaceEntry, type WorkspaceViewProps } from "./views.ts";
 import { Workspace, type WorkspaceKind } from "./workspace.ts";
 
@@ -307,9 +308,6 @@ export function thingPage<
 
 /** No view reading anything. */
 const NO_READS: ReadonlyMap<string, readonly string[]> = new Map();
-
-/** A read set naming nothing. */
-const NO_READ = [] as const;
 
 /**
  * Gives the add dialog the heading of plugin `title.plugin`'s kinds (`<plugin>Plugin.name`): its title and icon, also
@@ -579,9 +577,6 @@ export function useKindHeading(): (kind: KindName) => InterfaceHeading | undefin
 		[headings, kinds, interfaces],
 	);
 }
-
-/** What `useKindHeading` reads of the kinds' data. */
-const KINDS_VIEW = ["kinds", "interfaces"] as const;
 
 /**
  * What an interface-wide view gets: where the thing is seen from, the thing, the thing as the person reads it through
