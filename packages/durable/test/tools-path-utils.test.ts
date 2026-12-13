@@ -1,17 +1,20 @@
 // How the file tools place a model's path (`src/tools/path-utils.ts`), through `read`, `edit` and `write` on a real
 // directory: a name holding U+3000, U+00A0 or U+202F is read, edited and written as written, beside a sibling spelled
 // with a plain space; a plain space typed for a macOS screenshot's U+202F, or a no-break space typed for a plain one,
-// still finds the file; a write never rewrites the name; a read of nothing fails on the path as written.
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// still finds the file; a write never rewrites the name; a read of nothing fails on the path as written. Only the given
+// spelling is varied, each placed only once the ones before it named nothing, in order and once; an entry named as
+// written wins even when it can't be opened; an edit found by another spelling names that spelling.
+import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { ToolExecutionApi, ToolExecutionResult, ToolRegistration } from "@earendil-works/pi-durable";
 import { afterAll, describe, expect, it } from "vitest";
-import { FileError } from "../src/env/index.ts";
+import { type ExecutionEnv, err, FileError, ok } from "../src/env/index.ts";
 import { NodeExecutionEnv } from "../src/env/node.ts";
 import { createEditTool, createReadTool, createWriteTool } from "../src/tools/index.ts";
+import { resolveReadToolPath } from "../src/tools/path-utils.ts";
 
 const CJK = "会議\u3000メモ.md";
 const CJK_PLAIN = "会議 メモ.md";
@@ -122,5 +125,147 @@ describe("a write", () => {
 		await run(createWriteTool(), { path: SCREENSHOT_PLAIN, content: "new" }, dir);
 		expect(readdirSync(dir).sort()).toEqual([SCREENSHOT, SCREENSHOT_PLAIN].sort());
 		expect(readFileSync(join(dir, SCREENSHOT), "utf8")).toBe("shot");
+	});
+});
+
+describe("the spellings tried", () => {
+	/** `path`'s forms in the order tried: as given, U+202F before AM, NFD, a curly apostrophe, NFD and curly. */
+	function forms(path: string): string[] {
+		const decomposed = path.normalize("NFD");
+		return [
+			path,
+			path.replace(" AM.", "\u202FAM."),
+			decomposed,
+			path.replace("'", "\u2019"),
+			decomposed.replace("'", "\u2019"),
+		];
+	}
+
+	/** An environment placing paths with `place` and answering `exists` with `answer`, recording both. */
+	function fakeEnv(place: (path: string) => string, answer: (path: string) => boolean | Error) {
+		const placed: string[] = [];
+		const asked: string[] = [];
+		const env = {
+			absolutePath: async (path: string) => {
+				placed.push(path);
+				return ok(place(path));
+			},
+			exists: async (path: string) => {
+				asked.push(path);
+				const found = answer(path);
+				return found instanceof Error ? err(found) : ok(found);
+			},
+		} as unknown as ExecutionEnv;
+		return { env, placed, asked };
+	}
+
+	for (const [platform, place] of [
+		["POSIX", (path: string) => join("/work", path)],
+		["Windows", (path: string) => win32.resolve("C:\\work", path)],
+	] as const) {
+		it(`tries each place in order and once, stopping at the first that exists (${platform})`, async () => {
+			const path = "d'\u00e9\u3000 AM.txt";
+			const expected = [...new Set([...forms(path), ...forms("d'\u00e9  AM.txt")].map(place))];
+			for (let hit = 0; hit <= expected.length; hit++) {
+				const { env, asked } = fakeEnv(place, () => asked.length === hit + 1);
+				const found = await resolveReadToolPath(env, path, BACKGROUND_CONTEXT);
+				expect(found.absolutePath).toBe(expected[hit] ?? expected[0]);
+				expect(asked).toEqual(expected.slice(0, hit + 1));
+			}
+		});
+	}
+
+	it("places each spelling only once the ones before it named nothing", async () => {
+		const { env, placed } = fakeEnv(
+			(path) => join("/work", path),
+			() => true,
+		);
+		expect(await resolveReadToolPath(env, NBSP, BACKGROUND_CONTEXT)).toEqual({
+			spelling: NBSP,
+			absolutePath: join("/work", NBSP),
+		});
+		expect(placed).toEqual([NBSP]);
+	});
+
+	it("asks nothing about a path with one spelling", async () => {
+		const { env, asked } = fakeEnv(
+			(path) => join("/work", path),
+			() => true,
+		);
+		expect(await resolveReadToolPath(env, "plan.md", BACKGROUND_CONTEXT)).toEqual({
+			spelling: "plan.md",
+			absolutePath: "/work/plan.md",
+		});
+		expect(asked).toEqual([]);
+	});
+
+	for (const prefix of ["C:\\work", "\\\\server\\share\\a"]) {
+		it(`ends the lookup on a failing check, on ${prefix}`, async () => {
+			const place = (path: string) => win32.resolve(prefix, path);
+			const missing = fakeEnv(place, () => false);
+			const input = "10\u202FAM.txt";
+			expect((await resolveReadToolPath(missing.env, input, BACKGROUND_CONTEXT)).absolutePath).toBe(place(input));
+			expect(missing.asked).toEqual([place(input), place("10 AM.txt")]);
+			const failing = fakeEnv(place, () => new FileError("unknown", "offline"));
+			await expect(resolveReadToolPath(failing.env, input, BACKGROUND_CONTEXT)).rejects.toThrow("offline");
+			expect(failing.asked).toHaveLength(1);
+		});
+	}
+
+	it("varies only the given spelling, never the working folder", async () => {
+		const root = folder({});
+		const cwd = join(root, "O'Brien");
+		mkdirSync(cwd);
+		mkdirSync(join(root, "O\u2019Brien"));
+		writeFileSync(join(root, "O\u2019Brien", "plan.md"), "before");
+		await expect(edit(cwd, "plan.md")).rejects.toThrow();
+		expect(readFileSync(join(root, "O\u2019Brien", "plan.md"), "utf8")).toBe("before");
+	});
+
+	it("finds each spelling on disk before the ones after it, for every Unicode space", async () => {
+		const spaces = [0xa0, ...Array.from({ length: 11 }, (_, i) => 0x2000 + i), 0x202f, 0x205f, 0x3000];
+		for (const code of spaces) {
+			const dir = folder({});
+			const env = new NodeExecutionEnv({ cwd: dir });
+			const space = String.fromCodePoint(code);
+			const path = `10 AM.d'\u00e9${space}memo`;
+			const names = [...new Set([...forms(path), ...forms(path.replace(space, " "))])];
+			for (const name of names) writeFileSync(join(dir, name), "x");
+			for (const name of names) {
+				expect((await resolveReadToolPath(env, path, BACKGROUND_CONTEXT)).absolutePath).toBe(join(dir, name));
+				rmSync(join(dir, name));
+			}
+			expect((await resolveReadToolPath(env, path, BACKGROUND_CONTEXT)).absolutePath).toBe(join(dir, path));
+		}
+	});
+});
+
+describe("an entry named as written wins over other spellings", () => {
+	it("is a folder: read and edit fail on it, the sibling stays", async () => {
+		const dir = folder({ [CJK_PLAIN]: "before" });
+		mkdirSync(join(dir, CJK));
+		await expect(read(dir, CJK)).rejects.toThrow();
+		await expect(edit(dir, CJK)).rejects.toThrow();
+		expect(readFileSync(join(dir, CJK_PLAIN), "utf8")).toBe("before");
+	});
+
+	it("is a link to a file: edit changes the file it links to, the sibling stays", async () => {
+		const dir = folder({ target: "before", [CJK_PLAIN]: "before" });
+		symlinkSync("target", join(dir, CJK));
+		await edit(dir, CJK);
+		expect(readFileSync(join(dir, "target"), "utf8")).toBe("after");
+		expect(readFileSync(join(dir, CJK_PLAIN), "utf8")).toBe("before");
+	});
+});
+
+describe("an edit found by another spelling", () => {
+	it("names that spelling in its message and patch", async () => {
+		const dir = folder({ [CJK_PLAIN]: "before" });
+		const result = await run(createEditTool(), { path: CJK, edits: [{ oldText: "before", newText: "after" }] }, dir);
+		const text = (result.output ?? []).flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
+		expect(text).toBe(`Successfully replaced 1 block(s) in ${CJK_PLAIN}.`);
+		const { patch } = result.details as { patch: string };
+		expect(patch).toContain(CJK_PLAIN);
+		expect(patch).not.toContain(CJK);
 	});
 });

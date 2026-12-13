@@ -4,28 +4,43 @@
 import type { Context } from "@earendil-works/chord/context";
 import { type ExecutionEnv, getOrThrow } from "../env/index.ts";
 
+/** A file a tool works on: the spelling that names it (the path as written, or one varied from it) and its place. */
+export type ToolPath = { readonly spelling: string; readonly absolutePath: string };
+
 /** `path` placed in the environment exactly as written: what `write` creates or replaces. */
 export async function resolveWriteToolPath(env: ExecutionEnv, path: string, context: Context): Promise<string> {
 	return getOrThrow(await env.absolutePath(path, context));
 }
 
-const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
-
 /**
  * The existing file `path` names, for tools that need one (`read`, `edit`): the path as written, then its variants,
- * then the path with its Unicode spaces as plain ones and that path's variants; the first that exists wins. A name
- * that really holds U+3000 or U+00A0 is found as written; a model that typed a plain space where the name has U+202F,
- * or the reverse, still finds the file. Without a match, the path as written, so the error names it.
+ * then the path with its Unicode spaces as plain ones and that path's variants; the first that exists wins. Only the
+ * given spelling is varied, never the working folder or home folder it is placed in; each is placed only once the ones
+ * before it named nothing. A name that really holds U+3000 or U+00A0 is found as written; a model that typed a plain
+ * space where the name has U+202F, or the reverse, still finds the file. Without a match, or for a path with no other
+ * spelling (which is not looked up: opening it reports what is wrong), the path as written.
  */
-export async function resolveReadToolPath(env: ExecutionEnv, path: string, context: Context): Promise<string> {
-	const written = await resolveWriteToolPath(env, path, context);
-	const spaced = path.replace(UNICODE_SPACES, " ");
-	const candidates = [...variants(written)];
-	if (spaced !== path) candidates.push(...variants(await resolveWriteToolPath(env, spaced, context)));
-	for (const candidate of new Set(candidates)) {
-		if (getOrThrow(await env.exists(candidate, context))) return candidate;
+export async function resolveReadToolPath(env: ExecutionEnv, path: string, context: Context): Promise<ToolPath> {
+	const [written, ...others] = spellings(path);
+	const writtenPath = { spelling: written, absolutePath: await resolveWriteToolPath(env, written, context) };
+	if (others.length === 0) return writtenPath;
+	if (getOrThrow(await env.exists(writtenPath.absolutePath, context))) return writtenPath;
+	const tried = new Set([writtenPath.absolutePath]);
+	for (const spelling of others) {
+		const absolutePath = await resolveWriteToolPath(env, spelling, context);
+		if (tried.has(absolutePath)) continue;
+		tried.add(absolutePath);
+		if (getOrThrow(await env.exists(absolutePath, context))) return { spelling, absolutePath };
 	}
-	return written;
+	return writtenPath;
+}
+
+const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
+
+/** `path`'s spellings in the order tried, each once: the path as written first. */
+function spellings(path: string): string[] {
+	const spaced = path.replace(UNICODE_SPACES, " ");
+	return [...new Set(spaced === path ? variants(path) : [...variants(path), ...variants(spaced)])];
 }
 
 const NARROW_NO_BREAK_SPACE = "\u202F";

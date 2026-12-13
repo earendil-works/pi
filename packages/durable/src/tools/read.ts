@@ -112,9 +112,10 @@ export function createReadTool(options: ReadToolOptions = {}): ToolRegistration<
 		parameters: readSchema,
 		structuredOutputSchema: readStructuredOutputSchema,
 		async execute(args, api, context) {
-			const { path, offset, limit } = args;
+			const { offset, limit } = args;
 			const env = requireEnv(api);
-			const absolutePath = await resolveReadToolPath(env, path, context);
+			// Messages name the spelling found.
+			const { spelling: path, absolutePath } = await resolveReadToolPath(env, args.path, context);
 			const reader = getOrThrow(await env.openBinaryReader(absolutePath, undefined, context));
 			try {
 				// A concurrent writer can change the file between the scan and the reads. Appending (a growing log) leaves
