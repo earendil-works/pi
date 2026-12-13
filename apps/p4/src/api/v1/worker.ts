@@ -14,7 +14,7 @@ import type { P4Principal } from "../../app.ts";
 import type { SessionId } from "./shared/ids.ts";
 
 // Chord's `uuidv7`, `/v1`'s: it takes the place of pi-ai's (its root is re-exported whole below), so every `/v1*` entry
-// has the same one, one generator per process, and the ids a process makes sort in the order it made them.
+// gives the same function, one generator for the ids p4 and its plugins mint (pi-ai and Durable keep their own).
 export { uuidv7 } from "@earendil-works/chord";
 // Chord's sync layer, for the backup plugin's worker facet: uploads from a store's outbox.
 export {

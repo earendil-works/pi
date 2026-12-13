@@ -9,8 +9,7 @@
 // two servers then share an id (ERNDL-1094, "a machine's identity is a file that a copy of the data directory
 // duplicates"). How devices get their ids (ERNDL-731) decides whether this file stays.
 
-import type { Context, FacetHost, P4Principal } from "@earendil-works/p4/v1";
-import { uuidv7 } from "@earendil-works/p4/v1";
+import { type Context, type FacetHost, type P4Principal, uuidv7 } from "@earendil-works/p4/v1";
 import { type ExecutionEnv, NodeExecutionEnv, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { DeviceId } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
