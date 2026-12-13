@@ -287,6 +287,7 @@ export const anthropicOAuth: OAuthAuth = {
 				{ id: ANTHROPIC_BROWSER_LOGIN_METHOD, label: "Browser login (default)" },
 				{ id: ANTHROPIC_COPY_CODE_LOGIN_METHOD, label: "Copy code login (headless)" },
 			],
+			default: ANTHROPIC_BROWSER_LOGIN_METHOD,
 		});
 
 		if (method === ANTHROPIC_COPY_CODE_LOGIN_METHOD) {

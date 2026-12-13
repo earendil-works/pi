@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { InMemoryCredentialStore } from "../src/auth/credential-store.ts";
-import type { ApiKeyAuth, CredentialStore, OAuthAuth, ProviderAuth } from "../src/auth/types.ts";
+import type {
+	ApiKeyAuth,
+	AuthRedirectRequest,
+	CredentialStore,
+	OAuthAuth,
+	OAuthCredential,
+	ProviderAuth,
+	ProviderAuthInteraction,
+} from "../src/auth/types.ts";
 import { calculateCost, createModels, createProvider, hasApi, type Provider } from "../src/models.ts";
 import { InMemoryModelsStore, type ModelsStore, type ModelsStoreEntry } from "../src/models-store.ts";
 import type { Api, AssistantMessage, Context, Model, SimpleStreamOptions, StreamOptions, Usage } from "../src/types.ts";
@@ -1015,6 +1023,33 @@ describe("Models runtime", () => {
 
 		await models.logout("p1");
 		expect(await credentials.read("p1")).toBeUndefined();
+	});
+
+	it("forwards the app's redirect catcher to the login flow, bound to the interaction", async () => {
+		class AppInteraction {
+			readonly requests: AuthRedirectRequest[] = [];
+			prompt = async () => "unused";
+			notify = () => {};
+			async catchRedirect(request: AuthRedirectRequest) {
+				this.requests.push(request);
+				return undefined;
+			}
+		}
+		const seen: boolean[] = [];
+		const models = createModels();
+		const login = async (interaction: ProviderAuthInteraction): Promise<OAuthCredential> => {
+			seen.push(interaction.catchRedirect !== undefined);
+			await interaction.catchRedirect?.({ accepts: { type: "loopback" }, signal: interaction.signal });
+			return { type: "oauth", access: "a", refresh: "r", expires: Date.now() + 60_000 };
+		};
+		models.setProvider(testProvider({ id: "p1", auth: { oauth: testOAuth({ login }) } }));
+
+		const app = new AppInteraction();
+		await models.login("p1", "oauth", app);
+		await models.login("p1", "oauth", { prompt: async () => "unused", notify: () => {} });
+
+		expect(app.requests.map((request) => request.accepts)).toEqual([{ type: "loopback" }]);
+		expect(seen).toEqual([true, false]);
 	});
 
 	it("a stored credential without a matching handler blocks ambient fallback", async () => {

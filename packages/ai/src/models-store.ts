@@ -12,6 +12,11 @@ export interface ModelsStoreEntry {
 	 * (quotes included) and echoed back as If-None-Match.
 	 */
 	etag?: string;
+	/**
+	 * Where the provider fetched the catalog from, for a provider whose source can change between runs (Radius: its
+	 * gateway's origin). Stored verbatim; the provider ignores a catalog of another source.
+	 */
+	source?: string;
 }
 
 export interface ModelsStoreOperationOptions {
