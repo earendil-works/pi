@@ -33,7 +33,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
-import { useState } from "react";
+import { memo, useState } from "react";
 import styles from "./backup.module.css";
 import type { BackupId, BackupKind, BackupState, BackupStatus, ChosenTarget } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -155,8 +155,12 @@ function folderOf(target: ChosenTarget | null): Location | undefined {
 /** Where the backup thing is: the Settings part's workspace and thing. */
 type Place = { readonly workspace: WorkspaceId; readonly backup: BackupId };
 
-/** The sessions in `state`, the longest in it first, a page at a time (`BackupsList`, one per screen and state). */
-function SessionsIn({ state, workspace, backup }: Place & { readonly state: StateKind }) {
+/**
+ * The sessions in `state`, the longest in it first, a page at a time (`BackupsList`, one per screen and state).
+ * Memoized, as its lines: the Settings part's changes (its counts, a call pending) don't draw the open sheet again, and
+ * a change of one row draws that row's line alone (a list keeps an unchanged row's object).
+ */
+const SessionsIn = memo(function SessionsIn({ state, workspace, backup }: Place & { readonly state: StateKind }) {
 	const { t } = useMessages(messages);
 	const screen = useScreenId();
 	// The hold reads the list it shows: its first answer carries the rows.
@@ -184,13 +188,13 @@ function SessionsIn({ state, workspace, backup }: Place & { readonly state: Stat
 			) : null}
 		</Stack>
 	);
-}
+});
 
 /** What `SessionsIn` reads of its list: the rows. */
 const LIST = ["list"] as const;
 
 /** One session in a state: its name (through its own hold), why when it has a reason, and since when. */
-function SessionLine({ row }: { readonly row: SessionBackupRow }) {
+const SessionLine = memo(function SessionLine({ row }: { readonly row: SessionBackupRow }) {
 	const { t } = useMessages(messages);
 	const hold = useWorkspace(row.session, INFO);
 	const name = hold.kind === "ready" ? hold.held.data.info.name : undefined;
@@ -203,7 +207,7 @@ function SessionLine({ row }: { readonly row: SessionBackupRow }) {
 			<Text className={styles.detail}>{t("since", row.changedAt)}</Text>
 		</li>
 	);
-}
+});
 
 /** What `SessionLine` reads of a session: its info (the name). */
 const INFO = ["info"] as const;

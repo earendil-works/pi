@@ -122,6 +122,7 @@ function useRows(
 	of: object | undefined,
 ): readonly ProviderRows[] | undefined {
 	const providers = list?.providers ?? NONE;
+	const names = list?.names;
 	const params = useMemo(() => providers.map((provider) => ({ provider })), [providers]);
 	const holds = useHeldEach(ModelProviderModels, params, MODELS);
 	const complete = list?.complete === true;
@@ -131,15 +132,15 @@ function useRows(
 	if (complete && settled && answered !== of) setAnswered(of);
 	const shown = complete && (settled || answered === of);
 	return useMemo(() => {
-		if (!shown || list === undefined) return undefined;
+		if (!shown || names === undefined) return undefined;
 		const rows: ProviderRows[] = [];
 		for (const [at, provider] of providers.entries()) {
 			const hold = holds[at];
 			if (hold?.kind !== "ready") continue;
 			const { providerName, models } = hold.held.data;
 			// Named as the server names its row: the thing's name, else its provider's.
-			rows.push({ provider, name: list.names[provider] ?? providerName, providerName, models });
+			rows.push({ provider, name: names[provider] ?? providerName, providerName, models });
 		}
 		return rows;
-	}, [shown, list, providers, holds]);
+	}, [shown, names, providers, holds]);
 }

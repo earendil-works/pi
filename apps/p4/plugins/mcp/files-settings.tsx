@@ -25,6 +25,7 @@ import {
 	type ReadOf,
 	RowList,
 	RowNote,
+	type Sheet,
 	SheetFrame,
 	SwitchRow,
 	type ThingSettingsProps,
@@ -38,7 +39,8 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
+import type { McpStatus } from "./contract.ts";
 import { McpFileStatus, type PlaceStatus } from "./file-status.ts";
 import { FIRST_SWITCHES, type McpFilesId, McpFilesKind, type McpFilesSwitches } from "./files-kind.ts";
 import styles from "./files-settings.module.css";
@@ -67,11 +69,14 @@ function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
 	return start === undefined ? null : <MakeForm {...props} start={start} />;
 }
 
-/** The two switches, as Read gives them; `undefined` until both are in. */
+/** The two switches, as Read gives them; `undefined` until both are in. One object while both stay. */
 function useSwitches(read: ReadOf<typeof McpFilesKind> | undefined): McpFilesSwitches | undefined {
 	const machineFile = useWatch(read?.machineFile);
 	const projectFile = useWatch(read?.projectFile);
-	return machineFile === undefined || projectFile === undefined ? undefined : { machineFile, projectFile };
+	return useMemo(
+		() => (machineFile === undefined || projectFile === undefined ? undefined : { machineFile, projectFile }),
+		[machineFile, projectFile],
+	);
 }
 
 /** The make form over the switches `start`: the note and the switches, each turn telling the frame. */
@@ -188,12 +193,12 @@ function Place({ place }: { readonly place: PlaceStatus }) {
 			{servers.length === 0 && refused.length === 0 ? null : (
 				<RowList>
 					{servers.map((server) => (
-						<ValueRow
-							control={<StatusLine count={server.tools.length} status={server.status} />}
-							data={{ "data-mcp-file-server": server.name }}
+						<ServerRow
+							count={server.tools.length}
 							key={server.name}
-							label={server.name}
-							onChoose={() => sheet.open(server.name)}
+							name={server.name}
+							open={sheet.open}
+							status={server.status.kind}
 						/>
 					))}
 					{refused.map(({ server, path }) => (
@@ -236,7 +241,7 @@ function Place({ place }: { readonly place: PlaceStatus }) {
 				return (
 					<SheetFrame key={server.name} onClose={sheet.close} title={server.name}>
 						<Stack align="stretch" gap="small">
-							<StatusLine count={server.tools.length} status={server.status} />
+							<StatusLine count={server.tools.length} status={server.status.kind} />
 							{problem === null ? null : (
 								<ProblemLines problem={problem} retrying={server.status.kind === "failed"} />
 							)}
@@ -248,6 +253,32 @@ function Place({ place }: { readonly place: PlaceStatus }) {
 		</Stack>
 	);
 }
+
+/**
+ * One server's row: its name and its status line, a press opening its sheet (`open`, the place's sheet's: one function
+ * for its life). It takes only what it draws: the status arrives as new objects with every change, so a row renders
+ * only when its own server changed.
+ */
+const ServerRow = memo(function ServerRow({
+	name,
+	status,
+	count,
+	open,
+}: {
+	readonly name: string;
+	readonly status: McpStatus["kind"];
+	readonly count: number;
+	readonly open: Sheet["open"];
+}) {
+	return (
+		<ValueRow
+			control={<StatusLine count={count} status={status} />}
+			data={{ "data-mcp-file-server": name }}
+			label={name}
+			onChoose={() => open(name)}
+		/>
+	);
+});
 
 /** The sheet ids of the entries left out start with it: a server's own id is its name. */
 const REFUSED = "refused:";
