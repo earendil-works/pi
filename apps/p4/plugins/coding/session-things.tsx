@@ -32,7 +32,7 @@ import { sessionThingRows } from "./session-things-rows.ts";
 export function useSessionThings(session: SessionId): readonly ManagedRow[] {
 	// A session's id is its workspace's.
 	const managed = useManagedThings(session as string as WorkspaceId);
-	return managed.kind === "ready" ? sessionThingRows(managed.rows) : NONE;
+	return useMemo(() => (managed.kind === "ready" ? sessionThingRows(managed.rows) : NONE), [managed]);
 }
 
 const NONE: readonly ManagedRow[] = [];

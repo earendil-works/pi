@@ -474,6 +474,7 @@ function fixture(state: State): RailFixture {
 	const source: LevelSource = {
 		useLevel: (workspace) => levels.get(workspace),
 		useRowLevel: (workspace) => levels.get(workspace),
+		usePathLevel: (workspace) => levels.get(workspace),
 		useFacts: (workspace) => (workspace === undefined ? undefined : levels.get(workspace)),
 		useThings: (workspace) => things[workspace] ?? LISTING,
 		useGrouping: () => FIXTURE_GROUPING,
@@ -498,8 +499,12 @@ function fixture(state: State): RailFixture {
 		iconOf: () => Stub,
 		thingName: (_kind, name) => name,
 		switches: state.switches ?? { showThings: false },
-		expanded: (workspace) => expanded.has(workspace),
-		selected: undefined,
+		// The state as named: nothing selected, the named levels open as the address opened them.
+		state: {
+			useSelected: () => false,
+			useSelection: () => undefined,
+			useOpening: (workspace) => (expanded.has(workspace) ? "path" : "folded"),
+		},
 		menus: railMenusOf(base),
 	};
 	return { inputs, calls, levels };

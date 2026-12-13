@@ -27,6 +27,7 @@ import {
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
+import type { ChromeVariant } from "@earendil-works/p4/v1/web/chrome";
 import { type ReactNode, useCallback, useEffect, useMemo } from "react";
 import { AppFrame } from "./app-frame.tsx";
 import { type CodingRoute, MAIN, SETTINGS } from "./app-route.ts";
@@ -97,14 +98,16 @@ function Frame({
 	);
 	const openStart = useCallback((place: WorkspaceId) => route.go({ kind: "start", place }), [route]);
 	const model = useRailModel(railRoot, choice, path, focus);
+	const rail = useMemo(() => <RailView model={model} />, [model]);
+	const foot = useCallback(
+		(variant: ChromeVariant) => <RailFoot settingsOf={settingsOf} variant={variant} />,
+		[settingsOf],
+	);
 	return (
 		<RailRootProvider value={railRoot}>
 			<SettingsRoute.Provider value={settings}>
 				<StartOpener.Provider value={openStart}>
-					<AppFrame
-						foot={(variant) => <RailFoot settingsOf={settingsOf} variant={variant} />}
-						rail={<RailView model={model} />}
-					>
+					<AppFrame foot={foot} rail={rail}>
 						<Focus focus={focus} root={railRoot} route={route} sessionFocus={sessionFocus} />
 					</AppFrame>
 				</StartOpener.Provider>

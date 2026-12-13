@@ -181,7 +181,10 @@ function FrameBody({
 }) {
 	const moves = useAreaMoves(route, bound, parts.side, area);
 	const things = useSessionThings(session);
-	const thingsButton = things.length === 0 ? undefined : <SessionThings rows={things} session={session} />;
+	const thingsButton = useMemo(
+		() => (things.length === 0 ? undefined : <SessionThings rows={things} session={session} />),
+		[things, session],
+	);
 	const onShown = useMarkRead(session);
 	const composer = useRef<SessionComposerHandle>(null);
 	// The conversation shown: the subagent's the view is bound to, else the main one.
