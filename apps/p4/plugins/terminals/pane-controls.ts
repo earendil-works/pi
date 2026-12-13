@@ -3,10 +3,10 @@
 // terminal opens sized to the pane and in the page's light or dark, and shows (a step); Kill answers `busy` while a job
 // runs in front of the shell, which the pane then asks about.
 
-import type { Context, Reference, SessionId } from "@earendil-works/p4/v1";
+import type { Context, SessionId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
-import { useAction, type ViewRoute } from "@earendil-works/p4/v1/web";
+import { type Held, useAction, type ViewRoute } from "@earendil-works/p4/v1/web";
 import { type RefObject, useState } from "react";
 import type { TerminalId } from "./contract.ts";
 import type { MachineRows } from "./location-words.ts";
@@ -40,10 +40,16 @@ export type PaneControls = {
 	readonly again: (row: TerminalRow) => void;
 };
 
-/** What the pane's actions act on: the session's `Terminals`, the pane's route and body, where the session works. */
+/** What the pane reads of the session's `Terminals`: the list and the running terminals' screens. */
+export const PANE_READ = ["terminals", "screens"] as const;
+
+/** The session's `Terminals` as the pane holds them. */
+export type PaneHeld = Held<typeof Terminals, typeof PANE_READ>;
+
+/** What the pane's actions act on: the session's `Terminals` held, the pane's route and body, where the session works. */
 export type PaneSetup = {
 	readonly session: SessionId;
-	readonly terminals: Reference<typeof Terminals>;
+	readonly held: PaneHeld;
 	readonly route: ViewRoute<TerminalId | undefined>;
 	/** The pane's body: a new terminal's size is the cells it holds. */
 	readonly body: RefObject<HTMLElement | null>;
@@ -67,8 +73,9 @@ export function usePaneControls(setup: PaneSetup): {
 	readonly busy: Busy | undefined;
 	readonly answered: () => void;
 } {
-	const { session, terminals, route, body, where, machines } = setup;
-	const action = useAction();
+	const { session, held, route, body, where, machines } = setup;
+	const terminals = held.plain;
+	const action = useAction(held);
 	const [busy, setBusy] = useState<Busy>();
 	// A new terminal at `at`, sized to the pane and in the page's light or dark: its id.
 	const openNew = async (at: OpenAt, ctx: Context) => {

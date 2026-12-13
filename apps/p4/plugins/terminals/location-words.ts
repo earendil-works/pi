@@ -1,19 +1,13 @@
 // Where a terminal runs or opens, in plain words: the machine's name and the folder ("This device · ~/webshop"), the
 // folder as `~` or `~/…` below the machine's home once that home is known, and of a deep folder only its last two
 // segments ("…/T/p4-terminals-pane-9zZfRB", "~/…/apps/p4"); the words come with the whole path for a tooltip. The home
-// is asked once per held `Files` reference (the files plugin's server object reaches the machine), as the folder
-// picker's words do; until it is known, or for a reader the machine rule keeps out, the folder reads from its root.
+// is asked once per held `Files` (the files plugin's server object reaches the machine: one per grant of its reference,
+// shared by every caller on the page), as the folder picker's words do; until it is known, or for a reader the machine rule keeps out, the folder reads from its root.
 
-import {
-	BACKGROUND_CONTEXT,
-	type FolderPath,
-	type Reference,
-	type Static,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type FolderPath, type Static, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId, MachineRow } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
-import { useHeld, useLive, useMessages } from "@earendil-works/p4/v1/web";
+import { type PlainAccess, useHeld, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
 import { messages } from "./messages.ts";
 import type { TerminalPlace } from "./own.ts";
@@ -73,8 +67,9 @@ function lastSegments(folder: string): string {
 
 /** Machine `machine`'s home once reached through `Files { workspace, machine }`; none until then or ever. */
 function useHome(workspace: WorkspaceId, machine: MachineId | undefined): FolderPath | undefined {
-	const files = useLive(useHeld(Files, machine === undefined ? undefined : { workspace, machine }));
-	const [known, setKnown] = useState<{ readonly of: Reference<typeof Files>; readonly home: FolderPath }>();
+	const hold = useHeld(Files, machine === undefined ? undefined : { workspace, machine }, NO_READ);
+	const files = hold.kind === "ready" ? hold.held.plain : undefined;
+	const [known, setKnown] = useState<{ readonly of: FilesAccess; readonly home: FolderPath }>();
 	useEffect(() => {
 		if (files === undefined) return;
 		let shown = true;
@@ -92,11 +87,20 @@ function useHome(workspace: WorkspaceId, machine: MachineId | undefined): Folder
 	return known !== undefined && known.of === files ? known.home : undefined;
 }
 
-/** Each reference's `home` answer, shared by every caller on the page (a reference is one per page, `useHeld`). */
-const homes = new WeakMap<Reference<typeof Files>, Promise<FolderPath>>();
+/** A hold reading no state member: `Files` has none. */
+const NO_READ = [] as const;
+
+/** What the words call of a machine's `Files`: its methods, every one plain. */
+type FilesAccess = PlainAccess<typeof Files>;
+
+/**
+ * Each held `Files`' `home` answer, shared by every caller on the page (a reference is one per page, `useHeld`, and its
+ * `plain` one object per grant).
+ */
+const homes = new WeakMap<FilesAccess, Promise<FolderPath>>();
 
 /** `files`' home, asked at its first caller; one that failed is asked again by the next. */
-function homeOf(files: Reference<typeof Files>): Promise<FolderPath> {
+function homeOf(files: FilesAccess): Promise<FolderPath> {
 	const asked = homes.get(files);
 	if (asked !== undefined) return asked;
 	const answer = files.home({}, BACKGROUND_CONTEXT);

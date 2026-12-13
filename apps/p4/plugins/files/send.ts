@@ -6,12 +6,12 @@
 // whole file `PUT` to it with `XMLHttpRequest` (its upload progress, its abort). A chunked, resumable engine replaces
 // these functions' bodies and keeps their contracts.
 
-import { BACKGROUND_CONTEXT, type Reference, withAbortSignal } from "@earendil-works/p4/v1";
-import type { Files } from "./contract.ts";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/p4/v1";
+import type { FilesAccess } from "./machine-files.ts";
 
 /** Where a file goes: the machine's files as the person holds them, the folder and the name it lands as. */
 export type SendTarget = {
-	readonly files: Reference<typeof Files>;
+	readonly files: FilesAccess;
 	readonly folder: string;
 	readonly name: string;
 };
