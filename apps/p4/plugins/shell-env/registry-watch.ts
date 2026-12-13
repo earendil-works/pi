@@ -2,7 +2,8 @@
 // something is followed, waits on `RegNotifyChangeKeyValue` for the user's and the system's environment keys (their
 // values, not their subkeys) and prints a fixed line at each change, and "ready" once it waits. It never prints a value:
 // whoever gets a line reads the registry once (`reg query`, `login-shell-env.ts`). The helper also waits on the server's
-// process and ends with it, so none outlives the server; the server stops it when nothing is followed. A program runner
+// process and ends with it, so none outlives the server; the server stops it when nothing is followed. One that prints
+// nothing for a minute (never armed its waits) is stopped and counts as failed. A program runner
 // is injected (`RunHelper`), so tests start no PowerShell.
 
 import { spawn } from "node:child_process";
@@ -27,6 +28,12 @@ export type RegistryHandlers = { line(): void; end(code: string): void };
 
 /** A registry watch running: `stop` ends it, and nothing is told after. */
 export type RegistryWatch = { stop(): void };
+
+/** The one timer a registry watch sets: its helper's deadline to be ready, cleared at its first line. */
+export type ReadyTimer = { setTimeout(fn: () => void, ms: number): unknown; clearTimeout(handle: unknown): void };
+
+/** How long the helper may take to print its first line ("ready"): Windows PowerShell's start and `Add-Type`. */
+export const READY_TIMEOUT_MS = 60_000;
 
 /**
  * The helper, reviewed as it stands: it opens both keys for reading, arms a notification on each (filter 4,
@@ -71,16 +78,25 @@ export const REGISTRY_WATCH_COMMAND = {
 
 /**
  * Starts the helper with `run` (environment `env`, waiting on the server's process `parent`): `handlers.line` at each
- * line it prints, `handlers.end` once when it ends by itself or can't start.
+ * line it prints, `handlers.end` once when it ends by itself or can't start, or when it printed nothing for
+ * `READY_TIMEOUT_MS` (`not ready`: it is stopped then; a helper that never armed its waits would count as watching).
  */
 export function startRegistryWatch(
 	run: RunHelper,
 	env: Readonly<Record<string, string | undefined>>,
 	parent: number,
 	handlers: RegistryHandlers,
+	timer: ReadyTimer,
 ): RegistryWatch {
 	let pending = "";
 	let stopped = false;
+	let ready = false;
+	const deadline = timer.setTimeout(() => {
+		if (stopped || ready) return;
+		stopped = true;
+		helper.stop();
+		handlers.end("not ready");
+	}, READY_TIMEOUT_MS);
 	const helper = run(
 		REGISTRY_WATCH_COMMAND.file,
 		REGISTRY_WATCH_COMMAND.args,
@@ -90,9 +106,17 @@ export function startRegistryWatch(
 				if (stopped) return;
 				const lines = (pending + chunk.toString("utf8")).split("\n");
 				pending = lines.pop() ?? "";
-				for (const line of lines) if (line.trim() !== "") handlers.line();
+				for (const line of lines) {
+					if (line.trim() === "") continue;
+					if (!ready) {
+						ready = true;
+						timer.clearTimeout(deadline);
+					}
+					handlers.line();
+				}
 			},
 			end: (code) => {
+				timer.clearTimeout(deadline);
 				if (!stopped) handlers.end(code);
 			},
 		},
@@ -100,6 +124,7 @@ export function startRegistryWatch(
 	return {
 		stop: () => {
 			stopped = true;
+			timer.clearTimeout(deadline);
 			helper.stop();
 		},
 	};

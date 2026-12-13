@@ -450,11 +450,15 @@ function why(reason: StopReason): string {
  * timers and the server's log.
  */
 export function systemWatchDeps(setup: ShellSetup = systemShellSetup()): WatchDeps {
+	const timers: WatchTimers = {
+		setTimeout: (fn, ms) => setTimeout(fn, ms).unref(),
+		clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+	};
 	return {
 		read: (names) => readLoginShell(names, setup),
 		watchFolder,
 		watchFile: process.platform === "darwin" ? watchFile : () => undefined,
-		watchRegistry: (handlers) => startRegistryWatch(runHelper, process.env, process.pid, handlers),
+		watchRegistry: (handlers) => startRegistryWatch(runHelper, process.env, process.pid, handlers, timers),
 		stamp: stampOf,
 		target: async (path) => {
 			try {
@@ -463,10 +467,7 @@ export function systemWatchDeps(setup: ShellSetup = systemShellSetup()): WatchDe
 				return path;
 			}
 		},
-		timers: {
-			setTimeout: (fn, ms) => setTimeout(fn, ms).unref(),
-			clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-		},
+		timers,
 		log: (line) => console.info(`${new Date().toISOString()} ${line}`),
 	};
 }
