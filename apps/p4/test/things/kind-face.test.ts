@@ -25,7 +25,7 @@ function pageOf(Kind: typeof NotesKind | typeof CodingToolsKind, face?: ThingPag
 		kind: Kind.name,
 		info: Kind.info,
 		contract: Kind.contract,
-		follows: new Map(),
+		reads: new Map(),
 		views: [],
 		...(face === undefined ? {} : { face }),
 	};

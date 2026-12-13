@@ -1,7 +1,7 @@
 // The page's holds as a component reads them (`useHeld`, `useThing`: `src/api/v1/web/held.ts`, `access.ts`), on page
 // stand-ins: a read member with no value yet loads (never a failure per read), then the hold is ready with it; an
 // unavailable hold keeps its identity over re-renders; a denial drops the data (no `held` while unavailable); a grant
-// withdrawn reaches a `memo` child given `held.can` (each grant's snapshot is a new object). Each case ends with the
+// withdrawn reaches a `memo` child given `held.can`, while a tick still granted keeps its snapshot. Each case ends with the
 // page's errors empty: an answer made anew per snapshot would loop React ("Maximum update depth exceeded").
 
 import assert from "node:assert/strict";
@@ -33,14 +33,15 @@ const LIST = ["list"] as const;
 /** The notebook's hold as the probe reads it. */
 type NotebookHold = Hold<typeof NotesKind.contract, typeof LIST>;
 
-/** Every answer the probe got, in order, and the renders of its `memo` child. */
-const seen = { answers: [] as NotebookHold[], writes: [] as boolean[] };
+/** Every answer the probe got, in order, the renders of its `memo` child, and each render's Read snapshot. */
+const seen = { answers: [] as NotebookHold[], writes: [] as boolean[], reads: [] as unknown[] };
 
 /** The notebook held reading its list; a bump re-renders it with nothing changed. */
 function Probe() {
 	const hold = useThing(NotesKind, pi, notebook, LIST);
 	const [bumps, setBumps] = useState(0);
 	seen.answers.push(hold);
+	if (hold.kind === "ready") seen.reads.push(hold.held.can.read);
 	return (
 		<section data-kind={hold.kind} data-rows={hold.kind === "ready" ? hold.held.data.list.rows.length : ""}>
 			<button type="button" onClick={() => setBumps(bumps + 1)}>
@@ -68,6 +69,7 @@ describe("a hold as a component reads it", () => {
 	beforeEach(async () => {
 		seen.answers = [];
 		seen.writes = [];
+		seen.reads = [];
 		const author = { kind: "server" } as const;
 		const notes = standInRows("notes", NoteOrder, [
 			{ note: "n1" as NoteId, text: "one", writtenAt: epochNow() as EpochMs, author },
@@ -142,6 +144,8 @@ describe("a hold as a component reads it", () => {
 		page.behavior.setTicks(notebook, ["read"]);
 		await waitFor(() => assert.equal(document.querySelector("[data-write]")?.getAttribute("data-write"), "false"));
 		assert.equal(shown().dataset.kind, "ready", "Read still reads the list");
+		const reads = new Set(seen.reads);
+		assert.equal(reads.size, 1, "Read's snapshot stays the same object while Read stays granted");
 		assert.deepEqual(page.errors, []);
 	});
 });

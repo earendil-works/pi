@@ -130,10 +130,10 @@ describe("a kind's page entry", () => {
 	});
 
 	it("takes a kind implementing an interface: its views get its merged contract's reference, typed", async () => {
-		const RemoteView = ({ ref }: ThingViewProps<typeof Remote>) => {
+		const RemoteView = ({ held }: ThingViewProps<typeof Remote>) => {
 			// The interface's status and the kind's own address: both typed.
-			const status: "ready" | "unavailable" | undefined = ref.status?.value;
-			const address: string | undefined = ref.address?.value;
+			const status: "ready" | "unavailable" | undefined = held.plain.status?.value;
+			const address: string | undefined = held.can.edit?.address.value;
 			void [status, address];
 			return null;
 		};
@@ -298,23 +298,29 @@ describe("a kind's declared views (typed parts)", () => {
 		};
 	});
 
-	it("a view's `follow` and `useThing`'s and `useWorkspace`'s take only the kind's followed members, or all", () => {
+	it("a view's `read` and `useThing`'s and `useWorkspace`'s take only the kind's state members, typed in `data`", () => {
 		// Type tests: never run, only checked.
 		const _typed = (self: FacetSelf) => {
 			const parts = { title: title("notes"), Icon: View };
-			const notes = { view: NotesView, title: title("notes"), area: "main" as const, View };
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: ["list"] }] });
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: "all" }] });
-			// @ts-expect-error `order` is a plain member: it always comes
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: ["order"] }] });
+			const notes = { view: NotesView, title: title("notes"), area: "main" as const };
+			const Reads = ({ held }: ThingViewProps<typeof NotesKind, readonly ["list"]>) => {
+				void held.data.list.rows;
+				return null;
+			};
+			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, View: Reads, read: ["list"] }] });
+			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, View, read: ["order", "list"] }] });
+			// @ts-expect-error a view reading `list` registered without it: its `data` would lack it
+			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, View: Reads }] });
 			// @ts-expect-error no such member
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: ["lists"] }] });
-			useThing(NotesKind, ids.workspace("w"), ids.thing("t", NotesKind), { follow: ["list"] });
-			// @ts-expect-error a plain member
-			useThing(NotesKind, "w", "t", { follow: ["order"] });
-			useWorkspace(ids.workspace("w"), { follow: ["children"] });
-			// @ts-expect-error a plain member
-			useWorkspace("w", { follow: ["info"] });
+			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, View, read: ["lists"] }] });
+			const held = useThing(NotesKind, ids.workspace("w"), ids.thing("t", NotesKind), ["list"]);
+			if (held.kind === "ready") void held.held.data.list.rows;
+			// @ts-expect-error a method is no state member
+			useThing(NotesKind, ids.workspace("w"), ids.thing("t", NotesKind), ["add"]);
+			const workspace = useWorkspace(ids.workspace("w"), ["info", "children"]);
+			if (workspace.kind === "ready") void workspace.held.data.children.rows;
+			// @ts-expect-error no such member
+			useWorkspace(ids.workspace("w"), ["kids"]);
 		};
 	});
 });

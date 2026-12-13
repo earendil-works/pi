@@ -33,50 +33,72 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
   next use attempts the load again (`test/engines.test.ts` blocks each library's request in Chromium and checks that
   the next use imports it anew).
 
-A kind's view gets `ThingViewProps<K>` (`{ workspace, thing, ref, route }`); `thingPage` draws loading and denied:
+A kind's view gets `ThingViewProps<K, R, P>` (`{ workspace, thing, held, route }`): `held` is the thing as the person
+reads it, with the members the registration's `read` names. `thingPage` holds it, keys the view by its target (another
+thing is another mount, so no state of the view's reaches it) and draws loading (nothing), unavailable ("Not
+available") and failed (its words) itself, so the view renders only once its hold is ready:
 
 ```tsx
 // plugins/notes/web.tsx
 thingPage(self, NotesKind, {
 	title: messages.message("kindTitle"),
 	Icon: DescriptionIcon,
-	views: [
-		{ view: NotesView, title: messages.message("view"), area: "main", View: NotesScreen, follow: ["list"] },
-	],
+	views: [{ view: NotesView, title: messages.message("view"), area: "main", View: NotesScreen, read: ["list"] }],
 	Settings: NotesSettings,
 });
 
-// plugins/notes/notes-view.tsx, NotesScreen (comments shortened)
-const read = withTicks(ref, "read"); // undefined without Read
-const write = withTicks(ref, "write"); // undefined without Write: no add box
-// Watching starts the list read on the server.
-const list = useWatch(read?.list);
-const action = useAction();
+// plugins/notes/notes-view.tsx, NotesScreen (shortened)
+export function NotesScreen({ held }: ThingViewProps<typeof NotesKind, readonly ["list"]>) {
+	const { list } = held.data; // there: the first answer carries it
+	const write = held.can.write; // undefined without Write: no add box
+	const action = useAction(held);
+	// <AddNote onAdd={(text) => action.run((ctx) => write!.add({ text }, ctx))} />
+}
 ```
 
-Call `action.run((ctx) => write.add({ text }, ctx))` from a handler, never during render; `action.error` is the
-refusal's text.
+Call `action.run(…)` from a handler, never during render; it answers the call's `Result` (`done` with its value, or
+`failed` with the refusal's words) and never throws; `action.error` is the last refusal's words, `action.pending`
+whether a call is out.
 
 `views` must be exactly the view ids the kind declares, in order. A kind with no view of its own still gives `title` and
 `Icon` (`views: []`, `plugins/tools/web.tsx`), so Settings and the add dialog name it; `thingPage(self, Kind)` registers
-it without them (`thingPage` in `src/things/thing-page.ts`). Where the order ends at Settings: [apps.md](apps.md).
+it without them (`thingPage` in `src/things/thing-page.ts`). A Settings part and a `Status` line read with
+`settingsRead` and `statusRead` (members every reader of the part has: a part never shows "Not available" on a
+Settings face, it draws nothing there). Where the order ends at Settings: [apps.md](apps.md).
 
-## Holds and follow sets
+## Holds: read, data, can
 
-- **One reference per object per page**: `useHeld(Type, params, { follow })`, shared by every component; the things
-  hooks hold through it. Chord's `useHold` only for a reference one component owns alone.
-- **A hold names the followed members its holder reads.** A followed member (`listOf`, `whileFollowed`) runs only
-  while followed, and a `useWatch` follows only after the first answer: a second round trip. Named in the hold, the
-  first answer carries it: `useThing(Kind, ws, id, { follow: ["list"] })`, `useWorkspace(ws, { follow:
-  ["children"] })`, or `follow: ["list"]` on a view's registration (the view holds nothing itself). `"all"` names
-  every one; plain members always come. Nothing derives a follow set.
+A hold answers a `Hold`: `loading`, `unavailable` (denied, revoked, gone; `why`, the refusal's words where the host
+gave some), `failed` (`error`, its words), or `ready` with `held` and `connection` (`current`, or `reconnecting` while
+the link is down or the object rebinds: `held` is the last one, calls wait).
+
+```tsx
+const hold = useThing(NotesKind, workspace, notebook, ["list"]); // notebook undefined: nothing held, loading
+if (hold.kind !== "ready") return <Status hold={hold} />;
+const { held } = hold;
+held.data.list; // the members `read` names, all there
+held.can.write?.add; // a tick's snapshot: its members and methods, undefined without the tick
+held.plain.more; // what no tick gives, for anyone let in
+```
+
+- **One reference per object per page**, shared by every component of every plugin: `useHeld(Type, params, read)`,
+  `useHeldEach(Type, params[], read)` for a set that changes (one answer per params, the same array while every answer
+  is), and the things layer's `useThing`, `useWorkspace`, `useThingAs`, `usePerson`, `useGroup` over it; each takes
+  `undefined` for "nothing yet" (no params, no id) and answers `loading` then.
+- **`read` names the state members the component shows.** Its hold follows the followed ones (`listOf`,
+  `whileFollowed`), so the first answer carries them, and `held.data` has each one's value whenever the hold is ready:
+  no loading branch for them. A member `read` names that the reader's grant doesn't give makes the hold `unavailable`;
+  one that failed on its own makes it `failed`. A member only some readers have stays out of `read`: watch it through
+  its tick, `useWatch(held.can.read?.member)`. A component renders again when any member it reads changes: read what
+  you show, or `useMemo` over the fields you use.
+- **`held.can.<tick>` is a snapshot per grant**, never the reference: its member handles and methods. A grant change
+  makes new snapshots and a new `held`, so a `memo` child given `held` or `held.can.write` renders again when Write goes.
+  A method captured from a snapshot reaches the reference's binding at its call: the server refuses it once the tick is
+  withdrawn.
 - A reference no component uses lingers 30 s, at most 32 at once (`HELD_LINGER_MS`, `HELD_LINGER_CAP` in
   `src/api/v1/web/held.ts`), still following: Back within that time sends nothing.
-- A refused hold is reported once, never thrown: `useHeldOutcome` answers `refused`, the list hooks `failed`.
-- `useHeldAll(Type, params[])`: a changing list of objects, the same array while the references are the same.
-- **`useLive(useHeld(…))` takes the reference as it is**: a remote contract's reference has `granted`, so it is the
-  `LiveRef` `useLive` reads. Only a generic hook casts, once, where TypeScript can't resolve `Reference<C>` for a type
-  parameter (`useThingHold`, `src/things/thing-page.ts`).
+- A hold the host refuses (params its schema refuses, a contract it doesn't know) is reported once, never thrown: the
+  hook answers `failed`, the list hooks `failed`.
 
 ## The first wave
 
@@ -87,10 +109,11 @@ linger 0.
 - Page-wide data (the person, Pi, the owner's plugins) is a `pageHold(self, Hold)`: a component that holds through
   `useHeld` and renders nothing, rendered by the frame from the page's start. It goes out in the first wave.
 - A hold whose params come from another answer is a wave later: hold side by side what needs no answer.
-- **A thing's address names its view to open in one wave.** With `?view=<id>` (also on its arrival address) the page host holds that view's object,
-  with its registered `follow`, beside `Locate`; a bare `/t/<thing>` waits for `Locate` to pick the view, then holds
-  it: two waves. A row that knows its view opens it with `useLinks().open(target, { kind: "view", view })` (a place's
-  Settings face and a thing's row sheet do it through the internal `useOpenThing`, `src/things/use-view-order.ts`).
+- **A thing's address names its view to open in one wave.** With `?view=<id>` (also on its arrival address) the page
+  host holds that view's object, with its registered `read`, beside `Locate`; a bare `/t/<thing>` waits for `Locate` to
+  pick the view, then holds it: two waves. A row that knows its view opens it with
+  `useLinks().open(target, { kind: "view", view })` (a place's Settings face and a thing's row sheet do it through the
+  internal `useOpenThing`, `src/things/use-view-order.ts`).
 - An app's persistent chrome (rail, header data) is held at the app's frame for its whole life, passed down by
   context; a drawer holding its own lists fetches again on an open after the linger let them go
   ([apps.md](apps.md)).
@@ -100,34 +123,50 @@ linger 0.
 
 ## A thing that goes away, optimistic UI
 
-- A held thing can go away (deleted, unlinked, access withdrawn): `useLive(ref)` turns `undefined` and
-  `useRefState(ref)` says why (`ended`, `failed`); show that, and never read a member to find out
-  ([plugins.md](plugins.md) §7, "References go away"). The page's store drops an ended reference at once; a component
-  keeps its object until it unmounts.
+- A held thing can go away (deleted, unlinked, access withdrawn): its hold turns `unavailable` and `held` goes with
+  it, so nothing of it shows; never read a member to find out ([plugins.md](plugins.md) §7, "References go away").
 - **Optimistic UI:** page code never changes state. Changes come back from the server. To show a guess while a call
-  runs, use React's `useOptimistic` over the watched value. Set the guess in `startTransition` before its first
-  `await`, then await the call itself, not `action.run`. `action.run` returns nothing, so the transition ends at once
-  and React drops the guess. Chord applies the answering host's commits before the call settles, so the real value
-  replaces the guess, never the old one. A refused call rejects. Catch the refusal inside the transition, and React
-  drops the guess.
+  runs, use React's `useOptimistic` over the read value: set the guess in `startTransition` before its first `await`,
+  then `await action.run(call)`. It resolves once the call answered, after the answering host's commits reached the
+  page (so the real value replaces the guess, never the old one); refused, the transition ends and React drops the
+  guess, `action.error` saying why.
 - **Guess only changes that match the real state once it arrives**, such as a field set, a rename or a removal. React
   keeps every guess until the last of overlapping transitions ends. The real row arrives earlier, so a guessed add
   shows twice until the last call ends. For an add, show `action.pending` instead. Where the page makes the id and
   sends it with the call, a reducer that skips a guess already in the rows avoids the double.
+- **A call belongs to its resource:** `useAction(held)` keeps `pending` and `error` for the object `held` was made of
+  (none: the component's own). A component shown for another target starts clean, and a call of the target before
+  still answers its caller but never sets what shows now. A call that throws before its first `await` is a `failed`
+  result too.
 
 ```tsx
-// rows: list?.rows ?? NO_ROWS; errorText: useErrorText()
-const [shown, hide] = useOptimistic(rows, (rows, note: NoteId) => rows.filter((row) => row.note !== note));
+const action = useAction(held);
+const [shown, hide] = useOptimistic(held.data.list.rows, (rows, note: NoteId) => rows.filter((row) => row.note !== note));
 const remove = (note: NoteId) =>
 	startTransition(async () => {
 		hide(note); // before the first await
-		try {
-			await write.remove({ note }, BACKGROUND_CONTEXT); // the call itself, not action.run
-		} catch (failure) {
-			setError(errorText(failure)); // the row shows again
-		}
+		await action.run((ctx) => write.remove({ note }, ctx)); // refused: the row shows again, action.error says why
 	});
 ```
+
+## State that outlives a component: page slots
+
+Two components of one view share state the React way: `useState` in their parent, passed down, or a context. State
+that must outlive a component, across a plugin reload too (a draft, a fold, a layout), is a page slot: declared once,
+data only (`SlotValue`: no functions, so what acts on it is a plain module function of the code running now), its value
+per part (a session, a thing) kept by the base for the page's life.
+
+```ts
+export const Draft = notesWeb.pageSlot("draft", { initial: "", stored: { version: 1, schema: str() } });
+const [text, setText] = usePageSlot(Draft, notebook); // useState's pair
+slotOf(host, Draft, notebook).set(""); // the same outside React: read, set, subscribe, remove
+```
+
+- A primitive slot without `stored` names its type: `pageSlot<boolean | undefined>("fold", { initial: undefined })`.
+- `stored` keeps it in browser storage too, per person and device: one record per part, read back through its schema
+  or its own `parse` (another `version`, or a value refused, starts at `initial`), written through at each set; on a
+  full storage the person's least recently used records go first; what never fits stays in page state. `remove`
+  takes a part back to `initial` and removes its record (a target met denied).
 
 ## Lists on the page
 
@@ -138,25 +177,24 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
 - Paged lists (`useArchived`, `useSelection`, a kind's `listOf`) answer `{ rows, moreAfter }`; More calls `more`.
 - The paged World hooks (`useArchived`, `useSelection`) keep one list per screen: `screen` defaults to the history
   entry's key, so Back finds its ends; one that outlives navigation in an app names the app's screen
-  (`useSelection(…, { workspace, screen: codingPlugin.id("app") })`). A kind's own `listOf` lives on its held reference.
-- **A row's `thing` is a plain `ThingId`:** a things list holds things of any kind, and `useThing(Kind, ws, thing)`
-  takes the kind's own id (`IdOf<typeof Kind>`). Narrow the row by its kind first, then hold it in a component of its
-  own (a hook can't wait on the narrowing):
+  (`useSelection(…, { workspace, screen: codingPlugin.id("app") })`). A kind's own `listOf` is a member its holder
+  reads.
+- **A row's `thing` is a plain `ThingId`:** a things list holds things of any kind, and `useThing` takes the kind's own
+  id (`IdOf<typeof Kind>`), or `undefined`: narrow the row by its kind and hold it in the row's component.
 
   ```tsx
-  const notebook = idOf(NotesKind, row); // a NotebookId, or undefined for a row of another kind
-  return notebook === undefined ? null : <Notebook ws={ws} notebook={notebook} />;
-  // in Notebook:
-  const held = useThing(NotesKind, ws, notebook, { follow: ["list"] });
+  const hold = useThing(NotesKind, ws, idOf(NotesKind, row), ["list"]); // another kind's row: nothing held
   ```
 
 ## Memo and keys
 
 - Rows are `memo` components keyed by the row's id. The server keeps an unchanged row's object, so a note added
-  renders one row, if the props are stable: callbacks built once (`useMemo`), never inline in the `map`.
-- **Key a component that shows one session, conversation or target by its id.** The page keeps a view mounted when
-  another workspace shows in it, so its state (a shown tracker, a refusal, a draft) leaks into the next:
-  `<SessionContents key={props.workspace} …/>` (`plugins/transcript/session-view.tsx`).
+  renders one row, if the props are stable: callbacks built once (`useMemo`), never inline in the `map`; what a list's
+  hooks answer (`useLinks()`, `useLinkHref()`, a token's implementation from `useComponent`) is one object while what
+  it acts on stays, so rows may take it as it is.
+- **The host keys every view by its target** (`thingPage`'s views and Settings parts, `HostedView`, the page's own
+  view): a new target is a new mount, so a view's state never reaches the next target. Key a component of your own that
+  shows one of several targets inside a view (a session's composer in a frame that switches sessions itself).
 - No cross-tab machinery: out of scope.
 
 ## Identity
@@ -164,15 +202,16 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
 Every hook exported by `/v1/web` and by the built-in page contracts (`/v1/web/<plugin>`) answers the same object, array
 or function while its inputs and what it tells are unchanged, and a new one when they change; a function it answers
 (`more`, a setter, `open`) is one function for as long as what it acts on. So any answer may be a `useMemo` or
-`useEffect` dependency or a `memo` component's prop: it runs again exactly when something changed. An object you pass
-in counts by identity (a target, a filter's `kind`, `useMove`'s `moved`): keep it in a constant or a memo; ids, texts
-and `params` count by value.
+`useEffect` dependency or a `memo` component's prop: it runs again exactly when something changed. A hold's answer and
+its `held` are new when its state, its grant or a member it reads changes, and only then. An object you pass in counts
+by identity (a target, a filter's `kind`, `useMove`'s `moved`): keep it in a constant or a memo; ids, texts, `params`
+and `read` count by value.
 
-- **How p4 keeps it.** A hook reading a hold or a list answers the source's own object (`useWatch`'s value, the held
-  reference) or an answer built once per change at the source and shared by every reader: `answerCache`
-  (`src/api/v1/web/answer-cache.ts`, the base's) builds a list's `{ kind: "ready", rows }` once per value the list
-  tells, a hold's answer once per reference, state and grant, `useHeldOutcome`'s once per reference. A hook composing
-  several answers, or a component's own state, memoizes over them (`useMemo`, `useCallback`).
+- **How p4 keeps it.** A hook reading a hold or a list answers an answer built once per change at the source and
+  shared by every reader: `answerCache` (`src/api/v1/web/answer-cache.ts`, the base's) builds a list's
+  `{ kind: "ready", rows }` once per value the list tells, `held.ts` a `Held` once per reference, grant, read set and
+  read values (`access.ts`). A hook composing several answers, or a component's own state, memoizes over them
+  (`useMemo`, `useCallback`).
 - **A hook or a context of your own** builds on those and memoizes what it composes; it never answers, or provides as
   a context's value, an object literal or an inline function made in render (a provider's value made afresh renders
   every reader with each render of the provider, and a reader reflecting it up loops the same way).
@@ -206,43 +245,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 ```
 
   Fix it in the hook (above), never by comparing in the effect.
-- **The exceptions: references.** `useHeld`, `useHold`, `useLive`, `usePerson` and `useSessionAgent` answer the
-  reference itself, `useHeldOutcome` one outcome per reference and `useHeldAll` one array per set of references: each
-  the same object across grant changes (a Chord reference is one object for its life). They hold references; they are
-  no snapshot of the grant. A component reading a reference's ticks reads it through `useLive`, which renders it again
-  when the grant changes, and keys a memo on the live reference and its grant; `useHeldAll`'s references each go to a
-  keyed child of their own that does the same. Reading `ref.granted` beside a reference not read through `useLive`
-  subscribes to nothing: no render comes when it changes. The things layer's answers (`useThingHold`, `useThing`,
-  `useWorkspace`) are new when the grant changes: they are deps as they are.
-
-```tsx
-// wrong: the same object after Hear was taken away, so the memo keeps offering it
-const ref = useHeld(BellKind.contract, params);
-const hears = useMemo(() => withTicks(ref, "hear") !== undefined, [ref, ref?.granted]); // granted: no subscription
-// right: useLive renders again at a grant change; the memo is keyed on the grant too
-const live = useLive(useHeld(BellKind.contract, params));
-const granted = live?.granted;
-const hears = useMemo(() => withTicks(live, "hear") !== undefined, [live, granted]); // granted: the grant changed
-// right, several: a keyed child per reference reads its own through useLive
-const refs = useHeldAll(BellKind.contract, paramsList);
-return refs.map((ref, at) => <Bell key={keys[at]} held={ref} />); // in Bell: useLive(held), as above
-// right, simplest: the things layer's answer is new with the grant
-const held = useThing(BellKind, workspace, bell);
-const hears = useMemo(() => held.kind === "ready" && withTicks(held.ref, "hear") !== undefined, [held]);
-```
-
-- **The exception: a pair.** Chord's `usePageState` answers a new pair per render, each member stable: destructure it
-  and key on the members.
 - Every exported hook has a fixture in `test/plugins/hooks-probe/identity.tsx` (or an exemption naming why, in
   `test/hook-identity.test.ts`): a new hook without one fails that test.
-
-## Components taken once per list
-
-A token (`<SessionMark row={…} />`, `<Settings target={…} />`) reads the `Components` registry at each mount. In a
-list, call `useComponent(Token)` once, before any early return, and pass the implementation to the memoized rows
-(footgun below). The same for `useLinkHref()` and `useLinks()`: once per list, each entry's `href` built from them;
-memoized rows take the function or the object itself, which stays the same while the link base (and the drawing app)
-do, so they draw again only when those changed.
 
 ## The look: Elanor, tokens, Max's specs
 

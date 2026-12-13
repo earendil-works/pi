@@ -1485,6 +1485,9 @@ location are dropped.
   `FollowedName<C>` types them where the contract is known, and a name that is no followed member throws
   `invalid/member`; an ended reference throws its end (it follows nothing any more). A page's held objects take one for
   the names a later holder adds to a reference held with a smaller set.
+- **Which members are followed** (ERNDL-1744): `followedNames(contract)` answers the followed state members of a
+  contract's current version (`listOf`, `whileFollowed`), as `memberNames` answers its members: for code that names
+  the members it reads and follows the followed ones among them (a page's hold, whose `read` names plain members too).
 - **Remote references of one host share a hold** (decision "References share one wire hold", owner, 2026-11-09 and
   2026-11-12): an eligible reference to a remote object this host holds for the same type, version, fingerprint,
   params, address (the one its placement computed) and caller (its principal's JSON as the wire carries it, and its
