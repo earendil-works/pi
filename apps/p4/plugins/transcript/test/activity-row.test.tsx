@@ -1,6 +1,7 @@
 // A run's line (`rows/activity-row.tsx`, `ActivityRow`) on page stand-ins, counting renders: while the answer streams
 // the arguments of 20 calls, a token of one call's arguments renders that call's words alone, never its 19 siblings';
-// a going run of 30 done steps renders only the step that joins it, and only it again when its result comes.
+// a going run of 30 done steps renders only the step that joins it, and only it again when its result comes; the steps
+// view showing another run renders only the lines of the run it left and the run it shows.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -9,9 +10,11 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { useState } from "react";
 import { LiveStore } from "../live-store.ts";
 import { ActivityRow, NO_STEPS } from "../rows/activity-row.tsx";
 import type { CallRef, Step } from "../rows.ts";
+import { useRunShown, useShowRun } from "../steps-shown.ts";
 import { TranscriptContext, type TranscriptShared, useLiveSelection } from "../transcript-context.ts";
 
 /** A live store flushed by the test, not by frames. */
@@ -154,6 +157,53 @@ describe("a run's line", () => {
 			assert.equal(page.rendered("CallParts").length, 1, "the joining step's words alone");
 			page.render(view([...thirty, callStep(30, true)]));
 			await waitFor(() => assert.equal(page.rendered("CallParts").length, 1));
+			assert.deepEqual(page.errors, []);
+		} finally {
+			await page.close(context);
+			globalThis.AbortController = nativeAbort;
+		}
+	});
+
+	it("the steps view showing another run renders only the lines of the run it left and the run it shows", async () => {
+		const { live, flush } = liveStore();
+		live.set({});
+		flush();
+		const session = ids.session("session");
+		const conversation = ids.conversation("1");
+		const shared = { model: { live }, session, conversation } as unknown as TranscriptShared;
+		const page = await pageStandIns({}, context);
+		const nativeAbort = globalThis.AbortController;
+		globalThis.AbortController = window.AbortController;
+		/** A steps view showing run `call0`, then `call1` once pressed; and which of the two show as marked. */
+		function Showing() {
+			const [run, setRun] = useState("call0");
+			useShowRun(session, conversation, run);
+			const first = useRunShown(session, conversation, "call0");
+			const next = useRunShown(session, conversation, "call1");
+			return <button type="button" data-marked={`${first} ${next}`} onClick={() => setRun("call1")} />;
+		}
+		try {
+			page.render(
+				<TranscriptContext value={shared}>
+					{[0, 1, 2].map((at) => (
+						<ActivityRow
+							key={at}
+							line={`act${at}`}
+							steps={[callStep(at, true)]}
+							state="settled"
+							after={false}
+							answeredAt={undefined}
+						/>
+					))}
+					<Showing />
+				</TranscriptContext>,
+			);
+			await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-activity]").length, 3));
+			await waitFor(() => assert.ok(document.querySelector('[data-marked="true false"]') !== null));
+			page.rendered("ActivityRow");
+			await page.user.click(document.querySelector("[data-marked]")!);
+			await waitFor(() => assert.ok(document.querySelector('[data-marked="false true"]') !== null));
+			assert.deepEqual([...page.rendered("ActivityRow")].sort(), ["0", "1"], "the line left and the line shown");
 			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);

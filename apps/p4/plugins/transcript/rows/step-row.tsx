@@ -10,7 +10,7 @@ import { CallIcon, CallWords, Extra, useFailureWord } from "../call-words.tsx";
 import { callFailed, cardCallOf, toolCallOf } from "../cards.ts";
 import { StepsPane, ToolCards, useSessionSide } from "../contract.web.ts";
 import type { CallRef } from "../rows.ts";
-import { useShownRun } from "../steps-shown.ts";
+import { useRunShown } from "../steps-shown.ts";
 import { useCallStatus, useLiveSlice, useTranscript } from "../transcript-context.ts";
 
 /** `call`'s line. */
@@ -30,9 +30,8 @@ export function StepRow({ call }: { readonly call: CallRef }) {
 		status,
 		status === "error" ? card?.failure?.(toolCallOf(call, slot, nested, status, session)) : undefined,
 	);
-	const [showing] = useShownRun(session);
 	// The steps view names the run by the step pressed; it finds the run holding it.
-	const open = showing?.conversation === conversation && showing.run === call.toolCall;
+	const open = useRunShown(session, conversation, call.toolCall);
 	const press =
 		side === undefined
 			? undefined

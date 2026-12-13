@@ -12,7 +12,7 @@
 // committed rows, built as at detail 2 (at 1 as at 1: a turn's one run), by one of its steps (`stepId`), with the
 // streaming answer's steps while it is the run going on; a note's step (detail 1) opens to its text. It opens at the
 // step the pressed line showed, opened, else at its end, and stays at its end as steps come; while it shows a run, the
-// run's line keeps its pressed look (`useShownRun`). Its pictures open its own picture viewer.
+// run's line keeps its pressed look (`useShowRun`). Its pictures open its own picture viewer.
 
 import { Button, ImageViewer, type ImageViewerItem, Text } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
@@ -53,7 +53,7 @@ import { Reveals } from "./reveals.ts";
 import { type CallRef, goingIndex, type Step, stepId } from "./rows.ts";
 import { ShownTracker } from "./shown.ts";
 import * as Timeline from "./stand-ins/timeline.tsx";
-import { useShownRun } from "./steps-shown.ts";
+import { useShowRun } from "./steps-shown.ts";
 import styles from "./steps-view.module.css";
 import { type StreamingStep, streamingCallPart, streamingId, useStreamingSteps } from "./streaming-steps.ts";
 import {
@@ -153,11 +153,7 @@ function Run(props: { readonly session: SessionId; readonly spot: StepsSpot; rea
 		}),
 		[model, session, spot.conversation, shown, reveals, waiting, pictures, pictureUrls],
 	);
-	const [, setShowing] = useShownRun(session);
-	useEffect(() => {
-		setShowing({ conversation: spot.conversation, run: spot.run });
-		return () => setShowing(undefined);
-	}, [setShowing, spot.conversation, spot.run]);
+	useShowRun(session, spot.conversation, spot.run);
 	const state = useSyncExternalStore(model.subscribe, () => model.state());
 	const { t } = useMessages(messages);
 	if (state === "waiting") return <Said text={t("loading")} />;
