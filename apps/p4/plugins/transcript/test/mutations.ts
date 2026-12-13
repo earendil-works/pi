@@ -5,7 +5,8 @@
 // per token, a compaction's one marker, an answer of only thinking shown; who sent a message (ERNDL-1485); the session
 // view's composer only with Send; a side entry's route of one type from the entry to its host, parsed by its own shape;
 // an opened step's lines (nothing after a card's own part, Waiting whatever draws, pictures counting as output); a
-// turn's results under their heading (none in place), the cards' summaries joined; `PathChip` the path's chip.
+// turn's results under their heading (none in place), the cards' summaries joined, a settled script's calls' among them
+// by their cards and tools' summaries; `PathChip` the path's chip.
 // `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
@@ -653,8 +654,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the results after the answer have their heading; one in place has none",
 		file: `${T}/rows/results-row.tsx`,
-		find: "{inline ? null : <Heading calls={calls} />}",
-		replace: "<Heading calls={calls} />",
+		find: "{inline ? null : <Heading results={results} />}",
+		replace: "<Heading results={results} />",
 		tests: [`${T}/test/results-row.test.tsx`],
 		fails: "no heading in place",
 	},
@@ -682,6 +683,54 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const language = card?.outputLanguage?.(tool);",
 		tests: ["plugins/transcript/test/call-step.test.ts"],
 		fails: "a failure's error in no language",
+	},
+	{
+		rule: "a settled script's calls' results show after the answer at its place",
+		file: `${T}/rows.ts`,
+		find: '\t\t\tfor (const { toolCall, name } of this.#placement.nested(call))\n\t\t\t\tthis.#after.push({ kind: "nested", call, toolCall, name });',
+		replace: "",
+		tests: [`${T}/test/rows.test.ts`],
+		fails: "a script's calls at its place, in order",
+	},
+	{
+		rule: "a results row is the same while each script's call is",
+		file: `${T}/rows.ts`,
+		find: 'result.kind === "call" ? [result.call] : [result.call, result.toolCall],',
+		replace: "[result.call],",
+		tests: [`${T}/test/rows.test.ts`],
+		fails: "another script's call: another row",
+	},
+	{
+		rule: "a standalone tool's script calls show no result",
+		file: `${T}/cards.ts`,
+		find: "if (card?.result === undefined || card.standalone === true) continue;",
+		replace: "if (card?.result === undefined) continue;",
+		tests: [`${T}/test/cards.test.ts`],
+		fails: "only the calls their cards show a result of",
+	},
+	{
+		rule: "a script's call shows a result as its card's hasResult says",
+		file: `${T}/cards.ts`,
+		find: "if (card.hasResult !== undefined && card.hasResult(nestedToolCall(nested)) === false) continue;",
+		replace: "",
+		tests: [`${T}/test/cards.test.ts`],
+		fails: "only the calls their cards show a result of",
+	},
+	{
+		rule: "a settled script's call has its tool's summary",
+		file: `${T}/cards.ts`,
+		find: "\t\t...(listed.summary === undefined ? {} : { summary: listed.summary }),\n",
+		replace: "",
+		tests: [`${T}/test/cards.test.ts`],
+		fails: "the listed summary, passed on",
+	},
+	{
+		rule: "a script's call counts under its own tool in the results' heading",
+		file: `${T}/rows/results-row.tsx`,
+		find: '{ kind: "call" as const, name: result.name }',
+		replace: '{ kind: "call" as const, name: "codemode" }',
+		tests: [`${T}/test/results-row.test.tsx`],
+		fails: "Made 2 charts",
 	},
 ];
 

@@ -328,6 +328,11 @@ export type CardCall = {
 	 * while that input lies above them, after a gap, or for a turn no input began).
 	 */
 	readonly turn?: InputAuthor;
+	/**
+	 * A settled script's call: what its tool's `summarize()` kept of it (a file tool's `{ path }`), whole where `args`
+	 * is cut; absent for any other call, a tool without one, and a script stored before summaries existed.
+	 */
+	readonly summary?: JsonObject;
 };
 
 /** An image a call's result shows: a reference, its bytes loaded when drawn. */

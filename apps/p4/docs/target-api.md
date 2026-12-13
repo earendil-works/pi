@@ -4721,7 +4721,8 @@ type CardCall = {
   name: string; args: CardArgs; status: CallStatus;
   session: SessionId;                   // the session's id: `useThing(Kind, call.session, thing, read)` in a card
   turn?: InputAuthor;                   // who began the call's turn, as the loaded entries show it
-};                                      // no conversation: a card renders inside that conversation's transcript
+  summary?: JsonObject;                 // a settled script's call: its tool's summarize() of it (write: { path }),
+};                                      // whole where args is cut; no conversation: a card renders inside its transcript
 
 type ToolCall = CardCall & {
   toolCall: string;                     // the model's tool call id (pi-ai's)
@@ -4806,9 +4807,15 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   its turn's answer (once the turn is over), the turn's results one below the other under a quiet heading in their
   cards' summary words, as a run's line words its calls ("Wrote 2 files"; "Wrote 2 files, made 1 chart"); `inline`
   right after the call, the run's line split around it, no heading. A card with a `result` and no `hasResult` is
-  `after`. Never inside the run's line. The write tool's result is its file's chip (`PathChip`, below) over the file
-  shown in place when a viewer shows it (`FilePreview`). A script's calls make no results: a settled script's result
-  keeps each call's arguments only cut for display, so its card can't name what the call made.
+  `after`. Never inside the run's line. A settled script's calls show theirs too, at the script's place in the turn's
+  results, in its calls' order, counted under their own tools in the heading: each call whose tool's card has a
+  `result` and whose `hasResult`, given the call as a call of the run, says anything but `false` (in place counts as
+  after: a script's call has no place of its own in the list; a `standalone` tool's calls are rows of their own
+  already). Its arguments are kept only cut, so a card names what such a call acted on from its `summary` (Durable's
+  `summarize()`: `write` and `edit` keep `{ path }`); a script stored before summaries existed has none, and its
+  calls show no file. The write tool's result is its file's chip (`PathChip`, below) over the file shown in place when
+  a viewer shows it (`FilePreview`), and its words name a script's write by its summary's path ("Wrote
+  from-script.txt").
 - **Code mode's card** (the transcript plugin's): "Ran a script" ("Running a script" while it runs), summary "Ran 2
   scripts", its description why it failed (the first line of code mode's error) for a failed script, else its first line
   when it is a comment; its input the script (JavaScript); its detail the calls under their count and failures ("4

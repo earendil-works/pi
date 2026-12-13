@@ -6,9 +6,9 @@
 // reader without Use on its machine).
 
 import { FilePreview } from "@earendil-works/p4/v1/web/files";
-import { type CardCall, PathChip, type ToolCall, type ToolCard } from "@earendil-works/p4/v1/web/transcript";
+import { PathChip, type ToolCall, type ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import styles from "./coding-cards.module.css";
-import { bashWords, type CodingWords, editWords, readWords, writeWords } from "./coding-words.ts";
+import { bashWords, type CodingWords, editWords, pathOf, readWords, writeWords } from "./coding-words.ts";
 import { CommandDetail } from "./command-detail.tsx";
 import type { CodingTool } from "./contract.ts";
 import { EditDetail, WriteDetail } from "./file-details.tsx";
@@ -43,11 +43,4 @@ function FileResult({ call }: { readonly call: ToolCall }) {
 			{call.status === "done" ? <FilePreview path={path} session={call.session} /> : null}
 		</div>
 	);
-}
-
-/** The file a call names: its `path` argument (a model's argument: a trust boundary), if it is text. */
-function pathOf(call: CardCall): string | undefined {
-	if (call.args.kind !== "object") return undefined;
-	const { path } = call.args.value;
-	return typeof path === "string" && path !== "" ? path : undefined;
 }

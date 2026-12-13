@@ -1,6 +1,7 @@
 // What a turn's calls made for the reader (`rows/results-row.tsx`) and `PathChip` (`answer-chips.tsx`) on page
 // stand-ins: the results after the answer under one quiet heading in their cards' summary words, in order, a mix of
-// tools joined; a result in place with no heading; `PathChip` the chip of what the path reader found the path names,
+// tools joined; a settled script's call's result at its place, by its tool's card, with its summary; a result in place
+// with no heading; `PathChip` the chip of what the path reader found the path names,
 // opening it as an answer's chip does (the session's side), its words as plain text until then and outside a
 // transcript. The written file's result in a browser: `plugins/files/test/pane.test.ts`.
 
@@ -27,7 +28,7 @@ import { LiveStore } from "../live-store.ts";
 import { ChipsProvider } from "../mention-chip.tsx";
 import { PathMentions, PathMentionsContext } from "../path-mentions.ts";
 import { ResultsRow } from "../rows/results-row.tsx";
-import type { CallRef } from "../rows.ts";
+import type { CallRef, ResultRef } from "../rows.ts";
 import { TranscriptContext, type TranscriptShared } from "../transcript-context.ts";
 
 const probe = plugin("p4-results-probe");
@@ -43,9 +44,13 @@ const messages = probe.messages({
 /** A path names a mention of this type (the files plugin's stands here). */
 const Probed = defineMentionType(probe.id("file"), str());
 
-/** Each card's result: its call's id. */
+/** Each card's result: its call's id, and its summary's path (a script's call's). */
 function Made({ call }: { readonly call: ToolCall }) {
-	return <output data-made={call.toolCall}>{call.toolCall}</output>;
+	return (
+		<output data-made={call.toolCall} data-summary={String(call.summary?.path ?? "")}>
+			{call.toolCall}
+		</output>
+	);
 }
 
 /** Two tools whose calls make results, each with its summary; the probe's mention type, opening at the side. */
@@ -108,7 +113,7 @@ describe("a turn's results", () => {
 		const calls = [settled("c1", "chart"), settled("c2", "note"), settled("c3", "chart")];
 		shown.render(
 			<TranscriptContext value={shared}>
-				<ResultsRow calls={calls} inline={false} />
+				<ResultsRow results={calls.map((call) => ({ kind: "call", call }))} inline={false} />
 			</TranscriptContext>,
 		);
 		await waitFor(() =>
@@ -123,11 +128,50 @@ describe("a turn's results", () => {
 		assert.deepEqual(shown.errors, []);
 	});
 
+	it("shows a settled script's call's result at its place, counted under its own tool, with its summary", async () => {
+		const shown = await opened();
+		const listed = {
+			calls: [{ id: 1, name: "chart", args: '{"data":"…', status: "ok", summary: { path: "c.svg" } }],
+		};
+		const script: CallRef = {
+			...settled("s1", "codemode"),
+			result: {
+				id: 2,
+				conversationId: 1,
+				kind: "pi.tool-result",
+				model: [{ role: "toolResult", toolCallId: "s1", content: [], isError: false, details: listed }],
+			} as unknown as EntryRecord,
+		};
+		const results: readonly ResultRef[] = [
+			{ kind: "call", call: settled("c1", "chart") },
+			{ kind: "nested", call: script, toolCall: "s1/c1", name: "chart" },
+		];
+		shown.render(
+			<TranscriptContext value={shared}>
+				<ResultsRow results={results} inline={false} />
+			</TranscriptContext>,
+		);
+		await waitFor(() =>
+			assert.deepEqual(
+				[...document.querySelectorAll<HTMLElement>("[data-made]")].map((each) => [
+					each.textContent,
+					each.dataset.summary,
+				]),
+				[
+					["c1", ""],
+					["s1/c1", "c.svg"],
+				],
+			),
+		);
+		assert.equal(document.querySelector("[data-transcript-results-heading]")?.textContent, "Made 2 charts");
+		assert.deepEqual(shown.errors, []);
+	});
+
 	it("shows a result in place with no heading", async () => {
 		const shown = await opened();
 		shown.render(
 			<TranscriptContext value={shared}>
-				<ResultsRow calls={[settled("c1", "note")]} inline />
+				<ResultsRow results={[{ kind: "call", call: settled("c1", "note") }]} inline />
 			</TranscriptContext>,
 		);
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-made]").length, 1));

@@ -1,6 +1,7 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the tools plugin's rules (ERNDL-1268, ERNDL-1503):
 // the coding tools kind's declaration, its server, its harness part, its Settings part and its make step; a written
-// file's result named as the file (browser: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`).
+// file's result named as the file (browser: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`); a script's file call named by its
+// tool's summary.
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/tools/test/mutations.ts
 
@@ -289,6 +290,22 @@ const MUTATIONS: readonly Mutation[] = [
 		// The result after the answer, with the files plugin's chip and File pane, in a browser.
 		tests: ["plugins/files/test/pane.test.ts"],
 		fails: "@@会議",
+	},
+	{
+		rule: "a settled script's file call is named by its tool's summary",
+		file: `${T}/coding-words.ts`,
+		find: 'const path = call.args.kind === "object" ? stringArg(call, "path") : call.summary?.path;',
+		replace: 'const path = call.args.kind === "object" ? stringArg(call, "path") : undefined;',
+		tests: [`${T}/test/coding-words.test.ts`],
+		fails: "named by its summary's path",
+	},
+	{
+		rule: "a call's whole arguments name its file, never a summary",
+		file: `${T}/coding-words.ts`,
+		find: 'const path = call.args.kind === "object" ? stringArg(call, "path") : call.summary?.path;',
+		replace: 'const path = call.summary?.path ?? stringArg(call, "path");',
+		tests: [`${T}/test/coding-words.test.ts`],
+		fails: "whole arguments name the file",
 	},
 ];
 

@@ -5,7 +5,8 @@
 // file's name, their descriptions (a failure's first line, a missing or refused file or a folder in their words as This
 // device and pi-env's daemon word them, never matched inside a path, else a read's lines, else the path); a write's
 // content in its language, an edit's changes (Durable's diff once done, else the replacements read as Durable's edit
-// reads its arguments, else the arguments), a failure's error; and each tool's summary.
+// reads its arguments, else the arguments), a failure's error; a settled script's file call named by its tool's
+// summary where its arguments are cut; and each tool's summary.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -210,6 +211,23 @@ describe("write's card", () => {
 		assert.equal(writeWords.running!({ ...written, status: "running" }).verb.key, "cardWriting");
 		assert.equal(writeWords.description!(written), "src/a.ts");
 		assert.equal(writeWords.summary!(1).message.key, "wroteFiles");
+	});
+
+	it("names a settled script's write by its summary's path, its arguments cut; one listed before summaries by its verb", () => {
+		const cut = { ...call("write", {}), args: { kind: "cut", text: '{"content":"a long te...' } } as const;
+		const scripted = { ...cut, summary: { path: "out/from-script.txt" } };
+		const label = writeWords.describe!(scripted).label;
+		assert.deepEqual([label.verb.key, label.object], ["cardWrote", "from-script.txt"], "named by its summary's path");
+		assert.equal(writeWords.description!(scripted), "out/from-script.txt");
+		assert.equal(writeWords.describe!(cut).label.object, undefined);
+		// A stored value: a summary path that isn't text names nothing.
+		assert.equal(writeWords.describe!({ ...cut, summary: { path: 3 } }).label.object, undefined);
+		// Whole arguments are the call's own: a summary never stands in for them.
+		assert.equal(
+			writeWords.description!({ ...call("write", { path: "a.ts" }), summary: { path: "b.ts" } }),
+			"a.ts",
+			"whole arguments name the file",
+		);
 	});
 
 	it("shows the content in the file's language by its name, none for a name that names none", () => {

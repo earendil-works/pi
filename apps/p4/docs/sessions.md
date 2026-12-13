@@ -201,7 +201,9 @@ from the same model (`ConversationModels`), with the streaming answer's steps wh
 (`streaming-steps.ts`); a run the loaded entries don't hold shows what to press, while the feed loads, without Read
 or when it failed the view says that instead (`conversation-hold.ts`, the transcript's and the composer's hold too). What a turn's calls made for the reader
 is a `results` row (each card's `result`, `rows/results-row.tsx`): after the turn's answer once the turn is over, under
-a quiet heading in the cards' summary words ("Wrote 2 files", `activityWords` as a run's line), or in place right
+a quiet heading in the cards' summary words ("Wrote 2 files", `activityWords` as a run's line), a settled script's
+calls' results among them at the script's place (`resultPlacement`; a card reads what such a call acted on from its
+tool's `summary`, its arguments being cut), or in place right
 after its call (no heading), the run's line split around it, live while the call runs (the line before it goes on
 until the call is over, `goingIndex`; target-api §18, "Tool cards").
 The streaming answer's row comes with its first words that show: a code fence's opening line or a table's header row,

@@ -43,7 +43,7 @@ export const RowView = memo(function RowView({ row }: { readonly row: AnyRow }) 
 		case "thought":
 			return <ThoughtRow entry={row.entry} open={row.open} answeredAt={row.answeredAt} />;
 		case "results":
-			return <ResultsRow calls={row.calls} inline={row.placed === "inline"} />;
+			return <ResultsRow results={row.results} inline={row.placed === "inline"} />;
 		case "nested":
 			return <NestedRow call={row.call} toolCall={row.toolCall} />;
 		case "live-nested":

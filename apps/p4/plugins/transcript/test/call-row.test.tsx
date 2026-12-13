@@ -12,7 +12,7 @@ import { waitFor } from "@testing-library/dom";
 import { LiveStore } from "../live-store.ts";
 import { CallRow } from "../rows/call-row.tsx";
 import { ResultsRow } from "../rows/results-row.tsx";
-import type { CallRef } from "../rows.ts";
+import type { CallRef, ResultRef } from "../rows.ts";
 import { TranscriptContext, type TranscriptShared, useLiveSlice } from "../transcript-context.ts";
 
 /** A live store flushed by the test, not by frames. */
@@ -60,6 +60,9 @@ const CALLS: readonly CallRef[] = Array.from({ length: 20 }, (_, at) => {
 	};
 });
 
+/** The calls' results. */
+const RESULTS: readonly ResultRef[] = CALLS.map((call) => ({ kind: "call", call }));
+
 /** Whether a run goes on, shown: the change has reached the page once it shows. */
 function Busy() {
 	return <output data-busy="">{String(useLiveSlice("busy"))}</output>;
@@ -79,7 +82,7 @@ describe("a settled call", () => {
 					{CALLS.map((call) => (
 						<CallRow key={call.toolCall} call={call} />
 					))}
-					<ResultsRow calls={CALLS} inline={false} />
+					<ResultsRow results={RESULTS} inline={false} />
 					<Busy />
 				</TranscriptContext>,
 			);
