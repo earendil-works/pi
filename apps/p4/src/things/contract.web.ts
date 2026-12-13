@@ -1,6 +1,6 @@
 // The things layer's contract for web facets (target §5): `thingPage`, `workspacePage` and `pluginTitle`
 // (`thing-page.ts`), apps (`appView`, `apps.ts`), a target's path rows (`path-rows.ts`), the view host
-// (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useAction`, `useErrorText`,
+// (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useErrorText`,
 // `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it overrides,
 // `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`). The page components'
 // tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`, `SheetFrame`,
@@ -14,25 +14,23 @@
 // data and hooks only, in the base's page code (`/v1/web`); the components behind the tokens are the things plugin's
 // (`plugins/things/web.tsx`), so a live apply of that plugin changes them on every open page.
 
-import {
-	BACKGROUND_CONTEXT,
-	type Context,
-	type Contract,
-	type KindName,
-	type ManagedRow,
-	type P4Principal,
-	type PersonId,
-	type ThingId,
-	type ViewId,
-	type WorkspaceId,
+import type {
+	Context,
+	Contract,
+	KindName,
+	ManagedRow,
+	P4Principal,
+	PersonId,
+	ThingId,
+	ViewId,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { type OnPiece, plugin, type Target, useHost } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type ReactElement, type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ComponentType, type ReactElement, type ReactNode, useCallback } from "react";
 import { type MakeFields, makeThrough } from "./held-make.ts";
 import type { AnyKind, ThingKind } from "./kind.ts";
 import type { ListKind } from "./lists-page.ts";
 import type { PageShown } from "./page-view.ts";
-import { useErrorText } from "./texts.ts";
 import type { SettingsManage } from "./thing-page.ts";
 import { Workspace } from "./workspace.ts";
 
@@ -116,8 +114,9 @@ export {
 	TextRow,
 	ValueRow,
 } from "./row-tokens.ts";
+export { targetKey } from "./target-key.ts";
 export { messageOf, useErrorText, useMessageText } from "./texts.ts";
-export { type InterfaceHold, useThingAs } from "./thing-as-page.ts";
+export { useThingAs } from "./thing-as-page.ts";
 export {
 	headingOf,
 	type InterfaceHeading,
@@ -133,7 +132,6 @@ export {
 	pluginTitle,
 	type SettingsManage,
 	type ThingFace,
-	type ThingHold,
 	type ThingManage,
 	type ThingPage,
 	type ThingPageParts,
@@ -498,35 +496,6 @@ export type TitleRowProps = {
  * screen is Settings alone is pressed and inert.
  */
 export const TitleRow = thingsWeb.component<TitleRowProps>("title-row");
-
-/** A view's calls: whether any of them runs, and the text of the last failure as the person reads it. */
-export type Action = {
-	/** Whether a call `run` started is still out: true until the last of overlapping calls ends. */
-	readonly pending: boolean;
-	readonly error: string | undefined;
-	/** Runs `call` (from an event handler, never during a render); its failure is kept as `error`, never thrown. */
-	run(call: (context: Context) => Promise<unknown>): void;
-};
-
-/** A view's call state and its `run`. */
-export function useAction(): Action {
-	const errorText = useErrorText();
-	// The calls still out: the first of two overlapping calls to end leaves the other pending.
-	const [running, setRunning] = useState(0);
-	const [error, setError] = useState<string | undefined>(undefined);
-	const run = useCallback(
-		(call: (context: Context) => Promise<unknown>) => {
-			setRunning((count) => count + 1);
-			setError(undefined);
-			call(BACKGROUND_CONTEXT)
-				.catch((failure: unknown) => setError(errorText(failure)))
-				.finally(() => setRunning((count) => count - 1));
-		},
-		[errorText],
-	);
-	const pending = running > 0;
-	return useMemo(() => ({ pending, error, run }), [pending, error, run]);
-}
 
 /**
  * Makes a thing of `Kind` in `workspace` as the signed-in person, through `Workspace.makeThing` (target §8): only a

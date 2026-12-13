@@ -6,7 +6,7 @@
 // grouping from its registries and the kinds' data.
 
 import type { KindName, MessageData } from "@earendil-works/p4/v1";
-import { useHeld, useWatch } from "@earendil-works/p4/v1/web";
+import { useHeld } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useMemo } from "react";
 import { type KindView, ThingKindsView } from "./kinds-view.ts";
 import { useKindIcon, useNames } from "./names.ts";
@@ -94,7 +94,8 @@ export function groupRows<R>(
  * object while they and the language stay, `undefined` while the kinds' data loads.
  */
 export function useKindGrouping(): KindGrouping | undefined {
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
+	const hold = useHeld(ThingKindsView, {}, KINDS);
+	const kinds = hold.kind === "ready" ? hold.held.data.kinds : undefined;
 	const headingOf = useKindHeading();
 	const names = useNames();
 	const kindIcon = useKindIcon();
@@ -105,3 +106,6 @@ export function useKindGrouping(): KindGrouping | undefined {
 		[kinds, headingOf, names, kindIcon, text],
 	);
 }
+
+/** What the grouping reads of the kinds' data. */
+const KINDS = ["kinds"] as const;

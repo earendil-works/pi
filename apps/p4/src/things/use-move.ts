@@ -4,7 +4,7 @@
 // recomputes the rule.
 
 import type { Context, KindName, P4Principal, WorkspaceId } from "@earendil-works/p4/v1";
-import { useHeld, useHost, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
+import { useHeld, useHost, useRegistry } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import type { Moving } from "./contract.web.ts";
 import { ThingKindsView } from "./kinds-view.ts";
@@ -63,7 +63,8 @@ const THING_READ: MoveRead = {
  */
 export function useMove(moved: Moving): Move {
 	const host = useHost<P4Principal>();
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.workspaceKinds);
+	const hold = useHeld(ThingKindsView, {}, WORKSPACE_KINDS);
+	const kinds = hold.kind === "ready" ? hold.held.data.workspaceKinds : undefined;
 	const options = useRegistry(MoveOptions);
 	return useMemo((): Move => {
 		const ready = kinds !== undefined && options !== undefined;
@@ -90,3 +91,6 @@ export function useMove(moved: Moving): Move {
 		};
 	}, [host, kinds, options, moved]);
 }
+
+/** What a move reads of the kinds' data. */
+const WORKSPACE_KINDS = ["workspaceKinds"] as const;

@@ -35,7 +35,6 @@ import {
 	useHeld,
 	useRegistry,
 	useRoute,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type AppPick, appNamed, pickApp, pickHomeApp } from "./app-order.ts";
@@ -43,7 +42,6 @@ import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
 import { DefaultApp } from "./default-app.ts";
 import { isPathOf, usePathRows } from "./path-rows.ts";
 import { showedAt, wasShownAt } from "./shown-targets.ts";
-import { useThingHold } from "./thing-page.ts";
 import { type Shown, useAskedThingHold, useViewOrder, type ViewPick } from "./use-view-order.ts";
 import { sameTarget, useBindPageHost, usePageRefused } from "./view-host.ts";
 import { Workspace } from "./workspace.ts";
@@ -223,7 +221,7 @@ function useDecided(): Decided {
 	// the first render, with the order's params, so the order finds it held; an app's face reads it never.
 	const own =
 		target?.kind === "workspace" && route.kind === "target" && appNamed(route.face) === undefined && !rejected;
-	useHeld(Workspace, own ? { workspace: target.workspace } : undefined);
+	useHeld(Workspace, own ? { workspace: target.workspace } : undefined, NO_READ);
 	useHoldAskedView(rejected ? undefined : target, asked, pick);
 	return useMemo(
 		() => up ?? decide(route, rows, real, follows, apps, app, pick),
@@ -264,7 +262,7 @@ function useWorkspaceRows(workspace: WorkspaceId | undefined): ReturnType<typeof
 
 /**
  * Holds the kind's view a thing's address names (an opener that knew the row wrote it) while the order decides: the
- * view's object with its follow set, its hold leaving with `Locate`'s; nothing renders, and the confirmed view finds it
+ * view's object with what it reads, its hold leaving with `Locate`'s; nothing renders, and the confirmed view finds it
  * held.
  */
 function useHoldAskedView(target: Target | undefined, asked: string | undefined, pick: ViewPick): void {
@@ -274,7 +272,8 @@ function useHoldAskedView(target: Target | undefined, asked: string | undefined,
 	// params (`defineThing`).
 	const params =
 		thing === undefined ? undefined : ({ workspace: thing.workspace, thing: thing.thing } as ParamsOf<Contract>);
-	useHeld<Contract>(early?.contract ?? Workspace, params, { follow: early?.follow });
+	// The view's read set is its registration's, of its own contract.
+	useHeld<Contract, readonly string[]>(early?.contract ?? Workspace, params, early?.read ?? NO_READ);
 }
 
 /** What `decided` shows: its page, or loading while the address is replaced or the page waits. */
@@ -284,12 +283,17 @@ function shownOf(decided: Decided): PageShown {
 
 const LOADING = { kind: "loading" } as const;
 
+/** A read set naming nothing. */
+const NO_READ = [] as const;
+
+/** What the page reads of the install's default. */
+const APP = ["app"] as const;
+
 /** The install's default app, read only at home (`null`: none set or not held; `undefined` while it loads). */
 function useInstallDefault(home: boolean): string | null | undefined {
-	const held = useThingHold(DefaultApp, home ? {} : undefined);
-	const app = useWatch(held.kind === "ready" ? held.ref.app : undefined);
-	// A hold denied or refused gives no default: the first app draws.
-	return held.kind === "ready" ? app : held.kind === "loading" ? undefined : null;
+	const hold = useHeld(DefaultApp, home ? {} : undefined, APP);
+	// A hold unavailable or failed gives no default: the first app draws.
+	return hold.kind === "ready" ? hold.held.data.app : hold.kind === "loading" ? undefined : null;
 }
 
 /** What the page decided: show it, replace the address, or wait. */
