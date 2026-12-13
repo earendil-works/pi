@@ -22,6 +22,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import fs, { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
@@ -808,6 +809,32 @@ describe("a folder's watch on this machine", () => {
 		rmSync(folder, { recursive: true });
 		mkdirSync(folder);
 		assert.deepEqual(await next((event) => event.kind !== "change"), { kind: "gone" });
+	});
+
+	it("hashes a file in chunks, none over 64 KiB: a large file never holds the event loop for its whole hash", async (t) => {
+		const file = join(root, ".zshrc");
+		const content = Buffer.alloc(3 * 1024 * 1024 + 5, 7);
+		await writeFile(file, content);
+		const create = crypto.createHash;
+		let largest = 0;
+		t.mock.method(crypto, "createHash", (algorithm: string) => {
+			const hash = create(algorithm);
+			const update = hash.update.bind(hash);
+			hash.update = ((data: Buffer) => {
+				largest = Math.max(largest, data.length);
+				return update(data);
+			}) as typeof hash.update;
+			return hash;
+		});
+		syncBuiltinESMExports();
+		try {
+			const stamp = await systemWatchDeps().stamp(file);
+			assert.ok(stamp.endsWith(create("sha256").update(content).digest("hex")), "the whole file's hash");
+			assert.ok(largest > 0 && largest <= 64 * 1024, `chunks of at most 64 KiB, not ${largest}`);
+		} finally {
+			t.mock.restoreAll();
+			syncBuiltinESMExports();
+		}
 	});
 
 	it("says a missing folder is missing", () => {

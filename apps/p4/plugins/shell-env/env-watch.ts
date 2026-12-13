@@ -572,6 +572,9 @@ function codeOf(error: unknown): string {
 	return typeof code === "string" ? code : "EUNKNOWN";
 }
 
+/** How much of a file a stamp reads and hashes at a time. */
+const STAMP_CHUNK_BYTES = 64 * 1024;
+
 /**
  * A path's stamp: a regular file's size, time and content hash; a folder's, its entries' names; `""` when missing or
  * anything else. Only a regular file is read, through the one handle its kind was checked on: opened without
@@ -589,10 +592,15 @@ async function stampOf(path: string): Promise<string> {
 		try {
 			const facts = await file.stat();
 			if (!facts.isFile()) return "";
-			const hash = createHash("sha256")
-				.update(await file.readFile())
-				.digest("hex");
-			return `${facts.size}:${facts.mtimeMs}:${hash}`;
+			// In chunks, each awaited: a large file at a watched path never holds the event loop for its whole hash.
+			const hash = createHash("sha256");
+			const chunk = Buffer.alloc(STAMP_CHUNK_BYTES);
+			for (;;) {
+				const { bytesRead } = await file.read(chunk, 0, STAMP_CHUNK_BYTES, null);
+				if (bytesRead === 0) break;
+				hash.update(chunk.subarray(0, bytesRead));
+			}
+			return `${facts.size}:${facts.mtimeMs}:${hash.digest("hex")}`;
 		} finally {
 			await file.close();
 		}
