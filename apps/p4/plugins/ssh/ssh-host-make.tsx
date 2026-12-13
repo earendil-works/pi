@@ -8,6 +8,7 @@
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import {
+	ErrorLine,
 	type MakeProps,
 	type MakeState,
 	useAction,
@@ -15,7 +16,7 @@ import {
 	useMakeState,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { type AddressDraft, AddressFields, addressOf, NO_ADDRESS } from "./address-fields.tsx";
 import type { SignInChoice, SshHostInput } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -29,7 +30,12 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 	const drafting = useHeld(SshDraft, { workspace }, RUN);
 	const draft = drafting.kind === "ready" ? drafting.held : undefined;
 	const run = draft?.data.run;
-	const action = useAction(draft);
+	// One per act, so each says its own: staging Pi's key, a test, Save anyway.
+	const staging = useAction(draft);
+	const testing = useAction(draft);
+	const saving = useAction(draft);
+	// One act at a time: a test and Save anyway stage the sign-in typed, which a staging under way is still making.
+	const busy = staging.pending || testing.pending || saving.pending;
 	const [address, setAddress] = useState<AddressDraft>(NO_ADDRESS);
 	const [signIn, setSignIn] = useState(() => freshSignIn("managed"));
 	const [trusted, setTrusted] = useState<readonly string[]>([]);
@@ -53,19 +59,26 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 		suggestName(host === "" ? "" : user === "" ? host : t("nameFrom", user, host));
 	}, [address.host, address.user, suggestName, t]);
 	const stageManaged = () =>
-		action.run(async (ctx) => {
+		staging.run(async (ctx) => {
 			if (draft === undefined) return;
 			const managed = await draft.plain.stageManagedKey(ctx);
-			setSignIn((now) => ({ ...now, managed }));
+			// A key staged already stays: the person may have added it to the host.
+			setSignIn((now) => (now.managed === undefined ? { ...now, managed } : now));
 		});
-	// Pi's key is the first choice: made at once, so its public key shows before the host exists.
+	// Pi's key is the first choice: made once the draft is held, so its public key shows before the host exists. Once
+	// per form: a draft hold that comes back (after a failure) keeps the key the person may have added to the host.
 	const ready = draft !== undefined;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: staged once, when the person's draft is held.
+	const stagedFirst = useRef(false);
+	const stageFirst = useEffectEvent(() => {
+		if (stagedFirst.current) return;
+		stagedFirst.current = true;
+		stageManaged();
+	});
 	useEffect(() => {
-		if (ready) stageManaged();
+		if (ready) stageFirst();
 	}, [ready]);
 	const test = (keys: readonly string[], withSignIn: boolean) =>
-		action.run(async (ctx) => {
+		testing.run(async (ctx) => {
 			if (draft === undefined || checked === undefined) return;
 			const ticket = ++newest.current;
 			const prepared =
@@ -92,7 +105,7 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 	const passed = shown !== undefined && shown.status === "passed" && stepPassed(shown, "pi");
 	const failed = shown !== undefined && shown.status === "failed";
 	const saveAnyway = () =>
-		action.run(async (ctx) => {
+		saving.run(async (ctx) => {
 			if (draft === undefined) return;
 			const staged = await readySignIn(signIn, draft.plain, ctx);
 			setSignIn(staged.draft);
@@ -104,10 +117,10 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 		(): MakeState<SshHostInput> =>
 			checked !== undefined && chosen !== undefined
 				? { kind: "ready", input: { address: checked, hostKeys: [...trusted], signIn: chosen } }
-				: action.pending
+				: busy
 					? { kind: "waiting" }
 					: { kind: "missing", line: t("testFirst") },
-		[checked, chosen, trusted, action.pending, t],
+		[checked, chosen, trusted, busy, t],
 	);
 	return (
 		<Stack data-ssh-make gap="medium">
@@ -131,16 +144,18 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 				onManaged={stageManaged}
 				value={signIn}
 			/>
+			<ErrorLine text={staging.error} />
 			<Stack direction="row" gap="small" wrap="wrap">
 				<Button
 					data-ssh-test-run
-					disabled={checked === undefined || !signInComplete(signIn) || action.pending || draft === undefined}
+					disabled={checked === undefined || !signInComplete(signIn) || busy || draft === undefined}
 					hierarchy={passed ? "secondary" : "primary"}
 					onClick={() => test(trusted, true)}
 				>
-					{action.pending ? t("testing") : t("test")}
+					{testing.pending ? t("testing") : t("test")}
 				</Button>
 			</Stack>
+			<ErrorLine text={testing.error} />
 			{shown === undefined ? null : (
 				<TestPanel
 					onTrust={(keys) => {
@@ -155,7 +170,7 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 					<Text>{t("saveAnywayHint")}</Text>
 					<Button
 						data-ssh-save-anyway
-						disabled={action.pending || !signInComplete(signIn)}
+						disabled={busy || !signInComplete(signIn)}
 						hierarchy="secondary"
 						onClick={saveAnyway}
 					>
@@ -163,7 +178,7 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 					</Button>
 				</Stack>
 			) : null}
-			{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}
+			<ErrorLine text={saving.error} />
 		</Stack>
 	);
 }
