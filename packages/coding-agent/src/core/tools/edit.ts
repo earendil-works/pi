@@ -4,6 +4,7 @@ import { type Static, Type } from "typebox";
 import { splitBom } from "../../utils/text.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
 import {
+	accessErrorText,
 	applyEditsToNormalizedContent,
 	applyReplacementsToOriginal,
 	type Edit,
@@ -11,7 +12,7 @@ import {
 	normalizeToLF,
 } from "./edit-diff.ts";
 import { withFileMutationQueues } from "./file-mutation-queue.ts";
-import { accessible, findExisting, localEntry, readCandidates } from "./path-utils.ts";
+import { findFile, readCandidates } from "./path-utils.ts";
 import { type EditRenderState, editRenderers } from "./renderers/edit.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 
@@ -173,27 +174,17 @@ export function createEditToolDefinition(
 
 					throwIfAborted();
 
-					// Find the file, then check it exists and is writable (unless the lookup's probe was that check).
-					// Messages and the patch name the spelling found.
-					let absolutePath = candidates[0].absolutePath;
-					let shown = path;
-					try {
-						const lookup = await findExisting(
-							candidates,
-							options?.operations ? accessible(ops.access) : localEntry,
-							signal,
-						);
-						absolutePath = lookup.candidate.absolutePath;
-						shown = lookup.candidate.spelling;
-						if (lookup.kind === "missing" && lookup.absence !== undefined) throw lookup.absence;
-						if (lookup.kind !== "found" || lookup.answer !== "accessible") await ops.access(absolutePath);
-					} catch (error: unknown) {
-						throwIfAborted();
-						const errorMessage =
-							error instanceof Error && "code" in error ? `Error code: ${error.code}` : String(error);
-						throw new Error(`Could not edit file: ${shown}. ${errorMessage}.`);
-					}
+					// Find the file and check it exists and is writable. Messages and the patch name the spelling found.
+					const lookup = await findFile(
+						candidates,
+						(candidate) => ops.access(candidate),
+						options?.operations ? "custom" : "local",
+						signal,
+					);
 					throwIfAborted();
+					const { spelling: shown, absolutePath } = lookup.candidate;
+					if (lookup.kind === "failed")
+						throw new Error(`Could not edit file: ${shown}. ${accessErrorText(lookup.error)}.`);
 
 					// Read the file.
 					const buffer = await ops.readFile(absolutePath);

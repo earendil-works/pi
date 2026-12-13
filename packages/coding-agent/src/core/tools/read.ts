@@ -6,7 +6,7 @@ import { TextDecoder } from "util";
 import { processImage } from "../../utils/image-process.ts";
 import { detectSupportedImageMimeTypeFromFile } from "../../utils/mime.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
-import { accessible, findExisting, localEntry, readCandidates } from "./path-utils.ts";
+import { findFile, readCandidates } from "./path-utils.ts";
 import { readRenderers } from "./renderers/read.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, type TruncationResult, truncateHead } from "./truncate.ts";
@@ -267,17 +267,16 @@ export function createReadToolDefinition(
 
 					(async () => {
 						try {
-							const lookup = await findExisting(
+							// Find the file and check it exists and is readable.
+							const lookup = await findFile(
 								readCandidates(path, ctx?.cwd || cwd),
-								options?.operations ? accessible(ops.access) : localEntry,
+								(candidate) => ops.access(candidate),
+								options?.operations ? "custom" : "local",
 								signal,
 							);
 							if (aborted) return;
-							if (lookup.kind === "missing" && lookup.absence !== undefined) throw lookup.absence;
+							if (lookup.kind === "failed") throw lookup.error;
 							const absolutePath = lookup.candidate.absolutePath;
-							// Check if file exists and is readable, unless the lookup's probe was that check.
-							if (lookup.kind !== "found" || lookup.answer !== "accessible") await ops.access(absolutePath);
-							if (aborted) return;
 							const mimeType = ops.detectImageMimeType ? await ops.detectImageMimeType(absolutePath) : undefined;
 							let content: (TextContent | ImageContent)[];
 							let details: ReadToolDetails | undefined;

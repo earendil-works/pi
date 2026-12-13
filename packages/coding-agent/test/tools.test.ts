@@ -4,6 +4,7 @@ import { applyPatch } from "diff";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { pathToFileURL } from "url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeBashWithOperations } from "../src/core/bash-executor.ts";
 import type { ExtensionToolContext } from "../src/core/extensions/types.ts";
@@ -1639,6 +1640,191 @@ describe("tool paths with Unicode spaces", () => {
 		});
 	});
 
+	// ls, find and grep find their path by the same rule: a dangling link or a denied path named as written wins.
+	describe("a search path named as written wins over other spellings", () => {
+		const searches: [string, (path: string) => Promise<unknown>][] = [
+			[
+				"ls",
+				(path) => createLsToolDefinition(testDir).execute("x", { path }, undefined, undefined, fakeCtx(testDir)),
+			],
+			[
+				"find",
+				(path) =>
+					createFindToolDefinition(testDir).execute(
+						"x",
+						{ pattern: "*.txt", path },
+						undefined,
+						undefined,
+						fakeCtx(testDir),
+					),
+			],
+			[
+				"grep",
+				(path) =>
+					createGrepToolDefinition(testDir).execute(
+						"x",
+						{ pattern: "needle", path },
+						undefined,
+						undefined,
+						fakeCtx(testDir),
+					),
+			],
+		];
+
+		for (const [name, search] of searches) {
+			it(`a dangling link, for ${name}`, async () => {
+				symlinkSync("missing", join(testDir, "my\u3000dir"));
+				mkdirSync(join(testDir, "my dir"));
+				writeFileSync(join(testDir, "my dir", "needle.txt"), "needle");
+				await expect(search("my\u3000dir")).rejects.toThrow();
+			});
+		}
+
+		for (const [name, search] of searches.slice(0, 2)) {
+			it(`a path under a folder it may not enter, for ${name}`, async () => {
+				mkdirSync(join(testDir, "my\u3000dir"));
+				mkdirSync(join(testDir, "my dir", "sub"), { recursive: true });
+				writeFileSync(join(testDir, "my dir", "sub", "needle.txt"), "needle");
+				chmodSync(join(testDir, "my\u3000dir"), 0);
+				try {
+					await expect(search("my\u3000dir/sub")).rejects.toThrow(/EACCES/);
+				} finally {
+					chmodSync(join(testDir, "my\u3000dir"), 0o700);
+				}
+			});
+		}
+	});
+
+	it("moves to another spelling only when one names nothing, not on ENOTDIR", async () => {
+		writeFileSync(join(testDir, "my\u3000dir"), "a file");
+		mkdirSync(join(testDir, "my dir"));
+		writeFileSync(join(testDir, "my dir", "file.md"), "before");
+		const edits = [{ oldText: "before", newText: "after" }];
+		await expect(
+			createEditToolDefinition(testDir).execute(
+				"x",
+				{ path: "my\u3000dir/file.md", edits },
+				undefined,
+				undefined,
+				fakeCtx(testDir),
+			),
+		).rejects.toThrow("ENOTDIR");
+		const writes: string[] = [];
+		const custom = createEditToolDefinition(testDir, {
+			operations: {
+				access: async (path) => {
+					if (path === join(testDir, "meeting\u3000notes.md")) {
+						throw Object.assign(new Error("not a directory"), { code: "ENOTDIR" });
+					}
+				},
+				readFile: async () => Buffer.from("before"),
+				writeFile: async (path) => {
+					writes.push(path);
+				},
+			},
+		});
+		await expect(
+			custom.execute("x", { path: "meeting\u3000notes.md", edits }, undefined, undefined, fakeCtx(testDir)),
+		).rejects.toThrow("ENOTDIR");
+		expect(writes).toEqual([]);
+		expect(readFileSync(join(testDir, "my dir", "file.md"), "utf-8")).toBe("before");
+	});
+
+	it("reports a probe that failed on the spelling it failed on, never as a miss", async () => {
+		const check = (path: string) => {
+			throw path === join(testDir, "meeting\u3000notes.md")
+				? Object.assign(new Error("missing"), { code: "ENOENT" })
+				: Object.assign(new Error("disk offline"), { code: "EIO" });
+		};
+		const edit = createEditToolDefinition(testDir, {
+			operations: {
+				access: async (path) => check(path),
+				readFile: async () => Buffer.from(""),
+				writeFile: async () => {},
+			},
+		});
+		await expect(
+			edit.execute(
+				"x",
+				{ path: "meeting\u3000notes.md", edits: [{ oldText: "a", newText: "b" }] },
+				undefined,
+				undefined,
+				fakeCtx(testDir),
+			),
+		).rejects.toThrow("Could not edit file: meeting notes.md. Error code: EIO.");
+		const grep = createGrepToolDefinition(testDir, { operations: { isDirectory: check } });
+		await expect(
+			grep.execute("x", { pattern: "a", path: "meeting\u3000notes.md" }, undefined, undefined, fakeCtx(testDir)),
+		).rejects.toThrow(`Could not check ${join(testDir, "meeting notes.md")}: disk offline`);
+	});
+
+	it("reads a macOS screenshot through a file URL typed with a plain space", async () => {
+		writeFileSync(join(testDir, "10\u202FAM.txt"), "needle");
+		const url = pathToFileURL(join(testDir, "10 AM.txt")).href;
+		const result = await createReadToolDefinition(testDir).execute(
+			"x",
+			{ path: url },
+			undefined,
+			undefined,
+			fakeCtx(testDir),
+		);
+		expect(getTextOutput(result)).toBe("needle");
+	});
+
+	it("asks nothing more once aborted right after a call with a single spelling", async () => {
+		const asked: string[] = [];
+		const check = (path: string) => {
+			asked.push(path);
+			return true;
+		};
+		const operations = {
+			exists: check,
+			isDirectory: check,
+			stat: (path: string) => {
+				check(path);
+				return { isDirectory: () => true };
+			},
+			readdir: (path: string) => {
+				check(path);
+				return [];
+			},
+			glob: () => [],
+		};
+		const runs = [
+			(signal: AbortSignal) =>
+				createLsToolDefinition(testDir, { operations }).execute(
+					"x",
+					{ path: "." },
+					signal,
+					undefined,
+					fakeCtx(testDir),
+				),
+			(signal: AbortSignal) =>
+				createFindToolDefinition(testDir, { operations }).execute(
+					"x",
+					{ pattern: "*.txt", path: "." },
+					signal,
+					undefined,
+					fakeCtx(testDir),
+				),
+			(signal: AbortSignal) =>
+				createGrepToolDefinition(testDir, { operations: { isDirectory: check } }).execute(
+					"x",
+					{ pattern: "needle", path: "." },
+					signal,
+					undefined,
+					fakeCtx(testDir),
+				),
+		];
+		for (const run of runs) {
+			const controller = new AbortController();
+			const running = run(controller.signal);
+			controller.abort();
+			await expect(running).rejects.toThrow(/aborted/i);
+		}
+		expect(asked).toEqual([]);
+	});
+
 	it("varies only the given spelling, never the working folder", async () => {
 		const cwd = join(testDir, "O'Brien");
 		const other = join(testDir, "O\u2019Brien");
@@ -1677,17 +1863,36 @@ describe("tool paths with Unicode spaces", () => {
 		expect(result.details?.patch).not.toContain("meeting\u3000notes.md");
 	});
 
-	it("asks custom ls and find operations as methods of their object", async () => {
+	it("asks custom operations as methods of their object", async () => {
 		const operations = {
 			root: join(testDir, "my dir"),
 			exists(path: string) {
 				return this.root === path;
 			},
+			async access(path: string) {
+				if (path !== this.root) throw Object.assign(new Error("missing"), { code: "ENOENT" });
+			},
 			readdir: () => [],
 			stat: () => ({ isDirectory: () => true }),
 			glob: () => [],
+			readFile: async () => Buffer.from("before"),
+			writeFile: async () => {},
 		};
 		for (const path of ["my dir", "my\u00A0dir"]) {
+			await createReadToolDefinition(testDir, { operations }).execute(
+				"x",
+				{ path },
+				undefined,
+				undefined,
+				fakeCtx(testDir),
+			);
+			await createEditToolDefinition(testDir, { operations }).execute(
+				"x",
+				{ path, edits: [{ oldText: "before", newText: "after" }] },
+				undefined,
+				undefined,
+				fakeCtx(testDir),
+			);
 			await createLsToolDefinition(testDir, { operations }).execute(
 				"x",
 				{ path },

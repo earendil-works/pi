@@ -5,7 +5,7 @@ import path from "path";
 import { type Static, Type } from "typebox";
 import { ensureTool } from "../../utils/tools-manager.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
-import { findExisting, readCandidates } from "./path-utils.ts";
+import { findExisting, isAbsence, localEntry, lookupFailure, readCandidates } from "./path-utils.ts";
 import { grepRenderers } from "./renderers/grep.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import {
@@ -137,31 +137,52 @@ export function createGrepToolDefinition(
 							return;
 						}
 
-						const ops = customOps ?? defaultGrepOperations;
-						const candidates = readCandidates(searchDir || ".", ctx?.cwd || cwd);
-						// `isDirectory` rejects with ENOENT for a path that names nothing; the lookup keeps its answer.
-						let target: { searchPath: string; isDirectory: boolean } | undefined;
-						try {
-							const lookup = await findExisting(candidates, (candidate) => ops.isDirectory(candidate), signal);
-							const { absolutePath } = lookup.candidate;
-							if (lookup.kind === "found") target = { searchPath: absolutePath, isDirectory: lookup.answer };
-							if (lookup.kind === "unchecked") {
-								target = { searchPath: absolutePath, isDirectory: await ops.isDirectory(absolutePath) };
-							}
-						} catch (error) {
-							if (signal?.aborted) {
-								settle(() => reject(error));
-								return;
-							}
-						}
-						if (target === undefined) {
-							settle(() => reject(new Error(`Path not found: ${candidates[0].absolutePath}`)));
-							return;
-						}
-						const { searchPath, isDirectory } = target;
 						if (signal?.aborted) {
 							settle(() => reject(new Error("Operation aborted")));
 							return;
+						}
+
+						const ops = customOps ?? defaultGrepOperations;
+						// Custom `isDirectory` rejects with ENOENT for a path that names nothing; the lookup keeps its
+						// answer. Locally the entry is found by lstat and then asked.
+						const lookup = await findExisting<boolean | "entry">(
+							readCandidates(searchDir || ".", ctx?.cwd || cwd),
+							customOps ? (candidate) => ops.isDirectory(candidate) : localEntry,
+							signal,
+						);
+						if (signal?.aborted) {
+							settle(() => reject(new Error("Operation aborted")));
+							return;
+						}
+						const searchPath = lookup.candidate.absolutePath;
+						if (lookup.kind === "missing") {
+							settle(() => reject(new Error(`Path not found: ${searchPath}`)));
+							return;
+						}
+						if (lookup.kind === "failed") {
+							settle(() => reject(lookupFailure(lookup.candidate, lookup.error)));
+							return;
+						}
+						let isDirectory: boolean;
+						if (lookup.kind === "found" && lookup.answer !== "entry") {
+							isDirectory = lookup.answer;
+						} else {
+							try {
+								isDirectory = await ops.isDirectory(searchPath);
+							} catch (error) {
+								settle(() =>
+									reject(
+										isAbsence(error)
+											? new Error(`Path not found: ${searchPath}`)
+											: lookupFailure(lookup.candidate, error),
+									),
+								);
+								return;
+							}
+							if (signal?.aborted) {
+								settle(() => reject(new Error("Operation aborted")));
+								return;
+							}
 						}
 
 						// Clamp so String() never yields exponent notation, which rg rejects.

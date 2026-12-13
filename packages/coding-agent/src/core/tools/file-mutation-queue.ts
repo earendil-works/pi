@@ -5,6 +5,7 @@ import { getPathComparisonKey } from "../../utils/paths.ts";
 const fileMutationQueues = new Map<string, Promise<void>>();
 let registrationQueue = Promise.resolve();
 
+// A key, not a lookup (path-utils' `isAbsence`): a path under a file (ENOTDIR) has no real path either.
 function isMissingPathError(error: unknown): boolean {
 	return (
 		typeof error === "object" &&
@@ -38,12 +39,24 @@ export async function withFileMutationQueue<T>(filePath: string, fn: () => Promi
 
 /**
  * Serialize a mutation with every mutation of any of `filePaths` requested before it, in request order: for a tool
- * that picks its file among a path's spellings (`readCandidates`) inside `fn`. Operations whose files share none of
- * these still run in parallel.
+ * that picks its file among a path's spellings (`readCandidates`) inside `fn`. The first is the path as written; the
+ * others are places the lookup may pick, and one that doesn't resolve (a link loop, a name too long) is queued by its
+ * lexical place, so it never fails the mutation: the lookup reports what is wrong with the place it picks. Operations
+ * whose files share none of these still run in parallel.
  */
 export async function withFileMutationQueues<T>(filePaths: readonly string[], fn: () => Promise<T>): Promise<T> {
 	const registration = registrationQueue.then(async () => {
-		const keys = [...new Set(await Promise.all(filePaths.map(getMutationQueueKey)))];
+		const [written, ...others] = filePaths;
+		const keys = [
+			...new Set(
+				await Promise.all([
+					getMutationQueueKey(written),
+					...others.map((filePath) =>
+						getMutationQueueKey(filePath).catch(() => getPathComparisonKey(resolve(filePath))),
+					),
+				]),
+			),
+		];
 		const currentQueues = keys.map((key) => fileMutationQueues.get(key) ?? Promise.resolve());
 
 		let releaseNext!: () => void;

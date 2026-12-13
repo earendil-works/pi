@@ -1,4 +1,5 @@
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -10,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	expandPath,
@@ -266,6 +268,11 @@ describe("path-utils", () => {
 			rmSync(dir, { recursive: true, force: true });
 		});
 
+		/** Whether `name` names an entry in `dir` now. */
+		function onDisk(name: string): boolean {
+			return existsSync(join(dir, name));
+		}
+
 		/** The spellings of `path` the read tools try, in order: each form of it, then of it with plain spaces. */
 		function forms(path: string): string[] {
 			const decomposed = path.normalize("NFD");
@@ -293,18 +300,36 @@ describe("path-utils", () => {
 			}
 		});
 
-		it("finds each spelling on disk before the ones after it, for every Unicode space", async () => {
+		// On disk, a store that treats NFC and NFD as one name (APFS) removes both forms at once: each step expects the
+		// first spelling still there. Distinct forms' order is the fake store's test below.
+		it("finds the first spelling still on disk, for every Unicode space", async () => {
 			const spaces = [0xa0, ...Array.from({ length: 11 }, (_, i) => 0x2000 + i), 0x202f, 0x205f, 0x3000];
 			for (const code of spaces) {
 				const space = String.fromCodePoint(code);
 				const path = `10 AM.d'\u00e9${space}memo`;
 				const names = [...new Set([...forms(path), ...forms(path.replace(space, " "))])];
 				for (const name of names) writeFileSync(join(dir, name), "x");
-				for (const name of names) {
-					expect(await lookUp(path, dir)).toBe(join(dir, name));
-					rmSync(join(dir, name));
+				for (let next = names.find(onDisk); next !== undefined; next = names.find(onDisk)) {
+					expect(await lookUp(path, dir)).toBe(join(dir, next));
+					rmSync(join(dir, next));
 				}
 				expect(await lookUp(path, dir)).toBe(join(dir, path));
+			}
+		});
+
+		it("finds the first spelling a normalization-insensitive store holds", async () => {
+			const files = new Set<string>();
+			const key = (path: string) => path.normalize("NFD");
+			const path = "10 AM.d'\u00e9\u2000memo";
+			const names = [...new Set([...forms(path), ...forms(path.replace("\u2000", " "))])];
+			for (const name of names) files.add(key(join(dir, name)));
+			const held = (name: string) => files.has(key(join(dir, name)));
+			for (let next = names.find(held); next !== undefined; next = names.find(held)) {
+				const lookup = await findExisting(readCandidates(path, dir), (candidate) =>
+					files.has(key(candidate)) ? true : undefined,
+				);
+				expect(lookup.candidate.absolutePath).toBe(join(dir, next));
+				files.delete(key(join(dir, next)));
 			}
 		});
 
@@ -336,14 +361,30 @@ describe("path-utils", () => {
 			expect(resolveReadPath("c\u00A0d", dir)).toBe(join(dir, "c\u00A0d"));
 		});
 
-		it("moves on only for absence: any other rejection ends the lookup", async () => {
-			const asked: string[] = [];
-			const lookup = findExisting(readCandidates("a\u00A0b", dir), (candidate) => {
-				asked.push(candidate);
-				throw new Error("disk offline");
-			});
-			await expect(lookup).rejects.toThrow("disk offline");
-			expect(asked).toEqual([join(dir, "a\u00A0b")]);
+		it("moves on only for absence (ENOENT): any other rejection, ENOTDIR too, ends the lookup on its spelling", async () => {
+			for (const code of ["EIO", "ENOTDIR"]) {
+				const asked: string[] = [];
+				const error = Object.assign(new Error("not here"), { code });
+				const lookup = await findExisting(readCandidates("a\u00A0b", dir), (candidate) => {
+					asked.push(candidate);
+					if (asked.length === 1) throw Object.assign(new Error("missing"), { code: "ENOENT" });
+					throw error;
+				});
+				expect(lookup).toEqual({
+					kind: "failed",
+					candidate: { spelling: "a b", absolutePath: join(dir, "a b") },
+					error,
+				});
+				expect(asked).toEqual([join(dir, "a\u00A0b"), join(dir, "a b")]);
+			}
+		});
+
+		it("varies a file URL's decoded path, the URL as given first", () => {
+			const url = pathToFileURL(join(dir, "caf\u00e9 10 AM.txt")).href;
+			const places = readCandidates(url, dir).map((candidate) => candidate.absolutePath);
+			expect(places[0]).toBe(join(dir, "caf\u00e9 10 AM.txt"));
+			expect(places).toContain(join(dir, "caf\u00e9 10\u202FAM.txt"));
+			expect(places).toContain(join(dir, "cafe\u0301 10 AM.txt"));
 		});
 
 		it("keeps the first absence when every spelling misses", async () => {

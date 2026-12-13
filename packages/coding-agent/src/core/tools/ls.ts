@@ -2,7 +2,7 @@ import { readdir as fsReaddir, stat as fsStat } from "node:fs/promises";
 import nodePath from "path";
 import { type Static, Type } from "typebox";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
-import { findExisting, pathExists, readCandidates } from "./path-utils.ts";
+import { existing, findExisting, localEntry, lookupFailure, pathExists, readCandidates } from "./path-utils.ts";
 import { lsRenderers } from "./renderers/ls.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { DEFAULT_MAX_BYTES, formatSize, type TruncationResult, truncateHead } from "./truncate.ts";
@@ -81,18 +81,26 @@ export function createLsToolDefinition(
 					try {
 						const lookup = await findExisting(
 							readCandidates(path || ".", ctx?.cwd || cwd),
-							async (candidate) => ((await ops.exists(candidate)) ? true : undefined),
+							options?.operations ? existing((candidate) => ops.exists(candidate)) : localEntry,
 							signal,
 						);
+						// The abort listener rejected already; nothing more is asked.
+						if (signal?.aborted) return;
+						if (lookup.kind === "failed") {
+							reject(lookupFailure(lookup.candidate, lookup.error));
+							return;
+						}
 						const dirPath = lookup.candidate.absolutePath;
 						// A limit of 0 would list nothing and report "(empty directory)", so it means 1.
 						const effectiveLimit = Math.max(1, Math.floor(limit ?? DEFAULT_LIMIT));
 
-						// Check if path exists, unless the lookup asked.
-						if (lookup.kind === "missing" || (lookup.kind === "unchecked" && !(await ops.exists(dirPath)))) {
+						// Check if path exists, unless the lookup's probe was that check.
+						const checked = lookup.kind === "found" && lookup.answer === "exists";
+						if (lookup.kind === "missing" || (!checked && !(await ops.exists(dirPath)))) {
 							reject(new Error(`Path not found: ${dirPath}`));
 							return;
 						}
+						if (signal?.aborted) return;
 
 						// Check if path is a directory.
 						const stat = await ops.stat(dirPath);

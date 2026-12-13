@@ -34,22 +34,50 @@ export interface PathCandidate {
 /**
  * Where a path given to a tool that needs an existing entry may name one, in the order tried: the path as written,
  * then its variants, then the path with its Unicode spaces as plain ones and that path's variants. Only the given
- * spelling is varied, never the cwd or home folder it is placed in. Deduplicated by place; the first is the path as
- * written. A name that really holds U+3000 or U+00A0 is found as written; a model that typed a plain space where the
- * name has U+202F, or the reverse, still finds the file.
+ * spelling is varied, never the cwd or home folder it is placed in; a `file://` URL's decoded path is varied, each
+ * spelling written back as a URL. Deduplicated by place; the first is the path as written. A name that really holds
+ * U+3000 or U+00A0 is found as written; a model that typed a plain space where the name has U+202F, or the reverse,
+ * still finds the file.
  */
 export function readCandidates(filePath: string, cwd: string): PathCandidate[] {
-	const spaced = filePath.replace(UNICODE_SPACES, " ");
-	const spellings = spaced === filePath ? variants(filePath) : [...variants(filePath), ...variants(spaced)];
 	const candidates = new Map<string, PathCandidate>();
-	for (const spelling of spellings) {
+	for (const spelling of spellings(filePath)) {
 		const absolutePath = resolveToCwd(spelling, cwd);
 		if (!candidates.has(absolutePath)) candidates.set(absolutePath, { spelling, absolutePath });
 	}
 	return [...candidates.values()];
 }
 
+/** `filePath`'s spellings in the order tried, the path as written first. */
+function spellings(filePath: string): string[] {
+	if (!filePath.startsWith("file://")) return forms(filePath);
+	let url: URL;
+	let decoded: string;
+	try {
+		url = new URL(filePath);
+		decoded = decodeURIComponent(url.pathname);
+	} catch {
+		// Malformed: varied as written; placing it reports what is wrong, as before.
+		return forms(filePath);
+	}
+	return [
+		filePath,
+		...forms(decoded).map((path) => {
+			const varied = new URL(url);
+			varied.pathname = path;
+			return varied.href;
+		}),
+	];
+}
+
 const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
+
+/** `path`'s variants, then those of `path` with its Unicode spaces as plain ones. */
+function forms(path: string): string[] {
+	const spaced = path.replace(UNICODE_SPACES, " ");
+	return spaced === path ? variants(path) : [...variants(path), ...variants(spaced)];
+}
+
 const NARROW_NO_BREAK_SPACE = "\u202F";
 
 /**
@@ -69,24 +97,25 @@ function variants(filePath: string): string[] {
 }
 
 /**
- * Asks whether a place names an entry: its answer if so (any value but `undefined`), `undefined` or a rejection with
- * code `ENOENT` or `ENOTDIR` if it names nothing. Any other rejection (denied, offline) ends the lookup.
+ * Asks whether a place names an entry: its answer if so (any value but `undefined`); `undefined` or a rejection with
+ * code `ENOENT` if it names nothing. Any other rejection (`ENOTDIR`, denied, offline) ends the lookup.
  */
 export type PathProbe<T> = (absolutePath: string) => Promise<T | undefined> | T | undefined;
 
 /**
  * What `findExisting` found: `unchecked` for a path with one spelling, which nothing was asked about (the tool's own
  * check answers); `found` with the probe's answer; `missing` when no spelling names an entry, with the path as written
- * and the first absence the probe reported, if it rejected.
+ * and the first absence the probe rejected with, if it did; `failed` with the spelling whose probe failed otherwise.
  */
 export type PathLookup<T> =
 	| { readonly kind: "unchecked"; readonly candidate: PathCandidate }
 	| { readonly kind: "found"; readonly candidate: PathCandidate; readonly answer: T }
-	| { readonly kind: "missing"; readonly candidate: PathCandidate; readonly absence?: unknown };
+	| { readonly kind: "missing"; readonly candidate: PathCandidate; readonly absence?: unknown }
+	| { readonly kind: "failed"; readonly candidate: PathCandidate; readonly error: unknown };
 
 /**
  * The first of `candidates` (from `readCandidates`) that `probe` says names an entry, asked one at a time in order.
- * Stops with "Operation aborted" once `signal` aborts, before and after every probe.
+ * Rejects with "Operation aborted" once `signal` aborts, before and after every probe.
  */
 export async function findExisting<T>(
 	candidates: readonly PathCandidate[],
@@ -102,7 +131,8 @@ export async function findExisting<T>(
 		try {
 			answer = await probe(candidate.absolutePath);
 		} catch (error) {
-			if (!isAbsence(error)) throw error;
+			throwIfAborted(signal);
+			if (!isAbsence(error)) return { kind: "failed", candidate, error };
 			absence ??= error;
 		}
 		throwIfAborted(signal);
@@ -115,16 +145,18 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 	if (signal?.aborted) throw new Error("Operation aborted");
 }
 
-/** A rejection saying the path names nothing (Node's codes; custom operations reject with the same `code`). */
-function isAbsence(error: unknown): boolean {
+/**
+ * A rejection saying a path names nothing: code `ENOENT` (Node's; custom operations reject with the same `code`).
+ * `ENOTDIR` is not: a file where a folder was expected is an entry, and the lookup stops there.
+ */
+export function isAbsence(error: unknown): boolean {
 	// A rejection is unknown: custom operations may reject with anything.
-	const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
-	return code === "ENOENT" || code === "ENOTDIR";
+	return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
 }
 
 /**
  * A probe of the local file system: whether an entry is there by `lstat`, so a folder or a dangling link named as
- * written wins over another spelling and the tool then reports why it can't open it.
+ * written wins over another spelling and the tool then reports why it can't use it.
  */
 export async function localEntry(absolutePath: string): Promise<"entry"> {
 	await lstat(absolutePath);
@@ -132,14 +164,57 @@ export async function localEntry(absolutePath: string): Promise<"entry"> {
 }
 
 /**
- * A probe through a tool's `access` check, for custom operations: absence is its `ENOENT` or `ENOTDIR` rejection.
- * Its answer says the check passed, so the tool need not ask again.
+ * A probe through a custom operations' `access` check (pass it as `(p) => ops.access(p)`): absence is its `ENOENT`
+ * rejection. Its answer says the check passed, so the tool need not ask again.
  */
 export function accessible(check: (absolutePath: string) => Promise<void>): PathProbe<"accessible"> {
 	return async (absolutePath) => {
 		await check(absolutePath);
 		return "accessible" as const;
 	};
+}
+
+/**
+ * A probe through a custom operations' `exists` check (pass it as `(p) => ops.exists(p)`): absence is its `false`.
+ * Its answer says the check passed, so the tool need not ask again.
+ */
+export function existing(check: (absolutePath: string) => Promise<boolean> | boolean): PathProbe<"exists"> {
+	return async (absolutePath) => ((await check(absolutePath)) ? "exists" : undefined);
+}
+
+/** The file a tool that opens one works on, or what failed, and on which spelling (see `findFile`). */
+export type FileLookup =
+	| { readonly kind: "ok"; readonly candidate: PathCandidate }
+	| { readonly kind: "failed"; readonly candidate: PathCandidate; readonly error: unknown };
+
+/**
+ * The file `read`, `edit` and edit's preview work on: the first of `candidates` that names an entry, asked of the
+ * local file system by `lstat` (`where: "local"`) or of custom operations through `access`, then checked with `access`
+ * unless that was the probe. On a failure, the error and the spelling it happened on: the path as written when no
+ * spelling names an entry.
+ */
+export async function findFile(
+	candidates: readonly PathCandidate[],
+	access: (absolutePath: string) => Promise<void>,
+	where: "local" | "custom",
+	signal?: AbortSignal,
+): Promise<FileLookup> {
+	const lookup = await findExisting(candidates, where === "local" ? localEntry : accessible(access), signal);
+	if (lookup.kind === "failed") return lookup;
+	if (lookup.kind === "missing") return { kind: "failed", candidate: lookup.candidate, error: lookup.absence };
+	if (lookup.kind === "found" && lookup.answer === "accessible") return { kind: "ok", candidate: lookup.candidate };
+	try {
+		await access(lookup.candidate.absolutePath);
+		return { kind: "ok", candidate: lookup.candidate };
+	} catch (error) {
+		return { kind: "failed", candidate: lookup.candidate, error };
+	}
+}
+
+/** The error a tool reports when asking about `candidate` failed for another reason than its absence. */
+export function lookupFailure(candidate: PathCandidate, error: unknown): Error {
+	const reason = error instanceof Error ? error.message : String(error);
+	return new Error(`Could not check ${candidate.absolutePath}: ${reason}`, { cause: error });
 }
 
 /**
