@@ -1,7 +1,7 @@
 // The owner's restore card (`restore-card.tsx`, `RestoreCard`) on page stand-ins: two backups found under one machine's
 // name are told apart by the end of their device ids, which is random, not their start, which a UUIDv7 fills with its
-// time: two Pis set up within the same 65 seconds have the same first eight digits. The browser twin (`restore-card.test.ts`)
-// shows the card on a fresh Pi's home, at both widths.
+// time: two Pis set up within the same 65 seconds have the same first eight digits. The browser twin
+// (`restore-card.test.ts`) shows the card on a fresh Pi's home, at both widths.
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
