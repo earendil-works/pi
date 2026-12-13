@@ -2,9 +2,9 @@
 // (`usePageView()`), and rendered by `PageView` (`page-view.tsx`). Home (`/`) shows the app `pickHomeApp` picks
 // (`?app=`, the install's default, the first app) with its piece. A target first needs its address to name its real
 // path: the path rows (`usePathRows`) from Pi down to its workspace, id by id; any other path is "Not available", as a
-// denied target, never rewritten. Its Settings face shows in the app the path picks where that app declares a Settings
-// piece (`AppView.settingsPiece`: the address replaced in place by the app's), else the generic Settings view with no app;
-// otherwise the app `pickApp` picks (`?view=` meaning none, `?app=`, an app Opens with on the path) or, with none, the
+// denied target, never rewritten. Its Settings face is the generic Settings view with no app, whatever app the path
+// picks (an arrival naming the app it came `from` reaches that app's Settings piece instead: `arrivalOf`); otherwise
+// the app `pickApp` picks (`?view=` meaning none, `?app=`, an app Opens with on the path) or, with none, the
 // view the order picks (`useViewOrder`). A workspace's address holds its `Workspace` (what the order reads) from the
 // first render, beside `Locate`; a thing's address that names a kind's view holds that view's object (with its follow
 // set) while `Locate` loads, rendering nothing, so its hold leaves with Locate's and the view the order confirms finds
