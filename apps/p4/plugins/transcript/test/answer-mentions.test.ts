@@ -16,6 +16,7 @@ import {
 	type Known,
 	type KnownLabels,
 	knownLabels,
+	mentionsAfter,
 	mentionsOf,
 	pathOf,
 	runsOf,
@@ -75,6 +76,22 @@ describe("the mentions known by label", () => {
 		assert.equal(found.length, 1);
 		assert.ok(sameMentions(found, mentionsOf(items)));
 		assert.ok(!sameMentions(found, [fileMention("deploy.md", "/w/deploy.md")]));
+	});
+
+	it("extend the last ones when the items grew at their end, else are read again", () => {
+		const input = (path: string) =>
+			({
+				kind: "entry",
+				entry: { kind: INPUT_ENTRY, data: { author: { kind: "pi" }, mentions: [fileMention(path, `/w/${path}`)] } },
+			}) as unknown as TranscriptItem;
+		const first = [input("a.md")];
+		const known = mentionsOf(first);
+		const grown = [...first, input("b.md")];
+		const extended = mentionsAfter(grown, first, known);
+		assert.equal(extended[0], known[0], "the first ones kept");
+		assert.ok(sameMentions(extended, mentionsOf(grown)));
+		const above = [input("z.md"), ...first];
+		assert.ok(sameMentions(mentionsAfter(above, first, known), mentionsOf(above)), "a page above: read again");
 	});
 });
 

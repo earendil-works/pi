@@ -8,12 +8,12 @@ import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { type TranscriptItem, usePeople } from "@earendil-works/p4/v1/web";
-import { useLayoutEffect, useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import {
 	type Known,
 	type KnownLabels,
 	knownLabels,
-	mentionsOf,
+	mentionsAfter,
 	NO_LABELS,
 	type Person,
 	sameMentions,
@@ -53,6 +53,12 @@ export class KnownMentions {
 	}
 }
 
+/** No items read yet. */
+const NO_MENTIONS: { readonly items: readonly TranscriptItem[]; readonly mentions: readonly Known[] } = {
+	items: [],
+	mentions: [],
+};
+
 /**
  * The mentions known in session `session`'s `conversation`, whose entries are `items`: its people (the page's one hold
  * of the session's list) and its inputs' mentions, taken after each render that changed either.
@@ -76,7 +82,13 @@ export function useKnownMentions(
 			),
 		[rows],
 	);
-	const mentions = useMemo(() => mentionsOf(items), [items]);
+	// The last items and their mentions: a commit reads only the items it added.
+	const kept = useRef<{ readonly items: readonly TranscriptItem[]; readonly mentions: readonly Known[] }>(NO_MENTIONS);
+	const mentions = useMemo(() => {
+		const next = mentionsAfter(items, kept.current.items, kept.current.mentions);
+		kept.current = { items, mentions: next };
+		return next;
+	}, [items]);
 	useLayoutEffect(() => known.update(people, mentions), [known, people, mentions]);
 	return known;
 }
