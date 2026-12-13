@@ -4,13 +4,20 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandInList,
+	standIn,
+	standInRows,
+	standInValue,
+} from "@earendil-works/p4/v1/testing/page";
 import { componentOf, useThing } from "@earendil-works/p4/v1/web";
 import { MachineSettingsExtras } from "@earendil-works/p4/v1/web/environments";
 import { waitFor } from "@testing-library/dom";
-import { type AccountMachine, type MachineListing, RadiusMachine } from "../contract.ts";
+import { type Listing, RadiusMachine, RadiusMachineRow } from "../contract.ts";
 import { MACHINE_READ, RadiusMachineSettings } from "../machine-settings.tsx";
 import { messages } from "../messages.ts";
 import { RadiusMachines } from "../own.ts";
@@ -20,10 +27,16 @@ const pi = ids.workspace("pi");
 const box = ids.thing("box", RadiusMachine);
 const server = "00000000-0000-0000-0000-000000000001";
 
+/** The machines' order: by name, then id. */
+const Rows = ordered(RadiusMachineRow, { key: ["server"], order: ["name", "server"] });
+
 /** The machine as Radius's listing shows it, `status`. */
-const listed = (status: AccountMachine["status"]): MachineListing => ({
-	kind: "listed",
-	machines: [{ server, name: "Build box", status, lastSeenAt: "2026-12-13T10:00:00Z", inPi: "made" }],
+const row = (status: RadiusMachineRow["status"]): RadiusMachineRow => ({
+	server,
+	name: "Build box",
+	status,
+	lastSeenAt: "2026-12-13T10:00:00Z",
+	inPi: "made",
 });
 
 /** The part, held as its host holds it. */
@@ -45,7 +58,10 @@ describe("a Radius machine's state at Radius", () => {
 	afterEach(() => page?.close(context));
 
 	/** The part for the owner, the sync's listing `listing`. */
-	async function opened(listing: ReturnType<typeof standInValue<MachineListing>>): Promise<PageStandIns> {
+	async function opened(
+		listing: ReturnType<typeof standInValue<Listing>>,
+		machines: StandInList<typeof RadiusMachineRow>,
+	): Promise<PageStandIns> {
 		page = await pageStandIns(
 			{
 				as: { person: ids.person("olga"), name: "Olga", owner: true },
@@ -60,6 +76,7 @@ describe("a Radius machine's state at Radius", () => {
 				// The plugin's page facet: its texts.
 				facets: [{ name: "radius", facet: radiusWeb }],
 				serve: [
+					machines,
 					standIn(RadiusMachine, () => ({
 						status: constant("ready" as const),
 						machine: () => constant({ server }),
@@ -70,12 +87,8 @@ describe("a Radius machine's state at Radius", () => {
 							host.serve(
 								RadiusMachines,
 								(params, _principal, _admitted, self) => ({
-									machines: listing.watch(self),
-									list: (ctx) =>
-										calls.answer(
-											{ contract: RadiusMachines.name, params, method: "list", args: undefined },
-											ctx,
-										),
+									listing: listing.watch(self),
+									machines: machines.list(self, "machines").value,
 									enroll: (args, ctx) =>
 										calls.answer({ contract: RadiusMachines.name, params, method: "enroll", args }, ctx),
 									remove: (args, ctx) =>
@@ -93,12 +106,12 @@ describe("a Radius machine's state at Radius", () => {
 	}
 
 	it("follows the sync's listing, live", async () => {
-		const listing = standInValue<MachineListing>(listed("online"));
-		const on = await opened(listing);
+		const machines = standInRows("machines", Rows, [row("online")]);
+		const on = await opened(standInValue<Listing>({ kind: "listed" }), machines);
 		await waitFor(() => assert.equal(atRadius(), "online"));
-		listing.set(listed("offline"));
+		machines.set([row("offline")]);
 		await waitFor(() => assert.equal(atRadius(), "offline"));
-		listing.set({ kind: "listed", machines: [] });
+		machines.set([]);
 		await waitFor(() => assert.equal(atRadius(), "gone"));
 		assert.ok(document.querySelector("[data-radius-remove]") === null, "nothing to remove");
 		assert.deepEqual(on.log.calls, [], "nothing asked");
@@ -106,11 +119,11 @@ describe("a Radius machine's state at Radius", () => {
 	});
 
 	it("says why the listing failed", async () => {
-		const listing = standInValue<MachineListing>({
+		const listing = standInValue<Listing>({
 			kind: "failed",
 			problem: { message: messages.message("radiusFailed"), details: "Radius answered 503" },
 		});
-		const on = await opened(listing);
+		const on = await opened(listing, standInRows("machines", Rows, []));
 		await waitFor(() => assert.ok(document.querySelector('[data-radius-problem="radiusFailed"]') !== null));
 		assert.equal(atRadius(), undefined, "no state claimed");
 		assert.deepEqual(on.errors, []);

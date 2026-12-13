@@ -27,7 +27,7 @@ import {
 import { MachineSettingsExtras } from "@earendil-works/p4/v1/web/environments";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useState } from "react";
-import type { MachineListing, RadiusMachine } from "./contract.ts";
+import type { Listing, RadiusMachine, RadiusMachineRow } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { RadiusMachines } from "./own.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
@@ -91,7 +91,8 @@ function AtRadius({ server, readOnly }: { readonly server: string; readonly read
 		case "ready":
 			return (
 				<Listed
-					listing={hold.held.data.machines}
+					listing={hold.held.data.listing}
+					machines={hold.held.data.machines.rows}
 					readOnly={readOnly}
 					remove={hold.held.plain.remove}
 					server={server}
@@ -100,29 +101,31 @@ function AtRadius({ server, readOnly }: { readonly server: string; readonly read
 	}
 }
 
-/** What the part reads of the owner's machines at Radius: the sync's listing. */
-const MACHINES = ["machines"] as const;
+/** What the part reads of the owner's machines at Radius: the sync's listing, its state and its rows. */
+const MACHINES = ["listing", "machines"] as const;
 
 /**
- * Machine `server` in the owner's machines Radius last listed (`listing`): its state there, or that Radius lists it no
- * more; why the listing failed, when it did; and Remove from Radius (`remove`) unless `readOnly` or no longer listed.
+ * Machine `server` in the owner's machines Radius last listed (`machines`, the listing standing as `listing` says): its
+ * state there, or that Radius lists it no more; why the listing failed, when it did; and Remove from Radius (`remove`)
+ * unless `readOnly` or no longer listed.
  */
 function Listed({
 	server,
 	listing,
+	machines,
 	readOnly,
 	remove,
 }: {
 	readonly server: string;
-	readonly listing: MachineListing;
+	readonly listing: Listing;
+	readonly machines: readonly RadiusMachineRow[];
 	readonly readOnly: boolean;
 	readonly remove: PlainAccess<typeof RadiusMachines>["remove"];
 }) {
 	const { t } = useMessages(messages);
 	const [confirming, setConfirming] = useState(false);
 	const [removed, setRemoved] = useState(false);
-	const listed =
-		listing.kind === "listed" ? (listing.machines.find((one) => one.server === server) ?? "gone") : undefined;
+	const listed = listing.kind === "listed" ? (machines.find((one) => one.server === server) ?? "gone") : undefined;
 	return (
 		<>
 			<RowList>

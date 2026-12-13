@@ -1,6 +1,5 @@
 // The Radius thing's machines (`account-machines.tsx`, `enrollment-sheet.tsx`) on page stand-ins:
-// - with 20 machines listed, one going offline renders that machine's row alone, though every listing arrives as new
-//   row objects (the rows take each machine's fields, never its object);
+// - with 20 machines listed, one going offline renders that machine's row alone (the list keeps every other row);
 // - an enrollment code works once, so each opening of "Add a machine" asks Radius for a fresh code; reopened while an
 //   earlier ask is out, the sheet shows only the last ask's code, whichever answers first;
 // - the owner's machines at Radius refused: "Add a machine" says why instead of staying greyed;
@@ -10,13 +9,20 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandInList,
+	standIn,
+	standInRows,
+	standInValue,
+} from "@earendil-works/p4/v1/testing/page";
 import { useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { RadiusAccountSettings } from "../account-settings.tsx";
-import { type AccountMachine, type MachineListing, RadiusAccount } from "../contract.ts";
+import { type Listing, RadiusAccount, RadiusMachineRow } from "../contract.ts";
 import { type Enrollment, RadiusMachines } from "../own.ts";
 
 const pi = ids.workspace("pi");
@@ -33,10 +39,13 @@ function Account({ readOnly }: { readonly readOnly: boolean }) {
 /** A part's route: none. */
 const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} };
 
+/** The machines' order on the Radius thing: by name, then id. */
+const Rows = ordered(RadiusMachineRow, { key: ["server"], order: ["name", "server"] });
+
 /** Machine `n` of the listing, online and in Pi. */
-const machine = (n: number): AccountMachine => ({
-	server: `00000000-0000-0000-0000-${String(n).padStart(12, "0")}` as AccountMachine["server"],
-	name: `machine ${n}`,
+const machine = (n: number): RadiusMachineRow => ({
+	server: `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`,
+	name: `machine ${String(n).padStart(2, "0")}`,
 	status: "online",
 	lastSeenAt: "2026-12-13T10:00:00Z",
 	inPi: "made",
@@ -51,7 +60,7 @@ const enrollmentOf = (n: number): Enrollment => ({
 
 /** What the page's Radius serves: the listing, and how each act answers (by default at once). */
 type Served = {
-	readonly machines?: ReturnType<typeof standInValue<MachineListing>>;
+	readonly machines?: StandInList<typeof RadiusMachineRow>;
 	/** Answers ask `n` (from 1) of an enrollment code. */
 	readonly enroll?: (n: number) => Promise<void>;
 	readonly setSync?: () => Promise<null>;
@@ -65,7 +74,8 @@ afterEach(() => page?.close(context));
 
 /** The page with the Radius thing, Anna its owner with Manage, its part drawn (`readOnly`: shown from above). */
 async function opened(served: Served, readOnly = false): Promise<PageStandIns> {
-	const machines = served.machines ?? standInValue<MachineListing>({ kind: "listed", machines: [] });
+	const machines = served.machines ?? standInRows("machines", Rows, []);
+	const listing = standInValue<Listing>({ kind: "listed" });
 	let minted = 0;
 	const on = await pageStandIns(
 		{
@@ -78,6 +88,7 @@ async function opened(served: Served, readOnly = false): Promise<PageStandIns> {
 				things: [{ thing: account, kind: RadiusAccount.name, name: "Radius", ticks: ["manage"] }],
 			},
 			serve: [
+				machines,
 				standIn(RadiusAccount, ({ self, answer }) => ({
 					account: () =>
 						constant({
@@ -87,7 +98,8 @@ async function opened(served: Served, readOnly = false): Promise<PageStandIns> {
 							gateway: "https://radius.example",
 						}),
 					sync: () => constant(true),
-					machines: () => machines.watch(self),
+					listing: () => listing.watch(self),
+					machines: () => machines.list(self, "machines").value,
 					models: () => constant(true),
 					tools: () => constant(false),
 					remote: () => constant(false),
@@ -104,11 +116,11 @@ async function opened(served: Served, readOnly = false): Promise<PageStandIns> {
 					serve: (host) =>
 						host.serve(
 							RadiusMachines,
-							() => {
+							(_params, _principal, _admitted, self) => {
 								if (served.radiusDown === true) throw new Error("test: Radius is down");
 								return {
-									machines: constant({ kind: "listed", machines: [] }),
-									list: async () => [],
+									listing: constant({ kind: "listed" }),
+									machines: machines.list(self, "radius-machines").value,
 									enroll: async () => {
 										const n = ++minted;
 										await (served.enroll ?? (async () => {}))(n);
@@ -153,16 +165,13 @@ async function closeSheet(on: PageStandIns): Promise<void> {
 const errorLines = () => [...document.querySelectorAll("[data-error-line]")].map((line) => line.textContent ?? "");
 
 describe("the Radius thing's machines on the page", () => {
-	it("renders only the machine that changed, every listing new objects", async () => {
+	it("renders only the machine that changed", async () => {
 		const first = Array.from({ length: 20 }, (_, n) => machine(n));
-		const machines = standInValue<MachineListing>({ kind: "listed", machines: first });
+		const machines = standInRows("machines", Rows, first);
 		const on = await opened({ machines }, true);
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-radius-machine]").length, 20));
 		on.rendered("MachineRow");
-		machines.set({
-			kind: "listed",
-			machines: first.map((row, n) => (n === 0 ? { ...row, status: "offline" } : { ...row })),
-		});
+		machines.set(first.map((row, n) => (n === 0 ? { ...row, status: "offline" } : { ...row })));
 		await waitFor(() => assert.equal(document.querySelectorAll('[data-radius-status="offline"]').length, 1));
 		assert.deepEqual(on.rendered("MachineRow"), [first[0]!.server]);
 		assert.deepEqual(on.errors, []);
@@ -221,7 +230,7 @@ describe("Add a machine", () => {
 
 describe("the switch and Add to Pi", () => {
 	it("are separate acts: a switch under way leaves Add to press, and each refusal shows once", async () => {
-		const listed = standInValue<MachineListing>({ kind: "listed", machines: [{ ...machine(1), inPi: "none" }] });
+		const listed = standInRows("machines", Rows, [{ ...machine(1), inPi: "none" }]);
 		const switched = Promise.withResolvers<null>();
 		const on = await opened({
 			machines: listed,

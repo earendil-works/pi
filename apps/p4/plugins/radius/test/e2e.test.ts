@@ -100,7 +100,10 @@ function asOwner<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
 describe("a Radius machine", { skip: DAEMON_SKIP }, () => {
 	it("is listed, synced into Pi, reached by Files, listed by the picker and worked on by the session through the server", async () => {
 		const server = radius.add("Build box");
-		const listed = await asOwner(async (ctx) => (await ctx.get(RadiusMachines, {})).list(ctx));
+		const listed = await asOwner(async (ctx) => {
+			const machines = (await ctx.get(RadiusMachines, {})).machines;
+			return (await until(machines, (now) => now.rows.length > 0, within("listed", ctx))).rows;
+		});
 		assert.deepEqual(
 			listed.map((machine) => machine.server),
 			[server],

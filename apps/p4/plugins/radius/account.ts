@@ -42,7 +42,9 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 			return {
 				account: () => signIn.account,
 				sync: () => sync.on,
-				machines: () => sync.machines,
+				listing: () => sync.listing,
+				// Read whole: the owner's machines at Radius are few, and every one is shown.
+				machines: () => self.list("machines", sync.rows).value,
 				models: () => provider.on,
 				tools: () => mcp.on,
 				remote: () => remote.on,

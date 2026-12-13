@@ -23,7 +23,7 @@ import { signInRadius } from "../../../test/radius-stand-in.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";
-import { type MachineListing, RadiusMachine } from "../contract.ts";
+import { type Listing, RadiusMachine, type RadiusMachineRow } from "../contract.ts";
 import { RadiusMachines } from "../own.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
 import { machinesIn, type RadiusWorld, radiusWorld, syncNow } from "./radius-world.ts";
@@ -47,15 +47,25 @@ async function names(): Promise<[string, string][]> {
 	return (await w.inPi()).map(({ name, server }) => [name, server]);
 }
 
+/** Waits until the Radius thing's listing state, as the owner sees it, passes `done`. */
+function listingUntil(done: (listing: Listing) => boolean, what: string): Promise<Listing> {
+	return w.managing((account, ctx) => until(account.listing, done, within(what, ctx)));
+}
+
 /** Waits until the Radius thing's machines, as the owner sees them, pass `done`. */
-function listingUntil(done: (listing: MachineListing) => boolean, what: string): Promise<MachineListing> {
-	return w.managing((account, ctx) => until(account.machines, done, within(what, ctx)));
+function rowsUntil(
+	done: (rows: readonly RadiusMachineRow[]) => boolean,
+	what: string,
+): Promise<readonly RadiusMachineRow[]> {
+	return w.managing(
+		async (account, ctx) => (await until(account.machines, (now) => done(now.rows), within(what, ctx))).rows,
+	);
 }
 
 /** Where machine `server` is in Pi as the Radius thing shows it, once listed. */
 async function inPiOf(server: string): Promise<string | undefined> {
-	const listing = await listingUntil((now) => now.kind === "listed", "the listing");
-	return listing.kind === "listed" ? listing.machines.find((one) => one.server === server)?.inPi : undefined;
+	const rows = await rowsUntil((now) => now.some((one) => one.server === server), "the machine listed");
+	return rows.find((one) => one.server === server)?.inPi;
 }
 
 describe("the sync of the owner's machines into Pi", () => {
@@ -161,6 +171,7 @@ describe("the sync of the owner's machines into Pi", () => {
 		assert.deepEqual(await names(), [["Build box", box]], "nothing synced while signed out");
 		assert.equal(w.radius.listings(), asked, "Radius not asked while signed out");
 		assert.deepEqual(await listingUntil(() => true, "the listing"), { kind: "none" });
+		assert.deepEqual(await rowsUntil(() => true, "the rows"), [], "no rows while signed out");
 	});
 
 	it("changes nothing in Pi with the sync off, keeping what it made; on again, it syncs at once", async () => {
@@ -182,10 +193,7 @@ describe("the sync of the owner's machines into Pi", () => {
 		await w.signIn();
 		const thing = await w.machineOf(box);
 		await w.ownerAtPi((pi, ctx) => withTicks(pi, "move")!.removeThing({ thing }, ctx));
-		await listingUntil(
-			(now) => now.kind === "listed" && now.machines[0]?.inPi === "deleted",
-			"shown as deleted in Pi",
-		);
+		await rowsUntil((now) => now[0]?.inPi === "deleted", "shown as deleted in Pi");
 		await w.sync();
 		assert.deepEqual(await names(), [], "a machine deleted by hand stays deleted");
 		await w.managing((account, ctx) => account.addMachine({ server: box }, ctx));
@@ -250,7 +258,9 @@ describe("who may change the machines in Pi", () => {
 		);
 		assert.equal(await w.managing(async (account) => account.sync.value, admin), true, "an Admin reads the switch");
 		await assert.rejects(
-			w.t.host.root(async (ctx) => (await ctx.get(RadiusMachines, {})).list(ctx), context, { principal: admin }),
+			w.t.host.root(async (ctx) => (await ctx.get(RadiusMachines, {})).enroll({}, ctx), context, {
+				principal: admin,
+			}),
 			"the owner's machines at Radius are an owner's",
 		);
 	});

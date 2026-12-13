@@ -20,12 +20,14 @@ import {
 	method,
 	type NativeWatchable,
 	obj,
+	ordered,
 	type P4Principal,
 	type Problem,
 	type Reference,
 	reportError,
 	type Static,
 	sleep,
+	sortedSplices,
 	str,
 	union,
 	type Writable,
@@ -36,10 +38,11 @@ import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import {
 	type InPi,
 	type ListedMachine,
-	MachineListing,
+	Listing,
 	RadiusMachine,
 	RadiusMachineId,
 	RadiusMachineInput,
+	RadiusMachineRow,
 	RadiusServerId,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -48,17 +51,27 @@ import { problemOf, radiusError } from "./problems.ts";
 import { RadiusApi } from "./radius-api.ts";
 
 /**
- * The sync: whether it is `on`, the owner's `machines` as the Radius thing shows them, `setOn` (on: a pass at once),
+ * The owner's machines as the Radius thing lists them, by name, then id, as Chord compares them (by UTF-16 code unit),
+ * so `rowsOf`, sorted by it, and the lists over it agree.
+ */
+const MachineRows = ordered(RadiusMachineRow, { key: ["server"], order: ["name", "server"] });
+
+/**
+ * The sync: whether it is `on`, how Radius's listing stands (`listing`), the owner's machines as the Radius thing lists
+ * them (`rows`, for its lists: each listing and each change of where a machine is in Pi told as splices, so an
+ * unchanged row keeps its object), `setOn` (on: a pass at once),
  * `add` (machine `server`, listed now, made in Pi: one deleted by hand comes back), `wake` (a pass now, answered once
  * it ran), and what the machine kind's hooks tell it: `made` (after a make's commit) and `gone` (after a delete).
  */
 export const RadiusSync = radiusPlugin.local("sync", {
-	// 2: no `made`. 3: `made` again, told by the kind's `made` (after the commit) instead of its `making`.
-	version: 3,
+	// 2: no `made`. 3: `made` again, told by the kind's `made` (after the commit) instead of its `making`. 4: the
+	// machines a list's source (`rows`), the listing's state `listing`.
+	version: 4,
 	params: {},
 	members: {
 		on: bool(),
-		machines: MachineListing,
+		listing: Listing,
+		rows: MachineRows,
 		setOn: method(obj({ on: bool() })),
 		add: method(obj({ server: RadiusServerId })),
 		wake: method(obj({})),
@@ -91,13 +104,16 @@ const Synced = radiusPlugin.document("sync", {
 });
 
 /** Radius's last listing: none (not connected, or not listed yet), an organization's machines, or why it failed. */
-type Listing =
+type LastListing =
 	| { readonly kind: "none" }
 	| { readonly kind: "listed"; readonly organization: string; readonly machines: readonly ListedMachine[] }
 	| { readonly kind: "failed"; readonly problem: Problem };
 
 /** Not listed. */
-const NOT_LISTED: Listing = { kind: "none" };
+const NOT_LISTED: LastListing = { kind: "none" };
+
+/** The state `listed` of the listing. */
+const LISTED: Listing = { kind: "listed" };
 
 /** How long the sync waits between two passes, unless woken. */
 const PASS_MS = 60_000;
@@ -106,7 +122,7 @@ const PASS_MS = 60_000;
 export function serveSync(host: FacetHost<P4Principal>): void {
 	host.serve(RadiusSync, (_params, self) => {
 		const synced = self.document(Synced);
-		const listing = self.writable<Listing>(NOT_LISTED);
+		const listing = self.writable<LastListing>(NOT_LISTED);
 		const access = self.registry(RadiusAccess);
 		const sync = new MachineSync({
 			synced,
@@ -115,6 +131,8 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 			api: self.get(RadiusApi, {}),
 			things: self.get(Things, {}),
 		});
+		// The listing's rows, each with where its machine is in Pi, in the list's order.
+		const shown = self.derive([listing, synced], ([last, { machines }]) => rowsOf(last, machines));
 		self.onLive((ctx) => sync.run(ctx));
 		// A sign-in, a sign-out or a sign-in to another account: a pass now. The first value is the one the first
 		// pass reads.
@@ -125,7 +143,20 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 		});
 		return {
 			on: self.derive([synced], ([{ on }]) => on),
-			machines: self.derive([listing, synced], ([last, { machines }]) => shown(last, machines)),
+			listing: self.derive([listing], ([last]) => (last.kind === "listed" ? LISTED : last)),
+			// Attached only while a list reads it: the rows now, then each recompute told as the splices that make it.
+			rows: self.ordered(async (observer, ctx) => {
+				const watch = await shown.watch(ctx);
+				let before = watch.value;
+				watch.start(async (call, context) => {
+					if (call.kind === "failed") return observer.advance(call, context);
+					const after = call.value;
+					const ops = sortedSplices(before, after, MachineRows);
+					before = after;
+					if (ops.length > 0) observer.advance({ kind: "value", value: after, ops, retired: false }, context);
+				});
+				return { value: before, detach: () => void watch.stop() };
+			}),
 			setOn: async ({ on }, ctx) => {
 				await synced.change((draft) => {
 					draft.on = on;
@@ -159,7 +190,7 @@ export function serveSync(host: FacetHost<P4Principal>): void {
  */
 type SyncParts = {
 	readonly synced: HandleOf<typeof Synced>;
-	readonly listing: Writable<Listing>;
+	readonly listing: Writable<LastListing>;
 	readonly access: NativeWatchable<RadiusAccessValue | undefined>;
 	readonly api: Reference<typeof RadiusApi>;
 	readonly things: Reference<typeof Things>;
@@ -273,16 +304,13 @@ class MachineSync {
 	}
 
 	/**
-	 * Lists the owner's machines with access `now`, keeping the listing (the one kept while Radius answers the same, so
-	 * its readers see a change only); `undefined` when it failed.
+	 * Lists the owner's machines with access `now`, keeping the listing (its readers see the rows that changed: `rows`
+	 * tells splices); `undefined` when it failed.
 	 */
 	async #list(now: RadiusAccessValue, context: Ctx<P4Principal>): Promise<readonly ListedMachine[] | undefined> {
 		try {
 			const machines = await this.#parts.api.list(context);
-			const last = this.#parts.listing.value;
-			const same =
-				last.kind === "listed" && last.organization === now.organization && sameMachines(last.machines, machines);
-			if (!same) this.#parts.listing.set({ kind: "listed", organization: now.organization, machines });
+			this.#parts.listing.set({ kind: "listed", organization: now.organization, machines });
 			return machines;
 		} catch (error) {
 			this.#parts.listing.set({ kind: "failed", problem: problemOf(error, FAILED) });
@@ -384,39 +412,32 @@ function nextPass(): PromiseWithResolvers<void> {
 	return next;
 }
 
-/** Whether listings `a` and `b` name the same machines alike, in the same order (field by field). */
-function sameMachines(a: readonly ListedMachine[], b: readonly ListedMachine[]): boolean {
-	return (
-		a.length === b.length &&
-		a.every((one, at) => {
-			const other = b[at]!;
-			return (
-				one.server === other.server &&
-				one.name === other.name &&
-				one.status === other.status &&
-				one.lastSeenAt === other.lastSeenAt
-			);
-		})
-	);
-}
-
 /** Machine `machine`'s name at Radius: its id when Radius names it nothing. */
 function nameAt(machine: ListedMachine): string {
 	return machine.name ?? machine.server;
 }
 
-/** The listing `last` as the Radius thing shows it, each machine with where it is in Pi by `machines`. */
-function shown(last: Listing, machines: Readonly<Record<string, Entry>>): MachineListing {
-	switch (last.kind) {
-		case "none":
-		case "failed":
-			return last;
-		case "listed":
-			return {
-				kind: "listed",
-				machines: last.machines.map((machine) => ({ ...machine, inPi: inPiOf(machines, machine.server) })),
-			};
-	}
+/**
+ * The rows of listing `last` (none unless listed), each machine with its name at Radius and where it is in Pi by
+ * `machines`, in `MachineRows`' order.
+ */
+function rowsOf(last: LastListing, machines: Readonly<Record<string, Entry>>): RadiusMachineRow[] {
+	if (last.kind !== "listed") return [];
+	return last.machines
+		.map((machine) => ({
+			server: machine.server,
+			name: nameAt(machine),
+			status: machine.status,
+			lastSeenAt: machine.lastSeenAt,
+			inPi: inPiOf(machines, machine.server),
+		}))
+		.sort(byNameThenServer);
+}
+
+/** `MachineRows`' order: by name, then id, by UTF-16 code unit (as Chord compares them). */
+function byNameThenServer(a: RadiusMachineRow, b: RadiusMachineRow): number {
+	if (a.name !== b.name) return a.name < b.name ? -1 : 1;
+	return a.server < b.server ? -1 : a.server > b.server ? 1 : 0;
 }
 
 /** Where machine `server` is in Pi by `machines`. */

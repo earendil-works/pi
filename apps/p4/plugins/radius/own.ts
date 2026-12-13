@@ -1,10 +1,10 @@
 // The radius plugin's own names, which its facets share: not its public API (its contract files), so no other plugin
 // imports them.
 
-import { arr, method, nul, obj, opt, Server, type Static, str, WorkspaceId } from "@earendil-works/p4/v1";
+import { listOf, method, nul, obj, opt, Server, type Static, str, WorkspaceId } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { builtInKindOf, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
-import { ListedMachine, MachineListing, RadiusAccount, RadiusMachineId, RadiusServerId } from "./contract.ts";
+import { Listing, RadiusAccount, RadiusMachineId, RadiusMachineRow, RadiusServerId } from "./contract.ts";
 import { radiusPlugin } from "./plugin.ts";
 
 /** The file namespace of machine `machine`'s environments (`FileSystem.id`): the same on the server and workers. */
@@ -23,21 +23,22 @@ export const Enrollment = obj({
 export type Enrollment = Static<typeof Enrollment>;
 
 /**
- * The owner's machines at Radius (servers of kind `env`, each running `pi-env agent`): `machines`, the sync's last
- * listing as the Radius thing shows it (live: each pass of the sync, about once a minute and after an enrollment or a
- * removal; why the last listing failed, when it did), `list` them at Radius now, `enroll` one (a new code with the
- * install commands, the name a hint the agent may override; the sync then looks at once), `remove` one (Radius forgets
- * it and disconnects its agent; the sync then deletes its thing). Owners only.
+ * The owner's machines at Radius (servers of kind `env`, each running `pi-env agent`), for owners' pages: `machines`,
+ * the sync's last listing as the Radius thing lists it (live: each pass of the sync, about once a minute and after an
+ * enrollment or a removal; read whole, an unchanged row keeping its object), how that listing stands (`listing`: why it
+ * failed, when it did), `enroll` one (a new code with the install commands, the name a hint the agent may override;
+ * the sync then looks at once), `remove` one (Radius forgets it and disconnects its agent; the sync then deletes its
+ * thing). Owners only.
  */
 export const RadiusMachines = radiusPlugin.remote("machines", {
-	// 2: `machines`, what owners' pages show (they called `list` once before).
-	version: 2,
+	// 2: `machines`, what owners' pages show (they called `list` once before). 3: `machines` a list, its state
+	// `listing`; no `list` (the sync lists).
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { machines: MachineListing },
+	state: { listing: Listing, machines: listOf(RadiusMachineRow) },
 	methods: {
-		list: method(undefined, arr(ListedMachine)),
 		enroll: method(obj({ name: opt(str({ min: 1, max: 100 })) }), Enrollment),
 		remove: method(obj({ server: RadiusServerId }), nul()),
 	},

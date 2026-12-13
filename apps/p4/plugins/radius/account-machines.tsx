@@ -25,7 +25,7 @@ import {
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useMemo, useRef, useState } from "react";
 import type { HeldAccount, Managed } from "./account-settings.tsx";
-import type { AccountMachine } from "./contract.ts";
+import type { RadiusMachineRow } from "./contract.ts";
 import { EnrollmentSheet } from "./enrollment-sheet.tsx";
 import { messages } from "./messages.ts";
 import { type Enrollment, RadiusMachines } from "./own.ts";
@@ -44,7 +44,8 @@ export function AccountMachines({
 }) {
 	const { t } = useMessages(messages);
 	const sync = useWatch(manage.sync);
-	const listing = useWatch(manage.machines);
+	const listing = useWatch(manage.listing);
+	const machines = useWatch(manage.machines);
 	// One per act, so each says its own: the switch, and adding a machine.
 	const switching = useAction(held);
 	const adding = useAction(held);
@@ -60,11 +61,11 @@ export function AccountMachines({
 	const add = useMemo(
 		() =>
 			owner
-				? (server: AccountMachine["server"]) => adding.run((ctx) => manage.addMachine({ server }, ctx))
+				? (server: RadiusMachineRow["server"]) => adding.run((ctx) => manage.addMachine({ server }, ctx))
 				: undefined,
 		[owner, adding.run, manage],
 	);
-	if (sync === undefined || listing === undefined) return null;
+	if (sync === undefined || listing === undefined || machines === undefined) return null;
 	const enroll = async () => {
 		if (radius === undefined) return;
 		const mine = ++asking.current;
@@ -98,24 +99,15 @@ export function AccountMachines({
 			</RowList>
 			<ErrorLine text={switching.error} />
 			{hold.kind === "failed" ? <ErrorLine text={hold.error} /> : null}
-			{listing.kind === "listed" && listing.machines.length > 0 ? (
+			{listing.kind === "listed" && machines.rows.length > 0 ? (
 				<RowList data={{ "data-radius-machines": listing.kind }}>
-					{listing.machines.map(({ server, name, status, lastSeenAt, inPi }) => (
-						<MachineRow
-							inPi={inPi}
-							key={server}
-							lastSeenAt={lastSeenAt}
-							name={name}
-							onAdd={add}
-							pending={adding.pending}
-							server={server}
-							status={status}
-						/>
+					{machines.rows.map((machine) => (
+						<MachineRow key={machine.server} machine={machine} onAdd={add} pending={adding.pending} />
 					))}
 				</RowList>
 			) : null}
 			{listing.kind === "none" ? <RowNote>{t("listing")}</RowNote> : null}
-			{listing.kind === "listed" && listing.machines.length === 0 ? <RowNote>{t("noMachines")}</RowNote> : null}
+			{listing.kind === "listed" && machines.rows.length === 0 ? <RowNote>{t("noMachines")}</RowNote> : null}
 			{listing.kind === "failed" ? <ProblemNotice problem={listing.problem} /> : null}
 			<ErrorLine text={adding.error} />
 			{sheet.isOpen(ENROLL) ? (
@@ -139,22 +131,19 @@ const NO_READ = [] as const;
 
 /**
  * One machine Radius lists: its name over its state and where it is in Pi; `onAdd` adds one not in Pi (an owner's,
- * none for anyone else). Its fields come one by one: every listing arrives as new objects, so a row renders only when
- * its own machine changed.
+ * none for anyone else). The list keeps an unchanged machine's row, so a row renders only when its own machine changed.
  */
 const MachineRow = memo(function MachineRow({
-	server,
-	name,
-	status,
-	lastSeenAt,
-	inPi,
+	machine,
 	onAdd,
 	pending,
-}: AccountMachine & {
-	readonly onAdd: ((server: AccountMachine["server"]) => void) | undefined;
+}: {
+	readonly machine: RadiusMachineRow;
+	readonly onAdd: ((server: RadiusMachineRow["server"]) => void) | undefined;
 	readonly pending: boolean;
 }) {
 	const { t } = useMessages(messages);
+	const { server, name, status, lastSeenAt, inPi } = machine;
 	const state = status === "online" ? t("online") : `${t(status)} · ${t("lastSeen", formatTime(lastSeenAt))}`;
 	const where = inPi === "made" ? t("inPi") : inPi === "deleted" ? t("deletedByHand") : t("notInPi");
 	return (
@@ -169,7 +158,7 @@ const MachineRow = memo(function MachineRow({
 			data={{ "data-radius-machine": server }}
 			label={
 				<span className={styles.lines}>
-					<span>{name ?? server}</span>
+					<span>{name}</span>
 					<span className={styles.line} data-radius-in-pi={inPi} data-radius-status={status}>
 						{state} · {where}
 					</span>
