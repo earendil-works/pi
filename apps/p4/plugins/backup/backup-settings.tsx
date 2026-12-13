@@ -35,7 +35,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
-import { memo, useMemo, useState } from "react";
+import { memo, useState } from "react";
 import styles from "./backup.module.css";
 import type { BackupId, BackupKind, BackupState, BackupStatus, ChosenTarget } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -174,15 +174,14 @@ const SessionsIn = memo(function SessionsIn({ state, workspace, backup }: Place 
 	const hold = useHeld(BackupsList, { workspace, backup, screen, state }, LIST);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const action = useAction(held);
-	const rows = held?.data.list.rows;
-	const sessions = useMemo(() => rows?.map((row) => row.session), [rows]);
-	const names = useTargetNames({ workspaces: sessions });
-	if (held === undefined || rows === undefined) return null;
+	// A new array each render is fine: the hook compares the ids one by one.
+	const names = useTargetNames({ workspaces: held?.data.list.rows.map((row) => row.session) });
+	if (held === undefined) return null;
 	const { list } = held.data;
 	return (
 		<Stack gap="xSmall">
 			<ul className={styles.rows}>
-				{rows.map((row) => (
+				{list.rows.map((row) => (
 					<SessionLine key={row.session} name={names.workspaces.get(row.session)?.name} row={row} />
 				))}
 			</ul>

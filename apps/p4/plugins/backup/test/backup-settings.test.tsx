@@ -112,7 +112,8 @@ async function sheetOver(n: number, hidden: readonly number[] = []) {
 		},
 		context,
 	);
-	// Every hold the page takes, by contract name (the held store takes each through its host's `hold`).
+	// Every hold the page takes, by contract name: the held store takes each through its host's `hold`, so this counts
+	// the page's real takes (page stand-ins have no frame counter to count them by).
 	const held: string[] = [];
 	const hold = page.host.hold.bind(page.host);
 	Object.assign(page.host, {
