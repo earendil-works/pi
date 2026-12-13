@@ -12,7 +12,7 @@ import { FileViewers } from "./contract.web.ts";
 import { FileView } from "./file-view.tsx";
 import { type FilesAccess, useMachineFiles } from "./machine-files.ts";
 import { fullPath } from "./spot.ts";
-import { useFilesStart } from "./start.ts";
+import { useFilesStart } from "./start.tsx";
 import { listedViewers } from "./viewer-pick.ts";
 
 /** Path `path` of session `session`, previewed in place (see the file's head). */

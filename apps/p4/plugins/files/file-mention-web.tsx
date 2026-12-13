@@ -2,7 +2,7 @@
 // place it is rendered for (the list renders it once per place: the composer's own, then those its chips add; an item
 // two places find shows once, keyed by its machine and path, `fileKey`). In a place it searches one machine's folder
 // through `Files { workspace, machine }` held at the place's workspace (Use on the machine there): the composer's own
-// place inside a session where its conversation works (`useConversationStart`, the session's `useFilesStart` for
+// place inside a session where its conversation works (`ConversationStart`, the session's `useFilesStart` for
 // cmd+K), a place with a location there (`null`: This device at its home), any other where a session made there would
 // work (`usePlaceStart`: the nearest session defaults' location, else This device at its home). So the start screen,
 // before any session exists, finds files where its pill says the session will work. Searched through `Files.search`
@@ -37,7 +37,7 @@ import { filePathRead } from "./file-path.ts";
 import { type FileScope, fileSearch, homeLookup } from "./file-source.ts";
 import { type FilesAccess, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
-import { type FilesStart, useConversationStart, useFilesStart, useHomeStart, usePlaceStart } from "./start.ts";
+import { ConversationStart, type FilesStart, useFilesStart, useHomeStart, usePlaceStart } from "./start.tsx";
 
 /** Registers the `file` mention type's page side: its source, a folder chip's scope, the pane a click opens. */
 export function fileMentionPage(self: FacetSelf): void {
@@ -93,7 +93,11 @@ function SessionScope(props: Hinted & { readonly session: SessionId }) {
 
 /** The composer's own scope in `session`'s `conversation`: where that conversation works. */
 function ConversationScope(props: Hinted & { readonly session: SessionId; readonly conversation: ConversationKey }) {
-	return <Started {...props} start={useConversationStart(props.session, props.conversation)} />;
+	return (
+		<ConversationStart conversation={props.conversation} session={props.session}>
+			{(start) => <Started {...props} start={start} />}
+		</ConversationStart>
+	);
 }
 
 /** A scope at This device's home, as its workspace sees This device. */
@@ -180,8 +184,16 @@ function FilePathReader(props: ReaderProps) {
 function ConversationReader(
 	props: ReaderProps & { readonly session: SessionId; readonly conversation: ConversationKey },
 ) {
-	const { report } = props;
-	const start = useConversationStart(props.session, props.conversation);
+	return (
+		<ConversationStart conversation={props.conversation} session={props.session}>
+			{(start) => <StartedReader {...props} start={start} />}
+		</ConversationStart>
+	);
+}
+
+/** The reader once where the conversation starts is known (or not yet). */
+function StartedReader(props: ReaderProps & { readonly session: SessionId; readonly start: FilesStart }) {
+	const { report, start } = props;
 	useEffect(() => {
 		if (start.kind !== "at") report(undefined);
 	}, [start.kind, report]);

@@ -1,5 +1,5 @@
 // The Files pane and the File pane in the coding app's session frame (`files-pane.tsx`, `file-pane.tsx`,
-// `file-view.tsx`, the viewers, `spot.ts`, `start.ts`, `file-preview.tsx`; the world
+// `file-view.tsx`, the viewers, `spot.ts`, `start.tsx`, `file-preview.tsx`; the world
 // `files-world.ts`): the Files pane's header toggle opens it at the session's location (the File pane has none); on a
 // desktop a folder expands in place in the tree (no step); a file opens in the File pane (a push), a pane of its own
 // under the Files pane, the file the tree's current row; the next file opens where the first one is; a spot naming a
@@ -265,6 +265,36 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await moved(page, seen, ["pushState"], "the linked file's open alone");
 			await page.browser.back();
 			await at(page, shown);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Page audit: each link's lookup acted when it answered, so a tap on A then B, B answering first, opened B and then A.
+	it("opens only the latest tapped link when an earlier one's lookup answers last", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await symlink("a.txt", join(w.dir, "alias.txt"));
+			await symlink(join("src", "app.ts"), join(w.dir, "other.txt"));
+			await page.open(address(w.path));
+			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await showing(w, w.dir);
+			await settledArea(page);
+			await holdCall(w, "alias.txt", 1);
+			await page.browser.click(`[data-files-entry="alias.txt"]`);
+			await page.browser.wait("window.heldCall !== undefined");
+			await page.browser.click(`[data-files-entry="other.txt"]`);
+			const shown = address(w.path, piece(w, join(w.dir, "src", "app.ts"), FILE));
+			await at(page, shown);
+			await text(w, "export const app = 1;");
+			const seen = (await historyMoves(page)).length;
+			// The first link's lookup answers now: it opens nothing.
+			await page.browser.evaluate("window.heldCall()");
+			await new Promise((turn) => setTimeout(turn, 500));
+			await at(page, shown);
+			assert.equal((await historyMoves(page)).length, seen);
 			noErrors(w);
 		} finally {
 			await w.close();

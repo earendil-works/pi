@@ -6,7 +6,8 @@
 //   of a tree (`files-tree.tsx`): folders expand in place; on a phone one folder at a time as rows
 //   (`files-rows.tsx`), a folder a step deeper.
 // - A file: a tap opens it in the File pane (`file-pane.tsx`, `useSessionSide`), the pane itself staying where it is;
-//   on a desktop the file the tree's current row. A link a tap resolves first: a folder is a step, a file opens. A spot
+//   on a desktop the file the tree's current row. A link a tap resolves first: a folder is a step, a file opens; only
+//   the latest tap acts (another tap, a move of the pane or its end drops a lookup under way). A spot
 //   naming a file (a link into the pane) shows its folder (on a desktop the root kept when the file is in it), the file
 //   the tree's current row.
 // - Uploads (`useUploads`, their bytes through `send.ts`): on a desktop a drop from the device onto a folder's row (it
@@ -15,7 +16,7 @@
 // The tree's open folders, their listings, its root and its current row stay while the pane moves between its spots.
 
 import { Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type Context, type SessionId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Context, type SessionId, withAbortSignal } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
@@ -32,7 +33,7 @@ import { type Folders, useFolders } from "./folders.ts";
 import { type FilesAccess, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import type { FilesSpot } from "./spot.ts";
-import { useConversationStart } from "./start.ts";
+import { ConversationStart, type FilesStart } from "./start.tsx";
 import { type Uploads, useUploads } from "./uploads.ts";
 
 /** The pane for session `session`'s view of `conversation` at its route's spot (none: the conversation's start). */
@@ -56,8 +57,26 @@ function SessionFiles({
 	readonly spot: FilesSpot | undefined;
 	readonly go: Go;
 }) {
+	return (
+		<ConversationStart conversation={conversation} session={session}>
+			{(start) => <StartedFiles go={go} session={session} spot={spot} start={start} />}
+		</ConversationStart>
+	);
+}
+
+/** The pane once where the conversation starts is known (or not yet): at `spot`, else at `start`. */
+function StartedFiles({
+	session,
+	start,
+	spot,
+	go,
+}: {
+	readonly session: SessionId;
+	readonly start: FilesStart;
+	readonly spot: FilesSpot | undefined;
+	readonly go: Go;
+}) {
 	const { t } = useMessages(messages);
-	const start = useConversationStart(session, conversation);
 	const machine = spot?.machine ?? (start.kind === "at" ? start.machine : undefined);
 	if (machine === undefined && start.kind === "none") {
 		return (
@@ -141,16 +160,34 @@ function Browser({
 		},
 		[onFile],
 	);
+	// The lookup of the link tapped last: a later tap, a move of the pane and its end drop it, so only the person's
+	// latest tap acts.
+	const latest = useRef<AbortController>(undefined);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: drops the lookup at each move (`path`) and the end, by design.
+	useEffect(
+		() => () => {
+			latest.current?.abort();
+		},
+		[path],
+	);
 	const open = useCallback(
 		(entry: FileEntry) => {
-			if (entry.kind === "directory") go(entry.path);
-			else if (entry.kind === "file") openFile(entry.path);
+			latest.current?.abort();
+			if (entry.kind === "directory") return go(entry.path);
+			if (entry.kind === "file") return openFile(entry.path);
 			// A link leads where it resolves; one that doesn't (dangling, refused) opens, and the File pane says why.
-			else
-				files.info({ path: entry.path }, BACKGROUND_CONTEXT).then(
-					(resolved) => (resolved.kind === "directory" ? go(resolved.path) : openFile(resolved.path)),
-					() => openFile(entry.path),
-				);
+			const lookup = new AbortController();
+			latest.current = lookup;
+			files.info({ path: entry.path }, withAbortSignal(lookup.signal, BACKGROUND_CONTEXT)).then(
+				(resolved) => {
+					if (lookup.signal.aborted) return;
+					if (resolved.kind === "directory") go(resolved.path);
+					else openFile(resolved.path);
+				},
+				() => {
+					if (!lookup.signal.aborted) openFile(entry.path);
+				},
+			);
 		},
 		[files, go, openFile],
 	);

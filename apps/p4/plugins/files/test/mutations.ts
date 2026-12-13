@@ -214,7 +214,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a start with no location and no This device says so",
-		file: `${F}/start.ts`,
+		file: `${F}/start.tsx`,
 		find: "return machine === undefined ? NONE :",
 		replace: "return machine === undefined ? LOADING :",
 		tests: PANE,

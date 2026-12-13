@@ -181,9 +181,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "subagents: Files in a subagent's view opens at its folder, archived too",
-		file: "plugins/files/start.ts",
-		find: "if (conversation === main) return sessions;",
-		replace: "return sessions;",
+		file: "plugins/files/start.tsx",
+		find: "if (main !== undefined && main !== conversation)",
+		replace: "if (false)",
 		tests: STATES,
 		fails: "data-files-path",
 	},

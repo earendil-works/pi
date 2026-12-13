@@ -4,14 +4,17 @@
 // subagent works (its run's place while one is under way, else its chosen one: target §9 "Subagents"). Outside a
 // session (the start screen, a place a chip names) it starts where a session made there would work: the nearest
 // session defaults' location (`usePlaceStart`), else This device at its home (`useHomeStart`), as the `file` mention
-// source searches each scope.
+// source searches each scope. A view of a conversation (`ConversationStart`) reads where a subagent works only in a
+// subagent's view: the main conversation's view never reads the session's conversations (every conversation's activity
+// changes them). Each answer is one object while it says the same.
 
-import { idOf, type SessionId, type ThingListRow, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type IdOf, idOf, type SessionId, type ThingListRow, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentKind } from "@earendil-works/p4/v1/sessions";
-import { useThing, useThings, type WholeHold } from "@earendil-works/p4/v1/web";
+import { type Hold, useThing, useThings, type WholeHold } from "@earendil-works/p4/v1/web";
 import { useConversationLocation, useMainConversation, useNearestDefaults } from "@earendil-works/p4/v1/web/sessions";
+import { type ReactNode, useMemo } from "react";
 
 /**
  * Where Files starts: not known yet, a machine and a folder on it (`undefined`: its home folder), or nowhere (no
@@ -35,8 +38,18 @@ export function useFilesStart(session: SessionId): FilesStart {
 	const own = nearest?.from === null ? idOf(AgentKind, nearest) : undefined;
 	const agent = useThing(AgentKind, session, own, LOCATION);
 	const devices = useThings(session, { kind: ThisDevice });
+	return useKept(sessionStart(own, agents.kind === "loading", agent, devices));
+}
+
+/** The session's start from its own agent thing `own` (`agent`, held), else This device's home (`devices`). */
+function sessionStart(
+	own: IdOf<typeof AgentKind> | undefined,
+	listing: boolean,
+	agent: Hold<(typeof AgentKind)["contract"], typeof LOCATION>,
+	devices: WholeHold<ThingListRow>,
+): FilesStart {
 	// No agent thing of its own the reader sees (the list answered without one), or one they can't read: no location.
-	if (own === undefined) return agents.kind === "loading" ? LOADING : homeStart(devices);
+	if (own === undefined) return listing ? LOADING : homeStart(devices);
 	if (agent.kind === "loading") return LOADING;
 	const location = agent.kind === "ready" ? agent.held.data.location : null;
 	if (location !== null) return { kind: "at", machine: location.machine, folder: location.folder };
@@ -48,7 +61,7 @@ const LOCATION = ["location"] as const;
 
 /** Where Files starts at This device's home as seen from `workspace` (see `homeStart`). */
 export function useHomeStart(workspace: WorkspaceId): FilesStart {
-	return homeStart(useThings(workspace, { kind: ThisDevice }));
+	return useKept(homeStart(useThings(workspace, { kind: ThisDevice })));
 }
 
 /**
@@ -59,10 +72,14 @@ export function usePlaceStart(workspace: WorkspaceId): FilesStart {
 	const { defaults, known } = useNearestDefaults(workspace);
 	// Held beside the defaults, not after them: one wave either way.
 	const devices = useThings(workspace, { kind: ThisDevice });
-	if (!known) return LOADING;
 	const location = defaults?.location ?? null;
-	if (location !== null) return { kind: "at", machine: location.machine, folder: location.folder };
-	return homeStart(devices);
+	return useKept(
+		!known
+			? LOADING
+			: location !== null
+				? { kind: "at", machine: location.machine, folder: location.folder }
+				: homeStart(devices),
+	);
 }
 
 /** This device at its home, from `devices` (This device's rows there, nearest last); nowhere where it has none. */
@@ -74,17 +91,76 @@ function homeStart(devices: WholeHold<ThingListRow>): FilesStart {
 	return machine === undefined ? NONE : { kind: "at", machine, folder: undefined };
 }
 
+/** `start` as one object while it says the same: its kind, machine and folder. */
+function useKept(start: FilesStart): FilesStart {
+	const { kind } = start;
+	const machine = start.kind === "at" ? start.machine : undefined;
+	const folder = start.kind === "at" ? start.folder : undefined;
+	return useMemo(
+		(): FilesStart => (machine !== undefined ? { kind: "at", machine, folder } : kind === "none" ? NONE : LOADING),
+		[kind, machine, folder],
+	);
+}
+
+/** What draws a conversation's start: given it, each time it changes. */
+type StartChildren = (start: FilesStart) => ReactNode;
+
 /**
- * Where Files starts in a view of session `session` bound to `conversation`: the session's start (`useFilesStart`) for
- * the main one; for a subagent, where it works (its run's place, else its chosen one), else the session's start.
+ * Where Files starts in a view of session `session` bound to `conversation`, drawn by `children`: the session's start
+ * (`useFilesStart`) for the main one; for a subagent, where it works (its run's place, else its chosen one), else the
+ * session's start. Loading until the session's main conversation is known. A subagent's view draws under its own
+ * reader once that is known (what `children` drew before starts afresh); the main one's never reads the session's
+ * conversations.
  */
-export function useConversationStart(session: SessionId, conversation: ConversationKey): FilesStart {
+export function ConversationStart({
+	session,
+	conversation,
+	children,
+}: {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly children: StartChildren;
+}) {
 	const main = useMainConversation(session);
+	if (main !== undefined && main !== conversation)
+		return <SubagentStart conversation={conversation} session={session} start={children} />;
+	return <MainStart known={main !== undefined} session={session} start={children} />;
+}
+
+/** The main conversation's start: the session's (loading while `known` is false: the main one is not known yet). */
+function MainStart({
+	session,
+	known,
+	start,
+}: {
+	readonly session: SessionId;
+	readonly known: boolean;
+	readonly start: StartChildren;
+}) {
+	const sessions = useFilesStart(session);
+	return start(known ? sessions : LOADING);
+}
+
+/** A subagent's start: where it works, else the session's. */
+function SubagentStart({
+	session,
+	conversation,
+	start,
+}: {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly start: StartChildren;
+}) {
 	const where = useConversationLocation(session, conversation);
 	const sessions = useFilesStart(session);
-	if (main === undefined) return LOADING;
-	if (conversation === main) return sessions;
-	if (where === undefined) return LOADING;
-	const at = where.running ?? where.chosen;
-	return at === null ? sessions : { kind: "at", machine: at.machine, folder: at.folder };
+	const at = where === undefined ? undefined : (where.running ?? where.chosen);
+	return start(
+		useKept(
+			where === undefined
+				? LOADING
+				: at === null || at === undefined
+					? sessions
+					: { kind: "at", machine: at.machine, folder: at.folder },
+		),
+	);
 }
