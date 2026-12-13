@@ -1,11 +1,11 @@
 // The owner's restore card (`RestoreBackup`), on a new Pi only (`isNew`): where the backup is, a folder on one of the
 // Pi's machines (the settings' `LocationPicker`) or the owner's Radius account (the Pi signed in to it first: the target
 // refuses otherwise, and the card says why); then whose backup, the Pis found there newest first, each by the machine
-// it ran on, when it last backed up and how many sessions a restore of it takes (`backupsIn`): what a person tells two
-// Pis of one machine apart by, where a device id would be a random string; then Restore (`restore`): the server stages
-// that Pi and restarts into it; the card waits for the page's connection to go and come back (`PageConnection`: the
-// server restarted, as the restored Pi) and reloads the page into it. Nothing for anyone else, and nothing once the Pi
-// is in use: a restore replaces the Pi whole.
+// it ran on, when it last backed up (today and yesterday by the time of day) and how many sessions a restore of it
+// takes (`backupsIn`): what a person tells two Pis of one machine apart by, where a device id would be a random string;
+// then Restore (`restore`): the server stages that Pi and restarts into it; the card waits for the page's connection to
+// go and come back (`PageConnection`: the server restarted, as the restored Pi) and reloads the page into it. Nothing
+// for anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole.
 
 import { Button, Card, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
@@ -117,7 +117,13 @@ function RestoreIn({ pi }: { readonly pi: WorkspaceId }) {
 									key={device}
 									onClick={() => restore(step.target, device)}
 								>
-									{t("restoreBackup", name ?? t("restoreUnnamed"), backedUpAt, sessions)}
+									{t(
+										"restoreBackup",
+										name ?? t("restoreUnnamed"),
+										backedUpAt,
+										backedUpAt === null ? 0 : daysBefore(backedUpAt),
+										sessions,
+									)}
 								</Button>
 							))}
 							<Button onClick={() => setStep({ kind: "where" })}>{t("restoreBack")}</Button>
@@ -129,6 +135,15 @@ function RestoreIn({ pi }: { readonly pi: WorkspaceId }) {
 		</Card>
 	);
 }
+
+/** How many days before today time `at` (milliseconds since the epoch) is, by calendar days in the reader's zone. */
+function daysBefore(at: number): number {
+	const startOf = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+	return Math.round((startOf(new Date()) - startOf(new Date(at))) / DAY_MS);
+}
+
+/** A day, in milliseconds (a day with a clock change is rounded to one). */
+const DAY_MS = 86_400_000;
 
 /**
  * "Restoring" until the server is back as the restored Pi: once the page's connection has dropped (the server

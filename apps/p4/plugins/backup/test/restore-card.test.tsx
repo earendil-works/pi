@@ -1,7 +1,7 @@
 // The owner's restore card (`restore-card.tsx`, `RestoreCard`) on page stand-ins: two backups found under one machine's
 // name are told apart by when each last backed up and its sessions, in the order `backupsIn` gives (newest first), no
-// device id shown; a backup the target kept no time for says so. The browser twin (`restore-card.test.ts`) shows the
-// card on a fresh Pi's home, at both widths.
+// device id shown; one of today or yesterday says so with the time of day; a backup the target kept no time for says
+// so. The browser twin (`restore-card.test.ts`) shows the card on a fresh Pi's home, at both widths.
 
 import assert from "node:assert/strict";
 import { it, type TestContext } from "node:test";
@@ -21,7 +21,10 @@ const [EARLIER, LATER] = ["019b1c2d-3e4f-7a01-8b2c-3d4e5f601234", "019b1c2d-3e4f
 const NEWER = ids.epochMs(1_796_000_000_000);
 const OLDER = ids.epochMs(1_796_000_000_000 - 86_400_000);
 
-/** The time as the card shows it, in the test's language. */
+/** An hour, in milliseconds. */
+const HOUR = 3_600_000;
+
+/** The time as the card shows it for a day before yesterday, in the test's language. */
 const shown = (at: number) => formatTime(at, { dateStyle: "medium", timeStyle: "short" });
 
 /** The card's backup buttons once the owner chose Radius, with `backups` there. */
@@ -82,6 +85,24 @@ it("tells two backups under one machine's name apart by when each last backed up
 	assert.deepEqual(
 		buttons.map((button) => button.textContent),
 		[`laptop · last backed up ${shown(NEWER)} · 23 sessions`, `laptop · last backed up ${shown(OLDER)} · 1 session`],
+	);
+});
+
+it("says today or yesterday with the time of day for a backup of those days", async (t) => {
+	const midnight = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()).getTime();
+	// Noon of today and of yesterday, by the reader's calendar.
+	const [today, yesterday] = [midnight + 12 * HOUR, midnight - 12 * HOUR].map((at) => ids.epochMs(at));
+	const buttons = await choices(t, [
+		{ device: LATER, name: "laptop", backedUpAt: today, sessions: 2 },
+		{ device: EARLIER, name: "laptop", backedUpAt: yesterday, sessions: 2 },
+	]);
+	const clock = (at: number) => formatTime(at, { timeStyle: "short" });
+	assert.deepEqual(
+		buttons.map((button) => button.textContent),
+		[
+			`laptop · last backed up today ${clock(today)} · 2 sessions`,
+			`laptop · last backed up yesterday ${clock(yesterday)} · 2 sessions`,
+		],
 	);
 });
 

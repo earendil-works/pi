@@ -6,6 +6,9 @@ import type { messages } from "@earendil-works/p4/v1/backup";
 /** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
+/** How the time of day shows, heute and gestern. */
+const CLOCK: Intl.DateTimeFormatOptions = { timeStyle: "short" };
+
 export const catalog = {
 	namespace: "pi.backup",
 	locale: "de",
@@ -44,8 +47,16 @@ export const catalog = {
 		restoreFolder: "Ein Ordner",
 		restoreWhose: "Wessen Sicherung?",
 		restoreNone: "Dort liegt keine Sicherung eines Pi.",
-		restoreBackup: (name: string, at: number | null, sessions: number) =>
-			`${name} · ${at === null ? "letzte Sicherung unbekannt" : `zuletzt gesichert ${formatTime(at, WHEN)}`} · ${sessions === 1 ? "1 Sitzung" : `${sessions} Sitzungen`}`,
+		restoreBackup: (name: string, at: number | null, days: number, sessions: number) =>
+			`${name} · ${
+				at === null
+					? "letzte Sicherung unbekannt"
+					: days <= 0
+						? `zuletzt gesichert heute ${formatTime(at, CLOCK)}`
+						: days === 1
+							? `zuletzt gesichert gestern ${formatTime(at, CLOCK)}`
+							: `zuletzt gesichert ${formatTime(at, WHEN)}`
+			} · ${sessions === 1 ? "1 Sitzung" : `${sessions} Sitzungen`}`,
 		restoreUnnamed: "Ein Pi",
 		restoreBack: "Zurück",
 		restoreDone: "Dein Pi wird wiederhergestellt… Diese Seite lädt neu, sobald es bereit ist.",
