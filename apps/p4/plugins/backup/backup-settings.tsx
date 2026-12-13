@@ -111,7 +111,10 @@ export function BackupSettings({ workspace, thing, held, readOnly }: ThingSettin
 			<RowList>
 				{STATES.map((each) => (
 					<ValueRow
-						data={{ ...PANE_OPENS, "data-backup-state": each }}
+						// Only a row that opens its sheet is an open: a zero count's row is plain.
+						data={
+							counts[each] === 0 ? { "data-backup-state": each } : { ...PANE_OPENS, "data-backup-state": each }
+						}
 						key={each}
 						label={t(each)}
 						onChoose={

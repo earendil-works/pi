@@ -6,6 +6,7 @@
 
 import { Button } from "@earendil-works/elanor-react";
 import { ActionRow, RowList, SheetFrame, useMessages, useSheet } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { PromptField } from "./attempt-steps.tsx";
 import type { Prompt, PromptId } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -42,6 +43,7 @@ export function DoesntWork({
 	return (
 		<>
 			<Button
+				{...PANE_OPENS}
 				data-providers-doesnt-work=""
 				density="compact"
 				hierarchy="tertiary"

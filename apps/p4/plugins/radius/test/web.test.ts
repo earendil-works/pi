@@ -1,5 +1,6 @@
 // Global → Radius and the linked model provider on the real server, against a stand-in Radius. Sign-in, sign-out,
-// the two independent switches, machines, and the read-only settings for non-owners and inherited accounts.
+// the two independent switches, machines, and the read-only settings for non-owners and inherited accounts. In a
+// session's area, the sign-in's "Doesn't work?" sheet is that open alone, also with another pane focused.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -24,7 +25,8 @@ import {
 	thingsStore,
 	within,
 } from "@earendil-works/p4/v1/testing";
-import { at, LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { address, areaWorld, settledArea } from "../../../test/coding-area.ts";
+import { at, historyMoves, LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { ORGANIZATION_NAME, signInRadius, USER, USER_CODE, vaultSeeded } from "../../../test/radius-stand-in.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
@@ -306,4 +308,40 @@ describe("the Radius thing from above", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+});
+
+describe("the Radius thing in a session's area", { skip: BROWSER_SKIP }, () => {
+	// Astra, ERNDL-1770 review round 3: "Doesn't work?" (the sign-in form's sheet), unmarked, focused the Radius thing's
+	// pane in place before its sheet, so Back closing the sheet landed on the thing instead of the transcript.
+	it("opens the sign-in's \"Doesn't work?\" sheet as that open alone, also with the transcript focused", async () => {
+		radius.oauth.approveAtOnce = false;
+		const { w, deployFix } = await areaWorld(DESKTOP);
+		try {
+			const { page } = w;
+			const { browser } = page;
+			await vaultSeeded(page.server.host, context);
+			const ref = await page.server.host.get(OneThing, { kind: RadiusAccount.name }, context);
+			const id = await until(ref.thing, (thing) => thing !== "", within("the Radius thing", context));
+			await page.open(address(deployFix, ["~thing", id]));
+			await settledArea(page);
+			await browser.settled("[data-providers-start]");
+			// The sign-in's tab is the provider's; this page opens none.
+			await browser.evaluate("window.open = () => null");
+			await browser.click("[data-providers-start]");
+			await browser.settled("[data-providers-doesnt-work]");
+			await browser.click(`[data-pane-tab="transcript"] [role="tab"]`);
+			await at(page, address(deployFix));
+			await settledArea(page);
+			const seen = (await historyMoves(page)).length;
+			await browser.click("[data-providers-doesnt-work]");
+			await browser.settled("[data-providers-doesnt-work-sheet]");
+			assert.deepEqual((await historyMoves(page)).slice(seen), ["pushState"], "the sheet's step alone");
+			await browser.back();
+			await browser.wait(`document.querySelector("[data-providers-doesnt-work-sheet]") === null`);
+			await at(page, address(deployFix));
+		} finally {
+			await w.close();
+			radius.oauth.approveAtOnce = true;
+		}
+	});
 });
