@@ -18,6 +18,7 @@ import {
 	type P4Principal,
 	type ThingId,
 	type ThingKind,
+	uuidv7,
 	Workspace,
 	withTicks,
 } from "@earendil-works/p4/v1";
@@ -83,7 +84,7 @@ async function sendMention(
 			undefined,
 			{
 				text,
-				requestId: crypto.randomUUID(),
+				requestId: uuidv7(),
 				author,
 				mentions: (deadline, c) =>
 					expansion.expand({ conversation: ROOT_CONVERSATION, text, mentions, deadline }, c),

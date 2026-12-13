@@ -11,3 +11,8 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 	align-items: start;
 }
+
+/* Once a provider reaches them: the import card alone, laid out as if the area weren't there. */
+.kept {
+	display: contents;
+}

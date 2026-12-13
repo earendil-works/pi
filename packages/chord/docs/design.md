@@ -306,6 +306,11 @@ section 21), a job `finish` backs off 1 s to 60 s, provider-side `linger` is per
 - **Incarnations** are minted by Chord (uuidv7, code copied from pi-ai, no dependency), never passed in, and carried
   in the link handshake (`hello`): the other side sees a restart as a new incarnation of the same identity;
   references to it re-hold.
+- **`uuidv7()`** (the root's export) is the same generator, for apps' own new UUID ids (a row's key, a record's id):
+  the ids one process's generator mints sort in the order it minted them (a clock going back included), so new keys
+  sit together in their index instead of anywhere in it. That is locality, not an order: ids of other processes
+  interleave by their milliseconds only, keys of another format sort where they sort, and mint order is not commit
+  order. An id derived from a key (a UUIDv5) is the app's to make: Chord has no helper for it.
 - **Entry points vary** (loopback or tunnel WebSocket servers, Radius dialing out and delivering channels, a DO edge,
   memory), so the kernel has no `listen`; each entry point authenticates and calls `accept`. Radius no longer needs to
   pose as a loopback request with a secret header.

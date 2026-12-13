@@ -438,6 +438,7 @@ export {
 	union,
 	unknown,
 	untilAborted,
+	uuidv7,
 	type Watchable,
 	WebScripts,
 	type WebSocketLike,

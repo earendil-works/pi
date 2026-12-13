@@ -26,6 +26,7 @@ import {
 	type Role,
 	type Source,
 	until,
+	uuidv7,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -285,7 +286,7 @@ describe("redeeming a link", () => {
 		);
 		const persons = w.rows("persons").length;
 		const wrong = `${linkOf(plain1.url).split(".")[0]}.not-the-secret`;
-		for (const link of [wrong, "no link", `${crypto.randomUUID()}.x`]) {
+		for (const link of [wrong, "no link", `${uuidv7()}.x`]) {
 			assert.deepEqual(await store.redeemInvite({ link, name: "Newcomer" }, context), {
 				kind: "refused",
 				reason: "invalid",

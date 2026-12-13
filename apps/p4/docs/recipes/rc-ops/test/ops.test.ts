@@ -3,7 +3,6 @@
 // over a link signed in as them (a role given and removed, a role on one thing, invite, move and remove, archive and
 // restore, a session's input and transcript); a secret kept for a thing; the backup given a target.
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +19,7 @@ import {
 	type ThingOrWorkspaceId,
 	ThingsList,
 	until,
+	uuidv7,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
@@ -222,8 +222,8 @@ describe("a session", () => {
 			const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });
 			const main = (await until(agent.main, (key) => key !== null, within("A's main", ctx)))!;
 			const feed = await ctx.get(AgentConversation, { session, conversation: main });
-			// A random id per input: a retry with the same id is taken once.
-			await withTicks(feed, "send")!.submit({ parts: ["Hi!"], whenBusy: "steer", requestId: randomUUID() }, ctx);
+			// A new id per input: a retry with the same id is taken once.
+			await withTicks(feed, "send")!.submit({ parts: ["Hi!"], whenBusy: "steer", requestId: uuidv7() }, ctx);
 			const read = withTicks(feed, "read")!;
 			// The feed's `view` and entries are Durable's shapes, sent as `unknown()` (no schema): typed here as Durable's.
 			await until(read.view, (view) => answered(view as ConversationView | null), within("the answer", ctx));

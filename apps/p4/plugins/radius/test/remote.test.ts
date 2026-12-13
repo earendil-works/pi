@@ -86,7 +86,7 @@ describe("the registration", () => {
 			() => w.relay.attempts.slice(from).find((attempt) => serverOf(attempt.url) !== first),
 			(attempt) => attempt !== undefined,
 		);
-		assert.match(serverOf(other!.url), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+		assert.match(serverOf(other!.url), /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 	});
 
 	it("connects with a fresh bearer each time", async () => {
@@ -127,11 +127,7 @@ describe("a reload of the Radius plugin", () => {
 				undefined,
 				e.t,
 			);
-			// A slow build's note that the apply still waits is no failure.
-			assert.deepEqual(
-				e.t.errors.filter((error) => error.kind !== "apply_waiting"),
-				[],
-			);
+			assert.deepEqual(e.t.errors, []);
 		} finally {
 			await e.close();
 		}

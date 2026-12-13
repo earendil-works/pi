@@ -1,4 +1,5 @@
-// UUIDv7 (§3, after pi-ai's `uuidv7`): time-ordered ids, minted for host incarnations, object instances and job runs.
+// UUIDv7 (§3, after pi-ai's `uuidv7`): time-ordered ids, minted for host incarnations, object instances and job runs,
+// and exported for apps' own new ids.
 
 /** The largest sequence: 41 bits, exact as a number (below 2^53). */
 const MAX_SEQUENCE = 2 ** 41 - 1;

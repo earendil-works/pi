@@ -11,9 +11,9 @@
 // the cases check is kept: the heads it saw, the channels open, the enrollments and listings asked for.
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { uuidv7 } from "@earendil-works/p4/v1";
 import { piEnvDaemons } from "@earendil-works/p4/v1/server";
 import { WebSocketServer } from "ws";
 import { ORGANIZATION, oauthStandIn, type StandInOAuth } from "./oauth-stand-in.ts";
@@ -205,7 +205,7 @@ export async function startRadius(): Promise<StandInRadius> {
 			for (const client of sockets.clients) client.terminate();
 		},
 		add: (name, status = "online", agent) => {
-			const serverId = randomUUID();
+			const serverId = uuidv7();
 			machines.push({ serverId, name, status, ...(agent === undefined ? {} : { agent }) });
 			return serverId;
 		},

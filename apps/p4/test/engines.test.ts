@@ -58,7 +58,7 @@ async function enginesWorld(viewport: Viewport, colorScheme: "light" | "dark") {
 		source: `performance.setResourceTimingBufferSize(10000); window.violations = []; window.reported = [];
 			document.addEventListener("securitypolicyviolation", (event) =>
 				window.violations.push(event.violatedDirective));
-			window.addEventListener("error", (event) => window.reported.push(event.message));`,
+			window.addEventListener("error", (event) => window.reported.push(event.error ?? event.message));`,
 	});
 	await write("Plain words.");
 	await page.open(`/probe?session=${session}`);
@@ -140,7 +140,11 @@ describe("the page's Markdown engines", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("load a library again at its next use once a failed load's network is back (desktop, dark)", async () => {
+	// The base keeps no rejected promise: the next use imports the library again. Whether that import fetches is the
+	// browser's: Chromium keeps a module whose fetch failed until the page reloads, so its import fails again without a
+	// request. Either the library draws or the import failed anew (an error object not reported before: a kept
+	// rejected promise would answer the old one).
+	it("import a library again at its next use once a load failed (desktop, dark)", async () => {
 		const { page, browser, answer } = await enginesWorld(DESKTOP, "dark");
 		try {
 			// Each library's first chunk refused: KaTeX's, Pele's lazy module, Shiki's list of languages.
@@ -151,18 +155,24 @@ describe("the page's Markdown engines", { skip: BROWSER_SKIP }, () => {
 			await answer(
 				`A formula: $$\\frac{1}{3}$$\n\n${diagram("Done")}\nCode:\n\n\`\`\`ts\nexport const a = 1;\n\`\`\`\n`,
 				// Each refused load reported (Chromium reports a failed import() at each place that awaited it).
-				`["katex", "lazy", "langs"].every((chunk) =>
-					window.reported.some((message) => message.includes("/lazy/" + chunk + ".")))`,
+				`["katex", "lazy", "langs"].every((chunk) => window.reported.some((error) =>
+					String(error?.message ?? error).includes("/lazy/" + chunk + ".")))`,
 			);
-			const reported = await browser.evaluate<number>("window.reported.length");
 			assert.equal(await browser.evaluate(formulas(0)), true, "the formula shows its TeX");
 			assert.equal(await browser.evaluate(colored("export")), false, "the code shows plain");
 
 			await browser.call("Network.setBlockedURLs", { urls: [] });
-			await answer("Another: $$\\frac{2}{3}$$", formulas(1));
-			await answer(diagram("Back"), drawn("Back"));
-			await answer("More code:\n\n```ts\nexport const b = 2;\n```\n", colored("export"));
-			assert.equal(await browser.evaluate("window.reported.length"), reported, "nothing failed again");
+			const again = async (text: string, chunk: string, loaded: string) => {
+				const before = await browser.evaluate<number>("window.reported.length");
+				await answer(
+					text,
+					`(${loaded}) || window.reported.slice(${before}).some((error) =>
+					String(error?.message).includes("/lazy/${chunk}.") && !window.reported.slice(0, ${before}).includes(error))`,
+				);
+			};
+			await again("Another: $$\\frac{2}{3}$$", "katex", formulas(1));
+			await again(diagram("Back"), "lazy", drawn("Back"));
+			await again("More code:\n\n```ts\nexport const b = 2;\n```\n", "langs", colored("export"));
 			assert.deepEqual(await browser.evaluate("window.violations"), []);
 		} finally {
 			await page.close(context);

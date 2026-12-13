@@ -35,6 +35,7 @@ import {
 	type SessionId,
 	str,
 	until,
+	uuidv7,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { INPUT_ENTRY, inputMentions } from "@earendil-works/p4/v1/harness";
@@ -232,11 +233,7 @@ const mention = (type: { readonly name: string }, subject: unknown, label: strin
 });
 
 /** Sends `parts` as `principal` with request id `requestId`; the input entry the main conversation got last. */
-async function send(
-	principal: P4Principal,
-	parts: SendPart[],
-	requestId: string = crypto.randomUUID(),
-): Promise<EntryRecord> {
+async function send(principal: P4Principal, parts: SendPart[], requestId: string = uuidv7()): Promise<EntryRecord> {
 	faux.setResponses([fauxAssistantMessage("ok")]);
 	await as(principal, async (ctx) => {
 		const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: ROOT_CONVERSATION }), "send");

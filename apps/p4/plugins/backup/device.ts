@@ -9,8 +9,7 @@
 // two servers then share an id (ERNDL-1094, "a machine's identity is a file that a copy of the data directory
 // duplicates"). How devices get their ids (ERNDL-731) decides whether this file stays.
 
-import { randomUUID } from "node:crypto";
-import type { Context, FacetHost, P4Principal } from "@earendil-works/p4/v1";
+import { type Context, type FacetHost, type P4Principal, uuidv7 } from "@earendil-works/p4/v1";
 import { type ExecutionEnv, NodeExecutionEnv, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { DeviceId } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
@@ -50,7 +49,7 @@ export async function deviceId(dataDir: string, context: Context): Promise<Devic
 	const known = read.ok ? deviceOf(read.value) : undefined;
 	if (known !== undefined) return known;
 	// A device's id is made here.
-	const id = randomUUID() as DeviceId;
+	const id = uuidv7() as DeviceId;
 	const temporary = `${FILE}.tmp`;
 	for (const step of [
 		() => env.writeFile(temporary, JSON.stringify({ device: id }), context),

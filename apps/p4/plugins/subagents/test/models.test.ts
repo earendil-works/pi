@@ -4,7 +4,6 @@
 // restart the new worker defines a subagent's own model again from A's row, and the subagent answers on it.
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
@@ -15,6 +14,7 @@ import {
 	sessionOf,
 	ThingsList,
 	until,
+	uuidv7,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
@@ -86,7 +86,7 @@ async function send(session: SessionId, text: string, conversation?: Conversatio
 		const agent = await agentOf(session, ctx);
 		const to = conversation ?? (await until(agent.main, (key) => key !== null, within("A's main", ctx)))!;
 		const feed = await ctx.get(AgentConversation, { session, conversation: to });
-		await withTicks(feed, "send")!.submit({ parts: [text], whenBusy: "steer", requestId: randomUUID() }, ctx);
+		await withTicks(feed, "send")!.submit({ parts: [text], whenBusy: "steer", requestId: uuidv7() }, ctx);
 	});
 }
 
