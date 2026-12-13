@@ -3,7 +3,8 @@
 // texts' reveals, the waiting lines an answer takes the place of, the host's quote (when it quotes into a composer),
 // its model pick (when it opens its composer's model picker), the feed's `withdraw` (with Send: the reader's own queued
 // messages are taken back through it), the handle of its picture viewer and its pictures' bytes; and the hook a row
-// reads one live slice with (it re-renders at the frames that change that slice alone).
+// reads one live slice with (it re-renders at the frames that change that slice alone), or one part of one
+// (`useLiveSelection`: it re-renders only when the part it selects changes).
 
 import type { ImageViewerHandle, ImageViewerItem } from "@earendil-works/elanor-react";
 import type { Context, SessionId } from "@earendil-works/p4/v1";
@@ -55,5 +56,18 @@ export function useLiveSlice<K extends SliceKey>(key: K): SliceOf<K> {
 	return useSyncExternalStore(
 		(listener) => live.subscribe(key, listener),
 		() => live.get(key),
+	);
+}
+
+/**
+ * What `select` picks of live slice `key` (one call's nested slot, one part of the streaming answer), re-rendering only
+ * when that changes: `select` answers a part the store keeps while unchanged (an object of the replica, a scalar), so a
+ * frame that changes a sibling renders nothing here.
+ */
+export function useLiveSelection<K extends SliceKey, T>(key: K, select: (slice: SliceOf<K>) => T): T {
+	const { live } = useTranscript().model;
+	return useSyncExternalStore(
+		(listener) => live.subscribe(key, listener),
+		() => select(live.get(key)),
 	);
 }
