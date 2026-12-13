@@ -1,30 +1,26 @@
 // A session's subagents on the page (target §9 "Subagents"), from its agent thing A as the page holds it once
-// (`useSessionAgent`: its choices and its conversations followed): each subagent is a conversation A reports whose
+// (`useSessionAgent`: its choices and its conversations read): each subagent is a conversation A reports whose
 // choices row has a `name` (the session's registry), the running ones first, then by last activity, newest first (every
 // view's order: the bar's pills, the list); the archived ones are A's
 // `archivedConversations`, followed only while a fold shows them. Nothing here wakes the session's worker.
 
-import { type ListOf, type SessionId, type Watchable, withTicks } from "@earendil-works/p4/v1";
+import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { useWatch } from "@earendil-works/p4/v1/web";
-import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
+import { type SessionAgent, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { useMemo } from "react";
 
-/** The session's agent thing as the page holds it. */
-type HeldAgent = NonNullable<ReturnType<typeof useSessionAgent>>;
-
 /** One of A's conversations as its worker reports it (the main one, a subagent's), a row of its `conversations` list. */
-export type ConversationRow = HeldAgent["conversations"] extends Watchable<ListOf<infer Row>> ? Row : never;
+export type ConversationRow = SessionAgent["data"]["conversations"]["rows"][number];
 
 /** One conversation's own choices on A, a row of its `settings` list. */
-type SettingRow = HeldAgent["settings"] extends Watchable<ListOf<infer Row>> ? Row : never;
+type SettingRow = SessionAgent["data"]["settings"]["rows"][number];
 
 /** A subagent: its name and the choices row naming it, and its conversation as A reports it. */
 export type Subagent = { readonly name: string; readonly own: SettingRow; readonly row: ConversationRow };
 
 /** What the page knows of a session's agents: the held agent thing, the main conversation's row, the subagents. */
 export type Agents = {
-	readonly agent: HeldAgent;
+	readonly agent: SessionAgent;
 	readonly main: ConversationKey;
 	/** The main conversation as A reports it (`undefined` before its worker's first report). */
 	readonly mainRow: ConversationRow | undefined;
@@ -36,14 +32,15 @@ export type Agents = {
 
 /** Session `session`'s agents (see the file's head); `undefined` while A, its main conversation or its lists load. */
 export function useAgents(session: SessionId): Agents | undefined {
-	const agent = useSessionAgent(session);
-	const read = withTicks(agent, "read");
-	const settings = useWatch(read?.settings);
-	const conversations = useWatch(read?.conversations);
-	const main = useWatch(read?.main) ?? undefined;
-	return useMemo(() => {
-		if (agent === undefined || settings === undefined || conversations === undefined || main === undefined)
-			return undefined;
+	const hold = useSessionAgent(session);
+	const agent = hold.kind === "ready" ? hold.held : undefined;
+	const settings = agent?.data.settings;
+	const conversations = agent?.data.conversations;
+	const main = agent?.data.main ?? undefined;
+	// The lists' part, made again only when A's lists or its main conversation change (not its model or location), so
+	// the subagents keep one array while they do.
+	const listed = useMemo(() => {
+		if (settings === undefined || conversations === undefined || main === undefined) return undefined;
 		const named = new Map<ConversationKey, SettingRow>();
 		for (const row of settings.rows) if (row.name !== undefined) named.set(row.conversation, row);
 		const subagents = conversations.rows
@@ -53,14 +50,12 @@ export function useAgents(session: SessionId): Agents | undefined {
 				return own === undefined ? [] : [{ name: own.name!, own, row }];
 			})
 			.sort(byWork);
-		return {
-			agent,
-			main,
-			mainRow: conversations.rows.find((row) => row.conversation === main),
-			subagents,
-			named,
-		};
-	}, [agent, settings, conversations, main]);
+		return { main, mainRow: conversations.rows.find((row) => row.conversation === main), subagents, named };
+	}, [settings, conversations, main]);
+	return useMemo(
+		() => (agent === undefined || listed === undefined ? undefined : { agent, ...listed }),
+		[agent, listed],
+	);
 }
 
 /** Running first, then the newest activity first. */
