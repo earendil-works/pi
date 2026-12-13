@@ -132,13 +132,14 @@ function ModelProviderSettings({
 						flow={flow}
 						onDone={async (attempt) => {
 							const signed = await action.run((ctx) => again({ attempt }, ctx));
-							if (signed.kind === "done") sheet.close();
+							// Closed already (Back, the close button): nothing more to close.
+							if (signed.kind === "done" && sheet.isOpen(SIGN_IN_SHEET)) sheet.close();
 						}}
 						name={info.providerName}
 					/>
+					<ErrorLine text={action.error} />
 				</SheetFrame>
 			) : null}
-			<ErrorLine text={action.error} />
 		</Stack>
 	);
 }
