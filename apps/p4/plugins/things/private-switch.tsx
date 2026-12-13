@@ -14,6 +14,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
+import { useWorkspaceInfo } from "./workspace-info.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
 import { usePartyLabel, usePartyMark } from "./party-label.ts";
@@ -33,8 +34,7 @@ export function PrivateSwitch({
 	readonly rows: readonly ShareRow[] | undefined;
 }) {
 	const { t } = useMessages(page);
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const info = useWorkspaceInfo(workspace);
 	const action = useAction();
 	const [asking, setAsking] = useState(false);
 	// Pi has nothing above it to keep out.

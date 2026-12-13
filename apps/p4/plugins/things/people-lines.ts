@@ -14,6 +14,7 @@ import {
 	useThingHold,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
+import { useWorkspaceInfo } from "./workspace-info.ts";
 import { page } from "./page-messages.ts";
 
 /** The words of a people list's secondary lines: who manages a group, how someone came into one. */
@@ -80,11 +81,7 @@ export function usePeopleTexts(): PeopleTexts {
  * that is no workspace (no hold).
  */
 export function useManagingWorkspace(managedBy: ManagedBy): string | undefined {
-	const held = useThingHold(
-		Workspace,
-		managedBy.kind === "workspace" ? { workspace: managedBy.workspace } : undefined,
-	);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const info = useWorkspaceInfo(managedBy.kind === "workspace" ? managedBy.workspace : undefined);
 	const names = useNames();
 	return info === undefined ? undefined : names.place(info.kind, info.name);
 }

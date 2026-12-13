@@ -40,8 +40,11 @@ function Flood() {
 	return ids.map((id) => <Held id={id} key={id} />);
 }
 
+/** A hold reading no member. */
+const NO_READ = [] as const;
+
 /** One workspace held while it renders. */
 function Held({ id }: { readonly id: string }) {
-	useWorkspace(id as WorkspaceId);
+	useWorkspace(id as WorkspaceId, NO_READ);
 	return null;
 }

@@ -42,7 +42,6 @@ import {
 	useScreenId,
 	useSelection,
 	useThings,
-	useWatch,
 	useWorkspace,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
@@ -192,17 +191,15 @@ function Managed({ query, w }: ProbeProps) {
 
 /** The workspace's hold: its state, its `info` and its `children` (watched: the level expanded). */
 function Children({ w }: { readonly w: WorkspaceId }) {
-	const held = useWorkspace(w, { follow: ["children"] });
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
-	const children = useWatch(ref?.children);
-	const makes = ref?.makes === undefined ? "none" : "given";
-	return (
-		<p data-answer>
-			{JSON.stringify(held.kind === "ready" ? { kind: "ready", info, makes, children: children?.rows } : held)}
-		</p>
-	);
+	const held = useWorkspace(w, CHILDREN);
+	if (held.kind !== "ready") return <p data-answer>{JSON.stringify(held)}</p>;
+	const { info, children } = held.held.data;
+	const makes = held.held.can.present?.makes === undefined ? "none" : "given";
+	return <p data-answer>{JSON.stringify({ kind: "ready", info, makes, children: children.rows })}</p>;
 }
+
+/** What the children probe reads: the level expanded. */
+const CHILDREN = ["info", "children"] as const;
 
 function Archived({ query, w }: ProbeProps) {
 	return <ShownPaged hold={useArchived(w, { screen: query.get("screen") ?? undefined })} />;

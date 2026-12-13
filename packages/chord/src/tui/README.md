@@ -26,7 +26,8 @@ startTerminalRuntime<P>({
   `onChange`). `runtime.ts`: the client (`startClient` with `TuiScripts`; scripts run with `vm`; no wakes), the kit's
   themes and translations, the language followed from the user's pick and the launcher's `locales` (the bridge's
   start).
-- `scope.ts`: `TuiScope(host, changed)`: `hold`, `watch` (a reader, `undefined` while no value), `registry`,
+- `scope.ts`: `TuiScope(host, changed)`: `hold`, `watch` (a reader, `undefined` while no value), `registry` (a reader;
+  a value usable now, `host.usableRegistry`, is read at once, so the first draw has it; else it comes once usable),
   `live(ref)` (a reader of `ref` while it is live and while it loads again after it last settled live, also when no
   redraw read it live, `undefined` otherwise;
   its state is followed, so a rebind for another grant calls `changed`; React's `useLive`), `on(member,

@@ -9,7 +9,7 @@
 // state is the hook's: no module state.
 
 import type { KindName, WorkspaceId } from "@earendil-works/p4/v1";
-import { useHeld, useWatch } from "@earendil-works/p4/v1/web";
+import { useHeld } from "@earendil-works/p4/v1/web";
 import { type PointerEvent, useCallback, useMemo, useRef, useState } from "react";
 import { ThingKindsView } from "./kinds-view.ts";
 import { mayGo } from "./move-read.ts";
@@ -61,7 +61,8 @@ const HOVER_MS = 600;
 
 /** The drags of one tree: `onDrop` takes an allowed drop (see the file's head). */
 export function useWorkspaceDrag(onDrop: (item: DraggedWorkspace, target: WorkspaceDropTarget) => void): WorkspaceDrag {
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.workspaceKinds);
+	const hold = useHeld(ThingKindsView, {}, WORKSPACE_KINDS);
+	const kinds = hold.kind === "ready" ? hold.held.data.workspaceKinds : undefined;
 	const [dragging, setDragging] = useState<DraggedWorkspace | undefined>(undefined);
 	const [over, setOver] = useState<string | undefined>(undefined);
 	// The mounted targets, by workspace: what the element under the pointer names. Each element registers its own in
@@ -162,3 +163,6 @@ function swallow(event: MouseEvent): void {
 	event.stopPropagation();
 	event.preventDefault();
 }
+
+/** What a drag reads of the kinds' data. */
+const WORKSPACE_KINDS = ["workspaceKinds"] as const;

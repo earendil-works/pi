@@ -7,7 +7,7 @@
 // (`useAskedThingHold`). Hooks only, in the base's page code (`/v1/web`).
 
 import type { Contract, KindName, MessageData, TableItem, ThingId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
-import { type Follow, type Target, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
+import { type Hold, type Target, useRegistry } from "@earendil-works/p4/v1/web";
 import { useCallback, useMemo } from "react";
 import { useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
@@ -17,11 +17,9 @@ import {
 	type InterfaceViewSet,
 	InterfaceViews,
 	type OwnView,
-	type ThingHold,
 	type ThingPage,
 	ThingPages,
-	thingHoldOf,
-	useThingHold,
+	useWorkspace,
 	type WorkspacePage,
 	WorkspacePages,
 } from "./thing-page.ts";
@@ -47,7 +45,7 @@ import {
 	type WorkspaceEntry,
 	WorkspaceViews,
 } from "./views.ts";
-import { Workspace, type WorkspaceInfo } from "./workspace.ts";
+import type { Workspace, WorkspaceInfo } from "./workspace.ts";
 
 /** A view the order picked for a target, by what it shows: a workspace's, a thing's, a person's, a group's. */
 export type Shown =
@@ -159,6 +157,9 @@ type Facts =
 
 const LOADING = { kind: "loading" } as const;
 
+/** What the order reads of a workspace. */
+const INFO = ["info"] as const;
+
 const DENIED = { kind: "denied" } as const;
 
 const SETTINGS = { kind: "settings" } as const;
@@ -174,8 +175,8 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 	const bare = owner?.kind === "thing" && locatedThing(located)?.letIn === false;
 	// A workspace owner's own workspace; a bare row's, whose workspace ticks there decide its Settings face.
 	const workspace = owner?.kind === "workspace" || bare ? owner.workspace : undefined;
-	const hold = thingHoldOf(useThingHold(Workspace, workspace === undefined ? undefined : { workspace }));
-	const info = useWatch(hold.kind === "ready" && owner?.kind === "workspace" ? hold.ref.info : undefined);
+	const hold = useWorkspace(workspace, INFO);
+	const info = hold.kind === "ready" && owner?.kind === "workspace" ? hold.held.data.info : undefined;
 	const workspacePages = useRegistry(WorkspacePages);
 	const wide = useRegistry(WorkspaceViews);
 	const thingPages = useRegistry(ThingPages);
@@ -204,7 +205,7 @@ function factsOf(
 	kind: Target["kind"] | undefined,
 	asked: string | undefined,
 	located: ReturnType<typeof useLocate>,
-	hold: ThingHold<typeof Workspace>,
+	hold: Hold<typeof Workspace, typeof INFO>,
 	info: WorkspaceInfo | undefined,
 	{ workspacePages, wide, thingPages, shared, persons, groups }: OrderRegistries,
 ): Facts {
@@ -213,7 +214,7 @@ function factsOf(
 			return LOADING;
 		case "workspace": {
 			// An inert target (on the reader's path, not present there) shows no view: as denied.
-			if (hold.kind === "denied" || info?.present === false) return DENIED;
+			if (hold.kind === "unavailable" || hold.kind === "failed" || info?.present === false) return DENIED;
 			if (info === undefined || workspacePages === undefined || wide === undefined) return LOADING;
 			const own = ownViews(workspacePages.get(info.kind)?.value.views ?? [], wide.byId);
 			return {
@@ -303,10 +304,10 @@ export function useOpenThing(): (workspace: WorkspaceId, thing: ThingId, row: Th
 }
 
 /**
- * What the page host holds for an address's thing view while `Locate` decides: the view's kind's contract, its follow
- * set.
+ * What the page host holds for an address's thing view while `Locate` decides: the view's kind's contract, what the
+ * view reads.
  */
-export type AskedThingHold = { readonly contract: Contract; readonly follow: Follow<Contract> | undefined };
+export type AskedThingHold = { readonly contract: Contract; readonly read: readonly string[] };
 
 /**
  * The hold of the kind's view `asked` names (an address's `?view=`), found among every kind's views (view ids carry
@@ -320,7 +321,7 @@ export function useAskedThingHold(asked: string | undefined): AskedThingHold | u
 		const index = new Map<string, AskedThingHold>();
 		for (const { value } of thingPages?.values() ?? []) {
 			for (const { view } of value.views) {
-				if (!index.has(view)) index.set(view, { contract: value.contract, follow: value.follows.get(view) });
+				if (!index.has(view)) index.set(view, { contract: value.contract, read: value.reads.get(view) ?? NO_READ });
 			}
 		}
 		return index;
@@ -344,3 +345,6 @@ function ownViews(
 function choice(entry: { readonly view: ViewId; readonly title: MessageData }): ViewChoice {
 	return { kind: "view", view: entry.view, title: entry.title };
 }
+
+/** A read set naming nothing. */
+const NO_READ: readonly string[] = [];

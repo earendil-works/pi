@@ -42,7 +42,7 @@ export const thingsPageFacet = defineFacet((host, self) => {
 
 /** The install's default app, held for the page's life (home's pick, the switcher's owner item). */
 function DefaultAppHold(): null {
-	useHeld(DefaultApp, {});
+	useHeld(DefaultApp, {}, APP);
 	return null;
 }
 
@@ -73,3 +73,6 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 	workspacePage(self, Pi, { title: messages.message("root"), Icon: FolderIcon });
 	self.contribute(Translations, messages.translations);
 }
+
+/** What the page reads of the install's default. */
+const APP = ["app"] as const;

@@ -33,15 +33,12 @@ import {
 	redirect,
 	SheetFrame,
 	useHeld,
-	useHeldOutcome,
 	useLinkHref,
 	useLinks,
 	useNarrowViewport,
 	usePopup,
-	useRefState,
 	useRoute,
 	useSheet,
-	useWatch,
 	type ViewHost,
 	ViewHostProvider,
 } from "@earendil-works/p4/v1/web";
@@ -253,8 +250,8 @@ function HeldProbe() {
 
 /** `Counter { id: "x" }` through `useHeld`: how many objects the server made. */
 function HeldCounter({ name }: { readonly name: string }) {
-	const ref = useHeld(Counter, { id: "x" });
-	const made = useWatch(ref?.made);
+	const hold = useHeld(Counter, { id: "x" }, MADE);
+	const made = hold.kind === "ready" ? hold.held.data.made : undefined;
 	return <p data-held={name}>{made === undefined ? "" : String(made)}</p>;
 }
 
@@ -292,17 +289,21 @@ function HostsProbe() {
 	);
 }
 
-/** `Who` through `useHeldOutcome` under the nearest host, each render's (host, value) kept. */
+/** What a counter's reader reads. */
+const MADE = ["made"] as const;
+
+/** `Who` through `useHeld` under the nearest host, each render's (host, value) kept. */
 function WhoReader({ host }: { readonly host: string }) {
-	const outcome = useHeldOutcome(Who, {});
-	const ref = outcome.kind === "held" ? outcome.ref : undefined;
-	const live = useRefState(ref)?.kind === "live";
-	const who = ref !== undefined && live ? ref.who.value : "";
+	const hold = useHeld(Who, {}, WHO);
+	const who = hold.kind === "ready" ? hold.held.data.who : "";
 	const kept = globalThis as { heldReads?: [string, string][] };
 	kept.heldReads ??= [];
 	kept.heldReads.push([host, who]);
 	return <span data-who={who} />;
 }
+
+/** What `Who`'s reader reads. */
+const WHO = ["who"] as const;
 
 /** Two readers of one refused hold, then none, then one. */
 function RefusedProbe() {
@@ -323,8 +324,8 @@ function RefusedProbe() {
 
 /** `Counter` with params its schema refuses (`id` a number): the host refuses the hold. */
 function RefusedReader() {
-	const outcome = useHeldOutcome(Counter, { id: 1 } as never);
-	return outcome.kind === "refused" ? <p data-refused /> : null;
+	const hold = useHeld(Counter, { id: 1 } as never, MADE);
+	return hold.kind === "failed" ? <p data-refused /> : null;
 }
 
 /**

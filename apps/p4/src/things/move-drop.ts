@@ -6,9 +6,9 @@
 // page code (`/v1/web`); the components are the tokens'.
 
 import type { Host, P4Principal } from "@earendil-works/p4/v1";
-import { useHost, useRegistry } from "@earendil-works/p4/v1/web";
+import { type Action, useAction, useHost, useRegistry } from "@earendil-works/p4/v1/web";
 import { createElement, type ReactNode, useCallback, useMemo, useState } from "react";
-import { type Action, MoveDialog, MovedNotice, useAction } from "./contract.web.ts";
+import { MoveDialog, MovedNotice } from "./contract.web.ts";
 import { MoveOptions } from "./move-options.ts";
 import { type MoveTarget, moveFrom, readMove, takesNothing } from "./move-read.ts";
 

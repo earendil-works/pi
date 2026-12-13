@@ -51,7 +51,8 @@ host.serve(Server, (_, self) => {
   registry whose `compose` threw too, though its readers keep its last good value), or whose adapter throws, is left
   out and reported `contribution_failed` once per episode, and is back when it heals. Anything else is a plain value,
   whatever methods it has (`undefined` included).
-- Readers: `self.registry(R)` (a declared dependency, `host/`) and `await host.registry(R, ctx)` give a
+- Readers: `self.registry(R)` (a declared dependency, `host/`), `await host.registry(R, ctx)` and, synchronously,
+  `host.usableRegistry(R)` (the value while usable, else `undefined`; one predicate, `usable(start)`) give a
   `RegistryValue<V>`: a native watchable (`.value`, `watch`) with `observe(observer, ctx)`, a synchronous observer of
   its compositions (Durable's shape, for `registryReader`). A reader whose token is older than the provider's gets the
   composition mapped back with `accepts[version].value`, once per composition, only while read or followed; a mapping
@@ -60,7 +61,7 @@ host.serve(Server, (_, self) => {
   newer than the provider, gets `contract_mismatch`. The mapping is kept only while a reader or follower is there.
   Without a provider a registry has no value (`unavailable/undeclared`); its contributions wait in the table. A
   reader's attempt without a usable value parks `failed { waiting }` (`host/`), woken when the value turns usable; a
-  `host.registry` waits the same way up to its `readyTimeout`.
+  `host.registry` waits the same way up to its `readyTimeout`; `host.usableRegistry` waits for nothing.
 - `keyedEntries(table, entriesOf, report)`: a map of every entry's keyed items, the first by plugin name keeping a key,
   a duplicate reported through `compose`'s `report`; `orderedEntries(table, itemsOf, orderOf?)`: every entry's items in
   table order, or by `orderOf`. Both keep each item's `plugin` (and `type`): a contribution is another plugin's code, so
@@ -85,3 +86,5 @@ host.serve(Server, (_, self) => {
   wait ends); waiters count as followers, so a change composes for them. At the host's close it keeps its last start
   and lets the record (and the host) go. `RegistryRecord.composedFrom` and `inTable` give a mapping the provenance
   decision 5 checks.
+- `usable(start)`: whether a value's start is usable (a composition, or a failure with a last good one); the one
+  predicate `host.registry` waits for, `host.usableRegistry` answers and the waiters are woken by.

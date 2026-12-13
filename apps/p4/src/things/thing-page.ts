@@ -2,9 +2,11 @@
 // `workspacePage` workspaces of a workspace kind (target §8), `pluginTitle` how to head a plugin's kinds in the add
 // dialog, and `useThing`/`useWorkspace` hold one thing or workspace by id. What a Settings face shows around a kind's
 // own parts (Share, the Manage rows) is the kind's `face` (`ThingFace`, `WorkspaceFace`), an interface's owner's for
-// the kinds implementing it (`interfaceHeading`), else derived from the kind (`thingFaceOf`, `workspaceFaceOf`). A kind's views and its Settings part get the
-// live reference as the person (`ThingViewProps`): `thingPage` holds it and draws loading and denied itself, so a view
-// always has a held reference. Every call of a facet's setup goes into the facet's one contribution to
+// the kinds implementing it (`interfaceHeading`), else derived from the kind (`thingFaceOf`, `workspaceFaceOf`). A
+// kind's views and its Settings parts get the thing as the person reads it (`ThingViewProps.held`, a `Held` snapshot
+// with the members the registration names in `read`): `thingPage` holds it, keys the view by its target (another
+// thing is another mount) and draws loading, unavailable and failed itself, so a view renders only once its hold is
+// ready. Every call of a facet's setup goes into the facet's one contribution to
 // `pi.things.pages` (the collector, target §19); the first by plugin name wins a kind, a second is
 // reported. Tokens, data and hooks, in the base's page code (`/v1/web`).
 
@@ -15,98 +17,134 @@ import type {
 	MessageData,
 	ParamsOf,
 	PluginName,
-	Reference,
-	RefState,
 	TableItem,
 	ThingId,
 	ViewId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
-	type Follow,
-	type FollowOptions,
-	type LiveRef,
+	ErrorLine,
+	type Held,
+	type Hold,
+	NotAvailable,
+	type Read,
 	type RouteShape,
 	useHeld,
-	useHeldOutcome,
-	useLive,
-	useRefState,
 	useRegistry,
-	useWatch,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement, type ReactNode, useCallback } from "react";
-import { answerCache } from "../api/v1/web/answer-cache.ts";
 import { collect } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
 import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
-import type { InterfaceRef } from "./interface-ref.ts";
 import type { AnyKind, IdOf, InputOf, KindInfo } from "./kind.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { thingsPlugin } from "./plugin.ts";
-import { useErrorText } from "./texts.ts";
+import { targetKey } from "./target-key.ts";
 import { useThingAs } from "./thing-as-page.ts";
 import { type HostedEntry, hostedEntry, type ViewOf, type WorkspaceEntry, type WorkspaceViewProps } from "./views.ts";
 import { Workspace, type WorkspaceKind } from "./workspace.ts";
 
 /**
- * What a kind's view and its Settings part get: where the thing is seen from, the thing, its live reference, and the
- * view's piece of the address (target §21; a view without a `route` of its own, and the Settings part, get one with no
- * segments).
+ * What a kind's view and its Settings part get: where the thing is seen from, the thing, the thing as the person reads
+ * it (`held`: the values of the members `R` names, what each granted tick lets them do), and the view's piece of the
+ * address (`route`, of value `P`; target §21; a view without a `route` of its own, and the Settings part, get one with
+ * no segments).
  */
-export type ThingViewProps<K extends AnyKind = AnyKind, R = undefined> = {
+export type ThingViewProps<K extends AnyKind = AnyKind, R extends Read<K["contract"]> = readonly [], P = undefined> = {
 	readonly workspace: WorkspaceId;
 	readonly thing: IdOf<K>;
-	readonly ref: Reference<K["contract"]>;
-	readonly route: ViewRoute<R>;
+	readonly held: Held<K["contract"], R>;
+	readonly route: ViewRoute<P>;
 };
 
 /**
- * What a kind's Settings part gets: a view's props, and whether to show the values only (`readOnly`: the screen showing
- * it writes elsewhere, as a level's settings screen does for a thing from above, target §20 rule 2).
+ * What a kind's Settings part (and its `Status` line) gets: a view's props, and whether to show the values only
+ * (`readOnly`: the screen showing it writes elsewhere, as a level's settings screen does for a thing from above, target
+ * §20 rule 2).
  */
-export type ThingSettingsProps<K extends AnyKind = AnyKind> = ThingViewProps<K> & { readonly readOnly: boolean };
+export type ThingSettingsProps<
+	K extends AnyKind = AnyKind,
+	R extends Read<K["contract"]> = readonly [],
+> = ThingViewProps<K, R> & { readonly readOnly: boolean };
 
 /**
- * One way to look at things of a kind: its id, its title under "Open with", where it sits, its component, and the
+ * One way to look at things of a kind: its id, its title under "Open with", where it sits, its component, the state
+ * members it reads (`read`: its hold follows them from the first answer, its `held.data` has their values) and the
  * shape of its piece of the address (none: no segments).
  */
-export type ThingView<K extends AnyKind = AnyKind, R = undefined, Id extends ViewId = ViewId> = {
+export type ThingView<
+	K extends AnyKind = AnyKind,
+	P = undefined,
+	Id extends ViewId = ViewId,
+	R extends Read<K["contract"]> = Read<K["contract"]>,
+> = {
 	readonly view: Id;
 	readonly title: MessageData;
 	/** `main`: beside the navigation; `page`: the whole page (it may draw its own navigation). */
 	readonly area: "main" | "page";
-	readonly View: ComponentType<ThingViewProps<K, R>>;
-	readonly route?: RouteShape<R>;
-	/**
-	 * The kind's followed members the view reads (`listOf`, `whileFollowed`), or `"all"`: held with them, so the view's
-	 * first render has them; none, it follows nothing by its hold (its own watches follow after the first answer).
-	 */
-	readonly follow?: Follow<K["contract"]>;
+	readonly View: ComponentType<ThingViewProps<K, R, P>>;
+	readonly route?: RouteShape<P>;
+	/** The state members the view reads; none, `held.data` is empty. */
+	readonly read?: R;
+};
+
+/** A kind's view as `thingPage` takes it before its types are checked against its component (`ThingViews`). */
+export type AnyThingView = {
+	readonly view: ViewId;
+	readonly View: ComponentType<never>;
+	// biome-ignore lint/suspicious/noExplicitAny: any piece: `ThingViews` infers each view's own.
+	readonly route?: RouteShape<any>;
+	readonly read?: readonly string[];
 };
 
 /**
- * A kind's views, each typed by its own piece `Rs[I]` (so a view's component and its shape agree) and by the id its
- * kind declares at that place: one per declared id, in order; any ids for a kind typed loosely.
+ * A kind's views `Vs`, each checked as a `ThingView` of its own piece (its `route`'s) and read set (its `read`), so a
+ * view's component, its shape and what it reads agree, and by the id its kind declares at that place: one per declared
+ * id, in order; any ids for a kind typed loosely.
  */
-type ThingViews<K extends AnyKind, Rs extends readonly unknown[]> = {
-	readonly [I in keyof Rs]: ThingView<K, Rs[I], IdAt<ViewIdsOf<K>, I>>;
+type ThingViews<K extends AnyKind, Vs extends readonly AnyThingView[]> = {
+	readonly [I in keyof Vs]: CheckedView<K, Vs[I], IdAt<ViewIdsOf<K>, I>>;
 } & { readonly length: ViewIdsOf<K>["length"] };
+
+/** View entry `V` as the `ThingView` its `route` and `read` make it, of id `Id`. */
+type CheckedView<K extends AnyKind, V, Id extends ViewId> = ThingView<K, PieceOf<V>, Id, ViewRead<K, V>>;
+
+/** The piece of a view entry: its `route`'s value, none without one. */
+type PieceOf<V> = V extends { readonly route: RouteShape<infer P> } ? P : undefined;
+
+/** The read set of a view entry of kind `K`: its `read` (members `K` doesn't have: refused), none without one. */
+type ViewRead<K extends AnyKind, V> = V extends { readonly read: infer R extends readonly string[] }
+	? R extends Read<K["contract"]>
+		? R
+		: never
+	: readonly [];
 
 /** The id `W` declares at place `I`. */
 type IdAt<W extends readonly ViewId[], I> = I extends keyof W ? W[I] & ViewId : never;
 
 /**
  * What `thingPage` takes: the kind's title and icon, its views (exactly the ids the kind declares, in its order: the
- * first is the default), its Settings part and make step.
+ * first is the default), its Settings part and its status line, each with the members it reads (`settingsRead`,
+ * `statusRead`: members every reader of the part has; a member only some readers have a tick for is watched through
+ * `held.can.<tick>?.member`), and its make step.
  */
-export type ThingPageParts<K extends AnyKind, Rs extends readonly unknown[] = readonly unknown[]> = {
+export type ThingPageParts<
+	K extends AnyKind,
+	Vs extends readonly AnyThingView[] = readonly AnyThingView[],
+	SR extends Read<K["contract"]> = readonly [],
+	TR extends Read<K["contract"]> = readonly [],
+> = {
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
-	readonly views: ThingViews<K, Rs>;
-	readonly Settings?: ComponentType<ThingSettingsProps<K>>;
+	readonly views: Vs & ThingViews<K, Vs>;
+	readonly Settings?: ComponentType<ThingSettingsProps<K, NoInfer<SR>>>;
+	/** The members the Settings part reads, its `held.data`. */
+	readonly settingsRead?: SR;
 	/** A one-line status under the thing's name on its Settings face ("Signed in", "Last backup 5 min ago"). */
-	readonly Status?: ComponentType<ThingSettingsProps<K>>;
+	readonly Status?: ComponentType<ThingSettingsProps<K, NoInfer<TR>>>;
+	/** The members the status line reads, its `held.data`. */
+	readonly statusRead?: TR;
 	readonly Make?: ComponentType<MakeProps<InputOf<K>>>;
 	/**
 	 * An `override` kind's words for what hiding one from above means at a place: none of the kind from above applies
@@ -191,15 +229,14 @@ export type HostedThingProps = ThingTarget & { readonly route: ViewRoute<unknown
 /**
  * A kind's page entry as `pi.things.pages` holds it: the kind's data with its version chain (what a
  * holder through an interface selects a binding from), its contract and, where it gives a look, its title, icon, views
- * and Settings (holding the thing themselves) with what each view's hold follows (`follows`, by view id), and its make
- * step.
+ * and Settings (holding the thing themselves) with what each view reads (`reads`, by view id), and its make step.
  */
 export type ThingPage = {
 	readonly kind: KindName;
 	readonly info: KindInfo;
 	readonly contract: Contract;
-	/** Each view's declared follow set, by view id (a view declaring none has no entry). */
-	readonly follows: ReadonlyMap<string, Follow<Contract>>;
+	/** Each view's read set, by view id (a view reading nothing has no entry). */
+	readonly reads: ReadonlyMap<string, readonly string[]>;
 	readonly title?: MessageData;
 	readonly Icon?: ComponentType;
 	readonly views: readonly HostedEntry<HostedThingProps>[];
@@ -226,37 +263,37 @@ export const PluginTitles = thingsPlugin.registry<PluginTitle, ReadonlyMap<Plugi
 
 /**
  * Registers `Kind` on the page and, with `parts`, tells it how to name, show and make things of the kind (target §5);
- * its views get the held reference. Without `parts` the kind is registered only (a kind with no UI of its own).
+ * its views get the thing held with what they read. Without `parts` the kind is registered only (a kind with no UI of
+ * its own).
  */
-export function thingPage<K extends AnyKind, const Rs extends readonly unknown[]>(
-	self: FacetSelf,
-	Kind: K,
-	parts?: ThingPageParts<K, Rs>,
-): void {
+export function thingPage<
+	K extends AnyKind,
+	const Vs extends readonly AnyThingView[],
+	const SR extends Read<K["contract"]> = readonly [],
+	const TR extends Read<K["contract"]> = readonly [],
+>(self: FacetSelf, Kind: K, parts?: ThingPageParts<K, Vs, SR, TR>): void {
 	if (parts === undefined) {
 		collect(self, ThingPages, [
-			{ kind: Kind.name, info: Kind.info, contract: Kind.contract, follows: NO_FOLLOWS, views: [] },
+			{ kind: Kind.name, info: Kind.info, contract: Kind.contract, reads: NO_READS, views: [] },
 		]);
 		return;
 	}
-	const { title, Icon, Settings, Status, Make, hiddenLine, face } = parts;
-	// The tuple type is the declaration's ids, one view each.
-	const views = parts.views as readonly ThingView<K>[];
+	const { title, Icon, Settings, settingsRead, Status, statusRead, Make, hiddenLine, face } = parts;
+	// `ThingViews` checked each entry against its own piece and read set.
+	const views = parts.views as unknown as readonly ThingView<K, unknown>[];
 	checkViews(Kind.name, "thingPage", Kind.info.views, views);
-	const follows = new Map<string, Follow<Contract>>();
-	for (const view of views) if (view.follow !== undefined) follows.set(view.view, view.follow);
+	const reads = new Map<string, readonly string[]>();
+	for (const view of views) if (view.read !== undefined && view.read.length > 0) reads.set(view.view, view.read);
 	const entry: ThingPage = {
 		kind: Kind.name,
 		info: Kind.info,
 		contract: Kind.contract,
-		follows,
+		reads,
 		title,
 		Icon,
-		views: (views as readonly ThingView<K, unknown>[]).map((view) =>
-			hostedEntry({ ...view, View: holding(Kind, view.View, view.follow) }),
-		),
-		...(Settings === undefined ? {} : { Settings: holdingSettings(Kind, Settings) }),
-		...(Status === undefined ? {} : { Status: holdingSettings(Kind, Status) }),
+		views: views.map((view) => hostedEntry({ ...view, View: holding(Kind, view.View, view.read ?? NO_READ) })),
+		...(Settings === undefined ? {} : { Settings: holdingSettings(Kind, Settings, settingsRead) }),
+		...(Status === undefined ? {} : { Status: holdingSettings(Kind, Status, statusRead) }),
 		// The page hands a kind's make step only input of the kind's own schema.
 		...(Make === undefined ? {} : { Make: Make as ComponentType<MakeProps<unknown>> }),
 		...(hiddenLine === undefined ? {} : { hiddenLine }),
@@ -265,8 +302,11 @@ export function thingPage<K extends AnyKind, const Rs extends readonly unknown[]
 	collect(self, ThingPages, [entry]);
 }
 
-/** No view declaring a follow set. */
-const NO_FOLLOWS: ReadonlyMap<string, Follow<Contract>> = new Map();
+/** No view reading anything. */
+const NO_READS: ReadonlyMap<string, readonly string[]> = new Map();
+
+/** A read set naming nothing. */
+const NO_READ = [] as const;
 
 /**
  * Declaration policy the types check too (a JavaScript caller, a cast): a kind's page (`call`: `thingPage` or
@@ -294,173 +334,108 @@ export function pluginTitle(self: FacetSelf, title: PluginTitle): void {
 	self.contribute(PluginTitles, title);
 }
 
-/** One thing held by id: loading, denied (no access there, or gone), or ready with its live reference. */
-export type ThingHold<C extends Contract> =
-	| { readonly kind: "loading" }
-	| { readonly kind: "denied" }
-	| { readonly kind: "ready"; readonly ref: Reference<C> };
-
 /**
- * Thing `thing` of kind `Kind`, seen from `workspace`: the page's one reference (`useHeld`) while it is mounted,
- * following the followed members `follow` names from its hold (its first answer carries them).
+ * Thing `thing` of kind `Kind`, seen from `workspace` (none: nothing held, loading): the page's one reference
+ * (`useHeld`) while it is mounted, its hold following what `read` names (its first answer carries them).
  */
-export function useThing<K extends AnyKind>(
+export function useThing<K extends AnyKind, const R extends Read<K["contract"]> = readonly []>(
 	Kind: K,
 	workspace: WorkspaceId,
-	thing: IdOf<K>,
-	options: FollowOptions<K["contract"]> = {},
-): ThingHold<K["contract"]> {
-	return thingHoldOf(useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing), options));
-}
-
-/**
- * Workspace `workspace` (`PI_WORKSPACE`: Pi, resolved on the server, so a reader's tree starts without naming its id):
- * the page's one reference (`useHeld`) while it is mounted (anyone present there is let in; inert on a path to where
- * they are present), following what `follow` names (`children`) from its hold.
- */
-export function useWorkspace(
-	workspace: WorkspaceId,
-	options: FollowOptions<typeof Workspace> = {},
-): ThingHold<typeof Workspace> {
-	return thingHoldOf(useThingHold(Workspace, { workspace }, options));
-}
-
-/**
- * Workspace `workspace` as `useWorkspace` holds it, or nothing (loading for good) without an id: for a place that may
- * not exist (a row's place above, a parent).
- */
-export function useWorkspaceIf(workspace: WorkspaceId | null | undefined): ThingHold<typeof Workspace> {
-	return thingHoldOf(
-		useThingHold(Workspace, workspace === null || workspace === undefined ? undefined : { workspace }),
+	thing: IdOf<K> | undefined,
+	read: R,
+): Hold<K["contract"], R> {
+	return useHeld<K["contract"], R>(
+		Kind.contract,
+		thing === undefined ? undefined : paramsOf<K>(workspace, thing),
+		read,
 	);
 }
 
 /**
- * One hold as the things layer's hooks read it: loading; denied (no access there, or gone), with why; refused (the
- * host refused the hold itself: params its schema refuses, a contract it doesn't know; reported once, never a throw);
- * or ready with its live reference and the reference's state now (live, or loading again after it was: a hook that
- * sends the object something it keeps, as a searched list its query, sends it again at each live state).
+ * Workspace `workspace` (`PI_WORKSPACE`: Pi, resolved on the server, so a reader's tree starts without naming its id;
+ * none: nothing held, loading): the page's one reference (`useHeld`) while it is mounted (anyone present there is let
+ * in; inert on a path to where they are present), its hold following what `read` names (`children`).
  */
-export type HoldAnswer<C extends Contract> =
-	| { readonly kind: "loading" }
-	| { readonly kind: "denied"; readonly error: unknown }
-	| { readonly kind: "refused"; readonly error: unknown }
-	| { readonly kind: "ready"; readonly ref: Reference<C>; readonly state: RefState };
-
-/** `held` as a hook that shows no error answers it: a refusal is a denial there (it was reported). */
-export function thingHoldOf<C extends Contract>(held: HoldAnswer<C>): ThingHold<C> {
-	return held.kind === "denied" || held.kind === "refused" ? DENIED : held;
-}
-
-const LOADING = { kind: "loading" } as const;
-
-const DENIED = { kind: "denied" } as const;
-
-/**
- * `Type` with `params` held (the page's one reference), following what `follow` names from its hold, and where it
- * stands (see `HoldAnswer`). No `params`: nothing held, loading (a hold that waits for what decides it).
- */
-export function useThingHold<C extends Contract>(
-	Type: C,
-	params: ParamsOf<C> | undefined,
-	options: FollowOptions<C> = {},
-): HoldAnswer<C> {
-	const outcome = useHeldOutcome(Type, params, options);
-	const ref = outcome.kind === "held" ? outcome.ref : undefined;
-	const state = useRefState(ref);
-	// Live, and while it loads again after it was live (a rebind, a link drop): the view stays up. The page holds remote
-	// objects, whose references have `granted`; for a generic `C` TypeScript can't resolve `Reference<C>` to see it
-	// (a concrete contract's reference needs no cast).
-	const live = useLive(ref as LiveRef | undefined);
-	// The refusal is the outcome's own object: one per refusal.
-	if (outcome.kind === "refused") return outcome;
-	if (ref === undefined || state === undefined) return LOADING;
-	// The reference is one object across grant changes, its grant a new set per change: the answer is new with it, so
-	// a reader's memo keyed on the answer derives its ticks again.
-	return holdAnswerOf(ref, state, live?.granted) as HoldAnswer<C>;
+export function useWorkspace<const R extends Read<typeof Workspace> = readonly []>(
+	workspace: WorkspaceId | undefined,
+	read: R,
+): Hold<typeof Workspace, R> {
+	return useHeld<typeof Workspace, R>(Workspace, workspace === undefined ? undefined : { workspace }, read);
 }
 
 /**
- * Where held `ref` stands, `granted` its grant while it is live (see `HoldAnswer`): one answer per reference, state
- * and grant, shared by every reader.
+ * `View` of kind `Kind`, holding the thing it shows with the members it reads (`read`): keyed by the thing, so another
+ * thing is another mount; nothing while it loads, "Not available" when unavailable, the failure's words when failed,
+ * else the view with its snapshot and the route its host gave.
  */
-const holdAnswerOf = answerCache(
-	(held: object, state: RefState, granted: ReadonlySet<string> | undefined): HoldAnswer<Contract> => {
-		// The caller's reference, of its own `C` (`useThingHold` answers it as `HoldAnswer<C>`).
-		const ref = held as Reference<Contract>;
-		if (granted !== undefined) return { kind: "ready", ref, state };
-		switch (state.kind) {
-			case "loading":
-				return LOADING;
-			case "failed":
-				// A transient failure retries and one waiting is woken: both still load. A denial or a broken object
-				// does not.
-				if (state.cause.kind === "transient" || state.cause.kind === "waiting") return LOADING;
-				return { kind: "denied", error: state.cause.error };
-			case "ended":
-				return { kind: "denied", error: state.error };
-			case "live":
-				return { kind: "ready", ref, state };
-		}
-	},
-);
-
-/**
- * `View` of kind `Kind`, holding the thing it shows with the followed members it names (`follow`): nothing while it
- * loads, the denial's text when denied, else the view with its reference and the route its host gave.
- */
-function holding<K extends AnyKind, R>(
+function holding<K extends AnyKind, P>(
 	Kind: K,
-	View: ComponentType<ThingViewProps<K, R>>,
-	follow?: Follow<K["contract"]>,
-): ComponentType<HostedThingProps & { readonly route: ViewRoute<R> }> {
-	return function HeldThingView({ workspace, thing, route }: HostedThingProps & { readonly route: ViewRoute<R> }) {
+	View: ComponentType<ThingViewProps<K, Read<K["contract"]>, P>>,
+	read: Read<K["contract"]>,
+): ComponentType<HostedThingProps & { readonly route: ViewRoute<P> }> {
+	return function HeldThingView({ workspace, thing, route }: HostedThingProps & { readonly route: ViewRoute<P> }) {
 		// The view host draws a kind's view only for a thing of that kind.
 		const own = thing as IdOf<K>;
-		return useHeldDraw(Kind, workspace, own, follow, (ref) =>
-			createElement(View, { workspace, thing: own, ref, route }),
+		return drawn(useThing(Kind, workspace, own, read), (held) =>
+			createElement(View, {
+				key: targetKey({ kind: "thing", workspace, thing: own }),
+				workspace,
+				thing: own,
+				held,
+				route,
+			}),
 		);
 	};
 }
 
 /**
- * A kind's Settings part, holding the thing: it has no piece of its own, so it gets the route of no segments; and
- * whether its embedding shows its values only.
+ * A kind's Settings part (or its status line), holding the thing with what it reads: it has no piece of its own, so it
+ * gets the route of no segments; and whether its embedding shows its values only. Keyed by the thing, as a view. It
+ * draws nothing while it loads and where the reader can't read the thing (a Settings face shows its own rows around it:
+ * no "Not available" inside them), the failure's words when failed.
  */
-function holdingSettings<K extends AnyKind>(
+function holdingSettings<K extends AnyKind, R extends Read<K["contract"]>>(
 	Kind: K,
-	Settings: ComponentType<ThingSettingsProps<K>>,
+	Settings: ComponentType<ThingSettingsProps<K, R>>,
+	given: R | undefined,
 ): ComponentType<SettingsPartTarget> {
+	// No read set: the part's `held.data` is empty, as its type (the default `readonly []`) says.
+	const read = given ?? (NO_READ as Read<K["contract"]> as R);
 	return function HeldSettings({ workspace, thing, readOnly }: SettingsPartTarget) {
 		// A kind's Settings part is drawn only for a thing of that kind.
 		const own = thing as IdOf<K>;
-		return useHeldDraw(Kind, workspace, own, undefined, (ref) =>
-			createElement(Settings, { workspace, thing: own, ref, route: NO_ROUTE, readOnly }),
+		const hold = useThing(Kind, workspace, own, read);
+		if (hold.kind === "unavailable") return null;
+		return drawn(hold, (held) =>
+			createElement(Settings, {
+				key: targetKey({ kind: "thing", workspace, thing: own }),
+				workspace,
+				thing: own,
+				held,
+				route: NO_ROUTE,
+				readOnly,
+			}),
 		);
 	};
 }
 
 /**
- * Thing `thing` of `Kind` held as the person with the followed members `follow` names: nothing while it loads, the
- * denial's text when denied, else `draw`.
+ * What a host draws for `hold`: nothing while it loads, "Not available" when unavailable, the failure's words when
+ * failed, else `draw` with its snapshot.
  */
-function useHeldDraw<K extends AnyKind>(
-	Kind: K,
-	workspace: WorkspaceId,
-	thing: IdOf<K>,
-	follow: Follow<K["contract"]> | undefined,
-	draw: (ref: Reference<K["contract"]>) => ReactNode,
+export function drawn<C extends Contract, R extends Read<C>>(
+	hold: Hold<C, R>,
+	draw: (held: Held<C, R>) => ReactNode,
 ): ReactNode {
-	const held = useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing), { follow });
-	const errorText = useErrorText();
-	switch (held.kind) {
+	switch (hold.kind) {
 		case "loading":
 			return null;
-		case "denied":
-		case "refused":
-			return createElement("p", { role: "status" }, errorText(held.error));
+		case "unavailable":
+			return createElement(NotAvailable);
+		case "failed":
+			return createElement(ErrorLine, { text: hold.error });
 		case "ready":
-			return draw(held.ref);
+			return draw(hold.held);
 	}
 }
 
@@ -615,9 +590,9 @@ export function headingOf(
  */
 export function useKindHeading(): (kind: KindName) => InterfaceHeading | undefined {
 	const headings = useRegistry(InterfaceHeadings);
-	const view = useHeld(ThingKindsView, {});
-	const kinds = useWatch(view?.kinds);
-	const interfaces = useWatch(view?.interfaces);
+	const view = useHeld(ThingKindsView, {}, KINDS_VIEW);
+	const kinds = view.kind === "ready" ? view.held.data.kinds : undefined;
+	const interfaces = view.kind === "ready" ? view.held.data.interfaces : undefined;
 	return useCallback(
 		(kind: KindName) => {
 			const implemented = kinds?.[kind]?.implements ?? "";
@@ -629,33 +604,52 @@ export function useKindHeading(): (kind: KindName) => InterfaceHeading | undefin
 	);
 }
 
+/** What `useKindHeading` reads of the kinds' data. */
+const KINDS_VIEW = ["kinds", "interfaces"] as const;
+
 /**
- * What an interface-wide view gets: where the thing is seen from, the thing, its reference as the interface, and the
- * view's piece of the address (target §7, §21).
+ * What an interface-wide view gets: where the thing is seen from, the thing, the thing as the person reads it through
+ * the interface (`held`, with the members `R` names), and the view's piece of the address (target §7, §21).
  */
-export type InterfaceViewProps<I extends ThingInterface = ThingInterface, R = undefined> = {
+export type InterfaceViewProps<
+	I extends ThingInterface = ThingInterface,
+	R extends Read<I["contract"]> = readonly [],
+	P = undefined,
+> = {
 	readonly workspace: WorkspaceId;
 	readonly thing: IdOf<I>;
-	readonly ref: InterfaceRef<I>;
-	readonly route: ViewRoute<R>;
+	readonly held: Held<I["contract"], R>;
+	readonly route: ViewRoute<P>;
 };
 
 /**
- * One interface-wide way to look at a thing: as `ThingView`, its component getting the thing as the interface, and
- * the shape of its piece (none: no segments).
+ * One interface-wide way to look at a thing: as `ThingView`, its component getting the thing as the interface, what
+ * it reads, and the shape of its piece (none: no segments).
  */
-export type InterfaceView<I extends ThingInterface = ThingInterface, R = undefined> = {
+export type InterfaceView<
+	I extends ThingInterface = ThingInterface,
+	P = undefined,
+	R extends Read<I["contract"]> = Read<I["contract"]>,
+> = {
 	readonly view: ViewId;
 	readonly title: MessageData;
 	readonly area: "main" | "page";
-	readonly View: ComponentType<InterfaceViewProps<I, R>>;
-	readonly route?: RouteShape<R>;
+	readonly View: ComponentType<InterfaceViewProps<I, R, P>>;
+	readonly route?: RouteShape<P>;
+	readonly read?: R;
 };
 
-/** An interface's views, each typed by its own piece `Rs[I]`. */
-type InterfaceViewList<I extends ThingInterface, Rs extends readonly unknown[]> = {
-	readonly [N in keyof Rs]: InterfaceView<I, Rs[N]>;
+/** An interface's views `Vs`, each checked as an `InterfaceView` of its own piece and read set (`ThingViews`'). */
+type InterfaceViewList<I extends ThingInterface, Vs extends readonly AnyThingView[]> = {
+	readonly [N in keyof Vs]: InterfaceView<I, PieceOf<Vs[N]>, InterfaceRead<I, Vs[N]>>;
 };
+
+/** The read set of a view entry of interface `I`: its `read` (members `I` doesn't have: refused), none without one. */
+type InterfaceRead<I extends ThingInterface, V> = V extends { readonly read: infer R extends readonly string[] }
+	? R extends Read<I["contract"]>
+		? R
+		: never
+	: readonly [];
 
 /**
  * A plugin's interface-wide views as `pi.things.interface-views` holds them: the interface version they
@@ -674,42 +668,42 @@ export const InterfaceViews = thingsPlugin.registry<
 
 /**
  * Offers `views` for every thing implementing `Interface`, beside its kind's own views: from any plugin, one entry per
- * plugin and interface. Each view holds the thing as the interface (`useThingAs`) and draws loading, unavailable and
- * denied itself, as a kind's view does.
+ * plugin and interface. Each view holds the thing as the interface (`useThingAs`) with what it reads, keyed by the
+ * thing, and draws loading, unavailable and failed itself, as a kind's view does.
  */
-export function interfaceViews<I extends ThingInterface, const Rs extends readonly unknown[]>(
+export function interfaceViews<I extends ThingInterface, const Vs extends readonly AnyThingView[]>(
 	self: FacetSelf,
 	Interface: I,
-	views: InterfaceViewList<I, Rs>,
+	views: Vs & InterfaceViewList<I, Vs>,
 ): void {
-	const held = (views as readonly InterfaceView<I, unknown>[]).map((view) =>
-		hostedEntry({ ...view, View: holdingAs(Interface, view.View) }),
+	// `InterfaceViewList` checked each entry against its own piece and read set.
+	const held = (views as unknown as readonly InterfaceView<I, unknown>[]).map((view) =>
+		hostedEntry({ ...view, View: holdingAs(Interface, view.View, view.read ?? NO_READ) }),
 	);
 	collect(self, InterfaceViews, [{ interface: Interface.identity, views: held }]);
 }
 
 /**
- * `View` of interface `Interface`, holding the thing it shows as that interface: nothing while it loads, the refusal's
- * or denial's text otherwise, else the view with its reference and the route its host gave.
+ * `View` of interface `Interface`, holding the thing it shows as that interface with what it reads, keyed by the
+ * thing: nothing while it loads, "Not available" when unavailable (also a kind this page can't bind as the interface),
+ * the failure's words when failed, else the view with its snapshot and the route its host gave.
  */
-function holdingAs<I extends ThingInterface, R>(
+function holdingAs<I extends ThingInterface, P>(
 	Interface: I,
-	View: ComponentType<InterfaceViewProps<I, R>>,
-): ComponentType<HostedThingProps & { readonly route: ViewRoute<R> }> {
-	return function HeldInterfaceView({ workspace, thing, route }: HostedThingProps & { readonly route: ViewRoute<R> }) {
+	View: ComponentType<InterfaceViewProps<I, Read<I["contract"]>, P>>,
+	read: Read<I["contract"]>,
+): ComponentType<HostedThingProps & { readonly route: ViewRoute<P> }> {
+	return function HeldInterfaceView({ workspace, thing, route }: HostedThingProps & { readonly route: ViewRoute<P> }) {
 		// The view host draws an interface's view only for a thing whose kind implements it.
 		const own = thing as IdOf<I>;
-		const hold = useThingAs(Interface, workspace, own);
-		const errorText = useErrorText();
-		switch (hold.kind) {
-			case "loading":
-				return null;
-			case "denied":
-				return createElement("p", { role: "status" }, errorText(undefined));
-			case "unavailable":
-				return createElement("p", { role: "status" }, errorText(hold.error));
-			case "ready":
-				return createElement(View, { workspace, thing: own, ref: hold.ref, route });
-		}
+		return drawn(useThingAs(Interface, workspace, own, read), (held) =>
+			createElement(View, {
+				key: targetKey({ kind: "thing", workspace, thing: own }),
+				workspace,
+				thing: own,
+				held,
+				route,
+			}),
+		);
 	};
 }

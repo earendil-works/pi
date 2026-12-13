@@ -25,6 +25,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
+import { INFO, useWorkspaceInfo } from "./workspace-info.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
 
@@ -84,8 +85,8 @@ function PersonGroups({ row }: { readonly row: PiPersonRow }) {
 	const { t } = useMessages(page);
 	const host = useViewHost();
 	// Pi's id: where a group no workspace manages opens.
-	const held = useWorkspace(PI_WORKSPACE);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const held = useWorkspace(PI_WORKSPACE, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	const pi = info?.present === true ? info.workspace : undefined;
 	if (row.groups.length === 0) return null;
 	const groups = [...row.groups].sort((a, b) => a.name.localeCompare(b.name));
@@ -189,7 +190,7 @@ function RoleValueRow({
 }) {
 	const { t } = useMessages(page);
 	const held = useWorkspaceIf(removable ? role.workspace : undefined);
-	const share = withTicks(held.kind === "ready" ? held.ref : undefined, "share");
+	const share = (held.kind === "ready" ? held.held.can.share : undefined);
 	const [asking, setAsking] = useState(false);
 	const place = role.thing === null ? role.place : t("roleOnThing", role.place, role.thing.name);
 	const thing = role.thing?.thing;
