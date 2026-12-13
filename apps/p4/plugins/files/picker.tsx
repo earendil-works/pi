@@ -7,7 +7,9 @@
 // between folders is the picker's own state, never a history step (a navigation from inside a sheet would take its
 // entry); its close button and Back close it, Back with the sheets under it (the base's stack). The folder picker picks
 // the folder shown, the file picker a file by a tap (a link resolved first: to a folder it opens). Every answer belongs
-// to the machine, the folder and the open picker it was asked for: one that comes after any of them changed is dropped.
+// to the machine, the place and the open picker it was asked for: one that comes after any of them changed is dropped
+// (each place is listed by its own `PlaceView`, so its crumbs never show over the place before's rows), and a link's
+// lookup to the person's latest pick.
 //
 // Its look is the folder picker's of the sessions plugin (`LocationPicker`, whose Browse… embeds it with `frame`
 // `"inline"`): the path as crumbs (`~ › code` below the machine's home, else `/ › srv`), each a tap back up; a filter over
@@ -17,7 +19,7 @@
 // popover or sheet holds it.
 
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, matchesWords, withCancel } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, matchesWords, withAbortSignal, withCancel } from "@earendil-works/p4/v1";
 import {
 	CheckIcon,
 	ChevronRightIcon,
@@ -32,12 +34,12 @@ import {
 	useSheet,
 } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Unavailable } from "./answer.tsx";
 import type { FileEntry, FilesCursor } from "./contract.ts";
 import type { BrowseProps, PickerProps } from "./contract.web.ts";
 import { Crumbs, shortened } from "./crumbs.tsx";
-import { useMachineFiles } from "./machine-files.ts";
+import { type FilesAccess, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import styles from "./picker.module.css";
 
@@ -94,7 +96,7 @@ type Place =
 	| { readonly kind: "home" }
 	| { readonly kind: "at"; readonly folder: string };
 
-/** What the picker shows of its place. */
+/** What the picker shows of its place: its start not a folder is said in the picker's words when drawn. */
 type Shown =
 	| { readonly kind: "loading" }
 	| {
@@ -103,14 +105,15 @@ type Shown =
 			readonly rows: readonly FileEntry[];
 			readonly next?: FilesCursor;
 	  }
-	| { readonly kind: "failed"; readonly error: unknown };
+	| { readonly kind: "failed"; readonly error: unknown }
+	| { readonly kind: "not_folder" };
 
 /** The picker on its machine; another machine or workspace is another picker, starting afresh (see the file's head). */
 function PickerSheet(props: PickerProps & { readonly pick: Pick }) {
 	return <PickerBody key={`${props.workspace}~${props.machine}`} {...props} />;
 }
 
-/** The picker on one machine (see the file's head). */
+/** The picker on one machine: its place and the machine's home; each place listed by its own `PlaceView`. */
 function PickerBody({
 	workspace,
 	machine,
@@ -124,46 +127,136 @@ function PickerBody({
 	const hold = useMachineFiles(workspace, machine);
 	const files = hold.kind === "ready" ? hold.held.plain : undefined;
 	// The caller's text: the start when it is a full path (the server checks it again).
+	const fromStart = start?.startsWith("/") === true ? start : undefined;
 	const [place, setPlace] = useState<Place>(
-		start?.startsWith("/") === true ? { kind: "start", path: start } : { kind: "home" },
+		fromStart === undefined ? { kind: "home" } : { kind: "start", path: fromStart },
 	);
-	const [shown, setShown] = useState<Shown>(LOADING);
-	const [more, setMore] = useState(false);
-	// A Retry: the place listed again.
+	// A Retry: the place listed again, by a new `PlaceView`.
 	const [tries, setTries] = useState(0);
-	// The machine's home, for the crumbs and the words (`~`); none until known.
+	// The machine's home, for the crumbs and the words (`~`); none until known. Resolving home answers it; a start
+	// asks it on its own.
 	const [home, setHome] = useState<string>();
-	// The place's number: an answer asked under an earlier one (or after the picker closed) is dropped.
-	const asked = useRef(0);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: counts each place left (and the picker's end), by design.
-	useEffect(
-		() => () => {
-			asked.current++;
-		},
-		[place],
-	);
 	useEffect(() => {
-		if (files === undefined) return;
+		if (files === undefined || fromStart === undefined) return;
 		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
 		// Only for the words: a failure here shows as the listing's own.
 		files.home({}, context).then(setHome, () => {});
 		return cancel;
-	}, [files]);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `tries` lists the place again (Retry), by design.
+	}, [files, fromStart]);
+	const go = useCallback((folder: string) => setPlace({ kind: "at", folder }), []);
+	const resolved = useCallback((folder: string, isHome: boolean) => {
+		if (isHome) setHome(folder);
+		setPlace({ kind: "at", folder });
+	}, []);
+	const retry = useCallback(() => setTries((count) => count + 1), []);
+	const body =
+		hold.kind === "unavailable" ? (
+			// Use withheld or withdrawn while open: the machine rule's words.
+			<PickerStack at="" pick={pick}>
+				<div data-files-denied="">
+					<Unavailable why={hold.why} />
+				</div>
+			</PickerStack>
+		) : hold.kind === "failed" ? (
+			<PickerStack at="" pick={pick}>
+				<Text className={styles.note} data-files-denied="" role="alert">
+					{hold.error}
+				</Text>
+			</PickerStack>
+		) : (
+			<PlaceView
+				files={files}
+				home={home}
+				// Each place (and each Retry) its own listing: nothing of the place before shows under its crumbs.
+				key={`${placeKey(place)}~${tries}`}
+				onGo={go}
+				onPick={onPick}
+				onResolved={resolved}
+				onRetry={retry}
+				pick={pick}
+				place={place}
+			/>
+		);
+	if (frame === "inline") return body;
+	return (
+		<SheetFrame onClose={onClose} title={t(pick === "folder" ? "pickFolder" : "pickFile")}>
+			<div className={styles.sheet}>{body}</div>
+		</SheetFrame>
+	);
+}
+
+/** A place's key among the picker's listings. */
+function placeKey(place: Place): string {
+	return place.kind === "home" ? "home" : place.kind === "start" ? `start:${place.path}` : `at:${place.folder}`;
+}
+
+/** The picker's frame: what it picks, and the folder whose rows are shown (`""` while none are). */
+function PickerStack({
+	pick,
+	at,
+	children,
+}: {
+	readonly pick: Pick;
+	readonly at: string;
+	readonly children: ReactNode;
+}) {
+	return (
+		<Stack align="stretch" className={styles.picker} data-files-picker={pick} data-files-picker-at={at} gap="xxSmall">
+			{children}
+		</Stack>
+	);
+}
+
+/**
+ * One place of the picker, listed (its start and home resolved first: `onResolved`), its crumbs and rows. Everything it
+ * asks belongs to it: its end (another place, a Retry, the picker closed) drops every answer still under way, and a
+ * link's lookup also each earlier one when the person picks again.
+ */
+function PlaceView({
+	files,
+	place,
+	home,
+	pick,
+	onGo,
+	onResolved,
+	onPick,
+	onRetry,
+}: {
+	readonly files: FilesAccess | undefined;
+	readonly place: Place;
+	readonly home: string | undefined;
+	readonly pick: Pick;
+	readonly onGo: (folder: string) => void;
+	readonly onResolved: (folder: string, isHome: boolean) => void;
+	readonly onPick: (path: string) => void;
+	readonly onRetry: () => void;
+}) {
+	const [shown, setShown] = useState<Shown>(LOADING);
+	const [more, setMore] = useState(false);
+	// What ends with this place: its More's reads (`alive`) and the latest link's lookup (`latest`).
+	const alive = useRef<AbortController>(undefined);
+	const latest = useRef<AbortController>(undefined);
+	useEffect(() => {
+		const ended = new AbortController();
+		alive.current = ended;
+		return () => {
+			ended.abort();
+			latest.current?.abort();
+		};
+	}, []);
 	useEffect(() => {
 		if (files === undefined) return;
 		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-		setShown(LOADING);
-		setMore(false);
 		// The start and home resolve to a folder to go to; a folder resolved is listed.
-		const listed = async (): Promise<Shown | Extract<Place, { readonly kind: "at" }>> => {
+		const listed = async (): Promise<Shown | { readonly kind: "resolved"; readonly folder: string }> => {
 			switch (place.kind) {
 				case "home":
-					return { kind: "at", folder: await files.home({}, context) };
+					return { kind: "resolved", folder: await files.home({}, context) };
 				case "start": {
 					const resolved = await files.info({ path: place.path }, context);
-					if (resolved.kind !== "directory") return { kind: "failed", error: new Error(t("notFolder")) };
-					return { kind: "at", folder: resolved.path };
+					return resolved.kind === "directory"
+						? { kind: "resolved", folder: resolved.path }
+						: { kind: "not_folder" };
 				}
 				case "at": {
 					const page = await files.entries({ path: place.folder }, context);
@@ -174,7 +267,7 @@ function PickerBody({
 		listed().then(
 			(next) => {
 				if (context.abortSignal?.aborted) return;
-				if (next.kind === "at") setPlace(next);
+				if (next.kind === "resolved") onResolved(next.folder, place.kind === "home");
 				else setShown(next);
 			},
 			(error: unknown) => {
@@ -182,91 +275,66 @@ function PickerBody({
 			},
 		);
 		return cancel;
-	}, [files, place, pick, t, tries]);
-	const go = useCallback((folder: string) => setPlace({ kind: "at", folder }), []);
+	}, [files, place, pick, onResolved]);
 	const open = useCallback(
 		(row: FileEntry) => {
-			if (row.kind === "directory") return go(row.path);
+			// A pick drops the lookup of a link picked before: only the person's latest pick acts.
+			latest.current?.abort();
+			if (row.kind === "directory") return onGo(row.path);
 			if (pick === "file" && row.kind === "file") return onPick(row.path);
 			if (files === undefined || row.kind !== "symlink") return;
 			// A link: where it leads decides (a folder opens, a file is picked by the file picker).
-			const at = asked.current;
-			files.info({ path: row.path }, BACKGROUND_CONTEXT).then(
+			const lookup = new AbortController();
+			latest.current = lookup;
+			files.info({ path: row.path }, withAbortSignal(lookup.signal, BACKGROUND_CONTEXT)).then(
 				(target) => {
-					if (asked.current !== at) return;
-					if (target.kind === "directory") go(target.path);
+					if (lookup.signal.aborted) return;
+					if (target.kind === "directory") onGo(target.path);
 					else if (pick === "file") onPick(target.path);
 				},
 				(error: unknown) => {
-					if (asked.current === at) setShown({ kind: "failed", error });
+					if (!lookup.signal.aborted) setShown({ kind: "failed", error });
 				},
 			);
 		},
-		[files, pick, onPick, go],
+		[files, pick, onPick, onGo],
 	);
 	const loadMore = () => {
-		if (files === undefined || shown.kind !== "listed" || shown.next === undefined) return;
+		const ended = alive.current;
+		if (files === undefined || ended === undefined || shown.kind !== "listed" || shown.next === undefined) return;
 		const before = shown;
-		const at = asked.current;
 		setMore(true);
-		files.entries({ path: before.folder, after: before.next }, BACKGROUND_CONTEXT).then(
-			(page) => {
-				if (asked.current !== at) return;
-				const added = pageOf(page, pick);
-				// `next` as the new page says (absent at the end): never the page before's.
-				setShown({ kind: "listed", folder: before.folder, ...added, rows: [...before.rows, ...added.rows] });
-				setMore(false);
-			},
-			(error: unknown) => {
-				if (asked.current !== at) return;
-				setShown({ kind: "failed", error });
-				setMore(false);
-			},
-		);
+		files
+			.entries({ path: before.folder, after: before.next }, withAbortSignal(ended.signal, BACKGROUND_CONTEXT))
+			.then(
+				(page) => {
+					if (ended.signal.aborted) return;
+					const added = pageOf(page, pick);
+					// `next` as the new page says (absent at the end): never the page before's.
+					setShown({ kind: "listed", folder: before.folder, ...added, rows: [...before.rows, ...added.rows] });
+					setMore(false);
+				},
+				(error: unknown) => {
+					if (ended.signal.aborted) return;
+					setShown({ kind: "failed", error });
+					setMore(false);
+				},
+			);
 	};
-	const here = place.kind === "at" ? place.folder : undefined;
-	const body = (
-		<Stack
-			align="stretch"
-			className={styles.picker}
-			data-files-picker={pick}
-			// The folder whose rows are shown (none while they load).
-			data-files-picker-at={shown.kind === "listed" ? shown.folder : ""}
-			gap="xxSmall"
-		>
-			{hold.kind === "unavailable" ? (
-				// Use withheld or withdrawn while open: the machine rule's words.
-				<div data-files-denied="">
-					<Unavailable why={hold.why} />
-				</div>
-			) : hold.kind === "failed" ? (
-				<Text className={styles.note} data-files-denied="" role="alert">
-					{hold.error}
-				</Text>
-			) : (
-				<>
-					<Crumbs folder={here} home={home} onGo={go} />
-					<Listing
-						home={home}
-						// A filter is the folder's: another folder starts without one.
-						key={here ?? ""}
-						more={more}
-						onMore={loadMore}
-						onOpen={open}
-						onRetry={() => setTries((count) => count + 1)}
-						onUse={onPick}
-						pick={pick}
-						shown={shown}
-					/>
-				</>
-			)}
-		</Stack>
-	);
-	if (frame === "inline") return body;
 	return (
-		<SheetFrame onClose={onClose} title={t(pick === "folder" ? "pickFolder" : "pickFile")}>
-			<div className={styles.sheet}>{body}</div>
-		</SheetFrame>
+		<PickerStack at={shown.kind === "listed" ? shown.folder : ""} pick={pick}>
+			<Crumbs folder={place.kind === "at" ? place.folder : undefined} home={home} onGo={onGo} />
+			<Listing
+				home={home}
+				more={more}
+				onMore={loadMore}
+				onOpen={open}
+				onRetry={onRetry}
+				onUse={onPick}
+				pick={pick}
+				shown={shown}
+			/>
+		</PickerStack>
 	);
 }
 
@@ -316,10 +384,10 @@ function Listing({
 				{t("loading")}
 			</Text>
 		);
-	if (shown.kind === "failed")
+	if (shown.kind === "failed" || shown.kind === "not_folder")
 		return (
 			<Stack className={styles.note} data-files-failed="" gap="xxSmall">
-				<Text role="alert">{errorText(shown.error)}</Text>
+				<Text role="alert">{shown.kind === "failed" ? errorText(shown.error) : t("notFolder")}</Text>
 				<div>
 					<Button data-files-retry="" density="compact" hierarchy="secondary" onClick={onRetry}>
 						{t("retry")}
