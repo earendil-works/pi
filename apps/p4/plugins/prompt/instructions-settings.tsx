@@ -1,10 +1,11 @@
 // The instructions kind's Settings part: the text as one row (up to two lines, muted), opening its editor in a sheet
 // for a caller with Edit (unless the host shows the part read-only); without Edit the row opens the whole text to
 // read. The editor saves as the person types (800 ms after the last keystroke), and when the field loses the focus or
-// the sheet closes: no Save; a quiet "Saving…" or "Saved" beside the field, a refusal under it with the text kept (the
-// next keystroke or leaving tries again). The editor starts from the live text and keeps the person's draft while it
-// is open; closed, the row shows the live text. Empty and editable (a thing just made: the add sheet makes it at once
-// and opens this face), the editor opens by itself, its field focused, once per showing.
+// the sheet closes: no Save. Saves go one at a time, in order, so the text last typed lands last. A quiet "Saving…" or
+// "Saved" beside the field, a refusal under it with the text kept (the next keystroke or leaving tries again). The
+// editor starts from the live text and keeps the person's draft while it is open; closed, the row shows the live text.
+// Empty and editable (a thing just made: the add sheet makes it at once and opens this face), the editor opens by
+// itself, its field focused, once per showing.
 
 import { Field, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import {
@@ -21,7 +22,7 @@ import {
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { InstructionsKind } from "./contract.ts";
 import styles from "./instructions.module.css";
 import { messages } from "./messages.ts";
@@ -88,27 +89,31 @@ function Editor({
 	const [saved, setSaved] = useState(false);
 	// What the store holds as far as this editor knows: a draft equal to it has nothing to save.
 	const stored = useRef(text);
+	// The draft as last typed (set where it is typed): what the next save sends.
+	const latest = useRef(text);
+	// The save out now. Saves go one at a time, in order, so the text last typed lands last: one asked while another is
+	// out waits for it, then compares the text typed by then with what that one stored.
+	const out = useRef<Promise<void> | undefined>(undefined);
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-	const latest = useRef(draft);
-	latest.current = draft;
-	const { set } = edit;
-	const { run } = action;
-	const save = useCallback(async () => {
+	const save = async () => {
 		clearTimeout(timer.current);
+		while (out.current !== undefined) await out.current;
 		const next = latest.current;
 		if (next === stored.current) return;
-		const saving = await run((ctx) => set({ text: next }, ctx));
-		if (saving.kind === "failed") return;
-		stored.current = next;
-		setSaved(true);
-	}, [set, run]);
-	// Leaving (the sheet closed, the page moved on): what was typed since the last save is saved.
-	useEffect(
-		() => () => {
-			void save();
-		},
-		[save],
-	);
+		const saving = action
+			.run((ctx) => edit.set({ text: next }, ctx))
+			.then((result) => {
+				out.current = undefined;
+				if (result.kind === "failed") return;
+				stored.current = next;
+				setSaved(true);
+			});
+		out.current = saving;
+		await saving;
+	};
+	// Leaving (the sheet closed, the page moved on): what was typed since the last save is saved, after any save out.
+	const leave = useEffectEvent(() => void save());
+	useEffect(() => () => leave(), []);
 	return (
 		<Stack gap="xSmall">
 			<Field.Root className={styles.field}>
@@ -127,6 +132,7 @@ function Editor({
 					onBlur={save}
 					onValueChange={(value: string) => {
 						setDraft(value);
+						latest.current = value;
 						clearTimeout(timer.current);
 						timer.current = setTimeout(save, SAVE_AFTER);
 					}}
