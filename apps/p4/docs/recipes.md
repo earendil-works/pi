@@ -870,17 +870,22 @@ apps"](target-api.md#views-and-apps).
 
 ### I want my app's sidebar to stay loaded
 
-What an app shows on every screen (a sidebar, a phone's drawer) is held by the app's frame, at its root, for the app's
-whole life, and passed down by context: a drawer reopened, or a navigation inside the app, sends nothing. The example
-is the coding app's rail: `plugins/coding/rail-data.tsx` (`RailProvider`, `useRailModel`) and
-`plugins/coding/coding-app.tsx` (`Frame`). A group of your own in the coding rail holds the same way, through its
-section's `Hold` ([my own group in the coding rail](#i-want-my-own-group-in-the-coding-rail)).
+What an app shows on every screen (a sidebar, a phone's drawer) stays mounted for the app's whole life, and each of its
+components holds what it draws with the ordinary hooks: a collapsed sidebar hides it, a phone's drawer keeps it while
+closed (`Drawer.Portal keepMounted`, hidden and inert), so its holds, folds and scroll position wait for its return, and
+a drawer reopened or a navigation inside the app sends nothing. The example is the coding app's rail:
+`plugins/coding/app-frame.tsx` (the drawer kept mounted), `plugins/coding/rail-sections.tsx` (a component per open
+level, each holding that level) and `plugins/coding/rail-data.tsx` (what outlives the rail's components: which levels
+are open). A group of your own in the coding rail holds in its `Section` the same way ([my own group in the coding
+rail](#i-want-my-own-group-in-the-coding-rail)).
 
-- Expansion state lives in the frame too; no cache of your own (the frame's holds are the page's, `useHeld`).
+- A tree holds what is open: a component per open level, holding it; a folded level draws from its parent's rows and
+  holds nothing, so folding lets its hold go (after the page's linger).
+- What outlives a component (which levels are open) is the app frame's state, or a page slot (`pageSlot`) where it must
+  outlive a plugin reload; no cache of your own (holds are the page's, `useHeld`).
 - A paged list without `screen` belongs to the history entry: right for a view's own list, wrong for an app's chrome.
 
-See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("An app holds what its persistent chrome
-shows").
+See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("An app's persistent chrome stays mounted").
 
 ### I want a header item or a side pane in a session
 
@@ -1051,14 +1056,15 @@ export const OPEN_BOARD: RailAction = {
 	title: messages.message("openBoard"),
 	order: 60,
 	appliesTo: (row) => row.kind === "workspace" && row.workspaceKind === Team.name,
-	run: async (row) =>
-		navigate(targetPath(row.path, { kind: "workspace", workspace: row.workspace }, { kind: "view", view: BoardView })),
+	run: async (row, _ctx, links) =>
+		links.open({ kind: "workspace", workspace: row.workspace }, { kind: "view", view: BoardView }),
 };
 // rc-team/web.tsx
 	self.contribute(CodingRailActions, [OPEN_BOARD]);
 ```
 
-- `run` gets the row and a context; a refusal it throws shows above the menu's items, the menu staying open.
+- `run` gets the row, a context and `links`, the rail's `useLinks().open` (`run` is no component: no hook of its own);
+  a refusal it throws shows above the menu's items, the menu staying open.
 - The menu's ticks are read when it opens: an item of yours checks its own (a call refused says so).
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The rail").
@@ -1071,16 +1077,14 @@ rail to the other groups.
 
 ```tsx
 // rc-team/coding.tsx
-function TeamsHold({ root }: { readonly root: WorkspaceId }) {
-	useWorkspace(root, CHILDREN);
-	return null;
-}
+/** What the group reads of the root, and a team row's line of its team: the children, whole and live. */
+const CHILDREN = ["children"] as const;
 
 /** The teams right below the root, each a rail row. */
 function TeamsSection({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
-	const held = useWorkspace(root, CHILDREN);
-	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined)?.rows ?? [];
-	return children
+	const hold = useWorkspace(root, CHILDREN);
+	if (hold.kind !== "ready") return null;
+	return hold.held.data.children.rows
 		.filter((child) => child.kind === Team.name)
 		.map((child) => <RailRowView key={child.workspace} model={model} row={teamRow(root, child)} />);
 }
@@ -1089,14 +1093,13 @@ export const TEAMS_SECTION: CodingRailSection = {
 	title: messages.message("teams"),
 	order: 20,
 	Section: TeamsSection,
-	Hold: TeamsHold,
 };
 // rc-team/web.tsx
 	self.contribute(CodingRailSections, [TEAMS_SECTION]);
 ```
 
-- Hold in `Hold` and read the same hold in `Section`: the frame renders `Hold` for the app's life, so a phone's drawer
-  (which unmounts the sections when closed) reopens with nothing sent.
+- The section holds what it draws: the rail stays mounted for the app's life (a phone's drawer keeps it while closed),
+  so its hold stays and a drawer reopened sends nothing.
 - Draw rows through `RailRowView` with the model: they get the row look, the link (Opens with included) and the menu.
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding app's own registries", "The rail"),

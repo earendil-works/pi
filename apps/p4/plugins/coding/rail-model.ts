@@ -691,7 +691,7 @@ function menuOf(row: RailRow, { own, parent }: MenuLevels, inputs: MenuInputs): 
 				icon: action.Icon,
 				danger: false,
 				kind: "run",
-				run: (ctx) => action.run(row, ctx),
+				run: (ctx) => action.run(row, ctx, { open: act.open }),
 			}),
 		);
 	return { kind: "ready", items: [...base, ...plugin, ...(remove === undefined ? [] : [remove])] };

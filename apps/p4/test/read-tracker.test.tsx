@@ -8,15 +8,16 @@
 //   - using it in render, in an effect, in a handler, or in a child given `held` or `held.data` is no warning;
 //   - a hold never ready, and a remount in one commit (`StrictMode`) before a handler uses it, are none;
 //   - `useHeldEach` pools its holds' uses;
+//   - a page hold (`pageHold`) reading what it never uses is none, while a component beside it reading the same is;
 //   - without `allowWarnings` a warning is an error and the stand-ins' close throws on it.
 // In a browser (the page hiding, the driver's record): `read-tracker-page.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { type Contract, BACKGROUND_CONTEXT as context, Workspace } from "@earendil-works/p4/v1";
+import { type Contract, BACKGROUND_CONTEXT as context, defineFacet, Workspace } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { useHeldEach, useWorkspace } from "@earendil-works/p4/v1/web";
+import { pageHold, useHeldEach, useWorkspace } from "@earendil-works/p4/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { type ReactNode, StrictMode, useEffect, useState } from "react";
 import { type AnyHeld, heldOf, resourceOf } from "../src/api/v1/web/access.ts";
@@ -109,10 +110,20 @@ function Each() {
 
 const EACH = [{ workspace: pi }, { workspace: team }];
 
+/** A page hold keeping Pi with `info` followed for the page's life, using nothing of it (it shows its kind for the test). */
+function UnusedHold() {
+	const hold = useWorkspace(pi, INFO);
+	return <p data-probe={hold.kind} />;
+}
+
+/** A plugin registering `UnusedHold`. */
+const HOLDING = { name: "holding", facet: defineFacet((_host, self) => pageHold(self, UnusedHold)) };
+
 /** A page stand-in with Pi and Team below it, warnings kept apart unless `strict`. */
-function opened(strict = false): Promise<PageStandIns> {
+function opened(strict = false, facets: readonly (typeof HOLDING)[] = []): Promise<PageStandIns> {
 	return pageStandIns(
 		{
+			facets,
 			tree: {
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
@@ -295,6 +306,15 @@ describe("a member read and never used", () => {
 		await ready();
 		await unmounted(page);
 		assert.deepEqual(page.warnings, []);
+	});
+
+	it("is none for a page hold, and reported for a component beside it reading the same", async () => {
+		const holding = await opened(false, [HOLDING]);
+		render(holding, <Unused />);
+		await waitFor(() => assert.equal(document.querySelectorAll('[data-probe="ready"]').length, 2));
+		await holding.close(context);
+		assert.equal(holding.warnings.length, 1, "the component's alone");
+		assert.match(holding.warnings[0]!, unused("Unused"));
 	});
 
 	it("is an error without allowWarnings, and the close throws on it", async () => {

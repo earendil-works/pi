@@ -18,7 +18,7 @@ import type {
 	ThingId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { plugin } from "@earendil-works/p4/v1/web";
+import { type Links, plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import { codingPlugin } from "./plugin.ts";
 import type { RailModel } from "./rail-model.ts";
@@ -97,7 +97,11 @@ export type RailAction = {
 	readonly Icon?: ComponentType;
 	/** Left out: every row. */
 	readonly appliesTo?: (row: RailRow) => boolean;
-	readonly run: (row: RailRow, ctx: Context) => Promise<void>;
+	/**
+	 * Runs the item on `row`: a call (a refusal it throws shows above the menu's items), or a move through `links` (the
+	 * rail's own `useLinks().open`, from the component the menu is drawn in).
+	 */
+	readonly run: (row: RailRow, ctx: Context, links: Pick<Links, "open">) => Promise<void>;
 };
 
 /** How rows of one kind (a workspace kind, or a thing kind in the things view) look and what their menu adds. */
