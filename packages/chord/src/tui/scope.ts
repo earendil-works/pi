@@ -61,11 +61,13 @@ export class TuiScope<P extends Principal = Principal> {
 	watch<T>(source: Watchable<T> | NativeWatchable<T>): () => T | undefined {
 		source.watch(this.#context()).then(
 			(watch) => {
+				// Disposed while the watch was made: the abort stopped it, nothing to follow.
+				if (this.#abort.signal.aborted) return;
 				(watch.start as (listener: () => Promise<void>) => void)(async () => {
 					if (!this.#abort.signal.aborted) this.#changed();
 				});
 				// The value it acquired may be newer than what was drawn (a reference bound since): draw it.
-				if (!this.#abort.signal.aborted) this.#changed();
+				this.#changed();
 			},
 			// Disposed (or the source ended) before the watch started: nothing to follow.
 			() => {},
@@ -88,8 +90,13 @@ export class TuiScope<P extends Principal = Principal> {
 		member.on(listener, this.#context()).catch(() => {});
 	}
 
-	/** Registry `R`'s composed value, followed until `dispose`; a reader, `undefined` until it is usable. */
+	/**
+	 * Registry `R`'s composed value, followed until `dispose`; a reader, `undefined` until it is usable. A value usable now
+	 * (`host.usableRegistry`) is read at once, so the first draw has it; otherwise it comes once usable (`host.registry`).
+	 */
 	registry<C, V>(R: Registry<C, V>): () => V | undefined {
+		const now = this.#host.usableRegistry(R);
+		if (now !== undefined) return this.watch(now);
 		let read: () => V | undefined = () => undefined;
 		this.#host.registry(R, this.#context()).then(
 			(value) => {
