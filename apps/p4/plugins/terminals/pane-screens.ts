@@ -1,73 +1,54 @@
-// The session's terminal screens as the Terminals pane's parts read them, each part only what it shows: a screen update
-// renders only the parts whose answer changed, never the pane. The screens come as one value (`Terminals.screens`: every
-// running terminal's, new at each change of any): the pane's holder reads them (its hold's first answer carries them)
-// and tells each value to `PaneScreens` (`usePaneScreens`), rendering nothing else; the pane doesn't render on them.
-// `PaneScreens` keeps what the parts read, each answer the same object while it is unchanged: the titles seen (by
-// terminal, kept once seen, so an ended terminal keeps the name it had), the terminals changed since the person last
-// looked (`unseen.ts`), and whether a terminal's machine answers. The pane tells it its rows and the shown terminal
-// (`useShownScreens`); the parts subscribe through `useTitles`, `useUnseen` and `useReachable`.
+// The session's terminal screens as the Terminals pane's parts read them, each part only what it shows. The screens
+// come as one value (`Terminals.screens`: every running terminal's, new at each change of any), which the pane's
+// holder reads (its hold's first answer carries it) and gives the parts by context (`PaneScreensProvider`), beside
+// the pane's memory of them (`ScreensMemory`): React carries a context's new value to its readers in the holder's own
+// render, past the pane, which doesn't render on it, so a screen update is one commit. Each reader is a small component
+// that picks its answer (`useTitles`, `useUnseen`, `useReachable`: the same object while it is unchanged) and hands it
+// to the memo part that draws it, which renders only when its answer changed. The memory keeps the titles seen (by
+// terminal, kept once seen, so an ended terminal keeps the name it had) and what the person saw (`unseen.ts`).
 
-import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { createContext, createElement, type ReactNode, useContext, useLayoutEffect, useMemo, useState } from "react";
 import type { TerminalId } from "./contract.ts";
 import type { TerminalRow, TerminalScreen } from "./own.ts";
 import { type Looked, noteLooked, unseenOf } from "./unseen.ts";
 
-/** No screen: before the holder told the first value. */
-const NO_SCREENS: readonly TerminalScreen[] = [];
-
 /** No terminal: the answer while none is unseen. */
 const NO_TERMINALS: ReadonlySet<TerminalId> = new Set();
 
-/** What the parts read of the screens (see the file's head). */
-export class PaneScreens {
-	#screens: readonly TerminalScreen[] = NO_SCREENS;
-	#rows: readonly TerminalRow[] = [];
-	#shown: TerminalId | undefined;
-	/** The pane's memory of what the person saw: read and written only here (`unseen.ts`). */
+/** The pane's memory of its screens (see the file's head): one per pane. */
+export class ScreensMemory {
+	#titles: ReadonlyMap<TerminalId, string> = new Map();
+	#titlesOf: readonly TerminalScreen[] | undefined;
+	/** What the person saw: read by `unseen`, written by `note` (`unseen.ts`). */
 	readonly #looked = new Map<TerminalId, Looked>();
 	#unseen: ReadonlySet<TerminalId> = NO_TERMINALS;
-	#titles: ReadonlyMap<TerminalId, string> = new Map();
-	readonly #listeners = new Set<() => void>();
 
-	/** The screens are `screens` now (the holder's read value): the parts' answers follow. */
-	tell(screens: readonly TerminalScreen[]): void {
-		if (screens === this.#screens) return;
-		this.#screens = screens;
-		this.#changed();
+	/** Each terminal's title, by terminal, `screens` added: the same map while no title changed. */
+	titles(screens: readonly TerminalScreen[]): ReadonlyMap<TerminalId, string> {
+		if (screens !== this.#titlesOf) {
+			this.#titles = titlesOf(this.#titles, screens);
+			this.#titlesOf = screens;
+		}
+		return this.#titles;
 	}
 
-	/** The pane shows `rows`, `shown` among them: the parts' answers follow. */
-	show(rows: readonly TerminalRow[], shown: TerminalId | undefined): void {
-		if (rows === this.#rows && shown === this.#shown) return;
-		this.#rows = rows;
-		this.#shown = shown;
-		this.#changed();
+	/**
+	 * The terminals of `rows` but `shown` changed since the person last looked, at `now`: the same set while it holds
+	 * the same terminals.
+	 */
+	unseen(
+		rows: readonly TerminalRow[],
+		screens: readonly TerminalScreen[],
+		shown: TerminalId | undefined,
+		now: number,
+	): ReadonlySet<TerminalId> {
+		this.#unseen = sameSet(this.#unseen, unseenOf(rows, screens, shown, this.#looked, now));
+		return this.#unseen;
 	}
 
-	/** Each terminal's title, by terminal: the same map while no title changed. */
-	readonly titles = (): ReadonlyMap<TerminalId, string> => this.#titles;
-
-	/** The terminals but the shown one changed since the person last looked: the same set while it holds the same. */
-	readonly unseen = (): ReadonlySet<TerminalId> => this.#unseen;
-
-	/** Whether `terminal`'s machine answers (`true` without its screen: nothing says it doesn't). */
-	reachable(terminal: TerminalId): boolean {
-		return this.#screens.find((screen) => screen.terminal === terminal)?.reachable ?? true;
-	}
-
-	/** Subscribes `changed` to every change of an answer (`useSyncExternalStore`). */
-	readonly subscribe = (changed: () => void): (() => void) => {
-		this.#listeners.add(changed);
-		return () => this.#listeners.delete(changed);
-	};
-
-	/** The screens, the rows or the shown terminal changed: the answers again, then what the person saw now. */
-	#changed(): void {
-		const now = performance.now();
-		this.#titles = titlesOf(this.#titles, this.#screens);
-		this.#unseen = sameSet(this.#unseen, unseenOf(this.#rows, this.#screens, this.#shown, this.#looked, now));
-		noteLooked(this.#looked, this.#rows, this.#screens, this.#shown, now);
-		for (const changed of this.#listeners) changed();
+	/** Notes what the person has seen at `now` (`noteLooked`). */
+	note(rows: readonly TerminalRow[], screens: readonly TerminalScreen[], shown: TerminalId | undefined, now: number) {
+		noteLooked(this.#looked, rows, screens, shown, now);
 	}
 }
 
@@ -92,44 +73,48 @@ function sameSet(before: ReadonlySet<TerminalId>, now: ReadonlySet<TerminalId>):
 	return before;
 }
 
+/** What the parts read: the screens now and the pane's memory of them. */
+type PaneScreens = { readonly screens: readonly TerminalScreen[]; readonly memory: ScreensMemory };
+
+/** The screens the holder gives; outside a pane (no part is drawn there), none, with a memory of its own. */
+const PaneScreensContext = createContext<PaneScreens>({ screens: [], memory: new ScreensMemory() });
+
+/** Gives the parts below `screens` (its hold's read value) and the pane's memory, one for the holder's life. */
+export function PaneScreensProvider({
+	screens,
+	children,
+}: {
+	readonly screens: readonly TerminalScreen[];
+	readonly children: ReactNode;
+}) {
+	const [memory] = useState(newMemory);
+	const value = useMemo(() => ({ screens, memory }), [screens, memory]);
+	return createElement(PaneScreensContext.Provider, { value }, children);
+}
+
+/** A pane's memory, empty. */
+function newMemory(): ScreensMemory {
+	return new ScreensMemory();
+}
+
+/** Each terminal's title (see `ScreensMemory.titles`). */
+export function useTitles(): ReadonlyMap<TerminalId, string> {
+	const { screens, memory } = useContext(PaneScreensContext);
+	return memory.titles(screens);
+}
+
 /**
- * The holder's `PaneScreens`, one for its life, told `screens` (its hold's read value; none while it isn't ready) at
- * each commit that changed it, before the browser paints: the parts reading an answer that changed render again in
- * that commit.
+ * The terminals of `rows` but `shown` changed since the person last looked (see `ScreensMemory.unseen`); what the
+ * person saw noted once the commit is in. One reader per pane: the list on a desktop, the switcher on a phone.
  */
-export function usePaneScreens(screens: readonly TerminalScreen[] | undefined): PaneScreens {
-	const [store] = useState(newPaneScreens);
-	useLayoutEffect(() => {
-		if (screens !== undefined) store.tell(screens);
-	}, [store, screens]);
-	return store;
+export function useUnseen(rows: readonly TerminalRow[], shown: TerminalId | undefined): ReadonlySet<TerminalId> {
+	const { screens, memory } = useContext(PaneScreensContext);
+	useLayoutEffect(() => memory.note(rows, screens, shown, performance.now()), [memory, rows, screens, shown]);
+	return memory.unseen(rows, screens, shown, performance.now());
 }
 
-/** A pane's `PaneScreens`, with no screen yet. */
-function newPaneScreens(): PaneScreens {
-	return new PaneScreens();
-}
-
-/** Tells `screens` the rows the pane shows and the shown terminal at each commit that changed them. */
-export function useShownScreens(
-	screens: PaneScreens,
-	rows: readonly TerminalRow[],
-	shown: TerminalId | undefined,
-): void {
-	useLayoutEffect(() => screens.show(rows, shown), [screens, rows, shown]);
-}
-
-/** Each terminal's title (see `PaneScreens.titles`). */
-export function useTitles(screens: PaneScreens): ReadonlyMap<TerminalId, string> {
-	return useSyncExternalStore(screens.subscribe, screens.titles);
-}
-
-/** The terminals changed since the person last looked (see `PaneScreens.unseen`). */
-export function useUnseen(screens: PaneScreens): ReadonlySet<TerminalId> {
-	return useSyncExternalStore(screens.subscribe, screens.unseen);
-}
-
-/** Whether `terminal`'s machine answers (see `PaneScreens.reachable`). */
-export function useReachable(screens: PaneScreens, terminal: TerminalId): boolean {
-	return useSyncExternalStore(screens.subscribe, () => screens.reachable(terminal));
+/** Whether `terminal`'s machine answers (`true` without its screen: nothing says it doesn't). */
+export function useReachable(terminal: TerminalId): boolean {
+	const { screens } = useContext(PaneScreensContext);
+	return screens.find((screen) => screen.terminal === terminal)?.reachable ?? true;
 }
