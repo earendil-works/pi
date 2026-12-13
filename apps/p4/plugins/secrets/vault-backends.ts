@@ -103,10 +103,6 @@ const ERRORS = {
 	"key-missing": { text: "Secret vault key is missing", message: messages.message("keyMissing") },
 	"access-denied": { text: "Secret access denied", message: messages.message("accessDenied") },
 	"vault-failed": { text: "Secret vault failed", message: messages.message("vaultFailed") },
-	"not-on-windows": {
-		text: "Secret file vault isn't available on Windows yet: p4 on Windows is in progress (ERNDL-1059)",
-		message: messages.message("notOnWindows"),
-	},
 } as const;
 
 type SecretErrorCode = keyof typeof ERRORS;
@@ -128,8 +124,6 @@ export function sanitizeVaultError(error: unknown): PluginError {
 					return secretError("key-missing");
 				case secretsPlugin.id("access-denied"):
 					return secretError("access-denied");
-				case secretsPlugin.id("not-on-windows"):
-					return secretError("not-on-windows");
 			}
 		}
 	} catch {

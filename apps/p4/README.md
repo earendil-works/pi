@@ -61,7 +61,9 @@ apply (the owner's programs, plugins, an agent's tools); no other user can. On W
 whose name any local user could take: there the server proves itself with a key in the data directory before the
 command asks, so another user can keep a Pi from starting but never answer as it. p4 runs on Windows, and every command
 says first that "p4 on Windows is in progress (ERNDL-1059)": a stop that has to kill ends each process at once (no
-process groups, no graceful signals there), and SSH hosts and the built-in key vault refuse with those same words.
+process groups, no graceful signals there), and SSH hosts refuse with those same words. The built-in key vault works
+there, its key unencrypted beside the data directory and protected only by the profile's access list, which the
+command says too.
 
 A stop that has to kill a server that does not stop kills the session workers its status names. A server that does not
 answer at all names none: its workers end once it is gone, unless they are stuck too.

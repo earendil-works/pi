@@ -10,6 +10,5 @@ export const messages = secretsPlugin.messages({
 		keyMissing: "The saved value can no longer be unlocked.",
 		accessDenied: "You do not have access to this saved value.",
 		vaultFailed: "The saved value could not be accessed. Try again.",
-		notOnWindows: "Saved values aren't available on Windows yet: p4 on Windows is in progress (ERNDL-1059).",
 	},
 });
