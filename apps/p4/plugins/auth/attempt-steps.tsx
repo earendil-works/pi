@@ -5,8 +5,11 @@
 // `pi-ai-texts.ts` says it, its text below where kept; another flow's in its own words), with Try again, which repeats
 // the way this page answered where the failure lets it (an old or wrong paste, time running out), Sign in another way
 // beside it; else Try again asks the way again. pi-ai's questions, choices and notes in the person's words (`said.ts`),
-// a note that only repeats the step above left out. One status line under them: the flow's last progress, else
-// "Signing in…". No instructions: the default view holds the steps only.
+// a note that only repeats the step above left out. Where the browser can't come back to the flow's address
+// (`unreachable`), the pasted address is the step after the provider's, in words saying which page to copy it from, its
+// button Sign in. One status line under them while no question is asked here: the flow's last progress, else "Waiting
+// for you to sign in…" once there is a page to sign in at, else "Signing in…". No instructions: the default view holds
+// the steps only.
 
 import { Button, CopyButton, Input, Text } from "@earendil-works/elanor-react";
 import {
@@ -44,16 +47,18 @@ function stepsOf(notice: Notice): number {
 }
 
 /**
- * The attempt's steps as rows, numbered as they came: its notices, the question asked in place (`asking`), its end. A
- * note the open question repeats shows once, as the question. An ended attempt offers Try again the same way where its
- * failure allows it and the attempt's choice of way was answered here (`repeatable`), with Sign in another way beside
- * it; else Try again asks the way again.
+ * The attempt's steps as rows, numbered as they came: its notices, the question asked in place (`asking`; a pasted
+ * address the browser can't load, `unreachable` its host, asked as such), its end. A note the open question repeats
+ * shows once, as the question. An ended attempt offers Try again the same way where its failure allows it and the
+ * attempt's choice of way was answered here (`repeatable`), with Sign in another way beside it; else Try again asks the
+ * way again.
  */
 export function AttemptSteps({
 	attempt,
 	asking,
 	providerName,
 	repeatable,
+	unreachable,
 	onAnswer,
 	onRetry,
 }: {
@@ -61,6 +66,7 @@ export function AttemptSteps({
 	readonly asking: Prompt | null;
 	readonly providerName: string;
 	readonly repeatable: boolean;
+	readonly unreachable: string | undefined;
 	readonly onAnswer: (prompt: PromptId, value: string) => void;
 	readonly onRetry: (again: Failure["retry"]) => void;
 }) {
@@ -68,7 +74,9 @@ export function AttemptSteps({
 	const { note } = useSaid(providerName);
 	const ending = attempt.status === "ended" ? endingOf(attempt, providerName) : undefined;
 	const progress = attempt.notices.findLast((notice) => notice.type === "progress");
-	const status = progress?.type === "progress" ? note(progress.message) : undefined;
+	const said = progress?.type === "progress" ? note(progress.message) : undefined;
+	const opened = attempt.notices.some((notice) => notice.type === "auth_url");
+	const status = said ?? (opened ? t("waitingForYou") : t("working"));
 	// Each notice's first number, in the order they came.
 	let next = 1;
 	const firsts = attempt.notices.map((notice) => {
@@ -96,6 +104,7 @@ export function AttemptSteps({
 						onAnswer={onAnswer}
 						prompt={asking}
 						providerName={providerName}
+						unreachable={unreachable}
 					/>
 				)}
 				{ending === undefined ? null : (
@@ -124,7 +133,7 @@ export function AttemptSteps({
 					</>
 				)}
 			</RowList>
-			{attempt.status === "working" && asking === null ? <RowNote>{status ?? t("working")}</RowNote> : null}
+			{attempt.status === "working" && asking === null ? <RowNote>{status}</RowNote> : null}
 			{attempt.status === "done" ? <RowNote data={{ "data-providers-done": "" }}>{t("done")}</RowNote> : null}
 		</div>
 	);
@@ -287,21 +296,26 @@ function StepLink({
 }
 
 /**
- * A question, number `n`: a choice its message then its options as rows (a tap answers); else its `PromptField`.
+ * A question, number `n`: a choice its message then its options as rows (a tap answers); else its `PromptField`; a
+ * pasted address the browser can't load (`unreachable`, its host) says which page to copy it from, its button Sign in.
  */
 function PromptRows({
 	prompt,
 	n,
 	providerName,
+	unreachable,
 	onAnswer,
 }: {
 	readonly prompt: Prompt;
 	readonly n: number;
 	readonly providerName: string;
+	readonly unreachable: string | undefined;
 	readonly onAnswer: (prompt: PromptId, value: string) => void;
 }) {
+	const { t } = useMessages(messages);
 	const said = useSaid(providerName);
-	const question = said.question(prompt.message);
+	const stranded = prompt.type === "manual_code" && unreachable !== undefined;
+	const question = stranded ? t("pasteReturn", unreachable) : said.question(prompt.message);
 	const StepNumber = numberIcon(n);
 	if (prompt.type === "select")
 		return (
@@ -328,6 +342,7 @@ function PromptRows({
 				onAnswer={onAnswer}
 				placeholder={placeholderOf(prompt.message, prompt.placeholder)}
 				prompt={prompt}
+				submit={stranded ? t("signIn") : undefined}
 			/>
 		</li>
 	);
@@ -335,17 +350,19 @@ function PromptRows({
 
 /**
  * Text, a secret (masked, with Show) or a pasted code as one block: `message` as a muted line, the field across the
- * width (`placeholder` in it), then Continue (across the width on a phone); Enter answers too.
+ * width (`placeholder` in it), then its button, `submit` or Continue (across the width on a phone); Enter answers too.
  */
 export function PromptField({
 	prompt,
 	message,
 	placeholder,
+	submit,
 	onAnswer,
 }: {
 	readonly prompt: Exclude<Prompt, { readonly type: "select" }>;
 	readonly message: string;
 	readonly placeholder: string | undefined;
+	readonly submit?: string;
 	readonly onAnswer: (prompt: PromptId, value: string) => void;
 }) {
 	const { t } = useMessages(messages);
@@ -395,7 +412,7 @@ export function PromptField({
 				hierarchy="secondary"
 				type="submit"
 			>
-				{t("submit")}
+				{submit ?? t("submit")}
 			</Button>
 		</form>
 	);

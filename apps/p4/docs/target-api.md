@@ -1949,10 +1949,17 @@ Nothing starts until the person presses Sign in: the press starts the attempt an
 at the provider's page (`CredentialMethod.browser`), opens that page in a new tab (a blank tab opened in the click,
 pointed at the address when it comes, closed when the flow shows anything else first; the address's link row stays
 for a browser that refuses the tab). A choice the flow asks with a default (pi-ai's `select` prompt's `default`: a
-browser login over a headless one) is answered with it, never shown. Once the sign-in waits in the browser, "Doesn't
-work?" opens a sheet: the address the browser ended on, pasted (the flow's pasted-code question, while it asks one),
-and the choice's other way in the person's words ("Use a code on another device", "Paste a code instead": the attempt
-started again on it, its pasted code then asked in place). The form answers the choice of way by one rule: by its
+browser login over a headless one) is answered with it, never shown. Once the sign-in waits in the browser, the form
+asks whether this browser comes back to the address the flow waits on (the redirect address its pasted-code question
+gives as placeholder; `plugins/auth/browser-return.ts`, the redirect catcher's rule): an address on the page's own
+origin, or a loopback one (`localhost`, `127.0.0.1`) from a page on a loopback origin, the browser being on Pi's
+machine. Where it does, the return finishes the sign-in in one step ("Waiting for you to sign in…"). Where it can't
+(a loopback-only flow, Anthropic's among them, on a phone or another computer reaching Pi's public address: the browser
+lands on its own `localhost`, a page that can't load), pasting that page's address is step 2 from the start, saying
+which page to copy it from, with Sign in. What is pasted for an address (the address, its query, `code#state`, a bare
+code) goes to the flow as that address, which checks its state. "Doesn't work?" opens a sheet: the address the browser
+ended on, pasted (where it isn't a step already), and the choice's other way in the person's words ("Use a code on
+another device", "Paste a code instead": the attempt started again on it, its pasted code then asked in place). The form answers the choice of way by one rule: by its
 default after the press, by the way asked for after "Doesn't work?", and after a failure by what the failure allows:
 Try again repeats the way this page answered where the same way may work again (an old or wrong paste, time running
 out), Sign in another way beside it, which, as Try again after any other failure, asks the person the way. The first

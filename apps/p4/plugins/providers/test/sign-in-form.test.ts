@@ -9,8 +9,10 @@
 // own, in an empty home); pi-ai's texts in the person's words (`pi-ai-texts.ts`: Anthropic's other way under "Doesn't
 // work?" and its way of signing in asked plainly, a code from an older sign-in said with what to do, Try again going on
 // with the way the person picked and Sign in another way asking again); Try again asking again after a way the provider
-// doesn't offer, and after an attempt this page made no choice in. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// doesn't offer, and after an attempt this page made no choice in; Anthropic's browser login on this loopback page
+// (pi-ai listening on the server's loopback): the browser's return finishes it by itself, and the address pasted under
+// "Doesn't work?", whole or as `code#state`, does too (the page that can't come back: `auth/test/sign-in-form.test.tsx`).
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -360,4 +362,95 @@ describe("Try again", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
+});
+
+/**
+ * Anthropic's token endpoint answering every exchange with tokens (the page's own requests go to the test server); the
+ * codes it was sent. Restored by `restore`.
+ */
+function anthropicTokens(): { readonly codes: string[]; restore(): void } {
+	const real = globalThis.fetch;
+	const codes: string[] = [];
+	globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
+		const url = new URL(input instanceof Request ? input.url : input);
+		if (url.href === "https://platform.claude.com/v1/oauth/token") {
+			// pi-ai's exchange: a JSON body.
+			codes.push((JSON.parse(String(init?.body)) as { readonly code: string }).code);
+			return Response.json({ access_token: "at", refresh_token: "rt", expires_in: 3600 });
+		}
+		if (url.hostname !== "localhost" && url.hostname !== "127.0.0.1") throw new Error("no network in this test");
+		return real(input, init);
+	};
+	return {
+		codes,
+		restore: () => {
+			globalThis.fetch = real;
+		},
+	};
+}
+
+/** Presses Sign in on Anthropic's make step (the provider's tab refused): where its browser comes back, with its state. */
+async function anthropicWaiting(w: PageWorld): Promise<{ readonly back: string; readonly state: string }> {
+	const b = w.page.browser;
+	await makeStep(w, "anthropic", KIND);
+	await w.shows("[data-providers-start]");
+	await b.evaluate("window.open = () => null");
+	await b.settled("[data-providers-start]");
+	await b.click("[data-providers-start]");
+	await w.shows("[data-providers-open]");
+	const open = new URL(String(await b.evaluate(`document.querySelector("[data-providers-open]").href`)));
+	return { back: open.searchParams.get("redirect_uri") ?? "", state: open.searchParams.get("state") ?? "" };
+}
+
+describe("Anthropic's browser login on a loopback page", { skip: BROWSER_SKIP }, () => {
+	for (const look of [LOOKS[0]!, LOOKS[2]!]) {
+		const width = look.viewport.width;
+		it(`finishes by the browser's return to pi-ai's loopback listener, one step (${width}px)`, async () => {
+			const tokens = anthropicTokens();
+			const w = await pageWorld({ plugins: [THINGS_PROBE], ...look });
+			const b = w.page.browser;
+			try {
+				const { back, state } = await anthropicWaiting(w);
+				assert.match(back, /^http:\/\/localhost:\d+\/callback$/);
+				assert.equal(await w.gone("[data-providers-question]"), true, "no step to paste");
+				assert.match(await b.text(`[data-providers-attempt="working"]`), /Waiting for you to sign in…$/);
+				await w.shows("[data-providers-doesnt-work]");
+				// The browser's return, as a browser on this machine makes it.
+				assert.equal((await fetch(`${back}?code=returned&state=${state}`)).status, 200);
+				await w.shows("[data-providers-done]");
+				assert.deepEqual(tokens.codes, ["returned"]);
+				assert.deepEqual(b.errors, []);
+			} finally {
+				tokens.restore();
+				await w.close();
+			}
+		});
+
+		// The whole address on one width, `code#state` on the other.
+		const [shape, pasted] =
+			look === LOOKS[0]
+				? (["whole", (back: string, state: string) => `${back}?code=pasted&state=${state}`] as const)
+				: (["code#state", (_back: string, state: string) => `pasted#${state}`] as const);
+		it(`takes the address pasted under "Doesn't work?", ${shape} (${width}px)`, async () => {
+			const tokens = anthropicTokens();
+			const w = await pageWorld({ plugins: [THINGS_PROBE], ...look });
+			const b = w.page.browser;
+			try {
+				const { back, state } = await anthropicWaiting(w);
+				await w.shows("[data-providers-doesnt-work]");
+				await b.settled("[data-providers-doesnt-work]");
+				await b.click("[data-providers-doesnt-work]");
+				await w.shows("[data-providers-doesnt-work-sheet] [data-providers-prompt]");
+				await b.settled("[data-providers-doesnt-work-sheet] [data-providers-prompt]");
+				await b.type("[data-providers-doesnt-work-sheet] [data-providers-prompt]", pasted(back, state));
+				await b.click("[data-providers-doesnt-work-sheet] [data-providers-submit]");
+				await w.shows("[data-providers-done]");
+				assert.deepEqual(tokens.codes, ["pasted"]);
+				assert.deepEqual(b.errors, []);
+			} finally {
+				tokens.restore();
+				await w.close();
+			}
+		});
+	}
 });

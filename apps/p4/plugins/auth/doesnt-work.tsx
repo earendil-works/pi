@@ -1,6 +1,7 @@
 // "Doesn't work?" under a sign-in waiting in the browser (`sign-in-form.tsx`): a small button opening a sheet (a modal on
 // a desktop, a drawer on a phone, Back closing it) with the ways out the flow leaves: paste the address the browser
-// ended on (the flow's pasted-code question, while it asks one), and the choice's other ways, in the person's words
+// ended on (the flow's pasted-code question, while it asks one and the form doesn't ask it as a step: where the browser
+// comes back by itself), and the choice's other ways, in the person's words
 // ("Use a code on another device", "Paste a code instead": the attempt started again on that way).
 
 import { Button } from "@earendil-works/elanor-react";

@@ -6,6 +6,7 @@
 // flow's own). Otherwise it answers undefined and the flow listens itself. The flow's abort or the attempt's end closes it.
 
 import type { AuthRedirect, AuthRedirectAccepts, AuthRedirectRequest } from "@earendil-works/p4/v1";
+import { isLoopback } from "./browser-return.ts";
 import type { OAuthReturnHandler } from "./contract.server.ts";
 import { CALLBACK_PATH } from "./own.ts";
 
@@ -41,8 +42,7 @@ export function redirectCatcher(
 
 /** Whether a provider accepting `accepts` takes Pi's callback on `origin`. */
 function accepted(accepts: AuthRedirectAccepts, origin: URL): boolean {
-	const loopback =
-		origin.protocol === "http:" && ["localhost", "127.0.0.1"].includes(origin.hostname) && origin.port !== "";
+	const loopback = isLoopback(origin) && origin.port !== "";
 	switch (accepts.type) {
 		case "exact":
 			return false;

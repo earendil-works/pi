@@ -24,6 +24,9 @@ export const messages = authPlugin.messages({
 		signIn: "Sign in",
 		doesntWork: "Doesn't work?",
 		pasteEndedOn: "Paste the address you ended up on",
+		// The paste as a step of its own, where the browser can't come back to the flow's address (`address`, its host).
+		pasteReturn: (address: string) =>
+			`After signing in, your browser shows a page that can't load (${address}). Copy that page's address and paste it here.`,
 		startFailed: "Signing in couldn't start. Try again.",
 		// pi-ai's questions, choices and notes in the person's words (`pi-ai-texts.ts`).
 		chooseMethod: "How do you want to sign in?",
