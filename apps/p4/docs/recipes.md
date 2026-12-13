@@ -48,7 +48,6 @@ export const CounterView = counterPlugin.view("counter");
 export const CounterKind = counterPlugin.thing("counter", {
   version: 1,
   make: { atLeast: editor },
-  views: [CounterView],
   state: { count: int() },
   methods: {
     /** Adds one to the count. */
@@ -117,9 +116,9 @@ import { messages } from "./messages.ts";
 export default defineFacet((_host, self) => {
   thingPage(self, CounterKind, {
     title: messages.message("kindTitle"),
-    Icon: AddIcon,
+    icon: AddIcon,
     views: [
-      { view: CounterView, title: messages.message("view"), area: "main", View: CounterScreen, read: ["count"] },
+      { id: CounterView, title: messages.message("view"), area: "main", component: CounterScreen, read: ["count"] },
     ],
   });
   self.contribute(Translations, messages.translations);
@@ -227,7 +226,6 @@ export const Counted = obj({ count: int() });
 export const TallyKind = tallyPlugin.thing("tally", {
   version: 1,
   make: { atLeast: editor },
-  views: [tallyPlugin.view("tally")],
   state: { count: int(), goal: int() },
   methods: {
     /** Adds `by` to the count; answers the new count. */
@@ -377,7 +375,7 @@ import { TallyStore } from "./store.ts";
 - Where one may make one is `Workspace.makes`: every kind whose `make` the caller's rung there reaches; an agent is
   offered only kinds that give agents a tick. A refused make names why (the rung it needs, people only, one here).
 - The maker is Admin of what they made (a row the make's commit writes).
-- A kind whose input needs a form gives `thingPage` a `Make` part; without one a required input can't be made on the
+- A kind whose input needs a form gives `thingPage` a make part (`make: { component }`); without one a required input can't be made on the
   page.
 
 ```ts
@@ -420,7 +418,7 @@ import { type ThingSettingsProps, useAction, useMessages } from "@earendil-works
 import type { TallyKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-/** What the part reads: its registration's `settingsRead` (`web.tsx`). */
+/** What the part reads: its registration's `read` (`web.tsx`). */
 export const SETTINGS_READ = ["goal"] as const;
 
 /** The goal: a field for Edit (unless shown read-only), a line for a reader; the part draws nothing without Read. */
@@ -455,12 +453,11 @@ export function TallySettings({ held, readOnly }: ThingSettingsProps<typeof Tall
 // rc-tally/web.tsx
 import { SETTINGS_READ, TallySettings } from "./tally-settings.tsx";
 
-    Settings: TallySettings,
-    settingsRead: SETTINGS_READ,
+    settings: { component: TallySettings, read: SETTINGS_READ },
 ```
 
-- The generic Settings view embeds the kind's `Settings` part below the thing's name; it never sees the store.
-- The part gets the thing as the person reads it: `held.data` has what `settingsRead` names, and `held.can.edit` is
+- The generic Settings view embeds the kind's Settings part below the thing's name; it never sees the store.
+- The part gets the thing as the person reads it: `held.data` has what its `read` names, and `held.can.edit` is
   `undefined` without Edit, so no field is drawn. The part draws nothing while it loads or where the reader can't read
   the thing (the Settings face shows its own rows around it), the failure's words when its hold failed.
 - `readOnly` is set where the screen showing the part writes elsewhere (an app's level screen showing a thing from
@@ -683,8 +680,8 @@ import { BuildIcon, interfaceHeading, thingPage } from "@earendil-works/p4/v1/we
 import { ManualMeter, MeterV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-  interfaceHeading(self, MeterV1, { title: messages.message("meter"), Icon: BuildIcon });
-  thingPage(self, ManualMeter, { title: messages.message("manual"), Icon: BuildIcon, views: [] });
+  interfaceHeading(self, MeterV1, { title: messages.message("meter"), icon: BuildIcon });
+  thingPage(self, ManualMeter, { title: messages.message("manual"), icon: BuildIcon, views: [] });
 ```
 ```ts
 // rc-gauge/worker.ts
@@ -725,7 +722,6 @@ export const Team = teamPlugin.workspace("team", {
   make: { atLeast: editor, for: "people" },
   input: obj({ quiet: opt(bool()) }),
   showsThings: true,
-  views: [BoardView],
 });
 ```
 ```ts
@@ -748,8 +744,8 @@ import { TeamBoard } from "./team-board.tsx";
 
   workspacePage(self, Team, {
     title: messages.message("team"),
-    Icon: GroupIcon,
-    views: [{ view: teamPlugin.view("board"), title: messages.message("board"), View: TeamBoard }],
+    icon: GroupIcon,
+    views: [{ id: teamPlugin.view("board"), title: messages.message("board"), component: TeamBoard }],
   });
 ```
 
@@ -802,12 +798,12 @@ import { HubAppView } from "./hub-app.tsx";
 import { hubRoute } from "./hub-route.ts";
 import { messages } from "./messages.ts";
 
-  workspacePage(self, Hub, { title: messages.message("hub"), Icon: GroupIcon });
+  workspacePage(self, Hub, { title: messages.message("hub"), icon: GroupIcon });
   appView(self, {
-    app: HubApp,
+    id: HubApp,
     title: messages.message("hub"),
-    Icon: GroupIcon,
-    View: HubAppView,
+    icon: GroupIcon,
+    component: HubAppView,
     route: hubRoute,
   });
 ```
@@ -972,7 +968,7 @@ See: target [§18](target-api.md#18-reusing-built-ins) ("A component's token is 
 An app shows one settings screen per level in its own piece of the address (Back returns, a link names it): for each
 `override` kind, the thing that applies, read-only from above, with Override here and Disable here, by the things
 layer's one rule set (`overrideStateOf`, `onePerPlaceStateOf`, `/v1/web`). Simplest is the built-in face: the hub app
-shows `Settings` under `~settings`; an app that declares that piece (`appView`'s `settings`, as the coding app does)
+shows `Settings` under `~settings`; an app that declares that piece (`appView`'s `settingsPiece`, as the coding app does)
 gets every Settings face opened while it draws in its own main area instead of the base's full page.
 
 ```ts
@@ -1332,7 +1328,7 @@ import { Badge } from "./badge.tsx";
 import { messages } from "./messages.ts";
 import { teamPlugin } from "./plugin.ts";
 
-  personView(self, { view: teamPlugin.view("badge"), title: messages.message("badge"), View: Badge });
+  personView(self, { id: teamPlugin.view("badge"), title: messages.message("badge"), component: Badge });
 ```
 
 - The badge (`rc-team/badge.tsx`) reads their row with `useLocate({ workspace, person })`; one present only
@@ -2460,22 +2456,21 @@ import { TallyRoute } from "./tally-route.ts";
 import { SETTINGS_READ, TallySettings } from "./tally-settings.tsx";
 import { TALLY_READ, TallyScreen } from "./tally-view.tsx";
 
-  pluginTitle(self, { plugin: tallyPlugin.name, title: messages.message("plugin"), Icon: BuildIcon });
+  pluginTitle(self, { plugin: tallyPlugin.name, title: messages.message("plugin"), icon: BuildIcon });
   thingPage(self, TallyKind, {
     title: messages.message("kindTitle"),
-    Icon: BuildIcon,
+    icon: BuildIcon,
     views: [
       {
-        view: tallyPlugin.view("tally"),
+        id: tallyPlugin.view("tally"),
         title: messages.message("view"),
         area: "main",
-        View: TallyScreen,
+        component: TallyScreen,
         route: TallyRoute,
         read: TALLY_READ,
       },
     ],
-    Settings: TallySettings,
-    settingsRead: SETTINGS_READ,
+    settings: { component: TallySettings, read: SETTINGS_READ },
   });
 ```
 ```ts
@@ -2576,11 +2571,11 @@ import { Overview } from "./overview.tsx";
 import { teamPlugin } from "./plugin.ts";
 import { Sessions } from "./sessions.tsx";
 
-  workspaceView(self, { view: teamPlugin.view("overview"), title: messages.message("overview"), View: Overview });
+  workspaceView(self, { id: teamPlugin.view("overview"), title: messages.message("overview"), component: Overview });
   workspaceView(self, {
-    view: teamPlugin.view("sessions"),
+    id: teamPlugin.view("sessions"),
     title: messages.message("sessions"),
-    View: Sessions,
+    component: Sessions,
     kinds: [Pi],
   });
 ```
@@ -2606,7 +2601,7 @@ import { messages } from "./messages.ts";
 import { TeamsHome } from "./overview.tsx";
 import { teamPlugin } from "./plugin.ts";
 
-  appView(self, { app: teamPlugin.app("home"), title: messages.message("home"), Icon: GroupIcon, View: TeamsHome });
+  appView(self, { id: teamPlugin.app("home"), title: messages.message("home"), icon: GroupIcon, component: TeamsHome });
 ```
 ```tsx
 // rc-team/overview.tsx

@@ -391,7 +391,8 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
 - **A link under a framing host's link base:** pass `test/plugins/framing-host` in `plugins`: it gives `LinkBase` a
   fixed base (`LINK_BASE`, its `link-base.ts`), so a link site's `href` is checked without a framing host;
   `changeBase(base)` is a page expression giving another base (`null`: none), and `hrefIs` (its `href-is.ts`) waits for
-  the expected `href` only: the first render draws without the base, so an earlier `href` is never final.
+  the expected `href`: a link drawn before the page has the link base's registry, or before `changeBase`, shows an
+  earlier one.
   A link site's click needs no case of its own: the base's one listener follows it, and its rules (the modifier keys
   among them) are pinned once, in `test/follow-links.test.ts`; a site's case clicks the link and waits for the address
   (`at`). The real new-tab clicks are the switcher's and the apps sheet's (`plugins/chrome/test/`,
