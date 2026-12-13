@@ -43,9 +43,8 @@ export const messages = backupPlugin.messages({
 		restoreFolder: "A folder",
 		restoreWhose: "Whose backup?",
 		restoreNone: "There is no Pi's backup there.",
-		restoreBackup: (name: string, at: number, sessions: number) =>
-			`${name} · last backed up ${formatTime(at, WHEN)} · ${sessions === 1 ? "1 session" : `${sessions} sessions`}`,
-		restoreBackupUnknown: (name: string) => `${name} · last backup not known`,
+		restoreBackup: (name: string, at: number | null, sessions: number) =>
+			`${name} · ${at === null ? "last backup not known" : `last backed up ${formatTime(at, WHEN)}`} · ${sessions === 1 ? "1 session" : `${sessions} sessions`}`,
 		restoreUnnamed: "A Pi",
 		restoreBack: "Back",
 		restoreDone: "Restoring your Pi… This page reloads once it's ready.",

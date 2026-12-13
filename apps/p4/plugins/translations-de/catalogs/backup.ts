@@ -44,9 +44,8 @@ export const catalog = {
 		restoreFolder: "Ein Ordner",
 		restoreWhose: "Wessen Sicherung?",
 		restoreNone: "Dort liegt keine Sicherung eines Pi.",
-		restoreBackup: (name: string, at: number, sessions: number) =>
-			`${name} · zuletzt gesichert ${formatTime(at, WHEN)} · ${sessions === 1 ? "1 Sitzung" : `${sessions} Sitzungen`}`,
-		restoreBackupUnknown: (name: string) => `${name} · letzte Sicherung unbekannt`,
+		restoreBackup: (name: string, at: number | null, sessions: number) =>
+			`${name} · ${at === null ? "letzte Sicherung unbekannt" : `zuletzt gesichert ${formatTime(at, WHEN)}`} · ${sessions === 1 ? "1 Sitzung" : `${sessions} Sitzungen`}`,
 		restoreUnnamed: "Ein Pi",
 		restoreBack: "Zurück",
 		restoreDone: "Dein Pi wird wiederhergestellt… Diese Seite lädt neu, sobald es bereit ist.",

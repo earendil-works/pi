@@ -14,15 +14,15 @@
 // uploader keeps retrying.
 //
 // What goes up is the whole store, one outbox holding every session's rows (their names, places, access, the notes in
-// them). Secrets go up sealed only: a credential is kept out of the store's plain data (target §15).
-//
-// Its description at the target, what a restore tells this Pi's backup from the others by, is written after its slots
-// and the sessions' (`description.ts`).
+// them). Secrets go up sealed only: a credential is kept out of the store's plain data (target §15). Its description at
+// the target names the machine it runs on, once per run, so a restore lists the backup by it.
 
+import { hostname } from "node:os";
 import {
 	type Context,
 	contribute,
 	type FacetHost,
+	type JsonObject,
 	method,
 	nul,
 	type P4Principal,
@@ -40,8 +40,7 @@ import {
 	type SyncBody,
 	uploadSession,
 } from "@earendil-works/p4/v1/server";
-import { BackupStatus, type Counts } from "./contract.ts";
-import { Description } from "./description.ts";
+import { BackupStatus } from "./contract.ts";
 import { BackupDevice } from "./device.ts";
 import { backupPlugin } from "./plugin.ts";
 import { BackupStore } from "./store.ts";
@@ -52,7 +51,7 @@ import { openOwnersTarget, Uploads } from "./uploads.ts";
 
 /** The server store's backup: where it stands, and one upload now (the relay's, before a session's slot). */
 export const ServerBackup = backupPlugin.local("server", {
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		/**
@@ -61,8 +60,6 @@ export const ServerBackup = backupPlugin.local("server", {
 		status: union([BackupStatus, nul()]),
 		/** Uploads what the target lacks of the server store now, and answers once that try settled, whatever it was. */
 		upload: method(),
-		/** A session's slot went up (the relay's): the description's time moves (see the file's head). */
-		backedUp: method(),
 	},
 });
 
@@ -76,14 +73,6 @@ export function serveServerBackup(host: FacetHost<P4Principal>): void {
 		const targets = self.registry(BackupTargets);
 		const status = self.writable<BackupStatus | null>(null);
 		const files = new NodeExecutionEnv({ cwd: dataDir });
-		/** The owner's target, opened at each use (`openOwnersTarget`). */
-		const open = (ctx: Context) => openOwnersTarget(backup.target.value, targets.value, ctx);
-		const description = new Description(
-			open,
-			() => backup.target.value?.target,
-			() => `server-${device.device.value}`,
-			() => sessionsIn(backup.counts.value),
-		);
 		const uploads = new StoreUploads({
 			store,
 			dir: dataDir,
@@ -97,7 +86,9 @@ export function serveServerBackup(host: FacetHost<P4Principal>): void {
 					store,
 					name,
 					device: device.device.value,
-					remote: new TargetRemote(open, name, description),
+					remote: new TargetRemote((ctx) => openOwnersTarget(backup.target.value, targets.value, ctx), name, {
+						name: MACHINE,
+					}),
 					bookmarks,
 					files,
 					report,
@@ -124,10 +115,6 @@ export function serveServerBackup(host: FacetHost<P4Principal>): void {
 				await uploads.uploader?.uploadNow();
 				return null;
 			},
-			backedUp: async (ctx) => {
-				await description.backedUp(ctx);
-				return null;
-			},
 		};
 	});
 
@@ -145,26 +132,22 @@ export function serveServerBackup(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** How many sessions `counts` holds: every session the backup knows, in whichever state. */
-function sessionsIn(counts: Counts): number {
-	return counts.synced + counts.retrying + counts.paused + counts.stopped;
-}
+/** The machine this server runs on, as its backup names it to a restore: its host name, without `.local`. */
+const MACHINE = hostname().replace(/\.local$/, "");
 
 /**
- * The server store's slots, straight to the owner's target: opened at each slot, as the relay opens it. A slot of the
- * store's own name that went up, or was there already from this Pi (an upload whose answer was lost), moves its
- * description's time (`Description`).
+ * The server store's slots, straight to the owner's target: opened at each slot, as the relay opens it. After its
+ * first slot that went up (or was there already) in this run, it writes the store's description (`description`: the
+ * machine's name), what a restore lists the backup by; a failed write is tried again after the next slot, never
+ * failing the upload.
  */
 class TargetRemote implements SessionSyncUploader {
 	readonly #open: (context: Context) => ReturnType<typeof openOwnersTarget>;
 	readonly #name: string;
-	readonly #description: Description;
+	readonly #description: JsonObject;
+	#described = false;
 
-	constructor(
-		open: (context: Context) => ReturnType<typeof openOwnersTarget>,
-		name: string,
-		description: Description,
-	) {
+	constructor(open: (context: Context) => ReturnType<typeof openOwnersTarget>, name: string, description: JsonObject) {
 		this.#open = open;
 		this.#name = name;
 		this.#description = description;
@@ -180,17 +163,20 @@ class TargetRemote implements SessionSyncUploader {
 		options: { readonly archive?: boolean } = {},
 	): Promise<PutBatchResult> {
 		const target = await this.#open(context);
-		let result: PutBatchResult;
 		try {
-			result = await target.remote.putBatch(sessionId, after, to, target.device, body, context, options);
+			const result = await target.remote.putBatch(sessionId, after, to, target.device, body, context, options);
+			// Only the store's own name: a copy (`<name>.<id>`) is described by the uploader as a copy.
+			if (!this.#described && sessionId === this.#name && (result.type === "created" || result.type === "exists")) {
+				await target.remote.putMeta(sessionId, this.#description, context).then(
+					() => {
+						this.#described = true;
+					},
+					() => {},
+				);
+			}
+			return result;
 		} finally {
 			await target.close(context);
 		}
-		// Only the store's own name: a copy (`<name>.<id>`) is described by the uploader as a copy.
-		const up = result.type === "created" || (result.type === "exists" && result.device === target.device);
-		if (sessionId === this.#name && up) {
-			await this.#description.backedUp(context);
-		}
-		return result;
 	}
 }

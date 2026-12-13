@@ -93,15 +93,15 @@ export const TargetChoice = obj({ type: str({ min: 1, max: 100 }), settings: unk
 export type TargetChoice = Static<typeof TargetChoice>;
 
 /**
- * A Pi's backup at a target, as its owner tells it from the others: the name of the machine it ran on, when it last
- * backed up and how many sessions it held then (each `null` when its description gives none: a backup from before
- * they were written), and its device, which a restore names.
+ * A Pi's backup at a target, as its owner tells it from the others: the name of the machine it ran on (`null` when it
+ * gave none), when it last backed up (`null` when the target kept no time for it: slots from before it did), how many
+ * sessions a restore of it takes, and its device, which a restore names.
  */
 export const PiBackup = obj({
 	device: str(),
 	name: union([str(), nul()]),
 	backedUpAt: union([EpochMs, nul()]),
-	sessions: union([int(), nul()]),
+	sessions: int({ min: 0 }),
 });
 
 /** A Pi's backup at a target. */

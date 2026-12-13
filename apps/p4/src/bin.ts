@@ -631,7 +631,7 @@ type ListedBackup = {
 	readonly device: string;
 	readonly name: string | null;
 	readonly backedUpAt: number | null;
-	readonly sessions: number | null;
+	readonly sessions: number;
 };
 
 /** The backups a `backup-list` answer names, newest first; a refusal fails with its text. */
@@ -647,10 +647,10 @@ function backupsOf(answer: unknown): readonly ListedBackup[] {
  */
 function backupLine({ device, name, backedUpAt, sessions }: ListedBackup): string {
 	const when =
-		backedUpAt === null || sessions === null
+		backedUpAt === null
 			? "last backup not known"
-			: `last backed up ${new Date(backedUpAt).toLocaleString()} · ${sessions === 1 ? "1 session" : `${sessions} sessions`}`;
-	return `${name ?? "A Pi"} · ${when} · ${device}`;
+			: `last backed up ${new Date(backedUpAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
+	return `${name ?? "A Pi"} · ${when} · ${sessions === 1 ? "1 session" : `${sessions} sessions`} · ${device}`;
 }
 
 /** Fails with a backup command's refusal text, if `answer` is one. */

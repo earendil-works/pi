@@ -1,6 +1,6 @@
 // The owner's restore card (`restore-card.tsx`, `RestoreCard`) on page stand-ins: two backups found under one machine's
 // name are told apart by when each last backed up and its sessions, in the order `backupsIn` gives (newest first), no
-// device id shown; a backup whose description has no time says so. The browser twin (`restore-card.test.ts`) shows the
+// device id shown; a backup the target kept no time for says so. The browser twin (`restore-card.test.ts`) shows the
 // card on a fresh Pi's home, at both widths.
 
 import assert from "node:assert/strict";
@@ -85,10 +85,10 @@ it("tells two backups under one machine's name apart by when each last backed up
 	);
 });
 
-it("says a backup's last time is not known where its description has none", async (t) => {
-	const buttons = await choices(t, [{ device: EARLIER, name: null, backedUpAt: null, sessions: null }]);
+it("says a backup's last time is not known where the target kept none", async (t) => {
+	const buttons = await choices(t, [{ device: EARLIER, name: null, backedUpAt: null, sessions: 2 }]);
 	assert.deepEqual(
 		buttons.map((button) => button.textContent),
-		["A Pi · last backup not known"],
+		["A Pi · last backup not known · 2 sessions"],
 	);
 });

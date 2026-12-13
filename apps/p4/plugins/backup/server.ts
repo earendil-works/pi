@@ -111,13 +111,7 @@ export default defineFacet((host) => {
 					return uploads.begin({ session, ...slot }, ctx);
 				},
 				append: (chunk, ctx) => uploads.append({ session, ...chunk }, ctx),
-				finish: async (args, ctx) => {
-					const result = await uploads.finish({ session, ...args }, ctx);
-					// A slot that went up moves when this Pi last backed up, as its description tells a restore. Only a
-					// created one: a body's end answers nothing else for its own slot (a taken slot is answered at `begin`).
-					if (result.type === "created") await server.backedUp(ctx);
-					return result;
-				},
+				finish: (args, ctx) => uploads.finish({ session, ...args }, ctx),
 				abort: (args, ctx) => uploads.abort({ session, ...args }, ctx),
 				describe: (args, ctx) => uploads.describe({ name: session, ...args }, ctx),
 			};
