@@ -1,20 +1,28 @@
 import { existsSync } from "node:fs";
 import { win32 } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLocalPowerShellOperations, createPowerShellTool } from "../src/core/tools/powershell.ts";
 import type * as Shell from "../src/utils/shell.ts";
 import { getPowerShellConfig, POWERSHELL_ARGS } from "../src/utils/shell.ts";
 
-const { shellOverride } = vi.hoisted(() => ({ shellOverride: { path: undefined as string | undefined } }));
+const { shellOverride } = vi.hoisted(() => ({
+	shellOverride: { path: undefined as string | undefined, lookups: 0, failLookups: 0 },
+}));
 
 vi.mock("../src/utils/shell.ts", async (importOriginal) => {
 	const actual = await importOriginal<typeof Shell>();
 	return {
 		...actual,
-		getPowerShellConfig: () =>
-			shellOverride.path
+		getPowerShellConfig: () => {
+			shellOverride.lookups++;
+			if (shellOverride.failLookups > 0) {
+				shellOverride.failLookups--;
+				throw new Error("No PowerShell executable found");
+			}
+			return shellOverride.path
 				? { shell: shellOverride.path, args: [...actual.POWERSHELL_ARGS] }
-				: actual.getPowerShellConfig(),
+				: actual.getPowerShellConfig();
+		},
 	};
 });
 
@@ -36,9 +44,45 @@ function findPowerShell(fileName: "powershell.exe" | "pwsh.exe"): string | undef
 	return candidates.find((candidate) => existsSync(candidate));
 }
 
+// Collecting the tests below already looks PowerShell up (findPowerShell), so each test counts from zero.
+beforeEach(() => {
+	shellOverride.lookups = 0;
+});
+
 afterEach(() => {
 	shellOverride.path = undefined;
+	shellOverride.failLookups = 0;
 	vi.unstubAllEnvs();
+});
+
+describe("powershell resolution", () => {
+	const missingShell = win32.join("Z:\\pi-missing", "pwsh.exe");
+	const execIgnoringFailure = async (operations: ReturnType<typeof createLocalPowerShellOperations>) => {
+		await operations.exec("1", process.cwd(), { onData: () => {} }).catch(() => {});
+	};
+
+	it("resolves PowerShell once per operations instance", async () => {
+		shellOverride.path = missingShell;
+		const operations = createLocalPowerShellOperations();
+		await execIgnoringFailure(operations);
+		await execIgnoringFailure(operations);
+		expect(shellOverride.lookups).toBe(1);
+
+		await execIgnoringFailure(createLocalPowerShellOperations());
+		expect(shellOverride.lookups).toBe(2);
+	});
+
+	it("looks up again after a failed lookup", async () => {
+		shellOverride.path = missingShell;
+		shellOverride.failLookups = 1;
+		const operations = createLocalPowerShellOperations();
+		await expect(operations.exec("1", process.cwd(), { onData: () => {} })).rejects.toThrow(
+			"No PowerShell executable found",
+		);
+		await execIgnoringFailure(operations);
+		await execIgnoringFailure(operations);
+		expect(shellOverride.lookups).toBe(2);
+	});
 });
 
 describe("powershell tool", () => {
