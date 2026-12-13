@@ -87,7 +87,16 @@ import { admin } from "./rungs.ts";
 import type { Selection, Viewer, ViewShape, ViewSpec } from "./selection-spec.ts";
 import type { SummaryReads } from "./summaries.ts";
 import { NO_PARENT, pathOf as pathOfText } from "./tables.ts";
-import { type TargetNamesSource, TargetNamesView } from "./target-names-view.ts";
+import type { TargetThing, TargetWorkspace } from "./target-names.ts";
+import {
+	type AnyTargetNamesView,
+	TARGET_NAMES_ASKS,
+	TARGET_NAMES_PATCHES,
+	type TargetThingsSource,
+	type TargetWorkspacesSource,
+	thingsView,
+	workspacesView,
+} from "./target-names-view.ts";
 import { type AskedSource, type RowKey, RowsSource, type Shows, sorted, ValueSource } from "./world-rows.ts";
 import type { Ref, ViewerState } from "./world-view.ts";
 import { type ViewHold, Views } from "./world-views.ts";
@@ -107,8 +116,6 @@ const WORLD_RENAMES = thingsPlugin.id("world-renames");
 const WORLD_ASKS = thingsPlugin.id("world-asks");
 const WORLD_GROUP_ASKS = thingsPlugin.id("world-group-asks");
 const WORLD_COMPUTES = thingsPlugin.id("world-computes");
-export const TARGET_NAMES_ASKS = thingsPlugin.id("target-names-asks");
-export const TARGET_NAMES_PATCHES = thingsPlugin.id("target-names-patches");
 
 /** What a workspace gives a caller: each thing with an answer, by thing id. */
 export type Answers = Readonly<Record<string, Answer>>;
@@ -384,12 +391,12 @@ export class World {
 	 * places of the things they do: what a line's change at, above or below them reaches), the anchors filed below their
 	 * ancestors, and each one's anchors with the ids anchored there.
 	 */
-	readonly #targetNames = new Set<TargetNamesView>();
-	readonly #targetNamesOf = new Map<PartyKey, Set<TargetNamesView>>();
-	readonly #targetThings = new Map<ThingId, Set<TargetNamesView>>();
-	readonly #targetNamesAt = new Map<WorkspaceId, Set<TargetNamesView>>();
+	readonly #targetNames = new Set<AnyTargetNamesView>();
+	readonly #targetNamesOf = new Map<PartyKey, Set<AnyTargetNamesView>>();
+	readonly #targetThings = new Map<ThingId, Set<AnyTargetNamesView>>();
+	readonly #targetNamesAt = new Map<WorkspaceId, Set<AnyTargetNamesView>>();
 	readonly #targetNamesBelow = new FiledBelow();
-	readonly #targetAnchors = new Map<TargetNamesView, ReadonlyMap<WorkspaceId, readonly RowKey[]>>();
+	readonly #targetAnchors = new Map<AnyTargetNamesView, ReadonlyMap<WorkspaceId, readonly RowKey[]>>();
 	/** The computed lists showing each party (by its key), and the keys each shows: a label routed by key. */
 	readonly #showing = new Map<PartyKey, Set<AskedSource>>();
 	readonly #shown = new Map<AskedSource, Set<PartyKey>>();
@@ -1373,35 +1380,51 @@ export class World {
 	}
 
 	/**
-	 * Attaches one `TargetNames` side for `source` told through `observer` (`target-names-view.ts`): answers its rows
-	 * now, and tells their changes from then on until `detach`; `undefined` once closed. A workspaces side holds its
-	 * asker's paths to presence (its inert rows) while attached.
+	 * Attaches one `TargetNames` workspaces side for `source` told through `observer` (`target-names-view.ts`), holding
+	 * its asker's paths to presence (its inert rows) while attached: answers its rows now, and tells their changes from
+	 * then on until `detach`; `undefined` once closed.
 	 */
-	async attachTargetNames(
-		source: TargetNamesSource,
+	async attachTargetWorkspaces(
+		source: TargetWorkspacesSource,
 		observer: FollowObserver<unknown>,
-	): Promise<FollowAttachment<readonly unknown[]> | undefined> {
+	): Promise<FollowAttachment<readonly TargetWorkspace[]> | undefined> {
 		if (!this.open) return undefined;
-		const { asker } = source;
-		const paths = source.side === "workspaces" ? this.#paths.hold(asker) : undefined;
-		const view = new TargetNamesView(this.listReads(), source, paths, observer);
+		const paths = this.#paths.hold(source.asker);
+		const view = workspacesView(this.listReads(), source, paths, observer);
+		return { value: view.start(), detach: this.#heldTargetNames(view, () => paths.release()) };
+	}
+
+	/** Attaches one `TargetNames` things side (see `attachTargetWorkspaces`). */
+	async attachTargetThings(
+		source: TargetThingsSource,
+		observer: FollowObserver<unknown>,
+	): Promise<FollowAttachment<readonly TargetThing[]> | undefined> {
+		if (!this.open) return undefined;
+		const view = thingsView(this.listReads(), source, observer);
+		for (const thing of source.ids) addTo(this.#targetThings, thing, view);
+		const detach = this.#heldTargetNames(view, () => {
+			for (const thing of source.ids) removeFrom(this.#targetThings, thing, view);
+		});
+		return { value: view.start(), detach };
+	}
+
+	/**
+	 * Files held side `view` (its asker held, filed by their party and at its anchors); answers its detach, which unfiles
+	 * it, then runs `letGo` (what its side holds besides).
+	 */
+	#heldTargetNames(view: AnyTargetNamesView, letGo: () => void): () => void {
+		const { asker } = view;
 		this.#hold(callerKeyOf(asker));
 		this.#targetNames.add(view);
 		addTo(this.#targetNamesOf, partyKey(asker), view);
-		if (source.side === "things") for (const thing of source.ids) addTo(this.#targetThings, thing, view);
-		const rows = view.start();
 		this.#fileTargetNames(view);
 		this.#context.telemetry.metrics?.counter(WORLD_ATTACHES).add(1);
-		return {
-			value: rows,
-			detach: () => {
-				if (!this.#targetNames.delete(view)) return;
-				this.#unfileTargetNames(view);
-				removeFrom(this.#targetNamesOf, partyKey(asker), view);
-				if (source.side === "things") for (const thing of source.ids) removeFrom(this.#targetThings, thing, view);
-				paths?.release();
-				this.#release(callerKeyOf(asker));
-			},
+		return () => {
+			if (!this.#targetNames.delete(view)) return;
+			this.#unfileTargetNames(view);
+			removeFrom(this.#targetNamesOf, partyKey(asker), view);
+			letGo();
+			this.#release(callerKeyOf(asker));
 		};
 	}
 
@@ -1409,12 +1432,12 @@ export class World {
 	 * Files `view` at its anchors now, each filed below its ancestors: the workspaces it asks about (one not there yet
 	 * too: its line's making reaches it), the places of the things it asks about that have one.
 	 */
-	#fileTargetNames(view: TargetNamesView): void {
+	#fileTargetNames(view: AnyTargetNamesView): void {
 		const anchors = new Map<WorkspaceId, RowKey[]>();
-		const { source } = view;
-		if (source.side === "workspaces") for (const workspace of source.ids) anchors.set(workspace, [workspace]);
+		// A workspaces side's ids are workspace ids, a things side's thing ids.
+		if (view.side === "workspaces") for (const id of view.ids) anchors.set(id as WorkspaceId, [id]);
 		else
-			for (const thing of source.ids) {
+			for (const thing of view.ids as readonly ThingId[]) {
 				const place = this.c.places.get({ thing })?.workspace;
 				if (place === undefined) continue;
 				const anchored = anchors.get(place);
@@ -1429,8 +1452,8 @@ export class World {
 	}
 
 	/** Takes `view` out of where it is filed. */
-	#unfileTargetNames(view: TargetNamesView): void {
-		for (const workspace of this.#targetAnchors.get(view)?.keys() ?? []) {
+	#unfileTargetNames(view: AnyTargetNamesView): void {
+		for (const workspace of this.#targetAnchors.get(view)!.keys()) {
 			removeFrom(this.#targetNamesAt, workspace, view);
 			if (!this.#targetNamesAt.has(workspace)) this.#targetNamesBelow.unfile(workspace);
 		}
@@ -1464,8 +1487,8 @@ export class World {
 	 * as (anywhere, its place gone too), their person (groups, owner flag), or a thing a row of their parties is on moved
 	 * (where their path to presence starts).
 	 */
-	#targetNamesWhole(changes: TargetNamesChanges, pending: Pending): ReadonlySet<TargetNamesView> {
-		const whole = new Set<TargetNamesView>();
+	#targetNamesWhole(changes: TargetNamesChanges, pending: Pending): ReadonlySet<AnyTargetNamesView> {
+		const whole = new Set<AnyTargetNamesView>();
 		const ofParty = (party: PartyKey) => {
 			for (const view of this.#readersIn(this.#targetNamesOf, party)) whole.add(view);
 		};
@@ -1479,27 +1502,41 @@ export class World {
 	}
 
 	/**
-	 * The ids a commit patches in the `TargetNames` sides, and the sides to file again: the ids anchored at a line
-	 * renamed, made, gone, moved, made Private or of another kind; below and (a workspaces side's: inert may turn) above
-	 * such a line, from the topmost of the commit's (a line inside a changed subtree is below its top; one filed without
-	 * a line, archived when asked, is that line itself); a thing asked about renamed, made, gone or moved. The sides
-	 * anchored at or below a structural line, or asking about a thing that moved, are filed again.
+	 * The ids a commit patches in the `TargetNames` sides, and the sides to file again: by its lines
+	 * (`#targetNamesByLines`) and by its things (`#targetNamesByThings`).
 	 */
 	#targetNamesPatches(changes: TargetNamesChanges): {
-		readonly patches: ReadonlyMap<TargetNamesView, ReadonlySet<RowKey>>;
-		readonly refiled: ReadonlySet<TargetNamesView>;
+		readonly patches: ReadonlyMap<AnyTargetNamesView, ReadonlySet<RowKey>>;
+		readonly refiled: ReadonlySet<AnyTargetNamesView>;
 	} {
-		const patches = new Map<TargetNamesView, Set<RowKey>>();
-		const refiled = new Set<TargetNamesView>();
+		const patches = new Map<AnyTargetNamesView, Set<RowKey>>();
+		const refiled = new Set<AnyTargetNamesView>();
+		this.#targetNamesByLines(changes.lines, patches, refiled);
+		this.#targetNamesByThings(changes, patches, refiled);
+		return { patches, refiled };
+	}
+
+	/**
+	 * The ids `lines` reach, into `patches`: those anchored at a line renamed, made, gone, moved, made Private or of
+	 * another kind; for such a line whose parent the commit didn't change too, those anchored below it, and a workspaces
+	 * side's above it (inert there may turn). A line whose parent changed in the commit is below that parent, whose pass
+	 * reaches what is below and above it; a line filed without a line of its own (archived when asked) is reached as
+	 * itself. The sides anchored at or below a structural line go into `refiled`.
+	 */
+	#targetNamesByLines(
+		lines: TargetNamesChanges["lines"],
+		patches: Map<AnyTargetNamesView, Set<RowKey>>,
+		refiled: Set<AnyTargetNamesView>,
+	): void {
 		const patchAt = (workspace: WorkspaceId, workspacesOnly: boolean) => {
 			for (const view of this.#targetNamesAt.get(workspace) ?? []) {
-				if (workspacesOnly && view.source.side !== "workspaces") continue;
+				if (workspacesOnly && view.side !== "workspaces") continue;
 				for (const key of this.#targetAnchors.get(view)!.get(workspace)!) addTo(patches, view, key);
 			}
 		};
-		const structural = changes.lines.filter(({ before, after }) => placesChange(before, after) === "structure");
+		const structural = lines.filter(({ before, after }) => placesChange(before, after) === "structure");
 		const changed = new Set(structural.map(({ before, after }) => (after ?? before)!.workspace));
-		for (const { before, after } of changes.lines)
+		for (const { before, after } of lines)
 			if (placesChange(before, after) === "name") patchAt(after!.workspace, false);
 		for (const { before, after } of structural) {
 			const workspace = (after ?? before)!.workspace;
@@ -1515,6 +1552,17 @@ export class World {
 				for (const at of pathOfText(line.pathText)) if (at !== workspace) patchAt(at, true);
 			}
 		}
+	}
+
+	/**
+	 * The ids a commit's things reach, into `patches`: a thing asked about renamed, made or gone, or its place made, moved
+	 * or gone; the sides asking about a thing whose place moved go into `refiled`.
+	 */
+	#targetNamesByThings(
+		changes: TargetNamesChanges,
+		patches: Map<AnyTargetNamesView, Set<RowKey>>,
+		refiled: Set<AnyTargetNamesView>,
+	): void {
 		const things = new Set<ThingId>();
 		for (const { before, after } of changes.things)
 			if (before === undefined || after === undefined || before.name !== after.name)
@@ -1526,11 +1574,10 @@ export class World {
 			for (const view of this.#targetThings.get(thing) ?? []) refiled.add(view);
 		}
 		for (const thing of things) for (const view of this.#targetThings.get(thing) ?? []) addTo(patches, view, thing);
-		return { patches, refiled };
 	}
 
 	/** Asks `TargetNames` side `view` again whole (counted: `TARGET_NAMES_ASKS`), unless its holder let go of it. */
-	#askTargetWhole(view: TargetNamesView): void {
+	#askTargetWhole(view: AnyTargetNamesView): void {
 		if (!this.#targetNames.has(view)) return;
 		this.#context.telemetry.metrics?.counter(TARGET_NAMES_ASKS).add(1);
 		view.askAll(this.#context);
@@ -1947,7 +1994,7 @@ export class World {
 		};
 		for (const [thing, given] of access.things)
 			put(thing, rules.thingAnswer(view.workspace, thing, given, depths, who));
-		if (access.own !== undefined) put(access.own, rules.ownAnswer(view.workspace, access, who, view));
+		if (access.own !== undefined) put(access.own, rules.ownAnswer(view.workspace, access.own, who, view));
 		return same && size === Object.keys(last).length ? last : answers;
 	}
 

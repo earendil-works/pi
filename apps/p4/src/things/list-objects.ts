@@ -80,7 +80,6 @@ import {
 	type TargetWorkspace,
 	TargetWorkspaceOrder,
 } from "./target-names.ts";
-import type { TargetNamesSource } from "./target-names-view.ts";
 import { PlacedAnswer, ThingPlace } from "./thing-place.ts";
 
 /** How many rows a paged list's first page and each `more` take (target §14: a page of 50). */
@@ -422,26 +421,35 @@ function serveTargetNames(host: FacetHost<P4Principal>): void {
 		self.retryOn(handles);
 		// The admission lets in persons and agents only.
 		const asker = callerOfKey(caller) as PathAsker;
-		const side = <T extends JsonValue>(source: TargetNamesSource): OrderedRows<T> =>
-			self.ordered<T>((observer, ctx) =>
-				source.ids.length === 0
-					? Promise.resolve({ value: [], detach: () => {} })
+		// The ids the caller sent: each read by key, so an id of no workspace or thing has no row.
+		const workspaceIds = idsOfText(workspaces) as readonly WorkspaceId[];
+		const thingIds = idsOfText(things) as readonly ThingId[];
+		return {
+			workspaces: self.ordered<TargetWorkspace>((observer, ctx) =>
+				workspaceIds.length === 0
+					? NO_ROWS
 					: attachToWorld(
 							handles,
-							// A side's rows are of its side's row schema.
+							// Told arrays are never changed (each change tells a new one).
 							async (handle) =>
-								(await handle.targetNames(source, observer, ctx)) as FollowAttachment<T[]> | undefined,
+								(await handle.targetWorkspaces({ asker, ids: workspaceIds }, observer, ctx)) as
+									| FollowAttachment<TargetWorkspace[]>
+									| undefined,
 							ctx,
 						),
-			);
-		return {
-			// The ids the caller sent: each read by key, so an id of no workspace or thing has no row.
-			workspaces: side<TargetWorkspace>({
-				side: "workspaces",
-				asker,
-				ids: idsOfText(workspaces) as readonly WorkspaceId[],
-			}),
-			things: side<TargetThing>({ side: "things", asker, ids: idsOfText(things) as readonly ThingId[] }),
+			),
+			things: self.ordered<TargetThing>((observer, ctx) =>
+				thingIds.length === 0
+					? NO_ROWS
+					: attachToWorld(
+							handles,
+							async (handle) =>
+								(await handle.targetThings({ asker, ids: thingIds }, observer, ctx)) as
+									| FollowAttachment<TargetThing[]>
+									| undefined,
+							ctx,
+						),
+			),
 		};
 	});
 	host.serve(
@@ -462,6 +470,9 @@ function serveTargetNames(host: FacetHost<P4Principal>): void {
 		},
 	);
 }
+
+/** A side asking no id: no rows, nothing attached. */
+const NO_ROWS = Promise.resolve({ value: [], detach: () => {} });
 
 /** A `TargetNames` chunk of more ids than `TARGET_NAMES_CHUNK` (the page's hook never sends one). */
 const TOO_MANY: Admission<never> = deny(

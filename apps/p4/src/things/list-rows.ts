@@ -91,7 +91,7 @@ export function hereOf(r: ListReads, workspace: WorkspaceId, caller: Caller): He
 /** `hereOf` for a caller read already as `who`. */
 export function hereAs(r: ListReads, workspace: WorkspaceId, who: Who): Here | undefined {
 	const access = r.rules.accessOf(workspace);
-	const own = r.rules.ownAnswer(workspace, access, who);
+	const own = r.rules.ownAnswer(workspace, access.own, who);
 	if (own === undefined) return undefined;
 	return { workspace, access, who, own, depths: r.rules.depths(workspace) };
 }

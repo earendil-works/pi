@@ -4,8 +4,8 @@
 // (present, or inert on their way to where they are present: named, never opened); a thing where `ThingPlace` admits
 // them, at the place it lives. Every other id is left out, one way for every case (missing, archived, not let in), so
 // it is no existence oracle. One object per chunk of ids (`TARGET_NAMES_CHUNK`): the page's hook (`useTargetNames`,
-// `lists-page.ts`) splits what it asks for, so a list that loads more keeps its earlier chunks. Served by the things
-// layer's World (`target-names-view.ts`, `list-objects.ts`).
+// `lists-page.ts`) keeps each id in its chunk until it leaves (`target-chunks.ts`), so a list that changes asks only for
+// what changed. Served by the things layer's World (`target-names-view.ts`, `list-objects.ts`).
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
 
@@ -63,8 +63,9 @@ export const TargetThingOrder = ordered(TargetThing, { key: ["thing"] });
  * The workspaces of `workspaces` and the things of `things` the caller may hold, each by its id (`TargetWorkspace`,
  * `TargetThing`), whole and live: a rename, a role given or taken, a move, an archive or a restore changes the rows of
  * the ids it touches. Each param is the ids of one chunk, sorted and deduped, joined by `,` (`""`: none; at most
- * `TARGET_NAMES_CHUNK` ids, `TARGET_NAMES_TEXT` characters: more is refused); `targetNamesParams` makes them. For a
- * person or a session's agents, whoever they are (their principal, never a param).
+ * `TARGET_NAMES_CHUNK` ids within `TARGET_NAMES_TEXT` characters: a longer text fails the params check, more ids are
+ * refused with `targetNamesTooMany`); `useTargetNames` makes them (`target-chunks.ts`). For a person or a session's
+ * agents, whoever they are (their principal, never a param).
  */
 export const TargetNames = thingsPlugin.remote("target-names", {
 	version: 1,
@@ -74,12 +75,7 @@ export const TargetNames = thingsPlugin.remote("target-names", {
 	state: { workspaces: listOf(TargetWorkspace), things: listOf(TargetThing) },
 });
 
-/** One side's ids as a `TargetNames` param: sorted, deduped, joined (`""`: none). */
-export function joinedIds(ids: readonly string[]): string {
-	return [...new Set(ids)].sort().join(",");
-}
-
-/** A `TargetNames` param's ids (each once, as `joinedIds` makes them; `""`: none). */
+/** A `TargetNames` param's ids (each once; `""`: none). */
 export function idsOfText(text: string): readonly string[] {
 	return text === "" ? [] : [...new Set(text.split(","))];
 }

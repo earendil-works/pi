@@ -87,7 +87,8 @@ import type { PathAsker } from "./presence-paths.ts";
 import type { RolePlacesSource } from "./role-places.ts";
 import { Role, Rung } from "./rungs.ts";
 import type { Selection } from "./selection-spec.ts";
-import type { TargetNamesSource } from "./target-names-view.ts";
+import type { TargetThing, TargetWorkspace } from "./target-names.ts";
+import type { TargetThingsSource, TargetWorkspacesSource } from "./target-names-view.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 import type { Attachment, ChildrenSource, GroupAttachment, ViewSource } from "./world.ts";
 import type { Ref } from "./world-view.ts";
@@ -944,14 +945,20 @@ export type AccessHandle = {
 		context: Context,
 	): Promise<FollowAttachment<readonly RolePlaceRow[]> | undefined>;
 	/**
-	 * Attaches to one `TargetNames` side (`source`: its chunk's workspace or thing ids, for whom; the World's view of
+	 * Attaches to one `TargetNames` workspaces side (`source`: its chunk's workspace ids, for whom; the World's view of
 	 * them, `target-names-view.ts`), its rows by key; `undefined` once ended.
 	 */
-	targetNames(
-		source: TargetNamesSource,
+	targetWorkspaces(
+		source: TargetWorkspacesSource,
 		observer: FollowObserver<unknown>,
 		context: Context,
-	): Promise<FollowAttachment<readonly unknown[]> | undefined>;
+	): Promise<FollowAttachment<readonly TargetWorkspace[]> | undefined>;
+	/** Attaches to one `TargetNames` things side (see `targetWorkspaces`). */
+	targetThings(
+		source: TargetThingsSource,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<readonly TargetThing[]> | undefined>;
 	/**
 	 * Attaches to whether `workspace` is on a path to where `asker` is present (`Workspace`'s inert admission);
 	 * `undefined` once ended.

@@ -76,6 +76,7 @@ import {
 	useScreenId,
 	useSelection,
 	useSheet,
+	useTargetNames,
 	useThing,
 	useThingAs,
 	useThingFaces,
@@ -271,6 +272,8 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useSessionSide: () => useSessionSide(),
 	useSheet: () => useSheet(),
 	useStoredGrid: () => useStoredGrid("p4-test-hooks-probe.identity", GRID),
+	// A new array of the same ids each render: the same answer.
+	useTargetNames: ({ w, t }) => useTargetNames({ workspaces: [w], things: [t] }),
 	useThing: ({ w, t }) => useThing(BellKind, w, t as IdOf<typeof BellKind>, NO_READ),
 	useThingAs: ({ w, box }) => useThingAs(GaugeV2, w, box as IdOf<typeof GaugeV2>, NO_READ),
 	useThingFaces: () => useThingFaces(),

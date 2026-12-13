@@ -307,7 +307,7 @@ export class AccessRules implements Asks {
 	answer(workspace: WorkspaceId, thing: ThingOrWorkspaceId, caller: Caller): Answer | undefined {
 		const who = this.who(caller);
 		const access = this.accessOf(workspace);
-		if (access.own === thing) return this.ownAnswer(workspace, access, who);
+		if (access.own === thing) return this.ownAnswer(workspace, access.own, who);
 		// Not the workspace's own: a thing's id.
 		const id = asThing(thing);
 		const given = access.things.get(id);
@@ -362,26 +362,34 @@ export class AccessRules implements Asks {
 
 	/**
 	 * `who`'s role on workspace `workspace` itself, where they are present there (target §8: presence is a role):
-	 * `undefined` where they have none, or the workspace gives nothing (`access`, what it has available: none where it
-	 * doesn't exist or a line above is cut). The
-	 * one presence rule of every reader of a workspace's own answer (`ownAnswer`: `Gives`, `Workspace`'s admission) and
-	 * of a `TargetNames` row (`target-names-view.ts`).
+	 * `undefined` where they have none, or the workspace gives nothing (`own`, the id of what has it available: what it
+	 * has available names it only while its line and every line above it are live, `WorkspaceAccess.own`, or by keyed
+	 * reads `liveOwn`). The one presence rule of every reader of a workspace's own answer (`ownAnswer`: `Gives`,
+	 * `Workspace`'s admission) and of a `TargetNames` row (`target-names-view.ts`).
 	 */
-	ownRole(workspace: WorkspaceId, access: WorkspaceAccess, who: Who): RoleAnswer | undefined {
-		if (access.own !== workspace) return undefined;
+	ownRole(workspace: WorkspaceId, own: WorkspaceId | undefined, who: Who): RoleAnswer | undefined {
+		if (own !== workspace) return undefined;
 		const role = this.roleAt(who, workspace);
 		return role.role === "none" ? undefined : role;
 	}
 
 	/**
-	 * The answer `who` gets on workspace `workspace` itself (target §8), given what it has available (`access`):
-	 * `undefined` where they aren't present (`ownRole`);
-	 * else the `Workspace` ticks their rung has (the internal ones apart: `present` for everyone present, `make` while
+	 * `workspace` while its line and every line above it are live (a cut line gives nothing below it), else `undefined`:
+	 * what its `WorkspaceAccess.own` is, by keyed reads of the lines (O(depth)), with nothing of what it has available
+	 * read (a by-id row of a workspace holding many things reads none of them).
+	 */
+	liveOwn(workspace: WorkspaceId): WorkspaceId | undefined {
+		return this.walkOf(workspace) === undefined ? undefined : workspace;
+	}
+
+	/**
+	 * The answer `who` gets on workspace `workspace` itself (target §8), given its `WorkspaceAccess.own` (`own`):
+	 * `undefined` where they aren't present (`ownRole`); else the `Workspace` ticks their rung has (the internal ones apart: `present` for everyone present, `make` while
 	 * `makes` offers anything), the workspaces above it they are present in (item 96), and what they may make there
 	 * (reused from `memo` while its basis stands).
 	 */
-	ownAnswer(workspace: WorkspaceId, access: WorkspaceAccess, who: Who, memo?: MakesMemo): Answer | undefined {
-		const role = this.ownRole(workspace, access, who);
+	ownAnswer(workspace: WorkspaceId, own: WorkspaceId | undefined, who: Who, memo?: MakesMemo): Answer | undefined {
+		const role = this.ownRole(workspace, own, who);
 		if (role === undefined) return undefined;
 		const line = this.#line(workspace)!;
 		const makes = this.#makes(workspace, line.kind, role.role, who.audience, memo);

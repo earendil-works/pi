@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, it, type TestContext } from "node:test
 import {
 	BACKGROUND_CONTEXT as context,
 	type FollowObserver,
+	isChordError,
 	type P4Principal,
 	type Party,
 	type Reference,
@@ -20,17 +21,18 @@ import {
 	TargetNames,
 	type TargetThing,
 	type TargetWorkspace,
+	ThingPlace,
 	until,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids, within } from "@earendil-works/p4/v1/testing";
+import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { managedByKey, partyKey, sourceKey } from "../../src/things/contract.ts";
 import type { PathAsker } from "../../src/things/presence-paths.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { TARGET_NAMES_ASKS, TARGET_NAMES_PATCHES } from "../../src/things/world.ts";
-import { TestArea } from "./kinds.ts";
+import { TARGET_NAMES_ASKS, TARGET_NAMES_PATCHES } from "../../src/things/target-names-view.ts";
+import { Board, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 import { probe } from "./world-probe.ts";
 
@@ -82,17 +84,14 @@ async function names(t: TestContext, tree: readonly [string, string][]) {
 		p.write((tx) => tx.delete(p.tables.roles, { at: id(at), partyKey: partyKey(party) }));
 	async function held(workspaces: readonly string[], asker: PathAsker = ADA) {
 		const kept = keeper<readonly TargetWorkspace[]>();
-		const attached = (await p.world.attachTargetNames(
-			{ side: "workspaces", asker, ids: workspaces.map(id) },
-			kept.observer,
-		))!;
+		const attached = (await p.world.attachTargetWorkspaces({ asker, ids: workspaces.map(id) }, kept.observer))!;
 		kept.set(attached.value as readonly TargetWorkspace[]);
 		return { rows: () => kept.last()!.map(shownWorkspace).sort(), raw: () => kept.last()!, detach: attached.detach };
 	}
 	async function heldThings(things: readonly string[], asker: PathAsker = ADA) {
 		const kept = keeper<readonly TargetThing[]>();
-		const attached = (await p.world.attachTargetNames(
-			{ side: "things", asker, ids: things.map((thing) => ids.thing(thing)) },
+		const attached = (await p.world.attachTargetThings(
+			{ asker, ids: things.map((thing) => ids.thing(thing)) },
 			kept.observer,
 		))!;
 		kept.set(attached.value as readonly TargetThing[]);
@@ -101,10 +100,7 @@ async function names(t: TestContext, tree: readonly [string, string][]) {
 	/** What a side answers now in a fresh World over the same caches (nothing it files shared with the held ones). */
 	async function fresh(workspaces: readonly string[], asker: PathAsker = ADA) {
 		const made = p.fresh();
-		const attached = (await made.attachTargetNames(
-			{ side: "workspaces", asker, ids: workspaces.map(id) },
-			keeper().observer,
-		))!;
+		const attached = (await made.attachTargetWorkspaces({ asker, ids: workspaces.map(id) }, keeper().observer))!;
 		const rows = (attached.value as readonly TargetWorkspace[]).map(shownWorkspace).sort();
 		attached.detach();
 		made.close();
@@ -198,10 +194,10 @@ describe("TargetNames' rows", () => {
 		view.detach();
 	});
 
-	it("are one per id, whatever the ids' order or repeats", async (t) => {
+	it("are one per id, whatever the ids' order", async (t) => {
 		const p = await names(t, [["p", "pi"]]);
 		await p.role("p", ADA, "viewer");
-		assert.deepEqual(await p.fresh(["p", "pi", "p", "p"]), ["p=p", "pi=pi (inert)"]);
+		assert.deepEqual(await p.fresh(["pi", "p"]), ["p=p", "pi=pi (inert)"]);
 		assert.deepEqual(await p.fresh([]), []);
 	});
 });
@@ -357,6 +353,41 @@ describe("TargetNames, held", () => {
 		view.detach();
 	});
 
+	// Astra, round 1: a by-id row read every thing in its workspace (what it has available) to find it live.
+	it("reads a workspace's lines alone, none of what it holds: 100 boards, none read on attach or rename", async (t) => {
+		const p = await names(t, [["leaf", "pi"]]);
+		await p.role("pi", ADA, "viewer");
+		await p.write((tx) => {
+			for (let at = 0; at < 100; at++) p.put.board(tx, ids.thing(`b${at}`), id("leaf"));
+		});
+		let reads = 0;
+		const index = p.caches.places.index("here");
+		const get = index.get.bind(index);
+		t.mock.method(index, "get", (workspace: WorkspaceId) => {
+			const found = get(workspace);
+			if (workspace !== id("leaf")) return found;
+			return {
+				get size() {
+					return found.size;
+				},
+				*values() {
+					for (const row of found.values()) {
+						reads++;
+						yield row;
+					}
+				},
+			};
+		});
+		const view = await p.held(["leaf"]);
+		assert.deepEqual(view.rows(), ["leaf=leaf"]);
+		const attached = reads;
+		reads = 0;
+		await p.write((tx) => tx.update(p.tables.workspaces, { workspace: id("leaf") }, { name: "Leaf" }));
+		assert.deepEqual(view.rows(), ["leaf=Leaf"]);
+		assert.deepEqual({ attached, renamed: reads }, { attached: 0, renamed: 0 }, "no thing of the leaf read");
+		view.detach();
+	});
+
 	it("asks nothing for a commit that reaches none of its ids", async (t) => {
 		const p = await names(t, [
 			["p", "pi"],
@@ -425,10 +456,11 @@ describe("TargetNames, the object", () => {
 			context,
 		);
 		const asked = [pi, p, q, x];
-		const params = { workspaces: [...asked].sort().join(","), things: "" };
+		// A text naming an id twice, unsorted: one row per id all the same (the ids are read once each).
+		const params = { workspaces: [...asked, q].join(","), things: "" };
 		await w.host.root(
 			async (ctx) => {
-				const ref = await ctx.get(TargetNames, params, { readyTimeout: 500 });
+				const ref = await ctx.get(TargetNames, params);
 				(await ref.workspaces.watch(ctx)).start(async () => {});
 				await until(ref.workspaces, (list) => list !== undefined, within("the names", ctx));
 				const rows = () =>
@@ -438,7 +470,7 @@ describe("TargetNames, the object", () => {
 				// The same ids held as `Workspace`: admitted (present with `present`, inert without), or denied.
 				const holds: string[] = [];
 				for (const workspace of asked) {
-					const held = await ctx.get(Workspace, { workspace }, { readyTimeout: 500 }).catch(() => undefined);
+					const held = await admittedOrDenied(ctx.get(Workspace, { workspace }));
 					if (held !== undefined)
 						holds.push(`${held.info.value.name}${held.info.value.present ? "" : " (inert)"}`);
 				}
@@ -460,16 +492,67 @@ describe("TargetNames, the object", () => {
 		const tooMany = { workspaces: Array.from({ length: 51 }, (_, n) => `w${n}`).join(","), things: "" };
 		await w.host.root(
 			async (ctx) => {
-				await assert.rejects(
-					ctx.get(TargetNames, tooMany, { readyTimeout: 500 }),
-					"a chunk past its bound refused",
-				);
+				// A chunk past its bound refused, with its own words.
+				await refused(ctx.get(TargetNames, tooMany), "forbidden", "targetNamesTooMany");
 			},
 			context,
 			{ principal },
 		);
 		await w.host.root(async (ctx) => {
-			await assert.rejects(ctx.get(TargetNames, params, { readyTimeout: 500 }), "the server refused");
+			// The server refused: it holds no names of a person's or an agent's.
+			await refused(ctx.get(TargetNames, params), "forbidden", "notGiven");
 		}, context);
 	});
+
+	// Astra, round 1: the object's worker side and things side, checked against the holds they stand for.
+	it("names both sides as Workspace and ThingPlace admit an owner and a session's agents", async () => {
+		const team = await plain(pi, "Team");
+		const thing = await store.make({ kind: Board.name, workspace: team, name: "Sketch", input: {}, by: BY }, context);
+		const session = ids.session("s1");
+		await store.setRole(
+			{ workspace: team, party: { kind: "agent", session }, role: "viewer", source: BY, by: BY },
+			context,
+		);
+		const owner = await store.machineOwner({}, context);
+		const principals: P4Principal[] = [
+			{ kind: "person", person: owner.person, name: "Ann" },
+			{ kind: "worker", session },
+		];
+		for (const principal of principals)
+			await w.host.root(
+				async (ctx) => {
+					const place = await ctx.get(Workspace, { workspace: team });
+					const board = await ctx.get(ThingPlace, { thing });
+					const names = await ctx.get(TargetNames, { workspaces: team, things: thing });
+					const rows = await until(
+						names.workspaces,
+						(list) => list !== undefined,
+						within("the workspace rows", ctx),
+					);
+					const things = await until(names.things, (list) => list !== undefined, within("the thing rows", ctx));
+					assert.deepEqual(
+						rows!.rows.map((row) => [row.workspace, row.present, row.name]),
+						[[team, place.info.value.present, place.info.value.name]],
+						`${principal.kind}: the workspace as Workspace admits`,
+					);
+					assert.deepEqual(
+						things!.rows.map((row) => [row.workspace, row.thing, row.name]),
+						[[board.workspace.value, thing, "Sketch"]],
+						`${principal.kind}: the thing as ThingPlace admits`,
+					);
+				},
+				context,
+				{ principal },
+			);
+	});
 });
+
+/** A hold's reference once admitted, `undefined` when it is denied (`forbidden`); any other failure thrown. */
+async function admittedOrDenied<T>(hold: Promise<T>): Promise<T | undefined> {
+	try {
+		return await hold;
+	} catch (error) {
+		if (isChordError(error) && error.code === "forbidden") return undefined;
+		throw error;
+	}
+}

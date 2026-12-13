@@ -58,7 +58,8 @@ import {
 } from "./lists.ts";
 import { Locate, type LocateAnswer, NOT_ASKED } from "./locate.ts";
 import type { Selection, SelectionRow } from "./selection-spec.ts";
-import { joinedIds, TARGET_NAMES_CHUNK, TargetNames, type TargetThing, type TargetWorkspace } from "./target-names.ts";
+import { type ChunkState, TargetChunks } from "./target-chunks.ts";
+import { TargetNames, type TargetThing, type TargetWorkspace } from "./target-names.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /** A whole list as a hook answers it: loading, denied, failed (the host refused the hold), or ready with every row. */
@@ -279,68 +280,112 @@ export type TargetNamesAnswer = {
 /**
  * The workspaces of `asked.workspaces` and the things of `asked.things` the caller may hold, by id (`TargetNames`):
  * each workspace's kind, name and whether they are present there (else inert: named, never opened); each thing's
- * place, kind and name. Live and whole. The ids are held in chunks of `TARGET_NAMES_CHUNK`, in the order given, one
- * object each, shared with every reader of the same chunk: ids added at the end add a chunk and leave the others as
- * they are (a list that loads more asks for its new page only), a change rebuilds the chunks it touches. The same
- * answer while nothing changed.
+ * place, kind and name. Live and whole. The ids are held in chunks of up to `TARGET_NAMES_CHUNK`, one object each
+ * (`target-chunks.ts`): an id keeps its chunk until it leaves, new ids fill free room first, order means nothing, the
+ * count stays near `ceil(n / 50)`. A chunk whose ids change is a new object, and its old one is kept until the new one
+ * has answered (make-before-break): its ids keep their names meanwhile, from a live hold. A caller may pass a new array
+ * each render; the same ids, one by one, change nothing. The same answer while nothing changed.
  */
 export function useTargetNames(asked: {
 	readonly workspaces?: readonly WorkspaceId[];
 	readonly things?: readonly ThingId[];
 }): TargetNamesAnswer {
-	const params = useChunks(asked.workspaces ?? NO_IDS, asked.things ?? NO_IDS);
-	const holds = useHeldEach(TargetNames, params, TARGET_NAMES_READ);
-	return useMemo(() => targetNamesOf(holds), [holds]);
+	const sides = useRef<Sides | undefined>(undefined);
+	sides.current ??= { workspaces: new TargetChunks(), things: new TargetChunks() };
+	const { workspaces, things } = sides.current;
+	workspaces.update(asked.workspaces ?? NO_IDS);
+	things.update(asked.things ?? NO_IDS);
+	const workspaceHolds = useChunkHolds(workspaces, WORKSPACES);
+	const thingHolds = useChunkHolds(things, THINGS);
+	return useMemo(() => {
+		const shownWorkspaces = shown(workspaces, workspaceHolds, (data) => data.workspaces.rows, rowWorkspace);
+		const shownThings = shown(things, thingHolds, (data) => data.things.rows, rowThing);
+		return {
+			loading: shownWorkspaces.loading || shownThings.loading,
+			workspaces: shownWorkspaces.rows,
+			things: shownThings.rows,
+		};
+	}, [workspaceHolds, thingHolds, workspaces, things]);
 }
 
-/** What `useTargetNames`' holds read: both sides. */
-const TARGET_NAMES_READ = ["workspaces", "things"] as const;
+/** One `useTargetNames` call's chunks, per side. */
+type Sides = { readonly workspaces: TargetChunks; readonly things: TargetChunks };
+
+/** A side of `TargetNames`: how its chunks' params are made, and what its holds read. */
+type Side = {
+	readonly params: (text: string) => ParamsOf<typeof TargetNames>;
+	readonly read: readonly ["workspaces"] | readonly ["things"];
+};
+
+const WORKSPACES: Side = { params: (text) => ({ workspaces: text, things: "" }), read: ["workspaces"] };
+const THINGS: Side = { params: (text) => ({ workspaces: "", things: text }), read: ["things"] };
+
+/** A `TargetNames` chunk's hold, as `useTargetNames` reads it. */
+type NamesHold = Hold<typeof TargetNames, readonly ["workspaces"] | readonly ["things"]>;
+
+/** What a ready chunk's hold has (of the side it reads). */
+type NamesData = Extract<NamesHold, { readonly kind: "ready" }>["held"]["data"];
 
 /** No ids asked. */
 const NO_IDS: readonly never[] = [];
 
-/** The ids a `useTargetNames` call asked for last, and their chunks' params. */
-type Chunked = {
-	readonly workspaces: readonly WorkspaceId[];
-	readonly things: readonly ThingId[];
-	readonly params: readonly ParamsOf<typeof TargetNames>[];
-};
+/**
+ * The holds of one side's chunks, current and retiring, by their text; once a replacement has settled, the object it
+ * replaced goes (its key leaves the holds, and `useHeldEach` gives back only that one).
+ */
+function useChunkHolds(chunks: TargetChunks, side: Side): ReadonlyMap<string, NamesHold> {
+	const { current, retiring } = chunks;
+	const texts = useMemo(() => [...current, ...retiring], [current, retiring]);
+	const params = useMemo(() => texts.map(side.params), [texts, side]);
+	const holds: readonly NamesHold[] = useHeldEach(TargetNames, params, side.read);
+	const byText = useMemo(() => new Map(texts.map((text, at) => [text, holds[at]!])), [texts, holds]);
+	const [, released] = useState(0);
+	useEffect(() => {
+		if (chunks.release((text) => stateOf(byText.get(text)))) released((n) => n + 1);
+	}, [chunks, byText]);
+	return byText;
+}
+
+/** Where a chunk's hold stands, as the chunks read it (none yet: loading). */
+function stateOf(hold: NamesHold | undefined): ChunkState {
+	if (hold === undefined || hold.kind === "loading") return "loading";
+	return hold.kind === "ready" ? "ready" : "settled";
+}
+
+/** A workspace row's id. */
+const rowWorkspace = (row: TargetWorkspace): WorkspaceId => row.workspace;
+
+/** A thing row's id. */
+const rowThing = (row: TargetThing): ThingId => row.thing;
 
 /**
- * The chunks' params of `workspaces` and `things`, made again only when the ids differ, one by one, from the last
- * call's (a caller may pass a new array each render): one params per `TARGET_NAMES_CHUNK` ids in the order given,
- * each side apart.
+ * One side's rows by id, and whether one of its chunks still loads: each id's row from its chunk's object once that
+ * answered (none: not the caller's to see), else from a retiring object that held it and is ready (make-before-break).
  */
-function useChunks(workspaces: readonly WorkspaceId[], things: readonly ThingId[]): Chunked["params"] {
-	const kept = useRef<Chunked | undefined>(undefined);
-	const last = kept.current;
-	if (last !== undefined && sameIds(last.workspaces, workspaces) && sameIds(last.things, things)) return last.params;
-	const params: ParamsOf<typeof TargetNames>[] = [];
-	for (let at = 0; at < workspaces.length; at += TARGET_NAMES_CHUNK)
-		params.push({ workspaces: joinedIds(workspaces.slice(at, at + TARGET_NAMES_CHUNK)), things: "" });
-	for (let at = 0; at < things.length; at += TARGET_NAMES_CHUNK)
-		params.push({ workspaces: "", things: joinedIds(things.slice(at, at + TARGET_NAMES_CHUNK)) });
-	kept.current = { workspaces, things, params };
-	return params;
-}
-
-/** Whether `a` and `b` hold the same ids in the same order. */
-function sameIds(a: readonly string[], b: readonly string[]): boolean {
-	return a === b || (a.length === b.length && a.every((id, at) => id === b[at]));
-}
-
-/** The rows of the chunks' holds `holds` by id, and whether one still loads (a refused one names nothing). */
-function targetNamesOf(holds: readonly Hold<typeof TargetNames, typeof TARGET_NAMES_READ>[]): TargetNamesAnswer {
-	let loading = false;
-	const workspaces = new Map<WorkspaceId, TargetWorkspace>();
-	const things = new Map<ThingId, TargetThing>();
-	for (const hold of holds) {
-		if (hold.kind === "loading") loading = true;
-		if (hold.kind !== "ready") continue;
-		for (const row of hold.held.data.workspaces.rows) workspaces.set(row.workspace, row);
-		for (const row of hold.held.data.things.rows) things.set(row.thing, row);
+function shown<K extends string, R>(
+	chunks: TargetChunks,
+	byText: ReadonlyMap<string, NamesHold>,
+	rowsOf: (data: NamesData) => readonly R[],
+	idOf: (row: R) => K,
+): { readonly loading: boolean; readonly rows: ReadonlyMap<K, R> } {
+	const rows = new Map<K, R>();
+	const settled = (text: string) => stateOf(byText.get(text)) !== "loading";
+	for (const text of chunks.retiring) {
+		const hold = byText.get(text);
+		if (hold?.kind !== "ready") continue;
+		for (const row of rowsOf(hold.held.data)) {
+			const at = chunks.chunkOf(idOf(row));
+			if (at !== undefined && !settled(at)) rows.set(idOf(row), row);
+		}
 	}
-	return { loading, workspaces, things };
+	let loading = false;
+	for (const text of chunks.current) {
+		const hold = byText.get(text);
+		if (hold === undefined || hold.kind === "loading") loading = true;
+		if (hold?.kind !== "ready") continue;
+		for (const row of rowsOf(hold.held.data)) rows.set(idOf(row), row);
+	}
+	return { loading, rows };
 }
 
 /** A paged list's screen: the caller's `screen`, else the history entry's (`useScreenId`, asked either way: a hook). */
