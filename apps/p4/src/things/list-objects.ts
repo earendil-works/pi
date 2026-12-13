@@ -71,6 +71,16 @@ import { messages } from "./messages.ts";
 import { admitOwner } from "./owner-access.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker } from "./presence-paths.ts";
+import {
+	idsOfText,
+	TARGET_NAMES_CHUNK,
+	TargetNames,
+	type TargetThing,
+	TargetThingOrder,
+	type TargetWorkspace,
+	TargetWorkspaceOrder,
+} from "./target-names.ts";
+import type { TargetNamesSource } from "./target-names-view.ts";
 import { PlacedAnswer, ThingPlace } from "./thing-place.ts";
 
 /** How many rows a paged list's first page and each `more` take (target §14: a page of 50). */
@@ -149,10 +159,18 @@ const RolePlaceRows = thingsPlugin.local("role-place-rows", {
 	members: { rows: RolePlaceRowOrder },
 });
 
+/** The workspaces and things of one `TargetNames` chunk one caller may hold, by id (`TargetNames`). */
+const TargetNameRows = thingsPlugin.local("target-name-rows", {
+	version: 1,
+	params: { callerKey: CallerKey, workspaces: str(), things: str() },
+	members: { workspaces: TargetWorkspaceOrder, things: TargetThingOrder },
+});
+
 /** Serves the computed lists' sources and list objects, and `Locate`, on `host`. */
 export function serveLists(host: FacetHost<P4Principal>): void {
 	serveLocate(host);
 	servePlace(host);
+	serveTargetNames(host);
 	serveArchived(host);
 	serveRolePlaces(host);
 	host.serve(ThingRows, ({ workspace, callerKey: caller, kind, from }, self) => ({
@@ -391,6 +409,65 @@ function serveLocate(host: FacetHost<P4Principal>): void {
 		},
 	);
 }
+
+/**
+ * Serves `TargetNames` on `host` over its source object `TargetNameRows`: each side the World's view of its chunk's
+ * ids for the caller (`World.attachTargetNames`, `target-names-view.ts`), read whole; a side asking nothing attaches
+ * nothing. For a person or a session's agents; a chunk of more than `TARGET_NAMES_CHUNK` ids is refused.
+ */
+function serveTargetNames(host: FacetHost<P4Principal>): void {
+	host.serve(TargetNameRows, ({ callerKey: caller, workspaces, things }, self) => {
+		const handles = self.registry(AccessHandles);
+		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
+		self.retryOn(handles);
+		// The admission lets in persons and agents only.
+		const asker = callerOfKey(caller) as PathAsker;
+		const side = <T extends JsonValue>(source: TargetNamesSource): OrderedRows<T> =>
+			self.ordered<T>((observer, ctx) =>
+				source.ids.length === 0
+					? Promise.resolve({ value: [], detach: () => {} })
+					: attachToWorld(
+							handles,
+							// A side's rows are of its side's row schema.
+							async (handle) =>
+								(await handle.targetNames(source, observer, ctx)) as FollowAttachment<T[]> | undefined,
+							ctx,
+						),
+			);
+		return {
+			// The ids the caller sent: each read by key, so an id of no workspace or thing has no row.
+			workspaces: side<TargetWorkspace>({
+				side: "workspaces",
+				asker,
+				ids: idsOfText(workspaces) as readonly WorkspaceId[],
+			}),
+			things: side<TargetThing>({ side: "things", asker, ids: idsOfText(things) as readonly ThingId[] }),
+		};
+	});
+	host.serve(
+		TargetNames,
+		({ workspaces, things }, principal, _admitted, self) => {
+			const source = self.get(TargetNameRows, { callerKey: callerKey(principal), workspaces, things });
+			return {
+				workspaces: self.list("workspaces", source.workspaces).value,
+				things: self.list("things", source.things).value,
+			};
+		},
+		{
+			admit: ({ workspaces, things }, principal) => {
+				if (principal.kind === "server") return constant(NOT_A_PARTY);
+				const chunk = (text: string) => idsOfText(text).length <= TARGET_NAMES_CHUNK;
+				return constant(chunk(workspaces) && chunk(things) ? PRESENT : TOO_MANY);
+			},
+		},
+	);
+}
+
+/** A `TargetNames` chunk of more ids than `TARGET_NAMES_CHUNK` (the page's hook never sends one). */
+const TOO_MANY: Admission<never> = deny(
+	`things: at most ${TARGET_NAMES_CHUNK} ids per chunk`,
+	messages.message("targetNamesTooMany"),
+);
 
 /** Where one thing lives for one caller (`ThingPlace`): the World's keyed answer, followed. */
 const Placed = thingsPlugin.local("placed", {

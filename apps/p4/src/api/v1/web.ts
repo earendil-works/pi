@@ -290,12 +290,14 @@ export {
 	useKindGrouping,
 } from "../../things/kind-groups.ts";
 export {
+	type TargetNamesAnswer,
 	useAgentsPicker,
 	useAllGroups,
 	useAllInviteLinks,
 	useAllPeople,
 	useInviteLinks,
 	usePicker,
+	useTargetNames,
 } from "../../things/lists-page.ts";
 export { locatedThing } from "../../things/locate.ts";
 export { usePlaceAt } from "../../things/names.ts";

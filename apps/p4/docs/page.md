@@ -254,6 +254,15 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
   entry's key, so Back finds its ends; one that outlives navigation in an app names the app's screen
   (`useSelection(…, { workspace, screen: codingPlugin.id("app") })`). A kind's own `listOf` is a member its holder
   reads.
+- **Names of ids a page keeps in its own rows** (a backup's sessions, a sidebar's places it doesn't list): one
+  `useTargetNames({ workspaces, things })` over the rows' ids, never a `useWorkspace` or `useLocate` per row; pass each
+  row its name as text, so a rename draws that row alone. It holds a chunk of 50 ids per object in the order given, so
+  a list that loads more adds a chunk (target §14, "Names by id").
+
+  ```tsx
+  const names = useTargetNames({ workspaces: sessions }); // sessions: the loaded rows' ids, memoized on the rows
+  <SessionLine name={names.workspaces.get(row.session)?.name} row={row} />; // undefined: loading, or not theirs to see
+  ```
 - **A row's `thing` is a plain `ThingId`:** a things list holds things of any kind, and `useThing` takes the kind's own
   id (`IdOf<typeof Kind>`), or `undefined`: narrow the row by its kind and hold it in the row's component.
 
@@ -562,6 +571,8 @@ navigate(path); // right, from inside the open sheet
 ```tsx
 const located = usePathRows({ kind: "workspace", workspace: session }); // wrong, in each row: a Locate per row
 <a href={links.href({ kind: "workspace", workspace: session })}>{name}</a>; // right: the arrival address, no read
+const hold = useWorkspace(session, ["info"]); // wrong, in each row: a Workspace per row for its name
+const names = useTargetNames({ workspaces: sessions }); // right: once, over the rows' ids
 ```
 
 **An address from an id.**

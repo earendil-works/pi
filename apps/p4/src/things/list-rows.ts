@@ -51,7 +51,7 @@ import type { LocateSource, PlaceSource } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type PickerSource, pickerList } from "./picker.ts";
 import type { RoleAnswer } from "./role-at.ts";
-import { type Answer, GONE, type ThingHere, type WorkspaceAccess } from "./rules.ts";
+import type { Answer, ThingHere, WorkspaceAccess } from "./rules.ts";
 import { NO_PARENT } from "./tables.ts";
 import type { Computed, RowKey, RowsSpec } from "./world-rows.ts";
 
@@ -91,8 +91,7 @@ export function hereOf(r: ListReads, workspace: WorkspaceId, caller: Caller): He
 /** `hereOf` for a caller read already as `who`. */
 export function hereAs(r: ListReads, workspace: WorkspaceId, who: Who): Here | undefined {
 	const access = r.rules.accessOf(workspace);
-	if (access === GONE || access.own === undefined) return undefined;
-	const own = r.rules.ownAnswer(workspace, who);
+	const own = r.rules.ownAnswer(workspace, access, who);
 	if (own === undefined) return undefined;
 	return { workspace, access, who, own, depths: r.rules.depths(workspace) };
 }

@@ -307,7 +307,7 @@ export class AccessRules implements Asks {
 	answer(workspace: WorkspaceId, thing: ThingOrWorkspaceId, caller: Caller): Answer | undefined {
 		const who = this.who(caller);
 		const access = this.accessOf(workspace);
-		if (access.own === thing) return this.ownAnswer(workspace, who);
+		if (access.own === thing) return this.ownAnswer(workspace, access, who);
 		// Not the workspace's own: a thing's id.
 		const id = asThing(thing);
 		const given = access.things.get(id);
@@ -361,14 +361,28 @@ export class AccessRules implements Asks {
 	}
 
 	/**
-	 * The answer `who` gets on workspace `workspace` itself (target §8): `undefined` without a role there (not present);
+	 * `who`'s role on workspace `workspace` itself, where they are present there (target §8: presence is a role):
+	 * `undefined` where they have none, or the workspace gives nothing (`access`, what it has available: none where it
+	 * doesn't exist or a line above is cut). The
+	 * one presence rule of every reader of a workspace's own answer (`ownAnswer`: `Gives`, `Workspace`'s admission) and
+	 * of a `TargetNames` row (`target-names-view.ts`).
+	 */
+	ownRole(workspace: WorkspaceId, access: WorkspaceAccess, who: Who): RoleAnswer | undefined {
+		if (access.own !== workspace) return undefined;
+		const role = this.roleAt(who, workspace);
+		return role.role === "none" ? undefined : role;
+	}
+
+	/**
+	 * The answer `who` gets on workspace `workspace` itself (target §8), given what it has available (`access`):
+	 * `undefined` where they aren't present (`ownRole`);
 	 * else the `Workspace` ticks their rung has (the internal ones apart: `present` for everyone present, `make` while
 	 * `makes` offers anything), the workspaces above it they are present in (item 96), and what they may make there
 	 * (reused from `memo` while its basis stands).
 	 */
-	ownAnswer(workspace: WorkspaceId, who: Who, memo?: MakesMemo): Answer | undefined {
-		const role = this.roleAt(who, workspace);
-		if (role.role === "none") return undefined;
+	ownAnswer(workspace: WorkspaceId, access: WorkspaceAccess, who: Who, memo?: MakesMemo): Answer | undefined {
+		const role = this.ownRole(workspace, access, who);
+		if (role === undefined) return undefined;
 		const line = this.#line(workspace)!;
 		const makes = this.#makes(workspace, line.kind, role.role, who.audience, memo);
 		const ticks = ticksOfRole(WORKSPACE_ITEM.value.table, role, who.audience).filter((tick) => !isInternalTick(tick));

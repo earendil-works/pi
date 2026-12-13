@@ -627,6 +627,7 @@ export {
 	type SummaryField,
 	type SummaryFieldRef,
 } from "../../things/summary.ts";
+export { TARGET_NAMES_CHUNK, TargetNames, TargetThing, TargetWorkspace } from "../../things/target-names.ts";
 export { ThingPlace } from "../../things/thing-place.ts";
 export type { ThingValue, ThingValueAt, ThingValueOptions } from "../../things/thing-value.ts";
 export { NAME_MAX, Pi, Workspace, type WorkspaceKind } from "../../things/workspace.ts";

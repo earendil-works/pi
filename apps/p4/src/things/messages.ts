@@ -18,6 +18,8 @@ export const messages = thingsPlugin.messages({
 		// A screen names a Selection no plugin registers now (its plugin uninstalled, or not yet loaded).
 		selectionUnknown: "This list isn't available.",
 		selectionOwners: "Only an owner may see this list.",
+		// A `TargetNames` chunk past its bound: the page's hook never sends one.
+		targetNamesTooMany: "Too many names asked at once.",
 		catchingUp: "This was just updated. Try again in a moment.",
 		// A thing an agent's tool can't open by id: gone, of another kind, or no role where it is (one text for all).
 		notReachable: "This can't be reached from here.",

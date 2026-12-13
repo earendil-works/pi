@@ -348,6 +348,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			view: async (source, observer) => world?.attachView(source, observer),
 			children: async (source, observer) => world?.attachChildren(source, observer),
 			rolePlaces: async (source, observer) => world?.attachRolePlaces(source, observer),
+			targetNames: async (source, observer) => world?.attachTargetNames(source, observer),
 			onPath: async (workspace, asker, observer) => world?.attachOnPath(workspace, asker, observer),
 			line: async (workspace, observer) => world?.attachLine(workspace, observer),
 			// Asked only once the handle is open: the World exists then.

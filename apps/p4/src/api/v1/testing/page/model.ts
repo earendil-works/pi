@@ -36,6 +36,13 @@ import {
 import { NO_KIND, type RowMarks, type RowSummary } from "../../../../things/contract.ts";
 import { ChildRowOrder, ManagedRowOrder, ThingRowOrder } from "../../../../things/lists.ts";
 import { SelectionRowOrder } from "../../../../things/selection-spec.ts";
+import {
+	idsOfText,
+	type TargetThing,
+	TargetThingOrder,
+	type TargetWorkspace,
+	TargetWorkspaceOrder,
+} from "../../../../things/target-names.ts";
 import { isInternalTick, Workspace, type WorkspaceInfo } from "../../../../things/workspace.ts";
 import { StandInRows, StandInValue } from "./sources.ts";
 
@@ -330,6 +337,34 @@ export class StandInModel {
 			const placement = row.hidden ? "hidden" : row.from === null ? "here" : "above";
 			return { kind: "ready", placement, path, row };
 		});
+	}
+
+	/**
+	 * The places of a `TargetNames` chunk's `ids` (its `workspaces` text) the person stands at, present or inert, by id,
+	 * live.
+	 */
+	targetWorkspaces(ids: string): StandInRows<typeof TargetWorkspaceOrder.schema> {
+		return this.#rowsOf(`target-workspaces:${ids}`, TargetWorkspaceOrder, () =>
+			idsOfText(ids).flatMap((id): TargetWorkspace[] => {
+				const place = this.#places.get(id as WorkspaceId);
+				const standing = place === undefined ? "none" : this.standing(place.workspace);
+				if (place === undefined || standing === "none") return [];
+				const { workspace, kind, name } = place;
+				return [{ workspace, kind, name, present: standing !== "inert" }];
+			}),
+		);
+	}
+
+	/** The things of a `TargetNames` chunk's `ids` (its `things` text) the person is let in on, where they live, live. */
+	targetThings(ids: string): StandInRows<typeof TargetThingOrder.schema> {
+		return this.#rowsOf(`target-things:${ids}`, TargetThingOrder, () =>
+			idsOfText(ids).flatMap((id): TargetThing[] => {
+				const found = this.#thingAt(id as ThingId);
+				if (found === undefined || (found.thing.ticks ?? NO_TICKS).length === 0) return [];
+				const { thing, kind, name } = found.thing;
+				return [{ thing, workspace: found.workspace, kind, name }];
+			}),
+		);
 	}
 
 	/**
