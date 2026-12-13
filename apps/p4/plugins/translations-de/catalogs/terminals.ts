@@ -72,6 +72,7 @@ export const catalog = {
 		cardOpenTerminal: (window: number) => `Terminal ${window} öffnen`,
 		restarting: "Die Terminals starten neu. Versuche es gleich erneut.",
 		noKeptTerminals: "Dieser Rechner kann keine Terminals halten: Er braucht einen neueren pi-env-Daemon.",
+		noWindowsTerminals: "Terminals gibt es unter Windows noch nicht.",
 		noTerminal: "Dieses Terminal gibt es nicht mehr.",
 		noSignIn: "Terminals öffnen nur in einem angemeldeten Browser.",
 		notPresent: "Du bist nicht in dieser Sitzung.",

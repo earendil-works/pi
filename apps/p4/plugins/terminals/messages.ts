@@ -93,6 +93,7 @@ export const messages = terminalsPlugin.messages({
 		/** The server's refusals. */
 		restarting: "Terminals are restarting. Try again in a moment.",
 		noKeptTerminals: "This machine can't keep terminals: it needs a newer pi-env daemon.",
+		noWindowsTerminals: "Terminals aren't available on Windows yet.",
 		noTerminal: "This terminal no longer exists.",
 		noSignIn: "Terminals open only in a signed-in browser.",
 		notPresent: "You aren't in this session.",

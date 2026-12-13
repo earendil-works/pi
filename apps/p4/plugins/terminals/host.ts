@@ -637,9 +637,13 @@ export class TerminalHost {
 		await this.#store.clear({ session }, ctx);
 	}
 
-	/** The kept terminals of `location`'s machine as the server reaches it from `session`; refused when it can't. */
+	/**
+	 * The kept terminals of `location`'s machine as the server reaches it from `session`; refused when it can't, and on
+	 * Windows, where pi-env's daemon has no terminal (its PTY is Unix only) and would answer only `not_supported`.
+	 */
 	async #keptTerminals(session: SessionId, location: Location, ctx: Ctx): Promise<KeptTerminals> {
 		const at = await this.#reach(session, location.machine, ctx);
+		if (at.platform === "windows") throw noWindowsTerminals(location.machine);
 		if (at.terminals === undefined) throw noKeptTerminals(location.machine);
 		return at.terminals;
 	}
@@ -762,6 +766,13 @@ function interrupted() {
 export function noKeptTerminals(machine: MachineId) {
 	return invalid("args", `terminals: machine ${machine} can't keep terminals (no pi-env daemon)`, {
 		message: messages.message("noKeptTerminals"),
+	});
+}
+
+/** The refusal of a Windows machine: pi-env's daemon keeps no terminals there yet. */
+function noWindowsTerminals(machine: MachineId) {
+	return invalid("args", `terminals: machine ${machine} runs Windows, where terminals aren't available yet`, {
+		message: messages.message("noWindowsTerminals"),
 	});
 }
 

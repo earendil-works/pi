@@ -5,7 +5,8 @@
 // screen, reattached from the start; a program that ended while the server was away keeps its exit code, one whose
 // kept terminal is gone ends with none; an ended program keeps its screen (its last title) until its row goes; a close
 // whose kill the machine refuses is refused, the program and its row kept; an archived session's terminals are killed
-// and their rows deleted.
+// and their rows deleted; a Windows machine is refused a terminal in words, before its daemon is asked (its PTY is
+// Unix only).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -70,6 +71,21 @@ async function typed(terminal: TerminalId, line: string, shown: string): Promise
 }
 
 describe("opening", () => {
+	it("refuses a terminal on a Windows machine in words, its daemon never asked", async (t) => {
+		const keep = (await w.server.host.registry(MachineConnections, context)).value;
+		const machine = await keep.reach(w.device, ThisDevice.name, context);
+		assert.ok(machine?.terminals);
+		// This device as a Windows machine's host, for this case: the keeper hands the same host to the terminals plugin.
+		const host: { platform: string } = machine;
+		host.platform = "windows";
+		t.after(() => {
+			host.platform = "posix";
+		});
+		const opened = t.mock.method(machine.terminals, "open");
+		await refused(open(), "invalid", "noWindowsTerminals");
+		assert.equal(opened.mock.callCount(), 0);
+	});
+
 	it("closes a kept program that arrives after its row was closed", async (t) => {
 		const keep = (await w.server.host.registry(MachineConnections, context)).value;
 		const machine = await keep.reach(w.device, ThisDevice.name, context);
