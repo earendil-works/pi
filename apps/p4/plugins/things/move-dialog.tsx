@@ -3,7 +3,7 @@
 // picker's (Up, "Move to <level>" first, a workspace holding others gone into, any other chosen; ✓ on the chosen one),
 // opened on the destination given (a drop's), else where it is now; a destination enabled by the rule the drag shares
 // (`mayGo`: Move there, not where it is now, holding workspaces), never the moved workspace nor below it (the levels
-// never enter it), its `Workspace` held only to read Move where the rest allows it. A workspace: then what the move
+// never enter it), Move there read once a destination is chosen (nothing held per row). A workspace: then what the move
 // would take (`Workspace.moveReport`, read when the destination changes, refused exactly as the move would be) as
 // muted lines, the kinds' options (`MoveOptions`) as check rows, and Move: `moveWorkspace` on the parent, then each
 // chosen option's step in order; a failed step is shown and the move stands. A thing: any workspace with Move there (a
@@ -135,6 +135,10 @@ function ThingMove({ from, thing, name, to: start, onMoved, onClose }: MoveDialo
 	const [to, setTo] = useState<WorkspaceId | undefined>(start);
 	const [level, setLevel] = useState<WorkspaceId | undefined>(start ?? from);
 	const mover = useMove(useMemo(() => ({ moving: "thing", from, thing, name }) as const, [from, thing, name]));
+	// Move at the chosen destination, from its hold (one, the chosen one's): without it the row and Move are disabled.
+	const there = useWorkspace(to, NO_READ);
+	const allowed = there.kind === "ready" && there.held.can.move !== undefined;
+	const refused = to !== undefined && there.kind !== "loading" && !allowed ? to : undefined;
 	const action = useAction();
 	const narrow = useNarrowViewport();
 	if (!open) return null;
@@ -155,12 +159,12 @@ function ThingMove({ from, thing, name, to: start, onMoved, onClose }: MoveDialo
 			>
 				<div>
 					<RowHeading>{t("moveTo")}</RowHeading>
-					<Level at={level} check={mover.check} onChoose={setTo} onLevel={setLevel} to={to} />
+					<Level at={level} check={mover.check} onChoose={setTo} onLevel={setLevel} refused={refused} to={to} />
 				</div>
 				<Button
 					className={own.confirm}
 					data-things-move-confirm=""
-					disabled={to === undefined || action.pending}
+					disabled={to === undefined || !allowed || action.pending}
 					hierarchy="primary"
 					onClick={() => (to === undefined ? undefined : move(to))}
 				>
@@ -188,6 +192,7 @@ function Level({
 	check,
 	moving,
 	to,
+	refused,
 	onChoose,
 	onLevel,
 }: {
@@ -197,6 +202,8 @@ function Level({
 	/** The workspace moved, if one is: a level never enters it. */
 	readonly moving?: WorkspaceId;
 	readonly to: WorkspaceId | undefined;
+	/** The chosen destination found without Move there (a thing's move reads it at the choice): drawn disabled. */
+	readonly refused?: WorkspaceId;
 	readonly onChoose: (to: WorkspaceId) => void;
 	readonly onLevel: (level: WorkspaceId | undefined) => void;
 }) {
@@ -209,8 +216,9 @@ function Level({
 	const info = ready?.data.info;
 	const children = ready?.data.children;
 	const kinds = useKindsData(["workspaceKinds"])?.workspaceKinds;
-	if (info === undefined || children === undefined || kinds === undefined) return null;
-	const rows = [...children.rows].sort(compareNames);
+	// Sorted once per answer of the level.
+	const rows = useMemo(() => (children === undefined ? undefined : [...children.rows].sort(compareNames)), [children]);
+	if (info === undefined || rows === undefined || kinds === undefined) return null;
 	const here = { workspace: info.workspace, kind: info.kind, move: ready?.can.move !== undefined };
 	return (
 		<ChoiceList>
@@ -240,6 +248,7 @@ function Level({
 					moving={moving}
 					onChoose={onChoose}
 					onLevel={onLevel}
+					refused={refused === row.workspace}
 					row={row}
 				/>
 			))}
@@ -249,9 +258,10 @@ function Level({
 
 /**
  * One workspace of a level, a step in: one holding workspaces is gone into (never the moved workspace itself: a level
- * never enters it), any other chosen as the destination when allowed. Its `Workspace` is held (to read Move there)
- * only for a destination everything else allows: one the moved can't go into (a leaf, for a workspace) is disabled
- * without a hold.
+ * never enters it), any other chosen as the destination when the move's rules allow it there. Nothing is held per
+ * row: Move at the destination is read once it is chosen (a workspace's move report, refused as the move would be; a
+ * thing's move holds the chosen destination: `refused` without Move there), so the move is never confirmed where it
+ * would be refused.
  */
 function Destination({
 	row,
@@ -261,9 +271,11 @@ function Destination({
 	kinds,
 	onChoose,
 	onLevel,
+	refused,
 }: {
 	readonly row: ChildRow;
 	readonly chosen: boolean;
+	readonly refused: boolean;
 	readonly check: Move["check"];
 	readonly moving: WorkspaceId | undefined;
 	readonly kinds: Readonly<Record<string, WorkspaceKindView>>;
@@ -272,9 +284,12 @@ function Destination({
 }) {
 	const icon = useKindIcon();
 	const container = kinds[row.kind]?.leaf === false && moving !== row.workspace;
-	const candidate = !container && check({ workspace: row.workspace, kind: row.kind, move: true });
-	const held = useWorkspace(candidate ? row.workspace : undefined, NO_READ);
-	const move = held.kind === "ready" && held.held.can.move !== undefined;
+	// Inert: not present there, so no Move there. Else Move there is read once it is chosen (taken as given until then).
+	const candidate =
+		!container &&
+		!refused &&
+		row.presence.kind === "present" &&
+		check({ workspace: row.workspace, kind: row.kind, move: true });
 	return (
 		<ChoiceRow
 			current={chosen}
@@ -282,7 +297,7 @@ function Destination({
 				container ? { "data-things-move-into": row.workspace } : { "data-things-move-destination": row.workspace }
 			}
 			depth={1}
-			disabled={!container && !(candidate && move)}
+			disabled={!container && !candidate}
 			end={chosen ? <CheckIcon /> : container ? <ChevronRightIcon /> : undefined}
 			Icon={icon(row.kind)}
 			name={row.name}
