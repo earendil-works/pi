@@ -5544,6 +5544,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "}, [agents, current, query]);",
 		replace: "}, [agents, current]);",
 		tests: ["plugins/things/test/lists-page.test.ts"],
+		fails: 'a.rows[1].name === \\"S01\\"',
 	},
 	{
 		rule: "ERNDL-1249: the fixed things are written in their workspace's make commit",

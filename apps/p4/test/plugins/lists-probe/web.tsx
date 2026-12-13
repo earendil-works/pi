@@ -5,8 +5,9 @@
 // `ThingPart` of thing `t=` with `part=`, read-only with `readOnly=`; `make`: `KindMake` of `kind=`), on the workspace
 // `w=`, with the filters the test sets in its params (`of=notes`, `from=above`, `purpose=...`, `query=...`), its answer
 // as JSON (and a button for a paged list's `more`); the screen's id (`useScreenId`); buttons that navigate away,
-// replace the address in place, and go to a new entry showing the archive list again (page-wide with
-// `screen=pi.page`), each keeping `w=`. Test code: plain elements.
+// replace the address in place, go to a new entry showing the archive list again (page-wide with
+// `screen=pi.page`), and go to a new entry with the query `requery=` names (the probe staying mounted), each keeping
+// `w=`. Test code: plain elements.
 
 import {
 	defineFacet,
@@ -113,6 +114,17 @@ function ListsProbe() {
 				}
 			>
 				next
+			</button>
+			<button
+				type="button"
+				data-requery
+				onClick={() =>
+					navigate(
+						`/w/${w}?${new URLSearchParams({ ...Object.fromEntries(query), query: query.get("requery") ?? "" })}`,
+					)
+				}
+			>
+				requery
 			</button>
 			<Probe probe={query.get("probe") ?? ""} query={query} w={w} />
 		</main>

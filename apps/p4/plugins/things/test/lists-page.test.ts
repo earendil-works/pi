@@ -293,11 +293,14 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 					),
 				);
 			}
-			await w.probe("agents");
+			await w.probe("agents", { requery: "s0" });
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 50 && a.moreAfter === true`);
 			await shows(w.page, `a.rows[0].name === "S59" && a.rows[1].name === "S58"`);
 			await w.page.browser.click("[data-more]");
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 60 && a.moreAfter === false`);
+			// Another query on the same screen, the picker still mounted: its first page is read.
+			await w.page.browser.click("[data-requery]");
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 10 && a.rows[1].name === "S01"`);
 			await w.probe("agents", { query: "s0" });
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 10 && a.rows[0].name === "S00"`);
 		});
