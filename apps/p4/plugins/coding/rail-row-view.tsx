@@ -34,6 +34,9 @@ import { useNewSession } from "./start.tsx";
 export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonly model: RailModel }) {
 	const key = row.kind === "workspace" ? row.workspace : row.thing;
 	const own = model.source.useFacts(model.holdsOwn(row) ? row.workspace : undefined);
+	// This row's own answers: a click or a fold elsewhere renders it again only where they change.
+	const selected = model.state.useSelected(key);
+	const opening = model.state.useOpening(row.workspace);
 	const opens = model.opensIn(row, own);
 	const look = model.look(row);
 	return (
@@ -46,11 +49,12 @@ export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonl
 			// The look's parts, not the look object (new per call): the line stays memoized.
 			kindIcon={look.icon.kind === "kind" ? look.icon.Icon : undefined}
 			menus={model.menus}
-			newIn={model.newIn(row, own)}
-			open={row.kind === "workspace" && model.expanded(row.workspace)}
+			// A place row's "+" waits for its own facts: its room kept meanwhile, so nothing after it moves when it comes.
+			newIn={model.holdsOwn(row) && own === undefined ? "pending" : model.newIn(row, own) ? "offered" : "none"}
+			open={row.kind === "workspace" && opening !== "folded"}
 			row={row}
 			rowIcon={look.icon.kind === "row" ? look.icon.Icon : undefined}
-			selected={model.selected === key}
+			selected={selected}
 			toggle={model.toggle}
 		/>
 	);
@@ -82,7 +86,8 @@ const RowLine = memo(function RowLine({
 	readonly folds: boolean;
 	readonly open: boolean;
 	readonly selected: boolean;
-	readonly newIn: boolean;
+	/** "+": offered, not (`none`), or its row's facts not in yet (`pending`: its room kept, the button hidden). */
+	readonly newIn: "offered" | "none" | "pending";
 	readonly toggle: RailModel["toggle"];
 	readonly menus: RailMenus;
 }) {
@@ -139,14 +144,17 @@ const RowLine = memo(function RowLine({
 				) : null}
 				<span className={styles.fill} />
 				{Line === undefined ? null : <Line row={row} />}
-				{newIn && row.kind === "workspace" ? (
+				{newIn !== "none" && row.kind === "workspace" ? (
 					<IconButton
+						aria-hidden={newIn === "pending" ? true : undefined}
 						aria-label={t("newInPlace", row.name)}
-						className={narrow ? styles.touch : undefined}
-						data-coding-row-new={row.workspace}
+						className={`${narrow ? styles.touch : ""}${newIn === "pending" ? ` ${styles.pending}` : ""}`}
+						data-coding-row-new={newIn === "offered" ? row.workspace : undefined}
 						density="compact"
+						disabled={newIn === "pending"}
 						hierarchy="tertiary"
 						onClick={() => setAdding(true)}
+						tabIndex={newIn === "pending" ? -1 : undefined}
 					>
 						<AddIcon />
 					</IconButton>

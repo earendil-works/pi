@@ -4975,16 +4975,18 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   (`Drawer.Portal keepMounted`, hidden and inert), so a drawer closed and reopened, or a sidebar re-rendered by a
   navigation, sends nothing and shows its rows at once. The coding app's rail is plain recursion over the model's level
   source (`coding/rail-data.tsx`, `FRAME_LEVELS`): the root's `Workspace` read with its `children`; each present place
-  row shown holds its own `Workspace` (`info` and `makes`: its "+" and the app it opens in), none per session row; an
-  open present place reads its `children` through its row's hold, watched (`useWatch(held.plain.children)`) while it is
-  open, so a fold stops them (a read would follow them as long as its row shows); an inert level, always open, its own
-  with its `children`; with things on, each open present level's management listing (`useManagedThings`) and an open
+  row shown holds its own `Workspace` (`info` and `makes`: its "+" and the app it opens in), none per session row; a
+  present place the person opens reads its `children` through its row's hold, watched (`useWatch(held.plain.children)`)
+  while it is open, so a fold stops them (a read would follow them as long as its row shows); one the address's path
+  opened reads them (`read`), so its first answer carries them (folded, they stay followed until its row unmounts:
+  bounded by the rows drawn); an inert level, always open, its own with its `children`; with things on, each open present level's management listing (`useManagedThings`) and an open
   session's listing, and `ThingKindsView` (`useKindGrouping`) while things show; while a row's menu, or a dialog it
   opened, is open, the `Workspace`s its items read (the row's own and its parent's, or a thing's level: shared with
   the tree's where it holds them); each plugin section what it draws. The frame keeps what outlives the rail's parts:
-  the things switch and the expansion state (a level on the address's path opens when the path first reaches it, then
-  only the person's folds and expansions decide; leaving the path folds nothing), and makes the rail's model of them
-  (`useRailModel(root, choice, path, focus)`). The page keeps the app drawn while the next address loads (section 21),
+  the things switch and the rail's state (`RailState`: what the main area shows, and each level's opening: a level on
+  the address's path opens when the path first reaches it, then only the person's folds and expansions decide; leaving
+  the path folds nothing), read row by row, so a click or a fold renders only the rows it changes, and makes the rail's
+  model (`useRailModel(root, choice, path, focus)`). The page keeps the app drawn while the next address loads (section 21),
   so the frame survives every move inside the app; another root starts a rail afresh.
 - **Built so the look can change:** every rule of the rail lives in a headless model, a pure function of plain inputs
   (`railModelOf`: the coding plugin's own, its model's types `RailModel` and its parts in `/v1/web/coding`) the frame's

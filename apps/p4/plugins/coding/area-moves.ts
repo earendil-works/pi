@@ -123,7 +123,10 @@ export function useAreaMoves(
 		() => new Set(Object.values(shown.views).flatMap((view) => (view.kind === "part" ? [view.part] : []))),
 		[shown],
 	);
-	return { grid: shown, focused, narrow, side, openParts, act };
+	return useMemo(
+		() => ({ grid: shown, focused, narrow, side, openParts, act }),
+		[shown, focused, narrow, side, openParts, act],
+	);
 }
 
 /** What the actions read, set by each render (`grid` also by each write). */

@@ -116,6 +116,8 @@ describe("the rail's expansion", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
 			await browser.click("[data-coding-rail-open]");
+			// The drawer slides in: a tap aimed while it moves lands elsewhere.
+			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-row='${w.loose}']") !== null`);
 			// The page loads the next address's path; meanwhile the app (and its rail data) stays.
 			await gateFrames(w.page, "pi.things.locate");
@@ -125,6 +127,8 @@ describe("the rail's expansion", { skip: BROWSER_SKIP }, () => {
 			await releaseFrames(w.page);
 			await browser.wait(`document.querySelector("[data-coding-session='${w.loose}']") !== null`);
 			await browser.click("[data-coding-rail-open]");
+			// The drawer slides in: a tap aimed while it moves lands elsewhere.
+			await browser.settled("[data-coding-drawer]");
 			await browser.wait(
 				`document.querySelector("[data-coding-drawer] [data-coding-row='${w.deployFix}']") !== null`,
 			);
@@ -251,14 +255,18 @@ describe("the rail's data, held by the app's frame", { skip: BROWSER_SKIP }, () 
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
 			await browser.click("[data-coding-rail-open]");
+			// The drawer slides in: a tap aimed while it moves lands elsewhere.
+			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-fold='${alpha}']") !== null`);
+			// Its slide in ended: a tap aimed while it moves lands elsewhere.
+			await browser.settled("[data-coding-drawer]");
 			await browser.click(`[data-coding-drawer] [data-coding-fold='${alpha}']`);
 			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-row='${inAlpha}']") !== null`);
 			await browser.back();
 			await browser.wait(`document.querySelector("[data-coding-drawer]") === null`);
 			// Closed, the drawer keeps the rail mounted, hidden: nothing of it shows, takes a tap or holds the focus.
 			const kept = "[data-coding-drawer-kept]";
-			assert.equal(await browser.evaluate(`document.querySelector("${kept}")?.hidden`), true);
+			await browser.wait(`document.querySelector("${kept}")?.hidden === true`);
 			assert.equal(
 				await browser.evaluate(`document.querySelector("${kept} [data-coding-row='${inAlpha}']") !== null`),
 				true,
@@ -273,6 +281,8 @@ describe("the rail's data, held by the app's frame", { skip: BROWSER_SKIP }, () 
 			);
 			await browser.evaluate("void (window.sentFrames = [])");
 			await browser.click("[data-coding-rail-open]");
+			// The drawer slides in: a tap aimed while it moves lands elsewhere.
+			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
 			// At once: the first frame that draws the drawer has the expanded level's rows.
 			assert.equal(
@@ -281,7 +291,11 @@ describe("the rail's data, held by the app's frame", { skip: BROWSER_SKIP }, () 
 				),
 				true,
 			);
-			assert.deepEqual(await sentFrames(w.page), []);
+			// No hold, follow, call or release (a heartbeat of the link may fall in the window).
+			assert.deepEqual(
+				(await sentFrames(w.page)).filter((frame) => frame.kind !== "other"),
+				[],
+			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
