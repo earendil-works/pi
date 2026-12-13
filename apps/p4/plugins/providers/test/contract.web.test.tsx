@@ -1,7 +1,8 @@
 // The page's model hooks (`contract.web.ts`, `useSessionModels`) on page stand-ins: the rows of the providers a list
 // names, once it is complete and each provider's hold answered, named as the list names them; a provider leaving the
-// list leaves the rows with it, and one joining it is left out while its hold loads (the rows shown stay, never
-// `undefined` in between) and comes in once ready; access to the list withdrawn drops every row at once (nothing of
+// list leaves the rows with it, and one joining it is left out while its hold loads and while the server's list is
+// incomplete again as it loads that provider's rows (the rows shown stay, never `undefined` in between: an open model
+// list stays open) and comes in once ready; access to the list withdrawn drops every row at once (nothing of
 // the last answer stays), and given back, they come again. The hooks in a browser on the real server:
 // `hooks.test.ts`.
 
@@ -149,6 +150,31 @@ describe("the session's models on the page", () => {
 		await waitFor(() => assert.notEqual(page!.rendered("Rows").length, 0));
 		assert.deepEqual(new Set(seen.slice(from)), new Set([shown]), "the rows shown stay while OpenAI loads");
 		loaded.resolve();
+		await page.screen.findByText(`${shown},${openai} name:${openai}`);
+		assert.ok(!seen.includes("undefined", from), "never undefined in between");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("keeps the rows shown while the server's list is incomplete again for a provider joining", async () => {
+		const list = {
+			providers: standInValue<string[]>([anthropic]),
+			names: standInValue<Record<string, string>>({ [anthropic]: "Work Anthropic" }),
+			complete: standInValue<boolean>(true),
+			open: standInValue<boolean>(true),
+		};
+		page = await pageStandIns({ serve: [served(list)] }, context);
+		const seen: string[] = [];
+		page.render(<Rows seen={seen} workspace={pi} />);
+		const shown = `Work Anthropic:${anthropic}`;
+		await page.screen.findByText(shown);
+		page.rendered("Rows");
+		const from = seen.length;
+		// OpenAI joins: the server keeps the providers listed before and says the list is incomplete while it loads.
+		list.complete.set(false);
+		await waitFor(() => assert.notEqual(page!.rendered("Rows").length, 0));
+		assert.deepEqual(new Set(seen.slice(from)), new Set([shown]), "the rows shown stay while the list is incomplete");
+		list.providers.set([anthropic, openai]);
+		list.complete.set(true);
 		await page.screen.findByText(`${shown},${openai} name:${openai}`);
 		assert.ok(!seen.includes("undefined", from), "never undefined in between");
 		assert.deepEqual(page.errors, []);

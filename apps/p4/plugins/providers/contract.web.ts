@@ -114,8 +114,8 @@ const NONE: readonly ProviderId[] = [];
 /**
  * The rows of the providers `list` (of the session models `of`) names: `undefined` until it is complete and every
  * provider's hold has answered; then the ready providers' rows, a provider gone or refused left out. A provider joining
- * later is left out while its hold loads, so the rows shown stay (an open model list stays open) and it comes in once
- * ready.
+ * later is left out while its hold loads, and while the server's list is incomplete again (it loads the new provider's
+ * rows), so the rows shown stay (an open model list stays open) and it comes in once ready.
  */
 function useRows(
 	list: ReadData<typeof SessionModels, typeof LIST> | undefined,
@@ -130,7 +130,7 @@ function useRows(
 	// The session models whose rows were answered once: a later load leaves out the provider it loads.
 	const [answered, setAnswered] = useState<object | undefined>(undefined);
 	if (complete && settled && answered !== of) setAnswered(of);
-	const shown = complete && (settled || answered === of);
+	const shown = (complete && settled) || answered === of;
 	return useMemo(() => {
 		if (!shown || names === undefined) return undefined;
 		const rows: ProviderRows[] = [];
