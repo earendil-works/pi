@@ -257,6 +257,12 @@ export type NestedToolExecutionResult = {
 	readonly usage?: Usage;
 	/** Execution time of the attempt that produced the result; absent when it never executed. */
 	readonly durationMs?: number;
+	/**
+	 * What the tool's `summarize()` kept of the call's final arguments, for a caller that lists its calls (code mode's
+	 * `details.calls`); absent when the tool declares none, the call never reached intent (it did not resolve, its
+	 * arguments were invalid, a hook blocked it), or the summary was dropped (a `summary_dropped` warning says why).
+	 */
+	readonly summary?: JsonObject;
 };
 
 /**
@@ -459,6 +465,15 @@ export type ToolRegistration<
 	 * output, success or error, as `NestedToolExecutionResult.structuredOutput` describes.
 	 */
 	readonly structuredOutputSchema?: object;
+	/**
+	 * What a caller that lists its nested calls (code mode's `details.calls`) keeps of a call of this tool: a small
+	 * object from the call's final arguments (after `prepareArguments`, validation and `beforeTool`), such as the path a
+	 * file tool acts on, kept whole where the arguments are cut for display. Called once when a nested call that reached
+	 * intent settles, whatever its ending, and never for a model-issued call; pure. Its compact JSON may have at most
+	 * 1,024 characters (every listed call of a script keeps it, and a script's calls are not bounded in number): a longer
+	 * summary, or a throw, is dropped, never cut, with a `summary_dropped` warning in the nested result.
+	 */
+	summarize?(args: ToolArgs<TParameters>): JsonObject;
 	/**
 	 * Who may call the tool: the model, other tools through `executeTool()`, or both (default). A code mode tool is
 	 * `["model"]`, so scripts cannot start scripts; tools behind code mode, such as MCP tools, can be `["tools"]`, so the

@@ -99,6 +99,8 @@ export function createEditTool(): ToolRegistration<typeof editSchema, EditToolDe
 		description:
 			"Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.",
 		parameters: editSchema,
+		// A caller listing its calls (code mode) keeps the file, which its cut arguments may lose behind the content.
+		summarize: ({ path }) => ({ path }),
 		prepareArguments: prepareEditArguments,
 		async execute(args, api, context) {
 			const { path: given, edits } = validateEditInput(args);
