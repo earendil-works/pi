@@ -22,7 +22,7 @@ import type { QueuedInput } from "../live-store.ts";
 import { useMessageLabels } from "../message-labels.ts";
 import { messages } from "../messages.ts";
 import { SendersContext, SOMEONE, sameAuthor, senderOf } from "../senders.ts";
-import { type TranscriptShared, useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { type TranscriptShared, useLiveSelection, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
 import { type MessageAction, UserMessage } from "./user-row.tsx";
 
@@ -36,15 +36,12 @@ export function QueuedRow({ item }: { readonly item: number }) {
 	const senders = use(SendersContext);
 	const { withdraw } = useTranscript();
 	const me = useMe();
-	const inputs = useLiveSlice("queued").filter(
-		(input): input is QueuedInput & { readonly mode: "steer" | "followUp" } => input.mode !== "write",
-	);
-	const at = inputs.findIndex((input) => input.id === item);
-	const queued = inputs[at];
+	// Its own input and whether it shares the next one's note, each selected: another input queued or taken back
+	// renders this row only when that changes what it shows.
+	const queued = useLiveSelection("queued", (inputs) => shownInput(inputs, item));
+	const shared = useLiveSelection("queued", (inputs) => sharesNext(inputs, item));
 	if (queued === undefined) return null;
 	const { author, content, mentions } = saidOf(queued.entry, queued.content);
-	const next = inputs[at + 1];
-	const shared = next !== undefined && next.mode === queued.mode && sameAuthor(author, inputAuthor(next.entry));
 	const message = {
 		// An entry of another plugin's kind (no harness author): "Someone", as once committed; no entry at all is a
 		// plain input, placed as Durable's own `pi.user`.
@@ -58,6 +55,30 @@ export function QueuedRow({ item }: { readonly item: number }) {
 	if (message.sender.kind !== "reader" || withdraw === undefined || me?.kind !== "person")
 		return <UserMessage {...message} />;
 	return <OwnQueued message={message} item={item} person={me.person} withdraw={withdraw} />;
+}
+
+/** A queued input as the transcript shows it: a steer or a follow-up (a write is drawn once committed). */
+type ShownInput = QueuedInput & { readonly mode: "steer" | "followUp" };
+
+/** Whether `input` is shown queued. */
+function isShown(input: QueuedInput): input is ShownInput {
+	return input.mode !== "write";
+}
+
+/** Queued input `item` among `inputs`, while it is shown: the inbox's own object, kept while unchanged. */
+function shownInput(inputs: readonly QueuedInput[], item: number): ShownInput | undefined {
+	const input = inputs.find((each) => each.id === item);
+	return input !== undefined && isShown(input) ? input : undefined;
+}
+
+/** Whether shown input `item` is followed by one queued the same way by the same sender (which carries the note). */
+function sharesNext(inputs: readonly QueuedInput[], item: number): boolean {
+	const shown = inputs.filter(isShown);
+	const at = shown.findIndex((input) => input.id === item);
+	const queued = shown[at];
+	const next = shown[at + 1];
+	if (queued === undefined || next === undefined || next.mode !== queued.mode) return false;
+	return sameAuthor(saidOf(queued.entry, queued.content).author, inputAuthor(next.entry));
 }
 
 /**
