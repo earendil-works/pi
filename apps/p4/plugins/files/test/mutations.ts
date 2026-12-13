@@ -199,8 +199,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a tool card's relative path is placed in the session's location",
 		file: `${F}/spot.ts`,
-		find: '[folder, spelled].join("/")',
-		replace: '["", spelled].join("/")',
+		find: '[folder, named].join("/")',
+		replace: '["", named].join("/")',
 		tests: PANE,
 		fails: "data-mention-open",
 	},
