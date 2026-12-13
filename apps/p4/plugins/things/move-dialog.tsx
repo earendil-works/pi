@@ -17,7 +17,6 @@ import {
 	type ChildRow,
 	compareNames,
 	thingsMessages as messages,
-	type P4Principal,
 	PI_WORKSPACE,
 	type WorkspaceId,
 	type WorkspaceKindView,
@@ -41,7 +40,6 @@ import {
 	useAction,
 	useDialog,
 	useErrorText,
-	useHost,
 	useKindIcon,
 	useMessages,
 	useMessageText,
@@ -50,7 +48,7 @@ import {
 	useNarrowViewport,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import own from "./move-dialog.module.css";
@@ -79,14 +77,8 @@ function WorkspaceMove({
 	const mover = useMove(
 		useMemo(() => ({ moving: "workspace", parent, workspace, kind }) as const, [parent, workspace, kind]),
 	);
-	const read = useMoveRead(mover, to);
-	const [chosen, setChosen] = useState<ReadonlySet<MoveOffer>>(new Set());
-	// The options on at first, as each offer says, whenever a new report is read.
-	useEffect(() => {
-		if (read.kind === "ready") setChosen(new Set(read.offers.filter((offer) => offer.byDefault)));
-	}, [read]);
+	const [read, choose] = useMoveRead(mover, to);
 	const [moved, setMoved] = useState(false);
-	const _host = useHost<P4Principal>();
 	const action = useAction();
 	const narrow = useNarrowViewport();
 	if (!open) return null;
@@ -94,7 +86,7 @@ function WorkspaceMove({
 		action.run(async (ctx) => {
 			await mover.move(destination, ctx);
 			setMoved(true);
-			const offers = read.kind === "ready" ? read.offers.filter((offer) => chosen.has(offer)) : [];
+			const offers = read.kind === "ready" ? read.offers.filter((offer) => read.chosen.has(offer)) : [];
 			for (const offer of offers) await offer.run(ctx);
 			onMoved?.(destination);
 			sheet.close();
@@ -112,7 +104,7 @@ function WorkspaceMove({
 					<RowHeading>{t("moveTo")}</RowHeading>
 					<Level at={level} check={mover.check} moving={workspace} onChoose={setTo} onLevel={setLevel} to={to} />
 				</div>
-				{to === undefined ? null : <Read chosen={chosen} onChosen={setChosen} read={read} />}
+				{to === undefined ? null : <Read onChosen={choose} read={read} />}
 				<Button
 					className={own.confirm}
 					data-things-move-confirm=""
@@ -306,45 +298,62 @@ function Destination({
 	);
 }
 
-/** A move's report and its options' offers as read for one destination. */
+/**
+ * A move's report and its options' offers as read for one destination, with the options chosen (at first those each
+ * offer turns on).
+ */
 type MoveRead =
 	| { readonly kind: "none" }
 	| { readonly kind: "loading" }
 	| { readonly kind: "failed"; readonly error: unknown }
-	| ({ readonly kind: "ready" } & ReadMove);
+	| ({ readonly kind: "ready"; readonly chosen: ReadonlySet<MoveOffer> } & ReadMove);
+
+/** A read answer and what it answers: the destination and the mover it was read for. */
+type Answered = { readonly to: WorkspaceId; readonly mover: Move; readonly read: MoveRead };
 
 const NONE: MoveRead = { kind: "none" };
 const LOADING: MoveRead = { kind: "loading" };
 
-/** What moving to `to` would take, and what the options offer: read again when `to` changes. */
-function useMoveRead(mover: Move, to: WorkspaceId | undefined): MoveRead {
-	const [read, setRead] = useState<MoveRead>(NONE);
+/**
+ * What moving to `to` would take, and what the options offer (read again when `to` changes), and the way to choose its
+ * options. An answer shows only for the destination and mover it was read for: another destination is loading at once,
+ * never the last one's report with Move enabled.
+ */
+function useMoveRead(
+	mover: Move,
+	to: WorkspaceId | undefined,
+): readonly [MoveRead, (chosen: ReadonlySet<MoveOffer>) => void] {
+	const [answered, setAnswered] = useState<Answered | undefined>(undefined);
 	useEffect(() => {
 		if (to === undefined || !mover.ready) return;
-		setRead(LOADING);
 		const abort = new AbortController();
 		const context = withAbortSignal(abort.signal, BACKGROUND_CONTEXT);
+		const answer = (read: MoveRead) => {
+			if (!abort.signal.aborted) setAnswered({ to, mover, read });
+		};
 		mover.read(to, context).then(
-			(answer) => {
-				if (!abort.signal.aborted) setRead({ kind: "ready", ...answer });
-			},
-			(error: unknown) => {
-				if (!abort.signal.aborted) setRead({ kind: "failed", error });
-			},
+			(read) => answer({ kind: "ready", ...read, chosen: new Set(read.offers.filter((offer) => offer.byDefault)) }),
+			(error: unknown) => answer({ kind: "failed", error }),
 		);
 		return () => abort.abort();
 	}, [mover, to]);
-	return to === undefined ? NONE : read;
+	const choose = useCallback(
+		(chosen: ReadonlySet<MoveOffer>) =>
+			setAnswered((before) =>
+				before?.read.kind === "ready" ? { ...before, read: { ...before.read, chosen } } : before,
+			),
+		[],
+	);
+	const read = to === undefined ? NONE : answered?.to === to && answered.mover === mover ? answered.read : LOADING;
+	return [read, choose];
 }
 
 /** A read report as lines, and its offers as checkboxes. */
 function Read({
 	read,
-	chosen,
 	onChosen,
 }: {
 	readonly read: MoveRead;
-	readonly chosen: ReadonlySet<MoveOffer>;
 	readonly onChosen: (chosen: ReadonlySet<MoveOffer>) => void;
 }) {
 	const { t } = useMessages(page);
@@ -352,7 +361,7 @@ function Read({
 	const errorText = useErrorText();
 	if (read.kind === "failed") return <ErrorLine text={errorText(read.error)} />;
 	if (read.kind !== "ready") return null;
-	const { report, offers } = read;
+	const { report, offers, chosen } = read;
 	const names = new Map(report.things.map(({ thing, name }) => [thing, name]));
 	const uses = report.groupUses.roles + report.groupUses.invites;
 	const people = report.parties.map((row) => (row.unnamed ? text(messages.message("anAgent")) : row.name));

@@ -212,7 +212,7 @@ function TargetRow({
 	chosen,
 	onTarget,
 }: {
-	readonly targets: readonly ThingListRow[] | undefined;
+	readonly targets: Targets;
 	readonly chosen: ThingId | undefined;
 	readonly onTarget: (target: ThingId | undefined) => void;
 }) {
@@ -220,13 +220,14 @@ function TargetRow({
 	const names = useNames();
 	const icon = useKindIcon();
 	const sheet = useSheet();
-	const row = targets?.find((each) => each.thing === chosen);
+	const rows = targets.kind === "ready" ? targets.rows : undefined;
+	const row = rows?.find((each) => each.thing === chosen);
 	const value =
 		chosen === undefined
 			? t("inviteThisPlace")
 			: row !== undefined
 				? names.thing(row.kind, row.name)
-				: t(targets === undefined ? "inviteTargetLoading" : "inviteTargetGone");
+				: t(rows === undefined ? "inviteTargetLoading" : "inviteTargetGone");
 	return (
 		<>
 			<ValueRow
@@ -235,14 +236,15 @@ function TargetRow({
 				onChoose={() => sheet.open(TO)}
 				value={value}
 			/>
-			{chosen !== undefined && row === undefined && targets !== undefined ? (
+			{chosen !== undefined && row === undefined && rows !== undefined ? (
 				<RowNote data={{ "data-things-invite-target-gone": chosen }}>{t("inviteTargetAgain")}</RowNote>
 			) : null}
+			<ErrorLine failure={targets.kind === "failed" ? targets.error : undefined} />
 			{sheet.isOpen(TO) ? (
 				<PickSheet
 					choices={[
 						{ key: "", label: t("inviteThisPlace"), current: chosen === undefined },
-						...(targets ?? []).map((each) => ({
+						...(rows ?? []).map((each) => ({
 							key: each.thing as string,
 							label: names.thing(each.kind, each.name),
 							Icon: icon(each.kind),
@@ -252,7 +254,7 @@ function TargetRow({
 					data="target"
 					onClose={sheet.close}
 					onPick={(key) => {
-						onTarget(key === "" ? undefined : targets?.find((each) => each.thing === key)?.thing);
+						onTarget(key === "" ? undefined : rows?.find((each) => each.thing === key)?.thing);
 						sheet.close();
 					}}
 					title={t("inviteTarget")}
@@ -332,6 +334,7 @@ function GroupRow({
 						: (groups.find((each) => each.group === group.group)?.name ?? group.name)
 				}
 			/>
+			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
 			{sheet.isOpen(GROUP) ? (
 				<PickSheet
 					choices={[
@@ -375,31 +378,43 @@ function usesOf(uses: Uses): InviteUses | undefined {
 /**
  * The things an invite from `workspace` may name, by name: those the reader may share there (each row's `shares`, the
  * World's per-thing decision by the rule the write checks) whose kind's Settings face shows Share (`useThingFaces`: no
- * invite to a login or a machine), live as the list is, managed rows too (`undefined` while it loads). Hidden ones
+ * invite to a login or a machine), live as the list is, managed rows too; loading, or the list's refusal. Hidden ones
  * apply to nobody.
  */
-function useTargets(workspace: WorkspaceId): readonly ThingListRow[] | undefined {
+function useTargets(workspace: WorkspaceId): Targets {
 	// The management listing: a thing its reader may share without being let in on (Share only) is a target too.
 	const listed = useManagedThings(workspace);
 	const faces = useThingFaces();
-	const rows = listed.kind === "ready" ? listed.rows : undefined;
-	return useMemo(
-		() => rows?.filter((row) => !row.hidden && row.shares && faces(row.kind).share).sort(compareNames),
-		[rows, faces],
-	);
+	return useMemo((): Targets => {
+		if (listed.kind === "failed") return { kind: "failed", error: listed.error };
+		if (listed.kind !== "ready") return LOADING_TARGETS;
+		const rows = listed.rows.filter((row) => !row.hidden && row.shares && faces(row.kind).share).sort(compareNames);
+		return { kind: "ready", rows };
+	}, [listed, faces]);
 }
+
+/** The things a link may name (see `useTargets`): loading, the list's refusal, or its rows. */
+type Targets =
+	| { readonly kind: "loading" }
+	| { readonly kind: "failed"; readonly error: unknown }
+	| { readonly kind: "ready"; readonly rows: readonly ThingListRow[] };
+
+const LOADING_TARGETS: Targets = { kind: "loading" };
 
 /** Where a link goes: this place, or one thing there. */
 type LinkTarget = { readonly kind: "place" } | { readonly kind: "thing"; readonly thing: ThingId };
 
 /**
  * The link's target as `chosen` names it: this place only when the person chose it (`chosen` undefined); a thing only
- * while `targets` offers it. `undefined` while the list loads or once the chosen thing has left it (removed, hidden,
- * no longer theirs to share): no link and no preview until they choose again, never the whole place in its stead.
+ * while `targets` offers it. `undefined` while the list loads or is refused, or once the chosen thing has left it
+ * (removed, hidden, no longer theirs to share): no link and no preview until they choose again, never the whole
+ * place in its stead.
  */
-function linkTarget(chosen: ThingId | undefined, targets: readonly ThingListRow[] | undefined): LinkTarget | undefined {
+function linkTarget(chosen: ThingId | undefined, targets: Targets): LinkTarget | undefined {
 	if (chosen === undefined) return PLACE;
-	return targets?.some((row) => row.thing === chosen) === true ? { kind: "thing", thing: chosen } : undefined;
+	return targets.kind === "ready" && targets.rows.some((row) => row.thing === chosen)
+		? { kind: "thing", thing: chosen }
+		: undefined;
 }
 
 const PLACE: LinkTarget = { kind: "place" };
@@ -473,8 +488,8 @@ type Previewed =
 	  };
 
 /**
- * Asks `share.invitePreview` for the link as it stands, again when it changes; the latest answer only. The agents'
- * machines are the same whatever the link: asked until an answer brings them, then kept.
+ * Asks `share.invitePreview` for the link as it stands, again when it changes; its answer only for the link it was
+ * asked for. The agents' machines are the same whatever the link: asked until an answer brings them, then kept.
  */
 function usePreviewed(
 	share: ShareTicks | undefined,
@@ -482,16 +497,18 @@ function usePreviewed(
 	target: LinkTarget | undefined,
 	group: GroupId | undefined,
 ): Previewed {
-	const [previewed, setPreviewed] = useState<Previewed>(LOADING);
+	const [answered, setAnswered] = useState<Answered | undefined>(undefined);
 	const agents = useRef<readonly ThingId[] | undefined>(undefined);
 	// The target by value (a thing's is a new object each render): undecided, this place, or the thing.
 	const undecided = target === undefined;
 	const thing = target?.kind === "thing" ? target.thing : undefined;
 	useEffect(() => {
-		setPreviewed(LOADING);
 		if (share === undefined || undecided) return;
 		const abort = new AbortController();
 		const context = withAbortSignal(abort.signal, BACKGROUND_CONTEXT);
+		const answer = (previewed: Previewed) => {
+			if (!abort.signal.aborted) setAnswered({ share, role, thing, group, previewed });
+		};
 		const args = {
 			role,
 			...(thing === undefined ? {} : { target: { thing } }),
@@ -500,19 +517,33 @@ function usePreviewed(
 			...(agents.current === undefined ? { agentsOn: MachineV1.name } : {}),
 		};
 		share.invitePreview(args, context).then(
-			(answer) => {
-				if (abort.signal.aborted) return;
-				agents.current ??= answer.agents;
-				setPreviewed({ kind: "ready", things: answer.things, agents: agents.current });
+			(preview) => {
+				agents.current ??= preview.agents;
+				answer({ kind: "ready", things: preview.things, agents: agents.current });
 			},
-			(error: unknown) => {
-				if (!abort.signal.aborted) setPreviewed({ kind: "failed", error });
-			},
+			(error: unknown) => answer({ kind: "failed", error }),
 		);
 		return () => abort.abort();
 	}, [share, role, undecided, thing, group]);
-	return previewed;
+	// An answer shows only for the link it was asked for: another link is loading at once.
+	const current =
+		share !== undefined &&
+		!undecided &&
+		answered?.share === share &&
+		answered.role === role &&
+		answered.thing === thing &&
+		answered.group === group;
+	return current ? answered.previewed : LOADING;
 }
+
+/** A preview and the link it was asked for. */
+type Answered = {
+	readonly share: ShareTicks;
+	readonly role: Rung;
+	readonly thing: ThingId | undefined;
+	readonly group: GroupId | undefined;
+	readonly previewed: Previewed;
+};
 
 const LOADING: Previewed = { kind: "loading" };
 
