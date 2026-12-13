@@ -101,11 +101,10 @@ export function createEditTool(): ToolRegistration<typeof editSchema, EditToolDe
 		parameters: editSchema,
 		prepareArguments: prepareEditArguments,
 		async execute(args, api, context) {
-			const input = validateEditInput(args);
-			const { edits } = input;
+			const { path: given, edits } = validateEditInput(args);
 			const env = requireEnv(api);
 			// Messages and the patch name the spelling found.
-			const { spelling: path, absolutePath } = await resolveReadToolPath(env, input.path, context);
+			const { spelling: path, absolutePath } = await resolveReadToolPath(env, given, context);
 			return withFileMutationQueue(
 				env,
 				absolutePath,

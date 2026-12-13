@@ -4,9 +4,10 @@
 // still finds the file; a write never rewrites the name; a read of nothing fails on the path as written. Only the given
 // spelling is varied, each placed only once the ones before it named nothing, in order and once; an entry named as
 // written wins even when it can't be opened; an edit found by another spelling names that spelling.
-import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
+import { pathToFileURL } from "node:url";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { ToolExecutionApi, ToolExecutionResult, ToolRegistration } from "@earendil-works/pi-durable";
@@ -176,7 +177,7 @@ describe("the spellings tried", () => {
 	}
 
 	it("places each spelling only once the ones before it named nothing", async () => {
-		const { env, placed } = fakeEnv(
+		const { env, placed, asked } = fakeEnv(
 			(path) => join("/work", path),
 			() => true,
 		);
@@ -185,6 +186,45 @@ describe("the spellings tried", () => {
 			absolutePath: join("/work", NBSP),
 		});
 		expect(placed).toEqual([NBSP]);
+		expect(asked).toEqual([join("/work", NBSP)]);
+	});
+
+	it("finds the first spelling a normalization-insensitive store holds", async () => {
+		const key = (path: string) => path.normalize("NFD");
+		const files = new Set<string>();
+		const { env } = fakeEnv(
+			(path) => join("/work", path),
+			(path) => files.has(key(path)),
+		);
+		const path = "10 AM.d'\u00e9\u2000memo";
+		const names = [...new Set([...forms(path), ...forms(path.replace("\u2000", " "))])];
+		for (const name of names) files.add(key(join("/work", name)));
+		const held = (name: string) => files.has(key(join("/work", name)));
+		for (let next = names.find(held); next !== undefined; next = names.find(held)) {
+			expect((await resolveReadToolPath(env, path, BACKGROUND_CONTEXT)).absolutePath).toBe(join("/work", next));
+			files.delete(key(join("/work", next)));
+		}
+	});
+
+	it("varies a file URL's decoded path, the URL as given first", async () => {
+		const dir = folder({ "10\u202FAM.txt": "needle" });
+		expect(await read(dir, pathToFileURL(join(dir, "10 AM.txt")).href)).toBe("needle");
+		const { env, placed } = fakeEnv(
+			(path) => path,
+			() => false,
+		);
+		const url = pathToFileURL("/work/caf\u00e9 10 AM.txt").href;
+		await resolveReadToolPath(env, url, BACKGROUND_CONTEXT);
+		expect(placed[0]).toBe(url);
+		expect(placed).toContain(pathToFileURL("/work/caf\u00e9 10\u202FAM.txt").href);
+	});
+
+	it("stops on a file where a folder was expected (ENOTDIR), never editing a sibling folder's file", async () => {
+		const dir = folder({ "my\u3000dir": "a file" });
+		mkdirSync(join(dir, "my dir"));
+		writeFileSync(join(dir, "my dir", "file.md"), "before");
+		await expect(edit(dir, "my\u3000dir/file.md")).rejects.toThrow();
+		expect(readFileSync(join(dir, "my dir", "file.md"), "utf8")).toBe("before");
 	});
 
 	it("asks nothing about a path with one spelling", async () => {
@@ -222,7 +262,9 @@ describe("the spellings tried", () => {
 		expect(readFileSync(join(root, "O\u2019Brien", "plan.md"), "utf8")).toBe("before");
 	});
 
-	it("finds each spelling on disk before the ones after it, for every Unicode space", async () => {
+	// A store that treats NFC and NFD as one name (APFS) removes both forms at once: each step expects the first spelling
+	// still on disk. Distinct forms' order is the fake store's test above.
+	it("finds the first spelling still on disk, for every Unicode space", async () => {
 		const spaces = [0xa0, ...Array.from({ length: 11 }, (_, i) => 0x2000 + i), 0x202f, 0x205f, 0x3000];
 		for (const code of spaces) {
 			const dir = folder({});
@@ -231,9 +273,10 @@ describe("the spellings tried", () => {
 			const path = `10 AM.d'\u00e9${space}memo`;
 			const names = [...new Set([...forms(path), ...forms(path.replace(space, " "))])];
 			for (const name of names) writeFileSync(join(dir, name), "x");
-			for (const name of names) {
-				expect((await resolveReadToolPath(env, path, BACKGROUND_CONTEXT)).absolutePath).toBe(join(dir, name));
-				rmSync(join(dir, name));
+			const onDisk = (name: string) => existsSync(join(dir, name));
+			for (let next = names.find(onDisk); next !== undefined; next = names.find(onDisk)) {
+				expect((await resolveReadToolPath(env, path, BACKGROUND_CONTEXT)).absolutePath).toBe(join(dir, next));
+				rmSync(join(dir, next));
 			}
 			expect((await resolveReadToolPath(env, path, BACKGROUND_CONTEXT)).absolutePath).toBe(join(dir, path));
 		}

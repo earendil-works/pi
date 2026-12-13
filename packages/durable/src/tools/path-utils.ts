@@ -15,10 +15,11 @@ export async function resolveWriteToolPath(env: ExecutionEnv, path: string, cont
 /**
  * The existing file `path` names, for tools that need one (`read`, `edit`): the path as written, then its variants,
  * then the path with its Unicode spaces as plain ones and that path's variants; the first that exists wins. Only the
- * given spelling is varied, never the working folder or home folder it is placed in; each is placed only once the ones
- * before it named nothing. A name that really holds U+3000 or U+00A0 is found as written; a model that typed a plain
- * space where the name has U+202F, or the reverse, still finds the file. Without a match, or for a path with no other
- * spelling (which is not looked up: opening it reports what is wrong), the path as written.
+ * given spelling is varied (a `file://` URL's decoded path), never the working folder or home folder it is placed in;
+ * each is placed only once the ones before it named nothing. A name that really holds U+3000 or U+00A0 is found as
+ * written; a model that typed a plain space where the name has U+202F, or the reverse, still finds the file. Without a
+ * match, or for a path with no other spelling (which is not looked up: opening it reports what is wrong), the path as
+ * written.
  */
 export async function resolveReadToolPath(env: ExecutionEnv, path: string, context: Context): Promise<ToolPath> {
 	const [written, ...others] = spellings(path);
@@ -35,12 +36,37 @@ export async function resolveReadToolPath(env: ExecutionEnv, path: string, conte
 	return writtenPath;
 }
 
+/**
+ * `path`'s spellings in the order tried, each once: the path as written first. A `file://` URL's decoded path is
+ * varied, each spelling written back as a URL, so the environment still places it.
+ */
+function spellings(path: string): string[] {
+	if (!path.startsWith("file://")) return [...new Set(forms(path))];
+	let url: URL;
+	let decoded: string;
+	try {
+		url = new URL(path);
+		decoded = decodeURIComponent(url.pathname);
+	} catch {
+		// A malformed URL is an ordinary path, as the environment keeps it.
+		return [...new Set(forms(path))];
+	}
+	const decodedForms = [...new Set(forms(decoded))];
+	if (decodedForms.length === 1) return [path];
+	const urls = decodedForms.map((form) => {
+		const varied = new URL(url);
+		varied.pathname = form;
+		return varied.href;
+	});
+	return [...new Set([path, ...urls])];
+}
+
 const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
 
-/** `path`'s spellings in the order tried, each once: the path as written first. */
-function spellings(path: string): string[] {
+/** `path`'s variants, then those of `path` with its Unicode spaces as plain ones. */
+function forms(path: string): string[] {
 	const spaced = path.replace(UNICODE_SPACES, " ");
-	return [...new Set(spaced === path ? variants(path) : [...variants(path), ...variants(spaced)])];
+	return spaced === path ? variants(path) : [...variants(path), ...variants(spaced)];
 }
 
 const NARROW_NO_BREAK_SPACE = "\u202F";

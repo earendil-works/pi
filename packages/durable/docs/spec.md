@@ -4729,11 +4729,13 @@ curly apostrophe), then the path with its Unicode spaces as plain ones and
 that path's variants; the first that `exists()` wins, so a model that typed
 `Screenshot 2024-01-01 at 10.00.00 AM.png` with a plain space still reads the
 file macOS named with U+202F, and one that typed U+00A0 for a plain space
-still finds it. Only the given spelling is varied, never the working or home
-folder it is placed in, and each spelling is placed only once the ones before
+still finds it. Only the given spelling is varied (a `file://` URL's decoded
+path, each spelling written back as a URL), never the working or home folder
+it is placed in, and each spelling is placed only once the ones before
 it named nothing. An entry named as written wins even when it cannot be
 opened (a folder, a dangling link), so the tool fails on it rather than
-touching another file. A path with no other spelling is not looked up, and
+touching another file, and an `exists()` that fails (a file where a folder was
+expected, a lost link) ends the lookup with its error. A path with no other spelling is not looked up, and
 without a match the tool works on the path as written, so the error names it.
 On a match by another spelling, the tool's messages and `edit`'s patch name
 that spelling. NFD is only looked up, never written.
