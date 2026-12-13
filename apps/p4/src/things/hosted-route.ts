@@ -36,21 +36,16 @@ export function useHostedRoute<R>(
 	const parsed = useMemo(() => parsePiece(shape, same), [shape, same]);
 	const malformed = parsed.malformed;
 	const current = useContext(CurrentContext);
-	// The malformed piece last committed, and the one asked while the page was current: a piece is asked once as it
-	// turns malformed (whatever `current`: a host keeping its piece elsewhere corrects at once), and once more as the page
-	// turns current if it wasn't asked while current (a host writing the address dropped it), never twice in one commit.
-	const committed = useRef<readonly string[] | undefined>(undefined);
-	const askedCurrent = useRef<readonly string[] | undefined>(undefined);
+	// Asked once as the piece turns malformed (a host keeping its piece elsewhere corrects at once), and once more as the
+	// page turns current if it was asked only while still drawn (a host writing the address dropped it); never twice in
+	// one commit. A piece parsed anew is a new array: asked anew.
+	const asked = useRef<{ readonly piece: readonly string[]; readonly current: boolean } | undefined>(undefined);
 	useEffect(() => {
-		const changed = malformed !== committed.current;
-		committed.current = malformed;
-		if (malformed === undefined) {
-			askedCurrent.current = undefined;
-			return;
-		}
-		if (!changed && (!current || askedCurrent.current === malformed)) return;
+		if (malformed === undefined) return;
+		const last = asked.current;
+		if (last?.piece === malformed && (last.current || !current)) return;
+		asked.current = { piece: malformed, current };
 		latest.current(malformed, "replace");
-		askedCurrent.current = current ? malformed : undefined;
 	}, [malformed, current]);
 	return useMemo(() => {
 		const format = (value: R) => (shape === undefined ? [] : shape.format(value));
