@@ -1,6 +1,7 @@
 // A transfer's start (`transfer.ts`), on p4's real server with a stand-in keeper of connections: Use withdrawn while
 // the machine is being reached answers 403 (the loss read before the transfer's own release), and a machine that can't
-// be reached answers 404, as every file's failure, never a 500.
+// be reached answers 404, as every file's failure, never a 500. The address names the path as `pathSegments` spells it:
+// none is the root, a Windows path's root its first segment (`C:`); a malformed one answers 400 before any reach.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -42,11 +43,11 @@ function keeper(reach: MachineKeep["reach"]): MachineKeep {
 	return { reach, status: () => "ready" };
 }
 
-/** A transfer of `/tmp/a.txt` on This device in Pi started as `who` with `keep`. */
-function started(who: P4Principal, keep: MachineKeep): Promise<Started> {
+/** A transfer of `names` (`/tmp/a.txt` unless given; none: no `*`) on This device in Pi started as `who` with `keep`. */
+function started(who: P4Principal, keep: MachineKeep, names: string | undefined = "tmp/a.txt"): Promise<Started> {
 	return server.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
-		const params = { workspace: pi, machine: device, "*": "tmp/a.txt" };
+		const params = { workspace: pi, machine: device, ...(names === undefined ? {} : { "*": names }) };
 		return server.host.root((mine) => startTransfer(params, things, keep, mine), ctx, { principal: who });
 	}, context);
 }
@@ -97,5 +98,17 @@ describe("a transfer's start", () => {
 			throw new Error("no route to host");
 		});
 		assert.equal(await statusOf(started(ann, keep)), 404, "an unreachable machine is not found");
+	});
+
+	it("reads the address's path as its segments: none the root, a Windows root first; a malformed one is 400", async () => {
+		const ann = await person(server, { name: "Ann", in: [pi] }, context);
+		// Reaching fails, so a path the address names gets as far as the machine: 404.
+		const keep = keeper(async () => {
+			throw new Error("no route to host");
+		});
+		for (const names of [undefined, "", "C:/Users/a.txt", "C:", "\\\\server\\share/docs"])
+			assert.equal(await statusOf(started(ann, keep, names)), 404, `${names}`);
+		for (const names of ["tmp/../a.txt", "C:/Users/a\\b"])
+			assert.equal(await statusOf(started(ann, keep, names)), 400, names);
 	});
 });

@@ -52,7 +52,8 @@ export async function startTransfer(
 	ctx: Ctx,
 ): Promise<Started> {
 	const { workspace: asked, machine: named, "*": names } = params;
-	const path = names === undefined ? undefined : segmentsPath(names === "" ? [] : names.split("/"));
+	// No path after the machine is its root, as `uploadPath` and `downloadPath` spell it (`pathSegments` of `/`: none).
+	const path = segmentsPath(names === undefined || names === "" ? [] : names.split("/"));
 	if (path === undefined || !valid(WorkspaceId, asked) || !valid(MachineId, named) || !valid(FilePath, path))
 		return refused(400);
 	// Each checked against its brand's schema just above.
