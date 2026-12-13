@@ -553,7 +553,9 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "return draw(hold.held);",
 		replace: "return draw(undefined as never);",
 		tests: [HOOKS.page],
-		fails: '[data-bell][data-rings=\\"0\\"]',
+		// The case's own failure: its wait for the bell is never named (the world's close hangs on the gated frames
+		// before the browser driver's hook can say what the case stopped in).
+		fails: "✖ draws nothing while the thing loads, then the kind's view with the live reference",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a hold stays ready while it loads again after it was live",
@@ -634,7 +636,8 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "running: before.owner === owner ? before.running + 1 : 1,",
 		replace: "running: before.owner === owner ? before.running : 0,",
 		tests: [HOOKS.action],
-		fails: 'data-pending=\\"true\\"',
+		// The case's own failure, as above: its wait for `pending` is never named.
+		fails: "✖ is pending while a call runs",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAction's error is the refusal's message as text",
@@ -658,7 +661,8 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "\t\t\t\terror: undefined,\n",
 		replace: "\t\t\t\terror: before.error,\n",
 		tests: [HOOKS.action],
-		fails: 'data-pending=\\"true\\"][data-error=\\"\\"]',
+		// The case's own failure: its wait is never named (see the rule on `pending` above).
+		fails: "✖ is pending while a call runs",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useAction answers one run per language (a row's callbacks stay)",
@@ -722,8 +726,9 @@ const MOVED_IN: readonly Mutation[] = [
 		find: CHORD_REACT_EXPORTS,
 		replace: brokenUseEvents({ guard: "" }),
 		tests: [HOOKS.events],
-		// The probe holding no member breaks (`member.on` of none) and never says it holds none.
-		fails: 'data-listener=\\"a\\"][data-member=\\"false\\"]',
+		// The probe holding no member breaks (`member.on` of none); the case's own failure, its wait never named (see the
+		// rule on `useAction`'s `pending`).
+		fails: "✖ does nothing for an undefined member",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: unmounting stops useEvents",
@@ -5670,6 +5675,15 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/things/test/person-view.test.ts"],
 	},
 	{
+		rule: "ERNDL-1476: the person page's name and details share PersonHeld's one hold (in a browser)",
+		file: "plugins/things/person-details.tsx",
+		// Undone, each part holds the person on its own, the name reading the info alone: the groups come in a follow of
+		// their own (the details' data stays whole, unlike the rule above).
+		find: "return shared?.person === person ? shared.hold : undefined;",
+		replace: "return undefined;",
+		tests: ["plugins/things/test/person-view.test.ts"],
+	},
+	{
 		rule: "ERNDL-1476: a path Locate rejects lets go of the address's own objects (in a browser)",
 		file: "src/things/page-view.ts",
 		find: 'const rejected = rows.kind === "denied" || (route.kind === "target" && rows.kind === "ready" && !real);',
@@ -5712,7 +5726,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "}, [agents, current, query]);",
 		replace: "}, [agents, current]);",
 		tests: ["plugins/things/test/lists-page.test.ts"],
-		fails: 'a.rows[1].name === \\"S01\\"',
+		fails: 'a.rows[1].name === "S01"',
 	},
 	{
 		rule: "ERNDL-1249: the fixed things are written in their workspace's make commit",
