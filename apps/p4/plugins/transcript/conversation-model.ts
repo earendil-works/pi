@@ -27,18 +27,26 @@ export type FeedRef = {
 	image(ref: ImageRef, context: Context): Promise<Uint8Array>;
 };
 
-/** A watch of the feed's view, as the model starts and stops it. */
+/** A watch of the feed's view, as the model starts and stops it (Chord's `WatchHandle`, as far as the model uses it). */
 type FeedWatch = {
 	readonly value: unknown;
-	start(listener: (call: { kind: "value"; value: unknown } | { kind: "failed"; error: unknown }) => void): void;
+	start(
+		listener: (call: { kind: "value"; value: unknown } | { kind: "failed"; error: unknown }) => Promise<void>,
+	): void;
 	stop(): Promise<unknown>;
 };
 
-/** What the model has: nothing yet, a conversation that isn't there, or the conversation. */
-export type ModelState = "waiting" | "missing" | "ready";
+/**
+ * What the model has: nothing yet, a conversation that isn't there, the view's watch failed (until it is followed
+ * again: the next first subscriber), or the conversation.
+ */
+export type ModelState = "waiting" | "missing" | "failed" | "ready";
 
-/** Where loading earlier entries stands: more to load, loading, or the conversation's start reached. */
-export type Earlier = "more" | "loading" | "start";
+/**
+ * Where loading earlier entries stands: more to load, loading, the last load failed (it waits for `retryEarlier`, a
+ * press: the list asks for earlier entries at every scroll frame), or the conversation's start reached.
+ */
+export type Earlier = "more" | "loading" | "failed" | "start";
 
 /** One page of earlier entries or of a gap: as many as `entries` answers at most. */
 const PAGE = 100;
@@ -52,6 +60,8 @@ export class ConversationModel {
 	#ledger: UsageLedger | undefined;
 	#earlier: Earlier = "start";
 	#state: ModelState = "waiting";
+	/** The gaps whose last load failed: each waits for `retryGap`, a press (a drawn gap would load again at once). */
+	readonly #failedGaps = new WeakSet<Gap>();
 	readonly #listeners = new Set<() => void>();
 	#watch: { readonly abort: AbortController; handle: FeedWatch | undefined } | undefined;
 
@@ -81,6 +91,11 @@ export class ConversationModel {
 		return this.#earlier;
 	}
 
+	/** Whether `gap`'s last load failed. */
+	gapFailed(gap: Gap): boolean {
+		return this.#failedGaps.has(gap);
+	}
+
 	/**
 	 * Calls `listener` when the items, the ledger, `state` or `earlier` change; the first subscriber starts following
 	 * the view. One function for the model's life (`useSyncExternalStore` subscribes again whenever its `subscribe`
@@ -95,7 +110,7 @@ export class ConversationModel {
 		};
 	};
 
-	/** Loads the page before the oldest entry held (one load at a time). */
+	/** Loads the page before the oldest entry held (one load at a time; none after a failure until `retryEarlier`). */
 	loadEarlier(): void {
 		if (this.#earlier !== "more") return;
 		this.#earlier = "loading";
@@ -103,20 +118,48 @@ export class ConversationModel {
 		this.#transcript.loadEarlier(BACKGROUND_CONTEXT).then(
 			(view) => this.#take(view.items),
 			(error: unknown) => {
-				this.#earlier = "more";
+				this.#earlier = "failed";
 				this.#notify();
 				reportError("transcript: earlier entries", error, BACKGROUND_CONTEXT);
 			},
 		);
 	}
 
-	/** Loads the next page of `gap`. */
+	/** Loads the earlier page again after its load failed (the reader's Retry). */
+	readonly retryEarlier = (): void => {
+		if (this.#earlier !== "failed") return;
+		this.#earlier = "more";
+		this.loadEarlier();
+	};
+
+	/** Loads the next page of `gap` (none after a failure until `retryGap`). */
 	fillGap(gap: Gap): void {
+		if (this.#failedGaps.has(gap)) return;
 		this.#transcript.fillGap(gap, BACKGROUND_CONTEXT).then(
 			(view) => this.#take(view.items),
-			(error: unknown) => reportError("transcript: a gap's entries", error, BACKGROUND_CONTEXT),
+			(error: unknown) => {
+				this.#failedGaps.add(gap);
+				this.#notify();
+				reportError("transcript: a gap's entries", error, BACKGROUND_CONTEXT);
+			},
 		);
 	}
+
+	/** Loads `gap` again after its load failed (the reader's Retry). */
+	retryGap(gap: Gap): void {
+		if (!this.#failedGaps.has(gap)) return;
+		this.#failedGaps.delete(gap);
+		this.#notify();
+		this.fillGap(gap);
+	}
+
+	/** Follows the view again after its watch failed (the reader's Retry). */
+	readonly retry = (): void => {
+		if (this.#state !== "failed" || this.#listeners.size === 0) return;
+		this.#state = "waiting";
+		this.#notify();
+		this.#follow();
+	};
 
 	#follow(): void {
 		const abort = new AbortController();
@@ -130,12 +173,16 @@ export class ConversationModel {
 				}
 				watch.handle = handle;
 				this.#merge(handle.value);
-				handle.start((call) => {
+				// A failed call is one the watch recovers from: its next value follows.
+				handle.start(async (call) => {
 					if (call.kind === "value") this.#merge(call.value);
 				});
 			},
 			(error: unknown) => {
-				if (!abort.signal.aborted) reportError("transcript: the conversation's view", error, BACKGROUND_CONTEXT);
+				if (abort.signal.aborted) return;
+				this.#state = "failed";
+				this.#notify();
+				reportError("transcript: the conversation's view", error, BACKGROUND_CONTEXT);
 			},
 		);
 	}

@@ -54,6 +54,10 @@ export const messages = transcriptPlugin.messages({
 		loadingEarlier: "Loading earlier messages…",
 		start: "Start of conversation",
 		gap: "Load more",
+		/** A load that failed: the conversation's view, an earlier page, a gap's page; each with Retry. */
+		conversationFailed: "Couldn't load the conversation.",
+		earlierFailed: "Couldn't load earlier messages.",
+		gapFailed: "Couldn't load these messages.",
 		toEnd: "Scroll to the end",
 		copyAnswer: "Copy answer",
 		copied: "Copied",

@@ -11,16 +11,16 @@
 // while it isn't known yet whether the subagent is archived (A's archived list, followed while a subagent's composer
 // shows). A pick and a send go out at once, unordered against each other: the session's settings reach the worker
 // eventually, so a send right after a pick may still go to the previous model. Nothing for a reader without Send (no
-// disabled composer). It holds the same feed as the transcript (`useHeld`) and keeps the conversation's model following
-// while it shows. It gives the field `check` over the conversation's `Mentions` on the same worker, held only while the
-// feed is held with Send (so asking never starts a worker the feed hadn't).
+// disabled composer). It holds the same feed as the transcript (`useConversationHold`) and keeps the conversation's
+// model following while it shows. It gives the field `check` over the conversation's `Mentions` on the same worker,
+// held only while the feed is held with Send (so asking never starts a worker the feed hadn't).
 
 import { Composer as ElanorComposer } from "@earendil-works/elanor-react";
 import type { Context, SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
 import { Mentions, type MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
-import { AgentConversation, type AgentKind, type SendPart, type WhenBusy } from "@earendil-works/p4/v1/sessions";
+import type { AgentConversation, AgentKind, SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import { type Access, type Held, useHeld, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import {
 	ModelPicker,
@@ -45,14 +45,15 @@ import {
 	type SessionComposerHandle,
 	type SessionComposerProps,
 } from "./contract.web.ts";
-import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
+import { useConversationHold } from "./conversation-hold.ts";
+import type { ConversationModel, ConversationModels } from "./conversation-model.ts";
 import { conversationDraft } from "./draft.ts";
 import { ConversationFigures } from "./figures.tsx";
 import { messages } from "./messages.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
 import { useTouch } from "./touch.ts";
 
-/** A hold reading no member: the feed's view is the model's to follow, `Mentions` has none. */
+/** A hold reading no member: `Mentions` has none. */
 const NO_READ = [] as const;
 
 /** What the composer reads of the session's agent thing: the choices, the session's model, the main one. */
@@ -63,13 +64,11 @@ const REPORTS = ["conversations"] as const;
 
 /** The session's composer (see the file's head). */
 export function SessionComposerView(props: SessionComposerProps & { readonly models: ConversationModels }) {
-	const feed = useHeld(AgentConversation, { session: props.session, conversation: props.conversation }, NO_READ);
-	const held = feed.kind === "ready" ? feed.held : undefined;
-	const reader = held?.can.read;
-	const sender = held?.can.send;
-	if (held === undefined || reader === undefined || sender === undefined) return null;
-	// Read gives the parts of the feed the model uses.
-	return <Wired {...props} model={props.models.of(reader as unknown as FeedRef)} feed={held} sender={sender} />;
+	const hold = useConversationHold(props.models, props.session, props.conversation);
+	const sender = hold.kind === "ready" ? hold.feed.can.send : undefined;
+	// Loading, a refusal and a failure are the transcript's to say: no composer meanwhile.
+	if (hold.kind !== "ready" || sender === undefined) return null;
+	return <Wired {...props} model={hold.model} feed={hold.feed} sender={sender} />;
 }
 
 /**

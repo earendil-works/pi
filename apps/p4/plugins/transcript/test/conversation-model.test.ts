@@ -3,7 +3,7 @@
 // the items array: nothing is rebuilt per token), loads earlier pages through the feed's `entries` one at a time until
 // the conversation's start, and hands the live documents to its live store; it keeps the conversation's spend ledger
 // (`pi.usage`) and tells its subscribers once it changed, never for a value that kept it (a token); one model per feed,
-// kept weakly.
+// kept weakly. A failed watch, earlier page or gap is a state of its own, which waits for the reader's Retry.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -118,5 +118,100 @@ describe("the conversation's model", () => {
 		assert.equal(models.of(ref), models.of(ref));
 		const gone = (() => new WeakRef(models.of(feed(1).ref)))();
 		assert.ok(await collected([gone]));
+	});
+});
+
+/** One turn of the event loop: the feed's answers settle. */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+describe("the conversation's model, when a load fails", () => {
+	it("a failed watch is `failed`, not `waiting` (the transcript's skeleton for good); Retry follows again", async () => {
+		const { ref, state } = feed(2);
+		let refuse = true;
+		const watch = ref.view.watch;
+		const failing: FeedRef = {
+			...ref,
+			view: {
+				watch: (context) => (refuse ? Promise.reject(new Error("watch refused")) : watch(context)),
+			},
+		};
+		state.value = view(1, 2);
+		const model = new ConversationModel(failing, now);
+		const heard: string[] = [];
+		const stop = model.subscribe(() => heard.push(model.state()));
+		await settle();
+		assert.equal(model.state(), "failed");
+		assert.deepEqual(heard, ["failed"]);
+		refuse = false;
+		model.retry();
+		await settle();
+		assert.equal(model.state(), "ready");
+		assert.deepEqual(heard, ["failed", "waiting", "ready"]);
+		stop();
+	});
+
+	it("a failed earlier page is `failed` and asks no more until Retry (the list asks at every scroll frame)", async () => {
+		const { ref, state } = feed(160);
+		let refuse = true;
+		let asks = 0;
+		const counting: FeedRef = {
+			...ref,
+			entries: (query, context) => {
+				asks++;
+				return refuse ? Promise.reject(new Error("entries refused")) : ref.entries(query, context);
+			},
+		};
+		state.value = view(111, 160);
+		const model = new ConversationModel(counting, now);
+		const stop = model.subscribe(() => {});
+		await settle();
+		for (let frame = 0; frame < 5; frame++) {
+			model.loadEarlier();
+			await settle();
+		}
+		assert.equal(asks, 1, "one ask for five frames");
+		assert.equal(model.earlier(), "failed");
+		refuse = false;
+		model.retryEarlier();
+		assert.equal(model.earlier(), "loading");
+		await settle();
+		assert.equal(asks, 2);
+		assert.equal(model.earlier(), "more");
+		stop();
+	});
+
+	it("a failed gap is marked and loads no more until Retry", async () => {
+		const { ref, state, push } = feed(300);
+		let refuse = true;
+		let asks = 0;
+		const failing: FeedRef = {
+			...ref,
+			entries: (query, context) => {
+				asks++;
+				return refuse ? Promise.reject(new Error("entries refused")) : ref.entries(query, context);
+			},
+		};
+		state.value = view(1, 10);
+		const model = new ConversationModel(failing, now);
+		const stop = model.subscribe(() => {});
+		await settle();
+		// A window past the newest entry held: the entries between are a gap.
+		push(view(201, 210));
+		const gap = model.items().find((item) => item.kind === "gap");
+		assert.ok(gap?.kind === "gap");
+		model.fillGap(gap);
+		await settle();
+		assert.equal(model.gapFailed(gap), true);
+		model.fillGap(gap);
+		model.fillGap(gap);
+		await settle();
+		assert.equal(asks, 1, "a drawn gap asks no more after its failure");
+		refuse = false;
+		model.retryGap(gap);
+		assert.equal(model.gapFailed(gap), false);
+		await settle();
+		assert.equal(asks, 2);
+		assert.ok(!model.items().includes(gap), "the gap loaded its first page: it shrank");
+		stop();
 	});
 });

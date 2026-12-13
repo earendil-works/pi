@@ -1,21 +1,31 @@
 // The `Transcript` component (target §18): a session's conversation as rows, newest at the bottom, in the virtual list.
-// It holds the conversation's feed through `useHeld` (the composer shares the same reference), takes the page's model
+// It holds the conversation's feed (`useConversationHold`: the composer shares the same reference), takes the page's model
 // of it (the transcript Durable gives, the live slices), and builds the committed rows only when the items change (a
 // commit, a page, the reader's detail level), the live tail only when its rows come or go; while the agent works, the
 // last committed row, a run's line, goes on as the run's (`goingIndex`, `goingRow`). It reports the newest answer shown
 // (`onShown`) and writes no read mark; it tells the cards with `arrived` of their calls that end while it is shown
 // (`arrivals.ts`). Its answers read their mentions against the conversation's inputs' and the session's people
 // (`KnownMentionsContext`), and their paths through the path reader it renders once (`ConversationPathReader`,
-// `PathMentionsContext`). Without Read it says so; while the feed loads, a skeleton. Mounted, it warms the page's code
-// colors (`useWarmCodeColors`), so the code of a step opened later colors on its first paint.
+// `PathMentionsContext`). Without Read it says so; while the feed loads, a skeleton; a failed hold or watch says so (a
+// watch with Retry). Mounted, it warms the page's code colors (`useWarmCodeColors`), so the code of a step opened
+// later colors on its first paint.
 
-import { ImageViewer, type ImageViewerItem, Message, Prose, SkeletonText, Text } from "@earendil-works/elanor-react";
+import {
+	Button,
+	ImageViewer,
+	type ImageViewerItem,
+	Message,
+	Prose,
+	SkeletonText,
+	Text,
+} from "@earendil-works/elanor-react";
 import type { Context, SessionId, TableItem } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { AgentConversation } from "@earendil-works/p4/v1/sessions";
+import type { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
 	type AssistantMessage,
-	useHeld,
+	ErrorLine,
+	type Held,
 	useMe,
 	useMessages,
 	useRegistry,
@@ -38,7 +48,8 @@ import { standaloneTools } from "./cards.ts";
 import { sharedRows } from "./committed-rows.ts";
 import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
 import { type Quote, type ToolCardEntry, ToolCards, type TranscriptProps, useSessionSide } from "./contract.web.ts";
-import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
+import { useConversationHold } from "./conversation-hold.ts";
+import type { ConversationModel, ConversationModels } from "./conversation-model.ts";
 import { type Detail, DetailLevel } from "./detail.ts";
 import { WaitingLines } from "./in-place.ts";
 import { useKnownMentions } from "./known-mentions.ts";
@@ -76,55 +87,48 @@ export type TranscriptParts = {
 	readonly estimator: RowEstimator;
 };
 
-/** A hold reading no member: the model follows the feed's view itself. */
-const NO_READ = [] as const;
-
 /** The transcript of a session's conversation (see the file's head). */
 export function TranscriptView(props: TranscriptProps & { readonly parts: TranscriptParts }) {
 	const { t } = useMessages(messages);
 	// Its steps' code (a script, a read file, an edit) then colors on its first paint.
 	useWarmCodeColors();
-	const { conversation } = props;
-	const feed = useHeld(
-		AgentConversation,
-		conversation === undefined ? undefined : { session: props.session, conversation },
-		NO_READ,
-	);
-	const reader = feed.kind === "ready" ? feed.held.can.read : undefined;
-	// Send's `withdraw`: the reference's own method, one function while Send stays.
-	const taker = feed.kind === "ready" ? feed.held.can.send?.withdraw : undefined;
-	const withdraw = useMemo(() => taker && ((item: number, ctx: Context) => taker({ item }, ctx)), [taker]);
-	// No conversation yet holds nothing: no reader, the loading rows.
-	if (reader !== undefined && conversation !== undefined) {
-		// Read gives `view`, `entries` and `image`: the parts of the feed the model uses.
-		const model = props.parts.models.of(reader as unknown as FeedRef);
-		return <Held {...props} conversation={conversation} model={model} withdraw={withdraw} />;
+	const hold = useConversationHold(props.parts.models, props.session, props.conversation);
+	switch (hold.kind) {
+		// No conversation yet holds nothing: the loading rows.
+		case "loading":
+			return <Loading />;
+		case "unavailable":
+			return (
+				<Text className={styles.denied} data-transcript-denied="">
+					{t("denied")}
+				</Text>
+			);
+		case "failed":
+			return <Failed error={hold.error} />;
+		case "ready":
+			return <HeldConversation {...props} conversation={hold.conversation} model={hold.model} feed={hold.feed} />;
 	}
-	if (feed.kind === "unavailable" || feed.kind === "failed" || feed.kind === "ready") {
-		return (
-			<Text className={styles.denied} data-transcript-denied="">
-				{t("denied")}
-			</Text>
-		);
-	}
-	return <Loading />;
 }
 
-/**
- * What a held conversation's parts take: a known conversation, the transcript's parts, its model and the feed's
- * `withdraw` (with Send).
- */
+/** What a held conversation's parts take: a known conversation, the transcript's parts, its feed and its model. */
 type HeldProps = TranscriptProps & {
 	readonly conversation: ConversationKey;
 	readonly parts: TranscriptParts;
+	readonly feed: Held<typeof AgentConversation>;
 	readonly model: ConversationModel;
-	readonly withdraw: TranscriptShared["withdraw"];
 };
 
-/** A held conversation: a skeleton until its first view arrives, its rows then; a key of no conversation says so. */
-function Held(props: HeldProps) {
+/**
+ * A held conversation: a skeleton until its first view arrives, its rows then; a key of no conversation says so, a
+ * watch that failed too, with Retry.
+ */
+function HeldConversation(props: HeldProps) {
 	const { t } = useMessages(messages);
-	const state = useSyncExternalStore(props.model.subscribe, () => props.model.state());
+	const { model } = props;
+	const state = useSyncExternalStore(model.subscribe, () => model.state());
+	// Send's `withdraw`: the reference's own method, one function while Send stays.
+	const taker = props.feed.can.send?.withdraw;
+	const withdraw = useMemo(() => taker && ((item: number, ctx: Context) => taker({ item }, ctx)), [taker]);
 	switch (state) {
 		case "waiting":
 			return <Loading />;
@@ -134,11 +138,28 @@ function Held(props: HeldProps) {
 					{t("missing")}
 				</Text>
 			);
+		case "failed":
+			return <Failed error={t("conversationFailed")} onRetry={model.retry} />;
 		case "ready":
 			// One per conversation: a host that shows another one in the same place starts its rows, list and shown
 			// answers over (a newer answer shown elsewhere never hides this one's; Astra, recheck of dd8ebf53b).
-			return <Conversation key={`${props.session}/${props.conversation}`} {...props} />;
+			return <Conversation key={`${props.session}/${props.conversation}`} {...props} withdraw={withdraw} />;
 	}
+}
+
+/** The conversation couldn't be had: why, and Retry where trying again may help. */
+function Failed({ error, onRetry }: { readonly error: string; readonly onRetry?: () => void }) {
+	const { t } = useMessages(messages);
+	return (
+		<div className={styles.failed} data-transcript-failed="">
+			<ErrorLine text={error} />
+			{onRetry === undefined ? null : (
+				<Button data-transcript-retry="" density="compact" hierarchy="secondary" onClick={onRetry}>
+					{t("retry")}
+				</Button>
+			)}
+		</div>
+	);
 }
 
 /**
@@ -178,8 +199,8 @@ function Loading() {
 	);
 }
 
-/** A held conversation's rows in the list. */
-function Conversation(props: HeldProps) {
+/** A held conversation's rows in the list, with the feed's `withdraw` (with Send). */
+function Conversation(props: HeldProps & { readonly withdraw: TranscriptShared["withdraw"] }) {
 	const { t } = useMessages(messages);
 	const { model, parts, session, conversation, withdraw } = props;
 	const items = useSyncExternalStore(model.subscribe, () => model.items());
