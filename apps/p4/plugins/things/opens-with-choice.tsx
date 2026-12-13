@@ -16,6 +16,7 @@ import {
 	useRegistry,
 	useViewChoices,
 } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { page } from "./page-messages.ts";
 import { PickRow } from "./rows.tsx";
 
@@ -40,24 +41,30 @@ export function viewOpensWith(view: ViewId | null): OpensWith {
  */
 export function useOpensWithChoices(target: SettingsTarget, opensWith: OpensWith): readonly OpensWithChoice[] {
 	const text = useMessageText();
-	const views: readonly OpensWithChoice[] = (useViewChoices(target, "page") ?? []).flatMap((choice) =>
-		choice.kind === "view"
-			? [{ key: `view ${choice.view}`, label: text(choice.title), value: { kind: "view", view: choice.view } }]
-			: [],
-	);
+	const viewChoices = useViewChoices(target, "page");
 	const registered = useRegistry(Apps);
-	if (target.kind === "thing") return views.length < 2 ? NO_CHOICES : views;
-	const apps: readonly OpensWithChoice[] =
-		registered === undefined
-			? []
-			: [...registered.byId.values()]
-					.filter(({ value: app }) => app.listed || (opensWith?.kind === "app" && opensWith.app === app.id))
-					.map(({ value: app }) => ({
-						key: `app ${app.id}`,
-						label: text(app.title),
-						value: { kind: "app", app: app.id },
-					}));
-	return [...views, ...apps];
+	// One array while what it is made of stays: the app set now (an unlisted one too), by value.
+	const setApp = opensWith?.kind === "app" ? opensWith.app : undefined;
+	const thing = target.kind === "thing";
+	return useMemo(() => {
+		const views: readonly OpensWithChoice[] = (viewChoices ?? []).flatMap((choice) =>
+			choice.kind === "view"
+				? [{ key: `view ${choice.view}`, label: text(choice.title), value: { kind: "view", view: choice.view } }]
+				: [],
+		);
+		if (thing) return views.length < 2 ? NO_CHOICES : views;
+		const apps: readonly OpensWithChoice[] =
+			registered === undefined
+				? []
+				: [...registered.byId.values()]
+						.filter(({ value: app }) => app.listed || setApp === app.id)
+						.map(({ value: app }) => ({
+							key: `app ${app.id}`,
+							label: text(app.title),
+							value: { kind: "app", app: app.id },
+						}));
+		return [...views, ...apps];
+	}, [viewChoices, registered, setApp, thing, text]);
 }
 
 const NO_CHOICES: readonly OpensWithChoice[] = [];

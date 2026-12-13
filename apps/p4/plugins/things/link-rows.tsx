@@ -26,7 +26,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import styles from "./link-rows.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PersonRow } from "./person-row.tsx";
@@ -84,27 +84,34 @@ export function LinkRows({
 /** A link's name: the inviter's note, else the thing it points at, else "Invite link". */
 export function useLinkName(): (link: LinkRow) => string {
 	const { t } = useMessages(page);
-	return (link) => (link.note !== "" ? link.note : link.target !== null ? link.target.name : t("inviteLinkOpen"));
+	return useCallback(
+		(link: LinkRow) => (link.note !== "" ? link.note : link.target !== null ? link.target.name : t("inviteLinkOpen")),
+		[t],
+	);
 }
 
 /** A link's role, uses and expiry in a few words: "Participant · 1 of 1 · expires in 6 days". */
 export function useLinkLine(): (link: LinkRow) => string {
 	const { t } = useMessages(page);
-	// When it expires, from now: in hours within a day, "tomorrow", in days within a week, else its date.
-	const expiry = (at: number, now: number) => {
-		const hours = Math.ceil((at - now) / HOUR);
-		if (hours < 24) return t("linkExpiresHours", Math.max(1, hours));
-		const days = Math.round((at - now) / DAY);
-		if (days <= 1) return t("linkExpiresTomorrow");
-		if (days <= 7) return t("linkExpiresDays", days);
-		return t("linkExpiresOn", at);
-	};
-	return (link) =>
-		[
-			t(RUNG_WORD[link.role]),
-			link.uses === "unlimited" ? t("linkUnlimited") : t("linkUsed", link.used, link.uses),
-			expiry(link.expiresAt, Date.now()),
-		].join(" · ");
+	return useCallback(
+		(link: LinkRow) => {
+			// When it expires, from now: in hours within a day, "tomorrow", in days within a week, else its date.
+			const expiry = (at: number, now: number) => {
+				const hours = Math.ceil((at - now) / HOUR);
+				if (hours < 24) return t("linkExpiresHours", Math.max(1, hours));
+				const days = Math.round((at - now) / DAY);
+				if (days <= 1) return t("linkExpiresTomorrow");
+				if (days <= 7) return t("linkExpiresDays", days);
+				return t("linkExpiresOn", at);
+			};
+			return [
+				t(RUNG_WORD[link.role]),
+				link.uses === "unlimited" ? t("linkUnlimited") : t("linkUsed", link.used, link.uses),
+				expiry(link.expiresAt, Date.now()),
+			].join(" · ");
+		},
+		[t],
+	);
 }
 
 const HOUR = 60 * 60 * 1000;

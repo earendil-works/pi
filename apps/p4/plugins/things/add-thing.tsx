@@ -476,11 +476,16 @@ export function useRecommended(workspace: WorkspaceId, kind: ListKind | undefine
 	const kinds = useKindsData(["kinds"])?.kinds;
 	const places = useRegistry(Recommended);
 	const app = useDrawingApp();
-	if (info === undefined || makes === undefined || kinds === undefined || places === undefined) return undefined;
-	const recommended = recommendedAt(places, info.kind, app, makes);
-	return kind === undefined
-		? recommended
-		: recommended.filter((name) => name === kind.name || kinds[name]?.implements === kind.name);
+	// One array while what it is made of stays (the place's kind, not its facts).
+	const placeKind = info?.kind;
+	return useMemo(() => {
+		if (placeKind === undefined || makes === undefined || kinds === undefined || places === undefined)
+			return undefined;
+		const recommended = recommendedAt(places, placeKind, app, makes);
+		return kind === undefined
+			? recommended
+			: recommended.filter((name) => name === kind.name || kinds[name]?.implements === kind.name);
+	}, [placeKind, makes, kinds, places, app, kind]);
 }
 
 /**

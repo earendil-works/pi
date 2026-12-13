@@ -91,6 +91,8 @@ export const ShareRows = memo(function ShareRows({
 	const roles = usePluginRoles(
 		share !== undefined || rows?.some((row) => row.extras.length > 0) === true ? { workspace, kind } : undefined,
 	);
+	// The plugin roles' labels, made once per change of the roles: every party's row takes the same array.
+	const labels = useMemo(() => labelsOf(roles), [roles]);
 	const sorted = useMemo(
 		() => (rows === undefined ? undefined : [...rows].sort(here === undefined ? shareOrder : hereFirst(here))),
 		[rows, here],
@@ -99,7 +101,6 @@ export const ShareRows = memo(function ShareRows({
 	const reader = here !== undefined && me?.kind === "person" ? me.person : undefined;
 	const label = usePartyLabel();
 	const [query, setQuery] = useState("");
-	const action = useAction();
 	const [open, setOpen] = useState<"add" | "group" | "invite" | undefined>(undefined);
 	// The party whose sheet is open, by its key (its row read live from the list).
 	const [party, setParty] = useState<string | undefined>(undefined);
@@ -156,15 +157,15 @@ export const ShareRows = memo(function ShareRows({
 						<PartyRow
 							here={here !== undefined && isHere(row, here)}
 							key={row.partyKey}
-							onOpen={() => setParty(row.partyKey)}
+							onOpen={setParty}
 							reader={reader}
-							roles={labelsOf(roles)}
+							roles={labels}
 							row={row}
 						/>
 					))}
 				</RowList>
 			</div>
-			<ErrorLine failure={people.kind === "failed" ? people.error : undefined} text={action.error} />
+			<ErrorLine failure={people.kind === "failed" ? people.error : undefined} />
 			{share === undefined ? null : <LinkRows share={share} thing={thing} workspace={workspace} />}
 			{share !== undefined && open === "add" ? (
 				<AddPeople
@@ -201,9 +202,10 @@ const FILTER_FROM = 8;
 
 /**
  * One party's row: its icon (with the "here now" dot when `here`), its name ("(you)" after the reader's), its role and
- * where it is set; pressing it opens its sheet.
+ * where it is set; pressing it opens its sheet (`onOpen` with its key). A memo row: its props are stable while its row
+ * and the roles stay.
  */
-function PartyRow({
+const PartyRow = memo(function PartyRow({
 	row,
 	roles,
 	here,
@@ -215,7 +217,7 @@ function PartyRow({
 	readonly here: boolean;
 	/** The reader, where Share names their row "(you)". */
 	readonly reader: PersonId | undefined;
-	readonly onOpen: () => void;
+	readonly onOpen: (party: string) => void;
 }) {
 	const { t } = useMessages(page);
 	const label = usePartyLabel();
@@ -230,11 +232,11 @@ function PartyRow({
 			}}
 			Icon={useHereMark(usePartyMark(row.party, name), here ? t("hereNow") : undefined)}
 			label={own ? t("partyYou", name) : name}
-			onChoose={onOpen}
+			onChoose={() => onOpen(row.partyKey)}
 			value={<RoleLine roles={roles} row={row} />}
 		/>
 	);
-}
+});
 
 /**
  * `Mark` with the "here now" dot on it when `here` names it (its words for assistive technology); one component per
@@ -311,7 +313,8 @@ function PartySheet({
 	const editable = share !== undefined && !row.owner;
 	const choose = (choice: RoleChoice) =>
 		share === undefined ? undefined : action.run((ctx) => write(share, row, choice, thing, ctx));
-	const role = row.owner ? t("owner") : roleText(row, labelsOf(roles), t(RUNG_WORD[row.role]), text);
+	const labels = labelsOf(roles);
+	const role = row.owner ? t("owner") : roleText(row, labels, t(RUNG_WORD[row.role]), text);
 	const line = row.from === null ? t("roleIn", role, placeName) : `${role} · ${from}`;
 	const removal = !editable ? undefined : row.from === null ? "remove" : "notHere";
 	const me = useMe();
@@ -383,7 +386,7 @@ function PartySheet({
 							: null}
 					</RowList>
 					<RowNote>
-						<WhyLine onThing={onThing} roles={labelsOf(roles)} row={row} />
+						<WhyLine onThing={onThing} roles={labels} row={row} />
 					</RowNote>
 					{owning === undefined ? null : <PersonOwnerAct person={owning} />}
 					{removal === undefined ? null : (

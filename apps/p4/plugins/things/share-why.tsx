@@ -8,6 +8,7 @@ import { Text } from "@earendil-works/elanor-react";
 import type { RoleValue, ShareRow, ShareSetter, WorkspaceId } from "@earendil-works/p4/v1";
 import { thingsMessages as messages } from "@earendil-works/p4/v1";
 import { useMessages, useMessageText, useNames } from "@earendil-works/p4/v1/web";
+import { useCallback } from "react";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { roleText } from "./share.ts";
@@ -59,20 +60,23 @@ function useWhere(from: WorkspaceId | null, onThing: boolean): string | undefine
 export function useSetterText(): (by: ShareSetter) => string {
 	const { t } = useMessages(page);
 	const named = useMessages(messages).t;
-	return (by) => {
-		switch (by.kind) {
-			case "person":
-				return by.name;
-			case "agent":
-				return by.unnamed ? named("anAgent") : by.name;
-			case "system":
-				return t(SYSTEM_WORD[by.as]);
-			case "plugin":
-				return t("byPlugin", by.plugin);
-			case "removed":
-				return t("byRemoved");
-		}
-	};
+	return useCallback(
+		(by: ShareSetter) => {
+			switch (by.kind) {
+				case "person":
+					return by.name;
+				case "agent":
+					return by.unnamed ? named("anAgent") : by.name;
+				case "system":
+					return t(SYSTEM_WORD[by.as]);
+				case "plugin":
+					return t("byPlugin", by.plugin);
+				case "removed":
+					return t("byRemoved");
+			}
+		},
+		[t, named],
+	);
 }
 
 /** The words for each row the system writes. */
