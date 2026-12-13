@@ -35,12 +35,12 @@ const WIDE = "p4-test-app.wide" as ViewId;
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
-		app: appLinkProbePlugin.app("app"),
+		id: appLinkProbePlugin.app("app"),
 		title: messages.message("app"),
-		Icon: FolderIcon,
-		View: LinksApp,
+		icon: FolderIcon,
+		component: LinksApp,
 		route: SEGMENTS,
-		settings: ["~settings"],
+		settingsPiece: ["~settings"],
 		listed: false,
 	});
 });

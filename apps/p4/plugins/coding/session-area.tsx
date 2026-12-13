@@ -222,5 +222,5 @@ function PlacedThing({
 	if (pick.kind === "loading") return <Skeleton data-coding-view-loading="" />;
 	if (pick.kind === "settings") return <Settings manage={CODING_MANAGE} target={target} titled="host" />;
 	if (pick.kind !== "view") return <NotAvailable />;
-	return <HostedView onPiece={onPiece} piece={piece} target={target} view={pick.shown.entry.view} />;
+	return <HostedView onPiece={onPiece} piece={piece} target={target} view={pick.shown.entry.id} />;
 }

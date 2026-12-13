@@ -1460,6 +1460,22 @@ const MAKING_4A: readonly Mutation[] = [
 		fails: "the start, in place, once current",
 	},
 	{
+		rule: "the page host renders an app again only for its props",
+		file: "plugins/things/page-view.tsx",
+		find: "[View, choice, focus, path, root, route],",
+		replace: "[View, choice, focus, path, root, route, Math.random()],",
+		tests: ["plugins/things/test/page-view.test.tsx"],
+		fails: "the frame's renders draw the app not",
+	},
+	{
+		rule: "an app's choice is one object while it names the same app",
+		file: "src/things/page-view.ts",
+		find: "const choice = choiceOf(app.app);",
+		replace: 'const choice = { kind: "app", app: app.app.app } as const;',
+		tests: ["plugins/things/test/page-view.test.tsx"],
+		fails: "the same choice object for the same app",
+	},
+	{
 		rule: "a page only still drawn never corrects the next address's entry, at any level of its piece",
 		file: "src/things/page-view.ts",
 		find: "else if (current) redirect(path);",

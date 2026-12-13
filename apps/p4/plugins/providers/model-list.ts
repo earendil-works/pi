@@ -11,12 +11,12 @@ import { matches, providerWords, searchWords, startsOne } from "./search.ts";
 
 /**
  * A model the picker lists: its model provider (the thing), the provider's name as people know it (`providerLabel`, its
- * row's `name`), the model, its name's and id's words
- * as `searchWords` folds them, and `key`, its place among the models of one `listedProviders` (its React key: two
- * providers may offer one model id).
+ * row's `name`), the model, its name's and id's words as `searchWords` folds them, and `key`, the provider and the
+ * model's id (its React key: two providers may offer one model id). One object for as long as the model and its
+ * provider's name stay (`listedProviders`' `before`), so a memoized row renders only for its own change.
  */
 export type ListedModel = {
-	readonly key: number;
+	readonly key: string;
 	readonly provider: ProviderId;
 	readonly providerLabel: string;
 	readonly info: ModelInfo;
@@ -38,28 +38,57 @@ export type ModelGroup = {
 /**
  * The providers of `rows` (nearest last, as the hooks answer them) as the picker lists them, in the rows' order: each
  * model's and provider's words folded once per change of the rows, never per keystroke; a provider offering no model
- * left out.
+ * left out. A model listed in `before` (the listing of the rows before) with the same provider name and the same
+ * fields keeps its object there: the rows arrive as new objects with every change, so they are compared field by
+ * field.
  */
-export function listedProviders(rows: readonly ProviderRows[]): readonly ModelGroup[] {
+export function listedProviders(
+	rows: readonly ProviderRows[],
+	before: readonly ModelGroup[] = NO_GROUPS,
+): readonly ModelGroup[] {
+	const kept = new Map<string, ListedModel>();
+	for (const group of before) for (const listed of group.models) kept.set(listed.key, listed);
 	const groups: ModelGroup[] = [];
-	let key = 0;
 	for (const row of rows) {
 		if (row.models.length === 0) continue;
 		const { provider, name: providerLabel } = row;
 		const models = row.models
 			.slice()
 			.sort(byName)
-			.map((info) => ({
-				key: key++,
-				provider,
-				providerLabel,
-				info,
-				nameWords: searchWords(info.name),
-				idWords: searchWords(info.model),
-			}));
+			.map((info): ListedModel => {
+				// A provider id holds no line break: the key names one provider's one model.
+				const key = `${provider}\n${info.model}`;
+				const last = kept.get(key);
+				if (last !== undefined && last.providerLabel === providerLabel && sameInfo(last.info, info)) return last;
+				return {
+					key,
+					provider,
+					providerLabel,
+					info,
+					nameWords: searchWords(info.name),
+					idWords: searchWords(info.model),
+				};
+			});
 		groups.push({ provider, providerLabel, providerWords: providerWords(row), models });
 	}
 	return groups;
+}
+
+/** No listing before: every model listed anew. */
+const NO_GROUPS: readonly ModelGroup[] = [];
+
+/** Whether two models' summaries say the same, field by field. */
+function sameInfo(a: ModelInfo, b: ModelInfo): boolean {
+	return (
+		a.model === b.model &&
+		a.name === b.name &&
+		a.reasoning === b.reasoning &&
+		a.contextWindow === b.contextWindow &&
+		a.cost.input === b.cost.input &&
+		a.cost.output === b.cost.output &&
+		a.cost.cacheRead === b.cost.cacheRead &&
+		a.cost.cacheWrite === b.cost.cacheWrite
+	);
 }
 
 /** By name, the model's id breaking ties. */

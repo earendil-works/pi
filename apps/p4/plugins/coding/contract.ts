@@ -5,7 +5,7 @@
 import { bool, editor, FolderPath, obj, opt, type Static, str } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { ModelChoiceOrNull } from "@earendil-works/p4/v1/sessions";
-import { codingPlugin, ProjectView } from "./plugin.ts";
+import { codingPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
@@ -33,5 +33,4 @@ export const Project = codingPlugin.workspace("project", {
 	leaf: false,
 	make: { atLeast: editor },
 	input: ProjectInput,
-	views: [ProjectView],
 });

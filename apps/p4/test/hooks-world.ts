@@ -111,6 +111,8 @@ export type HooksWorld = {
  */
 export async function closeChecked(w: HooksWorld): Promise<void> {
 	try {
+		// The page hides: what its mounted components read and never used is reported before the look at the errors.
+		await w.page.browser.leave();
 		assert.deepEqual(w.page.browser.errors, []);
 		assert.deepEqual(w.page.server.errors, []);
 	} finally {

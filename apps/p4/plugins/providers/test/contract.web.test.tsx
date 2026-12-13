@@ -1,8 +1,9 @@
 // The page's model hooks (`contract.web.ts`, `useSessionModels`) on page stand-ins: the rows of the providers a list
-// names, once it is complete and each provider's hold is ready, named as the list names them; a provider leaving the
-// list leaves the rows with it, and one joining it comes in once its hold is ready; access to the list withdrawn
-// drops every row at once (nothing of the last answer stays), and given back, they come again. The hooks in a browser
-// on the real server: `hooks.test.ts`.
+// names, once it is complete and each provider's hold answered, named as the list names them; a provider leaving the
+// list leaves the rows with it, and one joining it is left out while its hold loads (the rows shown stay, never
+// `undefined` in between) and comes in once ready; access to the list withdrawn drops every row at once (nothing of
+// the last answer stays), and given back, they come again. The hooks in a browser on the real server:
+// `hooks.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -17,6 +18,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import { waitFor } from "@testing-library/dom";
 import { type ModelId, type ModelInfo, type ProviderId, SessionModels } from "../contract.ts";
 import { useSessionModels } from "../contract.web.ts";
 import { ModelProviderModels } from "../own.ts";
@@ -39,14 +41,17 @@ const Access = plugin("test.providers-page").local("access", { version: 1, param
 
 /**
  * The session's list (its providers, their names, whether complete) and each provider's models, as the test sets
- * them; the list admitted while `open` is true.
+ * them; the list admitted while `open` is true; OpenAI's models told once `loaded` settles (its hold loads till then).
  */
-function served(list: {
-	readonly providers: ReturnType<typeof standInValue<string[]>>;
-	readonly names: ReturnType<typeof standInValue<Record<string, string>>>;
-	readonly complete: ReturnType<typeof standInValue<boolean>>;
-	readonly open: ReturnType<typeof standInValue<boolean>>;
-}): StandIn {
+function served(
+	list: {
+		readonly providers: ReturnType<typeof standInValue<string[]>>;
+		readonly names: ReturnType<typeof standInValue<Record<string, string>>>;
+		readonly complete: ReturnType<typeof standInValue<boolean>>;
+		readonly open: ReturnType<typeof standInValue<boolean>>;
+	},
+	loaded: Promise<void> = Promise.resolve(),
+): StandIn {
 	return {
 		serve: (host, calls) => {
 			host.serve(Access, (_params, self) => ({ open: list.open.watch(self) }));
@@ -69,23 +74,31 @@ function served(list: {
 			);
 			host.serve(
 				ModelProviderModels,
-				({ provider }) => ({ providerName: constant(`${provider} name`), models: constant([model(provider)]) }),
+				({ provider }, _principal, _admitted, self) => ({
+					providerName: constant(`${provider} name`),
+					models:
+						provider === openai
+							? self.follow<ModelInfo[]>(async () => {
+									await loaded;
+									return { value: [model(provider)], detach: () => {} };
+								})
+							: constant([model(provider)]),
+				}),
 				{ admit: () => constant(allow({})) },
 			);
 		},
 	};
 }
 
-/** The rows `useSessionModels` answers, as one line: each row's name and models, or `undefined`. */
-function Rows({ workspace }: { readonly workspace: WorkspaceId }) {
+/** The rows `useSessionModels` answers, as one line: each row's name and models, or `undefined`; each render's in `seen`. */
+function Rows({ workspace, seen = [] }: { readonly workspace: WorkspaceId; readonly seen?: string[] }) {
 	const rows = useSessionModels(workspace, "new");
-	return (
-		<p data-rows="">
-			{rows === undefined
-				? "undefined"
-				: rows.map((row) => `${row.name}:${row.models.map(({ model }) => model).join("+")}`).join(",")}
-		</p>
-	);
+	const line =
+		rows === undefined
+			? "undefined"
+			: rows.map((row) => `${row.name}:${row.models.map(({ model }) => model).join("+")}`).join(",");
+	seen.push(line);
+	return <p data-rows="">{line}</p>;
 }
 
 describe("the session's models on the page", () => {
@@ -113,6 +126,31 @@ describe("the session's models on the page", () => {
 		await page.screen.findByText("undefined");
 		list.open.set(true);
 		await page.screen.findByText(`${openai} name:${openai}`);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("keeps the rows shown while a provider joining loads, and adds it once its hold is ready", async () => {
+		const list = {
+			providers: standInValue<string[]>([anthropic]),
+			names: standInValue<Record<string, string>>({ [anthropic]: "Work Anthropic" }),
+			complete: standInValue<boolean>(true),
+			open: standInValue<boolean>(true),
+		};
+		const loaded = Promise.withResolvers<void>();
+		page = await pageStandIns({ serve: [served(list, loaded.promise)] }, context);
+		const seen: string[] = [];
+		page.render(<Rows seen={seen} workspace={pi} />);
+		const shown = `Work Anthropic:${anthropic}`;
+		await page.screen.findByText(shown);
+		page.rendered("Rows");
+		const from = seen.length;
+		list.providers.set([anthropic, openai]);
+		// The list's change rendered the rows again, OpenAI's hold still loading.
+		await waitFor(() => assert.notEqual(page!.rendered("Rows").length, 0));
+		assert.deepEqual(new Set(seen.slice(from)), new Set([shown]), "the rows shown stay while OpenAI loads");
+		loaded.resolve();
+		await page.screen.findByText(`${shown},${openai} name:${openai}`);
+		assert.ok(!seen.includes("undefined", from), "never undefined in between");
 		assert.deepEqual(page.errors, []);
 	});
 });

@@ -3,7 +3,7 @@
 // (`?app=`, the install's default, the first app) with its piece. A target first needs its address to name its real
 // path: the path rows (`usePathRows`) from Pi down to its workspace, id by id; any other path is "Not available", as a
 // denied target, never rewritten. Its Settings face shows in the app the path picks where that app declares a Settings
-// piece (`AppView.settings`: the address replaced in place by the app's), else the generic Settings view with no app;
+// piece (`AppView.settingsPiece`: the address replaced in place by the app's), else the generic Settings view with no app;
 // otherwise the app `pickApp` picks (`?view=` meaning none, `?app=`, an app Opens with on the path) or, with none, the
 // view the order picks (`useViewOrder`). A workspace's address holds its `Workspace` (what the order reads) from the
 // first render, beside `Locate`; a thing's address that names a kind's view holds that view's object (with its follow
@@ -42,6 +42,7 @@ import {
 	useRoute,
 } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { answerCache } from "../api/v1/web/answer-cache.ts";
 import { type Face, targetPath, useAddress } from "../api/v1/web/route.ts";
 import { type AppPick, appNamed, arrivalOf, pickApp, pickHomeApp } from "./app-order.ts";
 import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
@@ -193,7 +194,7 @@ export function drawnPage(page: PageShown, last: PageShown, route: Route, apps: 
 	const kept = page.kind === "loading" || (page.kind === "denied" && last.kind === "app" && drawsAt(last, route));
 	if (!kept) return page;
 	if (last.kind !== "app" || apps === undefined) return last;
-	const app = apps.byId.get(last.app.app)?.value;
+	const app = apps.byId.get(last.app.id)?.value;
 	if (app === undefined) return page;
 	if (app === last.app) return apps === last.apps ? last : { ...last, apps };
 	return { ...last, app, apps };
@@ -208,7 +209,7 @@ type AppPage = Extract<PageShown, { readonly kind: "app" }>;
  */
 function drawsAt(page: AppPage, route: Route): boolean {
 	if (route.kind !== "target" || page.target === undefined || !sameTarget(page.target, route.target)) return false;
-	if (appNamed(route.face)?.app !== page.app.app) return false;
+	if (appNamed(route.face)?.app !== page.app.id) return false;
 	return (
 		page.path.length === route.path.length &&
 		page.path.every(({ workspace }, at) => workspace === route.path[at]) &&
@@ -407,13 +408,12 @@ function fromHome(route: Extract<Route, { readonly kind: "home" }>, app: AppPick
 		case "none":
 			return shown({ kind: "nothing" });
 		case "app": {
-			const choice = route.app;
-			if (choice?.app !== app.app.app)
-				return { kind: "replace", path: homePath(route.piece, { kind: "app", app: app.app.app }) };
+			if (route.app?.app !== app.app.id)
+				return { kind: "replace", path: homePath(route.piece, { kind: "app", app: app.app.id }) };
 			return shown({
 				kind: "app",
 				app: app.app,
-				choice,
+				choice: choiceOf(app.app),
 				root: null,
 				apps: app.apps,
 				target: undefined,
@@ -434,14 +434,20 @@ function fromApp(
 	app: Extract<AppPick, { readonly kind: "app" }>,
 ): Decided {
 	const { target, piece } = route;
-	const choice = appNamed(route.face);
-	if (choice?.app !== app.app.app) {
-		return { kind: "replace", path: targetPath(route.path, target, { kind: "app", app: app.app.app }, piece) };
+	if (appNamed(route.face)?.app !== app.app.id) {
+		return { kind: "replace", path: targetPath(route.path, target, { kind: "app", app: app.app.id }, piece) };
 	}
 	const start = target.kind === "workspace" && target.workspace === app.root;
 	const focus = start ? null : target;
+	const choice = choiceOf(app.app);
 	return shown({ kind: "app", app: app.app, choice, root: app.root, apps: app.apps, target, path, end, focus, piece });
 }
+
+/**
+ * How the address names `app` (`AppProps.choice`): one object per registration, so an app keyed on its choice runs
+ * again only when the app does, never for a move inside it (the address's own `?app=` is a new object per address).
+ */
+const choiceOf = answerCache((app: RegisteredApp): AppChoice => ({ kind: "app", app: app.id }));
 
 /**
  * The Settings face of the target (its `/settings` address, any piece or choice after it replaced away), shown where
@@ -498,15 +504,15 @@ function fromPick(
 			return shown({ kind: "target", target, path, end, face: NONE, area: "main", content: { kind: "none" } });
 		case "view": {
 			const { entry } = pick.shown;
-			if (!namesView(face, entry.view)) {
-				return { kind: "replace", path: targetPath(route.path, target, { kind: "view", view: entry.view }, piece) };
+			if (!namesView(face, entry.id)) {
+				return { kind: "replace", path: targetPath(route.path, target, { kind: "view", view: entry.id }, piece) };
 			}
 			return shown({
 				kind: "target",
 				target,
 				path,
 				end,
-				face: { kind: "view", view: entry.view },
+				face: { kind: "view", view: entry.id },
 				area: entry.area,
 				content: { kind: "view", shown: pick.shown, piece },
 			});

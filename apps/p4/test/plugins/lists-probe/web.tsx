@@ -60,9 +60,9 @@ export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, ListsProbe);
 	thingPage(self, Poster, {
 		title: { namespace: listsProbePlugin.name, key: "poster", params: [] },
-		Icon: SettingsIcon,
+		icon: SettingsIcon,
 		views: [],
-		Make: PosterMake,
+		make: { component: PosterMake },
 	});
 });
 

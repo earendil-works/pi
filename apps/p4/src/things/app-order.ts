@@ -59,7 +59,7 @@ export function appNamed(face: Face): AppChoice | undefined {
 export function appOfLink(from: AppChoice, target: Target, own: OpensWith, apps: RegisteredApps): AppChoice {
 	if (target.kind !== "workspace") return from;
 	const app = own?.kind === "app" ? apps.byId.get(own.app)?.value : undefined;
-	return app === undefined ? from : { kind: "app", app: app.app };
+	return app === undefined ? from : { kind: "app", app: app.id };
 }
 
 /**
@@ -86,9 +86,9 @@ export function arrivalOf(at: RouteOf<"at">, rows: readonly PathRow[], apps: Reg
 	const fromApp = from === undefined ? undefined : apps.byId.get(from)?.value;
 	switch (face.kind) {
 		case "settings":
-			return fromApp?.settings === undefined
+			return fromApp?.settingsPiece === undefined
 				? resolved(face, NO_PIECE)
-				: resolved({ kind: "app", app: fromApp.app }, fromApp.settings);
+				: resolved({ kind: "app", app: fromApp.id }, fromApp.settingsPiece);
 		case "app":
 			return apps.byId.get(face.app) === undefined ? resolved(NONE, NO_PIECE) : resolved(face, piece);
 		case "view":
@@ -96,7 +96,7 @@ export function arrivalOf(at: RouteOf<"at">, rows: readonly PathRow[], apps: Reg
 		case "none":
 			if (fromApp === undefined) return resolved(face, piece);
 			// The path's last row is the target's workspace's own (read for a workspace only).
-			return resolved(appOfLink({ kind: "app", app: fromApp.app }, target, rows.at(-1)!.opensWith, apps), piece);
+			return resolved(appOfLink({ kind: "app", app: fromApp.id }, target, rows.at(-1)!.opensWith, apps), piece);
 	}
 }
 

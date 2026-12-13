@@ -5,8 +5,8 @@
 import type { ComponentType } from "react";
 import { thingsPlugin } from "./plugin.ts";
 
-/** One row of "This Pi": its key, where it stands (lower first), and the row (a settings row, `rows.tsx`). */
-export type PiSetting = { readonly key: string; readonly order: number; readonly Row: ComponentType };
+/** One row of "This Pi": its key, where it stands (lower first), and its component (a settings row, `rows.tsx`). */
+export type PiSetting = { readonly key: string; readonly order: number; readonly component: ComponentType };
 
 /** The rows, in order. */
 export const PiSettings = thingsPlugin.registry<PiSetting, readonly PiSetting[]>("pi-settings", { version: 1 });

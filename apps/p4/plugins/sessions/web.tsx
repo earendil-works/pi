@@ -32,20 +32,19 @@ import { SessionLocationView } from "./session-location.tsx";
 import { SessionMarkView } from "./session-mark.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: sessionsPlugin.name, title: messages.message("plugin"), Icon: ChatBubbleIcon });
-	thingPage(self, AgentKind, { title: messages.message("agentTitle"), Icon: SmartToyIcon, views: [] });
+	pluginTitle(self, { plugin: sessionsPlugin.name, title: messages.message("plugin"), icon: ChatBubbleIcon });
+	thingPage(self, AgentKind, { title: messages.message("agentTitle"), icon: SmartToyIcon, views: [] });
 	thingPage(self, SessionDefaultsKind, {
 		title: messages.message("defaultsTitle"),
-		Icon: SettingsIcon,
+		icon: SettingsIcon,
 		views: [],
-		Make: DefaultsMake,
-		Settings: DefaultsSettings,
-		settingsRead: DEFAULTS,
+		make: { component: DefaultsMake },
+		settings: { component: DefaultsSettings, read: DEFAULTS },
 		hiddenLine: messages.message("defaultsHidden"),
 	});
 	workspacePage(self, SessionWorkspace, {
 		title: messages.message("sessionTitle"),
-		Icon: ChatBubbleIcon,
+		icon: ChatBubbleIcon,
 		fixedLine: messages.message("fixedLine"),
 	});
 	self.contribute(Components, [

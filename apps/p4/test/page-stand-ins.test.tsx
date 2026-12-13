@@ -1068,7 +1068,7 @@ describe("page stand-ins: closing", () => {
 			const narrow = useNarrowViewport();
 			return (
 				<p>
-					{held.kind} {String(narrow)}
+					{held.kind} {String(narrow)} {held.kind === "ready" ? held.held.data.children.rows.length : ""}
 				</p>
 			);
 		}

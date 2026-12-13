@@ -12,13 +12,13 @@ import { backupPlugin } from "./plugin.ts";
 import { RestoreCard } from "./restore-card.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: backupPlugin.name, title: messages.message("plugin"), Icon: CloudIcon });
+	pluginTitle(self, { plugin: backupPlugin.name, title: messages.message("plugin"), icon: CloudIcon });
 	thingPage(self, BackupKind, {
 		title: messages.message("kindTitle"),
-		Icon: CloudIcon,
+		icon: CloudIcon,
 		views: [],
-		Settings: BackupSettings,
-		Status: BackupStatusLine,
+		settings: { component: BackupSettings },
+		status: { component: BackupStatusLine },
 	});
 	self.contribute(Components, [componentOf(RestoreBackup, RestoreCard)]);
 	self.contribute(Translations, messages.translations);

@@ -534,7 +534,7 @@ function ThisPi({ pi }: { readonly pi: WorkspaceId }) {
 			</RowHeading>
 			<RowList data={{ "data-things-this-pi": "" }}>
 				<StartAppRow />
-				{rows.map(({ key, Row }) => (
+				{rows.map(({ key, component: Row }) => (
 					<Row key={key} />
 				))}
 				<AllPeopleRow />
@@ -556,7 +556,7 @@ function StartAppRow() {
 	const action = useAction(held.kind === "ready" ? held.held : undefined);
 	const sheet = useSheet();
 	const listed = [...(apps?.byId.values() ?? [])].map(({ value }) => value).filter((app) => app.listed);
-	const app = listed.find((each) => each.app === current);
+	const app = listed.find((each) => each.id === current);
 	return (
 		<>
 			<ValueRow
@@ -572,18 +572,18 @@ function StartAppRow() {
 						<ChoiceList>
 							{listed.map((each) => (
 								<ChoiceRow
-									current={each.app === current}
-									data={{ "data-things-start-app-choice": each.app }}
-									end={each.app === current ? <CheckIcon /> : undefined}
-									Icon={each.Icon}
-									key={each.app}
+									current={each.id === current}
+									data={{ "data-things-start-app-choice": each.id }}
+									end={each.id === current ? <CheckIcon /> : undefined}
+									Icon={each.icon}
+									key={each.id}
 									name={text(each.title)}
 									onChoose={
-										setter === undefined || each.app === current
+										setter === undefined || each.id === current
 											? undefined
 											: () =>
 													action.run(async (ctx) => {
-														await setter.setApp({ app: each.app }, ctx);
+														await setter.setApp({ app: each.id }, ctx);
 														sheet.close();
 													})
 									}

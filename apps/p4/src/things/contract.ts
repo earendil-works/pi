@@ -224,8 +224,8 @@ export function asWorkspace(row: ThingOrWorkspaceId): WorkspaceId {
 	return row as WorkspaceId;
 }
 
-/** The admission data of every thing's object besides `granted`: who calls, and the thing's name. */
-export const ThingAdmission = obj({ caller: Caller, name: str() });
+/** The admission data of every thing's object besides `granted`: who calls (the name is its own member, never admitted). */
+export const ThingAdmission = obj({ caller: Caller });
 
 /** The params of every thing's object: the workspace it is held in, and the thing. */
 export const THING_PARAMS = { workspace: WorkspaceId, thing: ThingId };

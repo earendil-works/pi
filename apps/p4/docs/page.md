@@ -42,9 +42,9 @@ available") and failed (its words) itself, so the view renders only once its hol
 // plugins/notes/web.tsx
 thingPage(self, NotesKind, {
 	title: messages.message("kindTitle"),
-	Icon: DescriptionIcon,
-	views: [{ view: NotesView, title: messages.message("view"), area: "main", View: NotesScreen, read: ["list"] }],
-	Settings: NotesSettings,
+	icon: DescriptionIcon,
+	views: [{ id: NotesView, title: messages.message("view"), area: "main", component: NotesScreen, read: ["list"] }],
+	settings: { component: NotesSettings },
 });
 
 // plugins/notes/notes-view.tsx, NotesScreen (shortened)
@@ -60,11 +60,15 @@ Call `action.run(…)` from a handler, never during render; it answers the call'
 `failed` with the refusal's words) and never throws; `action.error` is the last refusal's words, `action.pending`
 whether a call is out.
 
-`views` must be exactly the view ids the kind declares, in order. A kind with no view of its own still gives `title` and
-`Icon` (`views: []`, `plugins/tools/web.tsx`), so Settings and the add dialog name it; `thingPage(self, Kind)` registers
-it without them (`thingPage` in `src/things/thing-page.ts`). A Settings part and a `Status` line read with
-`settingsRead` and `statusRead` (members every reader of the part has: a part never shows "Not available" on a
-Settings face, it draws nothing there). Where the order ends at Settings: [apps.md](apps.md).
+Every registration names its parts one way: ids are `id`, components `component`, icons `icon`, and a part's `read`
+sits beside its component (`settings: { component, read? }`, `status: { component, read? }`, `make: { component }`;
+`appView`'s piece showing Settings is `settingsPiece`). Tokens keep their JSX names (`<Settings target />`).
+
+`views` is the kind's one list of views, the first its default: the kind declares no view ids. A kind with no view of
+its own still gives `title` and `icon` (`views: []`, `plugins/tools/web.tsx`), so Settings and the add dialog name it;
+`thingPage(self, Kind)` registers it without them (`thingPage` in `src/things/thing-page.ts`). A Settings part's and a
+status line's `read` names members every reader of the part has (a part never shows "Not available" on a Settings face,
+it draws nothing there). Where the order ends at Settings: [apps.md](apps.md).
 
 ## Holds: read, data, can
 
@@ -89,8 +93,33 @@ held.plain.more; // what no tick gives, for anyone let in
   `whileFollowed`), so the first answer carries them, and `held.data` has each one's value whenever the hold is ready:
   no loading branch for them. A member `read` names that the reader's grant doesn't give makes the hold `unavailable`;
   one that failed on its own makes it `failed`. A member only some readers have stays out of `read`: watch it through
-  its tick, `useWatch(held.can.read?.member)`. A component renders again when any member it reads changes: read what
-  you show, or `useMemo` over the fields you use.
+  its tick, `useWatch(held.can.read?.member)`.
+- **Read what this component renders; a hook takes its caller's read list; pass narrow parts down.** `read` is also
+  what renders the holder again: every change of a member it names renders it, used or not. A hook that holds for its
+  callers takes their `read` (never a list of its own "in case"); a child gets the part it shows (`held.data.info`,
+  `held.can.write`), not a wider hold. Each hook call records which members of `held.data` are got (in render, in an
+  effect or a handler, in a child given `held` or `held.data`), and at its component's unmount, or when the page
+  hides, each member read and never got is reported once (`reportWarning`, `/v1`):
+  `p4: <component> reads "<member>" but never uses it: it re-renders on every change to it. Drop it from read.` The
+  component is named by its registration (a kind's view or Settings part) or by the hook's call site (a source-mapped
+  location in the page's bundle). Tests fail on it ([testing.md](testing.md)). A member a component uses in a branch it
+  rarely takes still renders it at every change: hold it where that branch draws.
+
+```tsx
+// wrong: every caller re-renders at each change of `conversations`, which only the subagents' bar shows
+function useSessionAgent(session: SessionId) {
+	return useThing(AgentKind, session, useAgentThing(session), ["main", "settings", "conversations"]);
+}
+// right: the caller says what it shows (plugins/sessions/session-agent.ts)
+function useSessionAgent<const R extends Read<AgentContract>>(session: SessionId, read: R): Hold<AgentContract, R> {
+	return useThing(AgentKind, session, useAgentThing(session), read);
+}
+const agent = useSessionAgent(session, ["main"]); // the composer: its conversation only
+```
+
+- The answer `held` is the hook call's own: one per answer (the same object while the answer is, a new one when it
+  changes), its values the shared ones as they are (`Object.is`), `can` and `plain` the shared snapshots. Keying a memo
+  on `held` or passing it to a `memo` child is as before; two components holding one object get two `held`s.
 - **`held.can.<tick>` is a snapshot per grant**, never the reference: its member handles and methods. A grant change
   makes new snapshots and a new `held`, so a `memo` child given `held` or `held.can.write` renders again when Write goes.
   A method captured from a snapshot reaches the reference's binding at its call: the server refuses it once the tick is
@@ -419,7 +448,7 @@ const links = useLinks(); // one object while the drawing app, the link base and
 | --- | --- |
 | left out | a workspace's own app (its own Opens with names a registered app), else the drawing app (`?from=`); a thing, a person or a group in the drawing app; with no app drawing, the target's defaults |
 | `{ kind: "piece", piece }` | the drawing app at its own piece (an empty one too: its start); with no app drawing the piece is dropped and the target's defaults apply |
-| `{ kind: "settings" }` | the drawing app's declared Settings piece (`appView`'s `settings`), else the generic face; a person or a group, which have none, go as left out with no app |
+| `{ kind: "settings" }` | the drawing app's declared Settings piece (`appView`'s `settingsPiece`), else the generic face; a person or a group, which have none, go as left out with no app |
 | `{ kind: "app", app, piece? }`, `{ kind: "view", view, piece? }` | that app or that view outright (`?app=`, `?view=`) |
 | `{ kind: "default" }` | the target's defaults, whatever draws (an app Opens with on the path, else the view order) |
 
@@ -449,26 +478,11 @@ switch that catches a missing `key`.
 
 ## Footguns
 
-**A hold that doesn't name what it reads** pays an extra wave.
+**A member read and never used** renders the component at every change of it (reported at its unmount, "Holds").
 
 ```tsx
-const held = useThing(NotesKind, ws, id); // wrong: the watch follows after the first answer
-const list = useWatch(held.kind === "ready" ? withTicks(held.ref, "read")?.list : undefined);
-const held = useThing(NotesKind, ws, id, { follow: ["list"] }); // right: the first answer carries the rows
-```
-
-**A token per row** reads the registry once per row.
-
-```tsx
-rows.map((row) => <SessionMark key={row.workspace} row={row.presence} />); // wrong
-const Mark = useComponent(SessionMark); // right: once, then <Mark row={…} /> in each row
-```
-
-**State that leaks across a switch.**
-
-```tsx
-export function SessionView(props: WorkspaceViewProps) { return <SessionContents {...props} />; } // wrong
-export function SessionView(props: WorkspaceViewProps) { return <SessionContents key={props.workspace} {...props} />; } // right
+const hold = useWorkspace(level, ["info", "children"]); // wrong: shows only the name; renders at every child's change
+const hold = useWorkspace(level, ["info"]); // right: what it shows
 ```
 
 **Writing before the hold is there**: [sessions.md](sessions.md) "Footguns" (the read mark).
@@ -537,15 +551,6 @@ page twice.
 <Menu.Root {...usePopup()}> // right
 ```
 
-**A cast around a held reference**: a remote contract's reference is the `LiveRef` already, and on a local one (no
-`granted`) the cast silences the type error that would have caught it, so `useLive` reads an undefined grant and never
-answers.
-
-```tsx
-const mine = useLive(useHeld(MySignIns, {}, LIST) as (Reference<typeof MySignIns> & LiveRef) | undefined); // wrong
-const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
-```
-
 **An answer or a context value made afresh in render**, then reflected up: renders without end (the wrong and right
 code: "Identity").
 
@@ -561,20 +566,21 @@ code: "Identity").
 
 | What | Where |
 | --- | --- |
-| A kind's page entry and view: `follow`, `withTicks`, memoized rows | `plugins/notes/web.tsx`, `plugins/notes/notes-view.tsx` (`NotesScreen`) |
+| A kind's page entry and view: `read`, `held.data`, `held.can`, `useAction(held)`, memoized rows | `plugins/notes/web.tsx`, `plugins/notes/notes-view.tsx` (`NotesScreen`) |
 | A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx` (`MeHold`, `PiHold`), `plugins/chrome/plugins-chip.tsx` (`OwnerPluginsHold`) |
-| `useHeld`, `useHeldOutcome` (the API, not `HeldStore`); a follow set as a module constant | `src/api/v1/web/held.ts` (`useHeld`, `useHeldOutcome`), `plugins/chrome/me-page.tsx` (`LIST`) |
-| `useThing`, `useWorkspace` over `useThingHold`; a hook of your own copies this shape | `src/things/thing-page.ts` (`useThing`, `useWorkspace`, `useThingHold`) |
-| An answer built once per change at its source; a hook composing answers memoizes them | `src/api/v1/web/answer-cache.ts` (`answerCache`), `src/api/v1/web/held.ts` (`heldOf`), `src/things/lists-page.ts` (`wholeOf`, `pagedOf`), `plugins/preferences/contract.web.ts` (`usePreference`) |
+| `useHeld`, `useHeldEach` (the API, not `HeldStore`); a read set as a module constant | `src/api/v1/web/held.ts` (`useHeld`, `useHeldEach`), `plugins/chrome/me-page.tsx` (`LIST`) |
+| `useThing`, `useWorkspace` over `useHeld`; a hook of your own copies this shape | `src/things/thing-page.ts` (`useThing`, `useWorkspace`) |
+| A call's result, pending and error per resource | `src/api/v1/web/action.ts` (`useAction`) |
+| A page slot: data only, typed, optionally stored | `src/api/v1/web/page-slot.ts` (`pageSlot`, `usePageSlot`, `slotOf`) |
+| An answer built once per change at its source; a hook composing answers memoizes them | `src/api/v1/web/answer-cache.ts` (`answerCache`), `src/api/v1/web/access.ts` (`heldOf`, `accessOf`), `src/things/lists-page.ts` (`wholeOf`, `pagedOf`), `plugins/preferences/contract.web.ts` (`usePreference`) |
 | Whole and paged list hooks | `src/things/lists-page.ts` (`useThings`, `useWhole`; `usePicker`, `usePagedHold`) |
-| A one-shot hold with `until` | `src/things/view-host.ts` (`pathOf`) |
 | What still draws while the next address loads: one pure rule the frame follows (for its bar and the page it gives `PageView`) and the view host's binding, the very page back where nothing changed | `src/things/page-view.ts` (`drawnPage`, `useDrawnPage`) |
 | A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx` (`PhoneCorner`), `plugins/chrome/page-sheets.tsx` (`AppsSheet`), `plugins/things/sheet-frame.tsx` (`FramedSheet`) |
 | `usePopup` on a menu | `plugins/chrome/account-menu.tsx` (`AccountPopup`), `plugins/things/rows.tsx` (`PickMenuRow`) |
-| A link: one `useLinkHref()` per list, each entry a plain `href` | `plugins/chrome/app-switcher.tsx`, `plugins/chrome/app-tiles.tsx` |
+| A link: each entry a plain `href` | `plugins/chrome/app-switcher.tsx`, `plugins/chrome/app-tiles.tsx` |
 | A view's piece: `useHostedRoute`; a host mapping pieces to history | `src/things/hosted-route.ts` (`useHostedRoute`), `plugins/things/page-view.tsx` (`Shown`, `step`) |
 | `plugin(...).component`, `componentOf`, `useComponent` | `src/api/v1/web.ts` (`plugin`, `defineComponent`), `plugins/chrome/contract.web.ts` |
-| Ticks decide what is offered | `plugins/things/workspace-settings.tsx` (`Manage`: `withTicks` per row) |
+| Ticks decide what is offered | `plugins/things/workspace-settings.tsx` (`Manage`: `held.can.<tick>` per row) |
 | An action's failure in the plugin's words | `plugins/chrome/sign-out.ts`, `plugins/chrome/account-menu.tsx` (`AccountItems`) |
 | The viewport's form; a persisted layout on a stored page slot (`parse` for a recursive shape, `remove` for a denied target) | `plugins/layout/pane-layout.tsx` (`PaneLayout`), `plugins/layout/tree.ts`, `plugins/layout/grid-store.ts` (`useStoredGrid`) |
 | The window's title bar: items rendered where declared, shown in the chrome's bar; a container taking a slot's items | `plugins/chrome/title-bar.tsx`, `plugins/chrome/title-bar-items.tsx`; a screen's items `plugins/coding/main-header.tsx`, the sidebar's and the drawer's slot `plugins/coding/app-frame.tsx` |
@@ -597,9 +603,7 @@ code: "Identity").
 
 - [apps.md](apps.md) (apps, `~settings`, Open in app), [sessions.md](sessions.md) (transcript, composer, read
   marks), [things.md](things.md) (the page host from the inside), [testing.md](testing.md), [recipes.md](recipes.md).
-- Planned (target-api): [ERNDL-1404 Kinds declare no view ids; the page's registration is the one
-  list](https://linear.app/earendil/issue/ERNDL-1404) (§5), [ERNDL-1429 The session
-  grid](https://linear.app/earendil/issue/ERNDL-1429) (§21).
+- Planned (target-api): [ERNDL-1429 The session grid](https://linear.app/earendil/issue/ERNDL-1429) (§21).
 - The composer's parts (`composerPart`, buttons and completions) and mention types on the page (`mentionType`,
   `thingMention`): target-api §18; recipes "I want my kind to be mentionable", "I want a composer button".
 - Source: `src/api/v1/web/` (`held.ts`, `route.ts`, `links.ts`, `sheet.ts`, `page-history.ts`),
