@@ -5,7 +5,8 @@
 import { Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { Workspace } from "@earendil-works/p4/v1";
-import { useMessages, useNames, useThingHold, useWatch } from "@earendil-works/p4/v1/web";
+import { useMessages, useNames } from "@earendil-works/p4/v1/web";
+import { useWorkspaceInfo } from "./workspace-info.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 
@@ -23,8 +24,7 @@ export function useFromText(from: WorkspaceId | null): string {
 	const { t } = useMessages(page);
 	const names = useNames();
 	// Nothing held for here.
-	const held = useThingHold(Workspace, from === null ? undefined : { workspace: from });
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const info = useWorkspaceInfo(from);
 	if (from === null) return t("setHere");
 	return info === undefined ? t("fromAbove") : t("fromNamed", names.place(info.kind, info.name));
 }

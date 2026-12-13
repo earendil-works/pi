@@ -167,9 +167,9 @@ function HeldPrivacy({
 	readonly session: WorkspaceId;
 	readonly children: (privacy: Privacy) => ReactNode;
 }) {
-	const held = useWorkspace(session);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	if (held.kind === "loading" || (held.kind === "ready" && info === undefined)) return children("unknown");
+	const held = useWorkspace(session, INFO);
+	if (held.kind === "loading") return children("unknown");
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	if (info?.present === true && info.private) return children("stays");
 	return children("goes");
 }

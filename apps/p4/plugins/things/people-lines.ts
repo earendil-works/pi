@@ -80,11 +80,7 @@ export function usePeopleTexts(): PeopleTexts {
  * that is no workspace (no hold).
  */
 export function useManagingWorkspace(managedBy: ManagedBy): string | undefined {
-	const held = useThingHold(
-		Workspace,
-		managedBy.kind === "workspace" ? { workspace: managedBy.workspace } : undefined,
-	);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const info = useWorkspaceInfo(managedBy.kind === "workspace" ? managedBy.workspace : undefined);
 	const names = useNames();
 	return info === undefined ? undefined : names.place(info.kind, info.name);
 }

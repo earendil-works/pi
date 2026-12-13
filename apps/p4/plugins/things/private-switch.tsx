@@ -33,8 +33,7 @@ export function PrivateSwitch({
 	readonly rows: readonly ShareRow[] | undefined;
 }) {
 	const { t } = useMessages(page);
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const info = useWorkspaceInfo(workspace);
 	const action = useAction();
 	const [asking, setAsking] = useState(false);
 	// Pi has nothing above it to keep out.

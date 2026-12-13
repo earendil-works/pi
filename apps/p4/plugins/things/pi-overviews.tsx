@@ -317,8 +317,8 @@ function PlacedLinkSheet({
 }) {
 	// Kept once known: the row leaves the list when the link goes, the sheet then closes itself.
 	const [at] = useState(workspace);
-	const held = useWorkspaceIf(at);
-	const share = withTicks(held.kind === "ready" ? held.ref : undefined, "share");
+	const held = useWorkspace(at, NO_READ);
+	const share = held.kind === "ready" ? held.held.can.share : undefined;
 	if (at === undefined) return null;
 	return <LinkSheet link={row?.link} onClose={onClose} share={share} workspace={at} />;
 }
