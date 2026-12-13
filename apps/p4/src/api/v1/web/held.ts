@@ -98,9 +98,7 @@ function useNamedHeldEach<C extends Contract, const R extends Read<C> = readonly
 	const readKey = useReadKey(read);
 	const [leases, setLeases] = useState<Leases>();
 	// The takes now: reconciled as the params change (a key kept keeps its take; only the keys that leave are given
-	// back, after the new ones are taken), all given back at unmount (a microtask later: see below). Giving back the
-	// whole list and taking it again would park every kept reference in the linger at once, and past its cap release
-	// the ones still in use.
+	// back, after the new ones are taken), all given back at unmount. A kept reference never passes through the linger.
 	const kept = useRef<Leases | undefined>(undefined);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `joined`, `readKey`: `params`, `read` by value.
 	useEffect(() => {
@@ -131,14 +129,10 @@ function useNamedHeldEach<C extends Contract, const R extends Read<C> = readonly
 	}, [store, Type, joined, readKey]);
 	useEffect(
 		() => () => {
-			// The reconcile above ran at mount (effects run in order), so takes are kept. Given back a microtask later: an
-			// effect's cleanup is not always the end (StrictMode replays a mount's effects at once, cleanup then setup),
-			// and the replayed reconcile takes them again first, so a replay passes nothing through the linger.
-			const taken = kept.current!.taken;
+			// The reconcile above ran at mount (effects run in order), so takes are kept. Given back at once, in order: a
+			// StrictMode replay takes them again from the linger in the same turn, before the store keeps its cap.
+			for (const take of kept.current!.taken.values()) take.give();
 			kept.current = undefined;
-			queueMicrotask(() => {
-				for (const take of taken.values()) take.give();
-			});
 		},
 		[],
 	);

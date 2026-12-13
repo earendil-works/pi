@@ -1,19 +1,20 @@
-// `useHeld`'s store (`src/api/v1/web/held-store.ts`), on a real host: two takes of one contract and params get one reference
-// and one object; one giving back keeps it; with no user it lingers, and a take inside the linger gets the same
-// reference with no new object; after the linger it is released and filed no more; past the cap the oldest lingering
-// reference is released at once, a take of a lingering one takes it off the lingering list, and references in use never
-// count; drained, every lingering reference is released at once (one in use stays); other params hold apart; a
-// reference that ended is left to its users and the next take holds anew; the store of a host goes with its host; an
-// ended reference (released, its host closed) leaves at once, a lingering one released and another's live lease
-// untouched; a hold the host refuses is a refusal: readers that come while one reads it share it (one attempt, one
-// fresh refusal), and once none reads it the next reader attempts anew (each episode fresh). A take's `follow` leaves
-// with its hold (the reference goes live with the member); a reference follows the union of what its takes named until
-// it is released (a holder's give, a take naming nothing let go of nothing; a take naming more, one `follow` for the
-// union); lingering, it keeps following with no message, writes reaching it; a take within the linger reads at once and
-// sends nothing; a member a reader watched without naming it goes with the screen; released, nothing is kept. In a
-// browser, on the base probe (`test/plugins/base-probe/`): two components holding one `Counter` through `useHeld` share
-// one object; both unmounted and mounted again within the linger, the page holds no new one; a reader moved under
-// another host never shows the first host's reference; two readers of one refused hold make one attempt and one report.
+// `useHeld`'s store (`src/api/v1/web/held-store.ts`), on a real host: two takes of one contract and params get one
+// reference and one object; one giving back keeps it; with no user it lingers, and a take inside the linger gets the
+// same reference with no new object; after the linger it is released and filed no more; past the cap the oldest
+// lingering reference is released at the turn's end (a burst giving back and taking again keeps every reference), a
+// take of a lingering one takes it off the lingering list, and references in use never count; drained, every lingering
+// reference is released at once (one in use stays); other params hold apart; a reference that ended is left to its
+// users and the next take holds anew; the store of a host goes with its host; an ended reference (released, its host
+// closed) leaves at once, a lingering one released and another's live lease untouched; a hold the host refuses is a
+// refusal: readers that come while one reads it share it (one attempt, one fresh refusal), and once none reads it the
+// next reader attempts anew (each episode fresh). A take's `follow` leaves with its hold (the reference goes live with
+// the member); a reference follows the union of what its takes named until it is released (a holder's give, a take
+// naming nothing let go of nothing; a take naming more, one `follow` for the union); lingering, it keeps following with
+// no message, writes reaching it; a take within the linger reads at once and sends nothing; a member a reader watched
+// without naming it goes with the screen; released, nothing is kept. In a browser, on the base probe
+// (`test/plugins/base-probe/`): two components holding one `Counter` through `useHeld` share one object; both unmounted
+// and mounted again within the linger, the page holds no new one; a reader moved under another host never shows the
+// first host's reference; two readers of one refused hold make one attempt and one report.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -109,7 +110,7 @@ describe("held references", () => {
 		fresh.give();
 	});
 
-	it("past the cap the oldest lingering reference is released at once; references in use never count", async (t) => {
+	it("past the cap the oldest lingering reference is released at the turn's end; references in use never count", async (t) => {
 		const { host } = await counting(t);
 		const store = new HeldStore(host, { lingerMs: 2_000, cap: HELD_LINGER_CAP });
 		const used = await take(store, "in-use");
@@ -136,6 +137,34 @@ describe("held references", () => {
 			(kind) => kind === "ended",
 		);
 		assert.equal(used.ref.state.value.kind, "live");
+	});
+
+	it("keeps the cap once per turn: a burst giving back past it and taking again finds every reference", async (t) => {
+		const { host, made } = await counting(t);
+		const store = new HeldStore(host, { lingerMs: 2_000, cap: 4 });
+		const taken: Extract<Taken<typeof Counted>, { kind: "held" }>[] = [];
+		for (let i = 0; i < 6; i++) taken.push(await take(store, `n${i}`));
+		// Six given back and taken again in one turn (StrictMode's replayed mount): each taken from the linger.
+		for (const one of taken) one.give();
+		assert.equal(store.lingering, 6, "within the turn the cap waits");
+		const again = taken.map((_, i) => store.take(Counted, { id: `n${i}` }, `n${i}`));
+		await Promise.resolve();
+		assert.equal(store.lingering, 0);
+		assert.equal(made.count, 6, "no reference held anew");
+		for (const [i, one] of again.entries()) {
+			assert.equal(one.kind === "held" ? one.ref : undefined, taken[i]!.ref);
+			one.give();
+		}
+		// Given back for good: at the turn's end the oldest two go, four linger.
+		await eventually(
+			() => store.lingering,
+			(lingering) => lingering === 4,
+		);
+		assert.deepEqual(
+			["n0", "n1", "n2"].map((id) => store.peek(Counted, id) !== undefined),
+			[false, false, true],
+			"the oldest two released",
+		);
 	});
 
 	it("an ended reference leaves at once: nothing peeks it, none lingers; another's live lease stays", async (t) => {

@@ -1,8 +1,8 @@
 // The page's reference store (target §5, §18; what `useHeld` and `useHeldEach` take through, `held.ts`): one reference
 // per contract and params for the whole page, its users counted. A reference no component uses any more lingers
 // `HELD_LINGER_MS`, still following what its takes named, so Back, Forward and a switch between tabs or screens within
-// that time reopen what was shown with no message; at most `HELD_LINGER_CAP` references linger at once, the oldest
-// released first. References in use never count toward the cap and are never released. A hold the host refuses is a
+// that time reopen what was shown with no message; at most `HELD_LINGER_CAP` references linger at the end of a turn, the
+// oldest released first. References in use never count toward the cap and are never released. A hold the host refuses is a
 // refusal shared by the readers that come while one reads it, attempted anew once none does. Browser only (base).
 
 import {
@@ -21,7 +21,11 @@ import {
 /** How long a reference no component uses stays held. */
 export const HELD_LINGER_MS = 30_000;
 
-/** At most this many references no component uses linger at once; past it the oldest is released at once. */
+/**
+ * At most this many references no component uses linger at the end of a turn; past it the oldest are released then. The
+ * cap is kept once per turn, not per give: a burst that gives references back and takes them again in one turn
+ * (StrictMode's replayed mount, a list swapped in one commit) finds them still lingering.
+ */
 export const HELD_LINGER_CAP = 32;
 
 /** Followed members of `C` by name: what a take follows. */
@@ -49,6 +53,8 @@ export class HeldStore {
 	readonly #options: HeldOptions;
 	readonly #entries = new Map<Contract, Map<string, Entry>>();
 	readonly #lingering = new Set<Entry>();
+	/** Whether a turn's end is to keep the cap (see `HELD_LINGER_CAP`): one queued per burst. */
+	#capQueued = false;
 	/**
 	 * The refusals readers share, by contract and key, each with its readers counted: kept only while one reads it, so
 	 * nothing negative is cached and a reader arriving after the last one left attempts the hold anew.
@@ -236,8 +242,8 @@ export class HeldStore {
 	}
 
 	/**
-	 * `entry` loses a user; with none left it lingers, still following what its takes named, or goes at once (its
-	 * follows with its release) when it ended or the cap is passed.
+	 * `entry` loses a user; with none left it lingers, still following what its takes named (the cap kept at the turn's
+	 * end: `#keepCap`), or goes at once (its follows with its release) when it ended.
 	 */
 	#unuse(entry: Entry): void {
 		entry.users -= 1;
@@ -248,9 +254,18 @@ export class HeldStore {
 		}
 		entry.timer = setTimeout(() => this.#release(entry), this.#options.lingerMs);
 		this.#lingering.add(entry);
-		if (this.#lingering.size <= this.#options.cap) return;
-		const [oldest] = this.#lingering;
-		if (oldest !== undefined) this.#release(oldest);
+		if (this.#lingering.size <= this.#options.cap || this.#capQueued) return;
+		this.#capQueued = true;
+		queueMicrotask(() => this.#keepCap());
+	}
+
+	/** At a turn's end: the oldest lingering references released until at most the cap's worth linger. */
+	#keepCap(): void {
+		this.#capQueued = false;
+		for (const oldest of this.#lingering) {
+			if (this.#lingering.size <= this.#options.cap) return;
+			this.#release(oldest);
+		}
 	}
 
 	/** The entry filed under `entry`'s contract and key now (another one once `entry` ended and was replaced). */
