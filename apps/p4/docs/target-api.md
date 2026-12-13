@@ -5683,7 +5683,7 @@ An **app** draws the whole main area for a path and a focus, its own way: `appVi
 route?, settingsPiece?, listed?, bar?, account?, chrome? })` (an id made by `<plugin>Plugin.app(name)`; one per id, the first
 in plugin order keeping it, a second reported). **`listed: false`** (default true): the switcher, the app tiles and
 Opens with leave it out, and it is never home's first app; it still draws wherever the address names it or an Opens with
-already set does (Opens with keeps showing such a choice). **`settings`**: the value of the app's piece that shows the
+already set does (Opens with keeps showing such a choice). **`settingsPiece`**: the value of the app's piece that shows the
 focus's Settings face in the app (the coding app's `~settings`); with it a Settings face a link or a move made in the
 app asks (`useLinks()`'s `{ kind: "settings" }`) stays in it (Mario's game lab: its ⚙ had opened a page no app drew,
 the chrome reading "Apps"); without it the base's full-page face shows, no app. A `/settings` address is always the
