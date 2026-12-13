@@ -153,14 +153,13 @@ function targets(file: string): string[] {
 	return [...relativeTargets(file), ...specifiersOf(file).flatMap((spec) => ownPackageTarget(spec) ?? [])];
 }
 
-/** Every TypeScript file `roots` reach through `targets`, the roots included; `cut`'s files are reached, not followed. */
-function reachable(roots: readonly string[], cut: ReadonlySet<string> = new Set()): Set<string> {
+/** Every TypeScript file `roots` reach through `targets`, the roots included. */
+function reachable(roots: readonly string[]): Set<string> {
 	const reached = new Set<string>();
 	const queue = [...roots];
 	for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
 		if (reached.has(file)) continue;
 		reached.add(file);
-		if (cut.has(file)) continue;
 		for (const target of targets(file)) if (/\.tsx?$/.test(target) && !reached.has(target)) queue.push(target);
 	}
 	return reached;
@@ -201,20 +200,9 @@ const TESTING_ONLY = new Set(
  * entry point and its process's or page's entry. A folder no file needs yet (`server/`) is absent.
  */
 const HOSTS: Readonly<Record<string, readonly string[]>> = {
-	// The `p4` command runs the server in its own process (`p4 server`): what it loads, the server loads.
-	server: ["src/api/v1/server.ts", "src/server.ts", "src/bin.ts"],
+	server: ["src/api/v1/server.ts", "src/server.ts"],
 	worker: ["src/api/v1/worker.ts", "src/worker.ts", "src/codemode-worker.ts"],
 	web: ["src/api/v1/web.ts", "src/web/page.tsx"],
-};
-
-/**
- * The one way into another host's folder, by host: the repo check of stored definitions (`p4 stored`, in the `p4`
- * command) evaluates a plugin's worker script with the worker's own modules (`STORING_MODULES`), so a name or a schema
- * the script takes from `/v1/worker` is the one the worker gets; the worker's API costs the command about 70 ms and
- * 2 MB, once. Nothing else crosses: the folder is reached through this file only.
- */
-const CROSSINGS: Readonly<Record<string, ReadonlySet<string>>> = {
-	worker: new Set(["src/stored-declarations.ts"]),
 };
 
 /** The files of the API's folder `name` (`src/api/v1/<name>/`), none while it is absent. */
@@ -282,9 +270,7 @@ describe("p4's public API", () => {
 			const others = Object.entries(HOSTS).flatMap(([name, starts]) => (name === host ? [] : starts));
 			// `/v1` (`index.ts`) is every host's: it reaches no host's folder either.
 			return ["src/api/v1/index.ts", ...others].flatMap((start) =>
-				[...reachable([start], CROSSINGS[host])]
-					.filter((file) => own.has(file))
-					.map((file) => `${start} reaches ${file}`),
+				[...reachable([start])].filter((file) => own.has(file)).map((file) => `${start} reaches ${file}`),
 			);
 		});
 		const imports = ["shared", ...Object.keys(HOSTS)].flatMap((folder) =>
