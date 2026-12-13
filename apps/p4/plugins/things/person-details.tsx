@@ -6,12 +6,14 @@
 // owner reading another person, their roles by place above and their sign-ins with End sign-ins and Remove from this Pi
 // below (`person-manage.tsx`). The owner flag is everyone's to see, so the pages' heads say it ("Owner"), not this
 // part. Both hold `Person` only for the person themself or an owner (`useMe`), whom it admits, and draw nothing for
-// anyone else.
+// anyone else. A page showing both holds the person once for them (`PersonHeld`), so the one hold follows the groups
+// from its first answer whichever part renders first.
 
 import type { Person, PersonGroup, PersonId } from "@earendil-works/p4/v1";
 import {
 	GroupIcon,
 	type Held,
+	type Hold,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -22,7 +24,7 @@ import {
 	usePerson,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { memo, type ReactNode } from "react";
+import { createContext, memo, type ReactNode, useContext, useMemo } from "react";
 import { page } from "./page-messages.ts";
 import { type Joined, joinedBy, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
 import { PersonActs, PersonRoles, useSignInsByPerson } from "./person-manage.tsx";
@@ -31,22 +33,47 @@ import { TitleInPlace } from "./title-in-place.tsx";
 /** What the person's hold reads: their info and groups (the first answer carries them). */
 const GROUPS = ["info", "groups"] as const;
 
+/** What the name reads alone: the person's info. */
+const NAME = ["info"] as const;
+
+/** The person a page holds for its name and details parts, with that hold. */
+type PageHold = { readonly person: PersonId; readonly hold: Hold<typeof Person, typeof GROUPS> };
+
+/** The hold of `PersonHeld` around the parts, if any. */
+const PageHeld = createContext<PageHold | undefined>(undefined);
+
+/** Holds person `person` once for the name and details parts in `children` (what they read together). */
+export function PersonHeld({ person, children }: { readonly person: PersonId; readonly children: ReactNode }) {
+	const hold = usePerson(useAdmitted(person), GROUPS);
+	const value = useMemo(() => ({ person, hold }), [person, hold]);
+	return <PageHeld.Provider value={value}>{children}</PageHeld.Provider>;
+}
+
 /** Person `person`'s details, for themself and the owners. */
 export function PersonDetails({ person }: { readonly person: PersonId }) {
-	const hold = usePerson(useAdmitted(person), GROUPS);
+	const shared = usePageHold(person);
+	const own = usePerson(useAdmitted(shared === undefined ? person : undefined), GROUPS);
+	const hold = shared ?? own;
 	return hold.kind === "ready" ? <Details person={hold.held} /> : null;
 }
 
 /** Person `person`'s name as the head's title, renamed in place by themself; nothing for anyone else. */
 export function PersonName({ person }: { readonly person: PersonId }) {
-	// The details' read set, so whichever holds first follows both (no second follow); the name part takes the info and
-	// the rename alone, so a group change renders no name.
-	const hold = usePerson(useAdmitted(person), GROUPS);
+	const shared = usePageHold(person);
+	// Alone, the info is all it reads: a group change renders no name.
+	const own = usePerson(useAdmitted(shared === undefined ? person : undefined), NAME);
+	const hold = shared ?? own;
 	return hold.kind === "ready" ? <NamePart info={hold.held.data.info} rename={hold.held.can.rename} /> : null;
 }
 
+/** `PersonHeld`'s hold when it holds `person`. */
+function usePageHold(person: PersonId): PageHold["hold"] | undefined {
+	const shared = useContext(PageHeld);
+	return shared?.person === person ? shared.hold : undefined;
+}
+
 /** `person` while the reader is them or an owner (whom `Person` admits), else `undefined`: nothing held. */
-function useAdmitted(person: PersonId): PersonId | undefined {
+function useAdmitted(person: PersonId | undefined): PersonId | undefined {
 	const me = useMe();
 	return me?.kind === "person" && (me.person === person || me.owner) ? person : undefined;
 }
@@ -56,7 +83,7 @@ const NamePart = memo(function NamePart({
 	info,
 	rename,
 }: {
-	readonly info: Held<typeof Person, typeof GROUPS>["data"]["info"];
+	readonly info: Held<typeof Person, typeof NAME>["data"]["info"];
 	readonly rename: Held<typeof Person>["can"]["rename"];
 }) {
 	return (

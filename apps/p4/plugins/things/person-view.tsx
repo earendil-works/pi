@@ -4,8 +4,8 @@
 // line from their row as Share shows it from the workspace (`Locate`'s `people` row, the hold the page host reads too):
 // "You" on their own page, "Owner" for an owner (everyone who sees the row sees it), the group they are here through
 // (a member of a group present here, for a reader who may see its members), where they come from. Then, for themself
-// and the owners, their groups (`PersonDetails`); on their own page a row to their sign-ins (`/me`). A person `Locate`
-// denies never reaches this view: its host shows "Not available".
+// and the owners, their groups (`PersonDetails`; both held once, `PersonHeld`); on their own page a row to their
+// sign-ins (`/me`). A person `Locate` denies never reaches this view: its host shows "Not available".
 
 import { Heading } from "@earendil-works/elanor-react";
 import type { GroupId, WorkspaceId } from "@earendil-works/p4/v1";
@@ -25,6 +25,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 import { page } from "./page-messages.ts";
+import { PersonHeld } from "./person-details.tsx";
 import styles from "./thing-settings.module.css";
 import titles from "./thing-title.module.css";
 
@@ -56,38 +57,42 @@ export function PersonScreen({ workspace, person }: PersonViewProps) {
 		...(row.from === null ? [] : [<FromLabel from={row.from} key="from" />]),
 	];
 	return (
-		<div className={styles.face} data-things-person={person}>
-			<div className={styles.head} data-things-head="">
-				<span className={styles.kindIcon}>
-					<PersonIcon />
-				</span>
-				<div className={styles.headText}>
-					{admitted ? (
-						<PersonName person={person} />
-					) : (
-						<Heading className={titles.title} data-things-name="" level={2}>
-							{row.name}
-						</Heading>
-					)}
-					{line.length === 0 ? null : (
-						<span className={styles.line}>{line.flatMap((part, at) => (at === 0 ? [part] : [" · ", part]))}</span>
-					)}
+		<PersonHeld person={person}>
+			<div className={styles.face} data-things-person={person}>
+				<div className={styles.head} data-things-head="">
+					<span className={styles.kindIcon}>
+						<PersonIcon />
+					</span>
+					<div className={styles.headText}>
+						{admitted ? (
+							<PersonName person={person} />
+						) : (
+							<Heading className={titles.title} data-things-name="" level={2}>
+								{row.name}
+							</Heading>
+						)}
+						{line.length === 0 ? null : (
+							<span className={styles.line}>
+								{line.flatMap((part, at) => (at === 0 ? [part] : [" · ", part]))}
+							</span>
+						)}
+					</div>
 				</div>
+				<PersonDetails person={person} />
+				{own ? (
+					<>
+						<RowHeading>{t("account")}</RowHeading>
+						<RowList>
+							<ValueRow
+								data={{ "data-things-person-account": "" }}
+								label={t("yourSignIns")}
+								onChoose={() => navigate("/me")}
+							/>
+						</RowList>
+					</>
+				) : null}
 			</div>
-			<PersonDetails person={person} />
-			{own ? (
-				<>
-					<RowHeading>{t("account")}</RowHeading>
-					<RowList>
-						<ValueRow
-							data={{ "data-things-person-account": "" }}
-							label={t("yourSignIns")}
-							onChoose={() => navigate("/me")}
-						/>
-					</RowList>
-				</>
-			) : null}
-		</div>
+		</PersonHeld>
 	);
 }
 
