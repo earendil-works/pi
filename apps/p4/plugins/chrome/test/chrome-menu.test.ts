@@ -18,7 +18,7 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 
-/** The app with its own bar, named by the address at home. */
+/** The app placing the chrome's items itself, named by the address at home. */
 const OWN_BAR = "/?app=p4-test-app.own";
 
 /** A page expression: whether `selector` matches an element that is drawn and visible. */

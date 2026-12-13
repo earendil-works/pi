@@ -27,8 +27,8 @@ Pi: while none answers, it waits, and its window says to start one with `p4`. Th
 ## Test
 
 ```sh
-scripts/ui-tests                                         # the UI tests (or ⌘U in Xcode; the scheme Pi runs only them)
-scripts/ui-tests -only-testing:PiUITests/PiUITests/<test>
+xcodebuild test -scheme Pi -testPlan UITests             # the UI tests (or ⌘U in Xcode: the scheme Pi's test plan)
+xcodebuild test -scheme Pi -testPlan UITests -only-testing:PiUITests/PiUITests/<test>
 scripts/test-pikit.sh                                    # the package's tests, no Xcode project (windows open briefly, no pointer; in Xcode: the scheme PiKit)
 scripts/test-scripts.sh                                  # the release scripts' tests (scripts/test/)
 shellcheck scripts/*.sh scripts/test/*.sh && shfmt -d scripts   # the scripts' lint and format
@@ -37,18 +37,23 @@ xcrun swift-format lint --strict -r PiKit App UITests scripts   # the Swift file
 xcrun swift-format format -i -r PiKit App UITests scripts         # applies the format
 ```
 
-`scripts/ui-tests` runs `xcodebuild test -scheme Pi -derivedDataPath build/dd` with the arguments given, under a
-supervisor so that a run never outlives its caller (XCUITest's runner and the app are launched by launchd, not by
-xcodebuild): it ends the run when its caller goes away, when it is interrupted, or after 30 minutes (exit 124), and
-stops what the run left. One run at a time, across checkouts: it holds `/tmp/p4-mac-ui.lock`. Its header says how.
-Xcode's ⌘U and a bare `xcodebuild test` take no lock and have no supervisor.
-`scripts/test-ui-tests-interrupts.sh` checks it with stand-ins (`scripts/test-scripts.sh` runs it).
+The UI tests start their own p4 from this checkout's source, one per test class (`UITests/Support/P4.swift`; after
+`npm ci --ignore-scripts && npm run build` at the root), on the Node `P4_NODE` names, else Homebrew's: the tests'
+runner has launchd's `PATH`. Give it to xcodebuild as `TEST_RUNNER_P4_NODE=<path>` in its environment, to ⌘U as
+`P4_NODE` in the scheme's or the test plan's environment. Each p4 runs in a home of its own, `/tmp/p4ui-XXXX`, and the
+app is launched with it (`CFFIXED_USER_HOME`), so it shows that p4's default Pi; user defaults do not follow it, so the
+tests refuse a stored `PiDataDirectory`. p4 ends with the tests' runner, also when the run is interrupted or killed;
+the runner is unsandboxed for that (`Config/UITestRunner.entitlements`). The test plan (`TestPlans/UITests.xctestplan`)
+gives each test 5 minutes. One UI-test run at a time: a second one at once fails (the screen, automation mode) and
+leaves nothing behind.
+
+A run ended mid-test can leave testmanagerd (XCTest's per-user daemon) not answering: the next run fails with "Timed
+out … while initiating control session with daemon" or "The test runner hung before establishing connection". Once no
+other test runs, `pkill -KILL -x testmanagerd`; launchd starts a fresh one.
 
 Per change, the package's tests and the UI tests the change concerns (`-only-testing:PiUITests/PiUITests/<test>`); the
-whole UI suite in a complete review (owner, 2026-12-04). The scheme's Test action starts a p4 from this checkout for the
-UI tests and stops it after them (`scripts/ui-test-pi.sh`, with the Node on the `PATH`, nvm's or Homebrew's): the tests'
-runner is sandboxed and cannot start one. The tests take the screen while they run, and need an unlocked Mac in
-automation mode: once, `sudo automationmodetool enable-automationmode-without-authentication`. They set the
+whole UI suite in a complete review (owner, 2026-12-04). The tests take the screen while they run, and need an unlocked
+Mac in automation mode: once, `sudo automationmodetool enable-automationmode-without-authentication`. They set the
 full-screen bar's mode at launch (`-fullScreenBar`, in the arguments domain), so the dev app's user defaults keep what a
 person chose. The page's side of the bridge is tested in p4's browser tests (`apps/p4/plugins/host-bridge/test/`).
 

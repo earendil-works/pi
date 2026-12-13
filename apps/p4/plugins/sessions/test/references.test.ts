@@ -20,7 +20,7 @@ import { ids, Place, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { AgentKind, type AgentThingId, type SessionDefaults, SessionDefaultsKind } from "../contract.ts";
-import { DefaultsStore } from "../defaults.ts";
+import { DefaultsStore } from "../defaults-store.ts";
 import { defaultsChoices, sessionChoices } from "../references.ts";
 import { type SessionsServer, sessionsServer, withMachines } from "./sessions.ts";
 

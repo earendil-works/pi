@@ -254,6 +254,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "☰ leads the phone's bar",
 	},
 	{
+		rule: "the phone's title bar: the app's buttons are touch targets",
+		file: `${C}/coding.module.css`,
+		find: "\t.barItems .gear,\n\t.railOpen {",
+		replace: "\t.nothing {",
+		tests: [`${C}/test/app-frame.test.ts`],
+		fails: "touch targets in the phone's bar",
+	},
+	{
+		rule: "the phone's drawer starts its content below an app window's controls",
+		file: `${C}/coding.module.css`,
+		find: "\t\tvar(--safe-area-inset-top, 0px),\n\t\tcalc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))\n\t);\n\tinline-size: min(20rem",
+		replace: "\t\t0px\n\t);\n\tinline-size: min(20rem",
+		tests: [`${C}/test/app-frame.test.ts`],
+		fails: "π below the window's controls",
+	},
+	{
 		rule: "ERNDL-1186 the coding app fills the page's main area",
 		file: `${C}/coding.module.css`,
 		find: "\tflex: 1;\n\tmin-block-size: 0;\n}\n\n.sidebar",

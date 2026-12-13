@@ -19,7 +19,7 @@ Beside them: the **supervisor** (restarts a crashed background server, 1 s doubl
 
 | `src/` | What |
 | --- | --- |
-| `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `paths`, `restore`) |
+| `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `paths`, `restore`, and `stored`, a plugin repository's check) |
 | `local-socket.ts` | `server.sock`, `supervisor.sock`: each a lock and the command's channel; the short link a socket path too long is bound and connected through (`socketAddress`, `shortLink`) |
 | `files.ts` | a Pi's directories by kind (`PiDirs`: config, data, state, cache where the platform puts each, `piDirsOn`, or `--dir`'s one), private modes, `openPrivateStore`, `writePrivate`, the staged data a start takes (`takeStaged`) |
 | `server.ts`, `worker.ts` | the bootstraps: socket or session lock, store, host, plugins, the route, `ServerRuntime`, `WorkerRuntime` |
@@ -27,6 +27,7 @@ Beside them: the **supervisor** (restarts a crashed background server, 1 s doubl
 | `things/` | the things layer: kinds, workspaces, people and groups, ticks, the World, lists, records bound to things, and the page's registries, view host and view order; the core facets `pi.things` on the server and the page ([things.md](things.md)) |
 | `api/v1/shared/ids.ts`, `api/v1/testing/test-ids.ts` | the typed ids (`WorkspaceId`, `SessionId`, `ThingId`, keys, `KindName`, `EpochMs` with `epochNow`, `epochPlus`, `epochOf` and `NO_TIME`, `FolderPath`, `WorkspacePath`, `ViewId`, `PI_WORKSPACE`; target §2) and the tests' `ids` (`/v1/testing`) |
 | `applying.ts`, `apply-records.ts`, `base-code.ts`, `observed-plugins.ts`, `plugin-failures.ts` | the apply path, its record, base-change detection, the plugins view |
+| `stored-entries.ts`, `stored-declarations.ts`, `stored-check.ts`, `things/stored.ts` | the repo check of stored definitions ([data.md](data.md), "The repo check"): versions, fingerprints and their conflicts; what a facet script declares, evaluated with its host's modules (so the `p4` command loads the worker's API: `test/api-surface.test.ts` names it); `p4 stored` and `npm run check:stored`; the base's own list (`BASE_STORED`) |
 | `links.ts`, `route-recovery.ts`, `closing-link.ts`, `current-workers.ts` | open links per sign-in; restarts held against an unsettled start; each session's current worker |
 | `install.ts`, `codemode-worker.ts` | checkout or release layout, the worker's entry and V8 flags |
 | `daemons.ts` | pi-env's daemons (`piEnvDaemons`, through `/v1/server` and `/v1/worker`): `P4_PI_ENV_DAEMONS` (a directory laid out as pi-env's `bin/`), the only place when set (set but naming no directory, or empty, throws); else this machine's own is a checkout's cargo build (`npm run build:daemon` in `packages/env`: release, then debug), then the installed pi-env's `bin/`, which a release carries for every supported system. Another system's daemon (`for(system)`, an SSH host's once its system is detected) comes from the variable's directory when set, else the installed `bin/` (a checkout's build only for this machine's system). A daemon is a regular file, through valid links. Resolved at each call, so a facet's setup can read it |
@@ -365,6 +366,7 @@ Under `apps/p4/`:
 | a command | `src/bin.ts` (usage, `status`), `src/local-socket.ts` (`ServerStatus`), `plugins/control/server.ts` |
 | how workers run | `plugins/runner/{local-runner,worker-process,server,worker}.ts`; `src/server.ts` (`usedRunner`, `startWorker`) |
 | apply, restart needed | `src/applying.ts`, `src/base-code.ts`, `test/apply.test.ts`, `test/bases.test.ts` |
+| `p4 stored` | `src/stored-check.ts`, `src/stored-declarations.ts`, `test/stored-check.test.ts` |
 | links and sign-ins at the route | `src/links.ts`, `src/route-recovery.ts`, `plugins/sign-in/sign-ins.ts` |
 | an API name | `target-api.md` §2, `test/entry-points.test.ts`, `test/api.test.ts` |
 | release, worker flags | `src/install.ts`, `test/release/release.test.ts` |

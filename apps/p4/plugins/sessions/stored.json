@@ -1,0 +1,440 @@
+{
+	"documents": {},
+	"jobs": {},
+	"tables": {
+		"pi.sessions.agents": {
+			"1": {
+				"columns": {
+					"agentThing": {
+						"type": "str"
+					},
+					"answeredAt": {
+						"type": "int"
+					},
+					"busy": {
+						"type": "int"
+					},
+					"createdAt": {
+						"type": "int"
+					},
+					"incarnation": {
+						"type": "str"
+					},
+					"lastMessageAt": {
+						"type": "int"
+					},
+					"location": {
+						"fingerprint": "447a328430d1d945",
+						"type": "json",
+						"version": 1
+					},
+					"machine": {
+						"type": "str"
+					},
+					"model": {
+						"fingerprint": "60f94e10e504a9d9",
+						"type": "json",
+						"version": 1
+					},
+					"pending": {
+						"type": "int"
+					},
+					"provider": {
+						"type": "str"
+					},
+					"run": {
+						"fingerprint": "bbde70194ecbef42",
+						"type": "json",
+						"version": 1
+					},
+					"seq": {
+						"type": "int"
+					},
+					"session": {
+						"type": "str"
+					},
+					"wakeAt": {
+						"type": "int"
+					}
+				},
+				"fingerprint": "de00e6a7c3b73da4",
+				"indexes": {
+					"by_machine": ["machine", "session", "agentThing"],
+					"by_provider": ["provider", "session", "agentThing"],
+					"by_session": ["session", "agentThing"],
+					"pending": ["pending", "agentThing"]
+				},
+				"key": ["agentThing"]
+			},
+			"2": {
+				"columns": {
+					"agentThing": {
+						"type": "str"
+					},
+					"answeredAt": {
+						"type": "int"
+					},
+					"busy": {
+						"type": "int"
+					},
+					"createdAt": {
+						"type": "int"
+					},
+					"incarnation": {
+						"type": "str"
+					},
+					"lastMessageAt": {
+						"type": "int"
+					},
+					"location": {
+						"fingerprint": "447a328430d1d945",
+						"type": "json",
+						"version": 1
+					},
+					"machine": {
+						"type": "str"
+					},
+					"model": {
+						"fingerprint": "60f94e10e504a9d9",
+						"type": "json",
+						"version": 1
+					},
+					"pending": {
+						"type": "int"
+					},
+					"provider": {
+						"type": "str"
+					},
+					"run": {
+						"fingerprint": "bbde70194ecbef42",
+						"type": "json",
+						"version": 1
+					},
+					"seq": {
+						"type": "int"
+					},
+					"session": {
+						"type": "str"
+					},
+					"standIn": {
+						"default": "",
+						"type": "str"
+					},
+					"wakeAt": {
+						"type": "int"
+					}
+				},
+				"fingerprint": "56dad78af1caf579",
+				"indexes": {
+					"by_machine": ["machine", "session", "agentThing"],
+					"by_provider": ["provider", "session", "agentThing"],
+					"by_session": ["session", "agentThing"],
+					"pending": ["pending", "agentThing"]
+				},
+				"key": ["agentThing"]
+			},
+			"3": {
+				"columns": {
+					"agentThing": {
+						"type": "str"
+					},
+					"answeredAt": {
+						"type": "int"
+					},
+					"busy": {
+						"type": "int"
+					},
+					"createdAt": {
+						"type": "int"
+					},
+					"incarnation": {
+						"type": "str"
+					},
+					"lastMessageAt": {
+						"type": "int"
+					},
+					"location": {
+						"fingerprint": "447a328430d1d945",
+						"type": "json",
+						"version": 1
+					},
+					"machine": {
+						"type": "str"
+					},
+					"main": {
+						"default": "1",
+						"type": "str"
+					},
+					"model": {
+						"fingerprint": "60f94e10e504a9d9",
+						"type": "json",
+						"version": 1
+					},
+					"pending": {
+						"type": "int"
+					},
+					"provider": {
+						"type": "str"
+					},
+					"run": {
+						"fingerprint": "bbde70194ecbef42",
+						"type": "json",
+						"version": 1
+					},
+					"seq": {
+						"type": "int"
+					},
+					"session": {
+						"type": "str"
+					},
+					"standIn": {
+						"default": "",
+						"type": "str"
+					},
+					"wakeAt": {
+						"type": "int"
+					}
+				},
+				"fingerprint": "ff2f24443ff9b807",
+				"indexes": {
+					"by_machine": ["machine", "session", "agentThing"],
+					"by_provider": ["provider", "session", "agentThing"],
+					"by_session": ["session", "agentThing"],
+					"pending": ["pending", "agentThing"]
+				},
+				"key": ["agentThing"]
+			}
+		},
+		"pi.sessions.conversations": {
+			"1": {
+				"columns": {
+					"agentThing": {
+						"type": "str"
+					},
+					"conversation": {
+						"type": "str"
+					},
+					"lastActivityAt": {
+						"type": "int"
+					},
+					"location": {
+						"fingerprint": "447a328430d1d945",
+						"type": "json",
+						"version": 1
+					},
+					"model": {
+						"fingerprint": "60f94e10e504a9d9",
+						"type": "json",
+						"version": 1
+					},
+					"name": {
+						"type": "str"
+					},
+					"run": {
+						"fingerprint": "bbde70194ecbef42",
+						"type": "json",
+						"version": 1
+					}
+				},
+				"fingerprint": "5bb383b2efe5eff9",
+				"indexes": {
+					"by_activity": ["agentThing", "lastActivityAt", "conversation"]
+				},
+				"key": ["agentThing", "conversation"]
+			},
+			"2": {
+				"columns": {
+					"agentThing": {
+						"type": "str"
+					},
+					"archived": {
+						"default": 0,
+						"type": "int"
+					},
+					"conversation": {
+						"type": "str"
+					},
+					"lastActivityAt": {
+						"type": "int"
+					},
+					"location": {
+						"fingerprint": "447a328430d1d945",
+						"type": "json",
+						"version": 1
+					},
+					"model": {
+						"fingerprint": "60f94e10e504a9d9",
+						"type": "json",
+						"version": 1
+					},
+					"name": {
+						"type": "str"
+					},
+					"run": {
+						"fingerprint": "bbde70194ecbef42",
+						"type": "json",
+						"version": 1
+					}
+				},
+				"fingerprint": "67b8b71970901008",
+				"indexes": {
+					"by_archived": ["agentThing", "archived", "lastActivityAt", "conversation"]
+				},
+				"key": ["agentThing", "conversation"]
+			}
+		},
+		"pi.sessions.defaults": {
+			"1": {
+				"columns": {
+					"defaults": {
+						"fingerprint": "e07ee533e0edd6a0",
+						"type": "json",
+						"version": 1
+					},
+					"machine": {
+						"type": "str"
+					},
+					"provider": {
+						"type": "str"
+					},
+					"sessionDefaults": {
+						"type": "str"
+					}
+				},
+				"fingerprint": "d9228da24132d667",
+				"indexes": {
+					"by_machine": ["machine", "sessionDefaults"],
+					"by_provider": ["provider", "sessionDefaults"]
+				},
+				"key": ["sessionDefaults"]
+			}
+		},
+		"pi.sessions.recent": {
+			"1": {
+				"columns": {
+					"folder": {
+						"type": "str"
+					},
+					"machine": {
+						"type": "str"
+					},
+					"person": {
+						"type": "str"
+					},
+					"usedAt": {
+						"type": "int"
+					}
+				},
+				"fingerprint": "4ce8b86daef16d7c",
+				"indexes": {
+					"by_used": ["person", "machine", "usedAt", "folder"]
+				},
+				"key": ["person", "machine", "folder"]
+			}
+		},
+		"pi.sessions.settings": {
+			"1": {
+				"columns": {
+					"agentThing": {
+						"type": "str"
+					},
+					"compaction": {
+						"fingerprint": "576ef15883ec4c7b",
+						"type": "json",
+						"version": 1
+					},
+					"conversation": {
+						"type": "str"
+					},
+					"location": {
+						"fingerprint": "3b9ee8da7c9041d3",
+						"type": "json",
+						"version": 1
+					},
+					"machine": {
+						"type": "str"
+					},
+					"model": {
+						"fingerprint": "b92c0b1aff7392cb",
+						"type": "json",
+						"version": 1
+					},
+					"provider": {
+						"type": "str"
+					},
+					"session": {
+						"type": "str"
+					}
+				},
+				"fingerprint": "8d0568c39370d240",
+				"indexes": {
+					"by_machine": ["machine", "session", "agentThing", "conversation"],
+					"by_provider": ["provider", "session", "agentThing", "conversation"]
+				},
+				"key": ["agentThing", "conversation"]
+			},
+			"2": {
+				"columns": {
+					"agentThing": {
+						"type": "str"
+					},
+					"compaction": {
+						"fingerprint": "576ef15883ec4c7b",
+						"type": "json",
+						"version": 1
+					},
+					"conversation": {
+						"type": "str"
+					},
+					"forkedAt": {
+						"optional": true,
+						"type": "int"
+					},
+					"location": {
+						"fingerprint": "3b9ee8da7c9041d3",
+						"type": "json",
+						"version": 1
+					},
+					"machine": {
+						"type": "str"
+					},
+					"model": {
+						"fingerprint": "b92c0b1aff7392cb",
+						"type": "json",
+						"version": 1
+					},
+					"name": {
+						"default": "",
+						"type": "str"
+					},
+					"provider": {
+						"type": "str"
+					},
+					"reply": {
+						"fingerprint": "7f9ce2ae42bd8d8d",
+						"optional": true,
+						"type": "json",
+						"version": 1
+					},
+					"session": {
+						"type": "str"
+					},
+					"tools": {
+						"fingerprint": "6b652c97d56dfeee",
+						"optional": true,
+						"type": "json",
+						"version": 1
+					}
+				},
+				"fingerprint": "9c8e2c5629e82bdd",
+				"indexes": {
+					"by_machine": ["machine", "session", "agentThing", "conversation"],
+					"by_name": ["agentThing", "name", "conversation"],
+					"by_provider": ["provider", "session", "agentThing", "conversation"]
+				},
+				"key": ["agentThing", "conversation"]
+			}
+		}
+	},
+	"values": {}
+}

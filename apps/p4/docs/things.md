@@ -117,9 +117,10 @@ parties, labels, presence), drops memos at and below changed workspaces, asks th
 workspaces at and below them (by key), patches by key what only changed a shown field, then settles the open views. A
 change that can't reach a watcher touches nothing.
 
-**Admission** (`admission.ts`): the server gets every tick while the thing's row exists, then is denied; anyone else
-gets their answer from `Gives`, else `notGiven`, or `catchingUp` while the answer was read at another contract version
-(right after a reload of the kind's plugin). `thing-server.ts` serves a kind's object with it and its `accepts`.
+**Admission** (`admission.ts`): the server gets every tick while the thing's row and the line of the workspace the
+reference is held in exist (Pi's alias `PI_WORKSPACE` always), then is denied; anyone else gets their answer from
+`Gives`, else `notGiven`, or `catchingUp` while the answer was read at another contract version (right after a reload
+of the kind's plugin). `thing-server.ts` serves a kind's object with it and its `accepts`.
 `Workspace` admits present, inert (on a path to presence: `info` without facts, `children` toward it, nothing else) or
 denied.
 
@@ -257,9 +258,10 @@ if (row === undefined) return;
 await setRowFacts(things, SessionWorkspace, { row: session, ...factsOf(row) }, context);
 ```
 
-**A background write that brings back a removed thing's row.** Removal clears through `deleted`, run once per
-delete; the things layer does not remove a write that lands after it (running `deleted` again after calls under way is
-planned, below). A later `put` stays forever.
+**A background write that brings back a removed thing's row.** Removal clears through `deleted`, and the things layer
+runs it again after the calls on the thing (and, for a workspace, on the things held in it) that ran beside it (target
+§22). Only calls are counted: a routine, a job or server code writing by a stored id is not, so its later `put` stays
+forever.
 
 ```ts
 // wrong: a routine
@@ -270,6 +272,41 @@ self.tx(async (tx) => {
 	tx.update(rows, { provider }, change);
 	return true;
 }, context);
+```
+
+**A method's work not awaited.** A thing's cleanup runs again after the calls beside it, counted from a method's start
+until its promise settles (target §22). Work it starts and doesn't await is not counted, so its write can land after
+the last run. Write under the call's context too: a caller's cancel then reaches the write.
+
+```ts
+// wrong: answers at once; the write is nobody's call
+add: async ({ text }, _ctx) => {
+	void store.add({ notebook: thing, text, author: caller }, BACKGROUND_CONTEXT);
+	return null;
+},
+// right (notes/server.ts)
+add: ({ text }, ctx) => store.add({ notebook: thing, text, author: caller }, ctx),
+```
+
+A long call holds the cleanup: a stream on a thing held in a workspace keeps the workspace's `deleted` and
+`workspaceGone` waiting until it ends (nothing blocks meanwhile; the job waits). So a method never waits for its own
+thing's or workspace's retirement (a keyed make of its own id, say): the retirement waits for the method.
+
+**A `made` that puts a workspace's row.** `made` is retried until it succeeds, also after its thing moved out of a
+workspace that went since; its `workspaceGone` ran already, so a put brings the gone workspace's row back for good.
+`made` writes rows keyed by its thing, and a per-workspace row only as an update of one still there. `making` likewise
+prepares only what the thing's own `deleted` clears (rows keyed by the new thing): a refused make clears by the
+thing's id, so a workspace-only row it put would rely on `workspaceGone`, which may have run already.
+
+```ts
+// wrong
+made: async ({ thing, workspace }, ctx) => (await ctx.get(Store, {})).putShelf({ workspace, thing }, ctx),
+// right: the thing's own row; the workspace's only if it is still there
+made: async ({ thing, workspace }, ctx) => {
+	const store = await ctx.get(Store, {});
+	await store.putOwn({ thing }, ctx);
+	await store.bumpShelfIfThere({ workspace }, ctx);
+},
 ```
 
 **The nearest row taken blindly.** A Hide holder's list carries hidden rows, which apply to nobody.
@@ -305,6 +342,7 @@ To understand how the layer works (read, don't copy into plugins):
 | A view's settle by cost | `world-view.ts`: its head, `View.settle` |
 | Splices and patch by key | `world-rows.ts` (`RowsSource`, `ValueSource`) |
 | The admission and `Gives` | `admission.ts` (`admitThing`); `Gives` in `contract.server.ts` |
+| A delete run again after the calls beside it | `calls.ts` (`RunningCalls`, `untilQuiet`); `thing-server.ts` (the counted methods); `lifecycle.ts`, `removal.ts` |
 
 ## Don't copy
 
@@ -314,8 +352,6 @@ To understand how the layer works (read, don't copy into plugins):
 ## Planned (target-api)
 
 Not built, things-layer parts only (the other planned items are their area docs'):
-- §22 step 3: calls counted per thing, `deleted` run again after them ([ERNDL-1251 Deleting a thing: option R in the
-  things layer](https://linear.app/earendil/issue/ERNDL-1251)).
 - §7, §14: interface and kind lists for server code ([ERNDL-1427
   thingsSourceOf](https://linear.app/earendil/issue/ERNDL-1427)).
 - §11: Share's role menu changing only what it names, `setRung` and `setExtra` beside the whole-row `setRole`

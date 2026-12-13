@@ -1,11 +1,11 @@
 // `AppSwitcher` (the token is the chrome's contract's, `/v1/web/chrome`): the chrome's one switcher, the same wherever
-// it is drawn (the chrome's bar, an app's drawer): π, a link Home (the Pi mark, named "Home": the one way Home), then
+// it is drawn (the title bar, an app's drawer): π, a link Home (the Pi mark, named "Home": the one way Home), then
 // Elanor's project switcher as the app switcher (`switcher.ts`): its trigger the app drawing the page with ▾, its menu
 // only the apps, every listed one with its icon, in plugin order, each a link to its destination, the drawing one ✓. It
-// draws the page the chrome's frame draws (`ShownPage`); nothing outside it. An app places it in its own bar
-// (`PlacedSwitcher`), drawn only while the frame draws that bar (`OwnBar`); in a collapsed sidebar compact (π over the
-// drawing app's icon, which still opens the menu), the same controls kept mounted so a focus on them stays, each named
-// in a tooltip (`CompactTip`). Everything it reads is a page-wide hold, so opening it fetches nothing.
+// draws the page the chrome's frame draws (`ShownPage`); nothing outside it. An app places it itself
+// (`PlacedSwitcher`), drawn only while the frame draws the app's items (`OwnBar`); compact (π over the drawing app's
+// icon, which still opens the menu), the same controls kept mounted so a focus on them stays, each named in a tooltip
+// (`CompactTip`). Everything it reads is a page-wide hold, so opening it fetches nothing.
 
 import { IconButton, ProjectSwitcher } from "@earendil-works/elanor-react";
 import {
@@ -26,15 +26,15 @@ import { messages } from "./messages.ts";
 import { OwnBar, ShownPage } from "./shown-page.ts";
 import { useSwitcher } from "./switcher.ts";
 
-/** The switcher of the page the frame draws, in the chrome's own bars (see the file's head). */
+/** The switcher of the page the frame draws, among the chrome's own items (see the file's head). */
 export function AppSwitcherPart({ variant = "default" }: { readonly variant?: ChromeVariant }) {
 	const page = useContext(ShownPage);
 	return page === undefined ? null : <Switcher page={page} variant={variant} />;
 }
 
 /**
- * The switcher an app places in its own bar (`AppSwitcher`'s implementation): drawn only while the frame draws that
- * bar (`OwnBar`), so an app that hid the chrome, or one whose view failed under the chrome's bar, shows none.
+ * The switcher an app places itself (`AppSwitcher`'s implementation): drawn only while the frame draws the app's items
+ * (`OwnBar`), so an app that hid the chrome, or one whose view failed, shows none.
  */
 export function PlacedSwitcher({ variant }: { readonly variant?: ChromeVariant }) {
 	return useContext(OwnBar) === undefined ? null : <AppSwitcherPart variant={variant} />;

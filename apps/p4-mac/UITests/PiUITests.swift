@@ -1,36 +1,55 @@
-// The app as a person uses it, against a p4 the scheme's Test action started (`scripts/ui-test-pi.sh`: the runner is
-// sandboxed and cannot start one; it gets the data directory as `P4_DATA_DIR`, and fails without it), through
-// XCUIAutomation: frames and elements are read through accessibility, clicks and drags are the real pointer's. The page
-// loads through the Pi's command channel and replaces the cover once the page is ready (that the app waits for `ready`
-// is pinned by PiWindowModelTests, when the page says it by `apps/p4/plugins/host-bridge/test/signed-in.test.ts`);
-// clicks on the page's controls in the top row reach the page, windowed and in full screen, in both full-screen bar
-// modes (set at launch as a user default; in the transparent one in the bar's row, also while the menu bar is shown;
-// below the bar in the opaque one, also with the menu bar away); the empty part of the top bar drags the window, a drag
-// from the page's control there does not; the Edit menu is there; File > New Pi Window opens another window showing the
-// Pi, a window of its own also with tabs preferred; with no Pi the window shows the cover, says it waits for one and, a
-// Debug build carrying no runtime, how to start one, and its covered page is out of the accessibility tree. Run with
-// `scripts/ui-tests` or ⌘U (it takes the screen; the Mac must be unlocked and in automation mode).
+// The app as a person uses it, against a p4 from this checkout the tests start for this class (`Support/P4.swift`),
+// through XCUIAutomation: frames and elements are read through accessibility, clicks and drags are the real pointer's.
+// The page loads through the Pi's command channel and replaces the cover once the page is ready (that the app waits for
+// `ready` is pinned by PiWindowModelTests, when the page says it by
+// `apps/p4/plugins/host-bridge/test/signed-in.test.ts`); clicks on the page's controls in the top row reach the page,
+// windowed and in full screen, in both full-screen bar modes (set at launch as a user default; in the transparent one in
+// the bar's row, also while the menu bar is shown; below the bar in the opaque one, also with the menu bar away); the
+// empty part of the top bar drags the window, a drag from the page's control there does not; the Edit menu is there;
+// File > New Pi Window opens another window showing the Pi, a window of its own also with tabs preferred; with no Pi
+// the window shows the cover, says it waits for one and, a Debug build carrying no runtime, how to start one, and its
+// covered page is out of the accessibility tree. Run with `xcodebuild test -testPlan UITests` or ⌘U (README "Test": it
+// takes the screen; the Mac must be unlocked and in automation mode).
 
 import XCTest
 
 @MainActor
 final class PiUITests: XCTestCase {
 	private var app: XCUIApplication!
+	/// The home of this class's p4, which the app is launched with.
+	private var root: URL!
+
+	/// The p4 this class's tests show: started by its first test, stopped after its last (the class's `tearDown()`).
+	///
+	/// A failed start is not kept: the next test starts it again.
+	private static var p4: P4?
 
 	override func setUp() async throws {
 		continueAfterFailure = false
-		let dataDirectory = try XCTUnwrap(
-			ProcessInfo.processInfo.environment["P4_DATA_DIR"], "no p4 to show: run the UI tests through the scheme Pi")
-		XCTAssertTrue(
-			FileManager.default.fileExists(atPath: dataDirectory + "/server.sock"),
-			"the scheme's pre-action started no p4 at \(dataDirectory); its log: \(dataDirectory)/logs/")
-		launch(showing: dataDirectory)
+		// User defaults do not follow `CFFIXED_USER_HOME`: a stored data directory would show another Pi.
+		guard UserDefaults(suiteName: "com.earendil.pi.dev")?.string(forKey: "PiDataDirectory") == nil else {
+			throw P4.Failure(
+				"the dev app shows a stored data directory: `defaults delete com.earendil.pi.dev PiDataDirectory`")
+		}
+		if Self.p4 == nil { Self.p4 = try await P4.start(pis: ["default"]) }
+		root = Self.p4?.root
+		launch()
 	}
 
-	/// Launches the app showing the Pi in `dataDirectory`, with `settings` (user defaults as arguments) too.
-	private func launch(showing dataDirectory: String, settings: [String] = []) {
+	override class func tearDown() {
+		// XCTest calls it on the main thread, after the class's last test.
+		MainActor.assumeIsolated {
+			p4?.stop()
+			p4 = nil
+		}
+		super.tearDown()
+	}
+
+	/// Launches the app in p4's home, so it shows p4's default Pi, with `arguments` (user defaults) too.
+	private func launch(_ arguments: [String] = []) {
 		app = XCUIApplication()
-		app.launchArguments = ["-PiDataDirectory", dataDirectory, "-ApplePersistenceIgnoreState", "YES"] + settings
+		app.launchEnvironment["CFFIXED_USER_HOME"] = root.path
+		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"] + arguments
 		app.launch()
 	}
 
@@ -100,7 +119,7 @@ final class PiUITests: XCTestCase {
 
 	func testWithNoPiTheWindowShowsTheLoadingViewAndSaysItWaits() throws {
 		app.terminate()
-		launch(showing: "/tmp/p4-mac-ui-no-pi")
+		launch(["-PiDataDirectory", root.appending(path: "no-pi").path])
 		XCTAssertTrue(window.waitForExistence(timeout: 10))
 		// The cover's debug line says the window's state (WindowState.swift).
 		XCTAssertTrue(window.groups["loading"].staticTexts["waiting for Pi"].waitForExistence(timeout: 10))
@@ -194,9 +213,7 @@ final class PiUITests: XCTestCase {
 		// The window's own setting is enough for a new one; the app's, off at launch, is for windows restored together.
 		app.terminate()
 		// System Settings' "Prefer tabs when opening documents: Always".
-		launch(
-			showing: try XCTUnwrap(ProcessInfo.processInfo.environment["P4_DATA_DIR"]),
-			settings: ["-AppleWindowTabbingMode", "always"])
+		launch(["-AppleWindowTabbingMode", "always"])
 		pageShown()
 		app.menuBars.menuBarItems["File"].click()
 		app.menuBars.menuItems["New Pi Window"].click()
@@ -207,9 +224,7 @@ final class PiUITests: XCTestCase {
 
 	func testFullScreenTransparentBarPassesClicksInItsRowToThePage() throws {
 		app.terminate()
-		launch(
-			showing: try XCTUnwrap(ProcessInfo.processInfo.environment["P4_DATA_DIR"]),
-			settings: ["-fullScreenBar", "transparent"])
+		launch(["-fullScreenBar", "transparent"])
 		pageShown()
 		fullScreen { menu, barHeight in
 			XCTAssertLessThan(menu.frame.minY - window.frame.minY, barHeight, "the page's top bar is in the bar's row")
@@ -224,9 +239,7 @@ final class PiUITests: XCTestCase {
 
 	func testFullScreenOpaqueBarLeavesClicksBelowItToThePage() throws {
 		app.terminate()
-		launch(
-			showing: try XCTUnwrap(ProcessInfo.processInfo.environment["P4_DATA_DIR"]),
-			settings: ["-fullScreenBar", "opaque"])
+		launch(["-fullScreenBar", "opaque"])
 		pageShown()
 		fullScreen { menu, barHeight in
 			// The bar stays with the menu bar away (astra, review round 6: it once showed only with the menu bar).

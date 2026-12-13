@@ -6,8 +6,9 @@
 // retirement with backoff, and a run cut off by crashes waits for new code of what it runs before it runs again (the
 // kind's hooks or a participating owner's cleanup, by value: `jobs.ts`). A crash or reload resumes the run (`rerun`:
 // every step is safe to repeat). A new thing's `making` runs before the commit that makes it (`make.ts`); what it
-// prepared for an id that does not stand is cleared by the same retirement. Deletion R's run again after calls under
-// way is ERNDL-1251's.
+// prepared for an id that does not stand is cleared by the same retirement. A call on the thing (or, for a workspace,
+// on a thing held in it) that ran beside a try may have written after it: the try runs again once no call runs, until
+// one had no call beside it (`untilQuiet`, `calls.ts`; target §22).
 
 import {
 	type Ctx,
@@ -27,6 +28,7 @@ import {
 	type Watchable,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { type RunningCalls, untilQuiet } from "./calls.ts";
 import type { ThingCleanup } from "./contract.server.ts";
 import type { ServerHooks } from "./hooks.ts";
 import {
@@ -71,7 +73,10 @@ export type DeleteOf =
 	| { readonly kind: "none" }
 	| { readonly kind: "wait" };
 
-/** What the lifecycle reads of the store: registered hooks, secret retirement and the process incarnation. */
+/**
+ * What the lifecycle reads of the store: registered hooks, secret retirement, the process incarnation and its running
+ * calls.
+ */
 export type LifecycleStore = {
 	readonly hooks: HooksRegistry;
 	/** What clears `row` as registered now (see `DeleteOf`). */
@@ -82,6 +87,8 @@ export type LifecycleStore = {
 	recordOwners(thing: ThingId, context: Ctx<P4Principal>): Promise<readonly PluginName[]>;
 	/** The incarnation of this process (the store's own context's, `incarnationOf`). */
 	incarnation(): string;
+	/** The process's running calls (`calls.ts`): what a try waits for before it runs again. */
+	calls(): RunningCalls;
 };
 
 /** Starts a removed thing's retirement: in a transaction, with its commit, or on its own; its runs. */
@@ -96,33 +103,12 @@ export type Lifecycle = {
 
 /** Declares the things store's `pi.things.retire` job on `self` (see the file's head). */
 export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleStore): Lifecycle {
-	const { hooks } = store;
 	const job: JobHandle<RetireArgs, unknown, unknown> = self.job(Retire, {
 		run: async (row, ctx) => {
 			await passCrashGate(row.crashedIn, (gate) => untilRetirementCodeChange(row, store, gate), ctx);
 			await retrying(
 				`things: the retirement of ${row.kind} ${row.thing}`,
-				async (once) => {
-					// The hook looked up as it is called: its plugin may reload meanwhile.
-					const now = await untilRegistered(
-						hooks,
-						() => {
-							const found = store.deleteOf(row);
-							return found.kind === "wait" ? undefined : found;
-						},
-						once,
-					);
-					// As a thing's id: a workspace kind has no `deleted` hook and a workspace no records, so for one these
-					// find nothing.
-					const thing = row.thing as ThingId;
-					if (now.kind === "hook") await now.deleted(thing, once);
-					// Each owner's step, waited for until its plugin contributes it: the records are cleared even when
-					// their owner loads after the thing went.
-					for (const owner of await store.recordOwners(thing, once)) {
-						const cleanups = await until(store.cleanups, (table) => table.has(owner), once);
-						await cleanups.get(owner)!.value.retire(thing, once);
-					}
-				},
+				(once) => untilQuiet(store.calls(), row.thing, () => retireOnce(row, store, once), once),
 				ctx,
 			);
 			return {};
@@ -140,6 +126,32 @@ export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleSto
 			await job.start(row, ctx, { key: row.thing });
 		},
 	};
+}
+
+/**
+ * One run of `row`'s retirement: its kind's `deleted` (looked up as it is called, waited for while no plugin registers
+ * the kind), then each record owner's cleanup (waited for until its plugin contributes it).
+ */
+async function retireOnce(row: RetireArgs, store: LifecycleStore, ctx: Ctx<P4Principal>): Promise<void> {
+	// The hook looked up as it is called: its plugin may reload meanwhile.
+	const now = await untilRegistered(
+		store.hooks,
+		() => {
+			const found = store.deleteOf(row);
+			return found.kind === "wait" ? undefined : found;
+		},
+		ctx,
+	);
+	// As a thing's id: a workspace kind's `deleted` gets its workspace's id, and a workspace holds no records, so for
+	// one this finds no owner.
+	const thing = row.thing as ThingId;
+	if (now.kind === "hook") await now.deleted(thing, ctx);
+	// Each owner's step, waited for until its plugin contributes it: the records are cleared even when their owner loads
+	// after the thing went.
+	for (const owner of await store.recordOwners(thing, ctx)) {
+		const cleanups = await until(store.cleanups, (table) => table.has(owner), ctx);
+		await cleanups.get(owner)!.value.retire(thing, ctx);
+	}
 }
 
 /**

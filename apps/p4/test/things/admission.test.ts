@@ -24,6 +24,7 @@ import {
 	method,
 	type P4Principal,
 	type Party,
+	PI_WORKSPACE,
 	plugin,
 	type Reference,
 	type Role,
@@ -34,6 +35,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { Gives, thingServer } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
+import { ThingCalls } from "../../src/things/calls.ts";
 import { type AccessHandle, AccessHandles, ThingsStore } from "../../src/things/contract.server.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
@@ -233,6 +235,69 @@ describe("a thing held by a person or an agent", () => {
 			within("denied once gone", context),
 		);
 		ref.release();
+	});
+});
+
+describe("calls after a thing went (target §22)", () => {
+	it("a reference held across the removal starts no call: its handler never runs, for the server, a person, an agent", async () => {
+		const ada = await person("Ada");
+		await put(pi, { kind: "person", person: ada.person });
+		await put(pi, { kind: "agent", session: ids.session("s1") });
+		const thing = await board(pi, "Sketch");
+		const calls = (await w.host.registry(ThingCalls, context)).value;
+		const watch = calls.watch(thing);
+		try {
+			const server = await w.host.get(Board.contract, { workspace: pi, thing }, context);
+			const read = server.doRead!;
+			await store.remove({ workspace: pi, thing }, context);
+			await until(
+				server.state,
+				(state) => state.kind === "failed" && state.cause.kind === "denied",
+				within("denied once gone", context),
+			);
+			const before = watch.mark().starts;
+			await assert.rejects(read(context));
+			for (const principal of [ada, { kind: "worker", session: ids.session("s1") } as const]) {
+				await assert.rejects(as(principal, (ctx) => ctx.get(Board.contract, { workspace: pi, thing })));
+			}
+			assert.equal(watch.mark().starts, before);
+			server.release();
+		} finally {
+			watch.release();
+		}
+	});
+
+	it("a server reference held in a workspace that went is denied, though its thing lives on elsewhere", async () => {
+		const team = await plain(pi, "Team");
+		const thing = await board(pi, "Shared");
+		const held = await w.host.get(Board.contract, { workspace: team, thing }, context);
+		const read = held.doRead!;
+		assert.equal(await read(context), "server");
+		await store.removeWorkspace({ workspace: team }, context);
+		await until(
+			held.state,
+			(state) => state.kind === "failed" && state.cause.kind === "denied",
+			within("denied once its workspace is gone", context),
+		);
+		await assert.rejects(read(context), "no call writes for a workspace that went");
+		// The thing lives on: held where it lives, it is let in.
+		const here = await w.host.get(Board.contract, { workspace: pi, thing }, context);
+		assert.equal(await here.doRead!(context), "server");
+		here.release();
+		held.release();
+	});
+
+	it("a server reference held through Pi's alias (`PI_WORKSPACE`) is let in: Pi is never removed", async () => {
+		const thing = await board(pi, "Shared");
+		const read = await w.host.get(Board.contract, { workspace: PI_WORKSPACE, thing }, context).then(
+			async (held) => {
+				const answer = await held.doRead!(context);
+				held.release();
+				return answer;
+			},
+			() => "denied",
+		);
+		assert.equal(read, "server", "a reference held at Pi's alias is admitted");
 	});
 });
 

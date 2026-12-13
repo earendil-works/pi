@@ -3077,6 +3077,167 @@ const WHERE_THEY_ARE: readonly Mutation[] = [
 	},
 ];
 
+/** Deleting a thing, option R (target §22): the running calls, and the cleanups run again after them. */
+const CALLS = "test/things/calls.test.ts";
+const JOBS = "test/things/jobs.test.ts";
+
+/** The rules of the running calls and the cleanups waiting for them (`calls.ts`, target §22 step 3). */
+const RUNNING_CALLS: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1251 every method of a kind's object runs counted",
+		file: "src/things/thing-server.ts",
+		find: "runningCalls().run(thing, workspace, own as Method, first, second);",
+		replace: "(own as Method)(first, second);",
+		tests: ["test/things/thing-server.test.ts"],
+		fails: "every method call is counted under its thing",
+	},
+	{
+		rule: "ERNDL-1251 only a method's function is counted, anything else left to Chord's check",
+		file: "src/things/thing-server.ts",
+		find: 'if (typeof own === "function")',
+		replace: "if (own !== undefined)",
+		tests: ["test/things/thing-server.test.ts"],
+		fails: "a method that is no function fails the object",
+	},
+	{
+		rule: "ERNDL-1251 an older holder's replacement is counted until it settles",
+		file: "src/things/thing-server.ts",
+		find: "return at.calls().run(at.thing, at.workspace, (old, context) => call(old, context, current), args, ctx);",
+		replace: "return call(args, ctx, current);",
+		tests: ["test/things/thing-server.test.ts"],
+		fails: "a replacement is counted from its entry until it settles",
+	},
+	{
+		rule: "ERNDL-1251 a call counts under the workspace it is held in",
+		file: "src/things/calls.ts",
+		find: "\t\tif (workspace !== thing) this.#enter(workspace);\n",
+		replace: "",
+		tests: ["test/things/thing-server.test.ts"],
+		fails: "every method call is counted where it is held",
+	},
+	{
+		rule: "ERNDL-1251 a watch counts the calls started while it watches",
+		file: "src/things/calls.ts",
+		find: "\t\tif (watched !== undefined) watched.starts++;\n",
+		replace: "",
+		tests: [CALLS],
+		fails: "a call started after the mark is seen",
+	},
+	{
+		rule: "ERNDL-1251 an id's count goes once its calls ended",
+		file: "src/things/calls.ts",
+		find: "\t\tthis.#running.delete(id);\n",
+		replace: "\t\tthis.#running.set(id, 0);\n",
+		tests: [CALLS],
+		fails: "no entry is left once the calls ended",
+	},
+	{
+		rule: "ERNDL-1251 a call's count ends when its answer settles",
+		file: "src/things/calls.ts",
+		find: "\t\tanswer.then(settled, settled);\n",
+		replace: "\t\tanswer.then(settled);\n",
+		tests: [CALLS],
+		fails: "a rejected call leaves its count",
+	},
+	{
+		rule: "ERNDL-1251 quiet needs no call running at the mark",
+		file: "src/things/calls.ts",
+		find: "return mark.running === 0 && this.#runningNow() === 0",
+		replace: "return this.#runningNow() === 0",
+		tests: [CALLS],
+		fails: "a call running at the mark is seen",
+	},
+	{
+		rule: "ERNDL-1251 quiet needs no call started since the mark",
+		file: "src/things/calls.ts",
+		find: " && this.#watched.starts === mark.starts;",
+		replace: ";",
+		tests: [CALLS],
+		fails: "a call started after the mark is seen",
+	},
+	{
+		rule: "ERNDL-1251 a cleanup's mark is taken before it runs",
+		file: "src/things/calls.ts",
+		find: "\t\t\tconst mark = watch.mark();\n\t\t\tawait cleanup();\n",
+		replace: "\t\t\tawait cleanup();\n\t\t\tconst mark = watch.mark();\n",
+		tests: [JOBS],
+		fails: "a call started after the run's mark is run again for",
+	},
+	{
+		rule: "ERNDL-1251 a cleanup beside a call runs again",
+		file: "src/things/calls.ts",
+		find: "\t\t\tif (watch.quietSince(mark)) return;\n",
+		replace: "\t\t\treturn;\n",
+		tests: [JOBS],
+		fails: "the run waits for the calls beside it",
+	},
+	{
+		rule: "ERNDL-1251 a cleanup runs again only once no call runs",
+		file: "src/things/calls.ts",
+		find: "\t\t\tawait watch.idle(ctx);\n",
+		replace: "\t\t\tawait new Promise((resolve) => setImmediate(resolve));\n",
+		tests: [JOBS],
+		fails: "nothing more runs while the run waits",
+	},
+	{
+		rule: "ERNDL-1251 a stopped cleanup starts no further run",
+		file: "src/things/calls.ts",
+		find: "\t\t\tctx.abortSignal?.throwIfAborted();\n",
+		replace: "",
+		tests: [CALLS],
+		fails: "a stopped job starts no further run",
+	},
+	{
+		rule: "ERNDL-1251 a thing's retirement runs until quiet",
+		file: "src/things/lifecycle.ts",
+		find: "(once) => untilQuiet(store.calls(), row.thing, () => retireOnce(row, store, once), once),",
+		replace: "(once) => retireOnce(row, store, once),",
+		tests: [JOBS],
+		fails: "the run waits for the calls beside it",
+	},
+	{
+		rule: "ERNDL-1251 a gone workspace's telling runs until quiet",
+		file: "src/things/removal.ts",
+		find: "(once) => untilQuiet(store.calls(), workspace, () => tellOnce(workspace, store, once), once),",
+		replace: "(once) => tellOnce(workspace, store, once),",
+		tests: [JOBS],
+		fails: "the telling runs again after a call held in the workspace",
+	},
+	{
+		rule: "ERNDL-1251 a `made` hook runs counted",
+		file: "src/things/pending-makes.ts",
+		find: "await this.#store.calls().run(args.thing, args.workspace, made, args, ctx);",
+		replace: "await made(args, ctx);",
+		tests: ["test/things/pending-makes.test.ts"],
+		fails: "the delete runs again after the made beside it",
+	},
+	{
+		rule: "ERNDL-1251 the server is denied once the workspace it holds a thing in is gone",
+		file: "src/things/admission.ts",
+		find: "\t\t\t\t\t: DENIED,\n",
+		replace:
+			"\t\t\t\t\t: serverDecision(found, contract, ({ name }) => allow({ granted: all, caller: SERVER, name })),\n",
+		tests: ["test/things/admission.test.ts"],
+		fails: "denied once its workspace is gone",
+	},
+	{
+		rule: "ERNDL-1251 a server reference held at Pi's alias is let in",
+		file: "src/things/admission.ts",
+		find: "\tif (workspace === PI_WORKSPACE) return constant(true);\n",
+		replace: "",
+		tests: ["test/things/admission.test.ts"],
+		fails: "a reference held at Pi's alias is admitted",
+	},
+	{
+		rule: "ERNDL-1251 a stopped cleanup starts no run, the first too",
+		file: "src/things/calls.ts",
+		find: "\t\t\tctx.abortSignal?.throwIfAborted();\n\t\t\tif (run > 0)",
+		replace: "\t\t\tif (run > 1) ctx.abortSignal?.throwIfAborted();\n\t\t\tif (run > 0)",
+		tests: [CALLS],
+		fails: "a stopped job starts no run",
+	},
+];
+
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a pass tells the first touched row held, its record the same or not",
@@ -3993,9 +4154,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a telling looks each kind's workspaceGone up as it calls it",
 		file: "src/things/removal.ts",
-		find: "for (const kind of store.workspaceGoneNames()) {\n\t\t\t\t\t\tconst workspaceGone = store.workspaceGoneOf(kind);",
+		find: "for (const kind of store.workspaceGoneNames()) {\n\t\tconst workspaceGone = store.workspaceGoneOf(kind);",
 		replace:
-			"const taken = store.workspaceGoneNames().map((kind) => [kind, store.workspaceGoneOf(kind)] as const);\n\t\t\t\t\tfor (const [kind, workspaceGone] of taken) {",
+			"const taken = store.workspaceGoneNames().map((kind) => [kind, store.workspaceGoneOf(kind)] as const);\n\tfor (const [kind, workspaceGone] of taken) {",
 		tests: ["test/things/removal.test.ts"],
 	},
 	{
@@ -4175,8 +4336,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a74: `made` is retried until it succeeds",
 		file: "src/things/pending-makes.ts",
-		find: "\t\t\tawait made(madeArgsOf(make), ctx);",
-		replace: "\t\t\tawait made(madeArgsOf(make), ctx).catch(() => {});",
+		find: "await this.#store.calls().run(args.thing, args.workspace, made, args, ctx);",
+		replace: "await this.#store.calls().run(args.thing, args.workspace, made, args, ctx).catch(() => {});",
 		tests: ["test/things/pending-makes.test.ts"],
 	},
 	{
@@ -5741,6 +5902,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...RESHAPED,
 	...PEOPLE_PAGES,
 	...MOVES,
+	...RUNNING_CALLS,
 	...NEWCOMER,
 	...OWNERS,
 	...GUESTS_ROWS,

@@ -1,0 +1,22 @@
+{
+	"documents": {},
+	"jobs": {},
+	"tables": {
+		"acme.gauge.levels": {
+			"1": {
+				"columns": {
+					"level": {
+						"type": "int"
+					},
+					"meter": {
+						"type": "str"
+					}
+				},
+				"fingerprint": "4adf06f6ec5ab9a9",
+				"indexes": {},
+				"key": ["meter"]
+			}
+		}
+	},
+	"values": {}
+}

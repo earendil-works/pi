@@ -17,12 +17,15 @@ import {
 	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	int,
 	method,
 	obj,
+	type P4Principal,
 	plugin,
 	type Reference,
 	type Source,
 	str,
+	type ThingId,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -37,12 +40,13 @@ import {
 	type WorkspaceMaking,
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
+import { ThingCalls } from "../../src/things/calls.ts";
 import { KindHooks, ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { eventually } from "../until.ts";
+import { collected, eventually } from "../until.ts";
 import { DEVICES, Device, REMOTE, Remote } from "./devices.ts";
-import { BOARD_PATH, Board, FAIL, HOOKS, TestArea, TestLeaf } from "./kinds.ts";
+import { BOARD_PATH, Board, FAIL, GATE, HOOKS, TestArea, TestLeaf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
@@ -148,6 +152,246 @@ describe("a kind's object", () => {
 		);
 		assert.deepEqual(BUILT, [`${ada} thing here doDrop,drop`]);
 		assert.deepEqual(READS, []);
+	});
+});
+
+describe("a kind's object's calls (target §22)", () => {
+	/** A person principal named `name`. */
+	const person = async (name: string): Promise<Extract<P4Principal, { kind: "person" }>> => ({
+		kind: "person",
+		person: await store.createPerson({ name, madeBy: BY }, context),
+		name,
+	});
+
+	/** The process's running calls, and a watch of each of `ids` (released by the case). */
+	const watching = async (...watched: string[]) => {
+		const calls = (await w.host.registry(ThingCalls, context)).value;
+		return watched.map((id) => calls.watch(id));
+	};
+
+	it("counts every method without arguments, for the server, a person and an agent; reading state is no call", async () => {
+		const thing = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
+		const ada = await person("Ada");
+		await store.setRole(
+			{
+				workspace: pi,
+				thing,
+				party: { kind: "person", person: ada.person },
+				role: "participant",
+				source: BY,
+				by: BY,
+			},
+			context,
+		);
+		await store.setRole(
+			{ workspace: pi, party: { kind: "agent", session: ids.session("s1") }, role: "viewer", source: BY, by: BY },
+			context,
+		);
+		const [onThing, inPi] = await watching(thing, pi);
+		try {
+			const server = await w.host.get(Board.contract, { workspace: pi, thing }, context);
+			await server.doWrite!(context);
+			assert.equal(server.title.value, thing);
+			await w.host.root(
+				async (ctx) => {
+					const ref = await ctx.get(Board.contract, { workspace: pi, thing });
+					await ref.doWrite!(ctx);
+					assert.equal(await ref.doRead!(ctx), "person");
+				},
+				context,
+				{ principal: ada },
+			);
+			await w.host.root(
+				async (ctx) => {
+					const ref = await ctx.get(Board.contract, { workspace: pi, thing });
+					assert.equal(await ref.doRead!(ctx), "agent");
+				},
+				context,
+				{ principal: { kind: "worker", session: ids.session("s1") } },
+			);
+			// The server's write, the person's write and read, the agent's read; reading `title` is no call.
+			assert.deepEqual(onThing!.mark(), { running: 0, starts: 4 }, "every method call is counted under its thing");
+			assert.deepEqual(inPi!.mark(), { running: 0, starts: 4 }, "every method call is counted where it is held");
+		} finally {
+			onThing!.release();
+			inPi!.release();
+		}
+	});
+
+	it("a kind plugin's reload keeps counting: a call draining on the old code, then one on the new", async () => {
+		const thing = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
+		const [onThing] = await watching(thing);
+		const held = Promise.withResolvers<void>();
+		GATE.wait = held.promise;
+		try {
+			const ref = await w.host.get(Board.contract, { workspace: pi, thing }, context);
+			const draining = ref.doWrite!(context).catch(() => null);
+			await eventually(
+				() => onThing!.mark().running,
+				(running) => running === 1,
+			);
+			// The reload waits for the old code's call to drain: it is still counted meanwhile.
+			const reloaded = w.reload(BOARD_PATH, context);
+			assert.equal(onThing!.mark().running, 1, "a call draining on the old code is still counted");
+			held.resolve();
+			await draining;
+			await reloaded;
+			assert.equal(onThing!.mark().running, 0);
+			GATE.wait = undefined;
+			await until(ref.state, (state) => state.kind === "live", within("the holder on the new code", context));
+			await ref.doWrite!(context);
+			assert.equal(onThing!.mark().starts, 2, "a call on the new code is counted in the same count");
+			ref.release();
+		} finally {
+			held.resolve();
+			GATE.wait = undefined;
+			onThing!.release();
+		}
+	});
+
+	it("a thing object made and called while its kind's plugin reloads works: 20 reloads, 8 objects each", async () => {
+		const errors: string[] = [];
+		for (let round = 0; round < 20; round++) {
+			const things: ThingId[] = [];
+			for (let i = 0; i < 8; i++)
+				things.push(
+					await store.make(
+						{ kind: Board.name, name: `b${round}-${i}`, workspace: pi, input: {}, by: BY },
+						context,
+					),
+				);
+			const reloaded = w.reload(BOARD_PATH, context);
+			// Each object got a few turns later than the one before, across the reload's own turns.
+			const calls = things.map(async (thing, i) => {
+				for (let turn = 0; turn < i; turn++)
+					await new Promise((resolve) =>
+						round % 2 === 0 ? setImmediate(resolve) : queueMicrotask(() => resolve(null)),
+					);
+				try {
+					const ref = await w.host.get(Board.contract, { workspace: pi, thing }, context);
+					await ref.doWrite!(context);
+					ref.release();
+				} catch (error) {
+					errors.push(`${round}/${i}: ${String(error)}`);
+				}
+			});
+			await Promise.all(calls);
+			await reloaded;
+		}
+		assert.deepEqual(errors, [], "a call on an object made during a reload is counted and answers");
+	});
+
+	it("counts an older holder's replacement from its entry until it settles, as one call of its object", async () => {
+		const thing = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
+		const old = await w.host.get(Board.contract, { workspace: pi, thing }, context);
+		const between = Promise.withResolvers<void>();
+		const go = Promise.withResolvers<void>();
+		const names: WeakRef<object>[] = [];
+		const BoardV2 = Board.evolve((e) => e.removeMethod("doLook").changeTick("look", { gives: ["doRead"] }));
+		const v2 = defineFacet((host) =>
+			thingServer(host, BoardV2, {
+				implement: () => ({
+					title: constant(""),
+					notes: () => constant({ text: "" }),
+					doRead: async () => "v2",
+					doWrite: async () => null,
+					doDraw: async () => null,
+					doModerate: async () => null,
+					doBash: async () => null,
+				}),
+				accepts: {
+					1: {
+						methods: {
+							// Two current calls with a wait between them: a write after the wait is the replacement's too.
+							doLook: {
+								call: async (_args, ctx, current) => {
+									names.push(new WeakRef(current.name));
+									await current.doRead!(ctx);
+									between.resolve();
+									await go.promise;
+									await current.doRead!(ctx);
+									return null;
+								},
+							},
+						},
+					},
+				},
+			}),
+		);
+		await w.reload(BOARD_PATH, context, v2);
+		const [onThing] = await watching(thing);
+		try {
+			await until(old.state, (state) => state.kind === "live", within("the old holder bound to version 2", context));
+			const call = old.doLook!(context);
+			await between.promise;
+			assert.equal(onThing!.mark().running, 1, "a replacement is counted from its entry until it settles");
+			go.resolve();
+			await call;
+			assert.equal(onThing!.mark().running, 0);
+		} finally {
+			go.resolve();
+			onThing!.release();
+			old.release();
+		}
+		// The object's entry in the kind's table of objects (keyed by its `name`) goes with the object.
+		await w.reload(BOARD_PATH, context);
+		assert.ok(await collected(names));
+	});
+
+	it("counts a method with arguments, passing them and its answer through", async () => {
+		const Tally = testNames.thing("tally", {
+			version: 1,
+			methods: { add: method(obj({ by: int() }), int()) },
+			ticks: { use: { label: label("use"), gives: ["add"] } },
+		});
+		let total = 0;
+		const tally = defineFacet((host) =>
+			thingServer(host, Tally, {
+				implement: () => ({
+					add: async ({ by }) => {
+						total += by;
+						return total;
+					},
+				}),
+			}),
+		);
+		const t = await world(context, [{ name: "test-tally", facet: tally }]);
+		try {
+			const things = await t.host.get(ThingsStore, {}, context);
+			const at = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+			const thing = await things.make({ kind: Tally.name, name: "t", workspace: at, input: {}, by: BY }, context);
+			const watch = (await t.host.registry(ThingCalls, context)).value.watch(thing);
+			const ref = await t.host.get(Tally.contract, { workspace: at, thing }, context);
+			assert.equal(await ref.add!({ by: 2 }, context), 2);
+			assert.equal(await ref.add!({ by: 3 }, context), 5);
+			assert.deepEqual(watch.mark(), { running: 0, starts: 2 });
+			watch.release();
+			ref.release();
+		} finally {
+			await t.close(context);
+		}
+	});
+
+	it("leaves a method's value that is no function to Chord's check: the object fails, as without counting", async () => {
+		const Odd = testNames.thing("odd", {
+			version: 1,
+			methods: { write: method() },
+			ticks: { use: { label: label("use"), gives: ["write"] } },
+		});
+		// A plugin in plain JavaScript, past the types.
+		const odd = defineFacet((host) => thingServer(host, Odd, { implement: () => ({ write: null as never }) }));
+		const t = await world(context, [{ name: "test-odd", facet: odd }]);
+		try {
+			const things = await t.host.get(ThingsStore, {}, context);
+			const at = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+			const thing = await things.make({ kind: Odd.name, name: "o", workspace: at, input: {}, by: BY }, context);
+			await assert.rejects(
+				t.host.get(Odd.contract, { workspace: at, thing }, context),
+				"a method that is no function fails the object",
+			);
+		} finally {
+			await t.close(context);
+		}
 	});
 });
 

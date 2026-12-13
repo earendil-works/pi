@@ -29,7 +29,7 @@ import type { KindInfo, KindVersion } from "./kind.ts";
 export type OwnAccepts = { readonly [version: number]: StepMappings | undefined };
 
 /** A version's mappings as Chord takes them (`accepts[version]`). */
-type VersionMappings = {
+export type VersionMappings = {
 	readonly state?: Record<string, unknown>;
 	readonly methods?: Record<string, unknown>;
 	readonly events?: Record<string, unknown>;

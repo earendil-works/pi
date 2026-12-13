@@ -1,0 +1,94 @@
+{
+	"documents": {},
+	"jobs": {},
+	"tables": {
+		"pi.providers.device": {
+			"1": {
+				"columns": {
+					"device": {
+						"type": "str"
+					},
+					"slot": {
+						"type": "str"
+					}
+				},
+				"fingerprint": "1f8dcf4e5669cbaf",
+				"indexes": {},
+				"key": ["slot"]
+			}
+		},
+		"pi.providers.model-providers": {
+			"1": {
+				"columns": {
+					"failedAt": {
+						"type": "int"
+					},
+					"holder": {
+						"type": "str"
+					},
+					"method": {
+						"fingerprint": "6c1e01307237298b",
+						"type": "json",
+						"version": 1
+					},
+					"models": {
+						"fingerprint": "8ff8e50a2f259017",
+						"type": "json",
+						"version": 1
+					},
+					"provider": {
+						"type": "str"
+					},
+					"providerType": {
+						"type": "str"
+					},
+					"token": {
+						"type": "str"
+					}
+				},
+				"fingerprint": "16d09f0e63b2dbd1",
+				"indexes": {},
+				"key": ["provider"]
+			},
+			"2": {
+				"columns": {
+					"failedAt": {
+						"type": "int"
+					},
+					"holder": {
+						"type": "str"
+					},
+					"method": {
+						"fingerprint": "6c1e01307237298b",
+						"type": "json",
+						"version": 1
+					},
+					"models": {
+						"fingerprint": "8ff8e50a2f259017",
+						"type": "json",
+						"version": 1
+					},
+					"provider": {
+						"type": "str"
+					},
+					"providerType": {
+						"type": "str"
+					},
+					"token": {
+						"type": "str"
+					},
+					"variable": {
+						"default": "",
+						"type": "str"
+					}
+				},
+				"fingerprint": "f6923e05c7d13d02",
+				"indexes": {
+					"by_variable": ["variable", "provider"]
+				},
+				"key": ["provider"]
+			}
+		}
+	},
+	"values": {}
+}

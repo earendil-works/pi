@@ -215,10 +215,14 @@ function KioskApp(props: AppProps<string | undefined>) {
 	return said === "shown" || said === "hidden" ? <SaysChrome visible={said === "shown"}>{probe}</SaysChrome> : probe;
 }
 
+/** A title and a subtitle longer than any bar. */
+const LONG = "A rather long name for a screen, ".repeat(8);
+
 /**
- * The app placing the chrome's items itself: the chrome's switcher and menu at "leading" (`data-own-bar`), its title,
- * the account at "trailing", over its probe; at its piece `second` a second title (`data-own-second`); it throws while
- * it renders at its piece `throws`.
+ * The app placing the chrome's items itself: the chrome's switcher and menu at "leading" (`data-own-bar`, a marker
+ * `data-own-extra` in it at its piece `extra`), a second "leading" item after it (`data-own-lead2`), its title, the
+ * account at "trailing", over its probe; at its piece `second` a second title (`data-own-second`), at its piece `long`
+ * a long title and subtitle; it throws while it renders at its piece `throws`.
  */
 function OwnBar(props: AppProps<string | undefined>) {
 	if (props.route.value === "throws") throw new Error(`${TestOwnApp} threw`);
@@ -229,8 +233,15 @@ function OwnBar(props: AppProps<string | undefined>) {
 					<AppSwitcher />
 					<ChromeMenu />
 				</span>
+				{props.route.value === "extra" ? <span data-own-extra="">extra</span> : null}
 			</TitleBarItem>
-			<TitleBarTitle subtitle={<span data-own-subtitle="">sub</span>} title={<span data-own-title="">Own</span>} />
+			<TitleBarItem slot="leading">
+				<span data-own-lead2="">lead 2</span>
+			</TitleBarItem>
+			<TitleBarTitle
+				subtitle={<span data-own-subtitle="">{props.route.value === "long" ? LONG : "sub"}</span>}
+				title={<span data-own-title="">{props.route.value === "long" ? LONG : "Own"}</span>}
+			/>
 			{props.route.value === "second" ? <TitleBarTitle title={<span data-own-second="">Second</span>} /> : null}
 			<TitleBarItem slot="trailing">
 				<span data-own-trailing="">

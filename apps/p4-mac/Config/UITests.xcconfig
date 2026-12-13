@@ -1,7 +1,9 @@
-// The UI-test target: XCUIAutomation against the app (UITests/), with the p4 the scheme starts for them
-// (scripts/ui-test-pi.sh).
+// The UI-test target: XCUIAutomation against the app (UITests/), with a p4 the tests start (UITests/Support/P4.swift).
 #include "Shared.xcconfig"
 
 PRODUCT_NAME = PiUITests
 PRODUCT_BUNDLE_IDENTIFIER = com.earendil.pi.dev.uitests
 TEST_TARGET_NAME = Pi
+// Xcode signs the UI-test runner sandboxed (read-only file system, no listening), and merges these entitlements into
+// it (observed, undocumented): unsandboxed, the tests start their own p4.
+CODE_SIGN_ENTITLEMENTS = Config/UITestRunner.entitlements

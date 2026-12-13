@@ -14,6 +14,8 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
   own.ts              names only the plugin's own facets share, no other plugin's (also own.server.ts, ...)
   messages.ts         <plugin>Plugin.messages(…): every text a person reads
   store.ts            the store object: tables, named queries, writes
+  stored.json         every stored definition version and its fingerprint, written by `p4 stored --write` ([data.md](data.md));
+                      in a layout B repository at its top, beside package.json
   server.ts           server facet: thingServer, the store, routes
   worker.ts           worker facet: thingTools (an acting kind's tools) or thingHarness (a shaping part) (harness.md)
   web.tsx             page facet: thingPage, views (page.md)
@@ -311,10 +313,10 @@ thingServer(host, NotesKind, {
 | Hook | When | Rule |
 | --- | --- | --- |
 | `implement` | per caller: `{ thing, workspace, caller, granted, self }` | given members are builders; `caller` is for authorship only |
-| `making` | before the make's commit: `{ thing, workspace, input, by }` | a throw makes nothing; a refused commit runs `deleted` |
-| `made` | after the commit | retried until it succeeds: idempotent |
-| `deleted` | after the thing went, or a refused make | retried, safe to repeat; runs once per delete |
-| `workspaceGone` | a workspace is gone | clears per-workspace data |
+| `making` | before the make's commit: `{ thing, workspace, input, by }` | a throw makes nothing; a refused commit runs `deleted`; prepares only what the thing's own `deleted` clears (rows keyed by the thing), never a workspace-only row left to `workspaceGone` |
+| `made` | after the commit | retried until it succeeds: idempotent; writes rows keyed by its thing, per-workspace rows only as updates of rows still there |
+| `deleted` | after the thing went, or a refused make | retried, safe to repeat; runs again after the calls on the thing that ran beside it (target §22) |
+| `workspaceGone` | a workspace is gone | clears per-workspace data; retried, and runs again after the calls on things held in the workspace that ran beside it |
 
 - **No access check** in `implement`: what is not granted does not exist on the object. Only a method naming
   *another* thing (a machine) checks the caller there: `givesTo(self, workspace, caller)` or `things.answerOf(…)`.
@@ -418,8 +420,21 @@ it opened, once.
 
 ## 6. Versions and migrations
 
-Every change to stored data (a table, a `json` column, a document, a kind's ticks or input) bumps its version, with a
-migration and a test that opens the old store; nothing is edited in place. How: [data.md](data.md).
+Every change to stored data (a table, a `json` column, a document, a persisted job, a kind's ticks or input) bumps its
+version, with a migration and a test that opens the old store; nothing is edited in place. How: [data.md](data.md).
+`p4 stored` checks it against the plugin's `stored.json` (in `npm run check` for p4's own; data.md, "The repo check").
+It reads the definitions by running each facet's top-level code with its host's modules, so:
+
+- **A facet's top level only defines.** A module's top-level code makes names, schemas, contracts and stored
+  definitions; it starts nothing, reads no file and calls nothing that acts. A script that throws there fails the check.
+- **Stored definitions are made at a module's top level**, never inside a function: one made in a facet's function or
+  a factory is not seen.
+- **A contract file never re-exports from a module that declares stored definitions at its top level.** A contract is
+  copied into every importer's bundle with every module it reaches, so the definition is copied too: another plugin
+  then declares it as well, and once you bump it an importer's old copy declares the older version. What other plugins
+  reach lives in a module without stored definitions (sessions' `nearestDefaults` in `defaults-store.ts`, its table in
+  `defaults.ts`). `p4 stored` fails on a definition two plugins of the repository declare, naming both; a copy into a
+  plugin of another repository (through an npm dependency) it can't see.
 
 ## 7. The shared rules
 
@@ -434,9 +449,10 @@ migration and a test that opens the old store; nothing is edited in place. How: 
 - Hot details (streamed tokens, progress) never reach a table a list reads. `self.count` only where an index bounds it.
 - In a transaction read before a bulk write: `tx.get` after `updateWhere` or `deleteWhere` on the table is refused
   (`read_after_bulk`).
-- A write already under way when the thing is deleted can land after `deleted` (its rerun is
-  [ERNDL-1251 Deleting a thing: option R](https://linear.app/earendil/issue/ERNDL-1251), planned): background work
-  updates only rows that exist, as notes' `edit` does.
+- A write under way in a call when the thing is deleted can land after `deleted`: the things layer runs `deleted`
+  again once that call ended (target §22), so a method awaits what it starts. Background work (outside calls) is not
+  counted and updates only rows that exist, as notes' `edit` does; so does a `made` hook for any row not keyed by its
+  thing (it is retried, also after its thing left a workspace that went since).
 
 **Lists**
 - A list member is `listOf(Row)`, backed by a `self.list` value only. It runs only while followed (a hold naming it, a

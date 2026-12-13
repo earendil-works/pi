@@ -9,13 +9,18 @@
 // refusals, each caller's pages (its own Chord list: the newest 50, 50 more with `more`, older ones reachable after
 // removals, new and edited notes on top, kept across a reload), a page read now (`page`, its cursor naming its order),
 // its order (`newest` while none was set; `setOrder` restarts every open list; it goes with the notebook), the counted
-// cost of a note, and a released notebook collected.
+// cost of a note, a released notebook collected, and a write landing after its notebook went (target §22: a call that
+// wrote before the removal is spared, and its later write is removed by the run again after it; one that had not
+// written is refused, its write cancelled; a reload while such a call is parked leaves nothing).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	type Context,
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type FacetHost,
 	type P4Principal,
 	type PersonId,
 	type Reference,
@@ -31,11 +36,14 @@ import {
 	within,
 } from "@earendil-works/p4/v1/testing";
 import { kindHooks } from "../../../test/things/kind-hooks.ts";
-import { BY, type Person } from "../../../test/things/kind-server.ts";
+import { BY, kindServerOn, type Person } from "../../../test/things/kind-server.ts";
 import { collected, eventually } from "../../../test/until.ts";
 import { type NotebookId, NotesKind } from "../contract.ts";
 import notesServer from "../server.ts";
 import { NotesStore } from "../store.ts";
+
+/** The things layer's counter of a cleanup run again because a call ran beside it (performance.md, "Counting work"). */
+const CLEANUP_RERUNS = "pi.things.cleanup-reruns";
 
 /** The notes plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -551,5 +559,181 @@ describe("a released notebook", () => {
 			refs.push(new WeakRef(notes), new WeakRef(notes.list!));
 		});
 		assert.ok(await collected(refs));
+	});
+});
+
+/**
+ * What the paused store's next `add` does (`undefined`: nothing special): it waits for `gate` before it writes, or, as
+ * a write in two steps, writes its note, then waits, then writes `late` too; `entered` resolves once it waits, `done`
+ * with how its last write ended (`written`, or the refusal's code).
+ */
+let pause:
+	| {
+			readonly gate: Promise<void>;
+			readonly steps: 1 | 2;
+			readonly entered: PromiseWithResolvers<void>;
+			readonly done: PromiseWithResolvers<string>;
+	  }
+	| undefined;
+
+/**
+ * Serves `NotesStore` on `host` with its next `add` paused as `pause` says (a slow write; the store's line is free).
+ * The store is the plugin's own object, served inside its facet: no test kit hook reaches into it, so its `serve` is
+ * wrapped for this one member.
+ */
+function pausingAdd(host: FacetHost<P4Principal>): FacetHost<P4Principal> {
+	// The store's factory as `serveStore` passes it: its members' types are Chord's, generic here.
+	type Factory = (params: unknown, self: unknown) => Record<string, unknown>;
+	type Add = (args: { readonly text: string }, ctx: Context) => Promise<unknown>;
+	const serve = (type: unknown, factory: Factory, ...rest: unknown[]) => {
+		const own = (host.serve as (...args: unknown[]) => void).bind(host);
+		if (type !== NotesStore) return own(type, factory, ...rest);
+		return own(
+			type,
+			(params: unknown, self: unknown) => {
+				const members = factory(params, self);
+				const add = members.add as Add;
+				return {
+					...members,
+					add: async (args: { readonly text: string }, ctx: Context) => {
+						const now = pause;
+						if (now === undefined) return add(args, ctx);
+						pause = undefined;
+						if (now.steps === 2) await add(args, ctx);
+						now.entered.resolve();
+						await now.gate;
+						try {
+							const note = await add(now.steps === 2 ? { ...args, text: "late" } : args, ctx);
+							now.done.resolve("written");
+							return note;
+						} catch (error) {
+							now.done.resolve(`refused ${(error as { readonly code?: string }).code}`);
+							throw error;
+						}
+					},
+				};
+			},
+			...rest,
+		);
+	};
+	return new Proxy(host, {
+		get: (target, key, receiver) => (key === "serve" ? serve : Reflect.get(target, key, receiver)),
+	});
+}
+
+/** The notes plugin with its store's next `add` paused (`pause`). */
+const pausedNotes = defineFacet((host, self) => notesServer.setup(pausingAdd(host), self));
+
+describe("a write landing after its notebook went (target §22)", () => {
+	/**
+	 * A notes server whose store's next `add` is paused (`steps`), a notebook in Pi, and that `add` started by the
+	 * server; `settled` waits until the notebook's retirement ran to its end.
+	 */
+	async function racing(steps: 1 | 2) {
+		const m = await kindServerOn(
+			{ name: NOTES, root: ROOT, server: pausedNotes },
+			NotesKind,
+			context,
+			[],
+			"recorded",
+		);
+		const notebook = await m.thingIn(m.pi);
+		const gate = Promise.withResolvers<void>();
+		const now = {
+			gate: gate.promise,
+			steps,
+			entered: Promise.withResolvers<void>(),
+			done: Promise.withResolvers<string>(),
+		};
+		pause = now;
+		const ref = await m.host.get(NotesKind.contract, { workspace: m.pi, thing: notebook }, context);
+		const answer = ref.add!({ text: "first" }, context).then(
+			() => "answered",
+			(error: { readonly code?: string }) => `refused ${error.code}`,
+		);
+		await now.entered.promise;
+		const store = await m.host.get(NotesStore, {}, context);
+		const notes = async () =>
+			(await store.notes.ofNotebook.page({ notebook, order: "newest" }, 5, context)).items.map(({ text }) => text);
+		const settled = () =>
+			eventually(
+				() => m.world.runs("pi.things.retire"),
+				(runs) => runs === 0,
+			);
+		return {
+			m,
+			notebook,
+			open: () => gate.resolve(),
+			answer,
+			done: now.done.promise,
+			notes,
+			settled,
+			release: () => ref.release(),
+		};
+	}
+
+	afterEach(() => {
+		pause = undefined;
+	});
+
+	it("a call that wrote before the removal is spared and writes again after the clear: the run again removes it", async () => {
+		const race = await racing(2);
+		try {
+			const reruns = race.m.count(CLEANUP_RERUNS);
+			assert.deepEqual(await race.notes(), ["first"]);
+			await race.m.things.remove({ workspace: race.m.pi, thing: race.notebook }, context);
+			// The first run cleared the notebook while the call still runs.
+			await eventually(race.notes, (texts) => texts.length === 0);
+			race.open();
+			// Its later write committed and the call answers: the removal spared it (Chord: "a call that committed
+			// answers").
+			assert.equal(await race.done, "written");
+			assert.equal(await race.answer, "answered");
+			await race.settled();
+			assert.equal(race.m.count(CLEANUP_RERUNS) - reruns, 1);
+			assert.deepEqual(await race.notes(), []);
+		} finally {
+			race.open();
+			race.release();
+			await race.m.close();
+		}
+	});
+
+	it("a call parked before its first write when its notebook goes: refused, nothing written, one run", async () => {
+		const race = await racing(1);
+		try {
+			const reruns = race.m.count(CLEANUP_RERUNS);
+			await race.m.things.remove({ workspace: race.m.pi, thing: race.notebook }, context);
+			// Not committed: the denial rejects it and aborts its context, so the store's write is cancelled.
+			assert.equal(await race.answer, "refused forbidden");
+			race.open();
+			assert.match(await race.done, /^refused /);
+			await race.settled();
+			assert.equal(race.m.count(CLEANUP_RERUNS) - reruns, 0, "one run: no call ran beside it");
+			assert.deepEqual(await race.notes(), []);
+		} finally {
+			race.open();
+			race.release();
+			await race.m.close();
+		}
+	});
+
+	it("the notes plugin reloads while a spared call is parked: nothing is left once it ends", async () => {
+		const race = await racing(2);
+		try {
+			await race.m.things.remove({ workspace: race.m.pi, thing: race.notebook }, context);
+			await eventually(race.notes, (texts) => texts.length === 0);
+			const reloaded = race.m.reload();
+			race.open();
+			await race.done;
+			await race.answer;
+			await reloaded;
+			await race.settled();
+			assert.deepEqual(await race.notes(), []);
+		} finally {
+			race.open();
+			race.release();
+			await race.m.close();
+		}
 	});
 });

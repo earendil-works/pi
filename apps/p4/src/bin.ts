@@ -43,9 +43,18 @@ import {
 	type SupervisorAnswer,
 } from "./local-socket.ts";
 import { type RunningServer, type ServerEnd, startServer } from "./server.ts";
+import {
+	checkedStored,
+	type PluginStored,
+	reportStored,
+	repositoryStored,
+	type StoredOutcome,
+	writtenStored,
+} from "./stored-check.ts";
 
 const USAGE = `Usage: p4 [command] [--pi <name> | --dir <path>] [--port <n>] [--wait <s>] [--json]
           [--from <folder> | --radius] [--device <id>]
+       p4 stored [<repository>] [--write]
 
 A Pi (--pi <name>; without it the Pi named "default") keeps its files where this system puts each kind: its config
 (pi.json, plugins/), its data, its log and its cache. On macOS its config is in ~/.config/pi/pis/<name>, the rest in
@@ -69,6 +78,10 @@ Commands:
              folder on a machine (your Radius machines once the Pi signs in to Radius; another one is connected in
              the new Pi's page, its link printed); then whose backup (--device: that one). --from <folder>: a folder
              on this computer, without asking, into a Pi not made yet
+  stored     Check the stored data each plugin of a repository (the current directory without one) declares against
+             the stored.json it commits in its plugin folder: a table, document, thing value or persisted job
+             version changed in place, or dropped, fails, and so does one the file lacks. --write adds the versions
+             a file lacks; it never changes an entry
 
 Options:
   --pi <name>   The Pi of that name (lower case letters, digits, - and _); "default" is the default Pi
@@ -80,6 +93,7 @@ Options:
   --from <path> For restore: a backup folder on this computer
   --radius      For restore: your Radius account
   --device <id> For restore: whose backup, when the folder holds several Pis'
+  --write       For stored: add the declared versions each stored.json lacks
   --version     Print p4's version
   --help        Print this help`;
 
@@ -129,6 +143,7 @@ type Flags = {
 	readonly from?: string;
 	readonly radius?: boolean;
 	readonly device?: string;
+	readonly write?: boolean;
 };
 
 const { values, positionals } = commandLine();
@@ -149,6 +164,7 @@ function commandLine() {
 				from: { type: "string" },
 				radius: { type: "boolean" },
 				device: { type: "string" },
+				write: { type: "boolean" },
 				version: { type: "boolean" },
 				help: { type: "boolean" },
 			},
@@ -168,7 +184,11 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	}
 	// A trust boundary: the command line.
 	const starts = command === "start" || command === "server" || command === "restart" || command === "restore";
-	if (rest.length > 0 || (flags.pi !== undefined && flags.dir !== undefined)) usage();
+	const stored = command === "stored";
+	// `stored` takes no Pi: a repository (the current directory without one), and `--write` alone.
+	if (stored && (rest.length > 1 || Object.keys(flags).some((flag) => flag !== "write"))) usage();
+	if (!stored && (flags.write !== undefined || rest.length > 0)) usage();
+	if (flags.pi !== undefined && flags.dir !== undefined) usage();
 	if (flags.pi !== undefined && !isPiName(flags.pi)) usage();
 	if (flags.port !== undefined && !(starts && /^\d{1,5}$/.test(flags.port) && Number(flags.port) <= 65535)) usage();
 	const stops = command === "stop" || command === "restart";
@@ -196,6 +216,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 		else if (command === "apply") await apply(dirs.data);
 		else if (command === "list") await list();
 		else if (command === "paths") paths(dirs, flags.json === true);
+		else if (stored) await runStored(resolve(rest[0] ?? "."), flags.write === true ? writtenStored : checkedStored);
 		else if (command === "restore") {
 			if (flags.from !== undefined) await requireMissingOrEmpty(dirs.data);
 			await restore(dirs, port, fromFlags(flags), flags.device);
@@ -461,6 +482,17 @@ async function apply(path: string): Promise<void> {
 	for (const line of applied.lines) console.log(line);
 	if (applied.stopped !== null) throw new Error(`p4: the apply stopped at its ${applied.stopped.step} step`);
 	console.log("applied");
+}
+
+/**
+ * Runs `p4 stored` over the plugins of the repository in `dir`: `act` checks their stored definitions or writes them
+ * (`checkedStored`, `writtenStored`); prints each problem and file written, exit 1 on a problem.
+ */
+async function runStored(
+	dir: string,
+	act: (items: readonly PluginStored[]) => StoredOutcome | Promise<StoredOutcome>,
+): Promise<void> {
+	reportStored(await act(await repositoryStored(dir, context)));
 }
 
 /**

@@ -13,7 +13,8 @@
 // thing's stored input (as a delete waits); before the call it reads the thing (or workspace) and the hooks again
 // (gone: it is over, so no hook starts after its `deleted`); a hook that throws is tried again with backoff, its
 // attempts and last error in the run's state (what `madePending` reads); a removal aborts its run (a workspace's at the
-// removal's cut). A run cut off by five crashes in a row starts again carrying the incarnation it crashed in, and in
+// removal's cut). The hook runs counted under what it made and where (`calls.ts`), so a retirement beside it runs again
+// after it. A run cut off by five crashes in a row starts again carrying the incarnation it crashed in, and in
 // that incarnation first waits for new code (`jobs.ts`).
 
 import {
@@ -35,6 +36,7 @@ import {
 	type Watchable,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { RunningCalls } from "./calls.ts";
 import type { MadePending as MadePendingSchema } from "./contract.server.ts";
 import { type Source, Source as SourceSchema } from "./contract.ts";
 import type { RegisteredHooks } from "./hooks.ts";
@@ -63,7 +65,7 @@ const MADE_WAITS = thingsPlugin.id("made-waits");
 const MAKE_FIELDS = { thing: ThingOrWorkspaceId, workspace: WorkspaceId, kind: KindName };
 
 /** A make between its first write and its commit: abandoned after a crash, its `finish` cleans up (the file's head). */
-const MakingJob = thingsPlugin.job("making", {
+export const MakingJob = thingsPlugin.job("making", {
 	version: 1,
 	args: obj(MAKE_FIELDS),
 	result: obj({}),
@@ -80,7 +82,7 @@ const MadeAsSchema = union([obj({ of: lit("thing"), input: unknown() }), obj({ o
 export type MadeAs = Static<typeof MadeAsSchema>;
 
 /** A committed make's `made` hooks, rerun after a crash (the file's head). */
-const MadeJob = thingsPlugin.job("made", {
+export const MadeJob = thingsPlugin.job("made", {
 	version: 1,
 	/** What it is of (with a thing's input), who made it, and the chained run's crash. */
 	args: obj({ ...MAKE_FIELDS, made: MadeAsSchema, by: SourceSchema, ...CHAINED }),
@@ -128,6 +130,8 @@ export type PendingMakesStore = {
 	 * commit and sweeps the lines below later: a line alone is no live workspace).
 	 */
 	live(workspace: WorkspaceId): boolean;
+	/** The process's running calls (`calls.ts`): a `made` hook runs counted, as a method of the thing does. */
+	calls(): RunningCalls;
 	/** Whether `make`'s `made` hook can run now (see `MadeNow`). */
 	madeNow(make: PendingMake & { readonly made: MadeAs }): MadeNow;
 	/**
@@ -357,7 +361,10 @@ export class PendingMakesRun {
 		const signal = make.made.of === "workspace" ? ctx.abortSignal : undefined;
 		if (signal !== undefined) this.#inHook.set(make.thing, signal);
 		try {
-			await made(madeArgsOf(make), ctx);
+			// Counted under what it made and where (a workspace's: the new workspace, once): its writes race a removal as
+			// a method's do, so the thing's or workspace's retirement runs again after it (target §22).
+			const args = madeArgsOf(make);
+			await this.#store.calls().run(args.thing, args.workspace, made, args, ctx);
 		} finally {
 			if (signal !== undefined) this.#inHook.delete(make.thing);
 		}

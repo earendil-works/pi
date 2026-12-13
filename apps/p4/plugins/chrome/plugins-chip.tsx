@@ -1,4 +1,4 @@
-// The owner's Plugins chip (target §21, "Plugins"): a status in the top bar, its words shown ("1 plugin
+// The owner's Plugins chip (target §21, "Plugins"): a status in the title bar, its words shown ("1 plugin
 // changed", "Restart needed", "Apply failed"; on a phone, compact, short ones: "1 change", "Restart", "Failed"; the
 // full words always its accessible name), from the owner's `pi.control.plugins`, in the state `chipState` says, inside
 // a link to the Plugins page, the coding app's (`/-/~plugins?app=pi.coding.app`, the chrome's `PluginsPage` under the

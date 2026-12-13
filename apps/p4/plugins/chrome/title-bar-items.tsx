@@ -22,7 +22,16 @@ export function TitleBarItemPart({
 }) {
 	const target = useTitleBar().targets[slot];
 	const hosted = useHostedView();
-	return hosted || target === null ? null : createPortal(children, target);
+	// One wrapper per item, made as the item mounts: its children come and go inside it, so an item's content keeps its
+	// place among the slot's items (a portal's new child goes to its container's end, after the items mounted since).
+	return hosted || target === null
+		? null
+		: createPortal(
+				<div className={styles.item} data-title-bar-item="">
+					{children}
+				</div>,
+				target,
+			);
 }
 
 /** The page's title in the title bar: `icon`, `title`, `subtitle` beside it (under it on a phone); the latest shows. */

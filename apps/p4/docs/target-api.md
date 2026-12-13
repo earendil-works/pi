@@ -627,10 +627,10 @@ thingServer(host, NotesKind, {
 | Field | Gets | Does |
 |---|---|---|
 | `implement` | `{ thing, workspace, caller, granted, self }` | one thing's members for one caller, those of its interface included (section 7). `workspace`: where the caller holds it; `granted`: the ticks granted and the members they give (section 3). The kind's own data is in its own store, keyed by thing |
-| `making` | `{ thing, workspace, input, by }`, `ctx` | before the commit that makes the thing: prepares its contents. `workspace`: where it is made (a workspace kind gets `{ workspace: the new id, parent }`, section 8). A throw makes nothing. May answer `{ view }` (its own default view). Written down first (a `pi.things.making` job, section 23), so a make that doesn't stand runs `deleted` and retires the secrets it wrote; a workspace kind's `making` without a `deleted` is not (the things the workspace is made with still are, each by its own kind) |
-| `made` | the same, `ctx` (a workspace kind's gets `{ workspace /* the new one */, parent, by }` and no input, section 8) | after the commit; waits while no plugin serves the kind, or while the code registered can't read the stored input; a throw is tried again with backoff (1 s doubling to 60 s) until it succeeds; ends when the thing is removed |
-| `deleted` | `thing`, `ctx` | after the thing went (section 22), also when a make was refused after `making` wrote; retried, safe to repeat |
-| `workspaceGone` *(reference)* | `workspace`, `ctx` | clears what the kind kept per workspace; retried |
+| `making` | `{ thing, workspace, input, by }`, `ctx` | before the commit that makes the thing: prepares its contents. `workspace`: where it is made (a workspace kind gets `{ workspace: the new id, parent }`, section 8). A throw makes nothing. May answer `{ view }` (its own default view). Written down first (a `pi.things.making` job, section 23), so a make that doesn't stand runs `deleted` and retires the secrets it wrote; a workspace kind's `making` without a `deleted` is not (the things the workspace is made with still are, each by its own kind). Prepares only what the thing's own `deleted` clears (rows keyed by the thing), never a workspace-only row left to `workspaceGone` (section 22) |
+| `made` | the same, `ctx` (a workspace kind's gets `{ workspace /* the new one */, parent, by }` and no input, section 8) | after the commit; waits while no plugin serves the kind, or while the code registered can't read the stored input; a throw is tried again with backoff (1 s doubling to 60 s) until it succeeds; ends when the thing is removed; writes rows keyed by the thing, and per-workspace rows only as updates of rows still there (section 22) |
+| `deleted` | `thing`, `ctx` | after the thing went (section 22), also when a make was refused after `making` wrote; retried, and run again after calls on the thing that ran beside it; safe to repeat |
+| `workspaceGone` *(reference)* | `workspace`, `ctx` | clears what the kind kept per workspace; retried, and run again after calls on things held in the workspace that ran beside it |
 | `exported`, `imported` | section 17 | both or neither; to be decided |
 | `accepts` | Chord's `accepts` over the kind's contract, keyed by older version | how holders of an older version are served (below) |
 | `values` | the kind's thing values (`<plugin>Plugin.thingValue`) | serves each value's owner; a thing's values are retired with it, after `deleted` (below, "A value per thing") |
@@ -683,8 +683,8 @@ thingServer(host, NotesKind, {
   `making`, `made` and `retire` runs settled, so never await one inside the same thing's `deleted`. Grants and
   placement go with a delete as always. Only `Things.make` takes a key, never a make over the wire (`Things` version
   5; Mario's yes, 2026-12-11). Things people make get new ids (UUIDv7s: section 2, "Typed ids").
-- **Store writes need no gone check:** the things layer removes what a late write leaves (section 22). Background
-  work only updates rows that still exist.
+- **Store writes need no gone check:** the things layer removes what a late write through a call leaves (section 22).
+  Background work only updates rows that still exist.
 - **Shared connections stay shared** (a machine's host, a provider's catalog loop): in the plugin's store or a
   host-lifetime object, never per caller.
 - **Refusals:** `invalid("args", text, { message })` or `forbidden(text, { message })`; the text for logs and agents,
@@ -4361,7 +4361,7 @@ by `PluginPath`, the folder path).
 | `HostedView { target, view, piece, onPiece }` | shows a registered view as a hosted part: hands it its piece of the address and receives each change (section 21); a view not offered to this reader shows "Not available", naming nothing; it never applies an app (apps draw the page's main area only). It renders the view inside `InHostedView`, so `useHostedView()` answers `true` there (`false` in the page's top view); a replacement of `HostedView` does the same |
 | `PageView { page, current? }` | the page host: draws the page it's given; a frame gives it what still draws, `useDrawnPage(usePageView())` (the chrome's frame calls them once, so it knows the view's `area` before it renders), with `current: false` while that is a page only still drawn (its piece's replaces then leave the address alone, and it draws the page inside `<PageCurrent current>`, so each hosted route below asks its correction again once it turns current; a replacement of `PageView` does the same, its pieces' changes mapped to the address by `usePageStep(page, current)`, which pushes and replaces only while `current`; section 21, "While the next address loads") |
 | `TitleBarItem { slot, children }`, `TitleBarTitle { title, subtitle?, icon? }`, `TitleBarSlotName` | what a screen puts into the window's one title bar, which the chrome draws at both widths (section 21, "The chrome"): an item renders where it is declared (it keeps its context) and shows in the slot it asks for, named after where it shows, as a session part's (`SessionParts`): `"leading"` (before the title: an app's own controls, a phone's ☰) or `"trailing"` (at the end, before the window's controls); the chrome decides where a slot shows, the app which items it gives at which width; the author orders controls inside one item, items of one slot follow their mount order; the title (a heading, the icon before it, the subtitle beside it, under it on a phone) is the latest mounted's. Only the page's top view fills the bar: inside a hosted view (`useHostedView()`) items and titles render nothing; with no bar (a whole-page view, the chrome hidden) neither |
-| `TopBarSlot` | where the page's top view puts its own controls in the top bar: on a phone they render (a portal) in the View sheet's "This tab" while it is open; nothing on a wide viewport. Only the top view's count: a slot inside a hosted view (`useHostedView()`) renders nothing, so a nested host's own controls never join its host's (a host that wants its focused tab's controls there renders them in its own slot) |
+| `TopBarSlot` | where the page's top view puts controls only the phone's View sheet offers: on a phone they render (a portal) in the View sheet's "This tab" while it is open; nothing on a wide viewport. Only the top view's count: a slot inside a hosted view (`useHostedView()`) renders nothing, so a nested host's own controls never join its host's (a host that wants its focused tab's controls there renders them in its own slot) |
 | `SheetFrame { title, onClose, children }` | the frame of every sheet and dialog: Elanor's modal from 48rem of the viewport, a full-screen drawer below (a sheet covers the page, so the viewport decides, not the container); each dismissal (Escape, the close button, the backdrop, a swipe) calls `onClose`, the owner's `sheet.close()`, and the owner renders it while its sheet is open |
 | `ConfirmSheet { title, text, act, danger?, onConfirm, onClose, children?, data? }` | the one confirm, a question before an act: its title, what happens in words (no counts), optional rows (a `CheckRow`), Cancel at the start and the act at the end (the danger colour unless `danger: false`), a refusal above them as the server words it; a small sheet under a drag handle on a phone, a small modal on a wide viewport; it opens as it mounts and is its own history entry (Back closes it), closes once `onConfirm` is done, then calls `onClose`: the owner renders it while it asks |
 | `RowSheet { Icon, title, line, onClose, children, note?, onRename?, rename?, data? }` | a row's sheet, one rule for every row (section 20): tapping a row opens it, every action for the row in one place (`ActionRow`s, given `{ close, rename }`), its removal last in the danger colour, `note` the muted line saying what the removal does; with `onRename` the head's name becomes a field in place when the rows call `rename()` (Enter or leaving it saves, Escape cancels, a refusal under it); `rename: "only"` (a desktop menu's Rename) opens with the name a focused field and closes once it is saved or cancelled. A bottom sheet sized to its content on a phone, a small modal on a wide viewport, its own history entry |
@@ -4369,7 +4369,7 @@ by `PluginPath`, the folder path).
 | `SearchField { placeholder, value, onChange, autoFocus?, data? }` | the one search above a list (the add sheet's, a picker's, a long list's): full width, its placeholder its name, bounded by `QUERY_MAX`, focused on open where a keyboard is (not on a phone, whose keyboard would cover the list), never with `autoFocus: false` (a filter inside a section opened for something else: Share's) |
 | `PickerShell { trigger, title, align?, data?, children }` | the one frame of a picker a trigger opens (Where, the folder picker, where a session runs): a popover from the trigger on a wide viewport, a sheet titled `title` on a phone (its own history entry), the same choices (`children(close)`) in both; each opening starts afresh |
 | `ThingTitle { workspace, thing }`, `WorkspaceTitle { workspace }` | a thing's or a place's name in a host's header that titles its Settings face (`titled: "host"`): plain text in the header's type; pressed, where the reader may rename, a text field in place (Enter or leaving it saves, Escape cancels, a refusal under it), as the face's own title; at most `NAME_MAX` (200) characters, the wire's bound |
-| `TitleRow { lead?, mark?, name, title?, line?, actions?, gear?, end?, level, data? }` | the one title row of a screen in its content (a placed session frame's header, the chrome's row over a page no app draws): `lead` (a phone's ☰), the title block (`mark`, the name or `title` in its place, "· Settings" muted after it while its Settings show, `line` beside it on a desktop, giving way before the title so the row stays one line, and under it on a phone), `actions`, the gear (`TitleGear`: pressed while its Settings show; pressed and inert where Settings are all there is), `end`; the title truncates first, every button keeps its size |
+| `TitleRow { lead?, mark?, name, title?, line?, actions?, gear?, end?, level, data? }` | the one title row of a screen in its content (a placed session frame's header, the chrome's row over a page no app draws): `lead` (first in the row), the title block (`mark`, the name or `title` in its place, "· Settings" muted after it while its Settings show, `line` beside it on a desktop, giving way before the title so the row stays one line, and under it on a phone), `actions`, the gear (`TitleGear`: pressed while its Settings show; pressed and inert where Settings are all there is), `end`; the title truncates first, every button keeps its size |
 | `ErrorLine { text?, failure? }` | the one failure line, under the control whose act failed: a refused call's words (`text`, as `useAction` gives it) or a list's failure (`failure`, through `useErrorText`), whole, wrapping, in the negative colour, announced as an alert; nothing for neither |
 | `NotAvailable {}` | the neutral "Not available" state with its lock, naming nothing of the target (section 21, "Fewer ticks") |
 
@@ -4922,7 +4922,8 @@ The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-r
 `pi.worker-runtime` (`WorkerRuntime`), which plugins read and never contribute to (a harness part holds session-scoped
 objects through `hold` (`/v1/worker`) instead; worker code that works with the session's store or directory, as the
 backup's, reads it), and `pi.worker-busy` (`WorkerBusy`), to which a plugin contributes its count of work keeping the
-worker up. Not for other plugins: the base's `pi.things.access`, `pi.page-root`, `pi.page-connection`;
+worker up. Not for other plugins: the base's `pi.things.access`, `pi.things.calls` (the calls running per thing and
+workspace, section 22), `pi.page-root`, `pi.page-connection`;
 `HeldThings` and `SessionSettings` (in the harness's
 worker contract for the sessions plugin: what the agent holds and what the session chose; the sessions plugin
 contributes them, the harness reads them, and the providers plugin
@@ -5608,7 +5609,7 @@ focus: an app keeps its own parts across focuses and keys what it shows per targ
 `pi.transcript.session`), unique among one target's views, of a plugin name's characters, which never hold `/` or `~`
 (`VIEW_ID_PATTERN`; they appear in addresses: section 2 "Names"). `nests: false` means the view never runs inside a host
 (another view showing it, below): resolution inside a host skips it at every step, and a host's choices leave it
-out. `area` is `"main"` (the default, under the top bar) or `"page"` (the whole page, with the corner button, decision
+out. `area` is `"main"` (the default, under the title bar) or `"page"` (the whole page, with the corner button, decision
 64).
 
 An **app** draws the whole main area for a path and a focus, its own way: `appView(self, { id, title, icon, component,
@@ -6162,7 +6163,7 @@ Session workers resume through Durable. A session's agents holding Work on This 
 through their tools (section 6, "The control plugin's tools"). After it, discovery's problems and the last apply's
 outcome per host (the server, each worker, the page build). Anyone but an owner sees nothing there and never holds
 `pi.control.plugins`. A failed build keeps the old code, so every view keeps its last good code; the owner sees the
-error on the page and in the top bar's chip ("Apply failed"). The state is the base's (`ServerRuntime.plugins`, read
+error on the page and in the title bar's chip ("Apply failed"). The state is the base's (`ServerRuntime.plugins`, read
 only for server code; its shapes `ApplyRecord`, `HostFailures`, `PluginRow`, ... in `/v1`); the control plugin only
 shows it to the owner. The data is the owner's remote object `pi.control.plugins`
 (the control plugin's contract, admitted for the owner only with `admitOwner`, section 10): `plugins` and `problems`
@@ -6211,12 +6212,13 @@ the routes and views above.
   a phone). Which items an app gives at which width is its own (the coding app: its switcher leads on a desktop, ☰ on a
   phone). Only the page's top view fills the bar: an item in a hosted view renders nothing. The chrome adds its own
   items, π and the switcher first in "leading", the statuses and the account last in "trailing", but for an app that
-  places them itself (`frame: "own"`). A whole-page view and an app hiding the chrome get no bar. Open: the Radius
-  shell's own switcher takes the area's left 180 px (the bar's leading items go right of it, or Radius gets a design of
-  its own); in macOS full screen with the transparent bar the bar's buttons get no hover or tooltip (a native limit);
-  the title starts after the leading items, not where the app's sidebar ends (an app telling the chrome its sidebar's
-  width, as a column, is not decided); trailing items that don't fit a narrow window are cut, an overflow menu is not
-  decided.
+  places them itself (`frame: "own"`). A whole-page view and an app hiding the chrome get no bar. Open ([ERNDL-1749 p4
+  title bar: follow-ups and open points](https://linear.app/earendil/issue/ERNDL-1749), planned): what `frame: "own"` is
+  still for; the Radius shell's own switcher takes the area's left 180 px (the bar's leading items go right of it, or
+  Radius gets a design of its own); in macOS full screen with the transparent bar the bar's buttons get no hover or
+  tooltip (a native limit); the title starts after the leading items, not where the app's sidebar ends (an app telling
+  the chrome its sidebar's width, as a column, is not decided); trailing items that don't fit a narrow window are cut,
+  an overflow menu is not decided.
 
 - **The app switcher** (`AppSwitcher`) is π, a link Home (the Pi mark, named "Home": the one way Home), then the app
   drawing the page by its title with ▾ ("Coding ▾"; "Home" at home with no app, "Apps" on a page no app draws), its menu
@@ -6357,43 +6359,80 @@ the routes and views above.
 
 What happens when a thing goes, and why a kind writes nothing special for it. This is the things layer's internal
 mechanism; the API a kind uses (its `deleted` hook) doesn't change, and the mechanism can be improved later without
-touching kinds ([ERNDL-1251 Deleting a thing: option R in the things
-layer](https://linear.app/earendil/issue/ERNDL-1251) builds the part not built yet, step 3 below).
+touching kinds.
 
 ### The problem
 
 Two stores are involved: the things store says whether thing N exists; the kind's store holds N's data. They can't
 commit together. A call on N that is still running when N is removed can write after the kind's `deleted` hook cleared
-N's data, and that row would stay forever.
+N's data, and that row would stay forever. A call that already committed something when N goes is spared by the
+denial (Chord: "a call that committed answers"): its handler goes on, its context not aborted, and its next write
+lands after the clear.
+
+```text
+a call on N writes once, then works on ─ N removed ─ deleted(N) clears ─ the call writes again under N
+```
 
 ### What the things layer does
 
 1. **Removal:** the commit that removes N also starts N's delete (`pi.things.retire`, a persisted job of
    the things store keyed by the thing: Chord's intent, run and finish, §15 of its design).
 2. **First run:** the job's run calls the kind's `deleted` hook (it clears N's data; it must be safe to repeat), once a
-   plugin serves the kind; a hook that throws is tried again with backoff, and a run cut off by crashes waits for new
-   code before it runs again.
-3. **Running calls** (ERNDL-1251, planned; main runs the hook once per delete, through the retire job's retries and
-   resume, without the run again after calls under way): `thingServer` counts the calls currently running on each thing
-   (every method of the thing's objects, for every caller; the things store counts its own hook calls the same way). If
-   calls on N ran while the hook ran, the run runs the hook again when the last of them has ended, until a run had no
-   call beside it. Then it finishes. A late write is therefore removed by the next run.
-4. **Restart:** a run cut off by a restart is run again at the start (nothing from before a restart still runs).
-5. **Server callers:** the server's admission on a thing denies once the thing's row is gone, so server code holding
-   an old reference can't start new calls on a removed thing.
+   plugin serves the kind, then its thing values' and its records' owners' cleanups; a hook that throws is tried again
+   with backoff, and a run cut off by crashes waits for new code before it runs again.
+3. **Running calls:** the things layer counts the calls currently running under each thing and each workspace, in
+   memory: every method of a kind's object, for every caller (`thingServer` wraps them), counts under its thing and
+   under the workspace it is held in, and so does an older holder's replacement of a removed method, from its entry
+   until it settles (however many current methods it awaits); the things store's own `made` hook calls count the same
+   way. If calls on N ran while the run ran, it runs again once the last of them has ended, until a run had no call
+   beside it; then the job finishes. A late write is therefore removed by the next run. A removed workspace's own
+   `deleted` and its `workspaceGone` telling run the same way under the workspace's id, so a write through a thing held
+   in it (a session's agent thing writing the session's row) is removed too. The counts are **one set per server
+   process**: the things layer's facet (base code, never reloaded live) makes it and serves it base-internal
+   (`pi.things.calls`); each kind's contributor object reads it once per load of the kind's plugin, for that load's
+   thing objects. A kind plugin's reload keeps the counts, and a call still draining on the old code is waited for.
+   Only a test that reloads `pi.things` itself starts fresh counts.
+4. **Restart:** a run cut off by a restart is run again at the start; the counts start empty (nothing from before a
+   restart still runs), so that run is the last.
+5. **Server callers:** the server's admission on a thing denies once the thing's row is gone, or once the workspace
+   the reference is held in is gone (a thing living on elsewhere included), so server code holding an old reference
+   can't start new calls writing for a removed thing or workspace; persons and agents are denied through what they
+   are given.
 
-Cost: about 120 ns per method call for the counter and one small entry per thing while calls run (both ERNDL-1251,
-planned); normally one hook run per delete. The kinds' own gone tables (notes, checklist, canvas) go.
+Cost (`bench/deletion.ts`, on an idle machine): about 95 ns per method call for the two counts, 24 ns of it the
+workspace's (the budget: 150 ns), and about 360 bytes over an awaited call unwrapped (the reaction to its answer that
+ends the count, and each id's map entry, added at its first call and dropped when its last ends), the same whether
+calls repeat one thing or go round many; no entry object (a count is a number per id while calls run under it), an
+entry per id only while a cleanup watches it; per held object, one wrapper per method, made once per object (about
+380 bytes for the test board's 6 methods: `bench/things.ts`, heap per held thing 17,095 against 16,712 bytes); per
+server reference, the admission's one live read of the line of the workspace it is held in, beside the thing's row;
+nothing per state read or event.
+Normally one hook run per delete; one more per round of calls beside it. The kinds' own gone tables (notes,
+checklist, canvas) go.
 
-### Rules for kinds (`thing-practices.md`)
+**Limits.** An orphan lives until the call that wrote it ends, plus one run. Any long call on a thing held in
+workspace W (a stream, a spared call working on) holds W's `deleted` and `workspaceGone` until it ends; a call that
+never ends holds them until the next restart. Nothing blocks meanwhile: the job waits in the background. Writes outside
+calls are not counted (below).
 
-- **Await what you start** in a method (ERNDL-1251, planned, with step 3's count): work started and not awaited isn't
-  counted, so its write could land after the last run.
+### Rules for kinds (`things.md`)
+
+- **Await what you start** in a method: work started and not awaited isn't counted, so its write could land after the
+  last run.
+- **Write under the call's context**, never `BACKGROUND_CONTEXT` or a root of your own: a caller's cancel reaches the
+  write, and the write belongs to the call.
 - **Background work only updates rows that still exist** (read the row in the transaction, update it if it's there).
   A put for a thing happens only in a call on the thing or in its hooks. Writes outside calls (a routine, a job, server
   code with a stored id) aren't counted; on main they all follow this rule (the credential refresh and worker reports
   update existing rows).
 - A thing object's own routines write updates only, for the same reason.
+- **A `made` hook writes rows keyed by its thing**, and touches per-workspace rows only as updates of rows that still
+  exist: it is retried until it succeeds, also after its thing moved out of a workspace that went since, so a put of
+  that workspace's row would bring it back after its `workspaceGone`. **`making` likewise prepares only rows keyed by
+  its thing**: a refused make clears by the thing's id, so a workspace-only row it put would be left to a
+  `workspaceGone` that may have run already.
+- **A method never waits for its own thing's or workspace's retirement:** the retirement waits for the method, so
+  neither would end.
 
 ---
 
@@ -6402,7 +6441,10 @@ planned); normally one hook run per delete. The kinds' own gone tables (notes, c
 - **Every stored-data change bumps its version** (Mario, 2026-12-04; how: [data.md](data.md)): a table's with
   `evolveTable`; a document's with its migration; a kind's change, of its members or its ticks, is its next version
   (below); a contract's change, its `evolve`. Nothing changes in place, and a test opens the old store. Decisions 125
-  and 144, which kept version 1 in place until a first lasting deploy, are superseded.
+  and 144, which kept version 1 in place until a first lasting deploy, are superseded. Each plugin commits its stored
+  definitions' versions and Chord's fingerprints (`stored.json`), and `p4 stored` fails on one changed in place (p4's
+  own in `npm run check`; data.md, "The repo check"). An apply refusing one is planned ([ERNDL-1751 Stored
+  definitions: refuse an in-place edit at apply](https://linear.app/earendil/issue/ERNDL-1751)).
 - **The built-in names moved in one step, twice** ([ERNDL-1539 Names: every declared name is `<package>.<name>`, checked
   at registration](https://linear.app/earendil/issue/ERNDL-1539), then [ERNDL-1542 Plain plugin names and Chord's plugin
   layout (several plugins per repo, shared package.json)](https://linear.app/earendil/issue/ERNDL-1542); section 2,
@@ -6679,7 +6721,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | the things store's secret records, read by the secrets plugin's server code | `ThingRecords` (records any plugin binds to a thing, by `owner`) and `ThingCleanups` (each owner's step when such a thing is deleted) |
 | the sign-in plugin's sign-out hook in the things layer, End sign-ins on the things store | `PersonsRemoved` (every plugin's step for removed persons); End sign-ins is `PeopleSignIns.endSignIns` (the sign-in plugin's) |
 | a make's model requirement in the things layer | a generic `check` requirement; the sessions plugin's `modelOfferedCheck` |
-| an app's three chrome flags (its own bar, its own account, the chrome its choice) | `frame: "own" \| "app"`; `ChromeChoice`, `useChrome` in `/v1/web/chrome` |
+| an app's three chrome flags (its own switcher and statuses, its own account, the chrome its choice) | `frame: "own" \| "app"`; `ChromeChoice`, `useChrome` in `/v1/web/chrome` |
 | the invite page under the sign-in providers' routes | `INVITE_PATH` (`/_p4/invite/`) in `/v1`, served by the sign-in plugin |
 | `defineThing` generating Chord's `grantable(...)` members and `flags` from its ticks | the ticks are the Chord contract's own (`ticks`, giving members and ticks); `granted` holds ticks and the members they give |
 | `ticksVersion` and `migrateTicks` beside the contract's `version` | one version; tick edits through `Kind.evolve`; nothing stored keyed by ticks (roles are rows of rungs) |

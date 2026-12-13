@@ -20,8 +20,8 @@
 	min-inline-size: 0;
 }
 
-/* A slot nothing is in takes no room and no gap. */
-.slot:not(:has(> :not(.items), > .items > *)) {
+/* A slot nothing is in takes no room and no gap (`:has` from Chrome 105: before, an empty slot keeps its gap). */
+.slot:not(:has(> :not(.items), > .items > .item:not(:empty))) {
 	display: none;
 }
 
@@ -30,8 +30,9 @@
 	flex-shrink: 1;
 }
 
-/* A slot's items lie in it as its own children would. */
-.items {
+/* A slot's items, and each item's content, lie in it as its own children would. */
+.items,
+.item {
 	display: contents;
 }
 
@@ -44,9 +45,10 @@
 	flex: none;
 }
 
+/* The title takes the room the slots leave, never theirs: a long name gives way, never the controls. */
 .title {
 	display: flex;
-	flex: 1 1 auto;
+	flex: 1 1 0;
 	align-items: center;
 	min-inline-size: 0;
 }
@@ -94,11 +96,13 @@
 	white-space: nowrap;
 }
 
-/* The subtitle gives way long before the title does (truncated by its own look). */
+/* The subtitle gives way long before the title does (truncated by its own look, else cut). */
 .subtitle {
 	display: flex;
 	flex: 0 1000 auto;
 	min-inline-size: 0;
+	overflow: hidden;
+	white-space: nowrap;
 }
 
 @media (width < 48rem) {

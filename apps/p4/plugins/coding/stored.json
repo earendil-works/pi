@@ -1,0 +1,19 @@
+{
+	"documents": {},
+	"jobs": {},
+	"tables": {
+		"pi.coding.starter": {
+			"1": {
+				"columns": {
+					"pi": {
+						"type": "str"
+					}
+				},
+				"fingerprint": "ed63a6bd5edc5ed0",
+				"indexes": {},
+				"key": ["pi"]
+			}
+		}
+	},
+	"values": {}
+}

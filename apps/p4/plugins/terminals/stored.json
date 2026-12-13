@@ -1,0 +1,80 @@
+{
+	"documents": {},
+	"jobs": {},
+	"tables": {
+		"pi.terminals.calls": {
+			"1": {
+				"columns": {
+					"at": {
+						"type": "int"
+					},
+					"key": {
+						"type": "str"
+					},
+					"result": {
+						"fingerprint": "5f39a4274b15ba4c",
+						"optional": true,
+						"type": "json",
+						"version": 1
+					},
+					"session": {
+						"type": "str"
+					}
+				},
+				"fingerprint": "dfcbed3d10fdfd22",
+				"indexes": {
+					"by_time": ["session", "at"]
+				},
+				"key": ["session", "key"]
+			}
+		},
+		"pi.terminals.terminals": {
+			"1": {
+				"columns": {
+					"kept": {
+						"type": "str"
+					},
+					"location": {
+						"fingerprint": "f266327ef442ad1b",
+						"type": "json",
+						"version": 1
+					},
+					"name": {
+						"type": "str"
+					},
+					"number": {
+						"type": "int"
+					},
+					"openedAt": {
+						"type": "int"
+					},
+					"opener": {
+						"fingerprint": "3c89648a16531927",
+						"type": "json",
+						"version": 1
+					},
+					"readAt": {
+						"type": "int"
+					},
+					"run": {
+						"fingerprint": "b9acd4de244f4641",
+						"type": "json",
+						"version": 1
+					},
+					"session": {
+						"type": "str"
+					},
+					"terminal": {
+						"type": "str"
+					}
+				},
+				"fingerprint": "82f21ead8c5629f8",
+				"indexes": {
+					"by_opened": ["session", "openedAt"]
+				},
+				"key": ["session", "terminal"]
+			}
+		}
+	},
+	"values": {}
+}
