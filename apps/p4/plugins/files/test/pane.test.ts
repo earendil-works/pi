@@ -97,6 +97,9 @@ async function framedPage(w: FilesWorld, name: string): Promise<string | undefin
 	return targetInfos.find((target) => target.type === "iframe" && shows(target.url))?.url;
 }
 
+/** The second written file: its name as the tool's call wrote it (in the address, percent-encoded). */
+const MEMO = "@会議\u3000メモ.md";
+
 /**
  * A turn that wrote two files, `notes.md` and `MEMO` (`@会議　メモ.md`: a leading `@` and U+3000, which the tools keep
  * in the name), each made here (a write's file exists), then answered.
@@ -111,9 +114,6 @@ async function written(w: FilesWorld): Promise<void> {
 		await answer.answer({ text: "Done." }, ctx);
 	}, context);
 }
-
-/** The second written file: its name as the tool's call wrote it (in the address, percent-encoded). */
-const MEMO = "@会議\u3000メモ.md";
 
 /** The results after the answer once both files' chips show: the heading's words, then each chip's. */
 async function results(w: FilesWorld): Promise<string[]> {
