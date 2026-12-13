@@ -12,7 +12,7 @@ import type { TerminalRow } from "./own.ts";
 import styles from "./pane.module.css";
 
 /**
- * Each listed terminal's name (see the file's head), by id, from the titles seen (`PaneScreens.titles`): one map while
+ * Each listed terminal's name (see the file's head), by id, from the titles seen (`useTitles`): one map while
  * the rows, the titles and the language stay.
  */
 export function useTerminalNames(

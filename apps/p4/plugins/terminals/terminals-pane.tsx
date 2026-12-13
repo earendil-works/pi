@@ -32,7 +32,7 @@ import { messages } from "./messages.ts";
 import { type TerminalRow, Terminals } from "./own.ts";
 import styles from "./pane.module.css";
 import { PANE_READ, type PaneTerminals, usePaneControls } from "./pane-controls.ts";
-import { type PaneScreens, usePaneScreens, useShownScreens } from "./pane-screens.ts";
+import { PaneScreensProvider } from "./pane-screens.ts";
 import { useSessionWhere } from "./session-location.ts";
 import { TerminalFooter } from "./terminal-footer.tsx";
 import { TerminalList } from "./terminal-list.tsx";
@@ -57,8 +57,6 @@ function SessionTerminals({
 	const { t } = useMessages(messages);
 	const hold = useHeld(Terminals, { session }, PANE_READ);
 	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
-	// The screens go to the parts that show them: a screen update renders this holder (a switch), never the pane.
-	const screens = usePaneScreens(hold.kind === "ready" ? hold.held.data.screens : undefined);
 	switch (hold.kind) {
 		case "loading":
 			return <Text className={styles.faded}>{t("loading")}</Text>;
@@ -79,15 +77,18 @@ function SessionTerminals({
 				</Text>
 			);
 		case "ready":
+			// The screens go to the parts that show them, past the pane: a screen update renders this holder (a switch)
+			// and those parts' readers, in one commit.
 			return (
-				<Pane
-					action={action}
-					route={route}
-					rows={hold.held.data.terminals.rows}
-					screens={screens}
-					session={session}
-					terminals={hold.held.plain}
-				/>
+				<PaneScreensProvider screens={hold.held.data.screens}>
+					<Pane
+						action={action}
+						route={route}
+						rows={hold.held.data.terminals.rows}
+						session={session}
+						terminals={hold.held.plain}
+					/>
+				</PaneScreensProvider>
 			);
 	}
 }
@@ -97,14 +98,12 @@ const Pane = memo(function Pane({
 	session,
 	terminals,
 	rows,
-	screens,
 	action,
 	route,
 }: {
 	readonly session: SessionId;
 	readonly terminals: PaneTerminals;
 	readonly rows: readonly TerminalRow[];
-	readonly screens: PaneScreens;
 	readonly action: Action;
 	readonly route: ViewRoute<TerminalId | undefined>;
 }) {
@@ -114,7 +113,6 @@ const Pane = memo(function Pane({
 	const narrow = useNarrowViewport();
 	const body = useRef<HTMLDivElement>(null);
 	const shown = shownOf(rows, route.value);
-	useShownScreens(screens, rows, shown?.terminal);
 	const { controls, error, busy, answered } = usePaneControls({
 		session,
 		terminals,
@@ -125,7 +123,7 @@ const Pane = memo(function Pane({
 		machines,
 	});
 	const connection = useViewConnection();
-	const listed = shown === undefined ? undefined : { controls, rows, screens, shown };
+	const listed = shown === undefined ? undefined : { controls, rows, shown };
 	return (
 		<section className={styles.pane} data-narrow={narrow ? "" : undefined} data-terminals-pane="">
 			{narrow && listed !== undefined ? <Switcher {...listed} /> : null}
@@ -148,9 +146,7 @@ const Pane = memo(function Pane({
 				</div>
 				{!narrow && listed !== undefined ? <TerminalList {...listed} /> : null}
 			</div>
-			{shown === undefined ? null : (
-				<TerminalFooter connection={connection} controls={controls} row={shown} screens={screens} />
-			)}
+			{shown === undefined ? null : <TerminalFooter connection={connection} controls={controls} row={shown} />}
 			{busy === undefined ? null : (
 				<ConfirmSheet
 					act={t("killAct")}

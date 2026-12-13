@@ -1,6 +1,6 @@
-// The Terminals pane's renders on page stand-ins (`terminals-pane.tsx`, `pane-screens.ts`): a screen update renders the
-// pane's holder (it reads the screens and tells them on) and only the part whose answer it changed, never the pane, the
-// terminal's view or the other rows; and the open follows the screens in its hold, so their first value comes with the
+// The Terminals pane's renders on page stand-ins (`terminals-pane.tsx`, `pane-screens.ts`): a screen update is one
+// commit, rendering the pane's holder (it reads the screens and gives them on), the screens' readers and only the part
+// whose answer it changed, never the pane, the terminal's view or the other rows; and the open follows the screens in its hold, so their first value comes with the
 // list (no follow after it). Two terminals run, the first
 // shown, at a desktop's width (the list); the session's `Terminals` is served by the test, its screens set as the host
 // publishes them (a title, an output time, the machine's reachability). The terminal's view attaches through
@@ -84,15 +84,62 @@ function recording(self: Pick<Self<P4Principal>, "follow">, follows: boolean[]):
 	return { follow } as Pick<Self<P4Principal>, "follow">;
 }
 
-/** No part rendered. */
+/**
+ * The page's commits, counted through React's DevTools hook (the page stand-ins' render counter's, `renders.ts`): each
+ * `take` answers those since the last one.
+ */
+function commitCounter(): { take(): number; stop(): void } {
+	const hook = (globalThis as { __REACT_DEVTOOLS_GLOBAL_HOOK__?: { onCommitFiberRoot: (...args: unknown[]) => void } })
+		.__REACT_DEVTOOLS_GLOBAL_HOOK__!;
+	const counted = hook.onCommitFiberRoot;
+	let commits = 0;
+	hook.onCommitFiberRoot = (...args: unknown[]) => {
+		commits += 1;
+		counted(...args);
+	};
+	return {
+		take: () => {
+			const taken = commits;
+			commits = 0;
+			return taken;
+		},
+		stop: () => {
+			hook.onCommitFiberRoot = counted;
+		},
+	};
+}
+
+/** No part rendered, no commit. */
 const NOTHING = {
+	commits: 0,
 	SessionTerminals: 0,
+	PaneScreensProvider: 0,
 	Pane: 0,
 	TerminalView: 0,
 	TerminalFooter: 0,
+	FooterLine: 0,
 	TerminalList: 0,
+	ListView: 0,
 	TerminalListRow: 0,
 } as const;
+
+/**
+ * What every screen update renders, in its one commit: the holder (its switch), the screens' provider, and the readers
+ * of the screens (the list's and the footer's), each picking its answer for the memo part that draws it.
+ */
+const UPDATE = {
+	...NOTHING,
+	commits: 1,
+	SessionTerminals: 1,
+	PaneScreensProvider: 1,
+	TerminalList: 1,
+	TerminalFooter: 1,
+} as const;
+
+/** `counts` `n` times over. */
+function times(counts: Readonly<Record<string, number>>, n: number): Record<string, number> {
+	return Object.fromEntries(Object.entries(counts).map(([part, count]) => [part, count * n]));
+}
 
 /** The pane's route, showing the first terminal. */
 const ROUTE: ViewRoute<TerminalId | undefined> = { value: t1, inner: [], go: () => {}, replace: () => {} };
@@ -100,15 +147,19 @@ const ROUTE: ViewRoute<TerminalId | undefined> = { value: t1, inner: [], go: () 
 /** The pane's parts whose renders the test counts. */
 const PARTS = [
 	"SessionTerminals",
+	"PaneScreensProvider",
 	"Pane",
 	"TerminalView",
 	"TerminalFooter",
+	"FooterLine",
 	"TerminalList",
+	"ListView",
 	"TerminalListRow",
 ] as const;
 
 describe("the Terminals pane's renders", () => {
 	let page: PageStandIns;
+	let commits: ReturnType<typeof commitCounter>;
 	const screens = standInValue<TerminalScreen[]>([]);
 	/** For each follow of the screens: whether the pane was drawn already (a follow after the hold's first answer). */
 	let follows: boolean[] = [];
@@ -116,6 +167,7 @@ describe("the Terminals pane's renders", () => {
 	beforeEach(async () => {
 		screens.set([screen(t1, "zsh", 0), screen(t2, "node", 0)]);
 		follows = [];
+		commits = commitCounter();
 		const rows = standInRows("terminals", TerminalOrder, [row(t1, 1), row(t2, 2)]);
 		const served: StandIn = {
 			serve: (host, calls) =>
@@ -140,10 +192,16 @@ describe("the Terminals pane's renders", () => {
 		);
 	});
 
-	afterEach(() => page.close(context));
+	afterEach(async () => {
+		commits.stop();
+		await page.close(context);
+	});
 
-	/** Each part's renders since the last read. */
-	const counts = () => Object.fromEntries(PARTS.map((part) => [part, page.rendered(part).length]));
+	/** Each part's renders since the last read, and the page's commits (`commits`). */
+	const counts = () => ({
+		...Object.fromEntries(PARTS.map((part) => [part, page.rendered(part).length])),
+		commits: commits.take(),
+	});
 
 	/** Waits until no part renders through three turns of the page (the open's last answers: where, the machines). */
 	const quiet = async () => {
@@ -174,26 +232,26 @@ describe("the Terminals pane's renders", () => {
 			[screen(t1, "zsh", 0), screen(t2, "node", 5)],
 			() => item(t2)?.hasAttribute("data-terminals-unseen") === true,
 		);
-		assert.deepEqual(counts(), { ...NOTHING, SessionTerminals: 1, TerminalList: 1, TerminalListRow: 1 });
+		assert.deepEqual(counts(), { ...UPDATE, ListView: 1, TerminalListRow: 1 });
 		// It prints again, still marked: nothing renders.
 		await update([screen(t1, "zsh", 0), screen(t2, "node", 9)], () => true);
-		assert.deepEqual(counts(), { ...NOTHING, SessionTerminals: 1 });
+		assert.deepEqual(counts(), UPDATE);
 		// The shown terminal prints 20 times: nothing renders (it is shown, so never marked).
 		for (let output = 1; output <= 20; output++)
 			await update([screen(t1, "zsh", output), screen(t2, "node", 9)], () => true);
-		assert.deepEqual(counts(), { ...NOTHING, SessionTerminals: 20 });
+		assert.deepEqual(counts(), times(UPDATE, 20));
 		// The shown terminal's program sets its title: only its row renders, with the new name.
 		await update(
 			[screen(t1, "vim", 20), screen(t2, "node", 9)],
 			() => item(t1)?.textContent?.includes("vim") === true,
 		);
-		assert.deepEqual(counts(), { ...NOTHING, SessionTerminals: 1, TerminalList: 1, TerminalListRow: 1 });
+		assert.deepEqual(counts(), { ...UPDATE, ListView: 1, TerminalListRow: 1 });
 		// Its machine stops answering: only the footer renders, saying so.
 		await update(
 			[screen(t1, "vim", 20, false), screen(t2, "node", 9)],
 			() => document.querySelector("[data-terminals-state]")?.textContent === "The machine can't be reached now.",
 		);
-		assert.deepEqual(counts(), { ...NOTHING, SessionTerminals: 1, TerminalFooter: 1 });
+		assert.deepEqual(counts(), { ...UPDATE, FooterLine: 1 });
 		assert.deepEqual(page.errors, []);
 	});
 });

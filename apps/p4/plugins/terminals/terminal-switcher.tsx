@@ -2,8 +2,9 @@
 // switcher's), the shown terminal's icon and name (`terminal-mark.tsx`) in the text's colour, as the trigger of a menu
 // listing every terminal of the session (each with its icon, its marker while it has news, where it runs or how it
 // ended, the agent's marked, the shown one checked), then Kill (Remove once ended) of the shown one, then the places a
-// new terminal opens at (`NewItems`). The marker on the trigger says another terminal has news. It reads the titles and
-// the markers from `PaneScreens`: a screen update renders it only when a name or a marker changed.
+// new terminal opens at (`NewItems`). The marker on the trigger says another terminal has news. `Switcher` reads the
+// titles and the markers of the screens (`pane-screens.ts`), rendering at each screen update; the switcher itself
+// (`SwitcherView`) is a memo component, drawn only when a name or a marker changed.
 
 import { Menu, ProjectSwitcher } from "@earendil-works/elanor-react";
 import {
@@ -22,15 +23,26 @@ import type { TerminalRow } from "./own.ts";
 import styles from "./pane.module.css";
 import type { PaneControls } from "./pane-controls.ts";
 import { useTitles, useUnseen } from "./pane-screens.ts";
-import type { TerminalListProps } from "./terminal-list.tsx";
+import type { ListAnswers, TerminalListProps } from "./terminal-list.tsx";
 import { TerminalMarkIcon, UnseenMarker, useTerminalNames } from "./terminal-mark.tsx";
 
-/** The switcher (see the file's head). */
-export function Switcher({ controls, rows, screens, shown }: TerminalListProps) {
+/** The switcher (see the file's head): its answers read from the screens, drawn by the memo `SwitcherView`. */
+export function Switcher(props: TerminalListProps) {
+	const names = useTerminalNames(props.rows, useTitles());
+	const unseen = useUnseen(props.rows, props.shown.terminal);
+	return <SwitcherView {...props} names={names} unseen={unseen} />;
+}
+
+/** The switcher's trigger and menu (see the file's head). */
+const SwitcherView = memo(function SwitcherView({
+	controls,
+	rows,
+	shown,
+	names,
+	unseen,
+}: TerminalListProps & ListAnswers) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
-	const names = useTerminalNames(rows, useTitles(screens));
-	const unseen = useUnseen(screens);
 	return (
 		<ProjectSwitcher.Root {...popup}>
 			<ProjectSwitcher.Trigger
@@ -77,7 +89,7 @@ export function Switcher({ controls, rows, screens, shown }: TerminalListProps) 
 			</Menu.Portal>
 		</ProjectSwitcher.Root>
 	);
-}
+});
 
 /** One terminal of the menu: its icon, its name and the agent's mark, where it runs or how it ended, a check if shown. */
 const TerminalItem = memo(function TerminalItem({
