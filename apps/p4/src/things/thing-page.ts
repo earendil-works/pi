@@ -4,9 +4,9 @@
 // own parts (Share, the Manage rows) is the kind's `face` (`ThingFace`, `WorkspaceFace`), an interface's owner's for
 // the kinds implementing it (`interfaceHeading`), else derived from the kind (`thingFaceOf`, `workspaceFaceOf`). A
 // kind's views and its Settings parts get the thing as the person reads it (`ThingViewProps.held`, a `Held` snapshot
-// with the members the registration names in `read`): `thingPage` holds it, keys the view by its target (another
-// thing is another mount) and draws loading, unavailable and failed itself, so a view renders only once its hold is
-// ready. Every call of a facet's setup goes into the facet's one contribution to
+// with the members the registration names in `read`): `thingPage` holds it and draws loading, unavailable and failed
+// itself, so a view renders only once its hold is ready; its hosts key it by its target (another thing is another mount:
+// `HostedShown`, `ThingPart`). Every call of a facet's setup goes into the facet's one contribution to
 // `pi.things.pages` (the collector, target §19); the first by plugin name wins a kind, a second is
 // reported. Tokens, data and hooks, in the base's page code (`/v1/web`).
 
@@ -41,7 +41,6 @@ import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
 import type { AnyKind, IdOf, InputOf, KindInfo } from "./kind.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { thingsPlugin } from "./plugin.ts";
-import { targetKey } from "./target-key.ts";
 import { useThingAs } from "./thing-as-page.ts";
 import { type HostedEntry, hostedEntry, type ViewOf, type WorkspaceEntry, type WorkspaceViewProps } from "./views.ts";
 import { Workspace, type WorkspaceKind } from "./workspace.ts";
@@ -350,8 +349,8 @@ export function useWorkspace<const R extends Read<typeof Workspace> = readonly [
 }
 
 /**
- * `View` of kind `Kind`, holding the thing it shows with the members it reads (`read`): keyed by the thing, so another
- * thing is another mount; nothing while it loads, "Not available" when unavailable, the failure's words when failed,
+ * `View` of kind `Kind`, holding the thing it shows with the members it reads (`read`) (its hosts key it by the thing);
+ * nothing while it loads, "Not available" when unavailable, the failure's words when failed,
  * else the view with its snapshot and the route its host gave. A member read and never used is reported as `name`'s
  * (its registration).
  */
@@ -366,7 +365,6 @@ function holding<K extends AnyKind, P>(
 		const own = thing as IdOf<K>;
 		return drawn(useNamedHeld(name, Kind.contract, paramsOf<K>(workspace, own), read), (held) =>
 			createElement(View, {
-				key: targetKey({ kind: "thing", workspace, thing: own }),
 				workspace,
 				thing: own,
 				held,
@@ -378,7 +376,7 @@ function holding<K extends AnyKind, P>(
 
 /**
  * A kind's Settings part (or its status line), holding the thing with what it reads: it has no piece of its own, so it
- * gets the route of no segments; and whether its embedding shows its values only. Keyed by the thing, as a view. It
+ * gets the route of no segments; and whether its embedding shows its values only (`ThingPart` keys it by the thing). It
  * draws nothing while it loads and where the reader can't read the thing (a Settings face shows its own rows around it:
  * no "Not available" inside them), the failure's words when failed.
  */
@@ -396,7 +394,6 @@ function holdingSettings<K extends AnyKind, R extends Read<K["contract"]>>(
 		if (hold.kind === "unavailable") return null;
 		return drawn(hold, (held) =>
 			createElement(part.component, {
-				key: targetKey({ kind: "thing", workspace, thing: own }),
 				workspace,
 				thing: own,
 				held,
@@ -647,8 +644,8 @@ export const InterfaceViews = thingsPlugin.registry<
 
 /**
  * Offers `views` for every thing implementing `Interface`, beside its kind's own views: from any plugin, one entry per
- * plugin and interface. Each view holds the thing as the interface (`useThingAs`) with what it reads, keyed by the
- * thing, and draws loading, unavailable and failed itself, as a kind's view does.
+ * plugin and interface. Each view holds the thing as the interface (`useThingAs`) with what it reads and draws loading,
+ * unavailable and failed itself, as a kind's view does (its hosts key it by the thing).
  */
 export function interfaceViews<I extends ThingInterface, const Vs extends readonly AnyThingView[]>(
 	self: FacetSelf,
@@ -663,8 +660,8 @@ export function interfaceViews<I extends ThingInterface, const Vs extends readon
 }
 
 /**
- * `View` of interface `Interface`, holding the thing it shows as that interface with what it reads, keyed by the
- * thing: nothing while it loads, "Not available" when unavailable (also a kind this page can't bind as the interface),
+ * `View` of interface `Interface`, holding the thing it shows as that interface with what it reads (its hosts key it
+ * by the thing): nothing while it loads, "Not available" when unavailable (also a kind this page can't bind as the interface),
  * the failure's words when failed, else the view with its snapshot and the route its host gave.
  */
 function holdingAs<I extends ThingInterface, P>(
@@ -677,7 +674,6 @@ function holdingAs<I extends ThingInterface, P>(
 		const own = thing as IdOf<I>;
 		return drawn(useThingAs(Interface, workspace, own, read), (held) =>
 			createElement(View, {
-				key: targetKey({ kind: "thing", workspace, thing: own }),
 				workspace,
 				thing: own,
 				held,
