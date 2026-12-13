@@ -55,19 +55,22 @@ describe("powershell resolution", () => {
 		await operations.exec("1", process.cwd(), { onData: () => {} }).catch(() => {});
 	};
 
-	it("looks PowerShell up once per operations instance while it exists", async () => {
-		// Any existing file works: the command fails, the lookup count is what matters.
-		shellOverride.path = process.execPath;
-		const operations = createLocalPowerShellOperations();
-		await execIgnoringFailure(operations);
-		await execIgnoringFailure(operations);
-		expect(shellOverride.lookups).toBe(1);
+	it.runIf(process.platform === "win32")(
+		"looks PowerShell up once per operations instance while it exists",
+		async () => {
+			// Any existing file works: the command fails, the lookup count is what matters.
+			shellOverride.path = process.execPath;
+			const operations = createLocalPowerShellOperations();
+			await execIgnoringFailure(operations);
+			await execIgnoringFailure(operations);
+			expect(shellOverride.lookups).toBe(1);
 
-		await execIgnoringFailure(createLocalPowerShellOperations());
-		expect(shellOverride.lookups).toBe(2);
-	});
+			await execIgnoringFailure(createLocalPowerShellOperations());
+			expect(shellOverride.lookups).toBe(2);
+		},
+	);
 
-	it("looks PowerShell up again when the one found is gone", async () => {
+	it.runIf(process.platform === "win32")("looks PowerShell up again when the one found is gone", async () => {
 		shellOverride.path = win32.join("Z:\\pi-missing", "pwsh.exe");
 		const operations = createLocalPowerShellOperations();
 		await execIgnoringFailure(operations);

@@ -196,11 +196,14 @@ export function getShellConfig(customShellPath?: string): ShellConfig {
 }
 
 /**
- * Wrap a shell lookup so it runs again only when the shell it found is gone. A lookup may start `where` or `which`
- * synchronously (~100 to 250 ms on Windows); checking the found file is one access() call, as `/bin/bash` is checked.
- * A failed lookup throws and is not kept.
+ * On Windows, wrap a shell lookup so it runs again only when the shell it found is gone; elsewhere return it
+ * unchanged. A Windows lookup may start `where.exe` and `git` synchronously (~100 to 250 ms); checking the found
+ * file is one access() call (~50 us), which also accepts Store (MSIX) app execution aliases such as
+ * `WindowsApps\Microsoft.PowerShell_8wekyb3d8bbwe\pwsh.exe`. A failed lookup throws and is not kept.
  */
 export function cacheShellConfig(resolve: () => ShellConfig): () => ShellConfig {
+	// Unix lookups are already one access() call for /bin/bash; keep them exactly as they are.
+	if (process.platform !== "win32") return resolve;
 	let cached: ShellConfig | undefined;
 	return () => {
 		if (!cached || !shellPathExists(cached.shell)) cached = resolve();
