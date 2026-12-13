@@ -1,8 +1,8 @@
 // Reading the environment of the login shell on the server's machine (`readLoginShell`): the values of some variables
 // as a terminal the person opens would have them, and the startup files that made them (what `env-watch.ts` watches).
-// The shell runs as an interactive login shell (`$SHELL -l -i -c`), else as a login shell (`-l -c`), started with the
-// server's environment (nothing is written to it), its input closed, killed after five seconds; it prints a marker
-// then `env -0`. zsh traces the files it sources (`SOURCE_TRACE`), bash every command with its file (`-x`,
+// The shell runs as an interactive login shell (`$SHELL -l -i -c`), else as a login shell (`-l -c`), started with a
+// minimal environment (`loginShellEnv`: what a terminal starts its shell with, so a variable exported where the server
+// was started masks no startup file's), its input closed, killed after five seconds; it prints a marker then `env -0`. zsh traces the files it sources (`SOURCE_TRACE`), bash every command with its file (`-x`,
 // `BASH_SOURCE`); fish's files are known. Its output holds every secret of the
 // person's environment, the trace too (bash's shows each command expanded): both are parsed in memory, only the
 // variables asked for kept, and nothing of them is logged, thrown or kept. nushell is not read. Windows has no login
@@ -74,15 +74,35 @@ export async function readLoginShell(names: ReadonlySet<string>, setup: ShellSet
 	return { kind: "shell", values, files: [...new Set([...traced, ...known.files])], folders: known.folders };
 }
 
-/** The machine the server runs on: the person's shell (`$SHELL`, else their account's, else `/bin/sh`). */
+/**
+ * The machine the server runs on: the person's shell (`$SHELL`, else their account's, else `/bin/sh`), started with
+ * `loginShellEnv` of the server's environment; Windows' registry read with all of it (`%VAR%` falls back to it).
+ */
 export function systemShellSetup(): ShellSetup {
 	return {
 		platform: process.platform,
 		shell: process.env.SHELL || accountShell() || "/bin/sh",
 		home: homedir(),
-		env: process.env,
+		env: process.platform === "win32" ? process.env : loginShellEnv(process.env),
 		run: runShell,
 	};
+}
+
+/** The variables a login shell starts with, as a terminal starts it: those of `env` that are set, nothing else. */
+const LOGIN_SHELL_VARIABLES = ["HOME", "USER", "LOGNAME", "SHELL", "PATH", "TERM", "LANG", "TMPDIR"] as const;
+
+/**
+ * The environment a login shell is started with: `LOGIN_SHELL_VARIABLES` of `env`, those set. Every other variable of
+ * the server's own environment is left out: one exported where the server started would otherwise reach the startup
+ * files (`${KEY:-…}` keeps it) and stay when its export is removed from them.
+ */
+export function loginShellEnv(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
+	const picked: Record<string, string> = {};
+	for (const name of LOGIN_SHELL_VARIABLES) {
+		const value = env[name];
+		if (value !== undefined) picked[name] = value;
+	}
+	return picked;
 }
 
 /** The shell of the server's OS account, if it has one. */

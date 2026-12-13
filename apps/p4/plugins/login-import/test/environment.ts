@@ -1,8 +1,8 @@
 // A stand-in for the server's machine in the login import's tests: the login import reads the login shell's
 // environment and pi's auth.json in the home, so a test sets the variables it needs (a home in a temporary folder, its
 // keys) with every provider key of the developer's own environment set aside, and `/bin/sh` as the login shell: it
-// starts from the server's environment (the stand-in) and its home has no startup file, so it adds none of the
-// developer's keys. All of it is put back after.
+// starts with the stand-in's home and no other key (a login shell gets a minimal environment), and that home has only
+// the startup files a test writes, so it adds none of the developer's keys. All of it is put back after.
 
 import { BUILT_IN_PROVIDERS } from "@earendil-works/p4/v1/providers";
 import { apiKeyVariables } from "../env-variables.ts";

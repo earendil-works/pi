@@ -1,10 +1,11 @@
 // Reading the login shell's environment (`login-shell-env.ts`): each shell run as it must be (zsh with its source
 // trace, bash with its command trace and trace prompt, an interactive login shell first, a login shell when that
-// fails), only the variables asked for kept and what the startup files print before the marker skipped; the files to
-// watch from zsh's and bash's traces (never a traced command, which holds expanded values; never a pipe under `/proc`
-// or `/dev`, which `source <(…)` traces) and each shell's own, fish's and Linux's session files and folders; nushell
-// not run; Windows' registry, the user's over the system's, with `%VAR%` expanded; and a real `/bin/sh` reading a
-// startup file, killed when it runs too long; a real zsh and bash reading a value from `source <(…)`, watching no pipe.
+// fails; the server's started with a minimal environment, so its own exports mask no startup file), only the variables
+// asked for kept and what the startup files print before the marker skipped; the files to watch from zsh's and bash's
+// traces (never a traced command, which holds expanded values; never a pipe under `/proc` or `/dev`, which `source
+// <(…)` traces) and each shell's own, fish's and Linux's session files and folders; nushell not run;
+// Windows' registry, the user's over the system's, with `%VAR%` expanded; and a real `/bin/sh` reading a startup file,
+// killed when it runs too long; a real zsh and bash reading a value from `source <(…)`, watching no pipe.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -14,6 +15,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	bashSourced,
+	loginShellEnv,
 	parseRegistry,
 	type RunShell,
 	readLoginShell,
@@ -21,6 +23,7 @@ import {
 	runShell,
 	type ShellOutput,
 	type ShellSetup,
+	systemShellSetup,
 	zshSourced,
 } from "../login-shell-env.ts";
 
@@ -141,6 +144,32 @@ describe("a login shell's read", () => {
 			shell: "nu",
 		});
 		assert.equal(shell.runs.length, 0);
+	});
+});
+
+describe("the shell's environment", () => {
+	it("is HOME, USER, LOGNAME, SHELL, PATH, TERM, LANG and TMPDIR, those set, nothing else of the server's", () => {
+		assert.deepEqual(
+			loginShellEnv({
+				HOME: "/Users/ann",
+				USER: "ann",
+				SHELL: "/bin/zsh",
+				PATH: "/usr/bin",
+				LANG: "de_DE.UTF-8",
+				TMPDIR: "/tmp/ann",
+				OPENAI_API_KEY: "sk-server",
+				ZDOTDIR: "/Users/ann/.zsh",
+				TERM: undefined,
+			}),
+			{
+				HOME: "/Users/ann",
+				USER: "ann",
+				SHELL: "/bin/zsh",
+				PATH: "/usr/bin",
+				LANG: "de_DE.UTF-8",
+				TMPDIR: "/tmp/ann",
+			},
+		);
 	});
 });
 
@@ -299,6 +328,29 @@ describe("on this machine", { skip: process.platform === "win32" }, () => {
 			},
 		);
 	}
+
+	it("starts the server's login shell with a minimal environment: an export where the server started masks no startup file", async () => {
+		const before = { HOME: process.env.HOME, SHELL: process.env.SHELL, OPENAI_API_KEY: process.env.OPENAI_API_KEY };
+		Object.assign(process.env, { HOME: home, SHELL: "/bin/sh", OPENAI_API_KEY: "sk-inherited" });
+		try {
+			const setup = systemShellSetup();
+			assert.deepEqual(Object.keys(setup.env).toSorted(), Object.keys(loginShellEnv(process.env)).toSorted());
+			// biome-ignore lint/suspicious/noTemplateCurlyInString: the shell expands it, not JavaScript.
+			await writeFile(join(home, ".profile"), 'export OPENAI_API_KEY="${OPENAI_API_KEY:-sk-profile}"\n');
+			const read = await readLoginShell(ASKED, setup);
+			assert.ok(read.kind === "shell");
+			assert.equal(read.values.get("OPENAI_API_KEY"), "sk-profile", "the startup file's value, not the server's");
+			await writeFile(join(home, ".profile"), "\n");
+			const removed = await readLoginShell(ASKED, systemShellSetup());
+			assert.ok(removed.kind === "shell");
+			assert.equal(removed.values.has("OPENAI_API_KEY"), false, "the export removed, the variable is gone");
+		} finally {
+			for (const [name, value] of Object.entries(before)) {
+				if (value === undefined) delete process.env[name];
+				else process.env[name] = value;
+			}
+		}
+	});
 
 	it("kills a shell that runs too long, with a fixed text", async () => {
 		const slow = join(home, "slow.sh");
