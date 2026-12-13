@@ -178,13 +178,14 @@ async function completed(
 		};
 	});
 	// First in a folder just entered (nothing typed after its `/`), so Enter mentions it; else last, below the entries
-	// the typed start names.
+	// the typed start names. Typed as the query is, when it names the folder itself: a share's root typed without its
+	// last separator (`\\server\share`) becomes a chip at Space or Send, not only once its `\` is typed.
 	const label = folderLabel(stepLabel(found.folder, step.typed, start, homeFolder));
 	items.push({
 		key: fileKey({ machine, path: found.folder }),
 		subject: { machine, path: found.folder },
 		label,
-		...typedAs(step.typed, label),
+		...typedAs(step.prefix === "" ? query : step.typed, label),
 		hint: mentionFolder,
 		icon: FolderIcon,
 		score: step.prefix === "" ? found.entries.length + 1 : 0,

@@ -83,6 +83,18 @@ describe("a search's items", () => {
 	});
 });
 
+describe("a share's root typed without its last separator", () => {
+	// Astra B, ERNDL-1769 round 2: its row was typed `\\server\share\`, so the text as typed named no chip at Space.
+	it("names the share's folder row by the text as typed", async () => {
+		const stand = files({ home: async () => "C:\\Users\\anna" });
+		const search = fileSearch(stand.files, MACHINE, WORK, homeLookup(stand.files), "Mention this folder");
+		for (const typed of ["\\\\server\\share", "\\\\server/share", "\\\\server\\share\\"]) {
+			const row = (await search(typed, context)).find(({ subject }) => subject.path === "\\\\server\\share\\");
+			assert.equal(row?.typed ?? row?.label, typed, typed);
+		}
+	});
+});
+
 describe("a folder named with a space", () => {
 	// Opus and Astra: going into `My Notes` wrote `@./My Notes/`, which the `@` match ends at, so the list closed.
 	it("is mentioned, not gone into; a plain folder is gone into", async () => {
