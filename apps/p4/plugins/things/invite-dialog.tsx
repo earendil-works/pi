@@ -50,6 +50,8 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { INFO, useWorkspaceInfo } from "./workspace-info.ts";
+import { useKindsData } from "./kinds-data.ts";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./invite.module.css";
 import { previewLines } from "./invite-preview.ts";
@@ -99,9 +101,9 @@ export function Invite({
 	const { t } = useMessages(page);
 	const names = useNames();
 	const { sheet, open } = useDialog(onClose);
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	const share = withTicks(held.kind === "ready" ? held.ref : undefined, "share");
+	const held = useWorkspace(workspace, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
+	const share = (held.kind === "ready" ? held.held.can.share : undefined);
 	const targets = useTargets(workspace);
 	const [note, setNote] = useState("");
 	const [role, setRole] = useState<Rung>(initialRole);
@@ -428,7 +430,7 @@ function Preview({
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const names = useNames();
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
+	const kinds = useKindsData(["kinds"])?.kinds;
 	const listed = useThings(workspace);
 	const rows = listed.kind === "ready" ? listed.rows : undefined;
 	const previewed = usePreviewed(share, role, target, group);

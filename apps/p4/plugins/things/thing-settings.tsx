@@ -62,6 +62,8 @@ import {
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { INFO, useWorkspaceInfo } from "./workspace-info.ts";
+import { useKindsData } from "./kinds-data.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { OpensWithRow, useOpensWithChoices, viewOpensWith } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
@@ -261,8 +263,8 @@ function FromLine({
 	const { t } = useMessages(page);
 	const names = useNames();
 	const held = useWorkspace(workspace);
-	const hide = withTicks(held.kind === "ready" ? held.ref : undefined, "hide");
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
+	const hide = (held.kind === "ready" ? held.held.can.hide : undefined);
+	const kinds = useKindsData(["kinds"])?.kinds;
 	const host = useViewHost();
 	const action = useAction();
 	const [overriding, setOverriding] = useState(false);
@@ -377,8 +379,8 @@ function Manage({
 	const names = useNames();
 	const held = useWorkspace(workspace);
 	const ref = held.kind === "ready" ? held.ref : undefined;
-	const move = withTicks(ref, "move");
-	const rename = withTicks(ref, "rename");
+	const move = ready?.can.move;
+	const rename = ready?.can.rename;
 	const action = useAction();
 	const [open, setOpen] = useState<"move" | "delete" | undefined>(undefined);
 	const target = { kind: "thing", workspace, thing: row.thing } as const;
@@ -462,8 +464,8 @@ function FixedLine({ workspace }: { readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const pages = useRegistry(WorkspacePages);
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const held = useWorkspace(workspace, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	if (info === undefined || pages === undefined) return null;
 	const line = pages.get(info.kind)?.value.fixedLine;
 	return (

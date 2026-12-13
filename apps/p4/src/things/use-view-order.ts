@@ -7,7 +7,7 @@
 // (`useAskedThingHold`). Hooks only, in the base's page code (`/v1/web`).
 
 import type { Contract, KindName, MessageData, TableItem, ThingId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
-import { type Hold, type Target, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
+import { type Hold, type Target, useRegistry } from "@earendil-works/p4/v1/web";
 import { useCallback, useMemo } from "react";
 import { useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";

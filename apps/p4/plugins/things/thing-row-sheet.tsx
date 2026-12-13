@@ -33,6 +33,8 @@ import {
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
+import { INFO, useWorkspaceInfo } from "./workspace-info.ts";
+import { useKindsData } from "./kinds-data.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
@@ -55,10 +57,10 @@ export function ThingRowSheet({
 	const openThing = useOpenThing();
 	const held = useWorkspace(workspace);
 	const ref = held.kind === "ready" ? held.ref : undefined;
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
-	const rename = withTicks(ref, "rename");
-	const move = withTicks(ref, "move");
-	const hide = withTicks(ref, "hide");
+	const kinds = useKindsData(["kinds"])?.kinds;
+	const rename = ready?.can.rename;
+	const move = ready?.can.move;
+	const hide = ready?.can.hide;
 	const action = useAction();
 	const [open, setOpen] = useState<"move" | "delete" | "override" | undefined>(undefined);
 	const name = names.thing(row.kind, row.name);
@@ -218,8 +220,8 @@ function useFixedLine(workspace: WorkspaceId): string {
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const pages = useRegistry(WorkspacePages);
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const held = useWorkspace(workspace, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	const line = info === undefined ? undefined : pages?.get(info.kind)?.value.fixedLine;
 	return line === undefined ? t("fixedLine") : text(line);
 }

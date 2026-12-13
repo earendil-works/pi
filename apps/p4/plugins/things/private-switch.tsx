@@ -14,6 +14,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
+import { useWorkspaceInfo } from "./workspace-info.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
 import { usePartyLabel, usePartyMark } from "./party-label.ts";
