@@ -1880,6 +1880,7 @@ export class World {
 	/** Stops group view `view`. */
 	#detachGroup(view: GroupView): void {
 		if (!this.#groupViews.delete(view)) return;
+		this.#release(callerKeyOf(view.caller));
 		this.#unindexGroupView(view);
 	}
 
