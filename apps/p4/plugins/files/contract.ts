@@ -17,7 +17,6 @@ import {
 	bool,
 	type EpochMs,
 	FolderPath,
-	FULL_PATH_PATTERN,
 	int,
 	listOf,
 	lit,
@@ -31,6 +30,7 @@ import {
 	Server,
 	type Static,
 	str,
+	TypedPath,
 	union,
 	WorkspaceId,
 	whileFollowed,
@@ -41,8 +41,8 @@ import { filesPlugin } from "./plugin.ts";
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
 
-/** A full path on a machine in its system's spelling (`FolderPath`'s), a file's or a folder's, checked at the wire. */
-export const FilePath = str({ min: 1, max: 4096, pattern: FULL_PATH_PATTERN });
+/** A full path on a machine as typed (`TypedPath`: either system's spelling), a file's or a folder's. */
+export const FilePath = TypedPath;
 
 /**
  * A name of an entry in a folder: no `/`, `\\` or NUL, never `.` or `..` (what the routes' addresses take as a name),
