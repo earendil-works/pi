@@ -33,7 +33,7 @@ export function MakeGroup({ workspace, onClose }: { readonly workspace: Workspac
 	const host = useViewHost();
 	const { sheet, open } = useDialog(onClose);
 	const held = useWorkspace(workspace);
-	const share = withTicks(held.kind === "ready" ? held.ref : undefined, "share");
+	const share = (held.kind === "ready" ? held.held.can.share : undefined);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	const names = useNames();
 	const place = info === undefined ? "" : names.place(info.kind, info.name);
