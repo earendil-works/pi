@@ -113,7 +113,8 @@ export function useAreaMoves(
 	// (its move may wait behind a traversal of the history owner's): that view's own piece moves meanwhile (a press, then
 	// a button's replace in it) go to the route, composing with the move. Only those: the focus the actions compare a
 	// new choice with is the route's, so a move dropped (the person's Back) or refused never keeps the next choice from
-	// being made.
+	// being made. The limit: the page isn't told of a refused write, so after the browser refuses a press's move the
+	// pressed view stays pending, and its own later replace (without a press) can still take the address.
 	const screen = useScreenId();
 	const latest = useRef<Latest>({
 		grid,
