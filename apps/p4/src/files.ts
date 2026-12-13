@@ -387,13 +387,14 @@ async function madeOwnDir(path: string): Promise<string> {
 
 /**
  * Warns when the data directory `dataDir` is outside the user's profile (`%USERPROFILE%`, Node's `homedir()`): Windows
- * may let other users read a directory elsewhere, the keys that prove its channels' holders included (`local-pipe.ts`).
+ * may let other users read a directory elsewhere, the keys that prove its channels' holders included (`local-pipe.ts`),
+ * and the folders beside it, the built-in key vault's key folder among them (the secrets plugin's `file-vault.ts`).
  */
 async function warnOutsideProfile(dataDir: string): Promise<void> {
 	const profile = await realpath(homedir());
 	if (insideFolder(dataDir, profile)) return;
 	console.error(
-		`p4: the data directory ${dataDir} is outside your profile (${profile}); Windows may let other users read it, the keys that prove this Pi's server included; keep it in your profile, or restrict it yourself (icacls)`,
+		`p4: the data directory ${dataDir} is outside your profile (${profile}); Windows may let other users read it, the keys that prove this Pi's server and the key of its saved values beside it included; keep it in your profile, or restrict it yourself (icacls)`,
 	);
 }
 

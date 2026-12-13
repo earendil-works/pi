@@ -124,11 +124,12 @@ const PINNED_DIRS = "P4_PI_DIRS";
 
 /**
  * What every command says on Windows first. Its words "p4 on Windows is in progress (ERNDL-1059)" are in every refusal
- * of what Windows does not have yet (the ssh plugin's SSH hosts, the secrets plugin's built-in key vault), so a search
- * for them finds all of it.
+ * of what Windows does not have yet (the ssh plugin's SSH hosts), so a search for them finds all of it. The built-in
+ * key vault works there, its key protected only by the profile's access list (`WINDOWS_KEY_FILES` in the secrets
+ * plugin's `file-vault.ts`), which this warning says.
  */
 const WINDOWS_IN_PROGRESS =
-	"p4: p4 on Windows is in progress (ERNDL-1059): a stop that has to kill ends each process at once, with no clean close, and SSH hosts and the built-in key vault (saved values) aren't available yet";
+	"p4: p4 on Windows is in progress (ERNDL-1059): a stop that has to kill ends each process at once, with no clean close, SSH hosts aren't available yet, and the built-in key vault keeps its key unencrypted beside the data directory, protected only by your profile's access list";
 
 /** The command line's flags. */
 type Flags = {
