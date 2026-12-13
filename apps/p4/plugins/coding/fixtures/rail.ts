@@ -486,7 +486,7 @@ function fixture(state: State): RailFixture {
 		actions: state.actions ?? [],
 		apps: FIXTURE_APPS,
 		appTitle: (title) => title.key,
-		href: fixtureHref,
+		links: { href: fixtureHref, open: record("open"), replace: record("open") },
 		source,
 		act,
 	} satisfies Partial<RailInputs>;

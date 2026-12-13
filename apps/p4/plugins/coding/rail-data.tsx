@@ -111,7 +111,7 @@ export function useRailModel(
 					? focus.thing
 					: undefined;
 	const menus = useMemo(
-		() => railMenusOf({ root, choice, rows, actions, apps, appTitle, href: links.href, source: FRAME_LEVELS, act }),
+		() => railMenusOf({ root, choice, rows, actions, apps, appTitle, links, source: FRAME_LEVELS, act }),
 		[root, choice, rows, actions, apps, appTitle, links, act],
 	);
 	return useMemo(
@@ -130,7 +130,7 @@ export function useRailModel(
 				switches,
 				expanded,
 				selected,
-				href: links.href,
+				links,
 				source: FRAME_LEVELS,
 				act,
 				menus,

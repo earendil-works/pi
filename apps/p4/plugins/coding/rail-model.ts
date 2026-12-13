@@ -146,8 +146,8 @@ export type RailInputs = {
 	readonly switches: RailSwitches;
 	readonly expanded: (workspace: WorkspaceId) => boolean;
 	readonly selected: WorkspaceId | ThingId | undefined;
-	/** A link's `href` to a target from the app drawing the rail (`useLinks().href`). */
-	readonly href: Links["href"];
+	/** Links and moves from the app drawing the rail (`useLinks()`): rows' links, and what plugin actions get. */
+	readonly links: Links;
 	readonly source: LevelSource;
 	readonly act: RailActs;
 	/** The rows' menus over these inputs (`railMenusOf`). */
@@ -213,7 +213,7 @@ export type RailMenus = {
 /** What the menus are computed from: the part of the model's inputs a menu reads. */
 export type MenuInputs = Pick<
 	RailInputs,
-	"root" | "choice" | "rows" | "actions" | "apps" | "appTitle" | "href" | "source" | "act"
+	"root" | "choice" | "rows" | "actions" | "apps" | "appTitle" | "links" | "source" | "act"
 >;
 
 /** The rows' menus over `inputs` (see `RailMenus`). */
@@ -350,7 +350,7 @@ export function railModelOf(inputs: RailInputs): RailModel {
 			(row.workspaceKind !== SessionWorkspace.name || showThings),
 		holdsOwn,
 		look: (row) => lookOf(row, inputs),
-		linkOf: (row) => inputs.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS : undefined),
+		linkOf: (row) => inputs.links.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS : undefined),
 		opensIn: (row, own) => {
 			const app = holdsOwn(row) ? ownApp(own?.opensWith ?? null, inputs) : undefined;
 			return app === undefined ? undefined : appOf(app, inputs);
@@ -360,7 +360,7 @@ export function railModelOf(inputs: RailInputs): RailModel {
 		newIn: (row, own) => holdsOwn(row) && (own?.makes.length ?? 0) > 0,
 		settingsOf: (row) =>
 			row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name
-				? inputs.href(targetOf(row), SETTINGS)
+				? inputs.links.href(targetOf(row), SETTINGS)
 				: undefined,
 	};
 }
@@ -538,7 +538,7 @@ function menuOf(row: RailRow, { own, parent }: MenuLevels, inputs: MenuInputs): 
 	// An inert row is a way through to the reader's places: named, nothing to do on it.
 	if (row.kind === "workspace" && row.presence.kind === "inert") return NO_ITEMS;
 	const target = targetOf(row);
-	const href = inputs.href(target, row.kind === "thing" && !row.letIn ? SETTINGS : undefined);
+	const href = inputs.links.href(target, row.kind === "thing" && !row.letIn ? SETTINGS : undefined);
 	const base: MenuItem[] = [];
 	let remove: MenuItem | undefined;
 	const removeItem = (call: (ctx: Context) => Promise<unknown>): MenuItem => ({
@@ -691,7 +691,7 @@ function menuOf(row: RailRow, { own, parent }: MenuLevels, inputs: MenuInputs): 
 				icon: action.Icon,
 				danger: false,
 				kind: "run",
-				run: (ctx) => action.run(row, ctx),
+				run: (ctx) => action.run(row, ctx, inputs.links),
 			}),
 		);
 	return { kind: "ready", items: [...base, ...plugin, ...(remove === undefined ? [] : [remove])] };
