@@ -101,8 +101,9 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   `storage_failed` closes the server, which exits non-zero; the supervisor starts it again.
 - **Stalls:** `p4 server` checks its event loop every second (`watchStalls`, `src/stall-watch.ts`) and logs "the event
   loop was blocked for N s" when a check runs 5 s or more late (a long synchronous handler, a GC over a heap swapped
-  out on a loaded machine). Its own heartbeat counts such a pause as no silence; the peers of its links do not, and
-  close them past 30 s: the log says why a worker or a page lost its link.
+  out on a loaded machine; measured on the monotonic clock). Its own heartbeat counts such a pause as no silence; the
+  peers of its links do not: its pages close their links past 30 s of it, its session workers past 5 minutes
+  (`SERVER_SILENCE_MS`, below). The log says why a page or a worker lost its link.
 - **A restart server code asks for** (`ServerRuntime.restart()`): the server closes and exits `RESTART_EXIT` (75); the
   supervisor starts it again at once, logged "the server restarts", no crash's wait. A foreground `p4 server` only
   stops: `ServerRuntime.supervised` says which (the server has its supervisor's IPC channel), and the owner's Restart on
