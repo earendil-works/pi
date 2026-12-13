@@ -36,7 +36,7 @@ import {
 	usePeople,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, createElement, useMemo, useState } from "react";
+import { type ComponentType, createElement, memo, useMemo, useState } from "react";
 import { AddPeople } from "./add-people.tsx";
 import { ErrorLine } from "./error-line.tsx";
 import { useFromText } from "./from-label.tsx";
@@ -54,9 +54,10 @@ import { useWorkspaceInfo } from "./workspace-info.ts";
 
 /**
  * Thing `thing`'s Share at `workspace`, or the workspace's own without `thing`, as rows (see the file's head): a Share
- * holder's actions and a workspace's Private switch first, then the parties' one list, then the open links.
+ * holder's actions and a workspace's Private switch first, then the parties' one list, then the open links. A memo part:
+ * a page drawing it renders it again only when its props change.
  */
-export function ShareRows({
+export const ShareRows = memo(function ShareRows({
 	workspace,
 	thing,
 	here,
@@ -179,7 +180,7 @@ export function ShareRows({
 			)}
 		</>
 	);
-}
+});
 
 /** Past this many parties, a filter by name above their list. */
 const FILTER_FROM = 8;
