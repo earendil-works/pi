@@ -720,9 +720,8 @@ extension OnScreen {
 				try await standIn(model, window, pi) {
 					let values = try await standInValues(model)
 					#expect(values["insetTop"]?.hasSuffix("px") == true && values["insetTop"] != "0px", "\(values)")
-					#expect(
-						values["titlebarWidth"]?.hasSuffix("px") == true && values["titlebarWidth"] != "0px",
-						"\(values)")
+					// The app gives the area's right inset: the width follows the viewport (safe-areas.ts).
+					#expect(values["titlebarWidth"]?.hasPrefix("calc(100vw - ") == true, "\(values)")
 				}
 			}
 		}
@@ -1358,9 +1357,10 @@ extension OnScreen {
 					)
 					try await until("the restored page is shown") { model.state.isShown }
 					let width = try #require(current)
+					// The stand-in's bar is the titlebar area's width (its `--titlebar-area-width`).
 					#expect(
-						try await standInValues(model)["titlebarWidth"]
-							== "\(width.formatted(.number.grouping(.never)))px")
+						try await model.page.callJavaScript(
+							"return document.querySelector('.bar').getBoundingClientRect().width") as? Double == width)
 				}
 			}
 		}

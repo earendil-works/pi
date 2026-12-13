@@ -2610,6 +2610,7 @@
 	var Values = obj2({
 		insets: obj2({ top: Length, right: Length, bottom: Length, left: Length }),
 		titlebarArea: Rect,
+		titlebarAreaInsetRight: opt(Length),
 		regions: arr2(obj2({ id: str2({ min: 1, max: 64 }), x: Length, y: Length, width: Length, height: Length }), {
 			max: 16,
 		}),
@@ -2755,18 +2756,23 @@
 
 	// plugins/host-bridge/safe-areas.ts
 	var PROPERTIES = [
-		["--safe-area-inset-top", (values) => values.insets.top],
-		["--safe-area-inset-right", (values) => values.insets.right],
-		["--safe-area-inset-bottom", (values) => values.insets.bottom],
-		["--safe-area-inset-left", (values) => values.insets.left],
-		["--titlebar-area-x", (values) => values.titlebarArea.x],
-		["--titlebar-area-y", (values) => values.titlebarArea.y],
-		["--titlebar-area-width", (values) => values.titlebarArea.width],
-		["--titlebar-area-height", (values) => values.titlebarArea.height],
+		["--safe-area-inset-top", (values) => `${values.insets.top}px`],
+		["--safe-area-inset-right", (values) => `${values.insets.right}px`],
+		["--safe-area-inset-bottom", (values) => `${values.insets.bottom}px`],
+		["--safe-area-inset-left", (values) => `${values.insets.left}px`],
+		["--titlebar-area-x", (values) => `${values.titlebarArea.x}px`],
+		["--titlebar-area-y", (values) => `${values.titlebarArea.y}px`],
+		["--titlebar-area-width", titlebarAreaWidth],
+		["--titlebar-area-height", (values) => `${values.titlebarArea.height}px`],
 	];
 	function applySafeAreas(values) {
 		const style = document.documentElement.style;
-		for (const [name, value] of PROPERTIES) style.setProperty(name, `${value(values)}px`);
+		for (const [name, value] of PROPERTIES) style.setProperty(name, value(values));
+	}
+	function titlebarAreaWidth(values) {
+		const area = values.titlebarArea;
+		if (values.titlebarAreaInsetRight === void 0) return `${area.width}px`;
+		return `calc(100vw - ${area.x}px - ${values.titlebarAreaInsetRight}px)`;
 	}
 
 	// plugins/host-bridge/signed-in.ts

@@ -35,12 +35,15 @@ export type Point = Static<typeof Point>;
 /**
  * What the host gives the page (`README.md`, "Values"), modelled on Apple's safe areas: `insets`, the distance from
  * each edge that full-width content and UI keep out of; `titlebarArea` (Window Controls Overlay), the usable span of
- * the top bar beside the host's controls (height 0: none); `regions`, the unusable areas, each host control's
- * rectangle by id (where, never what); `linkBase` (Radius only), where a link the person opens outside the page goes.
+ * the top bar beside the host's controls (height 0: none); `titlebarAreaInsetRight`, the distance from the titlebar
+ * area's right edge to the viewport's (optional: it stays put while a window resizes, `README.md`, "Values");
+ * `regions`, the unusable areas, each host control's rectangle by id (where, never what); `linkBase` (Radius only),
+ * where a link the person opens outside the page goes.
  */
 export const Values = obj({
 	insets: obj({ top: Length, right: Length, bottom: Length, left: Length }),
 	titlebarArea: Rect,
+	titlebarAreaInsetRight: opt(Length),
 	regions: arr(obj({ id: str({ min: 1, max: 64 }), x: Length, y: Length, width: Length, height: Length }), {
 		max: 16,
 	}),

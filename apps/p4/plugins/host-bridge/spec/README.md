@@ -34,6 +34,9 @@ its schemas, `conformance.ts` its cases, and `fixture/` the pages hosts test aga
 - `insets`: the distance from each edge that full-width content keeps out of.
 - `titlebarArea`: the usable span of the top bar beside the host's controls (the Window Controls Overlay's); height 0:
   none.
+- `titlebarAreaInsetRight` (optional): the distance from the titlebar area's right edge to the viewport's. Unlike
+  the area's width it stays put while a window resizes, so the page can follow a resize without new values: a host
+  that gives it spares the page a restyle of every element on each frame.
 - `regions`: each host control's rectangle by id (where, never what), at most 16, the ids unique within a message.
 - `linkBase` (Radius only): where a link to the Pi's own page goes outside the page. The page takes it only as an
   absolute http(s) URL on the origin of the host's message, without a query or fragment. Its links' `href`s are under
@@ -41,7 +44,8 @@ its schemas, `conformance.ts` its cases, and `fixture/` the pages hosts test aga
   the route after the base, and the frame never loads the host's page.
 
 The page sets them as CSS custom properties on `:root`: `--safe-area-inset-{top,right,bottom,left}` and
-`--titlebar-area-{x,y,width,height}`.
+`--titlebar-area-{x,y,width,height}`. With `titlebarAreaInsetRight` the width is `calc(100vw - x - inset)`: its text
+stays the same while the window resizes, so only the elements using it follow.
 
 ## The handshake
 
