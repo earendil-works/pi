@@ -123,9 +123,9 @@ export class EnvWatch {
 	/** A watched folder went: the next comparison reads again whatever the stamps say. */
 	#retrace = false;
 	/**
-	 * The last read was a read again, for a file that changed while the shell ran or one watched for the first time: one
-	 * more such read reads nothing, as a startup that writes one of its own files (fish's `set -U`, zsh's `compinit`)
-	 * changes it at every read.
+	 * The last read was a read again, for a file that changed while the shell ran or one watched for the first time:
+	 * one more such read reads nothing, as a startup that writes one of its own files (fish's `set -U`, zsh's
+	 * `compinit`) changes it at every read.
 	 */
 	#rereadForChange = false;
 	#busy = false;
@@ -184,11 +184,11 @@ export class EnvWatch {
 	}
 
 	/**
-	 * One read: watches what it named, then tells what changed. A file of the last read that changed while the shell ran
-	 * (its stamp before the read differs from the one after) reads again: the shell may have read it before the change;
-	 * so does a file watched for the first time (the first read's every file), whose stamp came after the shell read it.
-	 * Never twice in a row: a startup that writes a watched file itself would read for good. The stamps after the second
-	 * read hold the startup's own write, so a change after it still reads again through its event.
+	 * One read: watches what it named, then tells what changed. A file of the last read that changed while the shell
+	 * ran (its stamp before the read differs from the one after) reads again: the shell may have read it before the
+	 * change; so does a file watched for the first time (the first read's every file), whose stamp came after the shell
+	 * read it. Never twice in a row: a startup that writes a watched file itself would read for good. The stamps after
+	 * the second read hold the startup's own write, so a change after it still reads again through its event.
 	 */
 	async #readOnce(): Promise<void> {
 		const names = this.#names;
@@ -226,8 +226,8 @@ export class EnvWatch {
 				const changed = [...before].some(
 					([path, stamp]) => this.#stamps.has(path) && this.#stamps.get(path) !== stamp,
 				);
-				// A path first watched now was read by the shell before its stamp: changed in between, the stamp holds the
-				// new content and the read the old value, so one read against these stamps verifies it.
+				// A path first watched now was read by the shell before its stamp: changed in between, the stamp holds
+				// the new content and the read the old value, so one read against these stamps verifies it.
 				const discovered = [...this.#stamps.keys()].some((path) => !before.has(path));
 				const again = (changed || discovered) && !this.#rereadForChange;
 				this.#rereadForChange = again;
@@ -244,8 +244,8 @@ export class EnvWatch {
 	}
 
 	/**
-	 * After an event: watches the last read's files again (a link's new target, a folder made or gone), then reads again
-	 * when a path's stamp differs from the last read's, or a watched folder went.
+	 * After an event: watches the last read's files again (a link's new target, a folder made or gone), then reads
+	 * again when a path's stamp differs from the last read's, or a watched folder went.
 	 */
 	async #compareOnce(): Promise<void> {
 		if (this.#traced === undefined) return;
@@ -264,9 +264,9 @@ export class EnvWatch {
 	}
 
 	/**
-	 * Watches `files` (through their folders, each link's target's too) and `folders` (every entry, and their parent for
-	 * the folder itself), a missing folder through its nearest existing parent; keeps the watches it has, closes those no
-	 * longer wanted, and stamps every path.
+	 * Watches `files` (through their folders, each link's target's too) and `folders` (every entry, and their parent
+	 * for the folder itself), a missing folder through its nearest existing parent; keeps the watches it has, closes
+	 * those no longer wanted, and stamps every path.
 	 */
 	async #watch(files: readonly string[], folders: readonly string[]): Promise<WatchResult> {
 		const wanted = new Map<string, Set<string> | undefined>();
@@ -326,8 +326,8 @@ export class EnvWatch {
 	}
 
 	/**
-	 * Watches each of `files` itself where the platform asks (`watchFile`), keeping those it has and closing the rest. A
-	 * change of one closes its watch (an editor's save by rename leaves it on the old file) and settles into a
+	 * Watches each of `files` itself where the platform asks (`watchFile`), keeping those it has and closing the rest.
+	 * A change of one closes its watch (an editor's save by rename leaves it on the old file) and settles into a
 	 * comparison, whose watch starts it again.
 	 */
 	#watchFiles(files: ReadonlySet<string>): void {
@@ -468,7 +468,7 @@ export function systemWatchDeps(setup: ShellSetup = systemShellSetup()): WatchDe
 			}
 		},
 		timers,
-		log: (line) => console.info(`${new Date().toISOString()} ${line}`),
+		log: (line) => console.info(line),
 	};
 }
 

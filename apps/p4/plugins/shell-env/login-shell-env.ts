@@ -314,7 +314,8 @@ export function bashSourced(stderr: string, home: string): string[] {
 /**
  * The startup files and folders of shell kind `kind` that are watched whether or not this read sourced them (one made
  * later counts too): zsh's and bash's own, fish's (it has no trace), `sh`'s profile. Linux's `/etc/environment` and
- * `environment.d` are not: PAM and systemd read them at login, a login shell doesn't, so a change there changes no read.
+ * `environment.d` are not: PAM and systemd read them at login, a login shell doesn't, so a change there changes no
+ * read.
  */
 function knownFiles(
 	kind: Exclude<ShellKind, "nu">,
@@ -375,8 +376,8 @@ async function readRegistry(names: ReadonlySet<string>, setup: ShellSetup): Prom
 				throw new Error("shell-env: the registry could not be read");
 			}
 			if (output.code === 0) return parseRegistry(output.stdout.toString("utf8"));
-			// A key that is not there (none for the user yet) holds no variable. reg says so in English only: on another
-			// language's Windows such a key fails the read, as any other failure does.
+			// A key that is not there (none for the user yet) holds no variable. reg says so in English only: on
+			// another language's Windows such a key fails the read, as any other failure does.
 			if (/unable to find/i.test(output.stderr.toString("utf8"))) return new Map<string, RegistryValue>();
 			throw new Error("shell-env: the registry could not be read");
 		}),
@@ -435,8 +436,8 @@ const READ_TIMEOUT_MS = 5_000;
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
 /**
- * Runs a program as `RunShell` says: in a process group of its own on POSIX, so the timeout kills what its startup files
- * started too.
+ * Runs a program as `RunShell` says: in a process group of its own on POSIX, so the timeout kills what its startup
+ * files started too.
  */
 export const runShell: RunShell = (file, args, { env, cwd }) =>
 	new Promise((resolve, reject) => {

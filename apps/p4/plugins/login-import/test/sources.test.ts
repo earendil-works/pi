@@ -1,9 +1,10 @@
-// Reading the logins where the server runs (`sources.ts`), its machine a stand-in (`environment.ts`: a temporary
-// home, the developer's own keys set aside; the login shell a stand-in read): the login shell's key as pi takes it,
-// asked by pi-ai's names only, named by its variable, then the server's own environment's as a place of their own
-// (another key there too, never as the login shell's), a shell that can't be read giving none, never a proxy's bearer token for Anthropic's; pi's API keys in its auth.json as copies, never a
-// subscription, `$PI_CODING_AGENT_DIR` before `~/.pi/agent` (a leading ~ the home, empty the default), an entry naming
-// only environment variables, a missing file and a malformed one giving nothing.
+// Reading the logins where the server runs (`sources.ts`), its machine a stand-in (`environment.ts`: a temporary home,
+// the developer's own keys set aside; the login shell a stand-in read): the login shell's key as pi takes it, asked by
+// pi-ai's names only, named by its variable, then the server's own environment's as a place of their own (another key
+// there too, never as the login shell's), a shell that can't be read giving none, never a proxy's bearer token for
+// Anthropic's; pi's API keys in its auth.json as copies, never a subscription, `$PI_CODING_AGENT_DIR` before
+// `~/.pi/agent` (a leading ~ the home, empty the default), an entry naming only environment variables, a missing file
+// and a malformed one giving nothing.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";

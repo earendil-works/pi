@@ -3,21 +3,22 @@
 // watched file's event waits for the settle time, compares, and reads again only when a stamp changed, telling only
 // what changed; a file that changed while the shell ran reads again, and so does a read of files watched for the first
 // time (verified against their first stamps), at most once in a row (a startup that writes a watched file itself
-// settles); another file's event in the folder (a history file's, after every command) costs a
-// name compare only; a linked dotfile's target folder is watched too; a file watched itself where the platform asks
-// (macOS) has its watch dropped at a change and started again by the comparison; a folder's watch is kept when a read
-// names more of its files; a missing folder is watched through its nearest existing parent, and watched itself once made; a
-// watched folder that went traces again. Nothing runs on a clock: no interval anywhere in the plugin, no timer or stamp without an event.
-// Failures: a folder's watch that can't start or breaks starts over once (every watch closed, read and watched anew),
-// and a second failure stops following, told once with why, logged in one line (folder and code, never a value); a
-// first read that fails starts over the same way; a shell that is not read stops at once. Windows' registry: a helper
-// starts after the first read, each line it prints reads once, its end starts over once, a second end stops; it is
-// stopped with the watch. Close ends the watches, the helper and the timer, and a read under way tells nothing after it.
-// On this machine, a folder's real watch (`fs.watch`) tells an entry's change, a missing folder as missing, and its
-// folder removed, or made again at its path, as gone (each once the watch is live: on macOS a folder's watch misses what changed before); on
-// macOS a file's own watch tells a change written right after it started, and an editor's replacement by a rename; no
-// file is watched itself elsewhere, nor a folder or a missing file; a folder's stamp is its entries' names (nothing below it read); a pipe's stamp is nothing, never read (a read of one may never end), also one the path became after its
-// check.
+// settles); another file's event in the folder (a history file's, after every command) costs a name compare only; a
+// linked dotfile's target folder is watched too; a file watched itself where the platform asks (macOS) has its watch
+// dropped at a change and started again by the comparison; a folder's watch is kept when a read names more of its
+// files; a missing folder is watched through its nearest existing parent, and watched itself once made; a watched
+// folder that went traces again. Nothing runs on a clock: no interval anywhere in the plugin, no timer or stamp without
+// an event. Failures: a folder's watch that can't start or breaks starts over once (every watch closed, read and
+// watched anew), and a second failure stops following, told once with why, logged in one line (folder and code, never a
+// value); a first read that fails starts over the same way; a shell that is not read stops at once. Windows' registry:
+// a helper starts after the first read, each line it prints reads once, its end starts over once, a second end stops;
+// it is stopped with the watch. Close ends the watches, the helper and the timer, and a read under way tells nothing
+// after it. On this machine, a folder's real watch (`fs.watch`) tells an entry's change, a missing folder as missing,
+// and its folder removed, or made again at its path, as gone (each once the watch is live: on macOS a folder's watch
+// misses what changed before); on macOS a file's own watch tells a change written right after it started, and an
+// editor's replacement by a rename; no file is watched itself elsewhere, nor a folder or a missing file; a folder's
+// stamp is its entries' names (nothing below it read); a pipe's stamp is nothing, never read (a read of one may never
+// end), also one the path became after its check.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

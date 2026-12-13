@@ -1,14 +1,14 @@
 // Following the environment variables model providers' keys come from (`serveEnvFollow`): the providers plugin is the
 // shell environment plugin's follower (`ShellVariableFollowers`, `ShellEnv.follow`) of exactly the variables its rows
 // follow (`ModelProviderStore.variables`, live): a login made from a variable is followed from its commit on, whoever
-// made it; the last login of a variable removed or signed in again stops it. It follows again whenever that set
-// changes and whenever the shell environment object starts anew (`ShellEnv.instance`: a reload of that plugin follows
-// nothing), and then hands each followed variable's last value again, for a login made after it was read. A new value
-// goes to the logins following it (`keyChanged`); one that failed for some login (the vault failed) is tried again a
-// few times, then again at the next change of the followed set; a newer value replaces it. A variable no longer set
-// leaves their keys as they are, said once in the log. Variables whose watch failed are kept in the store
-// (`setNotFollowed`, for the logins' `source`), cleared when a new shell environment object follows them. Values stay in this object's
-// memory and the store, never logged.
+// made it; the last login of a variable removed or signed in again stops it. It follows again whenever that set changes
+// and whenever the shell environment object starts anew (`ShellEnv.instance`: a reload of that plugin follows nothing),
+// and then hands each followed variable's last value again, for a login made after it was read. A new value goes to the
+// logins following it (`keyChanged`); one that failed for some login (the vault failed) is tried again a few times,
+// then again at the next change of the followed set; a newer value replaces it. A variable no longer set leaves their
+// keys as they are, said once in the log. Variables whose watch failed are kept in the store (`setNotFollowed`, for the
+// logins' `source`), cleared when a new shell environment object follows them. Values stay in this object's memory and
+// the store, never logged.
 
 import { type Context, contribute, type FacetHost, type P4Principal, reportError, sleep } from "@earendil-works/p4/v1";
 import { ShellEnv, ShellVariableFollowers } from "@earendil-works/p4/v1/server/shell-env";

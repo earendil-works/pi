@@ -1,10 +1,10 @@
 // Watching Windows' registry for changes to the environment (`startRegistryWatch`): a PowerShell helper, running while
 // something is followed, waits on `RegNotifyChangeKeyValue` for the user's and the system's environment keys (their
-// values, not their subkeys) and prints a fixed line at each change, and "ready" once it waits. It never prints a value:
-// whoever gets a line reads the registry once (`reg query`, `login-shell-env.ts`). The helper also waits on the server's
-// process and ends with it, so none outlives the server; the server stops it when nothing is followed. One that prints
-// nothing for a minute (never armed its waits) is stopped and counts as failed. A program runner
-// is injected (`RunHelper`), so tests start no PowerShell.
+// values, not their subkeys) and prints a fixed line at each change, and "ready" once it waits. It never prints a
+// value: whoever gets a line reads the registry once (`reg query`, `login-shell-env.ts`). The helper also waits on the
+// server's process and ends with it, so none outlives the server; the server stops it when nothing is followed. One
+// that prints nothing for a minute (never armed its waits) is stopped and counts as failed. A program runner is
+// injected (`RunHelper`), so tests start no PowerShell.
 
 import { spawn } from "node:child_process";
 
@@ -37,9 +37,9 @@ export const READY_TIMEOUT_MS = 60_000;
 
 /**
  * The helper, reviewed as it stands: it opens both keys for reading, arms a notification on each (filter 4,
- * `REG_NOTIFY_CHANGE_LAST_SET`: a value set or removed; `watchSubtree` false), prints "ready", then waits for either key
- * or the server's process (`PI_SHELL_ENV_PARENT`); a key's change re-arms it and prints "changed", the server's end ends
- * it. A key that can't be opened or armed ends it with an error. It reads no value and prints nothing else.
+ * `REG_NOTIFY_CHANGE_LAST_SET`: a value set or removed; `watchSubtree` false), prints "ready", then waits for either
+ * key or the server's process (`PI_SHELL_ENV_PARENT`); a key's change re-arms it and prints "changed", the server's end
+ * ends it. A key that can't be opened or armed ends it with an error. It reads no value and prints nothing else.
  */
 export const REGISTRY_WATCH_SCRIPT = `$ErrorActionPreference = 'Stop'
 Add-Type -Namespace PiShellEnv -Name Native -MemberDefinition '[DllImport("advapi32.dll")] public static extern int RegNotifyChangeKeyValue(Microsoft.Win32.SafeHandles.SafeRegistryHandle key, bool watchSubtree, int notifyFilter, Microsoft.Win32.SafeHandles.SafeWaitHandle notifyEvent, bool asynchronous);'

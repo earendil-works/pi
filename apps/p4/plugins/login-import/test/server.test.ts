@@ -2,11 +2,10 @@
 // stand-in (`environment.ts`: a temporary home whose `/bin/sh` startup file exports Anthropic's key, pi's auth.json
 // with OpenAI's key and Anthropic's subscription). The owner finds rows naming where each key was, none carrying a
 // secret, and no subscription; holding a pick makes the owner's finished sign-in of that provider's flow, whose
-// credential is pi-ai's API key found, the login shell's variable's with that variable as its source, one only in
-// the server's own environment a copy; the login made from a variable
-// follows it from its commit on (once the Pi's file vault is seeded): a new value in the startup file replaces its key
-// (the log names the variable, never a value); what `find` read is used once, and gone after a restart; anyone but the
-// owner (a person, a session's agent) is refused.
+// credential is pi-ai's API key found, the login shell's variable's with that variable as its source, one only in the
+// server's own environment a copy; the login made from a variable follows it from its commit on (once the Pi's file
+// vault is seeded): a new value in the startup file replaces its key (the log names the variable, never a value); what
+// `find` read is used once, and gone after a restart; anyone but the owner (a person, a session's agent) is refused.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";

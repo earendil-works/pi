@@ -55,7 +55,7 @@ import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/
 import { ModelProviderTypes } from "./contract.server.ts";
 import { type LoginSource, ModelId, ProviderId, ProviderTypeId, type RequestAuth, SignInMethod } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { DeviceId, ModelProviderStore, type ProviderChange, type ProviderSignIn } from "./own.server.ts";
+import { DeviceId, ModelProviderStore, type ProviderChange, type ProviderSignIn, STORED } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
 import { Turns } from "./turns.ts";
 
@@ -422,7 +422,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							method,
 							status: failedAt > 0 ? ("signInAgain" as const) : ("signedIn" as const),
 							models,
-							source: sourceOf(variable),
+							source: variable === "" ? STORED : { kind: "env" as const, variable },
 						}),
 						// The Secrets token is never read for the many holders of a model provider.
 						reads: ["provider", "providerType", "method", "failedAt", "models", "variable"],
@@ -564,14 +564,6 @@ function unusable(error: unknown): boolean {
 function variableOf(source: LoginSource | undefined): string {
 	return source?.kind === "env" ? source.variable : "";
 }
-
-/** The source of a row whose `variable` column is `variable`. */
-function sourceOf(variable: string): LoginSource {
-	return variable === "" ? STORED : { kind: "env", variable };
-}
-
-/** A credential used as stored. */
-const STORED: LoginSource = { kind: "stored" };
 
 const credentialDecoder = new TextDecoder("utf-8", { fatal: true });
 

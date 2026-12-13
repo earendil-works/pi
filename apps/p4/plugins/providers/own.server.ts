@@ -34,6 +34,9 @@ import {
 } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
 
+/** A credential used as stored: the source of a row with no variable, and of a model provider with no row. */
+export const STORED: LoginSource = { kind: "stored" };
+
 /**
  * A model provider as its many holders read it: its thing, its pi-ai provider, how it signed in, whether its last
  * refresh worked, the ids of its account's models (`null`: all of its provider's), and where its credential comes from.
