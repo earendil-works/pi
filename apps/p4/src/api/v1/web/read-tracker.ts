@@ -3,27 +3,25 @@
 // and `useHeld`, `useThing`, `useWorkspace` over it) answers its ready holds through a `ReadTracker`: a wrapper per
 // answer whose `held.data` is a `Proxy` over the shared data, recording each member got (in render, in an effect or a
 // handler, in a child given `held` or `held.data`) and answering its value as it is; `can` and `plain` are the shared
-// objects. The wrapper is made once per answer (a one-entry cache per hold), so it is new exactly when the answer is,
-// and the array is new exactly when an element is: the identity rule holds per hook call. When the component unmounts
-// (checked a microtask later, so a remount in the same commit checks nothing), and for every component still mounted
-// when the page hides (`pagehide`), each member some ready answer offered and nothing got is reported once per page,
-// component and member (`reportWarning`). The component is named by its registration where the base knows it (a
-// kind's view or Settings part), else by the hook's call site: the first frame of a stack captured at the hook's first
-// render outside the hooks (its file, `use…` functions), formatted only when a warning is reported. A page hold
-// (`pageHold`) is tracked by none: it exists to keep a hold, with its follow set, for the page's life, so the first
-// answer carries what later readers need, and reads members it never renders by design; the base renders it inside
-// `untracked`, whose context turns tracking off for every hook below it. Base page code (`/v1/web`'s holds).
+// objects. The wrapper is made once per answer (kept by the answer, wherever it moves in the list), so it is new
+// exactly when the answer is, and the array is new exactly when an element is: the identity rule holds per hook call.
+// When the component unmounts (checked a microtask later, so a remount in the same commit checks nothing), and for
+// every component still mounted when the page hides (`pagehide`), each member some ready answer offered and nothing
+// got is reported once per page, component and member (`reportWarning`). The component is named by its registration
+// where the base knows it (a kind's view or Settings part), else by the hook's call site: the first frame of a stack
+// captured at the hook's first render outside the hooks (its file, `use…` functions), formatted only when a warning is
+// reported. A page hold (`pageHold`) is tracked by none: it exists to keep a hold, with its follow set, for the page's
+// life, so the first answer carries what later readers need, and reads members it never renders by design; the base
+// renders it inside `untracked`, whose context turns tracking off for every hook below it. Base page code (`/v1/web`'s
+// holds).
 
 import { type ComponentType, createContext, createElement } from "react";
-import { BACKGROUND_CONTEXT, reportWarning } from "../index.ts";
-import { type AnyHeld, registerResource } from "./access.ts";
+import { BACKGROUND_CONTEXT, type Contract, reportWarning } from "../index.ts";
+import { type Read, registerResource } from "./access.ts";
+import type { Hold } from "./held.ts";
 
-/** A hold as the tracker wraps it: a ready one's `held` gets a recording `data`. */
-type AnyHold =
-	| { readonly kind: "loading" }
-	| { readonly kind: "unavailable"; readonly why: string | undefined }
-	| { readonly kind: "failed"; readonly error: string }
-	| { readonly kind: "ready"; readonly held: AnyHeld; readonly connection: "current" | "reconnecting" };
+/** A hold of any contract as the tracker wraps it: a ready one's `held` gets a recording `data`. */
+type AnyHold = Hold<Contract, Read<Contract>>;
 
 const NO_HOLDS: readonly AnyHold[] = [];
 
@@ -40,9 +38,11 @@ export class ReadTracker {
 	readonly #offered = new Set<string>();
 	/** The members something got. */
 	readonly #touched = new Set<string>();
-	/** The answers wrapped last, by position, and their wrappers. */
+	/** The answers wrapped last and their wrappers (the array answered while the answers are the same). */
 	#answers: readonly AnyHold[] = NO_HOLDS;
 	#wrapped: readonly AnyHold[] = NO_HOLDS;
+	/** Each ready answer's wrapper, by the answer: one moved in the list keeps its wrapper. */
+	readonly #wrappers = new WeakMap<AnyHold, AnyHold>();
 	/** How many mounts are live (a remount in one commit unmounts and mounts again). */
 	#mounts = 0;
 	readonly #record: ProxyHandler<object>;
@@ -61,13 +61,13 @@ export class ReadTracker {
 	}
 
 	/**
-	 * `answers` with each ready one wrapped: an answer the same as the one wrapped last at its position keeps its
-	 * wrapper, and the array is the last one while every element is.
+	 * `answers` with each ready one wrapped: an answer wrapped before keeps its wrapper, wherever it is in the list, and
+	 * the array is the last one while every element is.
 	 */
 	wrap<H>(answers: readonly H[]): readonly H[] {
 		const holds = answers as readonly AnyHold[];
 		if (holds === this.#answers) return this.#wrapped as readonly H[];
-		const wrapped = holds.map((hold, at) => (hold === this.#answers[at] ? this.#wrapped[at]! : this.#wrapOne(hold)));
+		const wrapped = holds.map((hold) => this.#wrapOne(hold));
 		const same = wrapped.length === this.#wrapped.length && wrapped.every((hold, at) => hold === this.#wrapped[at]);
 		this.#answers = holds;
 		if (!same) this.#wrapped = wrapped;
@@ -106,14 +106,18 @@ export class ReadTracker {
 		}
 	}
 
-	/** `hold` as this tracker answers it: a ready one with a recording `data`, the rest as they are. */
+	/** `hold` as this tracker answers it: a ready one with a recording `data` (made once per answer), the rest as they are. */
 	#wrapOne(hold: AnyHold): AnyHold {
 		if (hold.kind !== "ready") return hold;
+		const known = this.#wrappers.get(hold);
+		if (known !== undefined) return known;
 		const { data, can, plain } = hold.held;
 		for (const member of Object.keys(data)) this.#offered.add(member);
-		const held: AnyHeld = { data: new Proxy(data, this.#record), can, plain };
+		const held = { data: new Proxy<typeof data>(data, this.#record), can, plain };
 		registerResource(held, hold.held);
-		return { kind: "ready", held, connection: hold.connection };
+		const wrapper: AnyHold = { kind: "ready", held, connection: hold.connection };
+		this.#wrappers.set(hold, wrapper);
+		return wrapper;
 	}
 }
 
