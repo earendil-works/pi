@@ -47,6 +47,7 @@ import {
 	str,
 	type Tx,
 	union,
+	uuidv7,
 } from "@earendil-works/p4/v1";
 import { createModels, ModelsError, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
@@ -502,7 +503,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						const found = await tx.get(device, { slot: PI_SLOT });
 						if (found !== undefined) return found.device;
 						// A new device id, made here once per Pi.
-						const made = crypto.randomUUID() as DeviceId;
+						const made = uuidv7() as DeviceId;
 						tx.put(device, { slot: PI_SLOT, device: made });
 						return made;
 					}, ctx),

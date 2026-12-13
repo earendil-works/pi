@@ -9,7 +9,8 @@
 // unregistered kind and two of one kind refused with nothing written; a starter thing (`fixed: false`) an ordinary
 // thing after it; a private make in one commit; the workspace kind's requirements. A make's `making` job only where a
 // make that doesn't stand has something to clear: an area's make is one commit with none, a workspace kind
-// with `making` and `deleted` is written down and its `deleted` runs after a refused commit.
+// with `making` and `deleted` is written down and its `deleted` runs after a refused commit. A made thing's or
+// workspace's id is a UUIDv7: ids sort in the order they were made.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
@@ -168,6 +169,21 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
 	}
 	throw new Error("refusal: it was not refused");
 }
+
+/** A UUIDv7's text: version 7, variant 10. */
+const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+describe("the ids a make gives", () => {
+	it("are UUIDv7s: workspaces and things made one after another sort in the order they were made", async () => {
+		const made: string[] = [];
+		for (const name of ["a", "b", "c"]) {
+			made.push(await plain(pi, name));
+			made.push(await store.make({ kind: Seeded.name, name, workspace: pi, input: {}, by: BY }, context));
+		}
+		for (const id of made) assert.match(id, UUID_V7);
+		assert.deepEqual([...made].sort(), made);
+	});
+});
 
 describe("a make over the wire", () => {
 	it("makes only what `makes` offers, as its caller (the maker's rows), with `makeThing` granted while it offers anything", async () => {

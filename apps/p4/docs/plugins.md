@@ -247,9 +247,14 @@ thingServer(host, CounterKind, {
 and checks no caller. An id, a key, a time or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`,
 `PartyKey`, `EpochMs`, `KindName`; your own `NoteId` from `str<NoteId>()`, its brand named `<name>.<noun>` so no other
 plugin's id passes for it, names.md "Ids, keys and fields"); the rest are plain `str()`, `int()`, `num()`, `bool()`,
-`opt(…)` or `json(…)`. Columns carry no bounds or patterns (argument schemas check them). Keys and conditions are
-checked by brand: `tx.get(rows, { notebook, note })` with the two swapped, or `eq(n.notebook, workspace)`, doesn't
-compile (a condition takes its column's type; name a wider one to compare as it: `inArray<ThingId>(r.machine, things)`).
+`opt(…)` or `json(…)`. Your own UUID ids are made with `uuidv7()` (`/v1`; the same function in `/v1/server` and
+`/v1/worker`), not `randomUUID` (kept for a value that must be unguessable, which an id isn't): the ids it mints sort in
+the order it minted them, so new rows' keys sit together in their index (locality, not an order across processes). An
+id derived from a key is a UUIDv5, as `thingIdFor` makes a thing's; an id whose format a token or a protocol fixes
+keeps it, as a forward's DNS label does (target §2, "Typed ids"). Columns carry no bounds or patterns (argument schemas
+check them). Keys and conditions are checked by brand: `tx.get(rows, { notebook, note })` with the two swapped, or
+`eq(n.notebook, workspace)`, doesn't compile (a condition takes its column's type; name a wider one to compare as it:
+`inArray<ThingId>(r.machine, things)`).
 
 ```ts
 export type NoteId = Brand<string, "pi.notes.note">; // the plugin's own id, named <name>.<noun>

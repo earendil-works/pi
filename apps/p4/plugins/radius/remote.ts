@@ -11,7 +11,6 @@
 // device's forwards (`device-forwards.ts`), at the origins its relay named (`relay-origins.ts`). A contribution holds it
 // for the plugin's life.
 
-import { randomUUID } from "node:crypto";
 import {
 	bool,
 	type Context,
@@ -25,6 +24,7 @@ import {
 	str,
 	union,
 	until,
+	uuidv7,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import type { MachineForwards } from "@earendil-works/p4/v1/ports";
@@ -124,7 +124,7 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 				kept.principal === owner.principal
 			)
 				return kept.server;
-			const registration = { server: randomUUID(), gateway, ...owner };
+			const registration = { server: uuidv7(), gateway, ...owner };
 			await remote.change((draft) => {
 				draft.registration = registration;
 			}, context);

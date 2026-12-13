@@ -22,14 +22,16 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
   with a literal `import("katex")`: Chord builds it as a chunk of its own, fetched at the first call, sharing the page's
   modules (one React). A fully dynamic `import(x)` fails the build, naming its file, also in a package the base
   imports. Report a failed load and keep no rejected promise, so the next use attempts the import again.
-  The browser decides whether to fetch the module again.
+  The browser decides whether to fetch the module again: Chromium keeps a module whose fetch failed until the page
+  reloads, so there the import fails again without a request.
   Plugins have no `import()`: they get such code from the base, through a host package or a registry.
 - Markdown: Elanor's `Markdown` (a host package) draws formulas, diagrams and code with the page's engines, which the
   base makes once (`src/web/engines.ts`) and gives every text through `MarkdownEnginesProvider` (`page.tsx`): KaTeX,
   Pele and Shiki in Elanor's code theme, each a lazy chunk fetched at the first formula, diagram or code block (Shiki
   then each language's grammar at its first block; a diagram's source stays plain). A part whose library failed to load
   shows its source (a formula its TeX, code without colors, a diagram its source), and Elanor reports the error; the
-  next use attempts the load again (`test/engines.test.ts` covers a blocked request in Chromium).
+  next use attempts the load again (`test/engines.test.ts` blocks each library's request in Chromium and checks that
+  the next use imports it anew).
 
 A kind's view gets `ThingViewProps<K>` (`{ workspace, thing, ref, route }`); `thingPage` draws loading and denied:
 

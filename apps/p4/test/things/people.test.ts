@@ -1,7 +1,8 @@
 // Persons (`people.ts`, T1a; target §10): the machine owner's person made at the store's first start, named
 // after the machine's user and marked, once (a reload or a restart makes no second); persons made by a source, with no
 // owner flag; groups and their members, one row per source (another source's row keeps a person in), and
-// `removeMember` keeping a provider's and a share's rows (theirs to rewrite).
+// `removeMember` keeping a provider's and a share's rows (theirs to rewrite); persons' and groups' ids are UUIDv7s, sorting
+// in the order they were made.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -40,6 +41,18 @@ describe("persons", () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		const [row] = (await store.persons.one.page({ person: ada }, 1, context)).items;
 		assert.deepEqual(row, { person: ada, name: "Ada", owner: false, madeBy: BY });
+	});
+});
+
+describe("ids", () => {
+	it("of persons and groups are UUIDv7s, sorting in the order they were made", async () => {
+		const made: string[] = [];
+		for (const name of ["Ada", "Bea", "Cy"]) {
+			made.push(await store.createPerson({ name, madeBy: BY }, context));
+			made.push(await store.makeGroup({ name, managedBy: { kind: "people" } }, context));
+		}
+		for (const id of made) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+		assert.deepEqual([...made].sort(), made);
 	});
 });
 

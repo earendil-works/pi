@@ -13,7 +13,6 @@
 // a worker of its own for it: a new session has no work for the start pass, and the server starts a session's worker
 // only when something routes to it, which the fixture's own linked worker answers.
 
-import { randomUUID } from "node:crypto";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -38,6 +37,7 @@ import {
 	sessionOf,
 	type ThingId,
 	until,
+	uuidv7,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { conversationKey, type Location } from "@earendil-works/p4/v1/harness";
@@ -235,7 +235,7 @@ export async function testHarness(
 		ask: async (text, ctx) => {
 			const harness = await opened(ctx);
 			// A fresh id, as a composer's: a test's own submit can never take this input's place.
-			const id = await harness.submit(undefined, { text, requestId: randomUUID(), author }, ctx);
+			const id = await harness.submit(undefined, { text, requestId: uuidv7(), author }, ctx);
 			return (await harness.durable.submission(id, ctx))!.wait(ctx);
 		},
 		results: () => toolResults(model.last),

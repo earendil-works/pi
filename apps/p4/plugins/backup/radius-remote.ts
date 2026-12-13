@@ -1,8 +1,9 @@
 // Chord's session-sync remote over Radius's HTTP API (`RadiusSyncRemote`, ported from p2's `radius-remote.ts`): every
 // route under `/v1/servers/{server}/sync/sessions` (radius `packages/gateway/src/session-sync/api.ts`). Radius keeps a
 // user's sessions in one Durable Object per (organization, user) and each slot's body in R2; it stamps every slot with
-// the calling server's id, so the server id is this Pi's backup device (both a lowercase UUIDv4) and the `device`
-// argument is not sent. Radius's answers are wire input: each is checked before use, never cast.
+// the calling server's id, so the server id is this Pi's backup device (both a lowercase UUID: a UUIDv7, a UUIDv4 on a
+// Pi set up before) and the `device` argument is not sent. Radius's answers are wire input: each is checked before use,
+// never cast.
 
 import type { Context, JsonObject } from "@earendil-works/p4/v1";
 import {

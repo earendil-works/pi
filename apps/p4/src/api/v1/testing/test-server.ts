@@ -323,8 +323,13 @@ export type TestServer = {
 	readonly userRoot: string;
 	/** The plugins' marks: what an apply would build (`dirty`); a test waits on them before it applies an edit. */
 	readonly plugins: Watchable<PluginsState>;
-	/** What the server reported in the background. */
-	readonly errors: readonly ServerError[];
+	/**
+	 * The failures the server reported in the background: a case ends with none. An apply's note that it still waits
+	 * (every minute it goes on, as under load) is no failure: it is in `waiting`.
+	 */
+	readonly errors: readonly Exclude<ServerError, { readonly kind: "apply_waiting" }>[];
+	/** The notes of an apply still in flight after another minute, each what it waits on and since when. */
+	readonly waiting: readonly string[];
 	/** How long its workers idle before they stop themselves. */
 	readonly idleMs: number;
 	/** A new client over WebSocket, as a browser's page is (closed with the server), signed in as `principal`. */
@@ -413,7 +418,8 @@ async function startTestServer(
 	const kept = options.leaveOut === undefined ? undefined : await mkdtemp(join(tmpdir(), "p4-built-in-"));
 	const userRoot = join(dataDir, "plugins");
 	const idleMs = options.idleMs ?? TEST_IDLE_MS;
-	const errors: ServerError[] = [];
+	const errors: Exclude<ServerError, { readonly kind: "apply_waiting" }>[] = [];
+	const waiting: string[] = [];
 	const signIns = testSignIns();
 	try {
 		for (const plugin of options.plugins ?? []) {
@@ -448,7 +454,10 @@ async function startTestServer(
 				],
 				onStop: () => {},
 				supervised: false,
-				onError: (error) => errors.push(error),
+				onError: (error) => {
+					if (error.kind === "apply_waiting") waiting.push(error.error);
+					else errors.push(error);
+				},
 			},
 			context,
 		);
@@ -485,6 +494,7 @@ async function startTestServer(
 			userRoot,
 			plugins: server.plugins,
 			errors,
+			waiting,
 			idleMs,
 			client: async (principal, ctx) => {
 				const client = await clientWith({ authorization: `Bearer ${signIns.issue(principal)}` }, server.port, ctx);

@@ -14,7 +14,6 @@
 // doesn't load are refused, leaving nothing.
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,6 +23,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type PersonId,
 	until,
+	uuidv7,
 	Workspace,
 	type WorkspaceId,
 	withCancel,
@@ -298,7 +298,7 @@ describe("a part with its plugin's server", () => {
 			answer("after the restart"),
 		]);
 		const open = await h.harness(context);
-		const id = await open.submit(undefined, { text: "hi", requestId: randomUUID(), author: author() }, context);
+		const id = await open.submit(undefined, { text: "hi", requestId: uuidv7(), author: author() }, context);
 		await asked.promise;
 		await h.restart(context);
 		const durable = (await h.harness(context)).durable;

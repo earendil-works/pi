@@ -21,6 +21,7 @@ import {
 	type ThingId,
 	type ThingOrWorkspaceId,
 	type Tx,
+	uuidv7,
 	type ViewId,
 	type WorkspaceId,
 	type WorkspacePath,
@@ -148,7 +149,7 @@ export class TreeWrites {
 		if (root !== undefined) return root;
 		const by: Source = { kind: "plugin", plugin: THINGS_PLUGIN };
 		// Pi's id is made here, once per store.
-		const workspace = crypto.randomUUID() as WorkspaceId;
+		const workspace = uuidv7() as WorkspaceId;
 		const shows = { showsThings: true, private: false };
 		this.#putWorkspace(tx, { workspace, kind: Pi.name, name: ROOT_NAME, by, view: NO_VIEW }, undefined, shows);
 		return workspace;

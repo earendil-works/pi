@@ -254,8 +254,29 @@ with a note after it.
   [ERNDL-1597 Chord: schema helpers take field descriptions, so tools explain their fields to the model](https://linear.app/earendil/issue/ERNDL-1597),
   which moves descriptions into Chord's helpers.
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
-  (`answered(value)` gives both; `HarnessTool`'s type requires the schema, not the value); `output` is the model's text.
-  A text-only tool declares `str()`.
+  on every success (`answered(value)` gives both); `output` is the model's text. A text-only tool declares `str()`.
+  `defineTool` (from `/v1/worker/harness`; `/v1/worker`'s is Durable's, which types no value) types the value by the
+  schema (`CodeModeReply`): a success without it, or with a value of another shape, fails the type check; an error
+  result (`isError: true`) and a park may leave it out. An object answer must be a JSON object, so `obj({})` (a
+  change that answers nothing more) and an all-optional `obj` take no text, number or array; each member of a union
+  is held on its own (`union([obj({}), nul()])` takes `null` or an object, `union([arr(row), obj(...)])` either).
+  The types check the value's shape; an extra field compiles and Durable rejects it at run time for a closed `obj`;
+  so does an object type nested in the value, which stays TypeScript's (`obj({ data: obj({}) })` takes
+  `{ data: 42 }`).
+  - A literal: `answered` keeps it (`answered({ kind: "missing" })` for a tagged `union`); in a plain object it
+    widens to `string`, so write `{ structuredOutput: { kind: "missing" as const } }`.
+  - A generic adapter (one function making tools for any schema) builds a `CodeModeTool` itself, its value any JSON,
+    and types its own parameters by the schema, so its callers' values are checked; `NoInfer` around the whole
+    callback leaves `T` to the schema alone (else `() => ({ kind: "no" })` widens it and passes):
+
+    ```ts
+    function readTool<T extends JsonValue>(schema: Schema<T>, read: NoInfer<() => T>): CodeModeTool {
+      return { name: "read", description: "...", parameters: obj({}), structuredOutputSchema: schema,
+        execute: async () => answered(read()) };
+    }
+    ```
+
+    `defineTool` over a generic value doesn't compile: whether `T` must be a JSON object depends on `T`.
 - **Replay.** Reads set `replay: "safe"`; writes keep Durable's default (`"unsafe"`): a restart answers them
   `interrupted` instead of running them twice. A write whose call must outlive a restart is replay safe with its own
   idempotency, memoized before its effect (`api.memo`): the control plugin's `pi__control__plugins__restart` memoizes
@@ -442,11 +463,11 @@ await edit.add(args, ctx).catch((error) => reportGone(thing, error)); // or let 
 ```
 
 **Text where a script wants a value.** A tool with a `structuredOutputSchema` that answers without
-`structuredOutput` (its text alone) makes the script's call reject: "Tool … returned no structuredOutput". The type
-requires the schema, not the returned value.
+`structuredOutput` (its text alone) would make the script's call reject ("Tool … returned no structuredOutput"), for
+a write, after its effect has happened; `defineTool`'s type refuses it.
 
 ```ts
-// wrong: the script's call rejects
+// wrong: fails the type check (and would reject the script's call)
 return { output: [{ type: "text", text: JSON.stringify(rows) }] };
 // right: both, from one value
 return answered(rows);

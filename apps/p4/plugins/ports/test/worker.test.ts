@@ -7,10 +7,9 @@
 // carries no forwards an open is refused, saying so.
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type KindName, type ThingId, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type KindName, type ThingId, until, uuidv7 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
@@ -163,7 +162,7 @@ describe("the forward tools", () => {
 		const { person, name } = await machineOwner(t, context);
 		const id = await (await harness.harness(context)).submit(
 			undefined,
-			{ text: "go", requestId: randomUUID(), author: { kind: "person", person, name } },
+			{ text: "go", requestId: uuidv7(), author: { kind: "person", person, name } },
 			context,
 		);
 		// The open reached the server: its forward is there while its answer is held back.
