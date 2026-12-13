@@ -6,7 +6,7 @@
 // the page's light or dark, and shows (a step); a switch is a step too, so Back returns to the terminal shown before.
 // Kill asks first while a job runs in front of the shell (`ConfirmSheet`, its own history entry); an ended terminal
 // keeps its screen until removed. No terminal: one New (`empty-pane.tsx`). The pane says when the session works nowhere,
-// and shows why the session's terminals can't be held, or an action's refusal. A screen update renders only the parts
+// and shows why the session's terminals or where it works can't be held, or an action's refusal. A screen update renders only the parts
 // whose answer it changed (`pane-screens.ts`): the pane takes only what stays while screens change (the list, the
 // calls), and its parts are memo components with stable props.
 
@@ -80,7 +80,7 @@ function SessionTerminals({
 			// The screens go to the parts that show them, past the pane: a screen update renders this holder (a switch)
 			// and those parts' readers, in one commit.
 			return (
-				<PaneScreensProvider screens={hold.held.data.screens}>
+				<PaneScreensProvider rows={hold.held.data.terminals.rows} screens={hold.held.data.screens}>
 					<Pane
 						action={action}
 						route={route}
@@ -130,6 +130,8 @@ const Pane = memo(function Pane({
 			<div className={styles.work}>
 				<div className={styles.main}>
 					<ErrorLine text={error} />
+					{/* Where the session works can't be looked up: no New, and why. */}
+					<ErrorLine failure={where.kind === "failed" ? where.failure : undefined} />
 					<div className={styles.body} ref={body}>
 						{shown === undefined ? (
 							<EmptyPane controls={controls} />

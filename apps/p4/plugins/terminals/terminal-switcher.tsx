@@ -106,7 +106,12 @@ const TerminalItem = memo(function TerminalItem({
 	readonly unseen: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const where = useLocationWords(controls.session, row.location, controls.machines);
+	// An ended row shows how it ended, never where it ran: no words to make for it.
+	const where = useLocationWords(
+		controls.session,
+		row.run.kind === "running" ? row.location : undefined,
+		controls.machines,
+	);
 	const end =
 		row.run.kind === "ended"
 			? row.run.exitCode === null

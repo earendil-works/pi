@@ -3,6 +3,8 @@
 // segments ("…/T/p4-terminals-pane-9zZfRB", "~/…/apps/p4"); the words come with the whole path for a tooltip. The home
 // is asked once per held `Files` (the files plugin's server object reaches the machine: one per grant of its reference,
 // shared by every caller on the page), as the folder picker's words do; until it is known, or for a reader the machine rule keeps out, the folder reads from its root.
+// A place without a folder (a machine's home) reads `~` and holds nothing; a list of places on one machine holds its
+// `Files` once (`useHome`) and words each row with `folderWords`.
 
 import { BACKGROUND_CONTEXT, type FolderPath, type Static, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId, MachineRow } from "@earendil-works/p4/v1/environments";
@@ -35,11 +37,16 @@ export function useLocationWords(
 }
 
 /** `place`'s folder in words, seen from `workspace` (see the file's head): `~` for its machine's home or none. */
-export function useFolderWords(workspace: WorkspaceId, place: TerminalPlace | undefined): PlaceWords | undefined {
-	const home = useHome(workspace, place?.machine);
-	if (place === undefined) return undefined;
-	if (place.folder === undefined) return { text: HOME, full: HOME };
-	const below = belowHome(place.folder, home);
+function useFolderWords(workspace: WorkspaceId, place: TerminalPlace | undefined): PlaceWords | undefined {
+	// No folder: its home, `~`, whatever the home is: nothing to ask.
+	const home = useHome(workspace, place?.folder === undefined ? undefined : place.machine);
+	return place === undefined ? undefined : folderWords(place.folder, home);
+}
+
+/** Folder `folder` in words below `home` (none known: from its root); `undefined` (a machine's home) is `~`. */
+export function folderWords(folder: FolderPath | undefined, home: FolderPath | undefined): PlaceWords {
+	if (folder === undefined) return { text: HOME, full: HOME };
+	const below = belowHome(folder, home);
 	return { text: lastSegments(below), full: below };
 }
 
@@ -65,8 +72,11 @@ function lastSegments(folder: string): string {
 	return segments[0] === HOME ? `${HOME}/…/${kept}` : `…/${kept}`;
 }
 
-/** Machine `machine`'s home once reached through `Files { workspace, machine }`; none until then or ever. */
-function useHome(workspace: WorkspaceId, machine: MachineId | undefined): FolderPath | undefined {
+/**
+ * Machine `machine`'s home once reached through `Files { workspace, machine }`; none until then or ever, and none held
+ * for no machine.
+ */
+export function useHome(workspace: WorkspaceId, machine: MachineId | undefined): FolderPath | undefined {
 	const hold = useHeld(Files, machine === undefined ? undefined : { workspace, machine }, NO_READ);
 	const files = hold.kind === "ready" ? hold.held.plain : undefined;
 	const [known, setKnown] = useState<{ readonly of: FilesAccess; readonly home: FolderPath }>();

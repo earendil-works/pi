@@ -20,7 +20,7 @@ export function NewButton({ controls }: { readonly controls: PaneControls }) {
 	const popup = usePopup();
 	return (
 		<span className={styles.split}>
-			{controls.where.kind === "nowhere" ? null : (
+			{controls.where.kind === "nowhere" || controls.where.kind === "failed" ? null : (
 				<PaneButton
 					data={{ ...PANE_OPENS, "data-terminals-new": "" }}
 					disabled={controls.where.kind === "loading" || controls.pending}

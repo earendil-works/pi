@@ -4,7 +4,7 @@
 // saw while it was shown, or when the pane first saw it. Changes compare in server times; the page's clock only
 // measures the grace after the person switched away, while the output they saw arrives (`outputAt` is published at
 // most once a second, so the command just typed would otherwise mark the terminal left). Pure: the pane's
-// `ScreensMemory` (`pane-screens.ts`) keeps the memory and calls these.
+// `useUnseen` (`pane-screens.ts`) keeps the memory and calls these.
 
 import type { EpochMs } from "@earendil-works/p4/v1";
 import type { TerminalId } from "./contract.ts";

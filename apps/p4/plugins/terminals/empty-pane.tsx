@@ -1,7 +1,8 @@
 // The Terminals pane without a terminal: Elanor's empty state with one way in, New terminal (where it opens said above
 // it: "Opens on This device · ~/webshop"), and "On another machine…" when the person may use another machine (a menu of
 // them).
-// A session working nowhere says so instead of New, and still offers the other machines.
+// A session working nowhere says so instead of New, and still offers the other machines; where the lookup of where it
+// works failed, no New either (the pane says why).
 
 import { Button, EmptyState, Menu, Text } from "@earendil-works/elanor-react";
 import { AddIcon, useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
@@ -34,7 +35,7 @@ export function EmptyPane({ controls }: { readonly controls: PaneControls }) {
 					)}
 				</EmptyState.Copy>
 				<EmptyState.Actions>
-					{nowhere ? null : (
+					{nowhere || controls.where.kind === "failed" ? null : (
 						<Button
 							{...PANE_OPENS}
 							className={styles.wide}

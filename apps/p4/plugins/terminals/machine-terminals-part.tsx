@@ -3,13 +3,14 @@
 // sessions: each with its session (opening it while it is a workspace the reader sees). Not in a session: terminals that outlived
 // their session (archived or removed while the machine was away, or their row lost), found here so none runs unseen.
 // Each row: its number and name, then where it opened and since when, or how it ended; Kill unless read only, asking
-// first. Nothing for a person the object doesn't admit (no Use on the machine), or while it loads.
+// first. Nothing for a person the object doesn't admit (no Use on the machine), or while it loads; a failed hold says
+// why. The machine's home (for the folders' words) is held once for all rows.
 
 import { Button, Link } from "@earendil-works/elanor-react";
-import { formatTime, type WorkspaceId } from "@earendil-works/p4/v1";
-import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { type FolderPath, formatTime } from "@earendil-works/p4/v1";
 import {
 	ConfirmSheet,
+	ErrorLine,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -22,7 +23,7 @@ import {
 import type { MachineSettingsPartProps } from "@earendil-works/p4/v1/web/environments";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useState } from "react";
-import { useFolderWords } from "./location-words.ts";
+import { folderWords, useHome } from "./location-words.ts";
 import styles from "./machine-terminals.module.css";
 import { messages } from "./messages.ts";
 import { type KeptOwnerRow, type MachineTerminalRow, MachineTerminals } from "./own.ts";
@@ -35,8 +36,17 @@ export function MachineTerminalsPart({ workspace, machine, readOnly }: MachineSe
 	const { t } = useMessages(messages);
 	const hold = useHeld(MachineTerminals, { workspace, machine }, READ);
 	const [asking, setAsking] = useState<MachineTerminalRow>();
-	if (hold.kind !== "ready") return null;
-	const rows = hold.held.data.terminals;
+	const rows = hold.kind === "ready" ? hold.held.data.terminals : undefined;
+	// One home for every row's folder, asked only while one has a folder.
+	const home = useHome(workspace, rows?.some((row) => row.folder !== undefined) === true ? machine : undefined);
+	if (hold.kind === "failed")
+		return (
+			<div data-terminals-machine="">
+				<RowHeading>{t("terminals")}</RowHeading>
+				<ErrorLine text={hold.error} />
+			</div>
+		);
+	if (hold.kind !== "ready" || rows === undefined) return null;
 	const { kill: killKept } = hold.held.plain;
 	const kill = readOnly ? undefined : setAsking;
 	const group = (owner: KeptOwnerRow["kind"], heading: string) => {
@@ -46,7 +56,7 @@ export function MachineTerminalsPart({ workspace, machine, readOnly }: MachineSe
 				<RowHeading>{heading}</RowHeading>
 				<RowList data={{ "data-terminals-kept-group": owner }}>
 					{shown.map((row) => (
-						<KeptRow key={row.kept} machine={machine} onKill={kill} row={row} workspace={workspace} />
+						<KeptRow home={home} key={row.kept} onKill={kill} row={row} />
 					))}
 				</RowList>
 			</>
@@ -80,21 +90,19 @@ export function MachineTerminalsPart({ workspace, machine, readOnly }: MachineSe
 	);
 }
 
-/** One kept terminal: its label, then its session, folder and time; Kill with `onKill`. */
+/** One kept terminal: its label, then its session, folder (below the machine's `home`) and time; Kill with `onKill`. */
 function KeptRow({
-	workspace,
-	machine,
+	home,
 	row,
 	onKill,
 }: {
-	readonly workspace: WorkspaceId;
-	readonly machine: MachineId;
+	readonly home: FolderPath | undefined;
 	readonly row: MachineTerminalRow;
 	readonly onKill: ((row: MachineTerminalRow) => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
-	const folder = useFolderWords(workspace, row.folder === undefined ? undefined : { machine, folder: row.folder });
+	const folder = row.folder === undefined ? undefined : folderWords(row.folder, home);
 	const name =
 		row.number === undefined
 			? row.name === ""
