@@ -354,7 +354,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'else moveTo(latest.current, view, "replace");',
 		replace: "else show(latest.current, view);",
 		tests: AREA,
-		fails: "a press that opens nothing: in place",
+		fails: "the next open",
 	},
 	{
 		rule: "ERNDL-1734: a pending view's own piece moves go to the route, composing with its focus",

@@ -1,8 +1,7 @@
 // A page's traversals in a browser test: holding them, so a step that must land while the page's history owner waits
 // behind one of its own traversals (a sheet's close) runs while that traversal is held; and waiting until every
 // traversal the page started has settled, the one thing that can still follow a step now that moves are made when
-// asked (no frame count); and waiting until a press's focus was asked, where no wait can see it. It imports nothing of
-// p4, so a built-in plugin's own tests use it too.
+// asked (no frame count). It imports nothing of p4, so a built-in plugin's own tests use it too.
 
 /**
  * A script for `Browser.evaluate`: the page's next traversals (`navigation.traverseTo`) wait until
@@ -41,11 +40,3 @@ export const TRACK_TRAVERSALS = `(() => {
 
 /** An expression for `Browser.evaluate`: every traversal tracked since `TRACK_TRAVERSALS` has settled. */
 export const TRAVERSALS_SETTLED = "window.traversalsSettled()";
-
-/**
- * A script for `Browser.evaluate`: waits until a press's focus was asked of the host. The pane layout asks it in a task
- * after the press's click (`pane-splits.tsx`, `afterClick`); this waits for a task set after it, as timers of one delay
- * run in the order set. For a press whose outcome no wait can see (its move waits behind a held traversal, it must
- * move nothing, a case checks the exact moves after it); else wait for the address the focus moves to.
- */
-export const PRESS_ASKED = "new Promise((done) => setTimeout(done))";

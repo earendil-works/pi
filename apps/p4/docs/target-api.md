@@ -5269,9 +5269,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     of an entry whose plugin went stays stored, not shown, and shows again when its plugin is back. `~side` or
     `~thing` on a focus that isn't a session falls back to the main area in place.
   - **History:** on a desktop focusing a view (its tab, a toggle, an open with the focus, an entry's `go`) is
-    a step, a press inside a view that opens nothing a replace (the focus moved in place; where the entry below shows
-    the area so focused already the page goes back to it), a press that opens something (a card opening a thing, a
-    tree's row) that open's step alone, so Back returns to what was shown; an entry's `replace`
+    a step, a press inside a view a replace (the focus moved in place: a press on a card that opens a thing is one
+    step, and where the entry below shows the area so focused already the page goes back to it); an entry's `replace`
     and closing a view (its ×, its menu, its toggle) replace (the focus to its neighbour, else the transcript); the
     agent's open, drags, splits and resizes move no history. On a phone, from the
     transcript to a view or back is a step, from one view to another a replace (an entry's `go` too), so Back from any
@@ -6068,11 +6067,11 @@ address, desktop and phone alike:
 | Action | History |
 |---|---|
 | open or focus a tab, switch View/Settings, the view or the app, navigate inside an app, Go to, a phone chip switch | a step |
-| focus a pane by a press inside it (its header or body; `PaneLayout`'s `onFocus` with `by: "press"`) | no step: replaced, once the press's click is over and only when it opened nothing; a press that opens something (a tree's row, a link) is that open's step alone, so Back returns to what was shown; a press in the focused pane moves nothing |
+| focus a pane by a press inside it (its header or body; `PaneLayout`'s `onFocus` with `by: "press"`) | no step: replaced, so a press that opens something is one step; a press in the focused pane moves nothing |
 | follow a link to a target, or `open` it (`useLinks`) | a step: its arrival address, replaced in place by the full address once its `Locate` answers (the full address at once where its workspace is on the shown path); denied, "Not available" at the arrival address, Back returning; Back during the read leaves the page where Back went |
 | `useLinks().replace` | no step: replaced (the arrival address, then the full one, both in place) |
 | open a thing beside the transcript (it takes the focus) | a step |
-| a view of a session's area in the coding app: open or focus it, an entry's `go` | a desktop's step (a press inside it that opens nothing: a replace); on a phone a step from or to the transcript, a replace between two views (section 20, "The session's area") |
+| a view of a session's area in the coding app: open or focus it, an entry's `go` | a desktop's step (a press inside it: a replace); on a phone a step from or to the transcript, a replace between two views (section 20, "The session's area") |
 | the agent's open of a view in a session's area (`focus: false`) | nothing |
 | close a view of a session's area | a replace (the focus to its neighbour, else the transcript; on a phone the transcript) |
 | close a tab or a pane (the focus goes to the next, else the host's start) | no step: replaced |
@@ -6223,9 +6222,8 @@ where it closes; the tab in use has the content's tone and runs into it, and rea
 holding the focused pane (no other mark of the focus). The person focuses a pane by its tab (on a phone its chip or a
 swipe to it) or by a press inside it, its header or its body (a grid nested in it included); the grid tells its host
 which (`onFocus(pane, { by: "tab" | "press" })`): a tab is a history step (the host pushes its address), a press moves
-the focus in place (the host replaces it), told once the press's click is over and only when that click left the page
-on its history entry: a press inside a pane that opens something (a tree's row, a link) is that open alone, one step,
-and Back returns to what was shown; a press in the focused pane tells nothing. A press in a grid nested in a pane focuses from the inside out: the inner grid tells
+the focus in place (the host replaces it), so a press inside a pane that then opens something is one step, and a press
+in the focused pane tells nothing. A press in a grid nested in a pane focuses from the inside out: the inner grid tells
 its host first, then the outer one, so the outer host replaces once, with the piece the inner pane has then; a nested
 grid's tabs and dividers are its own (a nested tab's click focuses through its host's step, a nested drag or resize
 moves nothing). A pane has a
