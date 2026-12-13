@@ -35,7 +35,7 @@ export {
 } from "./tree.ts";
 
 /**
- * A pane: its id (as the tree names it), its tab's title and icon (`Icon`, before the title on its tab and on the
+ * A pane: its id (as the tree names it), its tab's title and icon (`icon`, before the title on its tab and on the
  * drag's ghost; none: the title alone), whether the person may close it, a header row of its own under its tab (a
  * view's controls; on a phone, under the chips), whether it is new to the person (`unseen`: a dot on its tab or chip
  * until the host clears it), and its content.
