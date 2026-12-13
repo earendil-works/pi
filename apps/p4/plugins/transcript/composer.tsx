@@ -26,10 +26,10 @@ import {
 	type ComposerSubmitDetails,
 	Notice,
 } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, checkValue, type PersonId } from "@earendil-works/p4/v1";
+import { checkValue, type PersonId } from "@earendil-works/p4/v1";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
-import { useErrorText, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import { useAction, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { MentionTypes } from "@earendil-works/p4/v1/web/mentions";
 import {
 	memo,
@@ -92,20 +92,27 @@ export function MessageComposer(props: ComposerProps) {
  */
 function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
+	// The calls the composer makes (a send, a stop): their refusals in the reader's words go to the draft.
+	const { run } = useAction();
 	const touch = useTouch();
 	const store = useDraftStore(props.person, props.draft);
 	const uploads = useDraftUploads(props.person, props.draft, store);
+	// While the composer shows: an upload whose chip left the draft is cancelled, a landed one becomes its mention.
+	useEffect(() => uploads.follow(), [uploads]);
 	const actions = useRef<ComposerActions<MessageChip>>(null);
 	// The latest props for the handlers below, so the handlers keep their identity and the memoized parts do not render.
-	const latest = useRef({ props, errorText });
+	const latest = useRef({ props, run });
 	useLayoutEffect(() => {
-		latest.current = { props, errorText };
+		latest.current = { props, run };
 	});
 	const stoppable = props.stop !== undefined;
 	const stop = useCallback(() => {
-		const { props, errorText } = latest.current;
-		void props.stop?.(BACKGROUND_CONTEXT).catch((error: unknown) => store.failed(errorText(error)));
+		const { props, run } = latest.current;
+		const { stop } = props;
+		if (stop === undefined) return;
+		void run(stop).then((result) => {
+			if (result.kind === "failed") store.failed(result.error);
+		});
 	}, [store]);
 	// The mention the text at the open trigger names: a send makes it a chip.
 	const named = useRef<TriggerNamed | undefined>(undefined);
@@ -133,10 +140,10 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			const sendNumber = store.sent();
 			uploads.dismissLeftOut();
 			const send = (sent: Message, sentParts: readonly SendPart[]) => {
-				const { props, errorText } = latest.current;
-				void props
-					.send(sentParts, whenBusy, BACKGROUND_CONTEXT)
-					.catch((error: unknown) => store.refused(sent, errorText(error), sendNumber));
+				const { props, run } = latest.current;
+				void run((ctx) => props.send(sentParts, whenBusy, ctx)).then((result) => {
+					if (result.kind === "failed") store.refused(sent, result.error, sendNumber);
+				});
 			};
 			latest.current.props.notice?.onClose();
 			if (sending.kind === "ready") send(message, parts);
@@ -151,9 +158,12 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const { sending } = props;
 	useEffect(() => {
 		if (sending === undefined || !store.take(sending.sent)) return;
-		void sending.sent.catch((error: unknown) =>
-			store.refused(partsValue(sending.parts), latest.current.errorText(error)),
-		);
+		// Its answer through `run`: a refusal in the reader's words.
+		void latest.current
+			.run(() => sending.sent)
+			.then((result) => {
+				if (result.kind === "failed") store.refused(partsValue(sending.parts), result.error);
+			});
 	}, [sending, store]);
 	// Elanor's `submit` calls `onSubmit` at once, or not at all.
 	const sendAs = useCallback((whenBusy: WhenBusy) => {

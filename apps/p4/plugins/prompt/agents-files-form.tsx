@@ -14,7 +14,7 @@
 // One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
-import { type ThingId, withTicks } from "@earendil-works/p4/v1";
+import type { ThingId } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	type MakeProps,
@@ -26,14 +26,12 @@ import {
 	type ThingSettingsProps,
 	useAction,
 	useHeld,
-	useLive,
 	useMakeState,
 	useMessages,
 	useOverriddenStart,
-	useRefState,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { AgentsFilesList } from "./agents-files-list.ts";
 import { AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -59,14 +57,18 @@ function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
 	return start === undefined ? null : <MakeForm {...props} start={start} />;
 }
 
-/** The three switches, as Read gives them; `undefined` until all three are in. */
+/** The three switches, as Read gives them; `undefined` until all three are in. One object while the three stay. */
 function useSwitches(read: ReadOf<typeof AgentsFilesKind> | undefined): AgentsFilesSwitches | undefined {
 	const serverGlobal = useWatch(read?.serverGlobal);
 	const machineGlobal = useWatch(read?.machineGlobal);
 	const workingFolder = useWatch(read?.workingFolder);
-	return serverGlobal === undefined || machineGlobal === undefined || workingFolder === undefined
-		? undefined
-		: { serverGlobal, machineGlobal, workingFolder };
+	return useMemo(
+		() =>
+			serverGlobal === undefined || machineGlobal === undefined || workingFolder === undefined
+				? undefined
+				: { serverGlobal, machineGlobal, workingFolder },
+		[serverGlobal, machineGlobal, workingFolder],
+	);
 }
 
 /** The make form over the switches `start`: the note and the switches, each turn telling the frame. */
@@ -87,12 +89,12 @@ function MakeForm({ onState, start }: Props & { readonly start: AgentsFilesSwitc
  * The Settings part: the note and the switches, turned with Edit where the part isn't read-only, then the files they
  * give at the place shown; nothing without Read.
  */
-export function AgentsFilesSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof AgentsFilesKind>) {
-	const action = useAction();
+export function AgentsFilesSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof AgentsFilesKind>) {
+	const action = useAction(held);
 	const { t } = useMessages(messages);
 	// `undefined` without Read (Edit gives it).
-	const switches = useSwitches(withTicks(ref, "read"));
-	const edit = readOnly ? undefined : withTicks(ref, "edit");
+	const switches = useSwitches(held.can.read);
+	const edit = readOnly ? undefined : held.can.edit;
 	if (switches === undefined) return null;
 	const set = edit?.set;
 	return (
@@ -115,14 +117,22 @@ export function AgentsFilesSettings({ workspace, thing, ref, readOnly }: ThingSe
 	);
 }
 
-/** The files the server finds at the location, kept by the switches shown. */
-function Files({ workspace, machine, folder, switches, heading }: ListAt & { readonly switches: AgentsFilesSwitches }) {
+/**
+ * The files the server finds at the location, kept by the switches shown. Memoized: the Settings part's own changes (a
+ * call pending, its refusal) don't draw it again.
+ */
+const Files = memo(function Files({
+	workspace,
+	machine,
+	folder,
+	switches,
+	heading,
+}: ListAt & { readonly switches: AgentsFilesSwitches }) {
 	const { t } = useMessages(messages);
-	const held = useHeld(AgentsFilesList, { workspace, machine, folder });
-	const live = useLive(held);
-	const state = useRefState(held);
-	const found = useWatch(live?.files);
-	if (state?.kind === "failed" && state.cause.kind === "denied") return <Line line="denied" />;
+	const hold = useHeld(AgentsFilesList, { workspace, machine, folder }, FILES);
+	if (hold.kind === "unavailable") return <Line line="denied" />;
+	if (hold.kind === "failed") return <Line line="failed" />;
+	const found = hold.kind === "ready" ? hold.held.data.files : undefined;
 	if (found === undefined || found.kind === "reading") return <Line line="reading" />;
 	if (found.kind === "failed") return <Line line="failed" />;
 	const paths = found.files.filter((file) => switches[file.source]).map((file) => file.path);
@@ -135,7 +145,10 @@ function Files({ workspace, machine, folder, switches, heading }: ListAt & { rea
 			</RowList>
 		</>
 	);
-}
+});
+
+/** What `Files` reads of the list: the files found. */
+const FILES = ["files"] as const;
 
 /** Each heading's text. */
 const HEADINGS = { session: "agentsFilesSession", new: "agentsFilesNew" } as const;

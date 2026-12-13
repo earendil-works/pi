@@ -1,8 +1,8 @@
 // A thing held through an interface on the page, in a browser (`thing-as-page.ts`, target §7), with the probe plugin
 // (`test/plugins/thing-as-probe/`: the gauge interface, the box implementing its versions 1 and 2, the view showing
 // `useThingAs`'s answer, an interface view) and `Locate`, the World's over the real store: a thing `Locate` denies and
-// one it places whose hold the server denies (hidden there, for a Hide holder) answer the same; the kind is
-// `Locate`'s (the box ready with its reading); a mounted page holds once the kind's page facet loads (the
+// one it places whose hold the server denies (hidden there, for a Hide holder) both answer unavailable (the second
+// with the host's words); the kind is `Locate`'s (the box ready with its reading); a mounted page holds once the kind's page facet loads (the
 // crate plugin, copied into the server's user root, applied while the page is open), `INTERFACE_VERSION` is told
 // apart and reported once, and a reinstall of the kind's server facet heals without a remount; an interface view is
 // hosted with its piece, as the thing's order picks it. The page's binding choice itself (`pageBinding`: another
@@ -37,9 +37,10 @@ function make(page: OpenedPage, kind: KindName, workspace: WorkspaceId) {
 	);
 }
 
-/** Waits until the answer view shows `answer`, with the refusal's `code` and the `reading`. */
-function answers(page: OpenedPage, answer: string, code = "", reading = ""): Promise<void> {
-	const selector = `[data-answer="${answer}"][data-code="${code}"][data-reading="${reading}"]`;
+/** Waits until the answer view shows `answer`, its words holding `why` (none: no words), and the `reading`. */
+function answers(page: OpenedPage, answer: string, why = "", reading = ""): Promise<void> {
+	const said = why === "" ? `[data-why=""]` : `[data-why*=${JSON.stringify(why)}]`;
+	const selector = `[data-answer="${answer}"]${said}[data-reading="${reading}"]`;
 	return page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`);
 }
 
@@ -52,19 +53,20 @@ async function applied(page: OpenedPage, edit: () => Promise<void>): Promise<voi
 }
 
 describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
-	it("a thing Locate denies and one whose hold the server denies answer the same", async () => {
+	it("a thing Locate denies and one whose hold the server denies both answer unavailable", async () => {
 		await paging(
 			"anna",
 			async (page, { A, pi }, writes) => {
 				await page.open(`/w/${pi}/${A}/-/gone/1?view=p4-test-thing-as-probe.answer`);
-				await answers(page, "denied");
+				await answers(page, "unavailable");
 				// A box of Pi hidden in A, where Anna holds Hide: Locate places it (`hidden`), the box's hold in A is
 				// denied (not available there).
 				const hidden = await make(page, ids.kind(BOX), pi);
 				await writes.role({ kind: "person", person: page.as.person }, "editor", { workspace: ids.workspace(A) });
 				await writes.hide({ kind: "thing", thing: hidden });
 				await page.open(`/w/${pi}/${A}/-/${hidden}/1?view=p4-test-thing-as-probe.answer`);
-				await answers(page, "denied");
+				// Unavailable as well, with the host's refusal in the reader's words (Locate's denial gives none).
+				await answers(page, "unavailable", "no access");
 			},
 			{ plugins: [PROBE] },
 		);
@@ -97,7 +99,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				});
 				const crate = await make(page, ids.kind(CRATE), ids.workspace(A));
 				await page.open(`/w/${pi}/${A}/-/${crate}/1?view=p4-test-thing-as-probe.answer`);
-				await answers(page, "unavailable", "pi.things.not-on-this-host");
+				await answers(page, "unavailable", "isn't on this page");
 				/** Marks the answer's element: a remount would drop the mark. */
 				const mark = () => page.browser.evaluate(`document.querySelector("[data-answer]").dataset.mark = "kept"`);
 				const marked = () => page.browser.evaluate<string>(`document.querySelector("[data-answer]").dataset.mark`);
@@ -107,7 +109,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await marked(), "kept");
 				// The crate implements the gauge's version 1 only: told apart, and reported once.
 				await page.open(`/w/${pi}/${A}/-/${crate}/2?view=p4-test-thing-as-probe.answer`);
-				await answers(page, "unavailable", "pi.things.interface-version");
+				await answers(page, "unavailable", "this code needs v2");
 				const reported = await eventually(
 					() => page.browser.errors.slice(),
 					(errors) => errors.length > 0,
@@ -123,7 +125,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				await answers(page, "ready", "", `crate ${crate}`);
 				await mark();
 				await applied(page, () => rm(join(dir, "server.ts")));
-				await answers(page, "unavailable", "pi.things.uninstalled");
+				await answers(page, "unavailable", "is not installed on this server");
 				await applied(page, () => copy("server.ts"));
 				await answers(page, "ready", "", `crate ${crate}`);
 				assert.equal(await marked(), "kept");

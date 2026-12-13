@@ -12,10 +12,8 @@ import {
 	type MakeState,
 	useAction,
 	useHeld,
-	useLive,
 	useMakeState,
 	useMessages,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type AddressDraft, AddressFields, addressOf, NO_ADDRESS } from "./address-fields.tsx";
@@ -28,9 +26,10 @@ import { TestPanel } from "./test-panel.tsx";
 /** The form: see the file's head. */
 export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHostInput>) {
 	const { t } = useMessages(messages);
-	const draft = useLive(useHeld(SshDraft, { workspace }));
-	const run = useWatch(draft?.run);
-	const action = useAction();
+	const drafting = useHeld(SshDraft, { workspace }, RUN);
+	const draft = drafting.kind === "ready" ? drafting.held : undefined;
+	const run = draft?.data.run;
+	const action = useAction(draft);
 	const [address, setAddress] = useState<AddressDraft>(NO_ADDRESS);
 	const [signIn, setSignIn] = useState(() => freshSignIn("managed"));
 	const [trusted, setTrusted] = useState<readonly string[]>([]);
@@ -56,7 +55,7 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 	const stageManaged = () =>
 		action.run(async (ctx) => {
 			if (draft === undefined) return;
-			const managed = await draft.stageManagedKey(ctx);
+			const managed = await draft.plain.stageManagedKey(ctx);
 			setSignIn((now) => ({ ...now, managed }));
 		});
 	// Pi's key is the first choice: made at once, so its public key shows before the host exists.
@@ -69,7 +68,8 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 		action.run(async (ctx) => {
 			if (draft === undefined || checked === undefined) return;
 			const ticket = ++newest.current;
-			const prepared = withSignIn && signInComplete(signIn) ? await readySignIn(signIn, draft, ctx) : undefined;
+			const prepared =
+				withSignIn && signInComplete(signIn) ? await readySignIn(signIn, draft.plain, ctx) : undefined;
 			// Overtaken (a newer test, a change) while its sign-in was staged: never sent, so the server's last test stays
 			// the newest one's.
 			if (ticket !== newest.current) return;
@@ -80,7 +80,7 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 				...(prepared === undefined ? {} : { signIn: prepared.choice }),
 				...(prepared?.install === undefined ? {} : { install: prepared.install }),
 			};
-			const started = await draft.test(args, ctx);
+			const started = await draft.plain.test(args, ctx);
 			if (ticket !== newest.current) return;
 			setCurrent(prepared === undefined ? { run: started } : { run: started, signIn: prepared.choice });
 		});
@@ -94,7 +94,7 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 	const saveAnyway = () =>
 		action.run(async (ctx) => {
 			if (draft === undefined) return;
-			const staged = await readySignIn(signIn, draft, ctx);
+			const staged = await readySignIn(signIn, draft.plain, ctx);
 			setSignIn(staged.draft);
 			setAnyway(staged.choice);
 		});
@@ -167,6 +167,9 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 		</Stack>
 	);
 }
+
+/** What the person's test draft is read for: their last test's run. */
+const RUN = ["run"] as const;
 
 /** Whether `run`'s step `name` passed. */
 export function stepPassed(run: TestRun, name: TestRun["steps"][number]["step"]): boolean {

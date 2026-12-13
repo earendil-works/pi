@@ -275,6 +275,7 @@ host). The workers component (§23) does this.
 | `revoke(r, context)` | revocation (section 4; slice 4b) |
 | `root(fn, context, { principal? })` | a call scope for code outside objects (a Durable hook, a CLI, an HTTP request): `fn` gets a handler's `ctx`, sealed when `fn` settles, `context` aborts or the host closes (slice 8 D3, section 8); an omitted `principal` acts as the host, an explicit `undefined` runs anonymous (slice 10) |
 | `registry(R, context, { readyTimeout? })` | registry `R`'s composed value for code outside objects once it is usable; while it has none it waits up to its `readyTimeout`, then rejects with the last error (slice 8, 7a, section 17); before `load` it rejects `not_ready` at once |
+| `usableRegistry(R)` | the same value synchronously, when it is usable now (what `registry` would resolve with at this moment: one predicate, a composition or a failure with a last good one), else `undefined`: before the publication (also before `load`), without a provider, before a first good `compose`, a version not served here, from `close` on. It waits for nothing, so a component's first render or a terminal's first draw has the value (`useRegistry`, `TuiScope.registry`, §23; ERNDL-1744) |
 
 **Options of `createHost`:** `address`, `principal`, `principalKey` (section 4; the same function on every host),
 `telemetry` (section 29), `onError`, `closeTimeout`, `readyTimeout`, `heartbeat: { ping?, close? }`, `callWindow` (the
@@ -1487,6 +1488,9 @@ location are dropped.
   `FollowedName<C>` types them where the contract is known, and a name that is no followed member throws
   `invalid/member`; an ended reference throws its end (it follows nothing any more). A page's held objects take one for
   the names a later holder adds to a reference held with a smaller set.
+- **Which members are followed** (ERNDL-1744): `followedNames(contract)` answers the followed state members of a
+  contract's current version (`listOf`, `whileFollowed`), as `memberNames` answers its members: for code that names
+  the members it reads and follows the followed ones among them (a page's hold, whose `read` names plain members too).
 - **Remote references of one host share a hold** (decision "References share one wire hold", owner, 2026-11-09 and
   2026-11-12): an eligible reference to a remote object this host holds for the same type, version, fingerprint,
   params, address (the one its placement computed) and caller (its principal's JSON as the wire carries it, and its
@@ -3389,6 +3393,7 @@ host.serve(Http, {                                             // the defining p
 });
 self.contribute(Http, { routes: { … }, wraps: [ … ] });
 const router = self.registry(Http);           // a declared dependency; read router.value at use (await host.registry(Http, ctx) outside objects)
+host.usableRegistry(Http)?.value;             // outside objects, synchronously: the value if usable now, else undefined
 ```
 
 - Each contributor (a facet or an object) contributes **at most one value per registry**; the table is an immutable,
@@ -3438,7 +3443,8 @@ const router = self.registry(Http);           // a declared dependency; read rou
   (composed; mapped by `accepts[old].value` for an older reader), otherwise it shows `failed { waiting }` naming the
   registry (`not_served`: `unavailable/undeclared`; `version`: a reader newer than the provider or without a mapping,
   `contract_mismatch`; `compose`: a first `compose` or the mapping threw; `loading` before the publication), woken at
-  every change of whether the value is usable; `host.registry` waits the same way up to its `readyTimeout`;
+  every change of whether the value is usable; `host.registry` waits the same way up to its `readyTimeout`, and
+  `host.usableRegistry` answers synchronously by the same predicate (the value while usable, else `undefined`);
   contributions never fail a registry (a failed one is left out and reported); a throwing `compose` keeps the last
   good composition (above); `retryOn` retries on value calls only; `host.root(fn, context, { principal? })` seals its
   context at settle, abort and `host.close`.
@@ -4679,8 +4685,10 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   choice), the system preference chooses between them; a page writes the active theme as CSS variables on `:root`
   (`--<role>`, its `web` extras), a terminal looks a role up (`terminalColor`: true colour or the nearest of 256).
   Plugins scope their CSS with CSS modules.
-- `chord/react`: `HostProvider`, `useHold`, `useWatch`, `useRegistry(R)` (`R` may be `undefined`: no value; a value read
-  for another registry or host is never shown after `R` or the host changes), `useRefState`,
+- `chord/react`: `HostProvider`, `useHold`, `useWatch`, `useRegistry(R)` (`R` may be `undefined`: no value; a value
+  usable when the component renders is there in its first render, read with `host.usableRegistry`, one commit;
+  otherwise it comes once usable, through `host.registry`; a value read for another registry or host is never shown
+  after `R` or the host changes), `useRefState`,
   `useEvents(member, listener)` (an event member subscribed while mounted, below "Channels"), and
   `usePageState(key, initial)`: `useState`'s pair kept by the page's host under a key, so a component remounted by a
   plugin reload (a new function) keeps it (§21, "UI on client hosts"). `useWatch` of an ended or denied reference's
@@ -4695,7 +4703,8 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   entry on `chord/tui`) in a sandbox (decision "The terminal's sandbox is a child process": a child process on pipes
   with an empty environment, `--permission` granting nothing and no SQLite; the builtin allowlist and a frozen
   substitute `process` inside; a bridge terminal; the trusted launcher outside, confirming copy, open and attach on its
-  own prompt); a component scope (`hold`, `watch`, `registry`, `on` (an event member's listener), released on dispose,
+  own prompt); a component scope (`hold`, `watch`, `registry` (a reader: a value usable now is read at once, so the
+  first draw has it), `on` (an event member's listener), released on dispose,
   one `changed` callback for the
   app's redraw; `pageState(key, initial)`, the host's page state shared with `usePageState`; `optimistic(read, reduce?)`,
   a reader showing optimistic actions while their calls are pending, with `add` and `pending`, React's `useOptimistic`,

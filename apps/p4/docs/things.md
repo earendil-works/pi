@@ -131,7 +131,7 @@ denied.
 | List hooks (`WholeHold`, `PagedHold`), `useLocate`, `useSelection` | `lists-page.ts`; rows and orders `lists.ts`; server side `list-objects.ts` |
 | `useThing`, `useWorkspace`, `thingPage`, `workspacePage` | `thing-page.ts`, `kinds-view.ts` |
 | What an address shows (path rows from `Locate`), Not available | `page-view.ts`, `path-rows.ts` |
-| `useViewHost().openTarget` | `view-host.ts` |
+| Links and moves to a target (`useLinks`, `Destination`), an arrival address resolved | `view-host.ts`, `destination.ts`; `page-view.ts`, `app-order.ts` (`arrivalOf`) |
 | Which view opens; which app draws; Home's default | `view-order.ts`, `use-view-order.ts`, `views.ts`; `app-order.ts`, `apps.ts`, `default-app.ts` |
 | Hosted views, route pieces, page-lifetime holds | `hosted-view.tsx`, `hosted-route.ts`, `page-holds.ts` |
 | Moving: `MoveDialog` (a workspace or a thing, `Moving`; a destination level by level, by the rule the drag shares, `mayGo` in `move-read.ts`), `useMoveDrop` (moves at once when the report takes nothing and no `moveOption` is on, with `MovedNotice` and Undo; else the dialog), `useWorkspaceDrag` (pointer drag props for rows) | `move-dialog.tsx`, `move-drop.ts`, `move-options.ts`, `moved-notice.tsx`, `move-drag.ts` |

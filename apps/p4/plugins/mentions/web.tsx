@@ -15,7 +15,7 @@ import { mentionsPlugin } from "./plugin.ts";
 import { workspaceMentionPage } from "./workspace-web.ts";
 
 export default defineFacet((host, self) => {
-	pluginTitle(self, { plugin: mentionsPlugin.name, title: messages.message("plugin"), Icon: ForumIcon });
+	pluginTitle(self, { plugin: mentionsPlugin.name, title: messages.message("plugin"), icon: ForumIcon });
 	host.serve(MentionTypes, {
 		compose: (table, { report }) => collectedByKey<MentionTypeEntry>(table, (entry) => entry.type.name, report),
 	});

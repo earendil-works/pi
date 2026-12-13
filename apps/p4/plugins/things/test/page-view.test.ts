@@ -104,6 +104,12 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 			await writes.role(personOf(tree, "kim"), "editor", { workspace: ids.workspace(inner) });
 			await page.open(pathTo([tree.pi, outer]));
 			await notAvailable(page);
+			// The order picks nothing for it: no view or Settings face replaces its address.
+			assert.equal(
+				await page.browser.evaluate("location.pathname + location.search"),
+				pathTo([tree.pi, outer]),
+				"an inert target keeps its address",
+			);
 		});
 	});
 

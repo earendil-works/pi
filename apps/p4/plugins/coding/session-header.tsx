@@ -14,7 +14,7 @@
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import type { SessionId, Workspace } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { ChatBubbleIcon, type ThingHold, useMessageText, useWatch, WorkspaceTitle } from "@earendil-works/p4/v1/web";
+import { ChatBubbleIcon, useMessageText, type ValueOf, WorkspaceTitle } from "@earendil-works/p4/v1/web";
 import { markOf, type RowStatus, SessionLocation, SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
 import { type ReactNode, useContext } from "react";
@@ -24,11 +24,14 @@ import { SessionHere } from "./session-here.tsx";
 import type { HeaderPart, SidePart } from "./session-parts.ts";
 import { SettingsRoute } from "./settings-route.tsx";
 
+/** The session's workspace info, as its frame reads it. */
+export type SessionInfo = ValueOf<typeof Workspace, "info">;
+
 /** No marks: the frame shows the session, so its header never says unread. */
 const NO_MARKS = {};
 
 /**
- * The header of session `session` (held as `workspace`) bound to `conversation` (`undefined` until the main one is
+ * The header of session `session` (`info`: its workspace's, once held) bound to `conversation` (`undefined` until the main one is
  * known; a `subagent`'s: its breadcrumb), with the registry's header `items` and a toggle per side entry a toggle opens
  * (`side`; `open` the parts open in the area).
  */
@@ -36,7 +39,7 @@ export function SessionHeader({
 	session,
 	conversation,
 	subagent,
-	workspace,
+	info,
 	items,
 	side,
 	open,
@@ -46,7 +49,7 @@ export function SessionHeader({
 	readonly session: SessionId;
 	readonly conversation: ConversationKey | undefined;
 	readonly subagent: boolean;
-	readonly workspace: ThingHold<typeof Workspace>;
+	readonly info: SessionInfo | undefined;
 	readonly items: readonly HeaderPart[];
 	readonly side: readonly SidePart[];
 	readonly open: ReadonlySet<string>;
@@ -54,7 +57,6 @@ export function SessionHeader({
 	/** Things · N, the header's on a desktop (on a phone it ends the area's strip); none: not here. */
 	readonly things: ReactNode;
 }) {
-	const info = useWatch(workspace.kind === "ready" ? workspace.ref.info : undefined);
 	const settings = useContext(SettingsRoute).shown;
 	const text = useMessageText();
 	return (

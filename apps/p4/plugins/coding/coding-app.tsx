@@ -1,17 +1,17 @@
 // The coding app (`pi.coding.app`, target §20): a global app, drawn where an Opens with names it (Pi's, set by the
 // plugin's starter pass: Pi and everything below unless a place says otherwise) or where the address does (`?app=`:
-// `AppProps.choice`, what the rail's links move from). Its rail is rooted at `AppProps.root`
-// (the highest row of the nearest run of path rows naming it), else at Pi (named by the address where no Opens with
-// names it; at home, with no path, Pi's own hold). Its frame holds the rail's data for its whole life (`RailProvider`,
-// `rail-data.tsx`) and draws the rail (`RailView`) beside the main area, which follows the focus: the app's start (no
-// focus: the path ends at the rail's root), a session's frame, anything else (a project: its kind's own view; a plain
-// workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of the app's piece. With
-// its piece `~settings` (`app-route.ts`, the app's declared Settings piece: every Settings face opened in the app, and a
-// `/settings` address the app draws, shows here) the focused place's Settings face (the rail's root at the start) in
-// the main area, a thing's too (Back returns to its view); with
-// `~new/<workspace>`, the start screen with its Where preset there (every "new session" in the app: the add sheet's
-// Session row opens it, `StartOpener`); with `~side/<part>` or `~thing/<thing>`, the focused view of a session's area
-// (any other focus falls back to the main area).
+// `AppProps.choice`, what the rail's links move from). Its rail is rooted at `AppProps.root` (the highest row of the
+// nearest run of path rows naming it), else at Pi (named by the address where no Opens with names it; at home, with no
+// path, Pi's own hold). Its frame keeps the rail's state for its whole life and makes its model (`useRailModel`,
+// `rail-data.tsx`), and draws the rail (`RailView`, holding what it draws) beside the main area, which follows the
+// focus: the app's start (no focus: the path ends at the rail's root), a session's frame, anything else (a project: its
+// kind's own view; a plain workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of
+// the app's piece. With its piece `~settings` (`app-route.ts`, the app's declared Settings piece: every Settings face
+// opened in the app, by a link or a move to a target's Settings from it, shows here) the focused place's Settings face (the rail's
+// root at the start) in the main area, a thing's too (Back returns to its view); with `~new/<workspace>`, the start
+// screen with its Where preset there (every "new session" in the app: the add sheet's Session row opens it,
+// `StartOpener`); with `~side/<part>` or `~thing/<thing>`, the focused view of a session's area (any other focus falls
+// back to the main area).
 
 import type { PathRow } from "@earendil-works/p4/v1";
 import { PI_WORKSPACE, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -23,36 +23,37 @@ import {
 	NotAvailable,
 	Settings,
 	type Target,
-	useComponent,
 	useViewOrder,
-	useWatch,
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { SessionMark } from "@earendil-works/p4/v1/web/sessions";
+import type { ChromeVariant } from "@earendil-works/p4/v1/web/chrome";
 import { type ReactNode, useCallback, useEffect, useMemo } from "react";
 import { AppFrame } from "./app-frame.tsx";
 import { type CodingRoute, MAIN, SETTINGS } from "./app-route.ts";
 import styles from "./coding.module.css";
 import { RailView } from "./contract.web.ts";
 import { FocusHeader } from "./focus-header.tsx";
-import { RailProvider, useRail } from "./rail-data.tsx";
+import { RailRootProvider, useRailModel } from "./rail-data.tsx";
 import { RailFoot } from "./rail-foot.tsx";
 import { RoutedSessionFrame } from "./session-frame.tsx";
-import { SessionMarks } from "./session-rows.tsx";
 import { CODING_MANAGE, SettingsRoute } from "./settings-route.tsx";
 import { PlaceHeader, PlaceSettings, PluginsScreen, Start, StartOpener } from "./start.tsx";
+
+/** What the app reads of Pi at home: its id. */
+const INFO = ["info"] as const;
 
 /** The coding app: its frame with the rail and the main area by focus (see the file's head). */
 export function CodingAppView({ choice, root, path, focus, route }: AppProps<CodingRoute>) {
 	// Pi's id, for an app named at home (no path): Pi is held by the page's chrome anyway, so no wave of its own; its
 	// info is read only there (it changes with Pi's activity).
-	const pi = useWorkspace(PI_WORKSPACE);
 	const home = root === null && path.length === 0;
-	const piId = useWatch(home && pi.kind === "ready" ? pi.ref.info : undefined)?.workspace;
+	const pi = useWorkspace(home ? PI_WORKSPACE : undefined, INFO);
+	const piId = pi.kind === "ready" ? pi.held.data.info.workspace : undefined;
 	const railRoot = root ?? path[0]?.workspace ?? piId;
 	if (railRoot === undefined) return null;
-	return <Frame choice={choice} focus={focus} path={path} railRoot={railRoot} route={route} />;
+	// One rail per root: another root starts it afresh.
+	return <Frame choice={choice} focus={focus} key={railRoot} path={path} railRoot={railRoot} route={route} />;
 }
 
 /** The app's frame, once its rail's root is known (`choice`: `AppProps.choice`, what the rail's links move from). */
@@ -69,7 +70,6 @@ function Frame({
 	readonly focus: Target | null;
 	readonly route: ViewRoute<CodingRoute>;
 }) {
-	const Mark = useComponent(SessionMark);
 	// The focus's own path row: the path ends at the focused workspace.
 	const sessionFocus = focus?.kind === "workspace" && path.at(-1)!.kind === SessionWorkspace.name;
 	// `~side` and `~thing` name a view of a session's area: anything else has none, so the address falls back to the main
@@ -97,25 +97,23 @@ function Frame({
 		[shown, route],
 	);
 	const openStart = useCallback((place: WorkspaceId) => route.go({ kind: "start", place }), [route]);
-	return (
-		// One rail per root: another root starts it afresh.
-		<RailProvider choice={choice} focus={focus} key={railRoot} path={path} root={railRoot}>
-			<SessionMarks.Provider value={Mark}>
-				<SettingsRoute.Provider value={settings}>
-					<StartOpener.Provider value={openStart}>
-						<AppFrame foot={(variant) => <RailFoot settingsOf={settingsOf} variant={variant} />} rail={<Rail />}>
-							<Focus focus={focus} root={railRoot} route={route} sessionFocus={sessionFocus} />
-						</AppFrame>
-					</StartOpener.Provider>
-				</SettingsRoute.Provider>
-			</SessionMarks.Provider>
-		</RailProvider>
+	const model = useRailModel(railRoot, choice, path, focus);
+	const rail = useMemo(() => <RailView model={model} />, [model]);
+	const foot = useCallback(
+		(variant: ChromeVariant) => <RailFoot settingsOf={settingsOf} variant={variant} />,
+		[settingsOf],
 	);
-}
-
-/** The rail: `RailView` over the frame's model. */
-function Rail() {
-	return <RailView model={useRail()} />;
+	return (
+		<RailRootProvider value={railRoot}>
+			<SettingsRoute.Provider value={settings}>
+				<StartOpener.Provider value={openStart}>
+					<AppFrame foot={foot} rail={rail}>
+						<Focus focus={focus} root={railRoot} route={route} sessionFocus={sessionFocus} />
+					</AppFrame>
+				</StartOpener.Provider>
+			</SettingsRoute.Provider>
+		</RailRootProvider>
+	);
 }
 
 /**
@@ -228,7 +226,7 @@ function HostedFocus({ target, route }: { readonly target: Target; readonly rout
 					// The settings sheet's piece names nothing of the hosted view's: it starts while the sheet is open.
 					piece={route.value.kind === "main" ? route.inner : []}
 					target={target}
-					view={pick.shown.entry.view}
+					view={pick.shown.entry.id}
 				/>
 			</div>
 		</div>

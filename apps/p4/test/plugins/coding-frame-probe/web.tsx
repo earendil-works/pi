@@ -4,7 +4,7 @@
 
 import { defineFacet, plugin, sessionOf, Translations, type WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { type AppProps, appView, FolderIcon, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { type AppProps, appView, FolderIcon, useWorkspace } from "@earendil-works/p4/v1/web";
 import { SessionFrame } from "@earendil-works/p4/v1/web/coding";
 
 /** The maker of the probe's names. */
@@ -16,8 +16,8 @@ const FrameProbeApp = frameProbePlugin.app("app");
 /** The probe's one text. */
 const messages = frameProbePlugin.messages({ en: { app: "Frame probe" } });
 
-/** The place's hold: its children with the first answer. */
-const LEVEL = { follow: ["children"] } as const;
+/** What the probe reads of the place: its children, with the first answer. */
+const LEVEL = ["children"] as const;
 
 /** The frames of the sessions right in the address's workspace. */
 function FrameProbe({ path }: AppProps) {
@@ -28,7 +28,7 @@ function FrameProbe({ path }: AppProps) {
 /** A frame per session right in `place`, side by side. */
 function Frames({ place }: { readonly place: WorkspaceId }) {
 	const held = useWorkspace(place, LEVEL);
-	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined);
+	const children = held.kind === "ready" ? held.held.data.children : undefined;
 	const sessions = children?.rows.filter((row) => row.kind === SessionWorkspace.name) ?? [];
 	return (
 		<div data-test-frames={sessions.length} style={{ display: "flex", flex: 1, minBlockSize: 0 }}>
@@ -44,10 +44,10 @@ function Frames({ place }: { readonly place: WorkspaceId }) {
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
-		app: FrameProbeApp,
+		id: FrameProbeApp,
 		title: messages.message("app"),
-		Icon: FolderIcon,
-		View: FrameProbe,
+		icon: FolderIcon,
+		component: FrameProbe,
 		listed: false,
 	});
 });

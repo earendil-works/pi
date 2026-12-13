@@ -16,12 +16,12 @@
 // feed is held with Send (so asking never starts a worker the feed hadn't).
 
 import { Composer as ElanorComposer } from "@earendil-works/elanor-react";
-import { type Context, type SessionId, type WithTicks, withTicks } from "@earendil-works/p4/v1";
+import type { Context, SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
 import { Mentions, type MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import { AgentConversation, type AgentKind, type SendPart, type WhenBusy } from "@earendil-works/p4/v1/sessions";
-import { useHeld, useLive, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { type Access, type Held, useHeld, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import {
 	ModelPicker,
 	type ModelPickerHandle,
@@ -52,39 +52,61 @@ import { messages } from "./messages.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
 import { useTouch } from "./touch.ts";
 
+/** A hold reading no member: the feed's view is the model's to follow, `Mentions` has none. */
+const NO_READ = [] as const;
+
+/** What the composer reads of the session's agent thing: the choices, the session's model, the main one. */
+const COMPOSER_READ = ["settings", "model", "main"] as const;
+
+/** What a subagent's composer reads besides: A's reports (a subagent's model follows its reported one). */
+const REPORTS = ["conversations"] as const;
+
 /** The session's composer (see the file's head). */
 export function SessionComposerView(props: SessionComposerProps & { readonly models: ConversationModels }) {
-	const live = useLive(useHeld(AgentConversation, { session: props.session, conversation: props.conversation }));
-	const sender = withTicks(live, "read", "send");
-	if (sender === undefined) return null;
+	const feed = useHeld(AgentConversation, { session: props.session, conversation: props.conversation }, NO_READ);
+	const held = feed.kind === "ready" ? feed.held : undefined;
+	const reader = held?.can.read;
+	const sender = held?.can.send;
+	if (held === undefined || reader === undefined || sender === undefined) return null;
 	// Read gives the parts of the feed the model uses.
-	return <Wired {...props} model={props.models.of(sender as unknown as FeedRef)} feed={sender} />;
+	return <Wired {...props} model={props.models.of(reader as unknown as FeedRef)} feed={held} sender={sender} />;
 }
 
 /**
- * The field over a feed granted Send (and Read), with the session's agent thing's pickers in its footer. One composer
- * for the field's life: the pickers fill in as the agent thing is found and held (a remount would lose the focus).
+ * The field over a feed granted Send (`sender`; and Read), with the session's agent thing's pickers in its footer. One
+ * composer for the field's life: the pickers fill in as the agent thing is found and held (a remount would lose the
+ * focus).
  */
-function Wired(props: SessionComposerProps & { readonly model: ConversationModel; readonly feed: Sender }) {
-	const { model, feed, session, conversation } = props;
+function Wired(
+	props: SessionComposerProps & {
+		readonly model: ConversationModel;
+		readonly feed: Held<typeof AgentConversation>;
+		readonly sender: Sender;
+	},
+) {
+	const { model, feed, sender, session, conversation } = props;
 	useSyncExternalStore(model.subscribe, () => model.state());
 	const busy = useSyncExternalStore(
 		(listener) => model.live.subscribe("busy", listener),
 		() => model.live.get("busy"),
 	);
-	// The session's own agent thing, held once per page with its choices and conversations (`model` is a plain member).
-	const agent = useSessionAgent(session);
-	const read = withTicks(agent, "read");
-	const settings = useWatch(read?.settings);
-	const sessionModel = useWatch(read?.model);
-	const conversations = useWatch(read?.conversations);
+	// The session's own agent thing, held once per page with its choices.
+	const hold = useSessionAgent(session, COMPOSER_READ);
+	const agent = hold.kind === "ready" ? hold.held : undefined;
+	const settings = agent?.data.settings;
+	const sessionModel = agent?.data.model;
 	// The session's main conversation (a switch of the session's tree moves it).
-	const main = useWatch(read?.main) ?? undefined;
-	const configure = withTicks(agent, "configure");
+	const main = agent?.data.main ?? undefined;
+	const configure = agent?.can.configure;
 	// A subagent's composer follows A's archived subagents too: whether a send restores it, and an archived one's model.
+	// Watched, not read: A follows them only while a subagent's composer shows.
 	const subagent = main !== undefined && conversation !== main;
-	const archived = useWatch(subagent ? read?.archivedConversations : undefined);
-	const restore = useRestore(agent, conversation, main, archived?.rows);
+	const archived = useWatch(subagent ? agent?.plain.archivedConversations : undefined);
+	// A's reports, read only by a subagent's composer: the main conversation's follows the session's model, so other
+	// conversations' activity renders it not.
+	const reports = useSessionAgent<typeof REPORTS | typeof NO_READ>(session, subagent ? REPORTS : NO_READ);
+	const conversations = subagent && reports.kind === "ready" ? reports.held.data.conversations : undefined;
+	const restore = useRestore(agent?.can.archive, conversation, main, archived?.rows);
 	// This conversation's own choice, else what it follows: the session's model for the main conversation, a
 	// subagent's own reported model for another (archived or not); the agent thing is the one source the session header
 	// reads too.
@@ -152,18 +174,21 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 		async (parts: readonly SendPart[], whenBusy: WhenBusy, ctx: Context) => {
 			// An archived subagent is restored before it gets the message (a refused restore sends nothing).
 			if (restore?.kind === "archived") await restore.archive.archiveAgent({ conversation, archived: false }, ctx);
-			return feed.submit({ parts: [...parts], whenBusy, requestId: crypto.randomUUID() }, ctx);
+			// The send's request id (the worker drops a repeat of it), no stored id.
+			return sender.submit({ parts: [...parts], whenBusy, requestId: crypto.randomUUID() }, ctx);
 		},
-		[feed, restore, conversation],
+		[sender, restore, conversation],
 	);
-	const mentions = withTicks(useLive(useHeld(Mentions, { session, conversation })), "send");
+	const mentions = useHeld(Mentions, { session, conversation }, NO_READ);
+	// Send's `check`: the reference's own method, one function while Send stays.
+	const checker = mentions.kind === "ready" ? mentions.held.can.send?.check : undefined;
 	const check = useMemo<ComposerProps["check"]>(
-		() => mentions && ((asked, ctx) => mentions.check({ mentions: [...asked] }, ctx)),
-		[mentions],
+		() => checker && ((asked, ctx) => checker({ mentions: [...asked] }, ctx)),
+		[checker],
 	);
 	const where = useMemo<MentionWhere>(() => ({ workspace: session, session, conversation }), [session, conversation]);
-	const stopper = withTicks(feed, "stop");
-	const stop = useMemo(() => stopper && ((ctx: Context) => stopper.abort(ctx)), [stopper]);
+	// Stop's `abort`: the reference's own method, one function while Stop stays.
+	const stop = feed.can.stop?.abort;
 	if (restore === undefined) return null;
 	return (
 		<Composer
@@ -249,16 +274,15 @@ function contextWindow(
 
 /**
  * Whether a send to `conversation` restores it first: `live`, it isn't archived (the main conversation never is);
- * `archived` with the agent thing narrowed to Archive, which restores it; `undefined` while that isn't known (A's
+ * `archived` with what Archive gives (`archive`), which restores it; `undefined` while that isn't known (A's
  * archived subagents, followed while this composer shows a subagent's) or for a reader without Archive.
  */
 function useRestore(
-	agent: ReturnType<typeof useSessionAgent>,
+	archive: Archiver | undefined,
 	conversation: ConversationKey,
 	main: ConversationKey | undefined,
 	archived: readonly ReportedRow[] | undefined,
 ): { readonly kind: "live" } | { readonly kind: "archived"; readonly archive: Archiver } | undefined {
-	const archive = withTicks(agent, "archive");
 	return useMemo(() => {
 		if (main === undefined) return undefined;
 		if (conversation === main) return LIVE;
@@ -271,8 +295,8 @@ function useRestore(
 /** A conversation not archived. */
 const LIVE = { kind: "live" } as const;
 
-/** The agent thing narrowed to Archive. */
-type Archiver = WithTicks<typeof AgentKind.contract, ["archive"]>;
+/** What Archive gives of the agent thing. */
+type Archiver = Access<typeof AgentKind.contract, "archive">;
 
-/** A feed granted Read and Send. */
-type Sender = WithTicks<typeof AgentConversation, ["read", "send"]>;
+/** What Send gives of the feed. */
+type Sender = Access<typeof AgentConversation, "send">;

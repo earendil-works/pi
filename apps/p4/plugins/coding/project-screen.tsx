@@ -8,10 +8,13 @@ import { NotAvailable, useWorkspace, type WorkspaceViewProps } from "@earendil-w
 import styles from "./coding.module.css";
 import { StartComposer } from "./contract.web.ts";
 
+/** The project's hold reads nothing: whether it is there. */
+const NO_READ = [] as const;
+
 /** The view of project `workspace`. */
 export function ProjectScreen({ workspace }: WorkspaceViewProps) {
-	const held = useWorkspace(workspace);
-	if (held.kind === "denied") return <NotAvailable />;
+	const held = useWorkspace(workspace, NO_READ);
+	if (held.kind === "unavailable") return <NotAvailable />;
 	return (
 		<div className={styles.screen} data-coding-project={workspace}>
 			<StartComposer place={workspace} />

@@ -98,7 +98,7 @@ the store itself.
 | `recorded`, `first`, `pages`, `assertPlans` | `test/things/plans.ts` | query plans |
 | `testModelProvider`, `TEST_MODEL_PROVIDER`, `callAnswer`, `callsAnswer` | `/v1/testing` | a faux model provider, its script's answers texts, a tool call or a round of them ([recipes.md](recipes.md)) |
 | `testHarness(server, { plugins, settings? }, ctx)`: `held`, `respond`, `harness`, `ask`, `results`, `sections`, `reload`, `restart`, `close` | `/v1/testing` | a part with an agent on a faux model (below, "The part with an agent"; `test/test-harness.test.ts`) |
-| `pageWorld({ plugins, as, viewport, colorScheme })`: `store`, `thing`, `person`, `group`, `workspace`, `role`, `hide`, `rename`, `recordFrames`, `holds`, `probe` | `/v1/testing` | a page test's world: a test server with the plugins under test and Team, a `Place`, its person by role (owner, guest, a rung); real data written as server code; what the page holds. One plugin under test is the page's root, a probe (the chrome and home are left out): `probe(name, params)` opens `/w/<w>?probe=<name>&w=<w>&…` (Team unless `params.w`), and the probe reads `probe`, `w` and its own params from the query to draw the component under test |
+| `pageWorld({ plugins, as, viewport, colorScheme })`: `store`, `thing`, `person`, `group`, `workspace`, `role`, `hide`, `rename`, `recordFrames`, `holds`, `probe` | `/v1/testing` | a page test's world: a test server with the plugins under test and Team, a `Place`, its person by role (owner, guest, a rung); real data written as server code; what the page holds. One plugin under test is the page's root, a probe (the chrome and home are left out): `probe(name, params)` opens `/w/<w>?probe=<name>&w=<w>&…` (Team unless `params.w`), and the probe reads `probe`, `w` and its own params from the query to draw the component under test. A probe page has no page decision, so it doesn't resolve an arrival address (`/at/…`): a move from it stays at the arrival address the open pushes, and a test that needs the canonical address after a move uses a chrome world (`paging(…, { chrome: true })`) |
 | `onEveryPage`, `LOOKS`, frame recorder and gate (`recordFrames`, `sentHolds`, `gateFrames`, ...), `recordAttribute`, `recordHistory`, `historyMoves`, `at(page, path)`, `pathTo`, `press`, `THINGS_PROBE` | `test/page-tools.ts` | the role-by-look matrix on the things probe; what the page sends; history calls; wait for an address; a click on what is drawn for good |
 | `paging(who, fn, { viewport, chrome, plugins })` | `test/test-app-page.ts` | a page on the test app's tree (`chrome: true`: the real chrome) |
 | `sessionsServer`, `asAgents(host, session, fn, ctx)`, `agentThingOf` | `test/sessions-server.ts` | the sessions plugin on a kind server (the sessions plugin's own tests: `plugins/sessions/test/sessions.ts`, on its module); what a session's agents do to their agent thing, through its contract |
@@ -259,7 +259,7 @@ view at an address. What is faked is the server side and the browser:
 | any other contract | a `StandIn` of the test's own, `{ serve: (host, calls) => host.serve(Contract, factory, { admit }) }`: Chord's own serve on the stand-in server's host, its members from `standInValue` and `standInRows` (a list: `rows.list(self, "list").value`, the rows' `StandInList` in `serve` too), its methods recording themselves (`calls.record(call)`, or `calls.answer(call, ctx)` to record and answer as `answers` says, `calls.respond(call, ctx)` to answer one recorded already); `RolePlaces` so: `test/page-stand-ins.test.tsx`, "serves a contract with a `StandIn` of the test's own" |
 | other plugins' components | `components: [componentOf(Token, Fake)]`; or a built-in's real page facet, `builtIns: ["things", "layout", …]`, built as a Pi builds it (most pages want `things`: `SheetFrame`, the rows, `PageView`) |
 | the calls the page makes | each recorded in `log.calls` as it is made, once: `MyMarks.set` and `MyPreferences.set` change the model; `SelectionList.more` loads the next page; a kind's stand-in answers its own methods (its `answer` passing one to `answers`); every other (`Workspace`'s, `DefaultApp.setApp`, …) is answered by `answers(call)`, refused where it answers `undefined` |
-| the browser | jsdom, a window per page stand-in; a recorded history (`RecordedWindow`) and `navigation`; media queries from `viewport` (`PHONE`, `DESKTOP`) and `colorScheme`; `localStorage` seeded by `storage`; no layout (`ResizeObserver` never calls back) |
+| the browser | jsdom, a window per page stand-in; a recorded history (`RecordedWindow`) and `navigation`; media queries from `viewport` (`PHONE`, `DESKTOP`) and `colorScheme`; `localStorage` seeded by `storage`; no layout (`ResizeObserver` never calls back); an asset imported by `?url` (a `.wasm`) is its `file:` URL, never fetched |
 
 ```tsx
 // plugins/coding/test/rail-foot.test.tsx (excerpts)
@@ -269,7 +269,7 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
 			tree: tree(ticks), // Pi (the reader's ticks there) > p3
 			builtIns: ["chrome", "preferences", "things"],
-			address: targetPath([pi], { kind: "workspace", workspace: pi }, APP),
+			address: targetPath([pi], { kind: "workspace", workspace: pi }, APP), // `/v1/testing`'s
 			viewport,
 		},
 		context,
@@ -295,7 +295,10 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   length it took; the person's `back()` and `forward()` are not the page's and are not in it), `log.calls` (contract,
   params, method, arguments), `rendered(name)` (the renders of a component by its function's name since the last
   read, each its key: a `memo` row that didn't render isn't counted; a `memo` with a comparison counts under its key),
-  and `errors` empty at the end (the hosts', React's and every `console.error`, `reportError` among them).
+  and `errors` empty at the end (the hosts', React's and every `console.error`, `reportError` among them, and every
+  `reportWarning`: a member a component reads and never uses, page.md "Holds"; `close` throws on one written as the
+  page unmounts). A test that warns on purpose says why: `pageStandIns({ …, allowWarnings: "<why>" })`, its warnings
+  then in `warnings` alone.
 - **Closing:** `close` ends the recorded history first (nothing the close does moves it: a sheet released at the
   unmount, a traversal under way), unmounts the page and releases every reference it held (nothing lingers on a
   timer), closes both hosts and the window, and lets go of every media query listener; each step runs also when one
@@ -347,7 +350,10 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   test that reads it checks for text only it wrote (a look's own, `plugins/transcript/test/transcript-view.test.ts`
   "Copy on an answer").
 - **Every look:** `PHONE`, `DESKTOP`, light and dark; each case ends with `page.browser.errors` and
-  `page.server.errors` empty. A test server's `errors` holds its failures only: an apply's note that it still waits
+  `page.server.errors` empty. `browser.errors` holds every `reportWarning` line too (`browser.warnings` alone, after
+  `openPage({ …, allowWarnings: "<why>" })` or `browser.allowWarnings(why)`); `browser.leave()` takes the page to
+  `about:blank`, so what its mounted components read and never used is reported before the last look (`paging` and
+  the hooks world's `closeChecked` do it). A test server's `errors` holds its failures only: an apply's note that it still waits
   (every minute it goes on, as under load) is no failure and goes to `waiting`. `onEveryPage` runs a component on its probe without the chrome;
   an app loops over `LOOKS` (`test/page-tools.ts`) with `openPage`.
 - **Visibility, not existence.** `querySelector(...) !== null` passes on a page rendered hidden or blank, and
@@ -384,14 +390,15 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   its address.
 - **Switching sessions in one document:** a second `page.open` reloads and can't catch state kept across a switch.
   Go with `history.pushState({ p4entry: crypto.randomUUID() }, "", path)` in `evaluate`
-  (`plugins/transcript/test/session-view.test.ts`), or `test/plugins/page-opener` (`openTarget`); entries at
+  (`plugins/transcript/test/session-view.test.ts`), or `test/plugins/page-opener` (`useLinks().open`); entries at
   chosen times come from `test/plugins/transcript-answer`. Test A → B → A: going to a session the page doesn't hold
   remounts anyway, so a missing key shows only on the way back to a still-held one (there: "returning to a session the
   page holds marks its newest answer shown read").
 - **A link under a framing host's link base:** pass `test/plugins/framing-host` in `plugins`: it gives `LinkBase` a
   fixed base (`LINK_BASE`, its `link-base.ts`), so a link site's `href` is checked without a framing host;
   `changeBase(base)` is a page expression giving another base (`null`: none), and `hrefIs` (its `href-is.ts`) waits for
-  the expected `href` only: the first render draws without the base, so an earlier `href` is never final.
+  the expected `href`: a link drawn before the page has the link base's registry, or before `changeBase`, shows an
+  earlier one.
   A link site's click needs no case of its own: the base's one listener follows it, and its rules (the modifier keys
   among them) are pinned once, in `test/follow-links.test.ts`; a site's case clicks the link and waits for the address
   (`at`). The real new-tab clicks are the switcher's and the apps sheet's (`plugins/chrome/test/`,

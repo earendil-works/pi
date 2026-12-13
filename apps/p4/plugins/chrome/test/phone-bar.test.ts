@@ -32,7 +32,7 @@ const otherPlugin = plugin("other");
 const messages = otherPlugin.messages({ en: { title: "Other" } });
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	appView(self, { app: "other.home", title: messages.message("title"), Icon: () => null, View: Other });
+	appView(self, { id: "other.home", title: messages.message("title"), icon: () => null, component: Other });
 });
 function Other() {
 	return (

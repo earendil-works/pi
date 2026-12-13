@@ -15,14 +15,7 @@
 // `onAdded` gets it. The maker is Admin of what they made.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import {
-	type KindName,
-	NAME_MAX,
-	type ThingId,
-	ThingKindsView,
-	type WorkspaceId,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { type KindName, NAME_MAX, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type Action,
 	type Added,
@@ -43,26 +36,26 @@ import {
 	useAction,
 	useDialog,
 	useDrawingApp,
-	useHeld,
 	useKindIcon,
+	useLinks,
 	useMessages,
 	useMessageText,
 	useNames,
 	useNarrowViewport,
 	useRegistry,
-	useViewHost,
-	useWatch,
 	useWorkspace,
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
 import { ErrorLine } from "./error-line.tsx";
+import { useKindsData } from "./kinds-data.ts";
 import makeStyles from "./make-step.module.css";
 import { OffersHold } from "./offers-hold.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { ChoiceList, ChoiceRow } from "./rows.tsx";
+import { INFO } from "./workspace-info.ts";
 
 /** What the sheet starts on: one kind's make form, and the thing it overrides (Override here). */
 export type AddStart = { readonly kind: KindName; readonly overrides?: ThingId };
@@ -102,9 +95,9 @@ export function AddThing({
 		if (made.current === undefined) onClose();
 		else onAdded(made.current);
 	});
-	const host = useViewHost();
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const links = useLinks();
+	const held = useWorkspace(workspace, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	if (!open) return null;
 	// With `opens`, what was made opens while the sheet is open: the page's navigation takes the sheet's entry, so Back
 	// from it lands where the person was, and the sheet's end hands it to `onAdded`. Without, the sheet closes first.
@@ -112,7 +105,7 @@ export function AddThing({
 		if (!live.current) return;
 		made.current = what;
 		if (opens !== true) return sheet.close();
-		host.openTarget(
+		links.open(
 			what.kind === "workspace"
 				? { kind: "workspace", workspace: what.workspace }
 				: { kind: "thing", workspace, thing: what.thing },
@@ -257,7 +250,7 @@ function Choices({
 	const titles = useRegistry(PluginTitles);
 	const icon = useKindIcon();
 	const headings = useRegistry(InterfaceHeadings);
-	const interfaces = useWatch(useHeld(ThingKindsView, {})?.interfaces);
+	const interfaces = useKindsData(["interfaces"])?.interfaces;
 	// Shown once both are known: Recommended appearing later would move the rows under a pointer.
 	const known = offers !== undefined && recommended !== undefined;
 	// An interface's heading, its owner's.
@@ -315,7 +308,7 @@ function Choices({
 										row(choice.offer)
 									) : (
 										<GroupRow
-											Icon={headingFor(choice.name)?.Icon ?? icon(choice.name)}
+											Icon={headingFor(choice.name)?.icon ?? icon(choice.name)}
 											group={choice}
 											key={choice.name}
 											onGroup={onGroup}
@@ -398,11 +391,10 @@ function GroupStep({
  * kinds or the registry load.
  */
 export function useRecommended(workspace: WorkspaceId, kind: ListKind | undefined): readonly KindName[] | undefined {
-	const held = useWorkspace(workspace);
-	const ws = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ws?.info);
-	const makes = useWatch(ws?.makes);
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
+	const held = useWorkspace(workspace, INFO_MAKES);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
+	const makes = held.kind === "ready" ? held.held.data.makes : undefined;
+	const kinds = useKindsData(["kinds"])?.kinds;
 	const places = useRegistry(Recommended);
 	const app = useDrawingApp();
 	if (info === undefined || makes === undefined || kinds === undefined || places === undefined) return undefined;
@@ -466,16 +458,16 @@ function MakeStep({
 	const names = useNames();
 	const narrow = useNarrowViewport();
 	const Icon = useKindIcon()(offer.kind);
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	const make = held.kind === "ready" ? withTicks(held.ref, "make") : undefined;
+	const held = useWorkspace(workspace, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
+	const make = held.kind === "ready" ? held.held.can.make : undefined;
 	const things = useRegistry(ThingPages);
 	const workspaces = useRegistry(WorkspacePages);
 	// Whether the kind has a make form (a thing kind's or a workspace kind's); `undefined` while the registries load.
 	const form =
 		things === undefined || workspaces === undefined
 			? undefined
-			: (things.get(offer.kind)?.value.Make ?? workspaces.get(offer.kind)?.value.Make) !== undefined;
+			: (things.get(offer.kind)?.value.make ?? workspaces.get(offer.kind)?.value.make) !== undefined;
 	const [name, setName] = useState(offer.title);
 	// Once the person edits the name, a form's proposals no longer replace it.
 	const [named, setNamed] = useState(false);
@@ -612,3 +604,6 @@ export function NameInPlace({
 		/>
 	);
 }
+
+/** What the recommendations read of the place. */
+const INFO_MAKES = ["info", "makes"] as const;

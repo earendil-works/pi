@@ -1637,7 +1637,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.writer(cards, (probe) => probe.busy({ on: false }, context));
 			});
 
-			it("a card's Result gets one call object while its call is unchanged, its row drawn again", async () => {
+			it("a card's Result keeps its call and renders not at a later run's start and end", async () => {
 				const same = await w.session("Same call");
 				await w.writer(same, async (probe) => {
 					await probe.call({ tool: "probe_tool", what: "the sky", result: "blue" }, context);
@@ -1647,12 +1647,23 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.shows("[data-probe-result]");
 				const results = "Object.values(window.probeResults)[0]";
 				const before = await read<number>(w, `${results}.renders`);
-				// The conversation busy and idle again: the result's row draws again, its call as it was.
-				await w.writer(same, (probe) => probe.busy({ on: true }, context));
-				await w.page.browser.wait(`${results}.renders > ${before}`);
-				const busy = await read<number>(w, `${results}.renders`);
-				await w.writer(same, (probe) => probe.busy({ on: false }, context));
-				await w.page.browser.wait(`${results}.renders > ${busy}`);
+				// A later run starts (a message queued for it shows) and ends (its answer shows after): a settled call's
+				// status is its result's, so its result draws nothing again.
+				await w.writer(same, async (probe) => {
+					await probe.busy({ on: true }, context);
+					await probe.queue({ from: w.reader, text: "and the sea?" }, context);
+				});
+				await w.page.browser.wait(
+					`[...document.querySelectorAll("[data-transcript-user]")].some((row) => row.textContent.includes("and the sea?"))`,
+				);
+				await w.writer(same, async (probe) => {
+					await probe.busy({ on: false }, context);
+					await probe.stream({ text: "Also blue.", deltas: 1 }, context);
+				});
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript]")?.textContent.includes("Also blue.") === true`,
+				);
+				assert.equal(await read<number>(w, `${results}.renders`), before, "the result drew nothing again");
 				assert.equal(
 					await read<number>(w, `${results}.calls.size`),
 					1,

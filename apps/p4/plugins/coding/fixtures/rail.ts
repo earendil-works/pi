@@ -1,5 +1,6 @@
 // The coding rail's fixtures (target §20, apps.md "Built so the look can change"): named states of the rail model's
-// inputs, each a function answering fresh `RailInputs` (its calls recorded in `calls`), for the model's tests
+// inputs, each a function answering fresh `RailInputs` (its calls recorded in `calls`) with a level source answering
+// the state's levels, listings and grouping instead of holding them, for the model's tests
 // (`test/rail-model.test.ts`) and for rendering a view over one state at both widths with no running Pi
 // (`test/rail-view.test.ts`, through the `coding-fixtures` test plugin). A redesign checks its views against every
 // state here. The world: Pi › Loose ends (a session); Pi › pi (a project, present) › Fix deploy and Rate limit
@@ -22,16 +23,27 @@ import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import {
+	type Destination,
 	type InterfaceHeading,
 	type KindGrouping,
 	kindGrouping,
 	type RegisteredApp,
 	type RegisteredApps,
+	type Target,
+	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "../contract.web.ts";
 import { messages } from "../messages.ts";
-import type { HeldLevel, LevelMay, RailActs, RailInputs, RailSwitches } from "../rail-model.ts";
+import {
+	type HeldLevel,
+	type LevelMay,
+	type LevelSource,
+	type RailActs,
+	type RailInputs,
+	type RailSwitches,
+	railMenusOf,
+} from "../rail-model.ts";
 
 /** A fixture's ids: the places and things its states name. */
 export const RAIL = {
@@ -70,12 +82,12 @@ export const APPS = { coding: "pi.coding.app" as ViewId, board: "acme.boards.app
 
 /** An app as the registry keeps it, drawing nothing. */
 const registeredApp = (app: ViewId): RegisteredApp => ({
-	app,
+	id: app,
 	title: messages.message("app"),
-	Icon: () => null,
-	View: () => null,
+	icon: () => null,
+	component: () => null,
 	route: undefined,
-	settings: undefined,
+	settingsPiece: undefined,
 	listed: true,
 	frame: undefined,
 });
@@ -84,15 +96,25 @@ const CODING_APP = registeredApp(APPS.coding);
 
 /** The fixtures' registered apps: the coding app and the board app, in that order. */
 const FIXTURE_APPS: RegisteredApps = {
-	byId: new Map([CODING_APP, registeredApp(APPS.board)].map((value) => [value.app, { value, plugin: value.app }])),
+	byId: new Map([CODING_APP, registeredApp(APPS.board)].map((value) => [value.id, { value, plugin: value.id }])),
 	first: CODING_APP,
 };
 
-/** A recorded call of the rail's (`RailActs`), by name and its first argument. */
-export type Call = { readonly act: keyof RailActs; readonly arg: unknown };
+/**
+ * A recorded call of the rail's (`RailActs`, and a level's granted calls by the rail's name for them), by name and its
+ * first argument.
+ */
+export type Call = {
+	readonly act: keyof RailActs | "rename" | "hide" | "archive" | "remove";
+	readonly arg: unknown;
+};
 
-/** A state: its inputs and the calls its acts recorded. */
-export type RailFixture = { readonly inputs: RailInputs; readonly calls: Call[] };
+/** A state: its inputs, the calls its acts recorded, and its levels as its source answers them. */
+export type RailFixture = {
+	readonly inputs: RailInputs;
+	readonly calls: Call[];
+	readonly levels: ReadonlyMap<WorkspaceId, HeldLevel>;
+};
 
 /** Every named state (see the file's head). */
 export const railFixtures = {
@@ -100,16 +122,12 @@ export const railFixtures = {
 	freshPi: () => fixture({ levels: [level(RAIL.pi, [RAIL.pi], { children: [session(RAIL.loose, "Session", 1)] })] }),
 	/** Pi with nothing below it yet. */
 	empty: () => fixture({ levels: [level(RAIL.pi, [RAIL.pi], { children: [] })] }),
-	/** The root's children not in yet. */
-	loading: () =>
-		fixture({ levels: [level(RAIL.pi, [RAIL.pi], { children: undefined, may: undefined, makes: undefined })] }),
-	/** A level the reader may not open any more: present nowhere, no children. */
+	/** The root not in yet. */
+	loading: () => fixture({ levels: [] }),
+	/** A level the reader may not open any more: expanded, its hold answering nothing. */
 	denied: () =>
 		fixture({
-			levels: [
-				level(RAIL.pi, [RAIL.pi], { children: [place(RAIL.webshop, "webshop")] }),
-				level(RAIL.webshop, [RAIL.pi, RAIL.webshop], { present: false, children: undefined, may: undefined }),
-			],
+			levels: [level(RAIL.pi, [RAIL.pi], { children: [place(RAIL.webshop, "webshop")] })],
 			expanded: [RAIL.webshop],
 		}),
 	/** Pi's session Loose ends, Pi › pi expanded with two sessions, webshop folded, Experiments opening in Board. */
@@ -161,12 +179,12 @@ export const railFixtures = {
 				level(RAIL.fixDeploy, [RAIL.pi, RAIL.project, RAIL.fixDeploy], {
 					kind: KINDS.session,
 					children: undefined,
-					things: ready([thing(RAIL.agent, KINDS.agent, "Agent", null, { fixed: true })]),
 				}),
 			],
 			expanded: [RAIL.project, RAIL.fixDeploy],
 			switches: { showThings: true },
 			things: {
+				[RAIL.fixDeploy]: ready([thing(RAIL.agent, KINDS.agent, "Agent", null, { fixed: true })]),
 				[RAIL.project]: ready([
 					thing(RAIL.defaults, KINDS.defaults, "Defaults", null, { fixed: true }),
 					thing(RAIL.plan, KINDS.notes, "Release plan", null),
@@ -245,7 +263,7 @@ const FIXTURE_KINDS: Readonly<Record<string, KindView>> = Object.fromEntries(
 const PROVIDER_HEADING: InterfaceHeading = {
 	interface: { name: PROVIDER_INTERFACE, version: 1, fingerprint: "" },
 	title: messages.message("app"),
-	Icon: Stub,
+	icon: Stub,
 };
 
 /** How the fixtures' things group: each kind its own, the providers under the heading (its title its message's key). */
@@ -258,23 +276,23 @@ export const FIXTURE_GROUPING: KindGrouping = kindGrouping({
 });
 
 /** The coding plugin's own sections, as its web facet contributes them (their components stand-ins). */
-export const BUILT_IN_SECTIONS: readonly CodingRailSection[] = [{ id: "pi.coding.places", order: 50, Section: Stub }];
+export const BUILT_IN_SECTIONS: readonly CodingRailSection[] = [{ id: "pi.coding.places", order: 50, section: Stub }];
 
 /** A plugin's section, Pinned, before Places, under its own title. */
 export const PINNED: CodingRailSection = {
 	id: "acme.pins.pinned",
 	title: messages.message("app"),
 	order: 20,
-	Section: Stub,
+	section: Stub,
 };
 
 /** The coding plugin's session rows' look (stand-ins). */
-const BUILT_IN_ROWS: readonly CodingRailRow[] = [{ kind: KINDS.session, Icon: Stub, Line: Stub }];
+const BUILT_IN_ROWS: readonly CodingRailRow[] = [{ kind: KINDS.session, icon: Stub, line: Stub }];
 
 /** A plugin's look for boards, with an action of its own. */
 export const BOARD_ROWS: CodingRailRow = {
 	kind: KINDS.board,
-	Icon: Stub,
+	icon: Stub,
 	actions: [{ id: "acme.boards.clear", title: messages.message("open"), order: 60, run: async () => {} }],
 };
 
@@ -311,8 +329,30 @@ function treeLevels(): HeldLevel[] {
 	];
 }
 
+/** A level's calls, each answering at once (a fixture records them: `fixture`). */
+const CALLS = {
+	rename: { setName: async () => null, renameThing: async () => null },
+	move: { archiveWorkspace: async () => null, removeWorkspace: async () => null, removeThing: async () => null },
+	hide: { hideThing: async () => null },
+} as const;
+
+/** What a level lets the reader do, by tick: each granted one's stand-in calls. */
+export function mayOf(ticks: {
+	readonly rename: boolean;
+	readonly move: boolean;
+	readonly hide: boolean;
+	readonly share: boolean;
+}): LevelMay {
+	return {
+		rename: ticks.rename ? CALLS.rename : undefined,
+		move: ticks.move ? CALLS.move : undefined,
+		hide: ticks.hide ? CALLS.hide : undefined,
+		share: ticks.share,
+	};
+}
+
 /** Every tick a held level gives (an Editor's and Share holder's). */
-const ALL: LevelMay = { rename: true, move: true, hide: true, share: true };
+const ALL: LevelMay = mayOf({ rename: true, move: true, hide: true, share: true });
 
 /** A held level at `path` (its last id `workspace`), present with every tick, `makes` a notebook and a session. */
 export function level(workspace: WorkspaceId, path: readonly WorkspaceId[], over: Partial<HeldLevel> = {}): HeldLevel {
@@ -325,7 +365,6 @@ export function level(workspace: WorkspaceId, path: readonly WorkspaceId[], over
 		makes: [KINDS.notes, KINDS.session],
 		may: ALL,
 		children: [],
-		things: undefined,
 		...over,
 	};
 }
@@ -383,8 +422,8 @@ function thing(
 }
 
 /** A ready listing. */
-function ready(rows: readonly ManagedRow[]) {
-	return { kind: "ready", rows } as const;
+function ready(rows: readonly ManagedRow[]): WholeHold<ManagedRow> {
+	return { kind: "ready", rows };
 }
 
 /** The parts of a state a fixture names. */
@@ -392,60 +431,95 @@ type State = {
 	readonly levels: readonly HeldLevel[];
 	readonly expanded?: readonly WorkspaceId[];
 	readonly switches?: RailSwitches;
-	readonly things?: Readonly<Record<string, HeldLevel["things"]>>;
+	readonly things?: Readonly<Record<string, WholeHold<ManagedRow>>>;
 	readonly sections?: readonly CodingRailSection[];
 	readonly rows?: readonly CodingRailRow[];
 	readonly actions?: readonly RailAction[];
 };
 
-/** A state's inputs, its acts recording their calls. */
+/** A state's inputs, its acts and its levels' calls recording their calls. */
 function fixture(state: State): RailFixture {
 	const calls: Call[] = [];
 	const record =
-		(act: keyof RailActs) =>
+		(act: Call["act"]) =>
 		(arg: unknown): Promise<undefined> => {
 			calls.push({ act, arg });
 			return Promise.resolve(undefined);
 		};
+	const recorded = (may: LevelMay): LevelMay => ({
+		rename: may.rename === undefined ? undefined : { setName: record("rename"), renameThing: record("rename") },
+		move:
+			may.move === undefined
+				? undefined
+				: {
+						archiveWorkspace: record("archive"),
+						removeWorkspace: record("remove"),
+						removeThing: record("remove"),
+					},
+		hide: may.hide === undefined ? undefined : { hideThing: record("hide") },
+		share: may.share,
+	});
 	const levels = new Map(
-		state.levels.map((held) => {
-			const workspace = held.path.at(-1)!;
-			const listed = state.things?.[workspace];
-			return [workspace, listed === undefined ? held : { ...held, things: listed }] as const;
-		}),
+		state.levels.map((held) => [held.path.at(-1)!, { ...held, may: recorded(held.may) }] as const),
 	);
+	const things = state.things ?? {};
 	const expanded = new Set(state.expanded ?? []);
 	const act: RailActs = {
 		setSwitches: record("setSwitches"),
 		toggle: record("toggle"),
-		openMenu: record("openMenu"),
-		navigate: record("navigate"),
+		open: record("open"),
 		copyLink: record("copyLink"),
-		rename: record("rename"),
-		hide: record("hide"),
-		archive: record("archive"),
-		remove: record("remove"),
 	};
-	const inputs: RailInputs = {
+	// The state's levels as the views would hold them: answered at once, nothing held.
+	const source: LevelSource = {
+		useLevel: (workspace) => levels.get(workspace),
+		useRowLevel: (workspace) => levels.get(workspace),
+		usePathLevel: (workspace) => levels.get(workspace),
+		useFacts: (workspace) => (workspace === undefined ? undefined : levels.get(workspace)),
+		useThings: (workspace) => things[workspace] ?? LISTING,
+		useGrouping: () => FIXTURE_GROUPING,
+	};
+	const base = {
 		root: RAIL.pi,
 		// Pi opens with the coding app: the address names it with `?app=`.
 		choice: { kind: "app", app: APPS.coding },
-		// As composed: by order.
-		sections: [...(state.sections ?? BUILT_IN_SECTIONS)].sort((a, b) => a.order - b.order),
 		rows: new Map((state.rows ?? BUILT_IN_ROWS).map((row) => [row.kind, row])),
 		actions: state.actions ?? [],
-		iconOf: () => Stub,
 		apps: FIXTURE_APPS,
-		thingName: (_kind, name) => name,
-		grouping: FIXTURE_GROUPING,
 		appTitle: (title) => title.key,
-		switches: state.switches ?? { showThings: false },
-		levels,
-		expanded: (workspace) => expanded.has(workspace),
-		selected: undefined,
-		menuLevels: new Map(),
-		linkHref: (path) => path,
+		links: { href: fixtureHref, open: record("open"), replace: record("open") },
+		source,
 		act,
+	} satisfies Partial<RailInputs>;
+	const inputs: RailInputs = {
+		...base,
+		rootPath: [RAIL.pi],
+		// As composed: by order.
+		sections: [...(state.sections ?? BUILT_IN_SECTIONS)].sort((a, b) => a.order - b.order),
+		iconOf: () => Stub,
+		thingName: (_kind, name) => name,
+		switches: state.switches ?? { showThings: false },
+		// The state as named: nothing selected, the named levels open as the address opened them.
+		state: {
+			useSelected: () => false,
+			useSelection: () => undefined,
+			useOpening: (workspace) => (expanded.has(workspace) ? "path" : "folded"),
+		},
+		menus: railMenusOf(base),
 	};
-	return { inputs, calls };
+	return { inputs, calls, levels };
+}
+
+/** A listing not in yet. */
+const LISTING: WholeHold<ManagedRow> = { kind: "loading" };
+
+/**
+ * A link's `href` as the fixtures write it: the target's arrival address from the coding app (`/at/…?from=`), its
+ * Settings face's with `/settings`, another app's with `?app=`.
+ */
+export function fixtureHref(target: Target, to?: Destination): string {
+	const thing = target.kind === "thing" ? `/t/${target.thing}` : "";
+	const settings = to?.kind === "settings" ? "/settings" : "";
+	const app = to?.kind === "app" ? `?app=${to.app}` : `?from=${APPS.coding}`;
+	return `/at/w/${target.workspace}${thing}${settings}${app}`;
 }

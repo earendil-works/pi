@@ -11,7 +11,6 @@
 // skills thing in effect, and none found. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
-import { withTicks } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	type MakeProps,
@@ -21,11 +20,9 @@ import {
 	type ThingSettingsProps,
 	useAction,
 	useHeld,
-	useLive,
 	useMessages,
-	useRefState,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
+import { memo } from "react";
 import { SkillsKind, type SkillsSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { offered } from "./offered.ts";
@@ -45,11 +42,11 @@ export function SkillsMake(props: MakeProps<SkillsSwitches>) {
  * The Settings part: the note and the switches, turned with Edit where the part isn't read-only, then the skills they
  * give at the place shown; nothing without Read.
  */
-export function SkillsSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof SkillsKind>) {
-	const action = useAction();
+export function SkillsSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof SkillsKind>) {
+	const action = useAction(held);
 	const { t } = useMessages(messages);
-	const switches = useSwitches(withTicks(ref, "read"));
-	const edit = readOnly ? undefined : withTicks(ref, "edit");
+	const switches = useSwitches(held.can.read);
+	const edit = readOnly ? undefined : held.can.edit;
 	if (switches === undefined) return null;
 	const set = edit?.set;
 	return (
@@ -73,13 +70,23 @@ export function SkillsSettings({ workspace, thing, ref, readOnly }: ThingSetting
 	);
 }
 
-/** The skills the switches shown offer at the location, and the files left out. */
-function Skills({ workspace, machine, folder, switches, heading }: ListAt & { readonly switches: SkillsSwitches }) {
+/**
+ * The skills the switches shown offer at the location, and the files left out. Memoized, as its rows by their fields:
+ * the Settings part's own changes (a call pending, its refusal) draw none of it again, and a new list (new objects with
+ * every change) draws only the rows that changed.
+ */
+const Skills = memo(function Skills({
+	workspace,
+	machine,
+	folder,
+	switches,
+	heading,
+}: ListAt & { readonly switches: SkillsSwitches }) {
 	const { t } = useMessages(messages);
-	const held = useHeld(SkillsList, { workspace, machine, folder });
-	const state = useRefState(held);
-	const found = useWatch(useLive(held)?.skills);
-	if (state?.kind === "failed" && state.cause.kind === "denied") return <Line line="denied" />;
+	const hold = useHeld(SkillsList, { workspace, machine, folder }, FOUND);
+	if (hold.kind === "unavailable") return <Line line="denied" />;
+	if (hold.kind === "failed") return <Line line="failed" />;
+	const found = hold.kind === "ready" ? hold.held.data.skills : undefined;
 	if (found === undefined || found.kind === "reading") return <Line line="reading" />;
 	if (found.kind === "failed") return <Line line="failed" />;
 	const { offered: skills, taken } = offered(found.skills, switches);
@@ -97,14 +104,8 @@ function Skills({ workspace, machine, folder, switches, heading }: ListAt & { re
 				<>
 					<RowNote data={{ "data-skills-heading": "" }}>{t(HEADINGS[heading])}</RowNote>
 					<RowList>
-						{skills.map((skill) => (
-							<TextRow
-								data={{ "data-skills-skill": skill.name }}
-								empty=""
-								key={skill.path}
-								text={`${skill.name}\n${skill.description}\n${skill.path}`}
-								whole
-							/>
+						{skills.map(({ name, description, path }) => (
+							<SkillRow description={description} key={path} name={name} path={path} />
 						))}
 					</RowList>
 				</>
@@ -113,21 +114,36 @@ function Skills({ workspace, machine, folder, switches, heading }: ListAt & { re
 				<>
 					<RowNote data={{ "data-skills-skipped-heading": "" }}>{t("skillsSkipped")}</RowNote>
 					<RowList>
-						{skipped.map((file) => (
-							<TextRow
-								data={{ "data-skills-skipped": file.path }}
-								empty=""
-								key={file.path}
-								text={`${file.path}\n${file.why}`}
-								whole
-							/>
+						{skipped.map(({ path, why }) => (
+							<SkippedRow key={path} path={path} why={why} />
 						))}
 					</RowList>
 				</>
 			)}
 		</>
 	);
-}
+});
+
+/** A skill's row, one line each: its name, its description, its file. */
+const SkillRow = memo(function SkillRow({
+	name,
+	description,
+	path,
+}: {
+	readonly name: string;
+	readonly description: string;
+	readonly path: string;
+}) {
+	return <TextRow data={{ "data-skills-skill": name }} empty="" text={`${name}\n${description}\n${path}`} whole />;
+});
+
+/** A skill file left out: its path, and why. */
+const SkippedRow = memo(function SkippedRow({ path, why }: { readonly path: string; readonly why: string }) {
+	return <TextRow data={{ "data-skills-skipped": path }} empty="" text={`${path}\n${why}`} whole />;
+});
+
+/** What `Skills` reads of the list: what was found. */
+const FOUND = ["skills"] as const;
 
 /** Each heading's text. */
 const HEADINGS = { session: "skillsSession", new: "skillsNew" } as const;

@@ -17,19 +17,12 @@
 // Anyone but an owner sees nothing (the object admits only an owner, so nobody else holds it).
 
 import { Button, Heading, InlineCode, Stack, Text } from "@earendil-works/elanor-react";
-import type {
-	ApplyRecord,
-	HostFailures,
-	PluginMarks,
-	PluginPath,
-	PluginRow,
-	Reference,
-	RunningHost,
-} from "@earendil-works/p4/v1";
+import type { ApplyRecord, HostFailures, PluginMarks, PluginPath, PluginRow, RunningHost } from "@earendil-works/p4/v1";
 import { type ControlPlugins, failingPlugins, type PluginState, pluginState } from "@earendil-works/p4/v1/control";
 import {
 	ConfirmSheet,
 	ErrorLine,
+	type Held,
 	navigate,
 	PluginTitles,
 	RowHeading,
@@ -42,7 +35,6 @@ import {
 	useMessageText,
 	useRegistry,
 	useSheet,
-	useWatch,
 	ValueRow,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
@@ -53,9 +45,12 @@ import styles from "./plugins-page.module.css";
 
 /** The page (see the file's head); `titled: "host"`, without its icon and title (the host's header names it). */
 export function PluginsPage({ titled }: { readonly titled?: "host" }) {
-	const plugins = useOwnerPlugins();
-	return plugins === undefined ? null : <Plugins plugins={plugins} titled={titled} />;
+	const plugins = useOwnerPlugins(PLUGINS);
+	return plugins.kind === "ready" ? <Plugins held={plugins.held} titled={titled} /> : null;
 }
+
+/** What the page reads of the owner's plugins. */
+const PLUGINS = ["plugins", "problems", "marks", "failures", "lastApply", "supervised"] as const;
 
 /**
  * Pi's "This Pi → Plugins" row (`PiSettings`, the owners' group of Pi's Settings face): its state in a few words when
@@ -93,22 +88,17 @@ type Listed = {
 
 /** What the page shows of the held object (see the file's head). */
 function Plugins({
-	plugins,
+	held,
 	titled,
 }: {
-	readonly plugins: Reference<typeof ControlPlugins>;
+	readonly held: Held<typeof ControlPlugins, typeof PLUGINS>;
 	readonly titled: "host" | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const titles = useRegistry(PluginTitles);
-	const rows = useWatch(plugins.plugins);
-	const problems = useWatch(plugins.problems);
-	const marks = useWatch(plugins.marks);
-	const failures = useWatch(plugins.failures);
-	const lastApply = useWatch(plugins.lastApply);
-	const supervised = useWatch(plugins.supervised);
-	const action = useAction();
+	const { plugins: rows, problems, marks, failures, lastApply, supervised } = held.data;
+	const action = useAction(held);
 	// Whether the restart's confirm is open.
 	const [asking, setAsking] = useState(false);
 	// The marks when a restart answered: "Restarting…" until the server back sends its own (a page whose base changed
@@ -117,7 +107,6 @@ function Plugins({
 	const sheet = useSheet();
 	// The plugin whose sheet is open.
 	const [shown, setShown] = useState<PluginPath | undefined>(undefined);
-	if (rows === undefined || marks === undefined || failures === undefined || lastApply === undefined) return null;
 	const failing = failingPlugins(failures);
 	const listed: Listed[] = rows
 		.map((row) => {
@@ -126,7 +115,7 @@ function Plugins({
 				row,
 				state: pluginState(row.plugin, marks, failing),
 				title: titled === undefined ? inWords(row.plugin) : text(titled.title),
-				Icon: titled?.Icon ?? ShapesIcon,
+				Icon: titled?.icon ?? ShapesIcon,
 			};
 		})
 		.sort((a, b) => STATE_ORDER[a.state.kind] - STATE_ORDER[b.state.kind] || a.title.localeCompare(b.title));
@@ -168,7 +157,7 @@ function Plugins({
 					<Button
 						data-chrome-plugins-apply=""
 						disabled={action.pending}
-						onClick={() => action.run((ctx) => plugins.apply({}, ctx))}
+						onClick={() => action.run((ctx) => held.plain.apply({}, ctx))}
 					>
 						{action.pending ? t("applying") : t("applyChanges", changes)}
 					</Button>
@@ -203,7 +192,7 @@ function Plugins({
 					data={{ "data-chrome-plugins-restart-confirm": "" }}
 					onClose={() => setAsking(false)}
 					onConfirm={async (ctx) => {
-						await plugins.restart({}, ctx);
+						await held.plain.restart({}, ctx);
 						setRestartedAt(marks);
 					}}
 					text={t("restartWhat")}

@@ -49,7 +49,10 @@ function messageOf(error: unknown): { readonly key: string } | undefined {
 	return (error as { details?: { message?: { key: string } } } | undefined)?.details?.message;
 }
 
-/** The transcript plugin's `markRead` (`transcript/mark-read.ts`), with this file's `messageOf`. */
+/**
+ * The transcript plugin's `markRead` (`transcript/mark-read.ts`), with this file's `messageOf`, over the reference as
+ * target §20's sample holds it (the plugin's takes the held snapshot and calls its `plain.set`).
+ */
 async function markRead(
 	marks: Reference<typeof MyMarks>,
 	session: SessionId,
@@ -83,7 +86,8 @@ function surroundings(marks: Reference<typeof MyMarks>, ctx: Ctx<P4Principal>) {
 		useAction: () => action,
 		useRef: <T>(current: T) => ({ current }),
 		useEffect: (effect: () => void) => effect(),
-		marks,
+		// The recipe's `marks`: the held snapshot (`MyMarks`' `set` is given by no tick).
+		marks: { data: {}, can: {}, plain: marks },
 		action,
 		MyMarks,
 		ReadAt,
@@ -116,8 +120,8 @@ const SAMPLES: readonly { readonly name: string; readonly code: () => string; re
 	{
 		name: "the recipe's mark that only rises",
 		code: () => {
-			// The recipe's `useMarkSeen` returns this call, indented two levels inside it.
-			const body = cut("recipes.md", "action.run((ctx) =>", "    );", "export const SeenAt")
+			// The recipe's `useMarkSeen` runs this call in its effect, indented two levels inside it.
+			const body = cut("recipes.md", "action.run(async (ctx) =>", "    });", "export const SeenAt")
 				.split("\n")
 				.map((line) => line.slice(4))
 				.join("\n");

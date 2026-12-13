@@ -1,7 +1,7 @@
 // The group page (target §10, §21; groups mock 5): the things plugin's view of groups, `pi.things.group`, on a group's
 // address (`/w/<path>/g/<group>`) and in a host's tab, on the Settings frame's rows. The head: the group's icon, its
 // name (renamed in place by its manager, `renameGroup`: the one rule of every rename, `TitleInPlace`), who manages it
-// ("Group · managed by Family"); read from the group's hold (`Group`, held with `useThingHold` naming its members, so
+// ("Group · managed by Family"); read from the group's hold (`Group`, held with `useHeld` reading its members, so
 // its first answer carries them), so the view itself needs no role row of the group's (its address neither: `Locate`
 // places a group by its row on the path, and at its home, the managing workspace or Pi, as itself for its manager, its
 // members and the owners). Members: one row per person (their rows joined by id), how they came in under the name; a
@@ -17,8 +17,8 @@
 // stay persons), then the Settings of the place it was seen from. A reader the group's admission refuses (present where
 // it is put in, neither a member nor its manager nor an owner) reads that they can't see its members.
 
-import type { Context, GroupId, PathRow, PersonId, Reference, Rung, WorkspaceId } from "@earendil-works/p4/v1";
-import { Group, type GroupMember, type ManagedBy, RUNGS, withTicks } from "@earendil-works/p4/v1";
+import type { Context, GroupId, PathRow, PersonId, Rung, WorkspaceId } from "@earendil-works/p4/v1";
+import { Group, type GroupMember, type ManagedBy, RUNGS } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddIcon,
@@ -26,6 +26,7 @@ import {
 	DeleteIcon,
 	GroupIcon,
 	type GroupViewProps,
+	type Held,
 	LinkIcon,
 	PersonIcon,
 	PersonRemoveIcon,
@@ -37,12 +38,11 @@ import {
 	SheetFrame,
 	useAction,
 	useDialog,
+	useHeld,
+	useLinks,
 	useLocate,
 	useMessages,
 	useNames,
-	useThingHold,
-	useViewHost,
-	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
@@ -58,24 +58,29 @@ import { SETTINGS } from "./settings-up.tsx";
 import { useShareTicks } from "./share-ticks.ts";
 import styles from "./thing-settings.module.css";
 import { TitleInPlace } from "./title-in-place.tsx";
+import { INFO } from "./workspace-info.ts";
 
-/** The group's hold names its members: the first answer carries them. */
-const MEMBERS = { follow: ["members"] } as const;
+/** What the group's parts read: its info and its members (the first answer carries them). */
+const GROUP = ["info", "members"] as const;
 
-/** Group `group` as seen from `workspace`. */
+/** What the group's head reads: its info alone, so a membership change renders only the parts reading members. */
+const HEAD = ["info"] as const;
+
+/** The group as its parts read it. */
+type HeldGroup = Held<typeof Group, typeof GROUP>;
+
+/**
+ * Group `group` as seen from `workspace`: its head (reading its info) and its parts (`GroupParts`, reading its members
+ * too), both mounted at once on the page's one reference, so its first hold names the members.
+ */
 export function GroupScreen({ workspace, group }: GroupViewProps) {
-	const { t } = useMessages(page);
 	const texts = usePeopleTexts();
-	const held = useThingHold(Group, { group }, MEMBERS);
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
-	const change = withTicks(ref, "change");
+	const held = useHeld(Group, { group }, HEAD);
+	const ready = held.kind === "ready" ? held.held : undefined;
+	const info = ready?.data.info;
+	const change = ready?.can.change;
 	// The page's own answer for the group here (one hold per page): its path names the managing workspace at its home.
 	const located = useLocate({ workspace, group });
-	// Where its manager acts (adds members, invites into it, removes it): the managing workspace, or, for a group the
-	// owners manage, the place it is seen from (their Share is everywhere).
-	const place =
-		info === undefined ? undefined : info.managedBy.kind === "workspace" ? info.managedBy.workspace : workspace;
 	return (
 		<div className={styles.face} data-things-group={group}>
 			{info === undefined ? null : (
@@ -96,17 +101,40 @@ export function GroupScreen({ workspace, group }: GroupViewProps) {
 					</div>
 				</div>
 			)}
-			{held.kind === "denied" ? (
-				<RowNote data={{ "data-things-members-hidden": "" }}>{t("membersHidden")}</RowNote>
-			) : ref === undefined || place === undefined ? null : (
-				<>
-					<Members group={ref} place={place} texts={texts} workspace={workspace} />
-					{change === undefined ? null : <GroupInvites at={place} group={ref} />}
-					<UsedIn group={group} workspace={workspace} />
-					{change === undefined ? null : <DeleteGroup at={place} group={ref} workspace={workspace} />}
-				</>
-			)}
+			<GroupParts group={group} texts={texts} workspace={workspace} />
 		</div>
+	);
+}
+
+/**
+ * The group's members, its invites and its removal (its manager's, where the manager acts: the managing workspace, or,
+ * for a group the owners manage, the place it is seen from, their Share being everywhere), or the line saying its
+ * members are hidden.
+ */
+function GroupParts({
+	group,
+	texts,
+	workspace,
+}: {
+	readonly group: GroupViewProps["group"];
+	readonly texts: PeopleTexts;
+	readonly workspace: WorkspaceId;
+}) {
+	const { t } = useMessages(page);
+	const held = useHeld(Group, { group }, GROUP);
+	if (held.kind === "unavailable" || held.kind === "failed")
+		return <RowNote data={{ "data-things-members-hidden": "" }}>{t("membersHidden")}</RowNote>;
+	if (held.kind !== "ready") return null;
+	const { info } = held.held.data;
+	const change = held.held.can.change;
+	const place = info.managedBy.kind === "workspace" ? info.managedBy.workspace : workspace;
+	return (
+		<>
+			<Members group={held.held} place={place} texts={texts} workspace={workspace} />
+			{change === undefined ? null : <GroupInvites at={place} group={held.held} />}
+			<UsedIn group={group} workspace={workspace} />
+			{change === undefined ? null : <DeleteGroup at={place} group={held.held} workspace={workspace} />}
+		</>
 	);
 }
 
@@ -150,19 +178,17 @@ function Members({
 	texts,
 	workspace,
 }: {
-	readonly group: Reference<typeof Group>;
+	readonly group: HeldGroup;
 	readonly place: WorkspaceId;
 	readonly texts: PeopleTexts;
 	readonly workspace: WorkspaceId;
 }) {
 	const { t } = useMessages(page);
-	const info = useWatch(group.info);
-	const members = useWatch(group.members);
-	const change = withTicks(group, "change");
+	const { info, members } = group.data;
+	const change = group.can.change;
 	const [adding, setAdding] = useState(false);
 	// The member whose sheet is open, by person.
 	const [open, setOpen] = useState<PersonId | undefined>(undefined);
-	if (members === undefined || info === undefined) return null;
 	const joined = joinedBy(members.rows, (row) => row.person);
 	const shown = joined.find((each) => each.row.person === open);
 	return (
@@ -235,7 +261,7 @@ function MemberSheet({
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
-	const host = useViewHost();
+	const links = useLinks();
 	const action = useAction();
 	const person = joined.row.person;
 	const located = useLocate({ workspace, person });
@@ -262,7 +288,7 @@ function MemberSheet({
 									disabled={located.kind === "loading"}
 									Icon={ChevronRightIcon}
 									label={t("openPage", joined.row.name)}
-									onChoose={() => host.openTarget({ kind: "person", workspace, person })}
+									onChoose={() => links.open({ kind: "person", workspace, person })}
 									plain
 								/>
 							)}
@@ -298,12 +324,12 @@ function MemberSheet({
 function UsedIn({ group, workspace }: { readonly group: GroupId; readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
 	const located = useLocate({ workspace, group });
-	const held = useWorkspace(workspace);
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
+	const held = useWorkspace(workspace, INFO);
+	const ready = held.kind === "ready" ? held.held : undefined;
+	const info = ready?.data.info;
 	const names = useNames();
 	const place = info === undefined ? "" : names.place(info.kind, info.name);
-	const share = withTicks(ref, "share");
+	const share = ready?.can.share;
 	const action = useAction();
 	// Nothing guessed before the answer; nothing for a reader not present there.
 	if (located.kind === "loading" || (located.kind === "ready" && located.path.at(-1)?.present === false)) return null;
@@ -395,13 +421,13 @@ function AddMember({
  * open links of `at` joining the group. The row waits, disabled, until `Locate` answered there: a sheet opened before
  * would start from a role the group may not have. Nothing for anyone without Share at `at`.
  */
-function GroupInvites({ at, group }: { readonly at: WorkspaceId; readonly group: Reference<typeof Group> }) {
+function GroupInvites({ at, group }: { readonly at: WorkspaceId; readonly group: HeldGroup }) {
 	const { t } = useMessages(page);
-	const info = useWatch(group.info);
+	const { info } = group.data;
 	const share = useShareTicks(at, undefined);
-	const located = useLocate(info === undefined ? undefined : { workspace: at, group: info.group });
+	const located = useLocate({ workspace: at, group: info.group });
 	const [inviting, setInviting] = useState(false);
-	if (share === undefined || info === undefined) return null;
+	if (share === undefined) return null;
 	const role = located.kind === "ready" && located.placement === "people" ? located.row.role : NONE;
 	return (
 		<>
@@ -438,17 +464,16 @@ function DeleteGroup({
 	at,
 	workspace,
 }: {
-	readonly group: Reference<typeof Group>;
+	readonly group: HeldGroup;
 	readonly at: WorkspaceId;
 	readonly workspace: WorkspaceId;
 }) {
 	const { t } = useMessages(page);
-	const host = useViewHost();
-	const info = useWatch(group.info);
-	const members = useWatch(group.members);
+	const links = useLinks();
+	const { info, members } = group.data;
 	const share = useShareTicks(at, undefined);
 	const [asking, setAsking] = useState(false);
-	if (share === undefined || info === undefined || members === undefined) return null;
+	if (share === undefined) return null;
 	const count = joinedBy(members.rows, (row) => row.person).length;
 	return (
 		<>
@@ -469,7 +494,7 @@ function DeleteGroup({
 					onClose={() => setAsking(false)}
 					onConfirm={async (ctx) => {
 						await share.removeGroup({ group: info.group }, ctx);
-						host.openTarget({ kind: "workspace", workspace }, SETTINGS);
+						links.open({ kind: "workspace", workspace }, SETTINGS);
 					}}
 					text={t("deleteGroupText", info.name, count)}
 					title={t("deleteTitle", info.name)}

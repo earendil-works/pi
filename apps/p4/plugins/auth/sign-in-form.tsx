@@ -26,7 +26,6 @@ import {
 	useHeld,
 	useMessages,
 	useMessageText,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useRef, useState } from "react";
 import { AttemptSteps } from "./attempt-steps.tsx";
@@ -61,6 +60,9 @@ type Picked = {
 
 const BY_DEFAULT: Way = { kind: "default" };
 
+/** What the form reads of the person's sign-ins: the flows offered and their attempt. */
+const SIGN_IN = ["flows", "attempt"] as const;
+
 /** The form: see the file's head. */
 export function SignInFormView({
 	flow,
@@ -75,10 +77,13 @@ export function SignInFormView({
 }: SignInFormProps) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
-	const sign = useHeld(CredentialSignIn, {});
-	const flows = useWatch(sign?.flows);
-	const attempt = useWatch(sign?.attempt);
-	const action = useAction();
+	const hold = useHeld(CredentialSignIn, {}, SIGN_IN);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	// Its calls: one object per grant, so the callbacks and effects over them stay while the attempt changes.
+	const sign = held?.plain;
+	const flows = held?.data.flows;
+	const attempt = held?.data.attempt;
+	const action = useAction(held);
 	const methods = flows
 		?.find((offered) => offered.flow === flow)
 		?.methods.filter(({ method }) => only?.includes(method) ?? true);

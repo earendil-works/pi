@@ -53,7 +53,7 @@ export function DesktopCorner({ page }: { readonly page: PageShown }) {
 	const switcher = useSwitcher(page);
 	const action = useAction();
 	const popup = usePopup();
-	const drawing = page.kind === "app" ? page.app.app : undefined;
+	const drawing = page.kind === "app" ? page.app.id : undefined;
 	return (
 		<div className={styles.corner}>
 			<Menu.Root {...popup}>
@@ -76,11 +76,11 @@ export function DesktopCorner({ page }: { readonly page: PageShown }) {
 								</Menu.Item>
 								{switcher.entries.map((entry) => (
 									<Menu.Item
-										data-switcher-app={entry.app.app}
-										endAdornment={entry.app.app === drawing ? <CheckIcon /> : undefined}
-										icon={<entry.app.Icon />}
-										key={entry.app.app}
-										onClick={() => navigate(entry.path)}
+										data-switcher-app={entry.app.id}
+										endAdornment={entry.app.id === drawing ? <CheckIcon /> : undefined}
+										icon={<entry.app.icon />}
+										key={entry.app.id}
+										onClick={entry.open}
 									>
 										{text(entry.app.title)}
 									</Menu.Item>

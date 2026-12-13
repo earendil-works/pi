@@ -3,29 +3,15 @@
 // "Last looked" is the pane's memory alone, nothing stored: per terminal the server's time of its last change the pane
 // saw while it was shown, or when the pane first saw it. Changes compare in server times; the page's clock only
 // measures the grace after the person switched away, while the output they saw arrives (`outputAt` is published at
-// most once a second, so the command just typed would otherwise mark the terminal left).
+// most once a second, so the command just typed would otherwise mark the terminal left). Pure: the pane's
+// `ScreensMemory` (`pane-screens.ts`) keeps the memory and calls these.
 
 import type { EpochMs } from "@earendil-works/p4/v1";
-import { useEffect, useRef } from "react";
 import type { TerminalId } from "./contract.ts";
 import type { TerminalRow, TerminalScreen } from "./own.ts";
 
 /** What the pane saw of a terminal: its last change seen, and until when (page clock, ms) its changes count as seen. */
 export type Looked = { readonly at: EpochMs; readonly until: number };
-
-/** The terminals of `rows` but `shown` changed since the person last looked at them (see the file's head). */
-export function useUnseen(
-	rows: readonly TerminalRow[],
-	screens: readonly TerminalScreen[] | undefined,
-	shown: TerminalId | undefined,
-): ReadonlySet<TerminalId> {
-	// The pane's memory: read while it renders, written once the render is in (`noteLooked`).
-	const looked = useRef(new Map<TerminalId, Looked>());
-	useEffect(() => {
-		if (screens !== undefined) noteLooked(looked.current, rows, screens, shown, performance.now());
-	}, [rows, screens, shown]);
-	return unseenOf(rows, screens, shown, looked.current, performance.now());
-}
 
 /**
  * The terminals of `rows` but `shown` whose last change is later than `looked` has them, past their grace at `now`;
@@ -33,7 +19,7 @@ export function useUnseen(
  */
 export function unseenOf(
 	rows: readonly TerminalRow[],
-	screens: readonly TerminalScreen[] | undefined,
+	screens: readonly TerminalScreen[],
 	shown: TerminalId | undefined,
 	looked: ReadonlyMap<TerminalId, Looked>,
 	now: number,
@@ -78,7 +64,7 @@ export function noteLooked(
 }
 
 /** When `row` last changed: its end once ended, else its program's last output (`undefined` without its screen). */
-function changedAt(row: TerminalRow, screens: readonly TerminalScreen[] | undefined): EpochMs | undefined {
+function changedAt(row: TerminalRow, screens: readonly TerminalScreen[]): EpochMs | undefined {
 	if (row.run.kind === "ended") return row.run.at;
-	return screens?.find((each) => each.terminal === row.terminal)?.outputAt;
+	return screens.find((each) => each.terminal === row.terminal)?.outputAt;
 }

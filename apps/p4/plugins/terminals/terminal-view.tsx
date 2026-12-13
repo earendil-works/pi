@@ -1,12 +1,13 @@
 // One terminal of the pane, drawn live (`terminal-session.ts`): its screen with the hidden field, under it a note when
 // the clipboard can't be read, and on a touch screen
 // the key row. A tap or click focuses the field (and opens the on-screen keyboard) unless it selected text to copy.
-// Keyed by its terminal: another terminal is another session.
+// Keyed by its terminal: another terminal is another session. A memo component: the pane's renders (a screen update
+// elsewhere, a refusal) leave it alone.
 
 import { Text } from "@earendil-works/elanor-react";
-import type { ConnectionState, Reference } from "@earendil-works/p4/v1";
-import { useMessages } from "@earendil-works/p4/v1/web";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { ConnectionState } from "@earendil-works/p4/v1";
+import { type PlainAccess, useMessages } from "@earendil-works/p4/v1/web";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { TerminalId } from "./contract.ts";
 import { KeyRow, NONE, useTouchScreen } from "./key-row.tsx";
 import { messages } from "./messages.ts";
@@ -17,17 +18,17 @@ import type { StickyModifiers } from "./typed-change.ts";
 
 /**
  * What a terminal view shows: the session's `Terminals`, the terminal and its program's run; `onState` hears how its
- * connection goes (the pane's footer says it).
+ * connection goes (the pane's footer says it), with the terminal it is of: one function for the pane.
  */
 export type TerminalViewProps = {
-	readonly terminals: Reference<typeof Terminals>;
+	readonly terminals: PlainAccess<typeof Terminals>;
 	readonly terminal: TerminalId;
 	readonly run: TerminalRun;
-	readonly onState: (state: ConnectionState) => void;
+	readonly onState: (terminal: TerminalId, state: ConnectionState) => void;
 };
 
 /** One terminal, live (see the file's head). */
-export function TerminalView({ terminals, terminal, run, onState }: TerminalViewProps) {
+export const TerminalView = memo(function TerminalView({ terminals, terminal, run, onState }: TerminalViewProps) {
 	const { t } = useMessages(messages);
 	const touch = useTouchScreen();
 	const area = useRef<HTMLDivElement>(null);
@@ -59,7 +60,7 @@ export function TerminalView({ terminals, terminal, run, onState }: TerminalView
 			},
 			onState: (next) => {
 				setState(next);
-				report.current(next);
+				report.current(terminal, next);
 			},
 		});
 		session.current = started;
@@ -121,7 +122,7 @@ export function TerminalView({ terminals, terminal, run, onState }: TerminalView
 			) : null}
 		</div>
 	);
-}
+});
 
 /**
  * A tap or click on the screen focuses the field, unless it selected text or put the field under a finger for its Paste

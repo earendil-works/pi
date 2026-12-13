@@ -11,7 +11,7 @@
 import { Button, Card, Checkbox, Heading, SelectionControlAndLabel, Stack, Text } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS } from "@earendil-works/p4/v1/providers";
-import { useAction, useHeld, useMakeIn, useMe, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { useAction, useHeld, useMakeIn, useMe, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { memo, useCallback, useState } from "react";
 import styles from "./import-logins.module.css";
 import { messages } from "./messages.ts";
@@ -20,12 +20,15 @@ import { type Found, type FoundRow, type FoundSource, LoginImport } from "./own.
 /** The card, for Pi's owner; nothing for anyone else or while Pi loads. */
 export function ImportLoginsCard() {
 	const me = useMe();
-	const held = useWorkspace(PI_WORKSPACE);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const hold = useWorkspace(PI_WORKSPACE, INFO);
+	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
 	const pi = info?.present === true ? info.workspace : undefined;
 	if (pi === undefined || me?.kind !== "person" || !me.owner) return null;
 	return <ImportCard pi={pi} />;
 }
+
+/** What the card reads of Pi: its info (its id, once present). */
+const INFO = ["info"] as const;
 
 /** What the last import did: how many logins it made, and whether what `find` read had gone first. */
 type Outcome = { readonly made: number; readonly gone: boolean };
@@ -33,8 +36,9 @@ type Outcome = { readonly made: number; readonly gone: boolean };
 /** The card's contents for the owner of Pi `pi`. */
 function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
-	const importer = useHeld(LoginImport, {});
+	const importing = useHeld(LoginImport, {}, NO_READ);
+	const importer = importing.kind === "ready" ? importing.held : undefined;
+	const action = useAction(importer);
 	const makeIn = useMakeIn();
 	const [found, setFound] = useState<Found>();
 	// The owner's changes to each row's tick, by row: every row comes ticked.
@@ -53,17 +57,17 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 	const onTick = useCallback((row: string, ticked: boolean) => setChanged((now) => new Map(now).set(row, ticked)), []);
 	const tickedOf = (row: FoundRow) => changed.get(row.row) ?? true;
 	const picked = (found?.rows ?? []).filter(tickedOf);
-	const look = () =>
-		action.run(async (ctx) => {
-			if (importer === undefined) return;
-			setOutcome(undefined);
-			setChanged(new Map());
-			setFound(await importer.find({}, ctx));
-		});
+	const look = async () => {
+		if (importer === undefined) return;
+		setOutcome(undefined);
+		setChanged(new Map());
+		const looked = await action.run((ctx) => importer.plain.find({}, ctx));
+		if (looked.kind === "done") setFound(looked.value);
+	};
 	const importPicked = () =>
 		action.run(async (ctx) => {
 			if (importer === undefined || found === undefined) return;
-			const held = await importer.hold({ find: found.find, rows: picked.map(({ row }) => row) }, ctx);
+			const held = await importer.plain.hold({ find: found.find, rows: picked.map(({ row }) => row) }, ctx);
 			let made = 0;
 			for (const result of held) {
 				const row = picked.find((p) => p.row === result.row);
@@ -115,6 +119,9 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 		</Card>
 	);
 }
+
+/** The importer is called, not read. */
+const NO_READ = [] as const;
 
 /**
  * The name of the login row `row` makes: its provider's (`name`), and where it was first when another picked row is of

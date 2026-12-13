@@ -1,17 +1,18 @@
 // The tally's Settings part: its goal, shown to a reader, set by a person with Edit.
 import { Input, Stack, Text } from "@earendil-works/elanor-react";
-import { withTicks } from "@earendil-works/p4/v1";
-import { type ThingSettingsProps, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { type ThingSettingsProps, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import type { TallyKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-/** The goal: a field for Edit (unless shown read-only), a line for a reader, nothing without Read. */
-export function TallySettings({ ref, readOnly }: ThingSettingsProps<typeof TallyKind>) {
-	const goal = useWatch(withTicks(ref, "read")?.goal);
-	const edit = readOnly ? undefined : withTicks(ref, "edit");
-	const action = useAction();
+/** What the part reads: its registration's `read` (`web.tsx`). */
+export const SETTINGS_READ = ["goal"] as const;
+
+/** The goal: a field for Edit (unless shown read-only), a line for a reader; the part draws nothing without Read. */
+export function TallySettings({ held, readOnly }: ThingSettingsProps<typeof TallyKind, typeof SETTINGS_READ>) {
+	const { goal } = held.data;
+	const edit = readOnly ? undefined : held.can.edit;
+	const action = useAction(held);
 	const { t } = useMessages(messages);
-	if (goal === undefined) return null;
 	return (
 		<Stack gap="xSmall">
 			{edit === undefined ? (

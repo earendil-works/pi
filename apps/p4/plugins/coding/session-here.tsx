@@ -27,7 +27,6 @@ import {
 	useMessages,
 	useNarrowViewport,
 	useSheet,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { PersonInitial } from "@earendil-works/p4/v1/web/chrome";
 import { useEffect, useMemo } from "react";
@@ -40,12 +39,15 @@ const SHOWN = 3;
 /** At most this many names in the label; the rest are "N more". */
 const NAMED = 2;
 
+/** What the header reads of the presence. */
+const PRESENCE = ["count", "first"] as const;
+
 /** Who else has session `session` open now (see the file's head). */
 export function SessionHere({ session }: { readonly session: SessionId }) {
 	const { t, locale } = useMessages(messages);
-	const presence = useHeld(SessionPresence, { session });
-	const count = useWatch(presence?.count) ?? 0;
-	const first = useWatch(presence?.first);
+	const presence = useHeld(SessionPresence, { session }, PRESENCE);
+	const count = presence.kind === "ready" ? presence.held.data.count : 0;
+	const first = presence.kind === "ready" ? presence.held.data.first : undefined;
 	const me = useMe();
 	const sheet = useSheet();
 	const narrow = useNarrowViewport();
@@ -130,15 +132,14 @@ function Initials({ faces, others }: { readonly faces: readonly PresentPerson[];
  * read to the end: the people here are at most the people let in), and the reader, who holds the presence too.
  */
 function HereShare({ session, reader }: { readonly session: SessionId; readonly reader: PersonId | undefined }) {
-	const held = useHeld(Here, { session });
-	const list = useWatch(held?.list);
-	const more = list?.moreAfter === true;
+	const hold = useHeld(Here, { session }, LIST);
+	const list = hold.kind === "ready" ? hold.held.data.list : undefined;
+	const more = hold.kind === "ready" ? hold.held.plain.more : undefined;
+	// Each page's value that says more follow asks the next one.
 	useEffect(() => {
-		if (!more || held === undefined) return;
-		held
-			.more(BACKGROUND_CONTEXT)
-			.catch((error: unknown) => reportError("who is here: more", error, BACKGROUND_CONTEXT));
-	}, [more, held]);
+		if (list?.moreAfter !== true) return;
+		more?.(BACKGROUND_CONTEXT).catch((error: unknown) => reportError("who is here: more", error, BACKGROUND_CONTEXT));
+	}, [more, list]);
 	const rows = list?.rows;
 	const here = useMemo(
 		() => new Set<PersonId>([...(reader === undefined ? [] : [reader]), ...(rows ?? []).map((row) => row.person)]),
@@ -147,6 +148,9 @@ function HereShare({ session, reader }: { readonly session: SessionId; readonly 
 	// A session's id is its workspace's.
 	return <Share here={here} workspace={session as string as WorkspaceId} />;
 }
+
+/** What the Share sheet reads of who is here. */
+const LIST = ["list"] as const;
 
 /** The Share sheet's id (this hook's own). */
 const SHEET = "here";

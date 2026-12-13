@@ -322,6 +322,24 @@ describe("the live tail", () => {
 		);
 	});
 
+	it("keeps every other queued row's object when one is taken back", () => {
+		const queued = Array.from({ length: 20 }, (_, id) => ({ id, mode: "followUp" as const }));
+		const first = tailRows(slices(undefined, { busy: false, queued }), new Set(), ASKED, NONE, 2, []);
+		const next = tailRows(
+			slices(undefined, { busy: false, queued: queued.slice(0, -1) }),
+			new Set(),
+			ASKED,
+			NONE,
+			2,
+			first,
+		);
+		assert.equal(next.length, 19);
+		assert.ok(
+			next.every((row, at) => row === first[at]),
+			"each row the same object: its memo row renders not",
+		);
+	});
+
 	it("stands for the run with a line keyed as its activity will be, until a committed activity does", () => {
 		const line = afterKey("act", ASKED.key);
 		assert.deepEqual(

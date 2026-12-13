@@ -18,7 +18,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Source, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type PersonId, type Source, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -31,10 +31,13 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { at, attributeValues, historyMoves, LOOKS, recordAttribute, recordHistory } from "../../../test/page-tools.ts";
 import { paging } from "../../../test/test-app-page.ts";
-import { gridRecord } from "../grid-store.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
+/** The storage name of `person`'s grid `key` (the layout's page slot's record, the base's naming). */
+function gridRecord(person: PersonId, key: string): string {
+	return `pi.page-slot:${person}:pi.layout.grids:${key}`;
+}
 /** A page as Anna, present in an app workspace A with two children C and D, the tabs host open on A with C's tab. */
 async function nested(
 	fn: (
@@ -394,7 +397,7 @@ describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
 				// Stored before anything on the page reads it, then read by a new document (counted from its start).
 				await page.open("/");
 				await page.browser.evaluate(
-					`localStorage.setItem(${JSON.stringify(gridRecord(person.anna, `p4-test-app.tabs:${A}`))}, ${JSON.stringify(JSON.stringify({ lastUse: Date.now(), grid }))})`,
+					`localStorage.setItem(${JSON.stringify(gridRecord(person.anna, `p4-test-app.tabs:${A}`))}, ${JSON.stringify(JSON.stringify({ version: 1, lastUse: Date.now(), value: grid }))})`,
 				);
 				// No tab focused by the address: the host writes nothing before it read the stored grid.
 				await page.open(`/w/${pi}/${A}?view=p4-test-app.tabs`);
@@ -406,6 +409,52 @@ describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
 			// A few reads a tab for each of the bar's renders (142 here; a read per pair of tabs made 10,209):
 			// bounded by a read a tab for each of up to 16 renders, which a load may add.
 			assert.ok(counted > 0 && counted <= 16 * 64, `64 tabs: ${counted} reads`);
+		});
+	});
+});
+
+describe("a divider's drag and the stored grid", { skip: BROWSER_SKIP }, () => {
+	// Opus, ERNDL-1744 audit: a drag wrote browser storage at every pointer move.
+	it("shows the sizes live and writes the host's stored grid once, as the drag ends (desktop)", async () => {
+		await paging("anna", async (page, { pi, A, person }) => {
+			const grid = {
+				kind: "split",
+				direction: "row",
+				sizes: [0.5, 0.5],
+				children: [
+					{ kind: "group", paneGroup: "g1", tabs: ["p1"], active: "p1" },
+					{ kind: "group", paneGroup: "g2", tabs: ["p2"], active: "p2" },
+				],
+			};
+			const record = gridRecord(person.anna, `p4-test-app.items:${A}`);
+			await page.open("/");
+			await page.browser.evaluate(
+				`localStorage.setItem(${JSON.stringify(record)}, ${JSON.stringify(JSON.stringify({ version: 1, lastUse: Date.now(), value: grid }))})`,
+			);
+			await page.open(`/w/${pi}/${A}?view=p4-test-app.items`);
+			const divider = "[data-items] [data-pane-divider='0']";
+			await page.browser.wait(`document.querySelector(${JSON.stringify(divider)}) !== null`);
+			await page.browser.evaluate(`void (() => {
+				window.gridWrites = 0;
+				const set = Storage.prototype.setItem;
+				Storage.prototype.setItem = function (name, value) {
+					if (name === ${JSON.stringify(record)}) window.gridWrites++;
+					return set.call(this, name, value);
+				};
+			})()`);
+			const share = `document.querySelector("[data-items] [data-share]").dataset.share`;
+			const box = await page.browser.box(divider);
+			await page.browser.drag(divider, box.x + box.width / 2 + 150, box.y + box.height / 2, async () => {
+				// Mid-drag: the sizes follow the pointer, nothing written yet.
+				await page.browser.wait(`${share} !== "0.500"`);
+				assert.equal(await page.browser.evaluate("window.gridWrites"), 0, "no write while it moves");
+			});
+			await page.browser.wait("window.gridWrites === 1");
+			const stored = await page.browser.evaluate<{ value: { sizes: number[] } }>(
+				`JSON.parse(localStorage.getItem(${JSON.stringify(record)}))`,
+			);
+			assert.notEqual(stored.value.sizes[0], 0.5, "the drag's sizes stored");
+			assert.equal(await page.browser.evaluate("window.gridWrites"), 1, "one write for the drag");
 		});
 	});
 });

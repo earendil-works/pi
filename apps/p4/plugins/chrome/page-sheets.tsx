@@ -20,6 +20,7 @@ import {
 	type Sheet,
 	SheetFrame,
 	useAction,
+	useLinkHref,
 	useMe,
 	useMessages,
 	useMessageText,
@@ -41,23 +42,29 @@ export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly pag
 	const { t } = useMessages(messages);
 	const switcher = useSwitcher(page);
 	const text = useMessageText();
+	const linkHref = useLinkHref();
 	const action = useAction();
-	const drawing = page.kind === "app" ? page.app.app : undefined;
+	const drawing = page.kind === "app" ? page.app.id : undefined;
 	return (
 		<SheetFrame onClose={() => sheet.close()} title={t("menu")}>
 			<div className={styles.groups} data-apps-sheet="">
 				<section className={styles.group}>
 					<Text className={styles.label}>{t("apps")}</Text>
 					<ChoiceList>
-						<ChoiceRow data={{ "data-switcher-home": "" }} href={homePath([])} Icon={HomeMark} name={t("home")} />
+						<ChoiceRow
+							data={{ "data-switcher-home": "" }}
+							href={linkHref(homePath([]))}
+							Icon={HomeMark}
+							name={t("home")}
+						/>
 						{switcher.entries.map((entry) => (
 							<ChoiceRow
-								current={entry.app.app === drawing}
-								data={{ "data-switcher-app": entry.app.app }}
-								end={entry.app.app === drawing ? <CheckIcon /> : undefined}
-								href={entry.path}
-								Icon={entry.app.Icon}
-								key={entry.app.app}
+								current={entry.app.id === drawing}
+								data={{ "data-switcher-app": entry.app.id }}
+								end={entry.app.id === drawing ? <CheckIcon /> : undefined}
+								href={entry.href}
+								Icon={entry.app.icon}
+								key={entry.app.id}
 								name={text(entry.app.title)}
 							/>
 						))}
@@ -101,10 +108,11 @@ export function AccountSheet({ sheet, chip }: { readonly sheet: Sheet; readonly 
 /** The account's rows: the person's own page and Sign out (only what is about the person). */
 function AccountRows({ action }: { readonly action: Action }) {
 	const { t } = useMessages(messages);
+	const linkHref = useLinkHref();
 	return (
 		<section className={styles.group}>
 			<ChoiceList>
-				<ChoiceRow data={{ "data-account-me": "" }} href="/me" Icon={PersonIcon} name={t("me")} />
+				<ChoiceRow data={{ "data-account-me": "" }} href={linkHref("/me")} Icon={PersonIcon} name={t("me")} />
 				<ChoiceRow
 					data={{ "data-account-sign-out": "" }}
 					Icon={LogoutIcon}

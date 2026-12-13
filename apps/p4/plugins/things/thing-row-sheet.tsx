@@ -7,7 +7,7 @@
 //   Hide here (Hide's tick: hidden here and below; it stays where it lives; for an override kind none of the kind
 //   from above applies here and below, its note in the kind's words: `thingPage`'s `hiddenLine`).
 
-import { type KindName, type ManagedRow, ThingKindsView, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import type { KindName, ManagedRow, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddThing,
@@ -20,22 +20,22 @@ import {
 	RowSheet,
 	ThingPages,
 	useAction,
-	useHeld,
 	useKindIcon,
 	useMessages,
 	useMessageText,
 	useNames,
 	useOpenThing,
 	useRegistry,
-	useWatch,
 	useWorkspace,
 	VisibilityOffIcon,
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
+import { useKindsData } from "./kinds-data.ts";
 import { page } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
+import { INFO } from "./workspace-info.ts";
 
 /** `row`'s sheet at `workspace`, `from` the name of the place it comes from (or lives in). */
 export function ThingRowSheet({
@@ -53,13 +53,13 @@ export function ThingRowSheet({
 	const names = useNames();
 	const icon = useKindIcon();
 	const openThing = useOpenThing();
-	const held = useWorkspace(workspace);
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
-	const rename = withTicks(ref, "rename");
-	const move = withTicks(ref, "move");
-	const hide = withTicks(ref, "hide");
-	const action = useAction();
+	const held = useWorkspace(workspace, NO_READ);
+	const ready = held.kind === "ready" ? held.held : undefined;
+	const kinds = useKindsData(["kinds"])?.kinds;
+	const rename = ready?.can.rename;
+	const move = ready?.can.move;
+	const hide = ready?.can.hide;
+	const action = useAction(ready);
 	const [open, setOpen] = useState<"move" | "delete" | "override" | undefined>(undefined);
 	const name = names.thing(row.kind, row.name);
 	const kind = names.kind(row.kind);
@@ -218,8 +218,11 @@ function useFixedLine(workspace: WorkspaceId): string {
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const pages = useRegistry(WorkspacePages);
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const held = useWorkspace(workspace, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	const line = info === undefined ? undefined : pages?.get(info.kind)?.value.fixedLine;
 	return line === undefined ? t("fixedLine") : text(line);
 }
+
+/** A hold reading no member. */
+const NO_READ = [] as const;

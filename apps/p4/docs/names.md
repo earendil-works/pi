@@ -40,6 +40,11 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | conversation | one line of talk in a session; branches and subagents too | |
 | transcript | a conversation's entries, and the plugin and view that show them | chat |
 | mention | a person, a thing or a file an input names with `@`: its type, its `subject` (what it names) and its label; stored with the input, expanded for the agent | reference (Chord's word for a held object) |
+| hold | what a component's `useHeld` (or `useThing`, `useWorkspace`, …) answers: `loading`, `unavailable`, `failed` or `ready` with its `held` | outcome, ref state |
+| held | the object a ready hold gives page code: `data` (the members `read` names), `can` (a snapshot per granted tick), `plain` | ref (the raw reference stays inside the base) |
+| read | the state members a holder or a registration names: what its hold follows and what `held.data` has | follow (Chord's word, inside the base) |
+| page slot | state a plugin keeps for the page's life, per part, across a plugin reload (`pageSlot`) | page state, store |
+| registration fields | `id`, `component`, `icon`; a part as `{ component, read? }` | `view`, `app`, `View`, `Icon` |
 | mention type | what a mention can name, declared once by its owner (`defineMentionType`): `pi.mentions.party`, a thing kind's | |
 | entry | one item in a transcript: a message, a tool call, a marker | |
 | run | the agent's work from an input to its answer | |
@@ -56,9 +61,11 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | view | one way to show a target (thing, workspace, person, group); a kind has 0 to n | pane, panel |
 | app | draws the whole main area (`appView`) where the address names it or a place opens with it; a listed one (the default) is offered by the switcher, the app tiles and Opens with | view |
 | app choice | an app named in the address by `?app=<app>` (a switcher entry, a tile, a row's "Open in <App>"): moves from there stay in it until one reaches a workspace opening with another app | override, pick |
-| app link | a link an app builds to a target: in the app drawing the page, but a workspace whose own Opens with names another app opens in that app; moves go the same way (`appOfLink`, `useAppLinks`, `useOpenAppLink`) | |
+| app link | a link to a target from where it is drawn (`useLinks`): in the app drawing the page, but a workspace whose own Opens with names another app opens in that app; moves go the same way (`appOfLink`) | |
+| arrival address | a target's address by its ids alone, `/at/w/<ws>…` with `?from=<app>`, what a link writes; the page replaces it in place with the full address once the target's `Locate` answers | short link |
+| destination | where a link or a move to a target asks to go (`Destination`: the drawing app's piece, Settings, an app, a view, the target's defaults) | intent, face |
 | piece | a view's or app's own part of the address, after `/-/` | route state |
-| view host | the page part that resolves and draws a target's view (`useViewHost`, `HostedView`) | router |
+| view host | the page part that resolves and draws a target's view (`ViewHostProvider`, `HostedView`; `useLinks().open` asks the nearest) | router |
 | component | a React component offered to others (`<plugin>Web.component`), no `View` suffix (`PaneLayout`) | widget |
 | layout | the pane grid: splits, tabs, chips on a phone | |
 | chrome | the page's frame: title bar, app switcher, account, the phone's View sheet | shell |

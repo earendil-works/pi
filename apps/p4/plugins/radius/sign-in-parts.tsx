@@ -9,7 +9,7 @@
 // on a card (Home's, where it is the card's one call to act).
 
 import type { IdOf, WorkspaceId } from "@earendil-works/p4/v1";
-import { idOf, withTicks } from "@earendil-works/p4/v1";
+import { idOf } from "@earendil-works/p4/v1";
 import type { ProviderId } from "@earendil-works/p4/v1/providers";
 import {
 	type Action,
@@ -17,17 +17,17 @@ import {
 	ErrorLine,
 	RowList,
 	useAction,
+	useLinks,
 	useMessages,
 	useThing,
 	useThings,
-	useViewHost,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
 import type { ReactNode } from "react";
+import type { HeldAccount, Managed } from "./account-settings.tsx";
 import type { AccountState } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { LOGIN_FLOW, type Managed, RadiusLogin, SETTINGS } from "./own.ts";
+import { LOGIN_FLOW, RadiusLogin, SETTINGS } from "./own.ts";
 
 /** The row opening Radius account `provider`'s Settings (where its session is signed in again), seen from `workspace`. */
 export function OpenAccountRow({
@@ -38,12 +38,12 @@ export function OpenAccountRow({
 	readonly provider: ProviderId;
 }) {
 	const { t } = useMessages(messages);
-	const host = useViewHost();
+	const links = useLinks();
 	return (
 		<ActionRow
 			data={{ "data-radius-open-account": "" }}
+			href={links.href({ kind: "thing", workspace, thing: provider }, SETTINGS)}
 			label={t("openAccount")}
-			onChoose={() => host.openTarget({ kind: "thing", workspace, thing: provider }, SETTINGS)}
 		/>
 	);
 }
@@ -58,16 +58,18 @@ type Press = "row" | "button";
 type Last = Extract<AccountState, { readonly status: "signedOut" }>["last"];
 
 /**
- * The ways to sign in while signed out (see the file's head): the Radius thing `manage`, the accounts listed in
- * `workspace` (Pi), the one it was `last` signed in with first.
+ * The ways to sign in while signed out (see the file's head): the Radius thing (`held`, and as Manage gives it,
+ * `manage`), the accounts listed in `workspace` (Pi), the one it was `last` signed in with first.
  */
 export function SignInChoices({
+	held,
 	manage,
 	workspace,
 	last,
 	press,
 	secondary,
 }: {
+	readonly held: HeldAccount;
 	readonly manage: Managed;
 	readonly workspace: WorkspaceId;
 	readonly last: Last;
@@ -75,7 +77,7 @@ export function SignInChoices({
 	/** Drawn beside Sign in to Radius, in its row (the card's Not now). */
 	readonly secondary?: ReactNode;
 }) {
-	const action = useAction();
+	const action = useAction(held);
 	const listed = useThings(workspace, { kind: RadiusLogin });
 	const use = (provider: ProviderId) => action.run((ctx) => manage.signInWith({ provider }, ctx));
 	const found = (listed.kind === "ready" ? listed.rows : []).flatMap((row) => {
@@ -142,10 +144,9 @@ function UseAccount({
 	readonly onUse: (provider: ProviderId) => void;
 }) {
 	const { t } = useMessages(messages);
-	const held = useThing(RadiusLogin, workspace, account);
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
-	if (ref === undefined || info?.method !== "oauth" || withTicks(ref, "manage") === undefined) return null;
+	const hold = useThing(RadiusLogin, workspace, account, INFO);
+	if (hold.kind !== "ready" || hold.held.data.info.method !== "oauth" || hold.held.can.manage === undefined)
+		return null;
 	return (
 		<ActionRow
 			data={{ "data-radius-use-account": account }}
@@ -154,3 +155,6 @@ function UseAccount({
 		/>
 	);
 }
+
+/** What `UseAccount` reads of a Radius account: its plain `info` (how it signs in). */
+const INFO = ["info"] as const;

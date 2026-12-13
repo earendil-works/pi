@@ -10,7 +10,7 @@
 
 import { Container, Heading, Stack } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE } from "@earendil-works/p4/v1";
-import { type AppProps, useComponent, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { type AppProps, useComponent, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { RestoreBackup } from "@earendil-works/p4/v1/web/backup";
 import { AppTiles } from "@earendil-works/p4/v1/web/chrome";
 import { ImportLogins } from "@earendil-works/p4/v1/web/login-import";
@@ -46,12 +46,15 @@ export function HomeAppView(_props: AppProps) {
 	);
 }
 
+/** What home reads of Pi: whether the reader is present there. */
+const INFO = ["info"] as const;
+
 /**
  * The first-login ask at Pi with the login import's card as its second way in, for a reader present there (a guest of
  * a workspace below has none: Pi isn't theirs).
  */
 function PiFirstLogin({ importCard }: { readonly importCard: ReactNode }) {
-	const held = useWorkspace(PI_WORKSPACE);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const held = useWorkspace(PI_WORKSPACE, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	return info?.present === true ? <FirstLogin importCard={importCard} workspace={info.workspace} /> : null;
 }

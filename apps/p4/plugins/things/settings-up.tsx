@@ -5,24 +5,17 @@
 
 import { Button } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
-import {
-	ChevronLeftIcon,
-	useMessages,
-	useNames,
-	useViewHost,
-	useWatch,
-	useWorkspaceIf,
-} from "@earendil-works/p4/v1/web";
+import { ChevronLeftIcon, useLinks, useMessages, useNames } from "@earendil-works/p4/v1/web";
 import { page } from "./page-messages.ts";
 import styles from "./thing-settings.module.css";
+import { useWorkspaceInfo } from "./workspace-info.ts";
 
 /** "‹ <place> Settings" for workspace `to` (none: no link), once the reader is known present there. */
 export function SettingsUp({ to }: { readonly to: WorkspaceId | null | undefined }) {
 	const { t } = useMessages(page);
 	const names = useNames();
-	const host = useViewHost();
-	const held = useWorkspaceIf(to);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const links = useLinks();
+	const info = useWorkspaceInfo(to);
 	if (to === null || to === undefined || info?.present !== true) return null;
 	return (
 		<Button
@@ -31,7 +24,7 @@ export function SettingsUp({ to }: { readonly to: WorkspaceId | null | undefined
 			density="compact"
 			hierarchy="tertiary"
 			iconStart={<ChevronLeftIcon />}
-			onClick={() => host.openTarget({ kind: "workspace", workspace: to }, SETTINGS)}
+			onClick={() => links.open({ kind: "workspace", workspace: to }, SETTINGS)}
 		>
 			{t("settingsUp", names.place(info.kind, info.name))}
 		</Button>

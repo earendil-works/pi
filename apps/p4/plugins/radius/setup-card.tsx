@@ -9,26 +9,27 @@
 // in to another Radius account now, using it as it is now; never after Radius changed for this Pi) and Settings →
 // Radius. For Pi's owner only: anyone else gets nothing. Elanor's parts and tokens, one column at both widths.
 
-import { Button, Card, Heading, Link, Notice, Stack, Text } from "@earendil-works/elanor-react";
-import { type IdOf, idOf, PI_WORKSPACE, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { Button, ButtonLink, Card, Heading, Link, Notice, Stack, Text } from "@earendil-works/elanor-react";
+import { type IdOf, idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	ErrorLine,
 	RowList,
 	useAction,
+	useLinks,
 	useMe,
 	useMessages,
 	useThing,
 	useThings,
-	useViewHost,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 import { STATUS } from "./account-remote.tsx";
+import type { HeldAccount, Managed } from "./account-settings.tsx";
 import { type AccountState, RadiusAccount, type RemoteStatus } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { type Managed, SETTINGS } from "./own.ts";
+import { SETTINGS } from "./own.ts";
 import styles from "./setup.module.css";
 import { useLater } from "./setup-later.ts";
 import { FreshSignIn, OpenAccountRow, SignInChoices } from "./sign-in-parts.tsx";
@@ -36,12 +37,15 @@ import { FreshSignIn, OpenAccountRow, SignInChoices } from "./sign-in-parts.tsx"
 /** The card, for Pi's owner; nothing for anyone else or while Pi loads. */
 export function RadiusSetupCard() {
 	const me = useMe();
-	const held = useWorkspace(PI_WORKSPACE);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const hold = useWorkspace(PI_WORKSPACE, INFO);
+	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
 	const pi = info?.present === true ? info.workspace : undefined;
 	if (pi === undefined || me?.kind !== "person" || !me.owner) return null;
 	return <InPi pi={pi} />;
 }
+
+/** What the card reads of Pi: its info (its id, once present). */
+const INFO = ["info"] as const;
 
 /** The card over the Radius thing in Pi `pi`, once listed. */
 function InPi({ pi }: { readonly pi: WorkspaceId }) {
@@ -51,36 +55,47 @@ function InPi({ pi }: { readonly pi: WorkspaceId }) {
 	return thing === undefined ? null : <Steps pi={pi} thing={thing} />;
 }
 
+/** The Radius thing's hold reads no member: what the card shows is Manage's, watched through it. */
+const NO_READ = [] as const;
+
 /** The step the sign-in, the switch and the steps put off on this device ask for (see the file's head). */
 function Steps({ pi, thing }: { readonly pi: WorkspaceId; readonly thing: IdOf<typeof RadiusAccount> }) {
-	const held = useThing(RadiusAccount, pi, thing);
-	const manage = held.kind === "ready" ? withTicks(held.ref, "manage") : undefined;
+	const hold = useThing(RadiusAccount, pi, thing, NO_READ);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const manage = held?.can.manage;
 	const account = useWatch(manage?.account);
 	const remote = useWatch(manage?.remote);
 	const status = useWatch(manage?.remoteStatus);
 	const [signInLater, setSignInLater] = useLater("signIn");
 	const [remoteLater, setRemoteLater] = useLater("remote");
-	const host = useViewHost();
-	if (manage === undefined || account === undefined || remote === undefined || status === undefined) return null;
-	const openSettings = () => host.openTarget({ kind: "thing", workspace: pi, thing }, SETTINGS);
+	const links = useLinks();
+	if (
+		held === undefined ||
+		manage === undefined ||
+		account === undefined ||
+		remote === undefined ||
+		status === undefined
+	)
+		return null;
+	const settings = links.href({ kind: "thing", workspace: pi, thing }, SETTINGS);
 	switch (account.status) {
 		case "signedOut":
 			return signInLater ? (
 				<Later onOpen={() => setSignInLater(false)} step="sign-in-later" />
 			) : (
-				<SignIn last={account.last} manage={manage} onLater={() => setSignInLater(true)} pi={pi} />
+				<SignIn held={held} last={account.last} manage={manage} onLater={() => setSignInLater(true)} pi={pi} />
 			);
 		case "signInAgain":
-			return <SignInAgain account={account} manage={manage} onSettings={openSettings} pi={pi} />;
+			return <SignInAgain account={account} held={held} manage={manage} pi={pi} settings={settings} />;
 		case "signedIn":
 			if (!remote) {
 				return remoteLater ? (
 					<Later onOpen={() => setRemoteLater(false)} step="remote-later" />
 				) : (
-					<Remote account={account} manage={manage} onLater={() => setRemoteLater(true)} />
+					<Remote account={account} held={held} manage={manage} onLater={() => setRemoteLater(true)} />
 				);
 			}
-			return <Reachable onSettings={openSettings} status={status} />;
+			return <Reachable settings={settings} status={status} />;
 	}
 }
 
@@ -113,11 +128,13 @@ function StepCard({
 
 /** Signed out: what signing in brings, in one line, the ways to sign in, and Not now beside Sign in to Radius. */
 function SignIn({
+	held,
 	manage,
 	pi,
 	last,
 	onLater,
 }: {
+	readonly held: HeldAccount;
 	readonly manage: Managed;
 	readonly pi: WorkspaceId;
 	readonly last: Extract<AccountState, { readonly status: "signedOut" }>["last"];
@@ -127,6 +144,7 @@ function SignIn({
 	return (
 		<StepCard step="sign-in" text={t("setupWhy")} title={t("setupTitle")}>
 			<SignInChoices
+				held={held}
 				last={last}
 				manage={manage}
 				press="button"
@@ -159,15 +177,17 @@ function Later({ step, onOpen }: { readonly step: "sign-in-later" | "remote-late
 /** Signed in, remote access off: who it is, and Turn on remote access, an explicit choice, beside Not now. */
 function Remote({
 	account,
+	held,
 	manage,
 	onLater,
 }: {
 	readonly account: Extract<AccountState, { readonly status: "signedIn" }>;
+	readonly held: HeldAccount;
 	readonly manage: Managed;
 	readonly onLater: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const action = useAction(held);
 	return (
 		<StepCard step="remote" text={t("signedInLine", account.user, account.organization)} title={t("setupTitle")}>
 			<Stack align="center" direction="row" gap="small">
@@ -187,8 +207,11 @@ function Remote({
 	);
 }
 
-/** Signed in with remote access on: one line with the Pi's page at Radius, or its status meanwhile. */
-function Reachable({ status, onSettings }: { readonly status: RemoteStatus; readonly onSettings: () => void }) {
+/**
+ * Signed in with remote access on: one line with the Pi's page at Radius, or its status meanwhile, a link to Settings →
+ * Radius (`settings`).
+ */
+function Reachable({ status, settings }: { readonly status: RemoteStatus; readonly settings: string }) {
 	const { t } = useMessages(messages);
 	return (
 		<Card data-radius-setup="on">
@@ -199,9 +222,9 @@ function Reachable({ status, onSettings }: { readonly status: RemoteStatus; read
 						{t("remoteOpen")}
 					</Link>
 				) : (
-					<Button data-radius-open-settings="" hierarchy="tertiary" onClick={onSettings}>
+					<ButtonLink data-radius-open-settings="" hierarchy="tertiary" href={settings}>
 						{t(STATUS[status.status])}
-					</Button>
+					</ButtonLink>
 				)}
 			</div>
 		</Card>
@@ -215,17 +238,20 @@ function Reachable({ status, onSettings }: { readonly status: RemoteStatus; read
  */
 function SignInAgain({
 	account,
+	held,
 	manage,
 	pi,
-	onSettings,
+	settings,
 }: {
 	readonly account: Extract<AccountState, { readonly status: "signInAgain" }>;
+	readonly held: HeldAccount;
 	readonly manage: Managed;
 	readonly pi: WorkspaceId;
-	readonly onSettings: () => void;
+	/** The link to Settings → Radius. */
+	readonly settings: string;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const action = useAction(held);
 	const { why } = account;
 	const asNow = (
 		<ActionRow
@@ -236,13 +262,8 @@ function SignInAgain({
 			onChoose={() => action.run((ctx) => manage.signInWith({ provider: account.provider }, ctx))}
 		/>
 	);
-	const settings = (
-		<ActionRow
-			data={{ "data-radius-open-settings": "" }}
-			key="settings"
-			label={t("openSettings")}
-			onChoose={onSettings}
-		/>
+	const toSettings = (
+		<ActionRow data={{ "data-radius-open-settings": "" }} href={settings} key="settings" label={t("openSettings")} />
 	);
 	return (
 		<StepCard step={`sign-in-again-${why}`} title={t("setupTitle")}>
@@ -260,7 +281,7 @@ function SignInAgain({
 					manage={manage}
 					press="button"
 					// The account as it is now only for another Radius account behind it (as Settings → Radius).
-					rows={why === "otherAccount" ? [asNow, settings] : [settings]}
+					rows={why === "otherAccount" ? [asNow, toSettings] : [toSettings]}
 				/>
 			)}
 		</StepCard>

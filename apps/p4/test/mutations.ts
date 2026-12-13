@@ -7,6 +7,46 @@ import { type Mutation, mutate } from "./mutate.ts";
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "a hook call's data records each member got",
+		file: "src/api/v1/web/read-tracker.ts",
+		find: "touched.add(member);",
+		replace: "void member;",
+		tests: ["test/read-tracker.test.tsx"],
+		fails: "no warning for a member used",
+	},
+	{
+		rule: "only a member some ready answer offered is reported",
+		file: "src/api/v1/web/read-tracker.ts",
+		find: "for (const member of Object.keys(data)) this.#offered.add(member);",
+		replace: "",
+		tests: ["test/read-tracker.test.tsx"],
+		fails: "one warning for the member never used",
+	},
+	{
+		rule: "a hook call's wrapper is the same while its answer is",
+		file: "src/api/v1/web/read-tracker.ts",
+		find: "(hold === this.#answers[at] ? this.#wrapped[at]! : this.#wrapOne(hold))",
+		replace: "this.#wrapOne(hold)",
+		tests: ["test/read-tracker.test.tsx"],
+		fails: "the same array for the same answers",
+	},
+	{
+		rule: "a remount in one commit checks nothing",
+		file: "src/api/v1/web/read-tracker.ts",
+		find: "\t\t\t\tif (this.#mounts > 0) return;\n",
+		replace: "",
+		tests: ["test/read-tracker.test.tsx"],
+		fails: "no warning for a remount in one commit",
+	},
+	{
+		rule: "a page hold's hooks track nothing",
+		file: "src/things/page-holds.ts",
+		find: "collect(self, PageHolds, [untracked(Hold)]);",
+		replace: "collect(self, PageHolds, [Hold]);",
+		tests: ["test/read-tracker.test.tsx"],
+		fails: "the component's alone",
+	},
+	{
 		rule: "useSheet's isOpen asks the coordinator at the call (ERNDL-1732, in a browser)",
 		file: "src/api/v1/web/sheet.ts",
 		find: `(id: string) => sheets.isOpen(\`\${owner}:\${id}\`), [sheets, owner]`,
@@ -205,8 +245,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1539 r1 recheck: a choice on Settings is stray as written",
 		file: "src/api/v1/web/route.ts",
-		find: "const named = asked.app !== null || asked.view !== null;",
-		replace: "const named = app !== undefined || view !== undefined;",
+		find: "stray: settings && (asked.app !== null || asked.view !== null) };",
+		replace: "stray: settings && (app !== undefined || view !== undefined) };",
 		tests: ["test/route.test.ts"],
 		fails: "a malformed choice on Settings is stray",
 	},
@@ -685,7 +725,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1599: sign-in links and plugin routes are the network's",
 		file: "src/web/public/sw.js",
-		find: "/^\\/(?:-(?:\\/.*)?|me\\/*|w\\/+[^/].*)?$/",
+		find: "/^\\/(?:-(?:\\/.*)?|me\\/*|w\\/+[^/].*|at\\/+w\\/+[^/].*)?$/",
 		replace: "/^\\/.*$/",
 		tests: ["test/service-worker.test.ts"],
 		fails: "/_p4/sign-in/owner/ is the network's",
@@ -701,8 +741,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1599: a bare /w names no workspace",
 		file: "src/web/public/sw.js",
-		find: "|w\\/+[^/].*)",
-		replace: "|w(?:\\/.*)?)",
+		find: "|w\\/+[^/].*|at",
+		replace: "|w(?:\\/.*)?|at",
 		tests: ["test/service-worker.test.ts"],
 		fails: "/w is not an app page",
 	},

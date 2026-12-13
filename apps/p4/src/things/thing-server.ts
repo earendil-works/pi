@@ -6,17 +6,16 @@
 // interface the interface's composed in, `interface-accepts.ts`, checked at the load). The kind writes only
 // `implement`, its hooks and its own mappings: no admission, no table of who may. Its thing values (`values`,
 // `thing-value.ts`) are served here, each retired with its thing after the kind's own `deleted`. `name` is on every
-// reference, served from the admission's value. Every method of the object runs counted under its thing and the
-// workspace it is held in (`calls.ts`), and so does an older holder's replacement of a removed method, from its entry
-// until it settles, so a thing's retirement runs again after the calls beside it (target §22).
-// `workspaceServer` registers a workspace kind's data and hooks the same way (target §8); its workspaces are held
+// reference, read live (`thingName`: never admitted, so a rename re-admits nobody). Every method of the object runs
+// counted under its thing and the workspace it is held in (`calls.ts`), and so does an older holder's replacement of a
+// removed method, from its entry until it settles, so a thing's retirement runs again after the calls beside it (target
+// §22). `workspaceServer` registers a workspace kind's data and hooks the same way (target §8); its workspaces are held
 // through the one `Workspace` object.
 
 import {
 	type AcceptsTable,
 	type Contract,
 	type Ctx,
-	constant,
 	contribute,
 	type FacetHost,
 	type GrantedName,
@@ -28,7 +27,7 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { admitThing, type ThingAdmitted } from "./admission.ts";
+import { admitThing, type ThingAdmitted, thingName } from "./admission.ts";
 import { type RunningCalls, ThingCalls } from "./calls.ts";
 import { KindHooks, type RegisteredKind, ThingKinds, WorkspaceKinds } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
@@ -138,14 +137,15 @@ export function thingServer<C extends Contract, I, F = undefined>(
 	// The admission lets a caller in only on a thing of this kind: its id is one of the kind's things'.
 	const factory = (
 		{ workspace, thing }: ThingParams,
-		_principal: P4Principal,
-		{ granted, caller, name }: Granted<C, ThingAdmitted>,
+		principal: P4Principal,
+		{ granted, caller }: Granted<C, ThingAdmitted>,
 		self: Self<P4Principal>,
 	) => {
-		// The members as the kind wrote them (any shape Chord accepts), its methods replaced by counted ones, and `name`.
+		// The members as the kind wrote them (any shape Chord accepts), its methods replaced by counted ones, and `name`
+		// (one live watchable per object attempt: the replacements key their objects by it).
 		const members: Record<string, unknown> = {
 			...implement({ thing: thing as KindId<C, F>, workspace, caller, granted, self }),
-			name: constant(name),
+			name: thingName({ workspace, thing }, principal, self),
 		};
 		for (const method of methods) {
 			const own = members[method];

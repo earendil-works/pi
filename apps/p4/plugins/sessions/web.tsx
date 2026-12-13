@@ -22,7 +22,7 @@ import {
 import { type CardCall, type Label, toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
 import { FirstLogin, LocationPicker, SessionLocation, SessionMark, StartLocationPicker } from "./contract.web.ts";
-import { DefaultsMake, DefaultsSettings } from "./defaults-form.tsx";
+import { DEFAULTS, DefaultsMake, DefaultsSettings } from "./defaults-form.tsx";
 import { FirstLogin as FirstLoginView } from "./first-login.tsx";
 import { followFolder } from "./follow-folder.ts";
 import { LocationPickerView, StartLocationPill } from "./location-picker.tsx";
@@ -32,19 +32,19 @@ import { SessionLocationView } from "./session-location.tsx";
 import { SessionMarkView } from "./session-mark.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: sessionsPlugin.name, title: messages.message("plugin"), Icon: ChatBubbleIcon });
-	thingPage(self, AgentKind, { title: messages.message("agentTitle"), Icon: SmartToyIcon, views: [] });
+	pluginTitle(self, { plugin: sessionsPlugin.name, title: messages.message("plugin"), icon: ChatBubbleIcon });
+	thingPage(self, AgentKind, { title: messages.message("agentTitle"), icon: SmartToyIcon, views: [] });
 	thingPage(self, SessionDefaultsKind, {
 		title: messages.message("defaultsTitle"),
-		Icon: SettingsIcon,
+		icon: SettingsIcon,
 		views: [],
-		Make: DefaultsMake,
-		Settings: DefaultsSettings,
+		make: { component: DefaultsMake },
+		settings: { component: DefaultsSettings, read: DEFAULTS },
 		hiddenLine: messages.message("defaultsHidden"),
 	});
 	workspacePage(self, SessionWorkspace, {
 		title: messages.message("sessionTitle"),
-		Icon: ChatBubbleIcon,
+		icon: ChatBubbleIcon,
 		fixedLine: messages.message("fixedLine"),
 	});
 	self.contribute(Components, [

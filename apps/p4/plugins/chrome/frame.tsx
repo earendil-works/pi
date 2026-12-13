@@ -60,8 +60,8 @@ export function Frame() {
 	useLayoutEffect(() => document.documentElement.classList.add(styles.document), []);
 	return (
 		<SlotProvider target={slot}>
-			{holds.map(({ key, plugin, Hold }) => (
-				<HoldBoundary Hold={Hold} key={key} plugin={plugin} />
+			{holds.map(({ key, plugin, component }) => (
+				<HoldBoundary Hold={component} key={key} plugin={plugin} />
 			))}
 			<TitleBarProvider>
 				<Chrome onSlot={setSlot} />
@@ -157,7 +157,7 @@ function Shown({ page, current }: { readonly page: PageShown; readonly current: 
 function shownView(page: PageShown): string | undefined {
 	switch (page.kind) {
 		case "app":
-			return `app:${page.app.app}`;
+			return `app:${page.app.id}`;
 		case "target":
 			return page.face.kind === "view" ? page.face.view : undefined;
 		case "me":

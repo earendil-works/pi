@@ -1,6 +1,7 @@
 // The page's holds (`page-holds.ts`, `pageHold`) on a host with the things plugin's page registries: a facet's several
 // calls go into its one contribution, and the registry answers every plugin's holds in plugin order, each setup's in
-// the order it registered them, keyed by plugin and place.
+// the order it registered them, keyed by plugin and place, each component rendered with read tracking off under its own
+// name.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -48,11 +49,11 @@ describe("the page's holds", () => {
 		assert.deepEqual(loaded.failed, []);
 		const holds = (await host.registry(PageHolds, context)).value;
 		assert.deepEqual(
-			holds.map(({ key, plugin, Hold }) => [key, plugin, Hold]),
+			holds.map(({ key, plugin, component }) => [key, plugin, component.displayName]),
 			[
-				["a-plugin:0", "a-plugin", Other],
-				["b-plugin:0", "b-plugin", First],
-				["b-plugin:1", "b-plugin", Second],
+				["a-plugin:0", "a-plugin", "Other"],
+				["b-plugin:0", "b-plugin", "First"],
+				["b-plugin:1", "b-plugin", "Second"],
 			],
 		);
 	});

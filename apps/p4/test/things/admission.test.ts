@@ -2,8 +2,8 @@
 // decision 172): a thing held by a person or an agent has exactly what their role's ticks give, Chord's closure included
 // (Moderate's `notes`); a changed role rebuilds that caller's object once and its reference rebinds on the same hold,
 // nobody else's; a denial carries its message; the server is granted every tick while the thing exists, and denied once
-// it is gone; a thing of another kind is denied; `name` is on every reference, and a rename re-admits each holder once,
-// a call running on it rejected `unavailable` (pinned, ERNDL-1182); holding 40 things in one workspace attaches once
+// it is gone; a thing of another kind is denied; `name` is on every reference, read live (never admitted): a rename
+// re-admits nobody, keeps each holder's object and its list rows, and a call running on it answers; holding 40 things in one workspace attaches once
 // and runs no live query; a role row asks only its party's views, recomputing nothing available; a kind's plugin
 // reloaded at a next version keeps a renamed tick's reach and admits the new contract; a kind's plugin removed leaves
 // its things answered by its recorded ticks at version 0; reloads of the things plugin and of a kind's plugin while
@@ -20,7 +20,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
-	isChordError,
 	memoryLinkPair,
 	method,
 	type P4Principal,
@@ -303,7 +302,7 @@ describe("calls after a thing went (target §22)", () => {
 });
 
 describe("a thing's name", () => {
-	it("is on every reference from the answer; a rename re-admits each holder once and nobody else", async () => {
+	it("is on every reference from the answer; a rename re-admits nobody: each holder's object stays", async () => {
 		const [ada, kim] = [await person("Ada"), await person("Kim")];
 		await put(pi, { kind: "person", person: ada.person });
 		await put(pi, { kind: "person", person: kim.person });
@@ -318,16 +317,15 @@ describe("a thing's name", () => {
 				await store.rename({ thing, name: "Plan B" }, context);
 				await until(mine.name, (name) => name === "Plan B", within("Ada's new name", ctx));
 				await until(hers.name, (name) => name === "Plan B", within("Kim's new name", kctx));
-				// Each holder of the renamed thing built once more; the other thing's holder not.
-				assert.equal(BUILDS.length - builds, 2);
+				// The name is no part of the admission: nobody's object is built again.
+				assert.equal(BUILDS.length - builds, 0);
 				assert.equal(log.name.value, "Log");
 			});
 		});
 	});
 
-	it("a rename while a call runs rejects the call `unavailable` (today's behaviour)", async () => {
-		// Pinned as Chord behaves today: a new decision seals the attempt, and calls running on it are rejected
-		// `unavailable` (design §6); ERNDL-1182 (a regrant lets calls under way finish) would let it finish.
+	it("a rename while a call runs lets the call answer", async () => {
+		// A rename changes no decision (the name is read live), so the attempt the call runs on stays.
 		const ada = await person("Ada");
 		await put(pi, { kind: "person", person: ada.person });
 		const thing = await board(pi, "Plan");
@@ -339,10 +337,9 @@ describe("a thing's name", () => {
 				const ref = await ctx.get(Board.contract, { workspace: pi, thing });
 				const call = ref.doWrite!(ctx);
 				await store.rename({ thing, name: "Plan B" }, context);
-				await assert.rejects(call, (error: unknown) => isChordError(error) && error.code === "unavailable");
-				// The old attempt's call still runs on the server until it answers; then the next attempt binds.
-				held.resolve();
 				await until(ref.name, (name) => name === "Plan B", within("the new name", ctx));
+				held.resolve();
+				await call;
 			});
 		} finally {
 			held.resolve();

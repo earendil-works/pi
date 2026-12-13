@@ -22,15 +22,7 @@
 // plugin once its hold answers, and Share's list), at most `DRAW_WAIT_MS`, so it never arrives in stages.
 
 import { Button, Switch, Text } from "@earendil-works/elanor-react";
-import {
-	type Context,
-	type ManagedRow,
-	type PathRow,
-	type ThingId,
-	ThingKindsView,
-	type WorkspaceId,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import type { Context, ManagedRow, PathRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddThing,
@@ -47,8 +39,8 @@ import {
 	ThingPages,
 	ThingPart,
 	useAction,
-	useHeld,
 	useKindIcon,
+	useLinks,
 	useLocate,
 	useMessages,
 	useMessageText,
@@ -56,13 +48,12 @@ import {
 	usePeople,
 	useRegistry,
 	useThingFaces,
-	useViewHost,
-	useWatch,
 	useWorkspace,
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
+import { useKindsData } from "./kinds-data.ts";
 import { OpensWithRow, useOpensWithChoices, viewOpensWith } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import { SETTINGS, SettingsUp } from "./settings-up.tsx";
@@ -70,6 +61,7 @@ import { ShareRows } from "./share-rows.tsx";
 import { useShareTicks } from "./share-ticks.ts";
 import styles from "./thing-settings.module.css";
 import { Name } from "./thing-title.tsx";
+import { INFO } from "./workspace-info.ts";
 
 /** Thing `thing` as seen from `workspace`, its Manage rows those `manage` names (see the file's head). */
 export function ThingSettings({
@@ -126,15 +118,15 @@ function Face({
 			</div>
 			{titled === "host" ? (
 				row.letIn ? (
-					<Status awaits={page?.Status !== undefined} row={row} workspace={workspace} />
+					<Status awaits={page?.status !== undefined} row={row} workspace={workspace} />
 				) : null
 			) : (
-				<Head awaits={page?.Status !== undefined} path={path} row={row} workspace={workspace} />
+				<Head awaits={page?.status !== undefined} path={path} row={row} workspace={workspace} />
 			)}
 			{here && row.fixed ? <FixedLine workspace={workspace} /> : null}
 			{here ? null : <FromLine path={path} row={row} workspace={workspace} />}
 			{row.letIn ? (
-				<div className={styles.part} data-things-awaits={page?.Settings === undefined ? undefined : ""}>
+				<div className={styles.part} data-things-awaits={page?.settings === undefined ? undefined : ""}>
 					<ThingPart part="Settings" readOnly={!here} thing={thing} workspace={workspace} />
 				</div>
 			) : null}
@@ -260,10 +252,10 @@ function FromLine({
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
-	const held = useWorkspace(workspace);
-	const hide = withTicks(held.kind === "ready" ? held.ref : undefined, "hide");
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
-	const host = useViewHost();
+	const held = useWorkspace(workspace, NO_READ);
+	const hide = held.kind === "ready" ? held.held.can.hide : undefined;
+	const kinds = useKindsData(["kinds"])?.kinds;
+	const links = useLinks();
 	const action = useAction();
 	const [overriding, setOverriding] = useState(false);
 	const kind = kinds?.[row.kind];
@@ -323,8 +315,7 @@ function FromLine({
 				<AddThing
 					onAdded={(added) => {
 						setOverriding(false);
-						if (added.kind === "thing")
-							host.openTarget({ kind: "thing", workspace, thing: added.thing }, SETTINGS);
+						if (added.kind === "thing") links.open({ kind: "thing", workspace, thing: added.thing }, SETTINGS);
 					}}
 					onClose={() => setOverriding(false)}
 					start={{ kind: row.kind, overrides: row.thing }}
@@ -341,7 +332,7 @@ function FromLine({
  */
 function EditWhereItLives({ from, thing }: { readonly from: WorkspaceId; readonly thing: ThingId }) {
 	const { t } = useMessages(page);
-	const host = useViewHost();
+	const links = useLinks();
 	const home = useLocate({ workspace: from, thing });
 	if (home.kind !== "ready") return null;
 	return (
@@ -350,7 +341,7 @@ function EditWhereItLives({ from, thing }: { readonly from: WorkspaceId; readonl
 			data-things-where-it-lives=""
 			density="compact"
 			hierarchy="tertiary"
-			onClick={() => host.openTarget({ kind: "thing", workspace: from, thing }, SETTINGS)}
+			onClick={() => links.open({ kind: "thing", workspace: from, thing }, SETTINGS)}
 		>
 			{t("editWhereItLives")}
 		</Button>
@@ -375,11 +366,11 @@ function Manage({
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
-	const held = useWorkspace(workspace);
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const move = withTicks(ref, "move");
-	const rename = withTicks(ref, "rename");
-	const action = useAction();
+	const held = useWorkspace(workspace, NO_READ);
+	const ready = held.kind === "ready" ? held.held : undefined;
+	const move = ready?.can.move;
+	const rename = ready?.can.rename;
+	const action = useAction(ready);
 	const [open, setOpen] = useState<"move" | "delete" | undefined>(undefined);
 	const target = { kind: "thing", workspace, thing: row.thing } as const;
 	const opensWith = viewOpensWith(row.view);
@@ -462,8 +453,8 @@ function FixedLine({ workspace }: { readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const pages = useRegistry(WorkspacePages);
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const held = useWorkspace(workspace, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	if (info === undefined || pages === undefined) return null;
 	const line = pages.get(info.kind)?.value.fixedLine;
 	return (
@@ -486,7 +477,7 @@ function Confirm({
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
-	const host = useViewHost();
+	const links = useLinks();
 	return (
 		<ConfirmSheet
 			act={t("delete")}
@@ -494,10 +485,13 @@ function Confirm({
 			onClose={onClose}
 			onConfirm={async (ctx) => {
 				await onConfirm(ctx);
-				host.openTarget({ kind: "workspace", workspace }, SETTINGS);
+				links.open({ kind: "workspace", workspace }, SETTINGS);
 			}}
 			text={t("deleteNote")}
 			title={t("deleteTitle", name)}
 		/>
 	);
 }
+
+/** A hold reading no member. */
+const NO_READ = [] as const;

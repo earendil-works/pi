@@ -11,7 +11,6 @@
 // effect, and none found. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
-import { withTicks } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	type MakeProps,
@@ -21,11 +20,9 @@ import {
 	type ThingSettingsProps,
 	useAction,
 	useHeld,
-	useLive,
 	useMessages,
-	useRefState,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
+import { memo } from "react";
 import { TemplatesKind, type TemplatesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { offered } from "./offered.ts";
@@ -49,11 +46,11 @@ export function TemplatesMake(props: MakeProps<TemplatesSwitches>) {
  * The Settings part: the note and the switches, turned with Edit where the part isn't read-only, then the templates
  * they give at the place shown; nothing without Read.
  */
-export function TemplatesSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof TemplatesKind>) {
-	const action = useAction();
+export function TemplatesSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof TemplatesKind>) {
+	const action = useAction(held);
 	const { t } = useMessages(messages);
-	const switches = useSwitches(withTicks(ref, "read"));
-	const edit = readOnly ? undefined : withTicks(ref, "edit");
+	const switches = useSwitches(held.can.read);
+	const edit = readOnly ? undefined : held.can.edit;
 	if (switches === undefined) return null;
 	const set = edit?.set;
 	return (
@@ -77,8 +74,12 @@ export function TemplatesSettings({ workspace, thing, ref, readOnly }: ThingSett
 	);
 }
 
-/** The templates the switches shown offer at the location, and the files left out. */
-function Templates({
+/**
+ * The templates the switches shown offer at the location, and the files left out. Memoized, as its rows by their
+ * fields: the Settings part's own changes (a call pending, its refusal) draw none of it again, and a new list (new
+ * objects with every change) draws only the rows that changed.
+ */
+const Templates = memo(function Templates({
 	workspace,
 	machine,
 	folder,
@@ -86,10 +87,10 @@ function Templates({
 	heading,
 }: ListAt & { readonly switches: TemplatesSwitches }) {
 	const { t } = useMessages(messages);
-	const held = useHeld(TemplatesList, { workspace, machine, folder });
-	const state = useRefState(held);
-	const found = useWatch(useLive(held)?.templates);
-	if (state?.kind === "failed" && state.cause.kind === "denied") return <Line line="denied" />;
+	const hold = useHeld(TemplatesList, { workspace, machine, folder }, FOUND);
+	if (hold.kind === "unavailable") return <Line line="denied" />;
+	if (hold.kind === "failed") return <Line line="failed" />;
+	const found = hold.kind === "ready" ? hold.held.data.templates : undefined;
 	if (found === undefined || found.kind === "reading") return <Line line="reading" />;
 	if (found.kind === "failed") return <Line line="failed" />;
 	const { offered: templates, taken: skipped } = offered(found.templates, switches);
@@ -101,8 +102,14 @@ function Templates({
 				<>
 					<RowNote data={{ "data-templates-heading": "" }}>{t(HEADINGS[heading])}</RowNote>
 					<RowList>
-						{templates.map((template) => (
-							<TemplateRow key={template.path} template={template} />
+						{templates.map(({ name, description, argumentHint, path }) => (
+							<TemplateRow
+								argumentHint={argumentHint}
+								description={description}
+								key={path}
+								name={name}
+								path={path}
+							/>
 						))}
 					</RowList>
 				</>
@@ -111,29 +118,37 @@ function Templates({
 				<>
 					<RowNote data={{ "data-templates-skipped-heading": "" }}>{t("templatesSkipped")}</RowNote>
 					<RowList>
-						{skipped.map((file) => (
-							<TextRow
-								data={{ "data-templates-skipped": file.path }}
-								empty=""
-								key={file.path}
-								text={`${file.path}\n${t("nameTaken", file.by)}`}
-								whole
-							/>
+						{skipped.map(({ path, by }) => (
+							<SkippedRow by={by} key={path} path={path} />
 						))}
 					</RowList>
 				</>
 			)}
 		</>
 	);
-}
+});
+
+/** A template file left out: its path, and the file whose template has its name. */
+const SkippedRow = memo(function SkippedRow({ path, by }: { readonly path: string; readonly by: string }) {
+	const { t } = useMessages(messages);
+	return <TextRow data={{ "data-templates-skipped": path }} empty="" text={`${path}\n${t("nameTaken", by)}`} whole />;
+});
 
 /** A template's row, one line each: its name, its description and argument hint where it has them, its file. */
-function TemplateRow({ template }: { readonly template: Template }) {
+const TemplateRow = memo(function TemplateRow({
+	name,
+	description,
+	argumentHint,
+	path,
+}: Pick<Template, "name" | "description" | "argumentHint" | "path">) {
 	const { t } = useMessages(messages);
-	const hint = template.argumentHint === undefined ? "" : t("argumentHint", template.argumentHint);
-	const lines = [template.name, template.description, hint, template.path].filter((line) => line !== "");
-	return <TextRow data={{ "data-templates-template": template.name }} empty="" text={lines.join("\n")} whole />;
-}
+	const hint = argumentHint === undefined ? "" : t("argumentHint", argumentHint);
+	const lines = [name, description, hint, path].filter((line) => line !== "");
+	return <TextRow data={{ "data-templates-template": name }} empty="" text={lines.join("\n")} whole />;
+});
+
+/** What `Templates` reads of the list: what was found. */
+const FOUND = ["templates"] as const;
 
 /** Each heading's text. */
 const HEADINGS = { session: "templatesSession", new: "templatesNew" } as const;

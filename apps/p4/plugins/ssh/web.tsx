@@ -12,10 +12,10 @@ import { SshHostSettings } from "./ssh-host-settings.tsx";
 export default defineFacet((_host, self) => {
 	thingPage(self, SshHost, {
 		title: messages.message("sshHost"),
-		Icon: ComputerIcon,
+		icon: ComputerIcon,
 		views: [],
-		Make: SshHostMake,
-		Settings: SshHostSettings,
+		make: { component: SshHostMake },
+		settings: { component: SshHostSettings },
 	});
 	self.contribute(Translations, messages.translations);
 });

@@ -50,10 +50,10 @@ function Switcher({ page, variant }: { readonly page: PageShown; readonly varian
 	const text = useMessageText();
 	const popup = usePopup();
 	const href = useLinkHref();
-	const drawing = page.kind === "app" ? page.app.app : undefined;
+	const drawing = page.kind === "app" ? page.app.id : undefined;
 	// Compact, the trigger shows the drawing app's icon (its title in the tooltip and as its name); a page no app draws
 	// has no icon, and keeps its words.
-	const Icon = variant === "compact" && page.kind === "app" ? page.app.Icon : undefined;
+	const Icon = variant === "compact" && page.kind === "app" ? page.app.icon : undefined;
 	return (
 		<div
 			className={variant === "compact" ? `${styles.switcher} ${styles.compact}` : styles.switcher}
@@ -88,11 +88,11 @@ function Switcher({ page, variant }: { readonly page: PageShown; readonly varian
 						<ProjectSwitcher.Popup data-switcher-popup="">
 							{switcher.entries.map((entry) => (
 								<SwitcherLink
-									current={entry.app.app === drawing}
-									data={{ "data-switcher-app": entry.app.app }}
-									href={href(entry.path)}
-									icon={<entry.app.Icon />}
-									key={entry.app.app}
+									current={entry.app.id === drawing}
+									data={{ "data-switcher-app": entry.app.id }}
+									href={entry.href}
+									icon={<entry.app.icon />}
+									key={entry.app.id}
 								>
 									{text(entry.app.title)}
 								</SwitcherLink>

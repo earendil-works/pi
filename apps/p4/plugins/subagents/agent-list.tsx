@@ -7,7 +7,7 @@
 // fold at the bottom, A's `archivedConversations` followed only while it is open, each with Restore. All of it is A's, read on the server: the list never wakes the session's worker.
 
 import { Collapsible, IconButton, Menu } from "@earendil-works/elanor-react";
-import { matchesWords, NO_TIME, type SessionId, withTicks } from "@earendil-works/p4/v1";
+import { matchesWords, NO_TIME, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import {
@@ -22,7 +22,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { type RowStatus, SessionMark, TimeAgo } from "@earendil-works/p4/v1/web/sessions";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type { Agents, ConversationRow } from "./agents.ts";
 import { messages } from "./messages.ts";
 import styles from "./subagents.module.css";
@@ -49,13 +49,19 @@ export function AgentList({
 }) {
 	const { t } = useMessages(messages);
 	const models = useSessionModels(session, "own");
-	const action = useAction();
-	const archiver = withTicks(agents.agent, "archive");
-	// Archives or restores a subagent, refusals on the list's error line; none without the reader's Archive.
-	const archive =
-		archiver &&
-		((conversation: ConversationKey, archived: boolean) =>
-			action.run((ctx) => archiver.archiveAgent({ conversation, archived }, ctx)));
+	const action = useAction(agents.agent);
+	const { run } = action;
+	// Archive's snapshot: one object while the grant stays.
+	const archiver = agents.agent.can.archive;
+	// Archives or restores a subagent, refusals on the list's error line; none without the reader's Archive. One
+	// function while Archive and the action stay, so the memo rows don't render for a list change not theirs.
+	const archive = useMemo(
+		() =>
+			archiver &&
+			((conversation: ConversationKey, archived: boolean) =>
+				void run((ctx) => archiver.archiveAgent({ conversation, archived }, ctx))),
+		[archiver, run],
+	);
 	const [query, setQuery] = useState("");
 	const [archivedOpen, setArchivedOpen] = useState(false);
 	const shown = query === "" ? agents.subagents : agents.subagents.filter(({ name }) => matchesWords(name, query));
@@ -105,8 +111,11 @@ export function AgentList({
 /** Archives (`archived`) or restores a subagent: the list's, with the reader's Archive. */
 type Archive = (conversation: ConversationKey, archived: boolean) => void;
 
-/** One conversation's row: its press opens it; a subagent's ⋯ archives it (with the reader's Archive). */
-function AgentRow({
+/**
+ * One conversation's row: its press opens it; a subagent's ⋯ archives it (with the reader's Archive). A memo row: its
+ * props are the reported row (kept while unchanged), scalars and stable functions.
+ */
+const AgentRow = memo(function AgentRow({
 	row,
 	name,
 	main,
@@ -151,10 +160,13 @@ function AgentRow({
 			)}
 		</li>
 	);
-}
+});
 
-/** A subagent's ⋯ (a list row's, its breadcrumb's): Archive, or Restore for an `archived` one (`onChoose`). */
-export function ArchiveMenu({
+/**
+ * A subagent's ⋯ (a list row's, its breadcrumb's): Archive, or Restore for an `archived` one (`onChoose`). A memo: given
+ * a stable `onChoose`, it renders only when its subagent's name or state changes.
+ */
+export const ArchiveMenu = memo(function ArchiveMenu({
 	name,
 	archived,
 	onChoose,
@@ -183,7 +195,7 @@ export function ArchiveMenu({
 			</Menu.Portal>
 		</Menu.Root>
 	);
-}
+});
 
 /** The archived subagents (A's `archivedConversations`, followed while shown), each opening and with Restore. */
 function ArchivedRows({
@@ -198,8 +210,8 @@ function ArchivedRows({
 	readonly archive: Archive | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const read = withTicks(agents.agent, "read");
-	const archived = useWatch(read?.archivedConversations);
+	// Watched, not read: A follows its archived subagents only while the fold shows them.
+	const archived = useWatch(agents.agent.plain.archivedConversations);
 	if (archived === undefined) return null;
 	if (archived.rows.length === 0) return <p className={styles.empty}>{t("noArchived")}</p>;
 	return (
@@ -221,8 +233,8 @@ function ArchivedRows({
 	);
 }
 
-/** One archived subagent: its press opens it, Restore with the reader's Archive. */
-function ArchivedRow({
+/** One archived subagent: its press opens it, Restore with the reader's Archive. A memo row, as `AgentRow`. */
+const ArchivedRow = memo(function ArchivedRow({
 	row,
 	name,
 	models,
@@ -259,7 +271,7 @@ function ArchivedRow({
 			)}
 		</li>
 	);
-}
+});
 
 /** An idle conversation's mark: an empty slot, so names line up. */
 const IDLE: RowStatus = { attention: "none", summary: null, marks: {} };

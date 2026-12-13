@@ -5,31 +5,33 @@
 // seen, so an ended terminal keeps the name it had while it ran.
 
 import { StopCircleIcon, TerminalIcon, useMessages } from "@earendil-works/p4/v1/web";
-import { useRef } from "react";
+import { useMemo } from "react";
 import type { TerminalId } from "./contract.ts";
 import { messages } from "./messages.ts";
-import type { TerminalRow, TerminalScreen } from "./own.ts";
+import type { TerminalRow } from "./own.ts";
 import styles from "./pane.module.css";
 
-/** Each listed terminal's name (see the file's head), by id. */
+/**
+ * Each listed terminal's name (see the file's head), by id, from the titles seen (`useTitles`): one map while
+ * the rows, the titles and the language stay.
+ */
 export function useTerminalNames(
 	rows: readonly TerminalRow[],
-	screens: readonly TerminalScreen[] | undefined,
+	titles: ReadonlyMap<TerminalId, string>,
 ): ReadonlyMap<TerminalId, string> {
 	const { t } = useMessages(messages);
-	// The titles seen, by terminal: the pane's memory, never stored (a reload starts from the screens it gets).
-	const titles = useRef(new Map<TerminalId, string>()).current;
-	for (const screen of screens ?? []) if (screen.title !== "") titles.set(screen.terminal, screen.title);
-	const base = rows.map((row) => row.name || (titles.get(row.terminal) ?? ""));
-	const counts = new Map<string, number>();
-	for (const name of base) counts.set(name, (counts.get(name) ?? 0) + 1);
-	return new Map(
-		rows.map((row, at) => {
-			const name = base[at]!;
-			if (name === "") return [row.terminal, t("untitled", row.number)];
-			return [row.terminal, counts.get(name)! > 1 ? t("numbered", name, row.number) : name];
-		}),
-	);
+	return useMemo(() => {
+		const base = rows.map((row) => row.name || (titles.get(row.terminal) ?? ""));
+		const counts = new Map<string, number>();
+		for (const name of base) counts.set(name, (counts.get(name) ?? 0) + 1);
+		return new Map(
+			rows.map((row, at) => {
+				const name = base[at]!;
+				if (name === "") return [row.terminal, t("untitled", row.number)];
+				return [row.terminal, counts.get(name)! > 1 ? t("numbered", name, row.number) : name];
+			}),
+		);
+	}, [rows, titles, t]);
 }
 
 /** A terminal's icon: the terminal's own while its program runs, a stop mark once it ended. */

@@ -1,0 +1,138 @@
+// The steps view's run (`steps-view.tsx`, `Steps`) on page stand-ins, counting renders: with 20 settled steps, a later
+// run's start and end render none of them (each step a memo, a settled call's status its result's), and a step
+// appended to a going run renders that step alone.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { pageStandIns } from "@earendil-works/p4/v1/testing/page";
+import type { EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
+import { waitFor } from "@testing-library/dom";
+import { LiveStore } from "../live-store.ts";
+import { Steps } from "../steps-view.tsx";
+import { TranscriptContext, type TranscriptShared, useLiveSlice } from "../transcript-context.ts";
+
+/** A live store flushed by the test, not by frames. */
+function liveStore(): { readonly live: LiveStore; readonly flush: () => void } {
+	let frame: (() => void) | undefined;
+	const live = new LiveStore((flush) => {
+		frame = flush;
+		return () => {
+			frame = undefined;
+		};
+	});
+	return {
+		live,
+		flush: () => {
+			const run = frame;
+			frame = undefined;
+			run?.();
+		},
+	};
+}
+
+let id = 0;
+
+/** A committed entry of `kind` with its model message. */
+function entry(kind: string, model: object): TranscriptItem {
+	// Only the fields the rows read, as `rows.test.ts` builds them.
+	return { kind: "entry", entry: { id: ++id, conversationId: 1, kind, model: [model] } as unknown as EntryRecord };
+}
+
+/** An answer calling `calls`, by id. */
+function calling(calls: readonly string[]): TranscriptItem {
+	return entry("pi.assistant", {
+		role: "assistant",
+		content: calls.map((call) => ({ type: "toolCall", id: call, name: "bash", arguments: { command: call } })),
+		stopReason: "toolUse",
+		timestamp: 1000 + id,
+	});
+}
+
+/** Call `call`'s result. */
+function result(call: string): TranscriptItem {
+	return entry("pi.tool-result", {
+		role: "toolResult",
+		toolCallId: call,
+		toolName: "bash",
+		content: [{ type: "text", text: "ok" }],
+		isError: false,
+	});
+}
+
+/** A conversation's items as the model gives them, set by the test. */
+function items(first: readonly TranscriptItem[]) {
+	let now = first;
+	const listeners = new Set<() => void>();
+	return {
+		subscribe: (listener: () => void) => {
+			listeners.add(listener);
+			return () => {
+				listeners.delete(listener);
+			};
+		},
+		items: () => now,
+		set: (next: readonly TranscriptItem[]) => {
+			now = next;
+			for (const listener of listeners) listener();
+		},
+	};
+}
+
+/** Whether a run goes on, shown: the change has reached the page once it shows. */
+function Busy() {
+	return <output data-busy="">{String(useLiveSlice("busy"))}</output>;
+}
+
+describe("the steps view's run", () => {
+	it("renders no settled step at a later run's start or end; an appended step renders alone", async () => {
+		id = 0;
+		const calls = Array.from({ length: 20 }, (_, at) => `c${at}`);
+		const first = [
+			entry("pi.user", { role: "user", content: "go", timestamp: 1 }),
+			calling(calls),
+			...calls.map(result),
+		];
+		const { live, flush } = liveStore();
+		const conversation = items(first);
+		// The run reads the shared parts' model (items, live slices) and session; no pictures here.
+		const shared = {
+			model: { live, subscribe: conversation.subscribe, items: conversation.items },
+			session: ids.session("session"),
+			conversation: ids.conversation("1"),
+		} as unknown as TranscriptShared;
+		const page = await pageStandIns({}, context);
+		// Elanor's parts add listeners with an AbortSignal: jsdom takes only its own realm's.
+		const nativeAbort = globalThis.AbortController;
+		globalThis.AbortController = window.AbortController;
+		try {
+			page.render(
+				<TranscriptContext value={shared}>
+					<Steps spot={{ conversation: ids.conversation("1"), run: "c0" }} />
+					<Busy />
+				</TranscriptContext>,
+			);
+			await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-step]").length, 20));
+			page.rendered("CallStep");
+			page.rendered("CallItem");
+			live.set({ "pi.live": { run: { taskId: 1, inputs: [], turns: 1 } } });
+			flush();
+			await waitFor(() => assert.equal(document.querySelector("[data-busy]")?.textContent, "true"));
+			assert.deepEqual(page.rendered("CallStep"), [], "no step at a run's start");
+			assert.deepEqual(page.rendered("CallItem"), []);
+			// The run goes on: its next answer calls a 21st step, settled.
+			conversation.set([...first, calling(["c20"]), result("c20")]);
+			await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-step]").length, 21));
+			assert.deepEqual(page.rendered("CallStep"), ["c20"], "the appended step alone");
+			live.set({ "pi.live": {} });
+			flush();
+			await waitFor(() => assert.equal(document.querySelector("[data-busy]")?.textContent, "false"));
+			assert.deepEqual(page.rendered("CallStep"), [], "no step at its end");
+			assert.deepEqual(page.errors, []);
+		} finally {
+			await page.close(context);
+			globalThis.AbortController = nativeAbort;
+		}
+	});
+});

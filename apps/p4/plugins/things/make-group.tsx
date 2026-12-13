@@ -5,7 +5,7 @@
 // role leaves the group made, its page opening all the same (its role row there sets one).
 
 import { Button, Text } from "@earendil-works/elanor-react";
-import { type GroupId, RUNGS, type Rung, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { type GroupId, RUNGS, type Rung, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	GroupIcon,
 	PickRow,
@@ -13,11 +13,10 @@ import {
 	SheetFrame,
 	useAction,
 	useDialog,
+	useLinks,
 	useMessages,
 	useNames,
 	useNarrowViewport,
-	useViewHost,
-	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
@@ -25,21 +24,22 @@ import { NameInPlace } from "./add-thing.tsx";
 import { ErrorLine } from "./error-line.tsx";
 import makeStyles from "./make-step.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
+import { INFO } from "./workspace-info.ts";
 
 /** The Make group sheet of `workspace` (see the file's head). */
 export function MakeGroup({ workspace, onClose }: { readonly workspace: WorkspaceId; readonly onClose: () => void }) {
 	const { t } = useMessages(page);
 	const narrow = useNarrowViewport();
-	const host = useViewHost();
+	const links = useLinks();
 	const { sheet, open } = useDialog(onClose);
-	const held = useWorkspace(workspace);
-	const share = withTicks(held.kind === "ready" ? held.ref : undefined, "share");
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const held = useWorkspace(workspace, INFO);
+	const share = held.kind === "ready" ? held.held.can.share : undefined;
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	const names = useNames();
 	const place = info === undefined ? "" : names.place(info.kind, info.name);
 	const [name, setName] = useState(t("groupName"));
 	const [role, setRole] = useState<Rung>("participant");
-	const action = useAction();
+	const action = useAction(held.kind === "ready" ? held.held : undefined);
 	if (!open) return null;
 	const trimmed = name.trim();
 	const go = () =>
@@ -48,7 +48,7 @@ export function MakeGroup({ workspace, onClose }: { readonly workspace: Workspac
 			const group: GroupId = await share.makeGroup({ name: trimmed }, ctx);
 			// The group is made: a refused role here still opens its page, where its role row sets one.
 			await share.setRole({ party: { kind: "group", group }, role, extras: [] }, ctx).catch(() => undefined);
-			host.openTarget({ kind: "group", workspace, group });
+			links.open({ kind: "group", workspace, group });
 		});
 	return (
 		<SheetFrame onClose={sheet.close} title={t("makeGroup")}>

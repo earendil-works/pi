@@ -11,7 +11,7 @@
 // go as words, no Use Radius or Clear.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { type FolderPath, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import type { FolderPath, WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import {
@@ -23,10 +23,8 @@ import {
 	SheetFrame,
 	SwitchRow,
 	type ThingSettingsProps,
-	type ThingViewProps,
 	useAction,
 	useHeld,
-	useLive,
 	useMessages,
 	useScreenId,
 	useSheet,
@@ -35,7 +33,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
-import { useState } from "react";
+import { memo, useState } from "react";
 import styles from "./backup.module.css";
 import type { BackupId, BackupKind, BackupState, BackupStatus, ChosenTarget } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -45,12 +43,12 @@ import { BackupsList, type SessionBackupRow, type StateKind } from "./own.ts";
 const STATES: readonly StateKind[] = ["synced", "retrying", "paused", "stopped"];
 
 /** The Settings part (see the file's head). */
-export function BackupSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof BackupKind>) {
-	const manage = withTicks(ref, "manage");
+export function BackupSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof BackupKind>) {
+	const manage = held.can.manage;
 	const enabled = useWatch(manage?.enabled);
 	const target = useWatch(manage?.target);
 	const counts = useWatch(manage?.counts);
-	const action = useAction();
+	const action = useAction(held);
 	const sheet = useSheet();
 	const [state, setState] = useState<StateKind>("synced");
 	const { t } = useMessages(messages);
@@ -137,9 +135,9 @@ export function BackupSettings({ workspace, thing, ref, readOnly }: ThingSetting
 }
 
 /** The status line under the backup's name: how this Pi's own data stands. */
-export function BackupStatusLine({ ref }: ThingViewProps<typeof BackupKind>) {
+export function BackupStatusLine({ held }: ThingSettingsProps<typeof BackupKind>) {
 	const { t } = useMessages(messages);
-	const server = useWatch(withTicks(ref, "manage")?.server);
+	const server = useWatch(held.can.manage?.server);
 	return <Text data-backup-server="">{server == null ? t("notYet") : <StatusText status={server} />}</Text>;
 }
 
@@ -154,20 +152,23 @@ function folderOf(target: ChosenTarget | null): Location | undefined {
 	return { machine, folder: path };
 }
 
-/** Where the backup thing is held: the Settings part's workspace and thing. */
-type Held = { readonly workspace: WorkspaceId; readonly backup: BackupId };
+/** Where the backup thing is: the Settings part's workspace and thing. */
+type Place = { readonly workspace: WorkspaceId; readonly backup: BackupId };
 
-/** The sessions in `state`, the longest in it first, a page at a time (`BackupsList`, one per screen and state). */
-function SessionsIn({ state, workspace, backup }: Held & { readonly state: StateKind }) {
+/**
+ * The sessions in `state`, the longest in it first, a page at a time (`BackupsList`, one per screen and state).
+ * Memoized, as its lines: the Settings part's changes (its counts, a call pending) don't draw the open sheet again, and
+ * a change of one row draws that row's line alone (a list keeps an unchanged row's object).
+ */
+const SessionsIn = memo(function SessionsIn({ state, workspace, backup }: Place & { readonly state: StateKind }) {
 	const { t } = useMessages(messages);
 	const screen = useScreenId();
-	const held = useLive(
-		// The hold names the list it shows: its first answer carries the rows.
-		useHeld(BackupsList, { workspace, backup, screen, state }, { follow: ["list"] }),
-	);
-	const list = useWatch(held?.list);
-	const action = useAction();
-	if (held === undefined || list === undefined) return null;
+	// The hold reads the list it shows: its first answer carries the rows.
+	const hold = useHeld(BackupsList, { workspace, backup, screen, state }, LIST);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const action = useAction(held);
+	if (held === undefined) return null;
+	const { list } = held.data;
 	return (
 		<Stack gap="xSmall">
 			<ul className={styles.rows}>
@@ -180,20 +181,23 @@ function SessionsIn({ state, workspace, backup }: Held & { readonly state: State
 					data-backup-more={state}
 					disabled={action.pending}
 					hierarchy="tertiary"
-					onClick={() => action.run((ctx) => held.more(ctx))}
+					onClick={() => action.run((ctx) => held.plain.more(ctx))}
 				>
 					{t("more")}
 				</Button>
 			) : null}
 		</Stack>
 	);
-}
+});
+
+/** What `SessionsIn` reads of its list: the rows. */
+const LIST = ["list"] as const;
 
 /** One session in a state: its name (through its own hold), why when it has a reason, and since when. */
-function SessionLine({ row }: { readonly row: SessionBackupRow }) {
+const SessionLine = memo(function SessionLine({ row }: { readonly row: SessionBackupRow }) {
 	const { t } = useMessages(messages);
-	const held = useWorkspace(row.session);
-	const name = useWatch(held.kind === "ready" ? held.ref.info : undefined)?.name;
+	const hold = useWorkspace(row.session, INFO);
+	const name = hold.kind === "ready" ? hold.held.data.info.name : undefined;
 	return (
 		<li className={styles.row} data-backup-session={row.session}>
 			<Text>{name ?? t("aSession")}</Text>
@@ -203,7 +207,10 @@ function SessionLine({ row }: { readonly row: SessionBackupRow }) {
 			<Text className={styles.detail}>{t("since", row.changedAt)}</Text>
 		</li>
 	);
-}
+});
+
+/** What `SessionLine` reads of a session: its info (the name). */
+const INFO = ["info"] as const;
 
 /** A status's text: `uploading`, or its state's. */
 function StatusText({ status }: { readonly status: BackupStatus }) {

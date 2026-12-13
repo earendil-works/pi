@@ -8,7 +8,7 @@ import { useMemo } from "react";
 import { callStatus, cardWords, liveNested, toolCallOf } from "../cards.ts";
 import { type NestedCall, ToolCards } from "../contract.web.ts";
 import type { CallRef } from "../rows.ts";
-import { useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { useLiveSelection, useTranscript } from "../transcript-context.ts";
 import styles from "./rows.module.css";
 
 /** Settled script `call`'s call `toolCall`. */
@@ -27,8 +27,9 @@ export function NestedRow({ call, toolCall }: { readonly call: CallRef; readonly
 /** Running script `parent`'s call `toolCall`, from its live slot. */
 export function LiveNestedRow({ parent, toolCall }: { readonly parent: string; readonly toolCall: string }) {
 	const { session } = useTranscript();
-	const slot = useLiveSlice(`nested:${parent}`)?.find((each) => each.callId === toolCall);
-	// One nested call per slot: the live store keeps an unchanged slot's object.
+	// Its own slot of its script's: the live store keeps an unchanged slot's object, so a sibling's output renders
+	// nothing here.
+	const slot = useLiveSelection(`nested:${parent}`, (slots) => slots?.find((each) => each.callId === toolCall));
 	const nested = useMemo(() => (slot === undefined ? undefined : liveNested(slot, { session })), [slot, session]);
 	return nested === undefined ? null : <NestedCard call={nested} />;
 }

@@ -22,6 +22,7 @@ import {
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
 import {
+	memo,
 	type ReactElement,
 	useCallback,
 	useEffect,
@@ -47,8 +48,8 @@ import type { LiveStore } from "../live-store.ts";
 import { messages } from "../messages.ts";
 import { type CallRef, type RunState, type Step, stepId } from "../rows.ts";
 import { useShownRun } from "../steps-shown.ts";
-import { type StreamingStep, streamingId, useStreamingSteps } from "../streaming-steps.ts";
-import { useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { type StreamingStep, streamingCallPart, streamingId, useStreamingSteps } from "../streaming-steps.ts";
+import { useLiveSelection, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { WrittenIn } from "../written-in.tsx";
 
 /** No steps: the run's line before anything of it is committed. */
@@ -88,8 +89,11 @@ export function ActivityRow(props: {
 		() => (answeredAt === undefined || root.current === null ? undefined : shown.watch(root.current, answeredAt)),
 		[shown, answeredAt],
 	);
+	// One item element per step while its status and card stay: a step appended or a status changed renders only that
+	// item, never every committed step's words again (a run of N steps would cost N² over its life).
+	const [kept] = useState(() => new WeakMap<Step, KeptItem>());
 	const items = [
-		...stepItems(steps, statuses, cards, session),
+		...stepItems(steps, statuses, cards, session, kept),
 		...streaming.map((step) => streamingItem(step, cards)),
 	];
 	const waits = going && items.length === 0;
@@ -176,45 +180,73 @@ export function ActivityRow(props: {
 	);
 }
 
-/** The committed steps' items, each call's words in its status (`statuses`, in the calls' order). */
+/** A step's item element as last made, with what it was made of (a thought's or note's: no status, no card). */
+type KeptItem = {
+	readonly status: CallStatus | undefined;
+	readonly card: ToolCard | undefined;
+	readonly element: ReactElement;
+};
+
+/**
+ * The committed steps' items, each call's words in its status (`statuses`, in the calls' order); a step's element of
+ * `kept` reused while its status and card stay (React then renders nothing of it).
+ */
 function stepItems(
 	steps: readonly Step[],
 	statuses: readonly CallStatus[],
 	cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined,
 	session: SessionId,
+	kept: WeakMap<Step, KeptItem>,
 ): ReactElement[] {
 	const items: ReactElement[] = [];
 	let index = 0;
 	for (const step of steps) {
-		if (step.kind !== "call") {
-			const value = stepId(step);
-			items.push(
-				<Ticker.Item key={value} value={value}>
-					{step.kind === "thought" ? <ThoughtIcon /> : <NoteIcon />}
-					{step.kind === "thought" ? <ThoughtWords streaming={false} /> : <NoteWords />}
-				</Ticker.Item>,
-			);
+		const status = step.kind === "call" ? statuses[index++]! : undefined;
+		const card = step.kind === "call" ? cardOf(cards, step.call) : undefined;
+		const old = kept.get(step);
+		if (old !== undefined && old.status === status && old.card === card) {
+			items.push(old.element);
 			continue;
 		}
-		const status = statuses[index++]!;
-		items.push(
-			<Ticker.Item
-				key={step.call.toolCall}
-				value={step.call.toolCall}
-				semantic={callFailed(status) ? "negative" : "neutral"}
-			>
-				<CallParts card={cardOf(cards, step.call)} call={step.call} status={status} session={session} />
-			</Ticker.Item>,
-		);
+		const element = itemOf(step, status, card, session);
+		kept.set(step, { status, card, element });
+		items.push(element);
 	}
 	return items;
 }
 
+/** Committed step `step`'s item: a call's words in `status` with its `card`, a thought's or a note's. */
+function itemOf(
+	step: Step,
+	status: CallStatus | undefined,
+	card: ToolCard | undefined,
+	session: SessionId,
+): ReactElement {
+	if (step.kind !== "call" || status === undefined) {
+		const value = stepId(step);
+		return (
+			<Ticker.Item key={value} value={value}>
+				{step.kind === "thought" ? <ThoughtIcon /> : <NoteIcon />}
+				{step.kind === "thought" ? <ThoughtWords streaming={false} /> : <NoteWords />}
+			</Ticker.Item>
+		);
+	}
+	return (
+		<Ticker.Item
+			key={step.call.toolCall}
+			value={step.call.toolCall}
+			semantic={callFailed(status) ? "negative" : "neutral"}
+		>
+			<CallParts card={card} call={step.call} status={status} session={session} />
+		</Ticker.Item>
+	);
+}
+
 /**
  * A committed call's icon and words, both from one call object while the call and its status stay: its card's
- * `describe` and `running` get the same object for one unchanged step.
+ * `describe` and `running` get the same object for one unchanged step. A memo, as its item.
  */
-function CallParts(props: {
+const CallParts = memo(function CallParts(props: {
 	readonly card: ToolCard | undefined;
 	readonly call: CallRef;
 	readonly status: CallStatus;
@@ -228,7 +260,7 @@ function CallParts(props: {
 			<CallWords card={card} call={input} />
 		</>
 	);
-}
+});
 
 /** A streaming step's item, valued as its committed item will be. */
 function streamingItem(
@@ -294,18 +326,17 @@ function StreamingCallWords(props: {
 	readonly card: ToolCard | undefined;
 }) {
 	const { session } = useTranscript();
-	const answer = useLiveSlice("answer");
-	const part =
-		answer?.timestamp === props.at
-			? answer.content.find((each) => each.type === "toolCall" && each.id === props.toolCall)
-			: undefined;
-	if (part?.type !== "toolCall") return null;
-	const call: CardCall = {
-		name: part.name,
-		args: { kind: "object", value: part.arguments },
-		status: "pending",
-		session,
-	};
+	// Its own part of the streaming answer: the replica keeps an unchanged part's object, so a token of another call's
+	// arguments renders nothing here.
+	const part = useLiveSelection("answer", (answer) => streamingCallPart(answer, props.at, props.toolCall));
+	const call = useMemo<CardCall | undefined>(
+		() =>
+			part === undefined
+				? undefined
+				: { name: part.name, args: { kind: "object", value: part.arguments }, status: "pending", session },
+		[part, session],
+	);
+	if (call === undefined) return null;
 	return (
 		<>
 			<CallIcon card={props.card} call={call} />

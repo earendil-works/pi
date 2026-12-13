@@ -3,11 +3,11 @@
 // terminal opens sized to the pane and in the page's light or dark, and shows (a step); Kill answers `busy` while a job
 // runs in front of the shell, which the pane then asks about.
 
-import type { Context, Reference, SessionId } from "@earendil-works/p4/v1";
+import type { Context, SessionId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
-import { useAction, type ViewRoute } from "@earendil-works/p4/v1/web";
-import { type RefObject, useState } from "react";
+import type { Action, PlainAccess, ViewRoute } from "@earendil-works/p4/v1/web";
+import { type RefObject, useCallback, useMemo, useState } from "react";
 import type { TerminalId } from "./contract.ts";
 import type { MachineRows } from "./location-words.ts";
 import type { TerminalPlace, TerminalRow, Terminals } from "./own.ts";
@@ -40,10 +40,24 @@ export type PaneControls = {
 	readonly again: (row: TerminalRow) => void;
 };
 
-/** What the pane's actions act on: the session's `Terminals`, the pane's route and body, where the session works. */
+/**
+ * What the pane's hold reads of the session's `Terminals`: the list and the running terminals' screens, both in its
+ * first answer. The holder gives the screens to the parts that show them (`PaneScreensProvider`); the pane itself
+ * reads none of them.
+ */
+export const PANE_READ = ["terminals", "screens"] as const;
+
+/** The session's `Terminals` as the pane calls them: every member plain. */
+export type PaneTerminals = PlainAccess<typeof Terminals>;
+
+/**
+ * What the pane's actions act on: the session's `Terminals` and their calls' state (`useAction` of the pane's hold), the
+ * pane's route and body, where the session works.
+ */
 export type PaneSetup = {
 	readonly session: SessionId;
-	readonly terminals: Reference<typeof Terminals>;
+	readonly terminals: PaneTerminals;
+	readonly action: Action;
 	readonly route: ViewRoute<TerminalId | undefined>;
 	/** The pane's body: a new terminal's size is the cells it holds. */
 	readonly body: RefObject<HTMLElement | null>;
@@ -58,7 +72,8 @@ export type Busy = { readonly row: TerminalRow; readonly program: string };
 const DEFAULT_SIZE = { cols: 80, rows: 24 };
 
 /**
- * The pane's actions over `setup`, the last one's refusal in words, and the terminal Kill found busy until the pane's
+ * The pane's actions over `setup` (one object while what they act on and whether one is under way stay, so the parts
+ * given them keep their props), the last one's refusal in words, and the terminal Kill found busy until the pane's
  * question about it is `answered`.
  */
 export function usePaneControls(setup: PaneSetup): {
@@ -67,37 +82,44 @@ export function usePaneControls(setup: PaneSetup): {
 	readonly busy: Busy | undefined;
 	readonly answered: () => void;
 } {
-	const { session, terminals, route, body, where, machines } = setup;
-	const action = useAction();
+	const { session, terminals, action, route, body, where, machines } = setup;
+	const { pending, run } = action;
 	const [busy, setBusy] = useState<Busy>();
-	// A new terminal at `at`, sized to the pane and in the page's light or dark: its id.
-	const openNew = async (at: OpenAt, ctx: Context) => {
-		const box = body.current;
-		const size = box === null ? DEFAULT_SIZE : cellsFor(box);
-		const scheme = box === null ? {} : { scheme: schemeOf(box) };
-		return (await terminals.open({ size, ...scheme, ...openedAt(at) }, ctx)).terminal;
-	};
-	const controls: PaneControls = {
-		session,
-		where,
-		machines,
-		pending: action.pending,
-		open: (at) => action.run(async (ctx) => route.go(await openNew(at, ctx))),
-		show: (terminal) => route.go(terminal),
-		kill: (row) =>
-			action.run(async (ctx) => {
-				const closed = await terminals.close({ terminal: row.terminal }, ctx);
-				if (closed.kind === "busy") setBusy({ row, program: closed.program });
-			}),
-		again: (row) =>
-			action.run(async (ctx) => {
-				const terminal = await openNew({ kind: "location", location: row.location }, ctx);
-				// The ended one gives way to the new one in place: the person moved past its screen.
-				await terminals.close({ terminal: row.terminal }, ctx);
-				route.replace(terminal);
-			}),
-	};
-	return { controls, error: action.error, busy, answered: () => setBusy(undefined) };
+	const controls = useMemo((): PaneControls => {
+		// A new terminal at `at`, sized to the pane and in the page's light or dark: its id.
+		const openNew = async (at: OpenAt, ctx: Context) => {
+			const box = body.current;
+			const size = box === null ? DEFAULT_SIZE : cellsFor(box);
+			const scheme = box === null ? {} : { scheme: schemeOf(box) };
+			return (await terminals.open({ size, ...scheme, ...openedAt(at) }, ctx)).terminal;
+		};
+		return {
+			session,
+			where,
+			machines,
+			pending,
+			open: async (at) => {
+				const opened = await run((ctx) => openNew(at, ctx));
+				if (opened.kind === "done") route.go(opened.value);
+			},
+			show: (terminal) => route.go(terminal),
+			kill: async (row) => {
+				const closed = await run((ctx) => terminals.close({ terminal: row.terminal }, ctx));
+				if (closed.kind === "done" && closed.value.kind === "busy") setBusy({ row, program: closed.value.program });
+			},
+			again: async (row) => {
+				const again = await run(async (ctx) => {
+					const terminal = await openNew({ kind: "location", location: row.location }, ctx);
+					// The ended one gives way to the new one in place: the person moved past its screen.
+					await terminals.close({ terminal: row.terminal }, ctx);
+					return terminal;
+				});
+				if (again.kind === "done") route.replace(again.value);
+			},
+		};
+	}, [session, where, machines, pending, run, terminals, route, body]);
+	const answered = useCallback(() => setBusy(undefined), []);
+	return { controls, error: action.error, busy, answered };
 }
 
 /** `Terminals.open`'s `at` for `at`: none where the session works (the server's choice), else the machine and folder. */

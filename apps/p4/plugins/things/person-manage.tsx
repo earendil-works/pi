@@ -8,7 +8,7 @@
 // saying what it does.
 // An owner's rows show the same, without the acts.
 
-import { AllPeople, type PersonId, PI_WORKSPACE, type PiPersonRow, withTicks } from "@earendil-works/p4/v1";
+import { AllPeople, type PersonId, PI_WORKSPACE, type PiPersonRow } from "@earendil-works/p4/v1";
 import { PeopleSignIns, type PersonSignIns } from "@earendil-works/p4/v1/sign-in";
 import {
 	ActionRow,
@@ -16,23 +16,29 @@ import {
 	RowList,
 	RowNote,
 	useHeld,
+	useLinks,
 	useMessages,
 	usePlaceAt,
-	useViewHost,
-	useWatch,
 	useWorkspace,
-	useWorkspaceIf,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
+import { INFO } from "./workspace-info.ts";
 
 /** Every person's sign-ins by person (`PeopleSignIns`, live, owners only); empty until it is there. */
 export function useSignInsByPerson(): ReadonlyMap<PersonId, PersonSignIns> {
-	const people = useWatch(useHeld(PeopleSignIns, {})?.people);
+	const hold = useHeld(PeopleSignIns, {}, PEOPLE);
+	const people = hold.kind === "ready" ? hold.held.data.people : undefined;
 	return useMemo(() => new Map((people ?? []).map((each) => [each.person, each])), [people]);
 }
+
+/** What the sign-ins' overview reads. */
+const PEOPLE = ["people"] as const;
+
+/** A hold reading no member. */
+const NO_READ = [] as const;
 
 /** One role row of the person's (see `PiPersonRow`). */
 type RoleRow = PiPersonRow["roles"][number];
@@ -82,10 +88,10 @@ export function PersonRoles({ row }: { readonly row: PiPersonRow }) {
 /** The person's groups by name, each opening the group's page (where its manager removes members). */
 function PersonGroups({ row }: { readonly row: PiPersonRow }) {
 	const { t } = useMessages(page);
-	const host = useViewHost();
+	const links = useLinks();
 	// Pi's id: where a group no workspace manages opens.
-	const held = useWorkspace(PI_WORKSPACE);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const held = useWorkspace(PI_WORKSPACE, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	const pi = info?.present === true ? info.workspace : undefined;
 	if (row.groups.length === 0) return null;
 	const groups = [...row.groups].sort((a, b) => a.name.localeCompare(b.name));
@@ -100,9 +106,7 @@ function PersonGroups({ row }: { readonly row: PiPersonRow }) {
 							data={{ "data-things-person-group-row": group }}
 							key={group}
 							label={name}
-							onChoose={
-								at === undefined ? undefined : () => host.openTarget({ kind: "group", workspace: at, group })
-							}
+							onChoose={at === undefined ? undefined : () => links.open({ kind: "group", workspace: at, group })}
 						/>
 					);
 				})}
@@ -119,9 +123,10 @@ function PersonGroups({ row }: { readonly row: PiPersonRow }) {
 export function PersonActs({ row, signIns }: PersonPartProps) {
 	const { t } = useMessages(page);
 	const [asking, setAsking] = useState<"end" | "remove" | undefined>(undefined);
-	const owners = useHeld(AllPeople, {});
-	const peopleSignIns = useHeld(PeopleSignIns, {});
-	const manage = row.owner ? undefined : owners;
+	const owners = useHeld(AllPeople, {}, NO_READ);
+	const signInsHold = useHeld(PeopleSignIns, {}, NO_READ);
+	const peopleSignIns = signInsHold.kind === "ready" ? signInsHold.held.plain : undefined;
+	const manage = row.owner || owners.kind !== "ready" ? undefined : owners.held.plain;
 	const person = { person: row.person };
 	return (
 		<>
@@ -188,8 +193,8 @@ function RoleValueRow({
 	readonly removable: boolean;
 }) {
 	const { t } = useMessages(page);
-	const held = useWorkspaceIf(removable ? role.workspace : undefined);
-	const share = withTicks(held.kind === "ready" ? held.ref : undefined, "share");
+	const held = useWorkspace(removable ? role.workspace : undefined, NO_READ);
+	const share = held.kind === "ready" ? held.held.can.share : undefined;
 	const [asking, setAsking] = useState(false);
 	const place = role.thing === null ? role.place : t("roleOnThing", role.place, role.thing.name);
 	const thing = role.thing?.thing;

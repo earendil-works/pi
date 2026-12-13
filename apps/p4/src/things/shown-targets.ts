@@ -7,13 +7,14 @@
 // (through `page-view.ts`).
 
 import type { Target } from "@earendil-works/p4/v1/web";
+import { targetKey } from "./target-key.ts";
 
-/** The paths each target was shown at, by target (`keyOf`), each path its ids joined by `/`. */
+/** The paths each target was shown at, by target (`targetKey`), each path its ids joined by `/`. */
 const shown = new Map<string, Set<string>>();
 
 /** Records that the page showed `target` at `path` (its real path then). */
 export function showedAt(target: Target, path: readonly string[]): void {
-	const key = keyOf(target);
+	const key = targetKey(target);
 	const paths = shown.get(key) ?? new Set<string>();
 	shown.set(key, paths);
 	paths.add(path.join("/"));
@@ -21,19 +22,5 @@ export function showedAt(target: Target, path: readonly string[]): void {
 
 /** Whether the page showed `target` at `path` before. */
 export function wasShownAt(target: Target, path: readonly string[]): boolean {
-	return shown.get(keyOf(target))?.has(path.join("/")) === true;
-}
-
-/** A target's key: its kind and ids (no id holds a `/`). */
-function keyOf(target: Target): string {
-	switch (target.kind) {
-		case "workspace":
-			return `w/${target.workspace}`;
-		case "thing":
-			return `t/${target.workspace}/${target.thing}`;
-		case "person":
-			return `p/${target.workspace}/${target.person}`;
-		case "group":
-			return `g/${target.workspace}/${target.group}`;
-	}
+	return shown.get(targetKey(target))?.has(path.join("/")) === true;
 }

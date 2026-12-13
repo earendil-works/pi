@@ -40,9 +40,12 @@ export const thingsPageFacet = defineFacet((host, self) => {
 	pageHold(self, PageHostBinding);
 });
 
-/** The install's default app, held for the page's life (home's pick, the switcher's owner item). */
+/**
+ * The install's default app, held for the page's life (home's pick, the switcher's owner item): it reads nothing
+ * itself, so its value's changes render only the components that read it.
+ */
 function DefaultAppHold(): null {
-	useHeld(DefaultApp, {});
+	useHeld(DefaultApp, {}, NO_READ);
 	return null;
 }
 
@@ -69,7 +72,10 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 	host.serve(Recommended, { compose: (table) => byPlace(table.flatMap(({ value }) => value)) });
 	host.serve(MakeElsewhere, { compose: (table) => byKind(table.flatMap(({ value }) => value)) });
 	host.serve(PiSettings, { compose: (table) => piSettingsOf(table.map(({ value }) => value)) });
-	pluginTitle(self, { plugin: thingsPlugin.name, title: messages.message("workspaces"), Icon: FolderIcon });
-	workspacePage(self, Pi, { title: messages.message("root"), Icon: FolderIcon });
+	pluginTitle(self, { plugin: thingsPlugin.name, title: messages.message("workspaces"), icon: FolderIcon });
+	workspacePage(self, Pi, { title: messages.message("root"), icon: FolderIcon });
 	self.contribute(Translations, messages.translations);
 }
+
+/** Nothing read: a hold kept for its readers. */
+const NO_READ = [] as const;

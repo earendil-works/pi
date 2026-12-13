@@ -6,11 +6,11 @@ import { Ticker } from "@earendil-works/elanor-react";
 import { ChevronRightIcon, useRegistry } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { CallIcon, CallWords, Extra, useFailureWord } from "../call-words.tsx";
-import { callFailed, callStatus, cardCallOf, toolCallOf } from "../cards.ts";
+import { callFailed, cardCallOf, toolCallOf } from "../cards.ts";
 import { StepsPane, ToolCards, useSessionSide } from "../contract.web.ts";
 import type { CallRef } from "../rows.ts";
 import { useShownRun } from "../steps-shown.ts";
-import { useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { useCallStatus, useLiveSlice, useTranscript } from "../transcript-context.ts";
 
 /** `call`'s line. */
 export function StepRow({ call }: { readonly call: CallRef }) {
@@ -18,11 +18,10 @@ export function StepRow({ call }: { readonly call: CallRef }) {
 	const side = useSessionSide();
 	const slot = useLiveSlice(`slot:${call.toolCall}`);
 	const nested = useLiveSlice(`nested:${call.toolCall}`);
-	const busy = useLiveSlice("busy");
+	const status = useCallStatus(call);
 	const cards = useRegistry(ToolCards);
 	// A call known only by its result has no arguments its tool's card could read: the generic words.
 	const card = call.kind === "call" ? cards?.get(call.name)?.value.card : undefined;
-	const status = callStatus(call, slot, busy);
 	const cardCall = useMemo(() => cardCallOf(call, status, session), [call, status, session]);
 	const running = status === "pending" || status === "running";
 	const failed = callFailed(status);

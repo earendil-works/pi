@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { KindName, KindView } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { NotesKind, NotesView } from "@earendil-works/p4/v1/notes";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import {
 	groupRows,
@@ -17,26 +17,37 @@ import {
 	thingFaceOf,
 	workspaceFaceOf,
 } from "@earendil-works/p4/v1/web";
-import type { ThingPage, WorkspacePage } from "../../src/things/thing-page.ts";
+import type { HostedThingProps, ThingPage, WorkspacePage } from "../../src/things/thing-page.ts";
+import type { HostedEntry } from "../../src/things/views.ts";
 
-/** `Kind`'s page entry as `thingPage` makes it, its `face` given. */
+/** `Kind`'s page entry as `thingPage` makes it, its `face` given: notes with its view, coding tools with none. */
 function pageOf(Kind: typeof NotesKind | typeof CodingToolsKind, face?: ThingPage["face"]): ThingPage {
 	return {
 		kind: Kind.name,
 		info: Kind.info,
 		contract: Kind.contract,
-		follows: new Map(),
-		views: [],
+		reads: new Map(),
+		views: Kind === NotesKind ? [NOTES_VIEW] : [],
 		...(face === undefined ? {} : { face }),
 	};
 }
+
+/** Notes' view as its page entry keeps it. */
+const NOTES_VIEW: HostedEntry<HostedThingProps> = {
+	id: NotesView,
+	title: { namespace: "notes", key: "view", params: [] },
+	component: () => null,
+	route: undefined,
+	area: "main",
+	nests: true,
+};
 
 /** An interface's heading, its `face` given. */
 function heading(face?: InterfaceHeading["face"]): InterfaceHeading {
 	return {
 		interface: { name: "acme.machines.machine" as KindName, version: 1, fingerprint: "" },
 		title: { namespace: "acme", key: "machines", params: [] },
-		Icon: () => null,
+		icon: () => null,
 		...(face === undefined ? {} : { face }),
 	};
 }
@@ -62,7 +73,7 @@ describe("a workspace kind's Settings face", () => {
 		const page: WorkspacePage = {
 			kind: "acme.labs.lab" as KindName,
 			title: heading().title,
-			Icon: () => null,
+			icon: () => null,
 			views: [],
 		};
 		assert.deepEqual(workspaceFaceOf(page), {

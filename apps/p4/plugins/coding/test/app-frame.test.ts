@@ -96,6 +96,8 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(w.at([w.pi, w.p3]));
 			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
 			await browser.click("[data-coding-rail-open]");
+			// The drawer slides in: a tap aimed while it moves lands elsewhere.
+			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
 			await browser.evaluate(
 				"Promise.all(document.getAnimations().filter((a) => a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))",
@@ -135,6 +137,8 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
 			const base = (await browser.history()).index;
 			await browser.click("[data-coding-rail-open]");
+			// The drawer slides in: a tap aimed while it moves lands elsewhere.
+			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
 			await browser.size(DESKTOP);
 			await browser.wait(`document.querySelector("[data-coding-sidebar]") !== null`);
@@ -361,6 +365,8 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			await browser.size(PHONE);
 			await browser.wait(shown("[data-coding-rail-open]"));
 			await browser.click("[data-coding-rail-open]");
+			// The drawer slides in: a tap aimed while it moves lands elsewhere.
+			await browser.settled("[data-coding-drawer]");
 			await browser.wait(shown("[data-coding-drawer] [data-coding-rail]"));
 			assert.equal(await browser.evaluate(none("[data-coding-rail-collapse]")), true);
 			await browser.escape();
@@ -601,6 +607,8 @@ describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.equal(await browser.evaluate(none("[data-coding-sidebar]")), true);
 				await browser.click("[data-coding-rail-open]");
+				// The drawer slides in: a tap aimed while it moves lands elsewhere.
+				await browser.settled("[data-coding-drawer]");
 				await browser.wait(shown("[data-coding-drawer] [data-coding-rail-head] [data-switcher]"));
 				// The statuses are the bar's on a phone, never the drawer's.
 				assert.equal(

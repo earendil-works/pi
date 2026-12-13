@@ -13,23 +13,23 @@
 import {
 	BACKGROUND_CONTEXT,
 	type IdOf,
-	type Reference,
 	type SessionId,
 	type ThingId,
 	Workspace,
 	type WorkspaceId,
-	withTicks,
 } from "@earendil-works/p4/v1";
 import {
+	type Hold,
 	PageConnection,
+	type PageShown,
 	PageView,
+	plugin,
 	useAction,
 	useAgentName,
 	useAgentsPicker,
 	useAllGroups,
 	useAllInviteLinks,
 	useAllPeople,
-	useAppLinks,
 	useArchived,
 	useComponent,
 	useDialog,
@@ -37,9 +37,7 @@ import {
 	useDrawnPage,
 	useErrorText,
 	useHeld,
-	useHeldAll,
-	useHeldOutcome,
-	useHold,
+	useHeldEach,
 	useHost,
 	useHostedRoute,
 	useHostedView,
@@ -48,7 +46,7 @@ import {
 	useKindHeading,
 	useKindIcon,
 	useLinkHref,
-	useLive,
+	useLinks,
 	useLocate,
 	useMakeIn,
 	useManagedThings,
@@ -59,11 +57,11 @@ import {
 	useMoveDrop,
 	useNames,
 	useNarrowViewport,
-	useOpenAppLink,
 	useOpensWith,
 	useOpenThing,
-	useOpenWorkspace,
 	useOverriddenStart,
+	usePageSlot,
+	usePageStep,
 	usePageView,
 	usePathRows,
 	usePeople,
@@ -71,7 +69,6 @@ import {
 	usePicker,
 	usePlaceAt,
 	usePopup,
-	useRefState,
 	useRegistry,
 	useRolePlaces,
 	useRoute,
@@ -81,15 +78,12 @@ import {
 	useThing,
 	useThingAs,
 	useThingFaces,
-	useThingHold,
 	useThings,
 	useViewChoices,
-	useViewHost,
 	useViewOrder,
 	useWatch,
 	useWorkspace,
 	useWorkspaceDrag,
-	useWorkspaceIf,
 } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { useStoredGrid } from "@earendil-works/p4/v1/web/layout";
@@ -102,7 +96,7 @@ import {
 	useSessionAgent,
 } from "@earendil-works/p4/v1/web/sessions";
 import { useOpenConversation, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { GaugeV2 } from "../thing-as-probe/crate/interface.ts";
 import { BellKind, Flag, messages, Places } from "./contract.ts";
 
@@ -170,12 +164,33 @@ const onClose = () => {};
 
 const NO_PIECE: readonly string[] = [];
 
+/** A target's page with nothing to show, for `usePageStep` where the page shows neither an app nor a target. */
+const NO_PAGE: Extract<PageShown, { readonly kind: "target" }> = {
+	kind: "target",
+	// A made-up id: the step is never called.
+	target: { kind: "workspace", workspace: "none" as WorkspaceId },
+	path: [],
+	end: undefined,
+	face: { kind: "none" },
+	area: "main",
+	content: { kind: "none" },
+};
+
 const GRID = { parse: (value: unknown) => (typeof value === "number" ? value : undefined), initial: 0 };
 
 /** No value read: what `useOverriddenStart` reads from the thing (its start is then the first values, `FIRST`). */
 const useNoValue = (): number | undefined => undefined;
 
 const FIRST = 0;
+
+/** What the workspace fixtures read. */
+const INFO = ["info"] as const;
+
+/** A hold reading no member. */
+const NO_READ = [] as const;
+
+/** The probe's page slot, for `usePageSlot`. */
+const SLOT = plugin("p4-test-hooks-probe").pageSlot("identity", { initial: 0 });
 
 /** Each exported hook that answers something, by name, called with inputs that stay the same. */
 const FIXTURES: Readonly<Record<string, Fixture>> = {
@@ -185,7 +200,6 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useAllGroups: () => useAllGroups(),
 	useAllInviteLinks: () => useAllInviteLinks(),
 	useAllPeople: () => useAllPeople(),
-	useAppLinks: () => useAppLinks(),
 	useArchived: ({ w }) => useArchived(w),
 	useComponent: () => useComponent(PageView),
 	useConversationLocation: ({ session }) => useConversationLocation(session, undefined),
@@ -193,10 +207,8 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useDrawingApp: () => useDrawingApp(),
 	useDrawnPage: () => useDrawnPage(usePageView()),
 	useErrorText: () => useErrorText(),
-	useHeld: ({ w }) => useHeld(Workspace, { workspace: w }),
-	useHeldAll: ({ held }) => useHeldAll(Workspace, held),
-	useHeldOutcome: ({ w }) => useHeldOutcome(Workspace, { workspace: w }),
-	useHold: ({ w }) => useHold(Workspace, { workspace: w }),
+	useHeld: ({ w }) => useHeld(Workspace, { workspace: w }, INFO),
+	useHeldEach: ({ held }) => useHeldEach(Workspace, held, INFO),
 	useHost: () => useHost(),
 	useHostedRoute: () => useHostedRoute(undefined, NO_PIECE, onPiece),
 	useHostedView: () => useHostedView(),
@@ -205,7 +217,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useKindHeading: () => useKindHeading(),
 	useKindIcon: () => useKindIcon(),
 	useLinkHref: () => useLinkHref(),
-	useLive: ({ w }) => useLive(useHeld(Workspace, { workspace: w })),
+	useLinks: () => useLinks(),
 	useLocate: ({ w, t }) => useLocate({ workspace: w, thing: t }),
 	useMachines: ({ w }) => useMachines(w),
 	useMainConversation: ({ session }) => useMainConversation(session),
@@ -221,45 +233,47 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useNarrowViewport: () => useNarrowViewport(),
 	useNearestDefaults: ({ w }) => useNearestDefaults(w),
 	useOpenConversation: () => useOpenConversation(),
-	useOpenAppLink: () => useOpenAppLink(),
 	useOpenThing: () => useOpenThing(),
-	useOpenWorkspace: () => useOpenWorkspace(),
 	useOpensWith: ({ w }) => useOpensWith(w),
 	useOverriddenStart: ({ w, t }) => useOverriddenStart(BellKind, w, t, useNoValue, FIRST),
+	usePageSlot: () => usePageSlot(SLOT, "identity"),
+	usePageStep: () => {
+		const page = usePageView();
+		return usePageStep(page.kind === "app" || page.kind === "target" ? page : NO_PAGE, true);
+	},
 	usePageView: () => usePageView(),
 	usePathRows: ({ target }) => usePathRows(target),
 	usePeople: ({ w }) => usePeople(w),
 	usePerson: () => {
 		const me = useMe();
-		return usePerson(me?.kind === "person" ? me.person : undefined);
+		return usePerson(me?.kind === "person" ? me.person : undefined, NO_READ);
 	},
 	usePicker: ({ w }) => usePicker(w, { purpose: "people" }),
 	usePlaceAt: () => usePlaceAt(),
 	usePopup: () => usePopup(),
 	usePreference: () => usePreference(Flag),
-	useRefState: ({ w }) => useRefState(useHeld(Workspace, { workspace: w })),
 	useRegistry: () => useRegistry(PageConnection),
 	useRolePlaces: ({ w }) => useRolePlaces(w, {}),
 	useRoute: () => useRoute(),
 	useScreenId: () => useScreenId(),
-	useSessionAgent: ({ session }) => useSessionAgent(session),
+	useSessionAgent: ({ session }) => useSessionAgent(session, []),
 	useSessionModels: ({ w }) => useSessionModels(w, "new"),
 	useSelection: ({ w }) => useSelection(Places, { workspace: w }),
 	useSessionSide: () => useSessionSide(),
 	useSheet: () => useSheet(),
 	useStoredGrid: () => useStoredGrid("p4-test-hooks-probe.identity", GRID),
-	useThing: ({ w, t }) => useThing(BellKind, w, t as IdOf<typeof BellKind>),
-	useThingAs: ({ w, box }) => useThingAs(GaugeV2, w, box as IdOf<typeof GaugeV2>),
+	useThing: ({ w, t }) => useThing(BellKind, w, t as IdOf<typeof BellKind>, NO_READ),
+	useThingAs: ({ w, box }) => useThingAs(GaugeV2, w, box as IdOf<typeof GaugeV2>, NO_READ),
 	useThingFaces: () => useThingFaces(),
-	useThingHold: ({ w }) => useThingHold(Workspace, { workspace: w }),
 	useThings: ({ w }) => useThings(w),
 	useViewChoices: ({ target }) => useViewChoices(target, "page"),
-	useViewHost: () => useViewHost(),
 	useViewOrder: ({ target }) => useViewOrder(target, { where: "page" }),
-	useWatch: ({ w }) => useWatch(useHeld(Workspace, { workspace: w })?.info),
-	useWorkspace: ({ w }) => useWorkspace(w),
+	useWatch: ({ w }) => {
+		const hold = useHeld(Workspace, { workspace: w }, NO_READ);
+		return useWatch(hold.kind === "ready" ? hold.held.plain.info : undefined);
+	},
+	useWorkspace: ({ w }) => useWorkspace(w, INFO),
 	useWorkspaceDrag: () => useWorkspaceDrag(onDrop),
-	useWorkspaceIf: ({ w }) => useWorkspaceIf(w),
 };
 
 counts.identity.names = Object.keys(FIXTURES);
@@ -295,7 +309,7 @@ export function IdentityProbe(props: {
 	const [bumps, setBumps] = useState(0);
 	const inputs = useInputs(props.w, props.t, props.s, props.b);
 	// The fixtures run in a fixed order in every render: each a hook call at the same place.
-	const answers = Object.entries(FIXTURES).map(([name, fixture]) => [name, fixture(inputs)] as const);
+	const answers = Object.entries(FIXTURES).map(([name, fixture]) => [name, used(fixture(inputs))] as const);
 	useLayoutEffect(() => {
 		const seen = counts.identity;
 		for (const [name, answer] of answers) {
@@ -322,6 +336,19 @@ export function IdentityProbe(props: {
 			</button>
 		</section>
 	);
+}
+
+/**
+ * `answer`, each member a ready hold among it read got: the probes use what the fixtures read (their point is the
+ * answer's identity), so no member is reported read and never used (`read-tracker.ts`).
+ */
+function used<T>(answer: T): T {
+	for (const hold of Array.isArray(answer) ? answer : [answer]) {
+		if (typeof hold !== "object" || hold === null || hold.kind !== "ready" || !("held" in hold)) continue;
+		const { data } = hold.held as { readonly data: Readonly<Record<string, unknown>> };
+		for (const member of Object.keys(data)) void data[member];
+	}
+	return answer;
 }
 
 /** The last commit's bump and answers. */
@@ -374,7 +401,7 @@ function LoopChild({
 	readonly bumps: number;
 	readonly reflect: (value: unknown) => void;
 }) {
-	const answer = FIXTURES[name]!(inputs);
+	const answer = used(FIXTURES[name]!(inputs));
 	const derived = useMemo(() => ({ answer }), [answer]);
 	useEffect(() => {
 		counts.loops.reflected[name] = (counts.loops.reflected[name] ?? 0) + 1;
@@ -392,12 +419,9 @@ const answers = { thing: new Set<unknown>(), sheet: new Set<unknown>(), things: 
 
 /** `useThing` of the bell, `useSheet` and `useThings`, each with a memo keyed on its answer beside a fresh read. */
 export function FreshProbe({ w, t }: { readonly w: WorkspaceId; readonly t: ThingId }) {
-	const held = useThing(BellKind, w, t as IdOf<typeof BellKind>);
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const hearMemo = useMemo(
-		() => withTicks(held.kind === "ready" ? held.ref : undefined, "hear") !== undefined,
-		[held],
-	);
+	const held = useThing(BellKind, w, t as IdOf<typeof BellKind>, NO_READ);
+	const can = held.kind === "ready" ? held.held.can : undefined;
+	const hearMemo = useMemo(() => held.kind === "ready" && held.held.can.hear !== undefined, [held]);
 	const sheet = useSheet();
 	const openMemo = useMemo(() => sheet.isOpen("fresh"), [sheet]);
 	const [flag, setFlag] = usePreference(Flag);
@@ -412,7 +436,7 @@ export function FreshProbe({ w, t }: { readonly w: WorkspaceId; readonly t: Thin
 	return (
 		<section
 			data-fresh=""
-			data-hear-now={String(withTicks(ref, "hear") !== undefined)}
+			data-hear-now={String(can?.hear !== undefined)}
 			data-hear-memo={String(hearMemo)}
 			data-thing-answers={answers.thing.size}
 			// The sheet's own entry in the history, read at render: whether it is open, not through the hook.
@@ -459,35 +483,38 @@ function useBellParams(w: WorkspaceId, t: ThingId) {
 }
 
 /**
- * page.md's grant recipe, as written there: a raw reference read through `useLive` (`data-grant-now`), a memo keyed on
- * the live reference and its grant (`data-grant-memo`), and `useHeldAll`'s references each in a keyed child of its own
- * that reads it through `useLive` (`data-grant-all-memo`).
+ * A grant change as a component reads it now: the thing's `can` read at render (`data-grant-now`), a memo keyed on the
+ * hold's answer (`data-grant-memo`), a `memo` child given `can` (a snapshot: a new object when the grant changes,
+ * `data-grant-nested`), and `useHeldEach`'s answers each in a `memo` child of its own (`data-grant-all-memo`).
  */
 function Grants({ w, t }: { readonly w: WorkspaceId; readonly t: ThingId }) {
 	const params = useBellParams(w, t);
-	const live = useLive(useHeld(BellKind.contract, params));
-	const granted = live?.granted;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `granted` is the grant changed, as page.md's recipe keys it.
-	const hears = useMemo(() => withTicks(live, "hear") !== undefined, [live, granted]);
-	const all = useHeldAll(
+	const hold = useHeld(BellKind.contract, params, NO_READ);
+	const can = hold.kind === "ready" ? hold.held.can : undefined;
+	const hears = useMemo(() => hold.kind === "ready" && hold.held.can.hear !== undefined, [hold]);
+	const each = useHeldEach(
 		BellKind.contract,
 		useMemo(() => [params], [params]),
+		NO_READ,
 	);
 	return (
-		<p data-grants="" data-grant-now={String(withTicks(live, "hear") !== undefined)} data-grant-memo={String(hears)}>
-			{all.map((ref, at) => (
+		<p data-grants="" data-grant-now={String(can?.hear !== undefined)} data-grant-memo={String(hears)}>
+			<NestedHears can={can} />
+			{each.map((answer, at) => (
 				// biome-ignore lint/suspicious/noArrayIndexKey: one child per params, in their order.
-				<HeldHears key={at} held={ref} />
+				<HeldHears key={at} hold={answer} />
 			))}
 		</p>
 	);
 }
 
-/** One of `useHeldAll`'s references, read through `useLive`: its memo keyed on the live reference and its grant. */
-function HeldHears({ held }: { readonly held: Reference<typeof BellKind.contract> | undefined }) {
-	const live = useLive(held);
-	const granted = live?.granted;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `granted` is the grant changed, as page.md's recipe keys it.
-	const hears = useMemo(() => withTicks(live, "hear") !== undefined, [live, granted]);
+/** A `memo` child given the thing's `can`: it renders again when the grant changes, its snapshots new. */
+const NestedHears = memo(function NestedHears({ can }: { readonly can: { readonly hear?: object } | undefined }) {
+	return <span data-grant-nested={String(can?.hear !== undefined)} />;
+});
+
+/** One of `useHeldEach`'s answers, a `memo` child: its memo keyed on the answer, new when the grant changes. */
+const HeldHears = memo(function HeldHears({ hold }: { readonly hold: Hold<typeof BellKind.contract> }) {
+	const hears = useMemo(() => hold.kind === "ready" && hold.held.can.hear !== undefined, [hold]);
 	return <span data-grant-all-memo={String(hears)} />;
-}
+});

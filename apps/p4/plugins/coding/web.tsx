@@ -51,27 +51,27 @@ export default defineFacet((host, self) => {
 	host.serve(CodingRailSections, { compose: composeSections });
 	host.serve(CodingRailRows, { compose: composeRows });
 	host.serve(CodingRailActions, { compose: composeActions });
-	pluginTitle(self, { plugin: codingPlugin.name, title: messages.message("plugin"), Icon: CodeIcon });
+	pluginTitle(self, { plugin: codingPlugin.name, title: messages.message("plugin"), icon: CodeIcon });
 	workspacePage(self, Project, {
 		title: messages.message("project"),
-		Icon: FolderIcon,
-		Make: ProjectMake,
-		views: [{ view: ProjectView, title: messages.message("projectView"), View: ProjectScreen }],
+		icon: FolderIcon,
+		make: { component: ProjectMake },
+		views: [{ id: ProjectView, title: messages.message("projectView"), component: ProjectScreen }],
 	});
 	appView(self, {
-		app: CodingApp,
+		id: CodingApp,
 		title: messages.message("app"),
-		Icon: CodeIcon,
-		View: CodingAppView,
+		icon: CodeIcon,
+		component: CodingAppView,
 		route: codingRoute,
-		// A Settings face opened in the app, or a `/settings` address the app draws, shows in its main area.
-		settings: SETTINGS,
+		// A Settings face opened in the app (a link or a move to a target's Settings from it) shows in its main area.
+		settingsPiece: SETTINGS,
 		// The chrome's switcher, menu and account its own at both widths: leading the title bar on a desktop,
 		// at the drawer's head and its screens' items on a phone; the person at the rail's foot.
 		frame: "own",
 	});
-	self.contribute(CodingRailSections, [{ id: codingPlugin.id("places"), order: 50, Section: PlacesSection }]);
-	self.contribute(CodingRailRows, [{ kind: SessionWorkspace.name, Icon: SessionMarkIcon, Line: SessionTime }]);
+	self.contribute(CodingRailSections, [{ id: codingPlugin.id("places"), order: 50, section: PlacesSection }]);
+	self.contribute(CodingRailRows, [{ kind: SessionWorkspace.name, icon: SessionMarkIcon, line: SessionTime }]);
 	self.contribute(Components, [
 		componentOf(RailView, RailViewImpl),
 		componentOf(RailRowView, RailRowViewImpl),

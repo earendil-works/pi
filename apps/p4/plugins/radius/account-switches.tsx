@@ -3,14 +3,22 @@
 // connected, and that deleting it there turns the switch off.
 
 import { ErrorLine, RowHeading, RowList, SwitchRow, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import type { HeldAccount, Managed } from "./account-settings.tsx";
 import { messages } from "./messages.ts";
-import type { Managed } from "./own.ts";
 
 /** The tools' switch: see the file's head. `owner`: the reader is an owner. */
-export function AccountTools({ manage, owner }: { readonly manage: Managed; readonly owner: boolean }) {
+export function AccountTools({
+	held,
+	manage,
+	owner,
+}: {
+	readonly held: HeldAccount;
+	readonly manage: Managed;
+	readonly owner: boolean;
+}) {
 	const { t } = useMessages(messages);
 	const checked = useWatch(manage.tools);
-	const action = useAction();
+	const action = useAction(held);
 	if (checked === undefined) return null;
 	return (
 		<>

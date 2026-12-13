@@ -36,7 +36,7 @@ function missing(module: object, surface: object): string[] {
 describe("the entry points", () => {
 	it("`/v1`: Chord's plugin surface less its definers of names, pi-schema's root, and p4's own names", () => {
 		// A plugin names what it declares through `plugin()` (target §2, "Names"); the base declares its `pi.` names with
-		// Chord's definers directly.
+		// Chord's definers directly. A hold's followed members are the base's to work out (`read`, `held.ts`).
 		assert.deepEqual(missing(v1, chord), [
 			"defineColumns",
 			"defineDocument",
@@ -44,6 +44,7 @@ describe("the entry points", () => {
 			"defineMessages",
 			"defineRegistry",
 			"defineTable",
+			"followedNames",
 			"hostKind",
 			"local",
 			"remote",
@@ -193,6 +194,7 @@ describe("the entry points", () => {
 			"plugin",
 			"reaches",
 			"reportError",
+			"reportWarning",
 			"selectBinding",
 			"sessionOf",
 			"sourceKey",
@@ -383,7 +385,8 @@ describe("the entry points", () => {
 	});
 
 	it("`/v1/web`: Chord's React bindings, the icons, and p4's own names", () => {
-		assert.deepEqual(missing(web, react), []);
+		// Chord's hooks over a raw reference stay out: page code holds through `useHeld` and reads its `Held`.
+		assert.deepEqual(missing(web, react), ["useHold", "useLive", "usePageState", "useRefState"]);
 		// Chord's names target §2 promises by name: a reference's events while a component is mounted.
 		assert.equal(typeof web.useEvents, "function");
 		const names = own(web, react);
@@ -453,7 +456,6 @@ describe("the entry points", () => {
 				"WorkspacePages",
 				"WorkspaceTitle",
 				"appNamed",
-				"appOfLink",
 				"appView",
 				"componentOf",
 				"createPortal",
@@ -476,9 +478,9 @@ describe("the entry points", () => {
 				"pluginTitle",
 				"recommendedAt",
 				"redirect",
-				"targetPath",
+				"slotOf",
+				"targetKey",
 				"thingFaceOf",
-				"thingHoldOf",
 				"thingPage",
 				"useAction",
 				"useAgentName",
@@ -486,7 +488,6 @@ describe("the entry points", () => {
 				"useAllGroups",
 				"useAllInviteLinks",
 				"useAllPeople",
-				"useAppLinks",
 				"useArchived",
 				"useComponent",
 				"useDialog",
@@ -494,8 +495,7 @@ describe("the entry points", () => {
 				"useDrawnPage",
 				"useErrorText",
 				"useHeld",
-				"useHeldAll",
-				"useHeldOutcome",
+				"useHeldEach",
 				"useHostedRoute",
 				"useHostedView",
 				"useInviteLinks",
@@ -503,6 +503,7 @@ describe("the entry points", () => {
 				"useKindHeading",
 				"useKindIcon",
 				"useLinkHref",
+				"useLinks",
 				"useLocate",
 				"useMakeIn",
 				"useMakeState",
@@ -513,11 +514,11 @@ describe("the entry points", () => {
 				"useMoveDrop",
 				"useNames",
 				"useNarrowViewport",
-				"useOpenAppLink",
 				"useOpenThing",
-				"useOpenWorkspace",
 				"useOpensWith",
 				"useOverriddenStart",
+				"usePageSlot",
+				"usePageStep",
 				"usePageView",
 				"usePathRows",
 				"usePeople",
@@ -533,14 +534,11 @@ describe("the entry points", () => {
 				"useThing",
 				"useThingAs",
 				"useThingFaces",
-				"useThingHold",
 				"useThings",
 				"useViewChoices",
-				"useViewHost",
 				"useViewOrder",
 				"useWorkspace",
 				"useWorkspaceDrag",
-				"useWorkspaceIf",
 				"workspaceFaceOf",
 				"workspacePage",
 				"workspaceView",
@@ -548,7 +546,7 @@ describe("the entry points", () => {
 		);
 	});
 
-	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits, kind server, things store, page world, other plugins' facets", () => {
+	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits, kind server, things store, page world, other plugins' facets, a target's full address", () => {
 		assert.deepEqual(own(testing), [
 			"BROWSER_SKIP",
 			"Browser",
@@ -573,6 +571,7 @@ describe("the entry points", () => {
 			"pluginFacet",
 			"refused",
 			"runTool",
+			"targetPath",
 			"testHarness",
 			"testModelProvider",
 			"testPlugin",

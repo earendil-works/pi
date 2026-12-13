@@ -2,25 +2,24 @@
 // pins what it likes: below the rail's root's first place, the things living there or coming down (thing rows) and its
 // sessions (workspace rows two levels down), and the things of the root's first session (a level the tree never holds
 // while it is folded), each through `RailRowView`, so each opens and has its menu also while that place is folded or
-// the tree is hidden. It reads what it draws itself (no `Hold`: the tests don't close the drawer). Test code: `data-`
-// hooks.
+// the tree is hidden. It holds what it draws itself. Test code: `data-` hooks.
 
 import { type ChildRow, defineFacet, type ManagedRow, type WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { useManagedThings, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { useManagedThings, useWorkspace } from "@earendil-works/p4/v1/web";
 import { CodingRailSections, type RailModel, type RailRow, RailRowView } from "@earendil-works/p4/v1/web/coding";
 
 export default defineFacet((_host, self) => {
-	self.contribute(CodingRailSections, [{ id: "p4-test-deep-pins.pinned", order: 30, Section: DeepPins }]);
+	self.contribute(CodingRailSections, [{ id: "p4-test-deep-pins.pinned", order: 30, section: DeepPins }]);
 });
 
-/** The hold's follow set: a level's children. */
-const CHILDREN = { follow: ["children"] } as const;
+/** What it reads of a level: its children. */
+const CHILDREN = ["children"] as const;
 
 /** The things and sessions of the root's first place, the things of its first session. */
 function DeepPins({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
 	const held = useWorkspace(root, CHILDREN);
-	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined)?.rows;
+	const children = held.kind === "ready" ? held.held.data.children.rows : undefined;
 	const place = children?.find((child) => child.kind !== SessionWorkspace.name);
 	const session = children?.find((child) => child.kind === SessionWorkspace.name);
 	return (
@@ -62,7 +61,7 @@ function Things({
 /** The sessions right below the place at the end of `path`, as workspace rows. */
 function Sessions({ model, path }: { readonly model: RailModel; readonly path: readonly WorkspaceId[] }) {
 	const held = useWorkspace(path.at(-1)!, CHILDREN);
-	const rows = useWatch(held.kind === "ready" ? held.ref.children : undefined)?.rows ?? [];
+	const rows = held.kind === "ready" ? held.held.data.children.rows : [];
 	return (
 		<ul data-test-deep-sessions="">
 			{rows

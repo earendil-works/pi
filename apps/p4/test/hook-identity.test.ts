@@ -21,7 +21,6 @@ const EXEMPT: Readonly<Record<string, string>> = {
 	useEvents: "answers nothing",
 	useMakeState: "answers nothing",
 	useMentionSearch: "answers nothing",
-	usePageState: "Chord's: a new pair per render, each member stable (page.md, Identity, the exceptions)",
 };
 
 /** The probe with a kind implementing an interface: the box, for `useThingAs`. */
@@ -162,7 +161,7 @@ describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 			w,
 			`/w/${w.team}`,
 			{ w: w.secret, t: bell, b },
-			{ useWorkspace: "denied", useThings: "denied", useThing: "denied", useMe: "person" },
+			{ useWorkspace: "unavailable", useThings: "denied", useThing: "unavailable", useMe: "person" },
 		);
 		assertSame(counts);
 	});
@@ -228,7 +227,7 @@ describe("the page hooks' identity, the owner's", { skip: BROWSER_SKIP }, () => 
 				useRolePlaces: "ready",
 				useSelection: "ready",
 				useThingAs: "ready",
-				useSessionAgent: "defined",
+				useSessionAgent: "ready",
 				useMainConversation: "defined",
 				useConversationLocation: "defined",
 				useMe: "person",

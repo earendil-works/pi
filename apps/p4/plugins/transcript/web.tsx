@@ -56,7 +56,7 @@ import { StepsView } from "./steps-view.tsx";
 import { type TranscriptParts, TranscriptView } from "./transcript-view.tsx";
 
 export default defineFacet((host, self) => {
-	pluginTitle(self, { plugin: transcriptPlugin.name, title: messages.message("plugin"), Icon: ForumIcon });
+	pluginTitle(self, { plugin: transcriptPlugin.name, title: messages.message("plugin"), icon: ForumIcon });
 	host.serve(EntryRenderers, {
 		compose: (table, { report }) => collectedByKey<EntryRendererEntry>(table, (entry) => entry.kind, report),
 	});
@@ -86,9 +86,9 @@ export default defineFacet((host, self) => {
 		}),
 	]);
 	workspaceView(self, {
-		view: SessionView,
+		id: SessionView,
 		title: messages.message("sessionView"),
-		View: SessionScreen,
+		component: SessionScreen,
 		route: sessionRoute,
 		kinds: [SessionWorkspace],
 	});

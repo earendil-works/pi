@@ -13,10 +13,12 @@
 // Radius changed for this Pi, where only a fresh sign-in goes to the Radius it uses).
 
 import { Notice } from "@earendil-works/elanor-react";
-import { type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
+	type Access,
 	ActionRow,
 	ConfirmSheet,
+	type Held,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -33,14 +35,19 @@ import { AccountRemote } from "./account-remote.tsx";
 import { AccountTools } from "./account-switches.tsx";
 import type { AccountState, RadiusAccount } from "./contract.ts";
 import { messages } from "./messages.ts";
-import type { Managed } from "./own.ts";
 import styles from "./settings.module.css";
 import { FreshSignIn, OpenAccountRow, SignInChoices } from "./sign-in-parts.tsx";
 
+/** The Radius thing as Manage gives it (its Settings parts' and Home's card's). */
+export type Managed = Access<typeof RadiusAccount.contract, "manage">;
+
+/** The Radius thing as a part holds it: what its calls act on. */
+export type HeldAccount = Held<typeof RadiusAccount.contract>;
+
 /** The Settings part: see the file's head. */
-export function RadiusAccountSettings({ workspace, ref, readOnly }: ThingSettingsProps<typeof RadiusAccount>) {
+export function RadiusAccountSettings({ workspace, held, readOnly }: ThingSettingsProps<typeof RadiusAccount>) {
 	const { t } = useMessages(messages);
-	const manage = withTicks(ref, "manage");
+	const manage = held.can.manage;
 	const account = useWatch(manage?.account);
 	const me = useMe();
 	// Signing in, using an account and signing out are an owner's, and nobody's where the part is read only.
@@ -51,12 +58,19 @@ export function RadiusAccountSettings({ workspace, ref, readOnly }: ThingSetting
 	return (
 		<div className={styles.part} data-radius-account={account.status}>
 			<RowHeading>{t("accountHeading")}</RowHeading>
-			<AccountRows account={account} manage={manage} owner={owner} readOnly={readOnly} workspace={workspace} />
+			<AccountRows
+				account={account}
+				held={held}
+				manage={manage}
+				owner={owner}
+				readOnly={readOnly}
+				workspace={workspace}
+			/>
 			{inUse ? (
 				<>
-					<AccountTools manage={manage} owner={owner} />
-					<AccountRemote manage={manage} owner={owner} />
-					<AccountMachines manage={manage} owner={owner} />
+					<AccountTools held={held} manage={manage} owner={owner} />
+					<AccountRemote held={held} manage={manage} owner={owner} />
+					<AccountMachines held={held} manage={manage} owner={owner} />
 				</>
 			) : null}
 		</div>
@@ -66,6 +80,7 @@ export function RadiusAccountSettings({ workspace, ref, readOnly }: ThingSetting
 /** What a part of the sign-in's rows takes: the sign-in, the Radius thing, where it is shown, who reads it. */
 type RowsProps = {
 	readonly account: AccountState;
+	readonly held: HeldAccount;
 	readonly manage: Managed;
 	readonly workspace: WorkspaceId;
 	readonly owner: boolean;
@@ -81,7 +96,13 @@ function AccountRows(props: RowsProps) {
 			<>
 				<RowNote>{t("signedOutHint")}</RowNote>
 				{owner ? (
-					<SignInChoices last={account.last} manage={props.manage} press="row" workspace={props.workspace} />
+					<SignInChoices
+						held={props.held}
+						last={account.last}
+						manage={props.manage}
+						press="row"
+						workspace={props.workspace}
+					/>
 				) : readOnly ? null : (
 					<RowNote data={{ "data-radius-owner-only": "" }}>{t("ownerOnly")}</RowNote>
 				)}
@@ -94,12 +115,13 @@ function AccountRows(props: RowsProps) {
 /** The rows while signed in, or to sign in again (see the file's head). */
 function SignedIn({
 	account,
+	held,
 	manage,
 	workspace,
 	owner,
 }: RowsProps & { readonly account: Exclude<AccountState, { readonly status: "signedOut" }> }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const action = useAction(held);
 	// Out of the rows: the confirm stays drawn while signing out turns them to the signed-out ones, until it closes.
 	const [confirming, setConfirming] = useState(false);
 	const why = account.status === "signInAgain" ? account.why : undefined;

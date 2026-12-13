@@ -7,12 +7,11 @@
 // rows in the list's order, each named as the list names it (`SessionModels.names`: its thing's name), `undefined`
 // while loading or denied.
 
-import type { Context, Reference, Watchable } from "@earendil-works/p4/v1";
-import { BACKGROUND_CONTEXT, type WorkspaceId, withCancel } from "@earendil-works/p4/v1";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
-import { plugin, useHeld, useHeldAll, useMessages, useWatch } from "@earendil-works/p4/v1/web";
-import { type Ref as ReactRef, useEffect, useMemo, useRef, useState } from "react";
-import { type ModelInfo, type ProviderId, type ProviderRows, SessionModels } from "./contract.ts";
+import { plugin, type ReadData, useHeld, useHeldEach, useMessages } from "@earendil-works/p4/v1/web";
+import { type Ref as ReactRef, useMemo, useState } from "react";
+import { type ProviderId, type ProviderRows, SessionModels } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { modelOffer } from "./model-offer.ts";
 import { ModelProviderModels } from "./own.ts";
@@ -91,112 +90,57 @@ export function useModelNotice(
 
 /**
  * The models some agents in `workspace` may use, as the picker takes them: `own`, the session `workspace`'s own agents;
- * `new`, a new session's agents there. `undefined` while loading or denied.
+ * `new`, a new session's agents there. `undefined` while loading, denied or no longer let in (nothing of an earlier
+ * answer stays); a provider joining later is left out until its models are in (`useRows`).
  */
 export function useSessionModels(
 	workspace: WorkspaceId | undefined,
 	agents: "own" | "new",
 ): readonly ProviderRows[] | undefined {
 	const params = useMemo(() => (workspace === undefined ? undefined : { workspace, agents }), [workspace, agents]);
-	return useRows(useHeld(SessionModels, params));
+	const hold = useHeld(SessionModels, params, LIST);
+	return useRows(hold.kind === "ready" ? hold.held.data : undefined, params);
 }
+
+/** What `useSessionModels` reads of the list: its providers, their names and whether it is complete. */
+const LIST = ["providers", "names", "complete"] as const;
+
+/** What each provider's hold reads: its name and its models (the first answer carries them). */
+const MODELS = ["providerName", "models"] as const;
 
 /** No providers. */
 const NONE: readonly ProviderId[] = [];
 
-/** One provider's name and rows as followed (each `undefined` until its first frame). */
-type Followed = { readonly name: string | undefined; readonly models: readonly ModelInfo[] | undefined };
-
-/** Each provider's hold names its models: the first answer carries them. */
-const MODELS = { follow: ["models"] } as const;
-
-/** The rows of the providers `list` names, once it is complete and each has its rows. */
-function useRows(list: Reference<typeof SessionModels> | undefined): readonly ProviderRows[] | undefined {
-	const providers = useWatch(list?.providers) ?? NONE;
-	const names = useWatch(list?.names);
-	const complete = useWatch(list?.complete);
+/**
+ * The rows of the providers `list` (of the session models `of`) names: `undefined` until it is complete and every
+ * provider's hold has answered; then the ready providers' rows, a provider gone or refused left out. A provider joining
+ * later is left out while its hold loads, so the rows shown stay (an open model list stays open) and it comes in once
+ * ready.
+ */
+function useRows(
+	list: ReadData<typeof SessionModels, typeof LIST> | undefined,
+	of: object | undefined,
+): readonly ProviderRows[] | undefined {
+	const providers = list?.providers ?? NONE;
+	const names = list?.names;
 	const params = useMemo(() => providers.map((provider) => ({ provider })), [providers]);
-	const refs = useHeldAll(ModelProviderModels, params, MODELS);
-	const followed = useFollowed(refs);
+	const holds = useHeldEach(ModelProviderModels, params, MODELS);
+	const complete = list?.complete === true;
+	const settled = holds.every((hold) => hold.kind !== "loading");
+	// The session models whose rows were answered once: a later load leaves out the provider it loads.
+	const [answered, setAnswered] = useState<object | undefined>(undefined);
+	if (complete && settled && answered !== of) setAnswered(of);
+	const shown = complete && (settled || answered === of);
 	return useMemo(() => {
-		if (complete !== true || names === undefined) return undefined;
+		if (!shown || names === undefined) return undefined;
 		const rows: ProviderRows[] = [];
 		for (const [at, provider] of providers.entries()) {
-			const ref = refs[at];
-			const now = ref === undefined ? undefined : followed.get(ref);
-			if (now?.name === undefined || now.models === undefined) return undefined;
+			const hold = holds[at];
+			if (hold?.kind !== "ready") continue;
+			const { providerName, models } = hold.held.data;
 			// Named as the server names its row: the thing's name, else its provider's.
-			const name = names[provider] ?? now.name;
-			rows.push({ provider, name, providerName: now.name, models: now.models as ModelInfo[] });
+			rows.push({ provider, name: names[provider] ?? providerName, providerName, models });
 		}
 		return rows;
-	}, [complete, names, providers, refs, followed]);
-}
-
-/** A provider's `ModelProviderModels` as the page holds it. */
-type Ref = Reference<typeof ModelProviderModels>;
-
-/** No reference followed. */
-const NOTHING_FOLLOWED: ReadonlyMap<Ref, Followed> = new Map();
-
-/**
- * Each of `refs`' provider name and rows, followed while the component shows them (its rows are computed and sent only
- * while followed): a reference that stays keeps its watches, one that leaves is let go with what it showed, so the map
- * holds the current references only; a new map at each frame.
- */
-function useFollowed(refs: readonly (Ref | undefined)[]): ReadonlyMap<Ref, Followed> {
-	const [followed, setFollowed] = useState(NOTHING_FOLLOWED);
-	// Each followed reference's watches' stop, across renders.
-	const watches = useRef(new Map<Ref, () => void>());
-	useEffect(() => {
-		const current = new Set(refs.filter((ref) => ref !== undefined));
-		for (const [ref, stop] of watches.current) {
-			if (current.has(ref)) continue;
-			stop();
-			watches.current.delete(ref);
-		}
-		const set = (ref: Ref, change: Partial<Followed>) =>
-			setFollowed((before) => {
-				// A frame of a reference let go meanwhile shows nothing.
-				if (!watches.current.has(ref)) return before;
-				const next = new Map(before);
-				next.set(ref, { ...(before.get(ref) ?? { name: undefined, models: undefined }), ...change });
-				return next;
-			});
-		for (const ref of current) {
-			if (watches.current.has(ref)) continue;
-			const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-			watches.current.set(ref, cancel);
-			follow(ref.providerName, context, (name) => set(ref, { name }));
-			follow(ref.models, context, (models) => set(ref, { models }));
-		}
-		setFollowed((before) => {
-			if ([...before.keys()].every((ref) => current.has(ref))) return before;
-			return new Map([...before].filter(([ref]) => current.has(ref)));
-		});
-	}, [refs]);
-	// Every watch ends with the component.
-	useEffect(
-		() => () => {
-			for (const stop of watches.current.values()) stop();
-			watches.current.clear();
-		},
-		[],
-	);
-	return followed;
-}
-
-/** Follows `member` until `context` ends, each value told to `seen`. */
-function follow<T>(member: Watchable<T>, context: Context, seen: (value: T) => void): void {
-	void member.watch(context).then(
-		(handle) => {
-			// A watch made as its reference was let go is stopped already.
-			if (context.abortSignal?.aborted === true) return;
-			seen(handle.value);
-			handle.start(async (call) => {
-				if (call.kind === "value") seen(call.value);
-			});
-		},
-		() => undefined,
-	);
+	}, [shown, names, providers, holds]);
 }

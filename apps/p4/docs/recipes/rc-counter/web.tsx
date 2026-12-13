@@ -1,25 +1,27 @@
 // The counter on the page: the kind's title and icon, its one view (the count, and +1 for those who may count), its
 // texts.
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { defineFacet, Translations, withTicks } from "@earendil-works/p4/v1";
-import { AddIcon, type ThingViewProps, thingPage, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { AddIcon, type ThingViewProps, thingPage, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { CounterKind, CounterView } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, CounterKind, {
 		title: messages.message("kindTitle"),
-		Icon: AddIcon,
-		views: [{ view: CounterView, title: messages.message("view"), area: "main", View: CounterScreen }],
+		icon: AddIcon,
+		views: [
+			{ id: CounterView, title: messages.message("view"), area: "main", component: CounterScreen, read: ["count"] },
+		],
 	});
 	self.contribute(Translations, messages.translations);
 });
 
 /** A counter: its count for a reader, +1 for a counter. */
-function CounterScreen({ ref }: ThingViewProps<typeof CounterKind>) {
-	const count = useWatch(withTicks(ref, "read")?.count); // every tick of the kind includes Read
-	const write = withTicks(ref, "write"); // undefined without Write
-	const action = useAction();
+function CounterScreen({ held }: ThingViewProps<typeof CounterKind, ["count"]>) {
+	const { count } = held.data; // there: the view renders once its hold is ready
+	const write = held.can.write; // undefined without Write
+	const action = useAction(held);
 	const { t } = useMessages(messages);
 	return (
 		<Stack gap="small">

@@ -1,9 +1,13 @@
 // The page's address (target §21, "The address"): the base owns the front, `/`, `/me`, `/w/<id>/<id>/…[/t/<thing> |
 // /p/<person> | /g/<group>][/settings]` (the full path of workspace ids from Pi down to the target's workspace; a
 // Settings face only for a workspace or a thing), `?app=` and `?view=` (which app or view draws the main area);
-// everything after a `-` segment is the piece of what draws it (at home too: `/-/<piece>`). A view or an app never
+// everything after a `-` segment is the piece of what draws it (at home too: `/-/<piece>`). An arrival address,
+// `/at/w/<ws>[/t/<thing> | /p/<person> | /g/<group>][/settings][/-/<piece>][?from=<app> | ?app=<app> | ?view=<view>]`,
+// names a target by its ids alone: the page resolves it on arrival, by the target's `Locate`, and replaces it in place
+// with the full address (`page-view.ts`); `?from=` is the app the link was made in, which the arrival's rule reads
+// (`app-order.ts`, `arrivalOf`). A view or an app never
 // writes the address: its host hands it a `ViewRoute` over its piece and receives each change (`OnPiece`), and it
-// declares its piece's shape (`RouteShape`). Here: the address as a `Route`, the one formatter (`targetPath`,
+// declares its piece's shape (`RouteShape`). Here: the address as a `Route`, the formatters (`targetPath`, `atPath`,
 // `homePath`), the history steps hosts make (`navigate`, `redirect`, through the page's history owner,
 // `page-history.ts`; a link's plain click is a `navigate` too, `links.ts`), the page's start of its history
 // (`startPageHistory`: one owner per page) and the screen's id (`useScreenId`: the history entry's key). Browser only,
@@ -43,9 +47,10 @@ export type AppChoice = Extract<Face, { readonly kind: "app" }>;
 /**
  * Where the page is: home (`/`, the app `?app=` names, `undefined` while it names none, and the app's piece), the
  * person's own page (`/me`), a target at its path (every workspace id from Pi down to `target.workspace`, the last) in
- * a face with its piece, or an address that is none of these (both `?app=` and `?view=` anywhere among them, and a
- * Settings face of a person or a group, which have none). `stray`: the Settings face carries a choice anyway (`?app=`
- * or `?view=`), which the page host replaces away.
+ * a face with its piece, a target by its ids alone (`at`: an arrival address, resolved on arrival, in a face, with
+ * `from`, the app the link was made in, and its piece), or an address that is none of these (two choices among `?app=`,
+ * `?view=` and `?from=`, a Settings face of a person or a group, which have none, and an arrival address no link
+ * writes). `stray`: the Settings face carries a choice anyway (`?app=` or `?view=`), which the page host replaces away.
  */
 export type Route =
 	| { readonly kind: "home"; readonly app: AppChoice | undefined; readonly piece: readonly string[] }
@@ -58,7 +63,18 @@ export type Route =
 			readonly piece: readonly string[];
 			readonly stray: boolean;
 	  }
+	| {
+			readonly kind: "at";
+			readonly target: Target;
+			readonly face: Face;
+			/** The app the link was made in (`?from=`): only with no face or the Settings face, and no piece. */
+			readonly from: ViewId | undefined;
+			readonly piece: readonly string[];
+	  }
 	| { readonly kind: "unknown" };
+
+/** A route of kind `kind`. */
+export type RouteOf<K extends Route["kind"]> = Extract<Route, { readonly kind: K }>;
 
 /**
  * What a view or an app gets from its host: its own segments parsed (`value`), what follows them (`inner`: the piece of
@@ -95,8 +111,18 @@ export const RESERVED_SEGMENTS: ReadonlySet<string> = new Set(["t", "p", "g", "s
 
 /** The page's route, following the browser's history. */
 export function useRoute(): Route {
-	const at = useSyncExternalStore(subscribe, () => location.pathname + location.search);
+	const at = useAddress();
 	return useMemo(() => routeOf(at), [at]);
+}
+
+/** The page's address (its path and query), following the browser's history: what `useRoute` reads. */
+export function useAddress(): string {
+	return useSyncExternalStore(subscribe, currentAddress);
+}
+
+/** The address the page is at. */
+function currentAddress(): string {
+	return location.pathname + location.search;
 }
 
 /** `at` (a path and its query) as a route. */
@@ -114,33 +140,69 @@ export function routeOf(at: string): Route {
 	if (first === "me") return segments.length === 1 ? ME : UNKNOWN;
 	if (first === undefined) return { kind: "home", app, piece: [] };
 	if (first === PIECE) return { kind: "home", app, piece: after };
+	if (first === "at") return atRoute(after, asked, app, view, url.searchParams.get("from"));
 	if (first !== "w") return UNKNOWN;
 	const ids = after.findIndex((segment) => RESERVED_SEGMENTS.has(segment));
 	// The address's ids are made here: a path's segments are workspaces' ids.
 	const path = (ids === -1 ? after : after.slice(0, ids)) as WorkspaceId[];
 	const workspace = path.at(-1);
 	if (workspace === undefined) return UNKNOWN;
-	let rest = after.slice(path.length);
+	const named = targetNamed(workspace, after.slice(path.length));
+	if (named === undefined) return UNKNOWN;
+	const { target, settings, piece } = named;
+	const face: Face = settings ? SETTINGS : (app ?? (view !== undefined ? { kind: "view", view } : NONE));
+	return { kind: "target", path, target, face, piece, stray: settings && (asked.app !== null || asked.view !== null) };
+}
+
+/**
+ * An arrival address's route from its segments after `at` (`w`, the workspace's id, the rest), its query's choice
+ * (`asked`, `app`, `view`) and `?from=` (see `Route`).
+ */
+function atRoute(
+	segments: readonly string[],
+	asked: { readonly app: string | null; readonly view: string | null },
+	app: AppChoice | undefined,
+	view: ViewId | undefined,
+	fromAsked: string | null,
+): Route {
+	const [w, id, ...rest] = segments;
+	if (w !== "w" || id === undefined || RESERVED_SEGMENTS.has(id)) return UNKNOWN;
+	// The address's id is made here: the segment after `w` is a workspace's.
+	const named = targetNamed(id as WorkspaceId, rest);
+	if (named === undefined) return UNKNOWN;
+	const { target, settings, piece } = named;
+	const choices = [asked.app, asked.view, fromAsked].filter((value) => value !== null).length;
+	if (choices > 1) return UNKNOWN;
+	const from = choiceOf(fromAsked);
+	// Only what a link writes (`atPath`): `from` bare or with the Settings face; a Settings face with no other choice.
+	if (fromAsked !== null && piece.length > 0) return UNKNOWN;
+	if (settings && (asked.app !== null || asked.view !== null)) return UNKNOWN;
+	const face: Face = settings ? SETTINGS : (app ?? (view !== undefined ? { kind: "view", view } : NONE));
+	return { kind: "at", target, face, from, piece };
+}
+
+/**
+ * The target `rest` names after its workspace `workspace` (`/t/<thing>`, `/p/<person>`, `/g/<group>`, or none),
+ * whether it asks its Settings face (a workspace's or a thing's only), and the piece after `-`; `undefined` for
+ * anything else.
+ */
+function targetNamed(
+	workspace: WorkspaceId,
+	rest: readonly string[],
+): { readonly target: Target; readonly settings: boolean; readonly piece: readonly string[] } | undefined {
 	let target: Target = { kind: "workspace", workspace };
-	const [inner, id] = rest;
+	let after = rest;
+	const [inner, id] = after;
 	if (inner === "t" || inner === "p" || inner === "g") {
-		if (id === undefined || RESERVED_SEGMENTS.has(id)) return UNKNOWN;
+		if (id === undefined || RESERVED_SEGMENTS.has(id)) return undefined;
 		target = innerTarget(workspace, inner, id);
-		rest = rest.slice(2);
+		after = after.slice(2);
 	}
-	const settings = rest[0] === "settings";
-	if (settings && (target.kind === "person" || target.kind === "group")) return UNKNOWN;
-	if (settings) rest = rest.slice(1);
-	if (rest.length > 0 && rest[0] !== PIECE) return UNKNOWN;
-	const named = asked.app !== null || asked.view !== null;
-	const face: Face = settings
-		? SETTINGS
-		: app !== undefined
-			? app
-			: view !== undefined
-				? { kind: "view", view }
-				: NONE;
-	return { kind: "target", path, target, face, piece: rest.slice(1), stray: settings && named };
+	const settings = after[0] === "settings";
+	if (settings && (target.kind === "person" || target.kind === "group")) return undefined;
+	if (settings) after = after.slice(1);
+	if (after.length > 0 && after[0] !== PIECE) return undefined;
+	return { target, settings, piece: after.slice(1) };
 }
 
 /**
@@ -159,6 +221,21 @@ export function targetPath(
 	return withChoice(pathOf(segments), face);
 }
 
+/**
+ * The arrival address `at` names (see `Route`): its target by its ids alone, in its face with its piece, made in the
+ * app `from` (only with no face or the Settings face, and no piece); the page resolves it on arrival and replaces it
+ * with the full address.
+ */
+export function atPath(at: RouteOf<"at">): string {
+	const { target, face, piece, from } = at;
+	const segments = ["at", "w", target.workspace, ...targetSegments(target)];
+	if (face.kind === "settings") segments.push("settings");
+	if (piece.length > 0) segments.push(PIECE, ...piece);
+	const path = pathOf(segments);
+	// A view's or an app's id holds only characters a query value carries as they are (`VIEW_ID_PATTERN`).
+	return from === undefined ? withChoice(path, face) : `${path}?from=${from}`;
+}
+
 /** The address of home drawn by the app `app` names (none: the page host resolves it) with that app's `piece`. */
 export function homePath(piece: readonly string[], app?: AppChoice): string {
 	const path = piece.length === 0 ? "/" : pathOf([PIECE, ...piece]);
@@ -170,6 +247,7 @@ export function homePath(piece: readonly string[], app?: AppChoice): string {
  * open, the new page takes the entry of their stack, which closes (`sheet.ts`).
  */
 export function navigate(path: string): void {
+	// A screen's key lives only in this tab's history, never stored or compared across pages: random is enough.
 	historyOf(window).push(path, () => ({ [ENTRY]: crypto.randomUUID() }));
 }
 
@@ -311,6 +389,7 @@ function keyOf(state: unknown): string {
 /** Entry state `state` with its key kept, or a new one where it has none: what a replace writes. */
 function keyed(state: unknown): object {
 	const kept = typeof state === "object" && state !== null ? state : {};
+	// As `navigate`'s: a key of this tab's history only.
 	return { ...kept, [ENTRY]: keyOf(state) || crypto.randomUUID() };
 }
 

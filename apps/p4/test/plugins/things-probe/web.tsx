@@ -9,7 +9,7 @@
 // `?overrides=`), `manage-share`, `two-dialogs` (Share's Manage and Add, each behind its own button), `share-thing`,
 // `from` (of `?from=`, a workspace's id, none for here), `text-row` (`?text=` in a `TextRow` as it is,
 // `[data-probe-text="clamped"]`, and whole, `[data-probe-text="whole"]`), `person` and `group` (the person or group views of `p` or `g`
-// hosted, by the view order as a host's tab shows them; `openTarget` from inside shows that target there instead, as a
+// hosted, by the view order as a host's tab shows them; `useLinks().open` from inside shows that target there instead, as a
 // host's tabs do), `person-details` (of `p`)) on workspace `w` (thing `t`, `of=notes` or `of=providers` where it
 // narrows); a dialog's close and add are shown (`[data-closed]`, `[data-added]`); `window.titleReads` counts the host's
 // reads of the plugins' titles registry (one per subscriber: what a list of people reads it with). Test code: plain
@@ -279,7 +279,7 @@ function Probe({
 /** A person's or group's view hosted as a host's tab: a target opened inside replaces it (`[data-tab]`: its kind). */
 function Tab({ target }: { readonly target: Target }) {
 	const [shown, setShown] = useState<Target>(target);
-	const host = useMemo(() => ({ openTarget: (next: Target) => setShown(next) }), []);
+	const host = useMemo(() => ({ open: (next: Target) => setShown(next) }), []);
 	const view = (
 		shown.kind === "person" ? "pi.things.person" : shown.kind === "group" ? "pi.things.group" : ""
 	) as ViewId;

@@ -1,6 +1,6 @@
 // The backup's catch-up (`catch-up.ts`), plugin tier (a real worker uploading is in `e2e.test.ts`):
 // - which sessions are pending: every live one, walked through the server's Selection of live sessions a page at a
-//   time in id order, each once (more than one page; a session made during the walk too), until its worker reports
+//   time in id order, each once (more than one page; sessions made during the walk too), until its worker reports
 //   `synced` for the current target (through `SessionBackup`, the door); an archived one is no row (no route starts
 //   its worker), and pending again once restored; none without a target; a new target makes them pending again;
 // - a session that fails waits 30 minutes, then twice as long each time, at most a day; failing for 7 days it is given
@@ -151,24 +151,18 @@ describe("the sessions pending", () => {
 			const more: SessionId[] = [];
 			for (let i = 0; i < 60; i++) more.push(await newSession(world, `s${i}`));
 			const pages: SessionId[][] = [];
-			let late: SessionId | undefined;
+			const late: SessionId[] = [];
 			await walk(world, async (sessions) => {
 				pages.push(sessions);
-				// A session made meanwhile, once: a new id is a UUIDv7, sorting after every row walked, so this walk takes
-				// it. Made on every page, each page would hand over the one made on the page before, and the walk never
-				// end.
-				if (late === undefined) late = await newSession(world, "late");
+				// A session made meanwhile, while the first page is handed over: its id (a UUIDv7, made later) sorts after
+				// the rows walked, so this walk takes it. One only: a session made at every page would keep the walk going.
+				if (pages.length === 1) late.push(await newSession(world, "late"));
 				return true;
 			});
 			const walked = pages.flat();
 			assert.ok(pages.length >= 2 && pages[0]!.length === 50, `pages of ${pages.map((page) => page.length)}`);
 			assert.deepEqual(walked, [...walked].sort(), "in id order");
-			const before = sorted(a, b, ...more);
-			assert.deepEqual(
-				walked.filter((session) => before.includes(session)),
-				before,
-			);
-			assert.equal(walked.at(-1), late, "the session made meanwhile, last");
+			assert.deepEqual(walked, sorted(a, b, ...more, ...late), "every session once, the one made meanwhile too");
 		});
 	});
 

@@ -9,7 +9,7 @@ import { messages } from "./messages.ts";
 import { homePlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: homePlugin.name, title: messages.message("plugin"), Icon: AppsIcon });
-	appView(self, { app: HomeApp, title: messages.message("app"), Icon: AppsIcon, View: HomeAppView });
+	pluginTitle(self, { plugin: homePlugin.name, title: messages.message("plugin"), icon: AppsIcon });
+	appView(self, { id: HomeApp, title: messages.message("app"), icon: AppsIcon, component: HomeAppView });
 	self.contribute(Translations, messages.translations);
 });

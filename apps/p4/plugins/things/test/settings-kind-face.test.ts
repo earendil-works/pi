@@ -81,7 +81,8 @@ describe("a Settings face by its kind and its host", { skip: BROWSER_SKIP }, () 
 			await w.shows(up);
 			assert.equal(await w.page.browser.text(up), "Team Settings");
 			await press(w, up);
-			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/settings"`);
+			// A link to Team's Settings by its arrival address (the probe page draws no page host to resolve it).
+			await w.page.browser.wait(`location.pathname === "/at/w/${w.team}/settings"`);
 			await w.probe("settings");
 			const top = `[data-things-settings-up="${w.pi}"]`;
 			await w.shows(top);
