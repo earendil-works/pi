@@ -1175,7 +1175,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "nothing is written while a plugin's code can't be read",
 		file: "src/stored-check.ts",
-		find: 'if (items.some((stored) => stored.kind === "failed" || stored.unread.length > 0))',
+		find: 'if (items.some((stored) => stored.kind === "failed" || stored.failed.length > 0))',
 		replace: "if (false)",
 		tests: ["test/stored-check.test.ts"],
 		fails: "nothing written while a plugin can't be read",

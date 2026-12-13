@@ -48,7 +48,7 @@ export type PluginStored =
 			/** What each of its storing facets that could be read declares, by kind (`server`, `worker`; the base's, `base`). */
 			readonly facets: readonly { readonly kind: string; readonly entries: StoredEntries }[];
 			/** Why its other facets couldn't be read (one didn't build or evaluate), line by line; none when all were. */
-			readonly unread: readonly string[];
+			readonly failed: readonly string[];
 			readonly recorded: StoredEntries;
 	  }
 	| { readonly kind: "failed"; readonly name: string; readonly lines: readonly string[] };
@@ -68,7 +68,7 @@ export async function repositoryStored(dir: string, context: Context): Promise<P
 export async function baseStored(): Promise<PluginStored> {
 	const file = join(ROOT, "src", "things", STORED_FILE);
 	const facets = [{ kind: "base", entries: entriesOf(BASE_STORED) }];
-	return { kind: "read", name: "base", file, facets, unread: [], recorded: await recordedIn(file) };
+	return { kind: "read", name: "base", file, facets, failed: [], recorded: await recordedIn(file) };
 }
 
 /** Checks `items` against their files and each other: every problem, also a declared version a file lacks. */
@@ -88,13 +88,12 @@ export function checkedStored(items: readonly PluginStored[]): StoredOutcome {
  */
 export async function writtenStored(items: readonly PluginStored[]): Promise<StoredOutcome> {
 	const claims = claimsOf(items);
-	const checked = items.map((stored) => ({ stored, lines: conflictLines(stored, claims) }));
-	const problems = checked.flatMap(({ lines }) => lines);
-	if (items.some((stored) => stored.kind === "failed" || stored.unread.length > 0))
+	const problems = items.flatMap((stored) => conflictLines(stored, claims));
+	if (items.some((stored) => stored.kind === "failed" || stored.failed.length > 0))
 		return { problems: [...problems, NOT_WRITTEN], written: [] };
 	const written: string[] = [];
-	for (const { stored, lines } of checked) {
-		if (stored.kind === "failed" || lines.length > 0) continue;
+	for (const stored of items) {
+		if (stored.kind === "failed" || conflictLines(stored, claims).length > 0) continue;
 		const next = merged(stored.recorded, declaredOf(stored));
 		if (sameEntries(next, stored.recorded)) continue;
 		await writeFile(stored.file, entriesText(next));
@@ -132,7 +131,7 @@ const COPIED =
 function conflictLines(stored: PluginStored, claims: ReadonlyMap<string, readonly string[]>): string[] {
 	if (stored.kind === "failed") return stored.lines.map((line) => `${stored.name}: ${line}`);
 	const { name, file, facets, recorded } = stored;
-	const lines = new Set(stored.unread.map((line) => `${name}: ${line}`));
+	const lines = new Set(stored.failed.map((line) => `${name}: ${line}`));
 	for (const { stored: kind, definition } of definitionsOf(declaredOf(stored))) {
 		const others = (claims.get(definition) ?? []).filter((plugin) => plugin !== name);
 		if (others.length > 0)
@@ -140,7 +139,6 @@ function conflictLines(stored: PluginStored, claims: ReadonlyMap<string, readonl
 				`${name}: ${definition} (${SINGULAR[kind]}) is declared by ${[name, ...others].join(" and ")}; ${COPIED}`,
 			);
 	}
-	const proposed = merged(recorded, declaredOf(stored));
 	for (const [at, { kind, entries }] of facets.entries()) {
 		for (const { kind: other, entries: theirs } of facets.slice(at + 1)) {
 			for (const conflict of conflicts(entries, theirs)) {
@@ -153,7 +151,7 @@ function conflictLines(stored: PluginStored, claims: ReadonlyMap<string, readonl
 		}
 		const withRecorded = conflicts(recorded, entries);
 		for (const conflict of withRecorded) lines.add(`${name}: ${conflictText(conflict, file)}`);
-		for (const conflict of conflicts(proposed, entries)) {
+		for (const conflict of conflicts(merged(recorded, declaredOf(stored)), entries)) {
 			if (conflict.kind !== "edited" && !withRecorded.some((each) => sameConflict(each, conflict)))
 				lines.add(`${name}: ${apartLine(conflict, kind, facets)}`);
 		}
@@ -257,7 +255,7 @@ async function pluginStored(plugin: Plugin, plugins: readonly Plugin[], context:
 		facets.push({ kind, entries: read.entries });
 	}
 	const file = join(plugin.dir, STORED_FILE);
-	return { kind: "read", name: plugin.name, file, facets, unread: lines, recorded: await recordedIn(file) };
+	return { kind: "read", name: plugin.name, file, facets, failed: lines, recorded: await recordedIn(file) };
 }
 
 /** The entries `file` records; none without the file. */
