@@ -60,8 +60,15 @@ function answers(page: PageStandIns): readonly unknown[] {
 let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
-/** The form on a page at `address`, pressed: its attempt waits on `back`. */
-async function pressed(address: string, back = RETURN): Promise<PageStandIns> {
+/**
+ * The form on a page at `address`, pressed: its attempt waits on `back`; the flow takes an answer as `answered` says
+ * (by default it takes every one).
+ */
+async function pressed(
+	address: string,
+	back = RETURN,
+	answered: () => Promise<null> = async () => null,
+): Promise<PageStandIns> {
 	const attempt = standInValue<Attempt | null>(null);
 	const opened = await pageStandIns(
 		{
@@ -82,7 +89,7 @@ async function pressed(address: string, back = RETURN): Promise<PageStandIns> {
 								},
 								answer: async (args) => {
 									calls.record({ contract: CredentialSignIn.name, params: {}, method: "answer", args });
-									return null;
+									return answered();
 								},
 								cancel: async (args) => {
 									calls.record({ contract: CredentialSignIn.name, params: {}, method: "cancel", args });
@@ -170,4 +177,31 @@ describe("a sign-in whose return this browser reaches", () => {
 			assert.deepEqual(on.errors, []);
 		});
 	}
+});
+
+describe(`"Doesn't work?"'s paste`, () => {
+	it("stays open with the paste and says why while the flow refuses it, and closes once it is taken", async () => {
+		let refuse = true;
+		const on = await pressed("http://localhost:8788/", RETURN, async () => {
+			if (refuse) throw new Error("That address is from another sign-in.");
+			return null;
+		});
+		await on.user.click(await on.screen.findByRole("button", { name: "Doesn't work?" }));
+		await on.screen.findByText("Paste the address you ended up on");
+		await paste(on, "abc#xyz");
+		const sheet = () => document.querySelector("[data-providers-doesnt-work-sheet]");
+		await waitFor(() =>
+			assert.equal(
+				sheet()?.querySelector("[data-error-line]")?.textContent,
+				"That address is from another sign-in.",
+			),
+		);
+		const field = sheet()?.querySelector<HTMLInputElement>(`[data-providers-prompt="manual_code"]`);
+		assert.equal(field?.value, "abc#xyz", "the paste is kept to correct");
+		refuse = false;
+		await on.user.click(sheet()!.querySelector<HTMLButtonElement>("[data-providers-submit]")!);
+		await waitFor(() => assert.ok(sheet() === null, "closed once taken"));
+		assert.equal(answers(on).length, 2);
+		assert.deepEqual(on.errors, []);
+	});
 });

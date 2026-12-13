@@ -174,7 +174,7 @@ export function SignInFormView({
 			setPicked(pickedOf(shown.attempt, asked, value));
 		const returnTo = asked?.prompt === prompt ? returnAddressOf(asked) : undefined;
 		const sent = returnTo === undefined ? value : pastedReturn(value, returnTo);
-		action.run((ctx) => sign!.answer({ prompt, value: sent }, ctx));
+		return action.run((ctx) => sign!.answer({ prompt, value: sent }, ctx));
 	};
 	// The choice the form answers itself, by its way, at once.
 	const own = asked?.type === "select" ? answerOf(asked, way) : undefined;
