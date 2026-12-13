@@ -50,7 +50,7 @@ describe("the write card's result", () => {
 				["interrupted", false],
 				["cancelled", false],
 			],
-			"only a write that is done",
+			"a result only when done",
 		);
 	});
 

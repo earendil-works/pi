@@ -321,7 +321,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'hasResult: (call) => (call.status === "done" && targetOf(call) !== undefined ? "after" : false),',
 		replace: 'hasResult: (call) => (targetOf(call) !== undefined ? "after" : false),',
 		tests: [`${T}/test/file-result.test.tsx`],
-		fails: "only a write that is done",
+		fails: "a result only when done",
 	},
 ];
 
