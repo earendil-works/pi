@@ -1,5 +1,7 @@
 // The pane layout from 48rem (`PaneLayout`): the tree's splits side by side or stacked, each divider (a hairline with a
-// wider strip that takes the pointer) dragged or stepped (arrow keys) to resize; each group its band of tabs
+// wider strip that takes the pointer) dragged or stepped (arrow keys) to resize (a drag shows its sizes live from the
+// layout's own state and hands the host the tree once, as it ends, so a host storing it writes once per drag); each
+// group its band of tabs
 // (`tab-bar.tsx`), its active pane's header and its body. A tab is dragged within its band to reorder, onto another
 // group's band to move there, onto a group's body near an edge to split that group on that side, onto its middle to
 // move into it; the drop's place is previewed and a ghost (the pane's icon and title) follows the pointer, Escape
@@ -61,6 +63,8 @@ type Shared = {
 	readonly startDrag: (pane: PaneId, event: ReactPointerEvent) => void;
 	/** Each active pane's own element, which its group's body holds and its content is portalled into. */
 	readonly bodyOf: (pane: PaneId) => HTMLElement;
+	/** Shows `tree` while a divider is dragged (`undefined`: the host's again). */
+	readonly resizing: (tree: PaneNode | undefined) => void;
 };
 
 /** The split form of the layout, `root` being the layout's root element (its drops' scope). */
@@ -74,6 +78,8 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 		readonly target: DropTarget | undefined;
 		readonly ghost: Ghost | undefined;
 	}>(NONE);
+	// The tree a divider's drag shows until it ends; the host's otherwise.
+	const [resized, setResized] = useState<PaneNode | undefined>(undefined);
 	const { root } = props;
 	const accepts = props.onExternalDrop !== undefined;
 	useEffect(() => {
@@ -118,10 +124,18 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 	const ghost = drag?.ghost ?? outside.ghost;
 	const active = groupsOf(props.tree).flatMap((group) => (group.active === null ? [] : [group.active]));
 	const bodyOf = usePaneBodies(active);
-	const shared: Shared = { props, latest, panes, target: drag?.target ?? outside.target, startDrag, bodyOf };
+	const shared: Shared = {
+		props,
+		latest,
+		panes,
+		target: drag?.target ?? outside.target,
+		startDrag,
+		bodyOf,
+		resizing: setResized,
+	};
 	return (
 		<div className={styles.root} data-dragging={drag === undefined ? undefined : ""}>
-			<NodeView node={props.tree} path={[]} shared={shared} />
+			<NodeView node={resized ?? props.tree} path={[]} shared={shared} />
 			{/* After the tree: a group's body holds its pane's element before the pane's own effects run. */}
 			{active.map((id) => {
 				const pane = panes.get(id);
@@ -241,10 +255,18 @@ function Divider(props: {
 		const size = row ? container.width : container.height;
 		const from = row ? event.clientX : event.clientY;
 		const base = shared.latest.current.tree;
+		// Shown live from the layout's state, handed to the host once, as the drag ends (cancelled: the sizes it reached).
+		let last: PaneNode | undefined;
 		followDrag(
 			event,
-			(x, y) => shared.latest.current.onChange(resizeSplit(base, path, index, ((row ? x : y) - from) / size)),
-			() => {},
+			(x, y) => {
+				last = resizeSplit(base, path, index, ((row ? x : y) - from) / size);
+				shared.resizing(last);
+			},
+			() => {
+				if (last !== undefined) shared.latest.current.onChange(last);
+				shared.resizing(undefined);
+			},
 		);
 	};
 	return (

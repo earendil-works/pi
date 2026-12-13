@@ -412,3 +412,49 @@ describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 });
+
+describe("a divider's drag and the stored grid", { skip: BROWSER_SKIP }, () => {
+	// Opus, ERNDL-1744 audit: a drag wrote browser storage at every pointer move.
+	it("shows the sizes live and writes the host's stored grid once, as the drag ends (desktop)", async () => {
+		await paging("anna", async (page, { pi, A, person }) => {
+			const grid = {
+				kind: "split",
+				direction: "row",
+				sizes: [0.5, 0.5],
+				children: [
+					{ kind: "group", paneGroup: "g1", tabs: ["p1"], active: "p1" },
+					{ kind: "group", paneGroup: "g2", tabs: ["p2"], active: "p2" },
+				],
+			};
+			const record = gridRecord(person.anna, `p4-test-app.items:${A}`);
+			await page.open("/");
+			await page.browser.evaluate(
+				`localStorage.setItem(${JSON.stringify(record)}, ${JSON.stringify(JSON.stringify({ version: 1, lastUse: Date.now(), value: grid }))})`,
+			);
+			await page.open(`/w/${pi}/${A}?view=p4-test-app.items`);
+			const divider = "[data-items] [data-pane-divider='0']";
+			await page.browser.wait(`document.querySelector(${JSON.stringify(divider)}) !== null`);
+			await page.browser.evaluate(`void (() => {
+				window.gridWrites = 0;
+				const set = Storage.prototype.setItem;
+				Storage.prototype.setItem = function (name, value) {
+					if (name === ${JSON.stringify(record)}) window.gridWrites++;
+					return set.call(this, name, value);
+				};
+			})()`);
+			const share = `document.querySelector("[data-items] [data-share]").dataset.share`;
+			const box = await page.browser.box(divider);
+			await page.browser.drag(divider, box.x + box.width / 2 + 150, box.y + box.height / 2, async () => {
+				// Mid-drag: the sizes follow the pointer, nothing written yet.
+				await page.browser.wait(`${share} !== "0.500"`);
+				assert.equal(await page.browser.evaluate("window.gridWrites"), 0, "no write while it moves");
+			});
+			await page.browser.wait("window.gridWrites === 1");
+			const stored = await page.browser.evaluate<{ value: { sizes: number[] } }>(
+				`JSON.parse(localStorage.getItem(${JSON.stringify(record)}))`,
+			);
+			assert.notEqual(stored.value.sizes[0], 0.5, "the drag's sizes stored");
+			assert.equal(await page.browser.evaluate("window.gridWrites"), 1, "one write for the drag");
+		});
+	});
+});
