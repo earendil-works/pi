@@ -184,7 +184,7 @@ The contracts' names now (each described in its section):
 | control | `ControlPlugins`, `ControlPluginsV1`, `failingPlugins`, `messages`, `PluginState`, `pluginState` |  |  |  |
 | environments | `MachineId`, `MachineRow`, `Machines`, `MachineStatus`, `MachineV1`, `messages`, `ThisDevice` | `checkMachine`, `KeptTerminals`, `keptTerminals`, `MachineAnswer`, `machineAnswer`, `machineAvailable`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDenial`, `machineDenial`, `machineGone`, `machineHome`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `machineStatus`, `machineTick`, `reachMachine`, `reconnectMachine` | `MachineEnvironment`, `MachineEnvs`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `useMachines` |
 | files | `DownloadLasts`, `FileContent`, `FileEntry`, `FileEntryKind`, `FileName`, `FilePath`, `Files`, `FILES_PAGE`, `FILES_TEXT_MAX`, `FILES_UPLOAD_MAX`, `FilesCompleted`, `FilesCursor`, `FilesFound`, `FilesPage`, `FoundEntry`, `messages`, `UPLOADS_FOLDER` |  |  | `BrowseProps`, `FileLink`, `FilePane`, `FilePicker`, `FilePlace`, `FilePreview`, `FilesPane`, `FileViewer`, `fileViewer`, `FileViewerProps`, `FileViewers`, `FolderBrowse`, `FolderPicker`, `PickerProps`, `ViewedFile`, `ViewerStatus` |
-| harness | `conversationId`, `ConversationKey`, `conversationKey`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `InputAuthor`, `inputAuthor`, `inputDraft`, `inputMentions`, `Location`, `messages`, `ModelChoice`, `PlacedMention`, `saidParts`, `SentMention`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist` |  | `againWhen`, `answered`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `ThingHarness`, `thingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` |  |
+| harness | `conversationId`, `ConversationKey`, `conversationKey`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `InputAuthor`, `inputAuthor`, `inputDraft`, `inputMentions`, `Location`, `messages`, `ModelChoice`, `PlacedMention`, `saidParts`, `SentMention`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist` |  | `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `ThingHarness`, `thingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` |  |
 | home | `HomeApp`, `messages` |  |  |  |
 | layout |  |  |  | `activatePane`, `closePanes`, `groupOf`, `groupsOf`, `keepPanes`, `messages`, `openPane`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `paneTree`, `parsePaneTree`, `splitPane`, `startPaneDrag`, `StoredGrid`, `useStoredGrid` |
 | login-import | `messages` |  |  | `ImportLogins` |
@@ -1252,13 +1252,21 @@ session's logins. No `tool_search` is installed.
   execute: async () => ({ output: [...], isError: true }),                 // ok: an error result
   ```
 
-  At run time Durable checks the value against the schema (an extra field, which the types let through, fails a
-  closed `obj` there); a successful answer without it makes the script's call reject ("Tool … returned no
-  structuredOutput"), for a write after its effect. So a script gets the tool's answer as a value
-  (`pi__notes__notes__add`: `{ note }`); `output` stays the model's text. A tool with no real output schema (an MCP server's tool, a skill's text) declares
-  `str()` and returns its text as `structuredOutput` on success; an error result leaves `structuredOutput` out, so the
-  script's call rejects with the result's text (with a value, a schema tool's error result resolves, as `bash`'s `{
-  exitCode }` does). A direct tool may leave the schema out. One exception, stated: `HarnessPlugins` takes Durable's
+  `answered` keeps a literal (a tag: `answered({ kind: "missing" })`); a plain object needs `as const` for one. An
+  adapter generic over the value builds a `CodeModeTool` itself, its own parameters typed by the schema (harness.md,
+  "Values for scripts").
+
+  At run time Durable checks the value against the schema (what the types let through fails there: an extra field
+  of a closed `obj`, an object nested in the value given a scalar); a successful answer without it makes the script's
+  call reject ("Tool … returned no structuredOutput"), for a write, after its effect has happened. So a script gets
+  the tool's answer as a value (`pi__notes__notes__add`: `{ note }`); `output` stays the model's text. A tool whose
+  answer is text declares `str()` and returns its text as `structuredOutput` on success; an error result may leave
+  `structuredOutput` out, so the script's call rejects with the result's text (with a value, a schema tool's error
+  result resolves, as `bash`'s `{ exitCode }` does). An MCP server's tool declares its result schema
+  (`createMcpResultSchema`, the server's output schema typing `structuredContent`; any JSON in the types) and answers
+  the server's whole result (its `_meta` left out) as its value on success and on error alike, so a script's call to
+  a failing MCP tool resolves with that result (`isError: true`) rather than rejecting.
+  A direct tool may leave the schema out. One exception, stated: `HarnessPlugins` takes Durable's
   `Extension` (so a pre-built or Durable-made extension, `createFitImagesExtension(...)`, needs no type argument), so a
   tool an always-installed extension gives without `defineTool` is outside this type check. It is installed by the same
   rules (`direct`, `scope`, `deferred` and `callers`); behind code mode without a schema, a script's call resolves as

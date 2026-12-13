@@ -126,23 +126,41 @@ export type CodeModeTool<
 };
 
 /**
- * What a code-mode tool's `execute` answers, its value `T`: a success with `structuredOutput` (required: without it the
- * script's call rejects, for a write after its effect), an error result (`isError: true`, its value optional: Durable
- * checks one it carries against the schema, and the script's call resolves with it), or a park (Durable's `ToolPark`).
+ * What a code-mode tool's `execute` answers, its value `T`: an error result (`isError: true`, its value optional:
+ * Durable checks one it carries against the schema, and the script's call resolves with it), a success with
+ * `structuredOutput` (required: without it the script's call rejects, for a write, after its effect has happened), or a
+ * park (Durable's `ToolPark`). `T` is not checked to be JSON here: a tool given as a `HarnessTool` is.
  */
-export type CodeModeReply<T extends JsonValue, D extends JsonValue = JsonValue, C extends JsonValue = JsonValue> =
-	| (Omit<ToolExecutionResult<D>, "structuredOutput" | "isError"> & {
-			readonly isError?: false;
-			readonly structuredOutput: T;
-	  })
+export type CodeModeReply<T, D extends JsonValue = JsonValue, C extends JsonValue = JsonValue> =
 	| (Omit<ToolExecutionResult<D>, "structuredOutput" | "isError"> & {
 			readonly isError: true;
 			readonly structuredOutput?: T;
 	  })
+	// The success after the error result: TypeScript explains a failed match against the last result it tried, so an
+	// answer without its value reads "Property 'structuredOutput' is missing", never a hint to add `isError: true`.
+	| (Omit<ToolExecutionResult<D>, "structuredOutput" | "isError"> & {
+			readonly isError?: false;
+			readonly structuredOutput: T;
+	  })
 	| ToolPark<C>;
 
-/** The value schema `S` accepts, as JSON: its static type, or any JSON for a schema without one (an MCP server's). */
-export type SchemaValue<S> = unknown extends Static<S> ? JsonValue : Static<S> & JsonValue;
+/**
+ * The value schema `S` accepts, as JSON: its static type (`JsonObjectOf`), or any JSON for a schema without one (an
+ * MCP server's).
+ */
+type SchemaValue<S> = unknown extends Static<S> ? JsonValue : JsonObjectOf<Static<S>>;
+
+/**
+ * `T`, and when it is an object type other than an array also a JSON object: TypeScript lets a scalar or an array
+ * through to an object type whose fields they have (`{}`, every field optional, `{ length: number }`), and a JSON
+ * object is none of them. Not distributed: a union of objects (a tagged answer) is one JSON object. Only the value's
+ * own type: an object type nested in it stays TypeScript's (`{}` there takes anything but null and undefined).
+ */
+type JsonObjectOf<T> = [T] extends [object]
+	? [T] extends [readonly unknown[]]
+		? T
+		: T & { [key: string]: JsonValue }
+	: T;
 
 /** A tool also offered to the model (Durable's coding tools, a subagent tool); scripts may call it too. */
 export type DirectTool<
@@ -179,8 +197,9 @@ export function defineTool(tool: HarnessTool): HarnessTool {
 
 /**
  * A tool's answer of `value`: its text (the JSON, what the model reads) and its structured output (what scripts get).
+ * `const`, so a literal in it (a tag) keeps its literal type for the output schema's check.
  */
-export function answered<T extends JsonValue>(
+export function answered<const T extends JsonValue>(
 	value: T,
 ): { output: { type: "text"; text: string }[]; structuredOutput: T } {
 	return { output: [{ type: "text", text: JSON.stringify(value) }], structuredOutput: value };

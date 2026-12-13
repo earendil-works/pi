@@ -2184,15 +2184,10 @@ named by its verb and installed under the kind's agent form (`acme__tally__tally
 ```ts
 // rc-tally/worker.ts
 import { agentTool, bool, defineFacet, int, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
-import {
-  chord,
-  defineSignal,
-  defineTool,
-  hook,
-  ToolTask,
-} from "@earendil-works/p4/v1/worker";
+import { chord, defineSignal, hook, ToolTask } from "@earendil-works/p4/v1/worker";
 import {
   answered,
+  defineTool,
   getThingWith,
   MAKER_NOTE,
   makeAsAgents,
@@ -3024,8 +3019,9 @@ them).
 
 - A tick taken back between two calls refuses the second: give the agents a lower role on the server between two
   scripts (`plugins/notes/test/worker.test.ts`, "refuse a write ...").
-- The type check catches a tool that drops `structuredOutput` on a success or answers a value of another shape;
-  only a script through code mode catches an extra field, which Durable refuses for a closed `obj`.
+- The type check catches a tool that drops `structuredOutput` on a success or answers a value of another shape, with
+  `defineTool` from `/v1/worker/harness` (`/v1/worker`'s is Durable's, which types no value); only a script through
+  code mode catches what the types let through (harness.md, "Values for scripts").
 
 With an agent on a faux model, from any plugin's tests (`/v1/testing` only): `testHarness(t, { plugins }, ctx)` runs
 the session's worker in the test's process, linked to a `testServer` that loads your plugin and `TEST_MODEL_PROVIDER`.
