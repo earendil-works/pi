@@ -11,9 +11,10 @@
 // starts after the first read, each line it prints reads once, its end starts over once, a second end stops; it is
 // stopped with the watch. Close ends the watches, the helper and the timer, and a read under way tells nothing after it.
 // On this machine, a folder's real watch (`fs.watch`) tells an entry's change, a missing folder as missing, and its
-// folder removed as gone.
+// folder removed as gone; a pipe's stamp is nothing, never read (a read of one may never end).
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -541,6 +542,18 @@ describe("a folder's watch on this machine", () => {
 		assert.deepEqual(await next, { kind: "change", name: ".zshrc" });
 		if (start.kind === "watching") start.watch.close();
 	});
+
+	it(
+		"stamps a pipe as nothing, never reading it: a read of one with no writer never ends",
+		{ skip: process.platform === "win32" },
+		async () => {
+			const pipe = join(root, "fd");
+			execFileSync("mkfifo", [pipe]);
+			assert.equal(await systemWatchDeps().stamp(pipe), "");
+			await writeFile(join(root, ".zshrc"), "export A=1\n");
+			assert.match(await systemWatchDeps().stamp(join(root, ".zshrc")), /^11:/, "a regular file is read");
+		},
+	);
 
 	it("says a missing folder is missing", () => {
 		assert.deepEqual(watched(join(root, "none"), () => false).start, { kind: "missing" });

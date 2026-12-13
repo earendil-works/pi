@@ -154,20 +154,32 @@ export function envValues(stdout: Buffer, marker: string, names: ReadonlySet<str
 	return values;
 }
 
-/** The files zsh's `SOURCE_TRACE` named in `stderr` (`+<file>:<line>> <sourcetrace>`), in order. */
+/**
+ * The files zsh's `SOURCE_TRACE` named in `stderr` (`+<file>:<line>> <sourcetrace>`), in order, those that are no file
+ * left out (`isDotfile`).
+ */
 export function zshSourced(stderr: string): string[] {
 	const files: string[] = [];
 	for (const line of stderr.split("\n")) {
 		const found = /^\+(.+):\d+> <sourcetrace>$/.exec(line);
-		if (found?.[1] !== undefined && isAbsolute(found[1])) files.push(found[1]);
+		if (found?.[1] !== undefined && isAbsolute(found[1]) && isDotfile(found[1])) files.push(found[1]);
 	}
 	return [...new Set(files)];
 }
 
 /**
+ * Whether a traced path can be a startup file: one under `/proc` or `/dev` is a process's pipe (`source <(…)` traces
+ * `/proc/self/fd/13` in zsh on Linux, `/dev/fd/63` in bash, `/dev/fd/N` on macOS), and `/proc/self` there names the
+ * server's own descriptors: watching and reading one would read the server's own pipe, which never ends.
+ */
+function isDotfile(path: string): boolean {
+	return !/^\/(proc|dev)(\/|$)/.test(path);
+}
+
+/**
  * The files bash's trace named in `stderr` (`+<BASH_SOURCE>:<line>> <command>`, one `+` per nesting level), each once,
- * in order; a relative one is the home's (where the shell ran). Each line's command, which holds expanded values, is
- * never read.
+ * in order; a relative one is the home's (where the shell ran), those that are no file left out (`isDotfile`). Each
+ * line's command, which holds expanded values, is never read.
  */
 export function bashSourced(stderr: string, home: string): string[] {
 	const files: string[] = [];
@@ -175,7 +187,8 @@ export function bashSourced(stderr: string, home: string): string[] {
 		const found = /^\++([^\n]*?):\d+> /.exec(line);
 		const file = found?.[1];
 		if (file === undefined || file === "") continue;
-		files.push(isAbsolute(file) ? file : join(home, file));
+		const path = isAbsolute(file) ? file : join(home, file);
+		if (isDotfile(path)) files.push(path);
 	}
 	return [...new Set(files)];
 }

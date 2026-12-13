@@ -1,11 +1,13 @@
 // Reading the login shell's environment (`login-shell-env.ts`): each shell run as it must be (zsh with its source
 // trace, bash with its command trace and trace prompt, an interactive login shell first, a login shell when that
 // fails), only the variables asked for kept and what the startup files print before the marker skipped; the files to
-// watch from zsh's and bash's traces (never a traced command, which holds expanded values) and each shell's own, fish's
-// and Linux's session files and folders; nushell not run; Windows' registry, the user's over the system's, with
-// `%VAR%` expanded; and a real `/bin/sh` reading a startup file, killed when it runs too long.
+// watch from zsh's and bash's traces (never a traced command, which holds expanded values; never a pipe under `/proc`
+// or `/dev`, which `source <(…)` traces) and each shell's own, fish's and Linux's session files and folders; nushell
+// not run; Windows' registry, the user's over the system's, with `%VAR%` expanded; and a real `/bin/sh` reading a
+// startup file, killed when it runs too long; a real zsh and bash reading a value from `source <(…)`, watching no pipe.
 
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -150,6 +152,16 @@ describe("the traces", () => {
 		);
 	});
 
+	it("leaves out a traced pipe under /proc or /dev: `source <(…)` names one, the server's own descriptor in /proc/self", () => {
+		assert.deepEqual(
+			zshSourced(
+				"+/a/.zshrc:1> <sourcetrace>\n+/proc/self/fd/13:1> <sourcetrace>\n+/dev/fd/12:1> <sourcetrace>\n+/devices/rc:1> <sourcetrace>\n",
+			),
+			["/a/.zshrc", "/devices/rc"],
+		);
+		assert.deepEqual(bashSourced("+/h/.bashrc:2> source /dev/fd/63\n++/dev/fd/63:1> x=1\n", "/h"), ["/h/.bashrc"]);
+	});
+
 	it("reads bash's files at any nesting, a relative one the home's", () => {
 		assert.deepEqual(bashSourced("+/etc/profile:3> x=1\n+++rc:2> y\n+:1> env -0\nno trace\n", "/h"), [
 			"/etc/profile",
@@ -253,6 +265,40 @@ describe("on this machine", { skip: process.platform === "win32" }, () => {
 		});
 		assert.ok(read.files.includes(join(home, ".profile")));
 	});
+
+	const SUBSTITUTED = "source <(echo 'export OPENAI_API_KEY=sk-substituted')\n";
+	for (const [shell, rc, text] of [
+		["/bin/zsh", ".zshrc", SUBSTITUTED],
+		// bash 3.2 (macOS's) sources nothing from a substitution: there the here-string's pipe (`/dev/stdin`) is traced.
+		[
+			"/bin/bash",
+			".bash_profile",
+			`${SUBSTITUTED}[ -n "$OPENAI_API_KEY" ] || source /dev/stdin <<< 'export OPENAI_API_KEY=sk-substituted'\n`,
+		],
+	] as const) {
+		it(
+			`reads a value ${shell} sources from \`source <(…)\`, watching no pipe`,
+			{ skip: !existsSync(shell) },
+			async () => {
+				await writeFile(join(home, rc), text);
+				const read = await readLoginShell(ASKED, {
+					platform: process.platform,
+					shell,
+					home,
+					env: { PATH: process.env.PATH, HOME: home },
+					run: runShell,
+				});
+				assert.ok(read.kind === "shell");
+				assert.equal(read.values.get("OPENAI_API_KEY"), "sk-substituted");
+				assert.ok(read.files.includes(join(home, rc)), "the startup file is watched");
+				assert.deepEqual(
+					read.files.filter((file) => /^\/(proc|dev)\//.test(file)),
+					[],
+					"no pipe the substitution made",
+				);
+			},
+		);
+	}
 
 	it("kills a shell that runs too long, with a fixed text", async () => {
 		const slow = join(home, "slow.sh");

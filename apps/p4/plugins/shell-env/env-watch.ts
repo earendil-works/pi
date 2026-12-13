@@ -46,8 +46,9 @@ export type WatchTimers = {
 
 /**
  * What a watch uses: reading the variables, watching a folder (no event after a `gone` or `failed` one), watching
- * Windows' registry (its helper), a path's stamp (size, time and content hash; a folder's: its entries'; `""` when
- * missing), a path's target (itself when it is no link), its settle timer and its log.
+ * Windows' registry (its helper), a path's stamp (a regular file's size, time and content hash; a folder's: its
+ * entries'; `""` when missing or anything else), a path's target (itself when it is no link), its settle timer and its
+ * log.
  */
 export type WatchDeps = {
 	readonly read: (names: ReadonlySet<string>) => Promise<ShellRead>;
@@ -468,19 +469,24 @@ function codeOf(error: unknown): string {
 	return typeof code === "string" ? code : "EUNKNOWN";
 }
 
-/** A path's stamp: a file's size, time and content hash; a folder's, its entries' with theirs; `""` when missing. */
+/**
+ * A path's stamp: a regular file's size, time and content hash; a folder's, its entries' with theirs; `""` when missing
+ * or anything else. Only a regular file is read: a pipe, a socket or a device may never end (a read of one would hold a
+ * thread of libuv's pool for good, and with all four held no file or crypto work of the server runs).
+ */
 async function stampOf(path: string): Promise<string> {
 	try {
 		const facts = await stat(path);
-		if (!facts.isDirectory()) {
-			const hash = createHash("sha256")
-				.update(await readFile(path))
-				.digest("hex");
-			return `${facts.size}:${facts.mtimeMs}:${hash}`;
+		if (facts.isDirectory()) {
+			const entries = (await readdir(path)).toSorted();
+			const stamps = await Promise.all(entries.map((entry) => stampOf(join(path, entry))));
+			return entries.map((entry, at) => `${entry}=${stamps[at]}`).join("\n");
 		}
-		const entries = (await readdir(path)).toSorted();
-		const stamps = await Promise.all(entries.map((entry) => stampOf(join(path, entry))));
-		return entries.map((entry, at) => `${entry}=${stamps[at]}`).join("\n");
+		if (!facts.isFile()) return "";
+		const hash = createHash("sha256")
+			.update(await readFile(path))
+			.digest("hex");
+		return `${facts.size}:${facts.mtimeMs}:${hash}`;
 	} catch {
 		return "";
 	}
