@@ -82,12 +82,12 @@ export const APPS = { coding: "pi.coding.app" as ViewId, board: "acme.boards.app
 
 /** An app as the registry keeps it, drawing nothing. */
 const registeredApp = (app: ViewId): RegisteredApp => ({
-	app,
+	id: app,
 	title: messages.message("app"),
-	Icon: () => null,
-	View: () => null,
+	icon: () => null,
+	component: () => null,
 	route: undefined,
-	settings: undefined,
+	settingsPiece: undefined,
 	listed: true,
 	frame: undefined,
 });
@@ -96,7 +96,7 @@ const CODING_APP = registeredApp(APPS.coding);
 
 /** The fixtures' registered apps: the coding app and the board app, in that order. */
 const FIXTURE_APPS: RegisteredApps = {
-	byId: new Map([CODING_APP, registeredApp(APPS.board)].map((value) => [value.app, { value, plugin: value.app }])),
+	byId: new Map([CODING_APP, registeredApp(APPS.board)].map((value) => [value.id, { value, plugin: value.id }])),
 	first: CODING_APP,
 };
 
@@ -263,7 +263,7 @@ const FIXTURE_KINDS: Readonly<Record<string, KindView>> = Object.fromEntries(
 const PROVIDER_HEADING: InterfaceHeading = {
 	interface: { name: PROVIDER_INTERFACE, version: 1, fingerprint: "" },
 	title: messages.message("app"),
-	Icon: Stub,
+	icon: Stub,
 };
 
 /** How the fixtures' things group: each kind its own, the providers under the heading (its title its message's key). */

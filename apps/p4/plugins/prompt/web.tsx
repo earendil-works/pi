@@ -24,35 +24,35 @@ import { templateCompletion } from "./template-completion.tsx";
 import { TemplatesMake, TemplatesSettings } from "./templates-form.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: promptPlugin.name, title: messages.message("plugin"), Icon: EditSquareIcon });
+	pluginTitle(self, { plugin: promptPlugin.name, title: messages.message("plugin"), icon: EditSquareIcon });
 	thingPage(self, InstructionsKind, {
 		title: messages.message("kindTitle"),
-		Icon: EditSquareIcon,
+		icon: EditSquareIcon,
 		views: [],
-		Settings: InstructionsSettings,
+		settings: { component: InstructionsSettings },
 	});
 	thingPage(self, AgentsFilesKind, {
 		title: messages.message("agentsFilesTitle"),
-		Icon: DescriptionIcon,
+		icon: DescriptionIcon,
 		views: [],
-		Make: AgentsFilesMake,
-		Settings: AgentsFilesSettings,
+		make: { component: AgentsFilesMake },
+		settings: { component: AgentsFilesSettings },
 		hiddenLine: messages.message("agentsFilesHidden"),
 	});
 	thingPage(self, SkillsKind, {
 		title: messages.message("skillsTitle"),
-		Icon: BuildIcon,
+		icon: BuildIcon,
 		views: [],
-		Make: SkillsMake,
-		Settings: SkillsSettings,
+		make: { component: SkillsMake },
+		settings: { component: SkillsSettings },
 		hiddenLine: messages.message("skillsHidden"),
 	});
 	thingPage(self, TemplatesKind, {
 		title: messages.message("templatesTitle"),
-		Icon: DraftIcon,
+		icon: DraftIcon,
 		views: [],
-		Make: TemplatesMake,
-		Settings: TemplatesSettings,
+		make: { component: TemplatesMake },
+		settings: { component: TemplatesSettings },
 		hiddenLine: messages.message("templatesHidden"),
 	});
 	skillMentionPage(self);

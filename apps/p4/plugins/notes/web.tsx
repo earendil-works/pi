@@ -11,20 +11,20 @@ import { NOTES_READ, NotesScreen } from "./notes-view.tsx";
 import { notesPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: notesPlugin.name, title: messages.message("plugin"), Icon: DescriptionIcon });
+	pluginTitle(self, { plugin: notesPlugin.name, title: messages.message("plugin"), icon: DescriptionIcon });
 	thingPage(self, NotesKind, {
 		title: messages.message("kindTitle"),
-		Icon: DescriptionIcon,
+		icon: DescriptionIcon,
 		views: [
 			{
-				view: NotesView,
+				id: NotesView,
 				title: messages.message("view"),
 				area: "main",
-				View: NotesScreen,
+				component: NotesScreen,
 				read: NOTES_READ,
 			},
 		],
-		Settings: NotesSettings,
+		settings: { component: NotesSettings },
 	});
 	thingMention(self, NotesKind, { title: messages.message("kindTitle"), Icon: DescriptionIcon });
 	self.contribute(Translations, messages.translations);

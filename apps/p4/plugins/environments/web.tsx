@@ -19,14 +19,14 @@ import { environmentsPlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {
 	host.serve(MachineSettingsParts, { compose: composeMachineSettingsParts });
-	pluginTitle(self, { plugin: environmentsPlugin.name, title: messages.message("plugin"), Icon: ComputerIcon });
+	pluginTitle(self, { plugin: environmentsPlugin.name, title: messages.message("plugin"), icon: ComputerIcon });
 	// A machine is configuration: shared through its place, never on its own (no Share on its face, no invite to it).
-	interfaceHeading(self, MachineV1, { title: messages.message("machines"), Icon: BuildIcon, face: { share: false } });
+	interfaceHeading(self, MachineV1, { title: messages.message("machines"), icon: BuildIcon, face: { share: false } });
 	thingPage(self, ThisDevice, {
 		title: messages.message("thisDevice"),
-		Icon: ComputerIcon,
+		icon: ComputerIcon,
 		views: [],
-		Settings: ThisDeviceSettings,
+		settings: { component: ThisDeviceSettings },
 	});
 	self.contribute(Translations, messages.translations);
 });
