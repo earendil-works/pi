@@ -3,7 +3,7 @@
 // header focuses it by press (the host moves the focus in place), a press on another pane's tab by tab (a step, and no
 // press before it: the band is the tabs' own), and a press in the focused pane calls nothing. A press on an open in
 // another pane (a control marked `PANE_OPENS`, a link) calls nothing: it is that open alone; one on any other button
-// there focuses by press. The history moves a host
+// there focuses by press; a middle or right press calls nothing. The history moves a host
 // makes of them: `pane-layout.test.ts`, in a browser. A group whose active pane the host gives no `Pane` (its body
 // blank) focuses nothing; nested in a pane, a press there focuses that pane only.
 
@@ -126,6 +126,19 @@ describe("a pane's focus by press and by tab", () => {
 			assert.deepEqual(calls, [["p2", "tab"]], "a press on an open focuses nothing");
 			assert.deepEqual(page.errors, []);
 		});
+
+	it("focuses nothing by a middle or a right press in another pane", async () => {
+		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		const calls: [PaneId, PaneFocus["by"]][] = [];
+		page.render(<Host calls={calls} />);
+		const content = await drawn("[data-content='p2']");
+		await page.user.pointer({ keys: "[MouseMiddle]", target: content });
+		await page.user.pointer({ keys: "[MouseRight]", target: content });
+		// p2's tab then focuses it by tab: neither press focused it.
+		await page.user.click(await drawn("[data-pane-tab='p2'] [role='tab']"));
+		assert.deepEqual(calls, [["p2", "tab"]], "only the primary button presses");
+		assert.deepEqual(page.errors, []);
+	});
 
 	it("focuses by press at a press on any other button in another pane", async () => {
 		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);

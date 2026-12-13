@@ -64,6 +64,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${L}/test/pane-focus.test.tsx`],
 		fails: "a press on an open focuses nothing",
 	},
+	{
+		rule: "ERNDL-1770: only the primary button presses: a middle or right press moves no focus",
+		file: `${L}/pane-splits.tsx`,
+		find: "a right one (a menu) moves no focus.\n\t\t\tif (event.button !== 0) return;",
+		replace: "a right one (a menu) moves no focus.",
+		tests: [`${L}/test/pane-focus.test.tsx`],
+		fails: "only the primary button presses",
+	},
 ];
 
 await mutate(MUTATIONS);

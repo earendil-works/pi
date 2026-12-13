@@ -6068,7 +6068,7 @@ address, desktop and phone alike:
 | Action | History |
 |---|---|
 | open or focus a tab, switch View/Settings, the view or the app, navigate inside an app, Go to, a phone chip switch | a step |
-| focus a pane by a press inside it (its header or body; `PaneLayout`'s `onFocus` with `by: "press"`) | no step: replaced; a press on an open inside it (a link, a control marked `PANE_OPENS`) focuses nothing and is that open's step alone, so Back returns to what was shown; a press in the focused pane moves nothing |
+| focus a pane by a press of the primary button inside it (its header or body; `PaneLayout`'s `onFocus` with `by: "press"`) | no step: replaced (a middle or right press: nothing); a press on an open inside it (a link, a control marked `PANE_OPENS`) focuses nothing and is that open's step alone, so Back returns to what was shown; a press in the focused pane moves nothing |
 | follow a link to a target, or `open` it (`useLinks`) | a step: its arrival address, replaced in place by the full address once its `Locate` answers (the full address at once where its workspace is on the shown path); denied, "Not available" at the arrival address, Back returning; Back during the read leaves the page where Back went |
 | `useLinks().replace` | no step: replaced (the arrival address, then the full one, both in place) |
 | open a thing beside the transcript (it takes the focus) | a step |
@@ -6221,7 +6221,8 @@ group has a band of tabs along its top, a group of one pane its one tab too, als
 close; groups are set apart by hairlines. A tab is the pane's icon (`Pane`'s `icon`, if it has one), its title and its ×
 where it closes; the tab in use has the content's tone and runs into it, and reads at full strength only in the group
 holding the focused pane (no other mark of the focus). The person focuses a pane by its tab (on a phone its chip or a
-swipe to it) or by a press inside it, its header or its body (a grid nested in it included); the grid tells its host
+swipe to it) or by a press inside it with the primary button (a middle or right press moves no focus), its header or
+its body (a grid nested in it included); the grid tells its host
 which (`onFocus(pane, { by: "tab" | "press" })`): a tab is a history step (the host pushes its address), a press moves
 the focus in place (the host replaces it), and a press in the focused pane tells nothing. A control inside a pane that
 opens something is a link or carries `PANE_OPENS`: a press on it tells nothing, so it is that open alone (one step,

@@ -61,7 +61,8 @@ export const PANE_OPENS = { "data-pane-opens": "" } as const;
 /**
  * How the person chose another pane, which says what the host's history does (target §21, "The pane grid"): `tab`, by
  * its tab, a pick from the band's "+n", or on a phone its chip or a swipe to it, a history step (the host pushes its
- * address); `press`, by a press inside it (its header or body, a layout nested in it included) while another pane had
+ * address); `press`, by a press of the primary button inside it (its header or body, a layout nested in it included;
+ * a middle or right press moves no focus) while another pane had
  * the focus, the focus moved in place (the host replaces its address). A press on an open (a link, a control marked
  * with `PANE_OPENS`) calls nothing: it is that open alone, its step the only one, so Back returns to what was shown. A
  * press in the focused pane calls nothing. A press in a layout nested in a pane calls the inner host

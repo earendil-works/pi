@@ -9,7 +9,7 @@
 // layout that can't close, so the layout always names what it shows. Which group holds the focused pane shows only on
 // its band (its tab in use at full strength), so a lone group has no mark of its own. A press on a tab focuses its pane
 // as a step (`onFocus` with `by: "tab"`), a press in a group's active pane (its header or body) focuses it in place
-// (`by: "press"`), one in the focused pane moves nothing, and one on an open (a link, a control marked `PANE_OPENS`) is
+// (`by: "press"`, the primary button's alone), one in the focused pane moves nothing, and one on an open (a link, a control marked `PANE_OPENS`) is
 // that open alone. Drops land only on this layout's own groups (`dropAt` with
 // this layout's root), so a drag never crosses into a nested layout; a drag from outside (`startPaneDrag`) is previewed
 // and taken where the host accepts outside drops. Each group's active pane is rendered at one place for the layout's
@@ -341,6 +341,8 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 	const header = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		const press = (event: PointerEvent) => {
+			// Only the primary button presses: a middle press (a link to a new tab) or a right one (a menu) moves no focus.
+			if (event.button !== 0) return;
 			// The target is the DOM's (a trust boundary for its type): an element in this group's header or body, else no
 			// pane's.
 			const at = event.target instanceof Element ? event.target : null;
