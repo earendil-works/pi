@@ -11,13 +11,13 @@ import { Heading } from "@earendil-works/elanor-react";
 import type { GroupId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	FromLabel,
-	navigate,
 	PersonDetails,
 	PersonIcon,
 	PersonName,
 	type PersonViewProps,
 	RowHeading,
 	RowList,
+	useLinkHref,
 	useLocate,
 	useMe,
 	useMessages,
@@ -32,6 +32,7 @@ import titles from "./thing-title.module.css";
 /** Person `person` as seen from `workspace`. */
 export function PersonScreen({ workspace, person }: PersonViewProps) {
 	const { t } = useMessages(page);
+	const href = useLinkHref();
 	const located = useLocate({ workspace, person });
 	const me = useMe();
 	if (located.kind !== "ready" || located.placement !== "people") return null;
@@ -86,7 +87,7 @@ export function PersonScreen({ workspace, person }: PersonViewProps) {
 							<ValueRow
 								data={{ "data-things-person-account": "" }}
 								label={t("yourSignIns")}
-								onChoose={() => navigate("/me")}
+								href={href("/me")}
 							/>
 						</RowList>
 					</>
