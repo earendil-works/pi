@@ -290,13 +290,13 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
 
 - **Driving it:** `render(node)` (under the page's host, its Markdown engines and the code colors' Shiki, one Shiki as
   the page's, and its page holds: a page test drawing a tool step's code or a transcript loads Shiki and its grammars in
-  jsdom), `screen`
-  (Testing Library's queries over the page), `user` (`user-event`), `behavior` (the setters: `setFacts`, `setMark`,
-  `setTicks` (a place's: a tick list, `"inert"` or `"none"`, denied; a thing's `[]`: not let in, out of the things list,
-  bare in the management listing), `rename`, `addChild`, `removeChild`, `setThings` (marks given with a thing are its
-  own; without them it keeps those it had), `setRows` (a row left out ages out; the rows kept keep their place in the
-  order, so a list's window keeps its end), `setPreference`, `setViewport`, `setLanguage`), `back()` and `forward()`
-  (the person's, synchronous), `history` (`index`, `url`, `urls()`); `host` and `server` are the two Chord hosts.
+  jsdom), `screen` (Testing Library's queries over the page), `user` (`user-event`), `behavior` (the setters:
+  `setFacts`, `setMark`, `setTicks` (a place's: a tick list, `"inert"` or `"none"`, denied; a thing's `[]`: not let in,
+  out of the things list, bare in the management listing), `rename`, `addChild`, `removeChild`, `setThings` (marks given
+  with a thing are its own; without them it keeps those it had), `setRows` (a row left out ages out; the rows kept keep
+  their place in the order, so a list's window keeps its end), `setPreference`, `setViewport`, `setLanguage`), `back()`
+  and `forward()` (the person's, synchronous), `history` (`index`, `url`, `urls()`); `host` and `server` are the two
+  Chord hosts.
 - **What to assert:** `log.moves` (the page's own moves, each `push`, `replace` or `traverse` with its address: the
   exact history steps; it starts with the page's start, a `replace` keying the first entry, so a test slices from a
   length it took; the person's `back()` and `forward()` are not the page's and are not in it), `log.calls` (contract,
