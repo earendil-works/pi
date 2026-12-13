@@ -1017,7 +1017,8 @@ A place's settings are its Settings face (the coding app's ⚙, a rail row's Set
 and those coming down from above, each opening its own face with its kind's Settings part. There is no section
 registry: a setting is a thing. Declare a thing kind with a Settings part, and it appears in Things like any other.
 A thing made at the place (+ New here) shows its name alone; an inherited one adds `(from <place>)`. An `override`
-kind shows only the one in effect, with Override here and Disable here on one from above.
+kind shows only the one in effect, with Override here and Disable here on one from above. A row of your part that
+opens a sheet or another page carries `PANE_OPENS` in its `data`: a thing's face can show in a pane.
 
 ```tsx
 // rc-team/web.tsx
@@ -1027,6 +1028,8 @@ kind shows only the one in effect, with Override here and Disable here on one fr
 - A kind that implements an interface whose owner gives a heading (`interfaceHeading`) groups with its siblings
   ("Model provider", "Machines").
 - Each control needs its tick: without it a row is read only, never hidden.
+- A Settings face can show in a pane (a session's area shows a kind with no view of its own by its face): a row that
+  opens a sheet or another page carries `PANE_OPENS` in its `data`, so a press on it there is that open alone.
 - An install-wide setting of Pi's own, not a thing, is a row in This Pi: `PiSettings` (`/v1/web`), owners only.
 
 See: target [§20 "A place's Settings"](target-api.md#a-places-settings), [apps.md "Settings
@@ -2714,7 +2717,8 @@ See: target [§18](target-api.md#18-reusing-built-ins), [§21 "The chrome"](targ
 `useSheet()` owns one history entry for the stack of sheets, and `SheetFrame` draws a sheet as a modal from 48rem and
 a drawer below; the rules are [`page.md`](page.md)'s. `NewNotebook` ([make a thing from the
 page](#i-want-to-make-a-thing-from-the-page)) opens its sheet with `sheet.open("new-notebook")`, draws it while
-`sheet.isOpen("new-notebook")`, and navigates to the new notebook before `sheet.close()`.
+`sheet.isOpen("new-notebook")`, and navigates to the new notebook before `sheet.close()`. The control that opens the
+first sheet carries `PANE_OPENS` (`/v1/web/layout`): inside a pane a press on it is then that open alone.
 
 See: target [§21 "Back, reload, links"](target-api.md#back-reload-links).
 

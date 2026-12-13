@@ -8,9 +8,9 @@
 // thing is focused is that card's open alone (the card marked `PANE_OPENS`: one push, no focus of the transcript before
 // it), so Back returns to the thing, and a press in the transcript that opens nothing focuses it in place (a replace);
 // a view's open pressed while a press's move waits behind a traversal is that open alone too, Back returning where the
-// press left the page, and so is a sheet opened from a thing's Settings face (a kind with no view of its own); a press waiting behind a traversal composes with the view's replace after it (also across a
-// render in between), and a press whose move Back dropped or the browser refused never
-// keeps the next press of that view from moving; a press folding onto a deep link's entry below keeps the document; the
+// press left the page, and so is a sheet opened from a thing's Settings face (a kind with no view of its own); a press
+// waiting behind a traversal composes with the view's replace after it (also across a render in between), and a press
+// whose move Back dropped or the browser refused never keeps the next press of that view from moving; a press folding onto a deep link's entry below keeps the document; the
 // agent's open (no focus; its card pressed from the keyboard, as the agent's own open comes with no press) moves no
 // history and keeps the address, its tab active in a pane not focused, inactive with its dot in the focused one until
 // shown; closing the last view gives the transcript the whole area; a reload keeps the layout and the focused view; a

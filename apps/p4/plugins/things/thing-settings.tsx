@@ -332,8 +332,8 @@ function FromLine({
 }
 
 /**
- * "Edit where it lives ›": a link to thing `thing`'s Settings face at `from`, the place it lives (followed through the
- * view host: in the app drawing the page, one history step), shown where the reader may see it there.
+ * "Edit where it lives ›": a link to thing `thing`'s Settings face at `from`, the place it lives (the page's one link
+ * listener: a history step to its arrival address), shown where the reader may see it there.
  */
 function EditWhereItLives({ from, thing }: { readonly from: WorkspaceId; readonly thing: ThingId }) {
 	const { t } = useMessages(page);
