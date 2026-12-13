@@ -127,11 +127,7 @@ describe("a reload of the Radius plugin", () => {
 				undefined,
 				e.t,
 			);
-			// A slow build's note that the apply still waits is no failure.
-			assert.deepEqual(
-				e.t.errors.filter((error) => error.kind !== "apply_waiting"),
-				[],
-			);
+			assert.deepEqual(e.t.errors, []);
 		} finally {
 			await e.close();
 		}
