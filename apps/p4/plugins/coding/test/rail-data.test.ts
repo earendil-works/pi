@@ -252,13 +252,15 @@ describe("the rail's data, held by the app's frame", { skip: BROWSER_SKIP }, () 
 			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
 			await browser.click("[data-coding-rail-open]");
 			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-fold='${alpha}']") !== null`);
+			// Its slide in ended: a tap aimed while it moves lands elsewhere.
+			await browser.settled("[data-coding-drawer]");
 			await browser.click(`[data-coding-drawer] [data-coding-fold='${alpha}']`);
 			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-row='${inAlpha}']") !== null`);
 			await browser.back();
 			await browser.wait(`document.querySelector("[data-coding-drawer]") === null`);
 			// Closed, the drawer keeps the rail mounted, hidden: nothing of it shows, takes a tap or holds the focus.
 			const kept = "[data-coding-drawer-kept]";
-			assert.equal(await browser.evaluate(`document.querySelector("${kept}")?.hidden`), true);
+			await browser.wait(`document.querySelector("${kept}")?.hidden === true`);
 			assert.equal(
 				await browser.evaluate(`document.querySelector("${kept} [data-coding-row='${inAlpha}']") !== null`),
 				true,

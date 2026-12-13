@@ -236,6 +236,11 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 }
 
+/* A row's "+" while its facts aren't in: its room kept, nothing drawn or hit. */
+.pending {
+	visibility: hidden;
+}
+
 /* A row's control on a phone: 40 px, the row's height (the row's whole width is its own touch target). */
 .touch {
 	min-block-size: var(--semantic-dimension-size-large);
