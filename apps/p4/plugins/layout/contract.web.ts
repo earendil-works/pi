@@ -57,7 +57,9 @@ export type Pane = {
  * the focus, the focus moved in place (the host replaces its address), so a press that then opens something is one
  * step, not two. A press in the focused pane calls nothing. A press in a layout nested in a pane calls the inner host
  * first, then the outer one, so the outer host replaces once, with what the inner pane's host made of its piece; a
- * nested layout's tabs and dividers are its own (its tab's step focuses the outer pane through its host).
+ * nested layout's tabs and dividers are its own (its tab's step focuses the outer pane through its host). The focused
+ * pane is the one the host's `focused` names now: a press on it is ignored also while the host's move to another pane
+ * waits behind a fold's traversal still in flight.
  */
 export type PaneFocus = { readonly by: "tab" | "press" };
 
