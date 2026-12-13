@@ -3,7 +3,7 @@
 // header focuses it by press (the host moves the focus in place), a press on another pane's tab by tab (a step, and no
 // press before it: the band is the tabs' own), and a press in the focused pane calls nothing. The history moves a host
 // makes of them: `pane-layout.test.ts`, in a browser. A group whose active pane the host gives no `Pane` (its body
-// blank) focuses nothing.
+// blank) focuses nothing; nested in a pane, a press there focuses that pane only.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -106,6 +106,39 @@ describe("a pane's focus by press and by tab", () => {
 		);
 		await page.user.click(await drawn("[data-pane-group='g2'] [data-pane-body]"));
 		assert.deepEqual(calls, []);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Astra, ERNDL-1734 round 1 recheck: the press is inside the outer pane, which the host gives, so it focuses that
+	// one; the blank group inside it calls nothing.
+	it("focuses the outer pane by a press in a blank group nested in it, and nothing for the blank group", async () => {
+		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		const calls: PaneId[] = [];
+		const p1 = "p1" as PaneId;
+		const blank = parsePaneTree({ kind: "group", paneGroup: "blank", tabs: ["missing"], active: "missing" })!;
+		const props = {
+			onChange: () => undefined,
+			onClose: () => undefined,
+			onFocus: (pane: PaneId) => calls.push(pane),
+		};
+		page.render(
+			<PaneLayout
+				{...props}
+				focused={p1}
+				panes={[
+					{ pane: p1, title: "p1", closable: false, render: () => <p>p1</p> },
+					{
+						pane: "p2" as PaneId,
+						title: "p2",
+						closable: false,
+						render: () => <PaneLayout {...props} focused={undefined} panes={[]} tree={blank} />,
+					},
+				]}
+				tree={TWO}
+			/>,
+		);
+		await page.user.click(await drawn("[data-pane-group='blank'] [data-pane-body]"));
+		assert.deepEqual(calls, ["p2"]);
 		assert.deepEqual(page.errors, []);
 	});
 });
