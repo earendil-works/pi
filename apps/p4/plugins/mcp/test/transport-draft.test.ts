@@ -34,6 +34,11 @@ describe("the fields' text", () => {
 			transport: { kind: "stdio", command: "npx", args: ["-y", "@acme/files"], folder: "C:\\srv" },
 		});
 		assert.deepEqual(checkedTransport({ ...stdio, folder: "srv" }), { kind: "missing", key: "badFolder" });
+		assert.deepEqual(
+			checkedTransport({ ...stdio, folder: " /srv" }),
+			{ kind: "missing", key: "badFolder" },
+			"as typed",
+		);
 		assert.deepEqual(checkedTransport({ ...stdio, command: " " }), { kind: "missing", key: "missingCommand" });
 	});
 
@@ -42,6 +47,8 @@ describe("the fields' text", () => {
 			{ kind: "http", url: "https://mcp.acme.dev/mcp" },
 			{ kind: "stdio", command: "uvx", args: ["mcp server", ""], folder: ids.folder("/srv") },
 			{ kind: "stdio", command: "node", args: [] },
+			// Astra A, round 1: a trim took the last character of a name ending in a space.
+			{ kind: "stdio", command: "npx", args: [], folder: ids.folder("C:\\会議\u3000") },
 		];
 		for (const transport of transports) {
 			const back = checkedTransport(draftOf(transport));

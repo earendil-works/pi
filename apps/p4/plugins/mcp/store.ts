@@ -46,10 +46,10 @@ export type StoredServer = Static<typeof Stored>;
  * Version 1's stored server: its transport, and (stored by a build that never shipped, at the same version) its token
  * as `secret` with the retired ones.
  */
-export const StoredV1 = obj({ transport: StoredTransport, secret: opt(str()), retired: opt(arr(str())) });
+const StoredV1 = obj({ transport: StoredTransport, secret: opt(str()), retired: opt(arr(str())) });
 
 /** Version 2's stored server: no source. */
-export const StoredV2 = obj({ transport: StoredTransport, token: str(), retired: arr(str()) });
+const StoredV2 = obj({ transport: StoredTransport, token: str(), retired: arr(str()) });
 
 /** A server stored by version `from` (1 to 3) as version 4 stores it. */
 function migrateServer(old: object, from: number): StoredServer {

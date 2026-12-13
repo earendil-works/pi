@@ -33,7 +33,25 @@ import { callerKey, openNodeSqliteDatabase } from "@earendil-works/p4/v1/server"
 import { ids } from "@earendil-works/p4/v1/testing";
 import { McpServerId, McpServerKind } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
-import { McpStore, StoredV1, StoredV2, serveStore } from "../store.ts";
+import { McpStore, serveStore } from "../store.ts";
+
+/** A transport as versions 1 to 3 stored it: a stdio server's folder POSIX only. */
+const TransportV3 = union([
+	obj({ kind: lit("http"), url: str() }),
+	obj({
+		kind: lit("stdio"),
+		command: str(),
+		args: arr(str()),
+		folder: opt(str({ min: 1, max: 4096, pattern: "^/" })),
+	}),
+	nul(),
+]);
+
+/** Version 1's stored server, as version 1 declared it (frozen here: the store's own is the current one's). */
+const StoredV1 = obj({ transport: TransportV3, secret: opt(str()), retired: opt(arr(str())) });
+
+/** Version 2's stored server, as version 2 declared it: no source. */
+const StoredV2 = obj({ transport: TransportV3, token: str(), retired: arr(str()) });
 
 /** Version 1 of the servers' document, as version 1 declared it. */
 const ServersV1 = mcpPlugin.document("servers", {
@@ -98,21 +116,7 @@ const oldFacetV2 = defineFacet((host) => {
 });
 
 /** Version 3 of the servers' document, as version 3 declared it: a stdio server's folder POSIX only. */
-const StoredV3 = obj({
-	transport: union([
-		obj({ kind: lit("http"), url: str() }),
-		obj({
-			kind: lit("stdio"),
-			command: str(),
-			args: arr(str()),
-			folder: opt(str({ min: 1, max: 4096, pattern: "^/" })),
-		}),
-		nul(),
-	]),
-	source: str(),
-	token: str(),
-	retired: arr(str()),
-});
+const StoredV3 = obj({ transport: TransportV3, source: str(), token: str(), retired: arr(str()) });
 const ServersV3 = mcpPlugin.document("servers", {
 	schema: StoredV3,
 	version: 3,

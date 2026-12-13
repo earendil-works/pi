@@ -45,7 +45,8 @@ export function checkedTransport(draft: TransportDraft): Checked {
 		case "stdio": {
 			const words = parseCommandLine(draft.command);
 			if (words === undefined) return { kind: "missing", key: "missingCommand" };
-			const folder = draft.folder.trim();
+			// As typed, every character: a name may end in a space (`C:\会議　`); empty is none.
+			const { folder } = draft;
 			if (folder !== "" && !isFullPath(folder)) return { kind: "missing", key: "badFolder" };
 			// A full path as typed: the server places it on This device.
 			const at = folder === "" ? {} : { folder };
