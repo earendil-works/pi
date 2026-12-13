@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -268,7 +268,7 @@ describe("Pi's data folder", () => {
 
 	it("is in its parent's listing", async () => {
 		const data = await realpath(server.dataDir);
-		const parent = data.slice(0, data.lastIndexOf("/"));
+		const parent = dirname(data);
 		const listing = await listingOf(await someone(), parent, true);
 		let shown = await listed(listing);
 		while (shown.moreAfter) {
