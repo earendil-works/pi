@@ -6378,7 +6378,10 @@ planned); normally one hook run per delete. The kinds' own gone tables (notes, c
 - **Every stored-data change bumps its version** (Mario, 2026-12-04; how: [data.md](data.md)): a table's with
   `evolveTable`; a document's with its migration; a kind's change, of its members or its ticks, is its next version
   (below); a contract's change, its `evolve`. Nothing changes in place, and a test opens the old store. Decisions 125
-  and 144, which kept version 1 in place until a first lasting deploy, are superseded.
+  and 144, which kept version 1 in place until a first lasting deploy, are superseded. Each plugin commits its stored
+  definitions' versions and Chord's fingerprints (`stored.json`), and `p4 stored` fails on one changed in place (p4's
+  own in `npm run check`; data.md, "The repo check"). An apply refusing one is planned ([ERNDL-1751 Stored
+  definitions: refuse an in-place edit at apply](https://linear.app/earendil/issue/ERNDL-1751)).
 - **The built-in names moved in one step, twice** ([ERNDL-1539 Names: every declared name is `<package>.<name>`, checked
   at registration](https://linear.app/earendil/issue/ERNDL-1539), then [ERNDL-1542 Plain plugin names and Chord's plugin
   layout (several plugins per repo, shared package.json)](https://linear.app/earendil/issue/ERNDL-1542); section 2,

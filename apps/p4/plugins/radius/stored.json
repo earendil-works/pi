@@ -1,0 +1,54 @@
+{
+	"documents": {
+		"pi.radius.account": {
+			"1": "152da35494a94b85"
+		},
+		"pi.radius.machines": {
+			"1": "396d64ec6fd77d4b"
+		},
+		"pi.radius.mcp-server": {
+			"1": "2973f7c54b66bda4"
+		},
+		"pi.radius.provider": {
+			"1": "2973f7c54b66bda4"
+		},
+		"pi.radius.remote": {
+			"1": "9805be9b4e747b40"
+		},
+		"pi.radius.sync": {
+			"1": "12c3334d1d8c348e"
+		}
+	},
+	"jobs": {},
+	"tables": {
+		"pi.radius.forwards": {
+			"1": {
+				"columns": {
+					"forward": {
+						"type": "str"
+					},
+					"name": {
+						"type": "str"
+					},
+					"opened": {
+						"fingerprint": "6769f28947bac446",
+						"type": "json",
+						"version": 1
+					},
+					"port": {
+						"type": "int"
+					},
+					"public": {
+						"type": "bool"
+					}
+				},
+				"fingerprint": "c20a5cffbe5ac1f0",
+				"indexes": {
+					"by_port": ["port", "forward"]
+				},
+				"key": ["forward"]
+			}
+		}
+	},
+	"values": {}
+}
