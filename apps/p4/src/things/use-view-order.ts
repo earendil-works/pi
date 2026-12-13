@@ -7,7 +7,7 @@
 // (`useAskedThingHold`). Hooks only, in the base's page code (`/v1/web`).
 
 import type { Contract, KindName, MessageData, TableItem, ThingId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
-import { type Follow, type Target, useRegistry, useViewHost, useWatch } from "@earendil-works/p4/v1/web";
+import { type Follow, type Target, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import { useCallback, useMemo } from "react";
 import { useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
@@ -25,6 +25,7 @@ import {
 	type WorkspacePage,
 	WorkspacePages,
 } from "./thing-page.ts";
+import { useDrawingApp, useLinks } from "./view-host.ts";
 import {
 	openedView,
 	orderParty,
@@ -272,31 +273,32 @@ function thingFactsOf(
 }
 
 /**
- * Opens a thing through the nearest view host from its row (`workspace` the row's list's): in the view the order picks
- * from the row's facts, so the address names it (`?view=`) and the page host shows it at once, its hold leaving with
- * `Locate`, which still decides; the Settings face where the order picks it, and for a management row (not let in:
- * every row a reader sees opens for them, its Settings with the actions they have). While the registries load, the
- * plain target (the host resolves it).
+ * Opens a thing from its row (`workspace` the row's list's) through the nearest view host (`useLinks().open`): in the
+ * app drawing the page, which shows it as it chooses; with no app drawing, in the view the order picks from the row's
+ * facts, so the address names it (`?view=`) and the page host holds that view's object at once, `Locate` still
+ * deciding; the Settings face where the order picks it, and for a management row (not let in: every row a reader sees
+ * opens for them, its Settings with the actions they have). While the registries load, the target's defaults.
  */
 export function useOpenThing(): (workspace: WorkspaceId, thing: ThingId, row: ThingRowFacts) => void {
-	const host = useViewHost();
+	const links = useLinks();
+	const drawing = useDrawingApp();
 	const thingPages = useRegistry(ThingPages);
 	const shared = useRegistry(InterfaceViews);
 	return useCallback(
 		(workspace: WorkspaceId, thing: ThingId, row: ThingRowFacts) => {
 			const target: Target = { kind: "thing", workspace, thing };
 			if (row.letIn === false) {
-				host.openTarget(target, SETTINGS);
+				links.open(target, SETTINGS);
 				return;
 			}
-			if (thingPages === undefined || shared === undefined) {
-				host.openTarget(target);
+			if (drawing !== undefined || thingPages === undefined || shared === undefined) {
+				links.open(target);
 				return;
 			}
 			const ordered = orderThing(thingFactsOf(row, undefined, thingPages, shared));
-			host.openTarget(target, ordered.kind === "view" ? { kind: "view", view: ordered.entry.view } : SETTINGS);
+			links.open(target, ordered.kind === "view" ? { kind: "view", view: ordered.entry.view } : SETTINGS);
 		},
-		[host, thingPages, shared],
+		[links, drawing, thingPages, shared],
 	);
 }
 

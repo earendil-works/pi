@@ -2,8 +2,8 @@
 // instance per page. Chord's React bindings, the page's one slot (`PageRoot`, the chrome plugin fills it), the
 // connection state, the components plugins offer each other as typed tokens (`plugin(...).component`, `Components`,
 // `useComponent`), named contexts (`namedContext`: one context per name whichever copy of a contract asks), the page's
-// address (`route.ts`: `Target`, `Route`, `useRoute`, `targetPath`, `navigate`, `redirect`, `ViewRoute`, `RouteShape`,
-// `OnPiece`), the link base (`web/links.ts`), sheets, popups and the viewport, the icons p4 offers, and the things
+// address (`route.ts`: `Target`, `Route`, `useRoute`, `homePath`, `navigate`, `redirect`, `ViewRoute`, `RouteShape`,
+// `OnPiece`; links to a target are the things layer's `useLinks`), the link base (`web/links.ts`), sheets, popups and the viewport, the icons p4 offers, and the things
 // layer's page side (target §18-§21: `thingPage`, `appView`, the view host, the row components and hooks the things
 // pages and apps use). Built-in plugins' web contracts are `@earendil-works/p4/v1/web/<plugin>`. Browser only.
 
@@ -117,16 +117,15 @@ export {
 	type Added,
 	AddThing,
 	AppCannotShow,
-	type AppLinkTo,
 	type AppProps,
 	Apps,
 	type AppView,
-	appOfLink,
 	appView,
 	ChoiceList,
 	ChoiceRow,
 	ConfirmSheet,
 	type ConfirmSheetProps,
+	type Destination,
 	type DraggedWorkspace,
 	type DragProps,
 	ErrorLine,
@@ -143,6 +142,7 @@ export {
 	Invite,
 	interfaceHeading,
 	interfaceViews,
+	type Links,
 	type ListFrom,
 	type ListKind,
 	type ListScreen,
@@ -229,6 +229,7 @@ export {
 	useHostedRoute,
 	useHostedView,
 	useKindIcon,
+	useLinks,
 	useLocate,
 	useMakeIn,
 	useMakeState,
@@ -238,6 +239,7 @@ export {
 	useMoveDrop,
 	useNames,
 	useOverriddenStart,
+	usePageStep,
 	usePageView,
 	usePathRows,
 	usePeople,
@@ -247,7 +249,6 @@ export {
 	useThingAs,
 	useThings,
 	useViewChoices,
-	useViewHost,
 	useViewOrder,
 	useWorkspace,
 	useWorkspaceDrag,
@@ -328,7 +329,7 @@ export { KindMake } from "../../things/thing-part.ts";
 export { type Move, type MoveDestination, type MoveRead, useMove } from "../../things/use-move.ts";
 export { useOpensWith } from "../../things/use-opens-with.ts";
 export { useOpenThing } from "../../things/use-view-order.ts";
-export { useAppLinks, useDrawingApp, useOpenAppLink, useOpenWorkspace } from "../../things/view-host.ts";
+export { useDrawingApp } from "../../things/view-host.ts";
 export { type Follow, type FollowOptions, type HeldOutcome, useHeld, useHeldAll, useHeldOutcome } from "./web/held.ts";
 export { LinkBase, useLinkHref } from "./web/links.ts";
 export { namedContext } from "./web/named.ts";
@@ -337,7 +338,6 @@ export { PiMark } from "./web/pi-mark.ts";
 export { type Popup, usePopup } from "./web/popup.ts";
 export {
 	type AppChoice,
-	type Face,
 	homePath,
 	navigate,
 	type OnPiece,
@@ -345,7 +345,6 @@ export {
 	type RouteShape,
 	redirect,
 	type Target,
-	targetPath,
 	useRoute,
 	useScreenId,
 	type ViewRoute,

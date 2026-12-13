@@ -51,9 +51,8 @@ export type AppView<R = undefined> = {
 	readonly route?: RouteShape<R>;
 	/**
 	 * The value of its piece that shows the focus's Settings face (a place's or a thing's) in the app. With it, a
-	 * Settings face opened while the app draws the page (`openTarget(target, { kind: "settings" })`) shows there, and a
-	 * `/settings` address of a target whose path picks the app is replaced by it in place; without it, the base's
-	 * Settings face shows with no app.
+	 * Settings face a link or a move made in the app asks (`useLinks()`'s `{ kind: "settings" }`) shows there; without
+	 * it, the base's Settings face shows with no app (as `/settings` always does).
 	 */
 	readonly settings?: R;
 	readonly listed?: boolean;
