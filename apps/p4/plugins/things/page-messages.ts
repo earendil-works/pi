@@ -256,6 +256,8 @@ export const page = thingsPlugin.messages(
 			groupNote: (place: string) =>
 				`${place}'s Admins add and remove its members. Give it a role here, or join it through an invite link.`,
 			roleHere: "Role here",
+			// Made, its role here refused: the group's page, where its role row sets one.
+			openGroup: "Open the group",
 			// The invite sheet (target §10, §18).
 			inviteRole: "Their role",
 			inviteTarget: "To",
