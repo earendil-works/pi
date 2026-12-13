@@ -480,8 +480,8 @@ type Shown = {
 /**
  * The model list's state: `root`, its root's props, which hand a pick to `picked` (Base UI's, also of the model
  * selected already); `shown`, what the list shows; `opened`, called as the list opens: it starts with an empty search,
- * the providers ordered by the device's latest picks. The rows' words are folded once per change of `models`; a
- * keystroke folds only the query.
+ * the providers ordered by the device's latest picks. The rows' words are folded once per change of `models`, an
+ * unchanged model keeping its listed object (so its memoized row doesn't render); a keystroke folds only the query.
  */
 function useModelList(
 	models: readonly ProviderRows[],
@@ -491,7 +491,11 @@ function useModelList(
 	const [query, setQuery] = useState("");
 	// Read from the device's storage when a list opens, not on every render.
 	const [recent, setRecent] = useState(recentProviders);
-	const listed = useMemo(() => listedProviders(models), [models]);
+	// Listed anew with each change of the rows, a model unchanged keeping its object: only its changed rows render.
+	const [listing, setListing] = useState(() => ({ models, listed: listedProviders(models) }));
+	// React renders again at once with the new listing, before anything of this render shows.
+	if (listing.models !== models) setListing({ models, listed: listedProviders(models, listing.listed) });
+	const { listed } = listing;
 	const current = value?.provider;
 	const groups = useMemo(() => groupedModels(listed, recent, current), [listed, recent, current]);
 	const all = useMemo(() => groups.flatMap((group) => group.models), [groups]);
