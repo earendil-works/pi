@@ -4,8 +4,8 @@
 // normalized); a missing folder, a file and a relative path refused. Per system, what only that system decides: on
 // Linux NFC and NFD names, and full-width and ASCII ones, are distinct folders, both kept as they are; on macOS a typed
 // NFC name and a typed case place as the disk's (its NFD, its case); on Windows `/` and the case place as the disk's,
-// the temporary folder's 8.3 name as its long one, Greek `ΟΔΟΣ` as the `οδος` on disk (NTFS's case table), and `ß` and
-// `ẞ` stay two folders.
+// the temporary folder's 8.3 name as its long one, Greek case by NTFS's table (`ΑΛΦΑ` as the `αλφα` on disk; its table
+// maps no final `ς` to `Σ`), and `ß` and `ẞ` stay two folders.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -103,11 +103,18 @@ describe("by the system's own rules", () => {
 		await rm(short, { recursive: true, force: true });
 	});
 
-	it("on Windows: Greek case by NTFS's table, and `ß` and `ẞ` two folders", windows, async () => {
-		const street = await folder("οδος");
-		assert.equal(await placed(join(root, "ΟΔΟΣ")), street);
-		const lower = await folder("ß");
-		const upper = await folder("ẞ");
-		assert.notEqual(await placed(lower), await placed(upper));
-	});
+	it(
+		"on Windows: Greek case by NTFS's table (`α` is `Α`, a final `ς` no `Σ`), and `ß` and `ẞ` two folders",
+		windows,
+		async () => {
+			const alpha = await folder("αλφα");
+			assert.equal(await placed(join(root, "ΑΛΦΑ")), alpha);
+			// NTFS's table maps no final sigma (seen on a Windows runner): `οδος` typed `ΟΔΟΣ` names no folder there.
+			await folder("οδος");
+			assert.equal(await placed(join(root, "ΟΔΟΣ")), "refused not_found");
+			const lower = await folder("ß");
+			const upper = await folder("ẞ");
+			assert.notEqual(await placed(lower), await placed(upper));
+		},
+	);
 });

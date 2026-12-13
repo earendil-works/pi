@@ -13,7 +13,7 @@
 // a comment holding `machine-paths:`, on it or right above it.
 
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The app's folder (its `plugins/` and `src/` are checked), or the one the first argument names (the guard's test). */
@@ -29,12 +29,16 @@ function main(): void {
 	const sources = [...filesIn(join(APP, "plugins")), ...filesIn(join(APP, "src"))];
 	for (const file of sources) checkFile(file);
 	for (const file of facetFiles()) checkPathImport(file);
-	for (const { file, line, rule, text } of findings)
-		console.log(`${relative(APP, file)}:${line}: ${rule}: ${text.trim()}`);
+	for (const { file, line, rule, text } of findings) console.log(`${shown(file)}:${line}: ${rule}: ${text.trim()}`);
 	if (findings.length > 0) {
 		console.log(`check:machine-paths: ${findings.length} finding(s); docs/plugins.md §7, "Store only placed paths"`);
 		process.exit(1);
 	}
+}
+
+/** `file` relative to the app, its names joined by `/` on every system (the report reads alike everywhere). */
+function shown(file: string): string {
+	return relative(APP, file).replaceAll(sep, "/");
 }
 
 /** The TypeScript files below `dir`, tests and fixtures left out. */
