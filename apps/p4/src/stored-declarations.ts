@@ -10,10 +10,10 @@
 import type { DocumentDefinition, JobDefinition, JsonObject, TableDefinition } from "@earendil-works/chord";
 import { type BuiltScript, evaluateFacet, type HostPackages, type Plugin } from "@earendil-works/chord/plugins";
 import * as v1 from "@earendil-works/p4/v1";
+import * as v1worker from "@earendil-works/p4/v1/worker";
 import { SERVER_MODULES } from "./server.ts";
 import type { StoredEntries, TableEntry, Versions } from "./stored-entries.ts";
 import type { ThingValue } from "./things/thing-value.ts";
-import { WORKER_MODULES } from "./worker.ts";
 
 /** Stored definitions as code made them: what `entriesOf` reads versions and fingerprints from. */
 export type StoredDefinitions = {
@@ -34,14 +34,18 @@ export const STORING_KINDS = ["server", "worker"] as const;
 /** A storing facet kind. */
 export type StoringKind = (typeof STORING_KINDS)[number];
 
+/** The specifier of `/v1`, the one host package `declaredBy` replaces. */
+const V1 = "@earendil-works/p4/v1";
+
 /**
- * The host packages each storing kind's scripts are evaluated with: its host's own (`SERVER_MODULES`, `WORKER_MODULES`),
- * so a value a definition takes from `/v1/worker` (a name, a schema) is the one the worker gets. This is why the `p4`
- * command loads the worker's API (`test/api-surface.test.ts` names the exception).
+ * The host packages each storing kind's scripts are evaluated with: its host's own (the server's `SERVER_MODULES`; the
+ * worker's API, as `WORKER_MODULES` holds it, without the worker process's entry), so a value a definition takes from
+ * `/v1/worker` (a name, a schema) is the one the worker gets. This is why the `p4` command loads the worker's API
+ * (`test/api-surface.test.ts` names the exception).
  */
 export const STORING_MODULES: { readonly [kind in StoringKind]: HostPackages } = {
 	server: SERVER_MODULES,
-	worker: WORKER_MODULES,
+	worker: { [V1]: v1, "@earendil-works/p4/v1/worker": v1worker },
 };
 
 /**
@@ -65,9 +69,6 @@ export function declaredBy(plugin: Plugin, script: BuiltScript, kind: StoringKin
 
 /** Each build's declarations, kept while the build is. */
 const declarations = new WeakMap<BuiltScript, Declared>();
-
-/** The specifier of `/v1`, the one host package `declaredBy` replaces. */
-const V1 = "@earendil-works/p4/v1";
 
 /**
  * The versions and fingerprints of `definitions`: every version of each table's history, each persisted document,
@@ -97,37 +98,58 @@ export function entriesOf(definitions: StoredDefinitions): StoredEntries {
 
 /**
  * Each table's history, oldest first, read from its newest definition (`evolution.previous`, as Chord's store reads
- * it). Throws for a definition of the name whose version that history holds with another fingerprint (declared twice)
- * or lacks: a store at that version refuses the newest code (a version 2 declared from scratch beside version 1).
+ * it). Every other definition of the name must have the same history up to its version, version by version and
+ * fingerprint by fingerprint; one that doesn't throws: one version declared twice differently, or a history apart from
+ * the newest's (a version 2 declared from scratch beside version 1, also when its columns are those of version 1
+ * evolved), which a store at a version only one of them has can't open the other's code. Order of declaration doesn't
+ * matter; a definition declared more than once is read once.
  */
 function histories(tables: readonly TableDefinition[]): TableDefinition[][] {
-	const byName = new Map<string, TableDefinition[]>();
+	const byName = new Map<string, Set<TableDefinition>>();
 	for (const table of tables) {
 		const named = byName.get(table.name);
-		if (named === undefined) byName.set(table.name, [table]);
-		else named.push(table);
+		if (named === undefined) byName.set(table.name, new Set([table]));
+		else named.add(table);
 	}
 	return [...byName.values()].map((declared) => {
-		const newest = declared.reduce((a, b) => (b.version > a.version ? b : a));
-		const history: TableDefinition[] = [];
-		for (let at: TableDefinition | undefined = newest; at !== undefined; at = at.evolution?.previous)
-			history.unshift(at);
+		const newest = [...declared].reduce((a, b) => (b.version > a.version ? b : a));
+		const history = historyOf(newest);
 		for (const table of declared) {
-			const kept = history.find(({ version }) => version === table.version);
+			const own = historyOf(table);
+			const expected = history.filter(({ version }) => version <= table.version);
+			const kept = expected.find(({ version }) => version === table.version);
 			if (kept !== undefined && kept.fingerprint !== table.fingerprint)
 				throw new Error(
 					`table ${table.name} version ${table.version} is declared twice, with different definitions`,
 				);
-			if (kept === undefined) {
+			const same =
+				own.length === expected.length &&
+				own.every(
+					(at, index) =>
+						at.version === expected[index]!.version && at.fingerprint === expected[index]!.fingerprint,
+				);
+			if (!same)
 				throw new Error(
 					`table ${table.name} version ${table.version} is declared apart from the history of its version ` +
-						`${newest.version}, which a store at version ${table.version} can't migrate from: make version ` +
-						`${newest.version} with evolveTable from version ${table.version} (data.md)`,
+						`${newest.version} (its history: ${versionList(own)}; version ${newest.version}'s: ` +
+						`${versionList(history)}): a store at a version only one of them has can't open the other's code; ` +
+						"make each version with evolveTable from the one before (data.md)",
 				);
-			}
 		}
 		return history;
 	});
+}
+
+/** `table`'s history, its base first. */
+function historyOf(table: TableDefinition): TableDefinition[] {
+	const history: TableDefinition[] = [];
+	for (let at: TableDefinition | undefined = table; at !== undefined; at = at.evolution?.previous) history.unshift(at);
+	return history;
+}
+
+/** A history's versions in words: `1, 2`. */
+function versionList(history: readonly TableDefinition[]): string {
+	return history.map(({ version }) => version).join(", ");
 }
 
 /** The definitions one evaluation made, as it made them. */

@@ -19,7 +19,7 @@ import { baseStored, checkedStored, repositoryStored, writtenStored } from "../s
 import { pluginRoot, writeFiles } from "./stored-plugins.ts";
 
 /** A server facet declaring `body` at its top level. */
-const server = (body: string) => `import { defineFacet, int, plugin, str } from "@earendil-works/p4/v1";
+const server = (body: string) => `import { defineFacet, evolveTable, int, plugin, str } from "@earendil-works/p4/v1";
 const p = plugin("acme.marks");
 ${body}
 export default defineFacet(() => {});
@@ -137,6 +137,58 @@ describe("the repo check", () => {
 			),
 			"the worker's edit against the file, behind the server's unchanged version",
 		);
+	});
+
+	it("checks the file it would write: a version only one facet declares is refused, the file left as it was", async () => {
+		const worker = `import { defineFacet, int, plugin } from "@earendil-works/p4/v1";\nconst p = plugin("acme.marks");\n${V1}\nexport default defineFacet(() => {});\n`;
+		const dir = await repository({ ...REPOSITORY, "acme/marks/worker.ts": worker });
+		await writtenStored(await repositoryStored(dir, context));
+		const file = join(dir, "marks", "stored.json");
+		const committed = await readFile(file, "utf8");
+		await writeFiles(dir, {
+			"marks/server.ts": server(
+				`${V1}\nconst RowsV2 = evolveTable(Rows, (t) => t.add("title", str({ default: "" })));`,
+			),
+		});
+		const line =
+			"acme/marks: acme.marks.rows (table) version 2 is in its server code's history, not its worker code's: a " +
+			"definition in several of a plugin's facets has one history, the same in each";
+		const written = await writtenStored(await repositoryStored(dir, context));
+		assert.ok(written.problems.includes(line), "a version only one facet declares is refused before writing");
+		assert.deepEqual(written.written, []);
+		assert.equal(await readFile(file, "utf8"), committed);
+		const first = await repository({
+			...REPOSITORY,
+			"acme/marks/server.ts": server(
+				`${V1}\nconst RowsV2 = evolveTable(Rows, (t) => t.add("title", str({ default: "" })));`,
+			),
+			"acme/marks/worker.ts": worker,
+		});
+		assert.ok(
+			(await writtenStored(await repositoryStored(first, context))).problems.includes(line),
+			"also at the first write",
+		);
+	});
+
+	it("writes nothing while a plugin's code can't be read, and keeps its readable facets' claims", async () => {
+		const dir = await repository({
+			"acme/package.json": JSON.stringify({ chord: { plugins: ["marks", "plain", "other"] } }),
+			"acme/other/server.ts": `import { defineFacet, int, plugin } from "@earendil-works/p4/v1";\nconst Own = plugin("acme.other").table("own", { version: 1, columns: { n: int() }, key: ["n"] });\nexport default defineFacet(() => void Own);\n`,
+			"acme/marks/store.ts": `import { int, plugin } from "@earendil-works/p4/v1";\nexport const Rows = plugin("acme.marks").table("rows", { version: 1, columns: { n: int() }, key: ["n"] });\nexport const NONE = 0;\n`,
+			"acme/marks/contract.ts": `export { NONE } from "./store.ts";\n`,
+			"acme/marks/server.ts": `import { defineFacet } from "@earendil-works/p4/v1";\nimport { Rows } from "./store.ts";\nexport default defineFacet(() => void Rows);\n`,
+			"acme/marks/worker.ts": `throw new Error("marks: broken worker");\nexport default {};\n`,
+			"acme/plain/server.ts": `import { defineFacet } from "@earendil-works/p4/v1";\nimport { NONE } from "../marks/contract.ts";\nexport default defineFacet(() => void NONE);\n`,
+		});
+		const { problems, written } = await writtenStored(await repositoryStored(dir, context));
+		assert.ok(problems.some((line) => line.includes("marks: broken worker")));
+		assert.ok(
+			problems.some((line) =>
+				line.startsWith("acme/plain: acme.marks.rows (table) is declared by acme/plain and acme/marks"),
+			),
+			"the readable server facet's claim kept",
+		);
+		assert.deepEqual(written, [], "nothing written while a plugin can't be read, also another plugin's clean file");
 	});
 
 	it("keeps a layout B plugin's stored.json at its repository's top, beside package.json", async () => {

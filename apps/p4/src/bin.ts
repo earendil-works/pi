@@ -79,9 +79,9 @@ Commands:
              the new Pi's page, its link printed); then whose backup (--device: that one). --from <folder>: a folder
              on this computer, without asking, into a Pi not made yet
   stored     Check the stored data each plugin of a repository (the current directory without one) declares against
-             the stored.json it commits beside its facets: a table, document, thing value or persisted job version
-             changed in place, or dropped, fails, and so does one the file lacks. --write adds the versions a file
-             lacks; it never changes an entry
+             the stored.json it commits in its plugin folder: a table, document, thing value or persisted job
+             version changed in place, or dropped, fails, and so does one the file lacks. --write adds the versions
+             a file lacks; it never changes an entry
 
 Options:
   --pi <name>   The Pi of that name (lower case letters, digits, - and _); "default" is the default Pi

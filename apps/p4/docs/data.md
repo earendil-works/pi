@@ -68,16 +68,19 @@ table version (its whole history), persisted document, thing value and persisted
 declares, with Chord's fingerprint and, for a table, Chord's record of its columns, key and indexes (what the message
 names and a review reads in the diff). `p4 stored [<repository>]` builds the repository's plugins as a Pi does,
 evaluates each server and worker script with its host's own modules, and fails on:
-- a version changed in place, also one a plugin's server and worker code declare differently;
+- a version changed in place, also one a plugin's server and worker code declare differently, or that only one of
+  them declares (a definition in several facets has one history, the same in each);
 - a version dropped: a table's below its history's base, a table version declared apart from the newest version's
-  history (a version 2 declared from scratch beside version 1), or a newest version below one committed;
+  history (a version 2 declared from scratch beside version 1, also with version 1 evolved's columns), or a newest
+  version below one committed;
 - a version the file lacks;
 - a definition two plugins of the repository declare (in each, naming both: a contract file re-exporting from a module
   that declares stored data, [plugins.md](plugins.md) §6); a copy into a plugin of another repository, through an npm
   dependency, it can't see;
 - a script that doesn't build or doesn't evaluate.
 
-`p4 stored --write` adds the versions a file lacks and never changes an entry; a removed definition's entries stay
+`p4 stored --write` checks the file it would write the same way, adds the versions a file lacks and never changes an
+entry, and writes nothing while any plugin's code doesn't build or evaluate; a removed definition's entries stay
 (its stores keep their data, and a later declaration of it must match). p4's own runs in `npm run check` (`npm run
 check:stored`: the base's `src/things/stored.json`, every built-in plugin and recipe, checked together); a third
 party's repository puts `p4 stored .` in its own check.

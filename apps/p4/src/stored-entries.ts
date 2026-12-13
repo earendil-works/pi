@@ -1,8 +1,8 @@
 // Stored definitions as versions and Chord's fingerprints (data.md, "The repo check"): the format of a plugin's
 // committed `stored.json`, the conflicts between what is recorded and what code declares (a version changed in place, a
-// shipped version gone from the code), and their messages. Chord refuses a
-// store whose recorded version has another fingerprint (`planTable`, a document's slot, a persisted job's records), so
-// every version once recorded keeps its fingerprint; nothing here computes one of its own.
+// shipped version gone from the code), and their messages. Chord refuses a store whose recorded version has another
+// fingerprint (`planTable`, a document's slot, a persisted job's records), so every version once recorded keeps its
+// fingerprint; nothing here computes one of its own.
 
 import { arr, bool, int, lit, map, num, obj, opt, str, union } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
@@ -155,7 +155,7 @@ export const SINGULAR: { readonly [stored in StoredKind]: string } = {
 
 /** `text` read as stored entries (`what` names it in the error); throws when it is no such JSON. */
 export function readEntries(text: string, what: string): StoredEntries {
-	// A trust boundary: a file anyone may edit (a repository's, or the data directory's).
+	// A trust boundary: a file anyone may edit (a repository's).
 	const value: unknown = JSON.parse(text);
 	const wrong = checkValue(StoredEntriesSchema, value);
 	if (wrong !== undefined) throw new Error(`${what}: not a stored definitions file: ${wrong}`);
