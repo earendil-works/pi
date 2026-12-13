@@ -482,6 +482,49 @@ describe("`made`", () => {
 	});
 });
 
+describe("a `made` running when its thing is removed (target §22)", () => {
+	it("is counted: the thing's `deleted` runs again after it settles, and what it wrote late goes", async (t) => {
+		const wrote = new Set<string>();
+		const deleted: string[] = [];
+		const entered = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		const Slow = testNames.thing("slow", { version: 1, ticks: {} });
+		// Its `made` doesn't heed the removal's abort (a native step under way): it writes once its step is done.
+		const slow = defineFacet((host) =>
+			thingServer(host, Slow, {
+				implement: () => ({}),
+				made: async ({ thing }) => {
+					entered.resolve();
+					await gate.promise;
+					wrote.add(thing);
+				},
+				deleted: async (thing) => {
+					deleted.push(thing);
+					wrote.delete(thing);
+				},
+			}),
+		);
+		// A world with the slow kind in place of the case's; the case's own is closed with it.
+		const first = w;
+		t.after(() => first.close(context));
+		await open(await world(context, [{ name: "test-slow", facet: slow }]));
+		const thing = await store.make({ kind: Slow.name, name: "s", workspace: pi, input: {}, by: BY }, context);
+		await entered.promise;
+		await store.remove({ workspace: pi, thing }, context);
+		await eventually(
+			() => deleted.length,
+			(n) => n === 1,
+		);
+		gate.resolve();
+		await eventually(
+			() => w.runs("pi.things.retire"),
+			(n) => n === 0,
+		);
+		assert.deepEqual(deleted, [thing, thing], "the delete runs again after the made beside it");
+		assert.equal(wrote.size, 0);
+	});
+});
+
 describe("`made` and the code that reads its stored input", () => {
 	it("waits, reported, while the kind's new code can't read its stored input; runs when code that can is back", async () => {
 		const Path = obj({ path: str() });

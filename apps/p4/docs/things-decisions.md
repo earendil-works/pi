@@ -3316,3 +3316,28 @@ builds it.
        host's pending open joins a repeat of the same target, for `openTarget` too). Rejected: a hook per target holding
        its `Locate` (one per rendered row), a link filled on hover (no case needs it yet).
      - **Names** (Mario): `appOfLink`, `AppLinkTo`, `useAppLinks`, `useOpenAppLink`; "app link" in names.md.
+
+## Deleting a thing: the running calls (ERNDL-1251, 2026-12-13)
+
+263. DECIDED (the main session, Mario leaving both to it, then Mario asking for it built: [ERNDL-1251 Deleting a
+     thing: option R in the things layer](https://linear.app/earendil/issue/ERNDL-1251)): **165's running calls, built
+     (target §22 step 3).**
+     - **Counted per thing and per workspace.** Every method of a kind's object counts under its thing and under the
+       workspace it is held in, and the things store's `made` calls the same way; a removed thing's retirement, a
+       removed workspace's own `deleted` and its `workspaceGone` telling run again after the calls under their id that
+       ran beside them, until a run had none. Rejected: per thing only, leaving the per-workspace writes (a session's
+       agent thing writing its session's row, a kind's per-workspace rows written through a call on a thing held there)
+       to the "update existing rows" rule: a call inserting such a row is not covered by it. The cost: one more map
+       update per call (measured by `bench/deletion.ts`, within about 150 ns per call for both).
+     - **One set per server process**, made and served (base-internal, `pi.things.calls`) by the things layer's facet,
+       base code never reloaded live: a kind plugin's reload keeps the counts, so a call draining on the old code is
+       still waited for. Rejected: counts per kind plugin generation, which lose a draining call when the things layer
+       and the kind reload together, and a separate base registry beside it (the things layer is the base now). Only a
+       test reloading `pi.things` starts fresh counts.
+     - **A spared call is why the count follows the handler, not the abort:** a call that committed before the removal
+       is spared by the denial (Chord's "a call that committed answers"), its context not aborted, so its later writes
+       land after the clear; the count holds the run until its handler settles. A call that had not committed is
+       rejected and aborted, its writes cancelled.
+     - **Long calls are a limit, accepted:** a long call on a thing held in a workspace holds the workspace's cleanup
+       until it ends (the job waits; nothing blocks). Rule: a method never waits for its own thing's or workspace's
+       retirement.

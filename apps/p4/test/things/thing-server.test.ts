@@ -19,6 +19,7 @@ import {
 	defineFacet,
 	method,
 	obj,
+	type P4Principal,
 	plugin,
 	type Reference,
 	type Source,
@@ -37,7 +38,8 @@ import {
 	type WorkspaceMaking,
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
+import { ThingCalls } from "../../src/things/calls.ts";
 import { KindHooks, ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
@@ -148,6 +150,111 @@ describe("a kind's object", () => {
 		);
 		assert.deepEqual(BUILT, [`${ada} thing here doDrop,drop`]);
 		assert.deepEqual(READS, []);
+	});
+});
+
+describe("a kind's object's calls (target §22)", () => {
+	/** A person principal named `name`. */
+	const person = async (name: string): Promise<Extract<P4Principal, { kind: "person" }>> => ({
+		kind: "person",
+		person: await store.createPerson({ name, madeBy: BY }, context),
+		name,
+	});
+
+	/** The process's running calls, and a watch of each of `ids` (released by the case). */
+	const watching = async (...watched: string[]) => {
+		const calls = (await w.host.registry(ThingCalls, context)).value;
+		return watched.map((id) => calls.watch(id));
+	};
+
+	it("counts every method, for the server, a person and an agent, a method without arguments too; state not", async () => {
+		const thing = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
+		const ada = await person("Ada");
+		await store.setRole(
+			{
+				workspace: pi,
+				thing,
+				party: { kind: "person", person: ada.person },
+				role: "participant",
+				source: BY,
+				by: BY,
+			},
+			context,
+		);
+		await store.setRole(
+			{ workspace: pi, party: { kind: "agent", session: ids.session("s1") }, role: "viewer", source: BY, by: BY },
+			context,
+		);
+		const [onThing, inPi] = await watching(thing, pi);
+		try {
+			const server = await w.host.get(Board.contract, { workspace: pi, thing }, context);
+			await server.doWrite!(context);
+			assert.equal(server.title.value, thing);
+			await w.host.root(
+				async (ctx) => {
+					const ref = await ctx.get(Board.contract, { workspace: pi, thing });
+					await ref.doWrite!(ctx);
+					assert.equal(await ref.doRead!(ctx), "person");
+				},
+				context,
+				{ principal: ada },
+			);
+			await w.host.root(
+				async (ctx) => {
+					const ref = await ctx.get(Board.contract, { workspace: pi, thing });
+					assert.equal(await ref.doRead!(ctx), "agent");
+				},
+				context,
+				{ principal: { kind: "worker", session: ids.session("s1") } },
+			);
+			// The server's write, the person's write and read, the agent's read; reading `title` is no call.
+			assert.deepEqual(onThing!.mark(), { running: 0, starts: 4 }, "every method call is counted under its thing");
+			assert.deepEqual(inPi!.mark(), { running: 0, starts: 4 }, "every method call is counted where it is held");
+		} finally {
+			onThing!.release();
+			inPi!.release();
+		}
+	});
+
+	it("counts an older holder's call through a removed method's replacement (it calls the current members)", async () => {
+		const thing = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
+		const old = await w.host.get(Board.contract, { workspace: pi, thing }, context);
+		const BoardV2 = Board.evolve((e) => e.removeMethod("doLook").changeTick("look", { gives: ["doRead"] }));
+		const v2 = defineFacet((host) =>
+			thingServer(host, BoardV2, {
+				implement: () => ({
+					title: constant(""),
+					notes: () => constant({ text: "" }),
+					doRead: async () => "v2",
+					doWrite: async () => null,
+					doDraw: async () => null,
+					doModerate: async () => null,
+					doBash: async () => null,
+				}),
+				accepts: {
+					1: {
+						methods: {
+							doLook: {
+								call: async (_args, ctx, current) => {
+									await current.doRead!(ctx);
+									return null;
+								},
+							},
+						},
+					},
+				},
+			}),
+		);
+		await w.reload(BOARD_PATH, context, v2);
+		const [onThing] = await watching(thing);
+		try {
+			await until(old.state, (state) => state.kind === "live", within("the old holder bound to version 2", context));
+			await old.doLook!(context);
+			assert.deepEqual(onThing!.mark(), { running: 0, starts: 1 });
+		} finally {
+			onThing!.release();
+			old.release();
+		}
 	});
 });
 

@@ -4,7 +4,8 @@
 // each, deepest first (found by parent, so a move of a workspace above it changes nothing for the sweep: no path is
 // kept in the job), links, grants, switches, members, the things linked nowhere else with their delete hooks, then the
 // workspace itself (its kind's delete hook). Each clear starts `pi.things.gone` in its commit: every
-// kind's `workspaceGone` hook runs for the workspace. One run per workspace (the key); a crash or a reload resumes it
+// kind's `workspaceGone` hook runs for the workspace, and runs again after calls on things held in the workspace that
+// ran beside it (`untilQuiet`, `calls.ts`; target §22). One run per workspace (the key); a crash or a reload resumes it
 // (`rerun`: clearing and telling are safe to repeat); what throws is tried again with backoff (`retrying`). A run cut
 // off by crashes waits for new code before it runs again (`jobs.ts`): the telling for another registration of the
 // kinds' hooks, the removal (the things store's own code) for the next process.
@@ -21,6 +22,7 @@ import {
 	untilAborted,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { type RunningCalls, untilQuiet } from "./calls.ts";
 import type { ServerHooks } from "./hooks.ts";
 import {
 	CHAINED,
@@ -88,6 +90,8 @@ export type RemovalStore = {
 	workspaceGoneOf(kind: KindName): NonNullable<ServerHooks<unknown>["workspaceGone"]> | undefined;
 	/** The incarnation of this process (the store's own context's, `incarnationOf`). */
 	incarnation(): string;
+	/** The process's running calls (`calls.ts`): what a telling waits for before it runs again. */
+	calls(): RunningCalls;
 };
 
 /** Starts a workspace's removal and the tellings of gone workspaces, in a transaction, with its commit. */
@@ -139,21 +143,7 @@ export function serveRemoval(self: StoreSelf<P4Principal>, store: RemovalStore):
 			await passCrashGate(crashedIn, (gate) => untilAnyRegistrationChange(store.hooks, gate), ctx);
 			await retrying(
 				`things: telling the kinds workspace ${workspace} is gone`,
-				async (once) => {
-					// Every hook runs even when one throws; the run tries them all again. Who to tell is taken now, each
-					// hook looked up as it is called (a plugin may reload during the one before; one gone is skipped).
-					const failed: unknown[] = [];
-					for (const kind of store.workspaceGoneNames()) {
-						const workspaceGone = store.workspaceGoneOf(kind);
-						if (workspaceGone === undefined) continue;
-						try {
-							await workspaceGone(workspace, once);
-						} catch (error) {
-							failed.push(new Error(`${kind}'s workspaceGone`, { cause: error }));
-						}
-					}
-					if (failed.length > 0) throw new AggregateError(failed, `${failed.length} workspaceGone hooks failed`);
-				},
+				(once) => untilQuiet(store.calls(), workspace, () => tellOnce(workspace, store, once), once),
 				ctx,
 			);
 			return {};
@@ -168,4 +158,23 @@ export function serveRemoval(self: StoreSelf<P4Principal>, store: RemovalStore):
 		removeIn: (tx, args) => void tx.start(remove, args, { key: args.workspace }),
 		goneIn: (tx, workspace) => void tx.start(gone, { workspace }, { key: workspace }),
 	};
+}
+
+/**
+ * One telling of gone workspace `workspace`: every kind's `workspaceGone`, each run even when one throws (the run tries
+ * them all again). Who to tell is taken now, each hook looked up as it is called (a plugin may reload during the one
+ * before; one gone is skipped).
+ */
+async function tellOnce(workspace: WorkspaceId, store: RemovalStore, ctx: Ctx<P4Principal>): Promise<void> {
+	const failed: unknown[] = [];
+	for (const kind of store.workspaceGoneNames()) {
+		const workspaceGone = store.workspaceGoneOf(kind);
+		if (workspaceGone === undefined) continue;
+		try {
+			await workspaceGone(workspace, ctx);
+		} catch (error) {
+			failed.push(new Error(`${kind}'s workspaceGone`, { cause: error }));
+		}
+	}
+	if (failed.length > 0) throw new AggregateError(failed, `${failed.length} workspaceGone hooks failed`);
 }

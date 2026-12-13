@@ -9,13 +9,18 @@
 // refusals, each caller's pages (its own Chord list: the newest 50, 50 more with `more`, older ones reachable after
 // removals, new and edited notes on top, kept across a reload), a page read now (`page`, its cursor naming its order),
 // its order (`newest` while none was set; `setOrder` restarts every open list; it goes with the notebook), the counted
-// cost of a note, and a released notebook collected.
+// cost of a note, a released notebook collected, and a write landing after its notebook went (target §22: a call that
+// wrote before the removal is spared, and its later write is removed by the run again after it; one that had not
+// written is refused, its write cancelled; a reload while such a call is parked leaves nothing).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	type Context,
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type FacetHost,
 	type P4Principal,
 	type PersonId,
 	type Reference,
@@ -36,6 +41,9 @@ import { collected, eventually } from "../../../test/until.ts";
 import { type NotebookId, NotesKind } from "../contract.ts";
 import notesServer from "../server.ts";
 import { NotesStore } from "../store.ts";
+
+/** The things layer's counter of a cleanup run again because a call ran beside it (performance.md, "Counting work"). */
+const CLEANUP_RERUNS = "pi.things.cleanup-reruns";
 
 /** The notes plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -551,5 +559,137 @@ describe("a released notebook", () => {
 			refs.push(new WeakRef(notes), new WeakRef(notes.list!));
 		});
 		assert.ok(await collected(refs));
+	});
+});
+
+/**
+ * What the paused store's next `add` does (`undefined`: nothing special): it waits for `gate` before it writes, or, as
+ * a write in two steps, writes its note, then waits, then writes `late` too; `entered` resolves once it waits.
+ */
+let pause:
+	| { readonly gate: Promise<void>; readonly steps: 1 | 2; readonly entered: PromiseWithResolvers<void> }
+	| undefined;
+
+/** Serves `NotesStore` on `host` with its next `add` paused as `pause` says (a slow write; the store's line is free). */
+function pausingAdd(host: FacetHost<P4Principal>): FacetHost<P4Principal> {
+	// The store's factory as `serveStore` passes it: its members' types are Chord's, generic here.
+	type Factory = (params: unknown, self: unknown) => Record<string, unknown>;
+	type Add = (args: { readonly text: string }, ctx: Context) => Promise<unknown>;
+	const serve = (type: unknown, factory: Factory, ...rest: unknown[]) => {
+		const own = (host.serve as (...args: unknown[]) => void).bind(host);
+		if (type !== NotesStore) return own(type, factory, ...rest);
+		return own(
+			type,
+			(params: unknown, self: unknown) => {
+				const members = factory(params, self);
+				const add = members.add as Add;
+				return {
+					...members,
+					add: async (args: { readonly text: string }, ctx: Context) => {
+						const now = pause;
+						if (now === undefined) return add(args, ctx);
+						pause = undefined;
+						if (now.steps === 2) await add(args, ctx);
+						now.entered.resolve();
+						await now.gate;
+						return add(now.steps === 2 ? { ...args, text: "late" } : args, ctx);
+					},
+				};
+			},
+			...rest,
+		);
+	};
+	return new Proxy(host, {
+		get: (target, key, receiver) => (key === "serve" ? serve : Reflect.get(target, key, receiver)),
+	});
+}
+
+/** The notes plugin with its store's next `add` paused (`pause`). */
+const pausedNotes = defineFacet((host, self) => notesServer.setup(pausingAdd(host), self));
+
+describe("a write landing after its notebook went (target §22)", () => {
+	/** A notes server whose store's next `add` is paused (`steps`), a notebook in Pi, and that `add` started by the server. */
+	async function racing(steps: 1 | 2) {
+		const m = await kindServer({ name: NOTES, root: ROOT, server: pausedNotes }, NotesKind, context);
+		const notebook = await m.thingIn(m.pi);
+		const gate = Promise.withResolvers<void>();
+		pause = { gate: gate.promise, steps, entered: Promise.withResolvers<void>() };
+		const entered = pause.entered.promise;
+		const ref = await m.host.get(NotesKind.contract, { workspace: m.pi, thing: notebook }, context);
+		const answer = ref.add!({ text: "first" }, context).then(
+			() => "answered",
+			(error: { readonly code?: string }) => `refused ${error.code}`,
+		);
+		await entered;
+		const store = await m.host.get(NotesStore, {}, context);
+		const notes = async () =>
+			(await store.notes.ofNotebook.page({ notebook, order: "newest" }, 5, context)).items.map(({ text }) => text);
+		return { m, notebook, open: () => gate.resolve(), answer, notes, release: () => ref.release() };
+	}
+
+	afterEach(() => {
+		pause = undefined;
+	});
+
+	it("a call that wrote before the removal is spared and writes again after the clear: the run again removes it", async () => {
+		const race = await racing(2);
+		try {
+			const reruns = race.m.count(CLEANUP_RERUNS);
+			assert.deepEqual(await race.notes(), ["first"]);
+			await race.m.things.remove({ workspace: race.m.pi, thing: race.notebook }, context);
+			// The first run cleared the notebook while the call still runs.
+			await eventually(race.notes, (texts) => texts.length === 0);
+			race.open();
+			// Its later write committed: the call answers (the removal spared it, decision of Chord's "a call that
+			// committed answers").
+			assert.equal(await race.answer, "answered");
+			await eventually(
+				() => race.m.count(CLEANUP_RERUNS) - reruns,
+				(count) => count === 1,
+			);
+			assert.deepEqual(await race.notes(), []);
+		} finally {
+			race.open();
+			race.release();
+			await race.m.close();
+		}
+	});
+
+	it("a call parked before its first write when its notebook goes: refused, nothing written, one run", async () => {
+		const race = await racing(1);
+		try {
+			const reruns = race.m.count(CLEANUP_RERUNS);
+			await race.m.things.remove({ workspace: race.m.pi, thing: race.notebook }, context);
+			// Not committed: the denial rejects it and aborts its context, so the store's write is cancelled.
+			assert.equal(await race.answer, "refused forbidden");
+			race.open();
+			await eventually(
+				() => race.m.count(CLEANUP_RERUNS) - reruns,
+				(count) => count === 0,
+			);
+			assert.deepEqual(await race.notes(), []);
+		} finally {
+			race.open();
+			race.release();
+			await race.m.close();
+		}
+	});
+
+	it("the notes plugin reloads while a spared call is parked: nothing is left once it ends", async () => {
+		const race = await racing(2);
+		try {
+			await race.m.things.remove({ workspace: race.m.pi, thing: race.notebook }, context);
+			await eventually(race.notes, (texts) => texts.length === 0);
+			const reloaded = race.m.reload();
+			race.open();
+			await race.answer;
+			await reloaded;
+			// The call ended: a later write of it committed before, and the run again after it removes it.
+			await eventually(race.notes, (texts) => texts.length === 0);
+		} finally {
+			race.open();
+			race.release();
+			await race.m.close();
+		}
 	});
 });

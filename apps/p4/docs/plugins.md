@@ -450,9 +450,9 @@ It reads the definitions by running each facet's top-level code with its host's 
 - Hot details (streamed tokens, progress) never reach a table a list reads. `self.count` only where an index bounds it.
 - In a transaction read before a bulk write: `tx.get` after `updateWhere` or `deleteWhere` on the table is refused
   (`read_after_bulk`).
-- A write already under way when the thing is deleted can land after `deleted` (its rerun is
-  [ERNDL-1251 Deleting a thing: option R](https://linear.app/earendil/issue/ERNDL-1251), planned): background work
-  updates only rows that exist, as notes' `edit` does.
+- A write under way in a call when the thing is deleted can land after `deleted`: the things layer runs `deleted`
+  again once that call ended (target §22), so a method awaits what it starts. Background work (outside calls) is not
+  counted and updates only rows that exist, as notes' `edit` does.
 
 **Lists**
 - A list member is `listOf(Row)`, backed by a `self.list` value only. It runs only while followed (a hold naming it, a

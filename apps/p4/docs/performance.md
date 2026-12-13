@@ -19,7 +19,8 @@ profile or the counts that show it ([process.md](process.md), "Who decides").
 The benches on main, each with a header saying what it measures and how: `skeleton` (launch, worker start, apply,
 idle memory), `runner` (20 workers, rollouts), `apply`, `harness` (the worker's memory test), `codemode`, `things`
 (the access index, heap per held thing), `lists`, `archive`, `move`, `sessions`, `session-lists`, `environments`,
-`providers`, `route`, `backup` and `transcript` (in a browser).
+`providers`, `route`, `backup`, `deletion` (what counting the calls running on a thing costs per call, deletes beside
+calls) and `transcript` (in a browser).
 
 On a running Pi the server's and the workers' hosts are made with no telemetry adapter (`startServer` in
 `src/server.ts`, `open` in `src/worker.ts`), so Chord's NOOP adapter records nothing there. Counters are read only where
@@ -125,6 +126,7 @@ one action, through `count(name)` of `kindServer`, `world` (`test/things/world.t
 | `chord.backpressure.wait` (histogram) | how long an origin's state waited for a slot of its window |
 | `pi.things.world-attaches`, `-asks`, `-computes`, `-lists`, `-patches`, `-paths` (`thingsPlugin.id("world-attaches")`) | the World's views attached and asked, answers and lists computed, facts patched by key, paths to presence |
 | `…world-archived`, `…archived-seeks`, `…picker-reads` | archive lists read, and their seeks; the picker's reads |
+| `pi.things.cleanup-reruns` | a removed thing's retirement or a gone workspace's telling run again because a call ran beside it (target §22) |
 
 ```ts
 // test/things/admission.test.ts

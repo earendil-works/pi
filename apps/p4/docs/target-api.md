@@ -630,8 +630,8 @@ thingServer(host, NotesKind, {
 | `implement` | `{ thing, workspace, caller, granted, self }` | one thing's members for one caller, those of its interface included (section 7). `workspace`: where the caller holds it; `granted`: the ticks granted and the members they give (section 3). The kind's own data is in its own store, keyed by thing |
 | `making` | `{ thing, workspace, input, by }`, `ctx` | before the commit that makes the thing: prepares its contents. `workspace`: where it is made (a workspace kind gets `{ workspace: the new id, parent }`, section 8). A throw makes nothing. May answer `{ view }` (its own default view). Written down first (a `pi.things.making` job, section 23), so a make that doesn't stand runs `deleted` and retires the secrets it wrote; a workspace kind's `making` without a `deleted` is not (the things the workspace is made with still are, each by its own kind) |
 | `made` | the same, `ctx` (a workspace kind's gets `{ workspace /* the new one */, parent, by }` and no input, section 8) | after the commit; waits while no plugin serves the kind, or while the code registered can't read the stored input; a throw is tried again with backoff (1 s doubling to 60 s) until it succeeds; ends when the thing is removed |
-| `deleted` | `thing`, `ctx` | after the thing went (section 22), also when a make was refused after `making` wrote; retried, safe to repeat |
-| `workspaceGone` *(reference)* | `workspace`, `ctx` | clears what the kind kept per workspace; retried |
+| `deleted` | `thing`, `ctx` | after the thing went (section 22), also when a make was refused after `making` wrote; retried, and run again after calls on the thing that ran beside it; safe to repeat |
+| `workspaceGone` *(reference)* | `workspace`, `ctx` | clears what the kind kept per workspace; retried, and run again after calls on things held in the workspace that ran beside it |
 | `exported`, `imported` | section 17 | both or neither; to be decided |
 | `accepts` | Chord's `accepts` over the kind's contract, keyed by older version | how holders of an older version are served (below) |
 | `values` | the kind's thing values (`<plugin>Plugin.thingValue`) | serves each value's owner; a thing's values are retired with it, after `deleted` (below, "A value per thing") |
@@ -684,8 +684,8 @@ thingServer(host, NotesKind, {
   `making`, `made` and `retire` runs settled, so never await one inside the same thing's `deleted`. Grants and
   placement go with a delete as always. Only `Things.make` takes a key, never a make over the wire (`Things` version
   5; Mario's yes, 2026-12-11). Things people make get new ids (UUIDv7s: section 2, "Typed ids").
-- **Store writes need no gone check:** the things layer removes what a late write leaves (section 22). Background
-  work only updates rows that still exist.
+- **Store writes need no gone check:** the things layer removes what a late write through a call leaves (section 22).
+  Background work only updates rows that still exist.
 - **Shared connections stay shared** (a machine's host, a provider's catalog loop): in the plugin's store or a
   host-lifetime object, never per caller.
 - **Refusals:** `invalid("args", text, { message })` or `forbidden(text, { message })`; the text for logs and agents,
@@ -4911,7 +4911,8 @@ The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-r
 `pi.worker-runtime` (`WorkerRuntime`), which plugins read and never contribute to (a harness part holds session-scoped
 objects through `hold` (`/v1/worker`) instead; worker code that works with the session's store or directory, as the
 backup's, reads it), and `pi.worker-busy` (`WorkerBusy`), to which a plugin contributes its count of work keeping the
-worker up. Not for other plugins: the base's `pi.things.access`, `pi.page-root`, `pi.page-connection`;
+worker up. Not for other plugins: the base's `pi.things.access`, `pi.things.calls` (the calls running per thing and workspace,
+section 22), `pi.page-root`, `pi.page-connection`;
 `pi.layout.grids` (the page's grid store, the layout plugin's own); `HeldThings` and `SessionSettings` (in the harness's
 worker contract for the sessions plugin: what the agent holds and what the session chose; the sessions plugin
 contributes them, the harness reads them, and the providers plugin
@@ -6333,43 +6334,65 @@ the routes and views above.
 
 What happens when a thing goes, and why a kind writes nothing special for it. This is the things layer's internal
 mechanism; the API a kind uses (its `deleted` hook) doesn't change, and the mechanism can be improved later without
-touching kinds ([ERNDL-1251 Deleting a thing: option R in the things
-layer](https://linear.app/earendil/issue/ERNDL-1251) builds the part not built yet, step 3 below).
+touching kinds.
 
 ### The problem
 
 Two stores are involved: the things store says whether thing N exists; the kind's store holds N's data. They can't
 commit together. A call on N that is still running when N is removed can write after the kind's `deleted` hook cleared
-N's data, and that row would stay forever.
+N's data, and that row would stay forever. A call that already committed something when N goes is spared by the
+denial (Chord: "a call that committed answers"): its handler goes on, its context not aborted, and its next write
+lands after the clear.
+
+```text
+a call on N writes once, then works on ─ N removed ─ deleted(N) clears ─ the call writes again under N
+```
 
 ### What the things layer does
 
 1. **Removal:** the commit that removes N also starts N's delete (`pi.things.retire`, a persisted job of
    the things store keyed by the thing: Chord's intent, run and finish, §15 of its design).
 2. **First run:** the job's run calls the kind's `deleted` hook (it clears N's data; it must be safe to repeat), once a
-   plugin serves the kind; a hook that throws is tried again with backoff, and a run cut off by crashes waits for new
-   code before it runs again.
-3. **Running calls** (ERNDL-1251, planned; main runs the hook once per delete, through the retire job's retries and
-   resume, without the run again after calls under way): `thingServer` counts the calls currently running on each thing
-   (every method of the thing's objects, for every caller; the things store counts its own hook calls the same way). If
-   calls on N ran while the hook ran, the run runs the hook again when the last of them has ended, until a run had no
-   call beside it. Then it finishes. A late write is therefore removed by the next run.
-4. **Restart:** a run cut off by a restart is run again at the start (nothing from before a restart still runs).
+   plugin serves the kind, then its thing values' and its records' owners' cleanups; a hook that throws is tried again
+   with backoff, and a run cut off by crashes waits for new code before it runs again.
+3. **Running calls:** the things layer counts the calls currently running under each thing and each workspace, in
+   memory: every method of a kind's object, for every caller (`thingServer` wraps them), counts under its thing and
+   under the workspace it is held in; the things store's own `made` hook calls count the same way. If calls on N ran
+   while the run ran, it runs again once the last of them has ended, until a run had no call beside it; then the job
+   finishes. A late write is therefore removed by the next run. A removed workspace's own `deleted` and its
+   `workspaceGone` telling run the same way under the workspace's id, so a write through a thing held in it (a
+   session's agent thing writing the session's row) is removed too. The counts are **one set per server process**:
+   the things layer's facet (base code, never reloaded live) makes it, so a kind plugin's reload keeps them and a
+   call still draining on the old code is waited for. Only a test that reloads `pi.things` itself starts fresh counts.
+4. **Restart:** a run cut off by a restart is run again at the start; the counts start empty (nothing from before a
+   restart still runs), so that run is the last.
 5. **Server callers:** the server's admission on a thing denies once the thing's row is gone, so server code holding
-   an old reference can't start new calls on a removed thing.
+   an old reference can't start new calls on a removed thing; persons and agents are denied through what they are
+   given.
 
-Cost: about 120 ns per method call for the counter and one small entry per thing while calls run (both ERNDL-1251,
-planned); normally one hook run per delete. The kinds' own gone tables (notes, checklist, canvas) go.
+Cost: about 150 ns per method call at most for the two counts (measured by `bench/deletion.ts`), and one small entry
+per thing or workspace while calls run under it or its cleanup watches it; nothing per state read or event. Normally
+one hook run per delete; one more per round of calls beside it. The kinds' own gone tables (notes, checklist, canvas)
+go.
 
-### Rules for kinds (`thing-practices.md`)
+**Limits.** An orphan lives until the call that wrote it ends, plus one run. Any long call on a thing held in
+workspace W (a stream, a spared call working on) holds W's `deleted` and `workspaceGone` until it ends; a call that
+never ends holds them until the next restart. Nothing blocks meanwhile: the job waits in the background. Writes outside
+calls are not counted (below).
 
-- **Await what you start** in a method (ERNDL-1251, planned, with step 3's count): work started and not awaited isn't
-  counted, so its write could land after the last run.
+### Rules for kinds (`things.md`)
+
+- **Await what you start** in a method: work started and not awaited isn't counted, so its write could land after the
+  last run.
+- **Write under the call's context**, never `BACKGROUND_CONTEXT` or a root of your own: a caller's cancel reaches the
+  write, and the write belongs to the call.
 - **Background work only updates rows that still exist** (read the row in the transaction, update it if it's there).
   A put for a thing happens only in a call on the thing or in its hooks. Writes outside calls (a routine, a job, server
   code with a stored id) aren't counted; on main they all follow this rule (the credential refresh and worker reports
   update existing rows).
 - A thing object's own routines write updates only, for the same reason.
+- **A method never waits for its own thing's or workspace's retirement:** the retirement waits for the method, so
+  neither would end.
 
 ---
 

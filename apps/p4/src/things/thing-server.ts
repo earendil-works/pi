@@ -6,8 +6,10 @@
 // interface the interface's composed in, `interface-accepts.ts`, checked at the load). The kind writes only
 // `implement`, its hooks and its own mappings: no admission, no table of who may. Its thing values (`values`,
 // `thing-value.ts`) are served here, each retired with its thing after the kind's own `deleted`. `name` is on every
-// reference, served from the admission's value. `workspaceServer` registers a workspace kind's data and hooks the same
-// way (target §8); its workspaces are held through the one `Workspace` object.
+// reference, served from the admission's value. Every method of the object runs counted under its thing and the
+// workspace it is held in (`calls.ts`), so a thing's retirement runs again after the calls beside it (target §22).
+// `workspaceServer` registers a workspace kind's data and hooks the same way (target §8); its workspaces are held
+// through the one `Workspace` object.
 
 import {
 	type AcceptsTable,
@@ -18,12 +20,14 @@ import {
 	type FacetHost,
 	type GrantedName,
 	type Implementation,
+	memberNames,
 	type P4Principal,
 	type Self,
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { admitThing, type ThingAdmitted } from "./admission.ts";
+import { ThingCalls } from "./calls.ts";
 import { KindHooks, type RegisteredKind, ThingKinds, WorkspaceKinds } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
 import type { LooseVersion } from "./declaration.ts";
@@ -117,13 +121,30 @@ export function thingServer<C extends Contract, I, F = undefined>(
 			deleted: owners.length === 0 ? deleted : deletedWithValues(deleted, owners),
 		});
 	});
+	// Every method of the object runs counted (target §22): its methods' names, read once per kind.
+	const { methods } = memberNames(Kind.contract);
 	// The admission lets a caller in only on a thing of this kind: its id is one of the kind's things'.
 	const factory = (
 		{ workspace, thing }: ThingParams,
 		_principal: P4Principal,
 		{ granted, caller, name }: Granted<C, ThingAdmitted>,
 		self: Self<P4Principal>,
-	) => ({ ...implement({ thing: thing as KindId<C, F>, workspace, caller, granted, self }), name: constant(name) });
+	) => {
+		const calls = self.registry(ThingCalls);
+		// The members as the kind wrote them (any shape Chord accepts), its methods replaced by counted ones, and `name`.
+		const members: Record<string, unknown> = {
+			...implement({ thing: thing as KindId<C, F>, workspace, caller, granted, self }),
+			name: constant(name),
+		};
+		for (const method of methods) {
+			// A method's implementation: Chord checks it is a function when it takes the members.
+			const own = members[method] as Method | undefined;
+			if (own !== undefined)
+				members[method] = (first: unknown, second: unknown) =>
+					calls.value.run(thing, workspace, own, first, second);
+		}
+		return members;
+	};
 	// `C` is generic here: Chord's factory and option types cannot be resolved for it; `ThingImplementation` checks the
 	// members against the contract at the call.
 	const serve = host.serve as (type: Contract, factory: unknown, options: unknown) => void;
@@ -147,6 +168,9 @@ export function workspaceServer<I>(
 		self.contribute(KindHooks, { kind: Kind.name, ...(rest as RegisteredHooks), makingWorkspace: making });
 	});
 }
+
+/** A method of a kind's object as Chord calls it: with its arguments and a context, or with a context alone. */
+type Method = (first: unknown, second: unknown) => Promise<unknown>;
 
 /** A kind's object's params (`THING_PARAMS`). */
 type ThingParams = { readonly workspace: WorkspaceId; readonly thing: ThingId };
