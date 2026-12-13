@@ -1,6 +1,6 @@
 // The write card's result after the turn's answer (`coding-cards.tsx`, `madeFile`), on the real card: only for a write
-// that didn't fail or end unrun (an error, an interruption or a cancelled write stays a step), whatever its script
-// did; a settled script's write by its subject's path, over the script's request, none for one listed without a
+// that is done (one that failed, never ran or has no result, as a stopped answer's or a faulted call's, stays a step),
+// whatever its script did; a settled script's write by its subject's path, over the script's request, none for one listed without a
 // subject; a call of the run by its arguments. The file's chip and preview in a browser: `plugins/files/test/pane.test.ts`.
 
 import assert from "node:assert/strict";
@@ -28,7 +28,7 @@ function writeCall(args: JsonObject, status: CallStatus, subject?: JsonObject | 
 }
 
 describe("the write card's result", () => {
-	it("shows a write that made its file, or still runs; never one that failed or ended unrun", () => {
+	it("shows only a write that is done: never one that failed, never ran, or has no result", () => {
 		const statuses: readonly CallStatus[] = [
 			"done",
 			"pending",
@@ -42,13 +42,15 @@ describe("the write card's result", () => {
 			statuses.map((status) => [status, write.hasResult!(writeCall({ path: "a.txt" }, status))]),
 			[
 				["done", "after"],
-				["pending", "after"],
-				["running", "after"],
-				["parked", "after"],
+				// A call with no result is placed as pending: a stopped answer's write, a faulted call's.
+				["pending", false],
+				["running", false],
+				["parked", false],
 				["error", false],
 				["interrupted", false],
 				["cancelled", false],
 			],
+			"only a write that is done",
 		);
 	});
 

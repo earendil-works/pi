@@ -1,7 +1,7 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the tools plugin's rules (ERNDL-1268, ERNDL-1503):
 // the coding tools kind's declaration, its server, its harness part, its Settings part and its make step; a written
-// file's result named as the file (browser: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), only for a write that made its
-// file; a script's write named by its tool's subject, a read by its arguments.
+// file's result named as the file (browser: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), only for a write that is
+// done; a script's write named by its tool's subject, a read by its arguments.
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/tools/test/mutations.ts
 
@@ -316,12 +316,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a read by its arguments",
 	},
 	{
-		rule: "the write card's result only for a write that didn't fail or end unrun",
+		rule: "the write card's result only for a write that is done",
 		file: `${T}/coding-cards.tsx`,
-		find: 'hasResult: (call) => (targetOf(call) === undefined || UNMADE.has(call.status) ? false : "after"),',
-		replace: 'hasResult: (call) => (targetOf(call) === undefined ? false : "after"),',
+		find: 'hasResult: (call) => (call.status === "done" && targetOf(call) !== undefined ? "after" : false),',
+		replace: 'hasResult: (call) => (targetOf(call) !== undefined ? "after" : false),',
 		tests: [`${T}/test/file-result.test.tsx`],
-		fails: "refused",
+		fails: "only a write that is done",
 	},
 ];
 

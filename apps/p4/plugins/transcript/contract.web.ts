@@ -331,8 +331,9 @@ export type CardCall = {
 	/**
 	 * A settled script's call: what it acted on, as its tool's `subject()` kept it from the call's final arguments (a file
 	 * tool's `{ path }`, authoritative over `args`, which are the script's request and may be cut); `null` when the
-	 * script's list kept none (a tool without one, a script stored before subjects existed). Absent for any other call (a
-	 * call of the run, a running script's call), whose `args` are what it runs with.
+	 * script's list kept none (a tool without one, a script stored before subjects existed). Absent for any other call: a
+	 * call of the run, whose `args` are the model's request, and a running script's call, whose `args` are those it runs
+	 * with.
 	 */
 	readonly subject?: JsonObject | null;
 };
