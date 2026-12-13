@@ -248,12 +248,12 @@ function Conversation(props: HeldProps & { readonly withdraw: TranscriptShared["
 	useLayoutEffect(() => {
 		host.current = props;
 	});
-	const shown = useMemo(() => new ShownTracker((at) => host.current.onShown?.(at)), []);
+	const [shown] = useState(() => new ShownTracker((at) => host.current.onShown?.(at)));
+	useEffect(() => shown.listen(), [shown]);
 	const quoting = props.onQuote !== undefined;
 	const quote = useMemo(() => (quoting ? (q: Quote) => host.current.onQuote?.(q) : undefined), [quoting]);
 	const picking = props.onPickModel !== undefined;
 	const pickModel = useMemo(() => (picking ? () => host.current.onPickModel?.() : undefined), [picking]);
-	useEffect(() => () => shown.close(), [shown]);
 	const [pictures] = useState(() => ImageViewer.createHandle<ImageViewerItem>());
 	const pictureUrls = useMemo(() => new PictureUrls(model.feed), [model.feed]);
 	useEffect(() => () => pictureUrls.close(), [pictureUrls]);

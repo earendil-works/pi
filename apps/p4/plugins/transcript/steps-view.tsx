@@ -129,8 +129,8 @@ function HeldRun(props: {
 /** The run's steps on the timeline, inside the shared parts its steps read (the model, its live slices, its images). */
 function Run(props: { readonly session: SessionId; readonly spot: StepsSpot; readonly model: ConversationModel }) {
 	const { session, spot, model } = props;
+	// Nothing here reports what shows: a tracker that observes nothing, never listened to.
 	const [shown] = useState(() => new ShownTracker(() => {}));
-	useEffect(() => () => shown.close(), [shown]);
 	// The steps show whole: nothing is written in here, and no line waits for an answer.
 	const [reveals] = useState(() => new Reveals(new Set()));
 	const [waiting] = useState(() => new WaitingLines());
