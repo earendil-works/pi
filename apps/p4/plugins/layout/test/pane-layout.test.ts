@@ -7,8 +7,9 @@
 // bar's "+n" menu lists the hidden tabs and shows one picked, the pick one push in its click ("Close others" keeping
 // the focused tab moves nothing). The band: a tab draws its pane's icon where the pane has one; its ⋯ holds the close
 // menu of the tab in use, closing through the host; only the band of the group holding the focused pane reads its tab
-// in use at full strength (no other mark of the focus), and a press on the tab in use of another group focuses it. A
-// drag changes the arrangement only: dragging the focused tab or another one to a
+// in use at full strength (no other mark of the focus), and a press on the tab in use of another group focuses it (a
+// push), a press in its body too, in place (a replace, or back to the entry below where that one shows it; one in the
+// focused pane's moves nothing). A drag changes the arrangement only: dragging the focused tab or another one to a
 // group's edge adds no history entry and keeps the focus (the address). A bar reads each pane a bounded number of
 // times, however many tabs it has. Its form is the viewport's: only ever chips on a phone and splits on a desktop, from
 // the first render (every form recorded; light and dark), following the viewport across 48rem; a pane's body is the
@@ -29,8 +30,17 @@ import {
 	SHOTS,
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
-import { at, attributeValues, historyMoves, LOOKS, recordAttribute, recordHistory } from "../../../test/page-tools.ts";
-import { paging } from "../../../test/test-app-page.ts";
+import { TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
+import {
+	at,
+	attributeValues,
+	type HistoryMove,
+	historyMoves,
+	LOOKS,
+	recordAttribute,
+	recordHistory,
+} from "../../../test/page-tools.ts";
+import { paging, type Tree } from "../../../test/test-app-page.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
@@ -279,6 +289,32 @@ describe("a group's band", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-items]").dataset.focused === "p1"`);
 		});
 	});
+
+	it("focuses a pane by a press in its body in place, by its tab as a step; a press in the focused one moves nothing", async () => {
+		await nested(async (page) => {
+			await splitOff(page);
+			const focused = (pane: string) =>
+				page.browser.wait(`document.querySelector("[data-items]").dataset.focused === "${pane}"`);
+			let seen = (await historyMoves(page)).length;
+			const moved = async (calls: readonly HistoryMove[], flow: string) => {
+				const moves = await historyMoves(page);
+				assert.deepEqual(moves.slice(seen), calls, flow);
+				seen = moves.length;
+			};
+			await page.browser.click("[data-items] [data-pane-body][data-pane='p2']");
+			await focused("p2");
+			await moved(["replaceState"], "a press in another pane's body: in place");
+			await page.browser.click("[data-items] [data-pane-body][data-pane='p2']");
+			await moved([], "a press in the focused pane: no move");
+			await page.browser.click("[data-items] [data-pane-tab='p1'] [role='tab']");
+			await focused("p1");
+			await moved(["pushState"], "a press on another pane's tab: one step, its band's press no focus of its own");
+			// In place, onto the entry below, which shows p2 already: the history owner goes back to it.
+			await page.browser.click("[data-items] [data-pane-body][data-pane='p2']");
+			await focused("p2");
+			await moved(["replaceState", "traverseTo"], "a press onto the entry below's address");
+		});
+	});
 });
 
 describe("a drag and the history", { skip: BROWSER_SKIP }, () => {
@@ -456,5 +492,152 @@ describe("a divider's drag and the stored grid", { skip: BROWSER_SKIP }, () => {
 			assert.notEqual(stored.value.sizes[0], 0.5, "the drag's sizes stored");
 			assert.equal(await page.browser.evaluate("window.gridWrites"), 1, "one write for the drag");
 		});
+	});
+});
+
+/** A grid of two groups side by side, each with one of `tabs`. */
+function sideBySide(tabs: readonly string[]) {
+	return {
+		kind: "split",
+		direction: "row",
+		sizes: [0.5, 0.5],
+		children: tabs.map((tab, index) => ({ kind: "group", paneGroup: `g${index + 1}`, tabs: [tab], active: tab })),
+	};
+}
+
+/**
+ * The tabs host on A with C's and O's items side by side (each at p1, C's items split in p1 and p2), O focused by its
+ * tab (with `throughC`, C's tab first, so the entry below O's shows C at p1); answers the address of a tab at a piece.
+ */
+async function besideO(
+	page: OpenedPage,
+	{ pi, A, C, O, person }: { pi: WorkspaceId; A: WorkspaceId; C: WorkspaceId; O: WorkspaceId; person: Tree["person"] },
+	throughC = false,
+): Promise<(tab: WorkspaceId, pane: string) => string> {
+	const path = (tab: WorkspaceId, pane: string) =>
+		`/w/${pi}/${A}/-/${tab}~p4-test-app.items/${pane}?view=p4-test-app.tabs`;
+	await recordHistory(page);
+	await page.open("/");
+	const seed = (key: string, value: unknown) =>
+		page.browser.evaluate(
+			`localStorage.setItem(${JSON.stringify(gridRecord(person.anna, `p4-test-app.${key}`))}, ${JSON.stringify(JSON.stringify({ version: 1, lastUse: Date.now(), value }))})`,
+		);
+	await seed(`tabs:${A}`, {
+		tree: sideBySide([C, O]),
+		tabs: Object.fromEntries([C, O].map((tab) => [tab, { piece: ["p1"], view: "p4-test-app.items" }])),
+	});
+	await seed(`items:${C}`, sideBySide(["p1", "p2"]));
+	await page.open(`/w/${pi}/${A}?view=p4-test-app.tabs`);
+	await page.browser.settled(`[data-items="${O}"] [data-pane-body]`);
+	if (throughC) {
+		await page.browser.click(`[data-pane-tab="${C}"] [role='tab']`);
+		await at(page, path(C, "p1"));
+	}
+	await page.browser.click(`[data-pane-tab="${O}"] [role='tab']`);
+	await at(page, path(O, "p1"));
+	await page.browser.settled(`[data-items="${C}"] [data-pane-body][data-pane="p2"]`);
+	await page.browser.evaluate(TRACK_TRAVERSALS);
+	return path;
+}
+
+describe("a layout nested in a pane not focused", { skip: BROWSER_SKIP }, () => {
+	// Astra, ERNDL-1734 round 1: the outer pane took a nested drag's or resize's press as its own, a replace.
+	it("takes a resize or a tab drag in the nested layout as that layout's: no focus, no history move", async () => {
+		for (const gesture of ["resize", "tab drag"]) {
+			await paging("anna", async (page, tree) => {
+				const { C } = tree;
+				await besideO(page, tree);
+				const before = (await historyMoves(page)).length;
+				if (gesture === "resize") {
+					const divider = `[data-items="${C}"] [data-pane-divider]`;
+					const box = await page.browser.box(divider);
+					await page.browser.drag(divider, box.x + 75, box.y + box.height / 2);
+					await page.browser.evaluate(TRAVERSALS_SETTLED);
+					assert.ok((await page.browser.box(divider)).x > box.x, "resized");
+				} else {
+					const into = await page.browser.box(`[data-items="${C}"] [data-pane-body][data-pane="p1"]`);
+					await page.browser.drag(
+						`[data-items="${C}"] [data-pane-tab="p2"] [role='tab']`,
+						into.x + into.width / 2,
+						into.y + into.height / 2,
+					);
+					await page.browser.wait(
+						`document.querySelectorAll('[data-items="${C}"] [data-pane-group]').length === 1`,
+					);
+					await page.browser.evaluate(TRAVERSALS_SETTLED);
+				}
+				assert.deepEqual((await historyMoves(page)).slice(before), [], `a ${gesture} moves no history`);
+			});
+		}
+	});
+
+	// Astra, ERNDL-1734 round 1: the outer host replaced to C's old piece first, folding onto the entry below, so the
+	// entry before went Forward.
+	it("focuses the outer pane once, from the inside out, at the inner pane pressed: the entry below stays", async () => {
+		for (const throughC of [false, true]) {
+			await paging("anna", async (page, tree) => {
+				const { C } = tree;
+				const path = await besideO(page, tree, throughC);
+				const before = (await historyMoves(page)).length;
+				const { index } = await page.browser.history();
+				await page.browser.click(`[data-items="${C}"] [data-pane-body][data-pane="p2"]`);
+				await page.browser.evaluate(TRAVERSALS_SETTLED);
+				assert.deepEqual(
+					[
+						await page.browser.evaluate("location.pathname + location.search"),
+						(await historyMoves(page)).slice(before),
+					],
+					[path(C, "p2"), ["replaceState"]],
+					"one replace",
+				);
+				const history = await page.browser.history();
+				assert.equal(history.index, index, "in place");
+				if (throughC) {
+					const below = new URL(history.urls[index - 1]!);
+					assert.equal(below.pathname + below.search, path(C, "p1"), "C at p1 stays below, for Back");
+				}
+			});
+		}
+	});
+
+	it("focuses the outer pane by a nested tab's press with the nested host's one step", async () => {
+		await paging("anna", async (page, tree) => {
+			const { C } = tree;
+			const path = await besideO(page, tree);
+			const before = (await historyMoves(page)).length;
+			await page.browser.click(`[data-items="${C}"] [data-pane-tab="p2"] [role='tab']`);
+			await at(page, path(C, "p2"));
+			await page.browser.evaluate(TRAVERSALS_SETTLED);
+			assert.deepEqual((await historyMoves(page)).slice(before), ["pushState"], "one push");
+		});
+	});
+});
+
+describe("a nested layout on a phone", { skip: BROWSER_SKIP }, () => {
+	// Astra, ERNDL-1734 round 1 (it held): a swipe and a chip are tab focuses, a press on the pane shown none.
+	it("steps for a swipe and a chip, each one push that Back undoes; a press in the pane shown moves nothing", async () => {
+		await paging(
+			"anna",
+			async (page, { pi, A, C }) => {
+				const path = (pane: string) => `/w/${pi}/${A}/-/${C}~p4-test-app.items/${pane}?view=p4-test-app.tabs`;
+				await recordHistory(page);
+				await page.open(path("p1"));
+				const body = "[data-items] [data-pane-body]";
+				await page.browser.settled(body);
+				const before = (await historyMoves(page)).length;
+				const { x, y, width, height } = await page.browser.box(body);
+				await page.browser.click(body);
+				await page.browser.swipe(x + width * 0.8, y + height / 2, x + width * 0.2, y + height / 2);
+				await at(page, path("p2"));
+				await page.browser.click('[data-items] [data-pane-chip="p1"] [role="tab"]');
+				await at(page, path("p1"));
+				assert.deepEqual((await historyMoves(page)).slice(before), ["pushState", "pushState"]);
+				await page.browser.back();
+				await at(page, path("p2"));
+				await page.browser.back();
+				await at(page, path("p1"));
+			},
+			{ viewport: PHONE },
+		);
 	});
 });

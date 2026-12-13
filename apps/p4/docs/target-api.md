@@ -186,7 +186,7 @@ The contracts' names now (each described in its section):
 | files | `DownloadLasts`, `FileContent`, `FileEntry`, `FileEntryKind`, `FileName`, `FilePath`, `Files`, `FILES_PAGE`, `FILES_TEXT_MAX`, `FILES_UPLOAD_MAX`, `FilesCompleted`, `FilesCursor`, `FilesFound`, `FilesPage`, `FoundEntry`, `messages`, `UPLOADS_FOLDER` |  |  | `BrowseProps`, `FileLink`, `FilePane`, `FilePicker`, `FilePlace`, `FilePreview`, `FilesPane`, `FileViewer`, `fileViewer`, `FileViewerProps`, `FileViewers`, `FolderBrowse`, `FolderPicker`, `PickerProps`, `ViewedFile`, `ViewerStatus` |
 | harness | `conversationId`, `ConversationKey`, `conversationKey`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `InputAuthor`, `inputAuthor`, `inputDraft`, `inputMentions`, `Location`, `messages`, `ModelChoice`, `PlacedMention`, `saidParts`, `SentMention`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist` |  | `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `ThingHarness`, `thingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` |  |
 | home | `HomeApp`, `messages` |  |  |  |
-| layout |  |  |  | `activatePane`, `closePanes`, `groupOf`, `groupsOf`, `keepPanes`, `messages`, `openPane`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `paneTree`, `parsePaneTree`, `splitPane`, `startPaneDrag`, `StoredGrid`, `useStoredGrid` |
+| layout |  |  |  | `activatePane`, `closePanes`, `groupOf`, `groupsOf`, `keepPanes`, `messages`, `openPane`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `paneTree`, `parsePaneTree`, `splitPane`, `startPaneDrag`, `StoredGrid`, `useStoredGrid` |
 | login-import | `messages` |  |  | `ImportLogins` |
 | mcp | `McpServerId`, `McpServerInput`, `McpServerKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpTransport`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
 | mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `ChipProps`, `ChipTooltipProps`, `Found`, `MentionChip`, `MentionGroup`, `MentionOutcome`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `PathRead`, `PathReaderProps`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
@@ -5261,8 +5261,10 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     of an entry whose plugin went stays stored, not shown, and shows again when its plugin is back. `~side` or
     `~thing` on a focus that isn't a session falls back to the main area in place.
   - **History:** on a desktop focusing a view (its tab, a toggle, an open with the focus, an entry's `go`) is
-    a step; an entry's `replace` and closing a view (its ×, its menu, its toggle) replace (the focus to its neighbour,
-    else the transcript); the agent's open, drags, splits and resizes move no history. On a phone, from the
+    a step, a press inside a view a replace (the focus moved in place: a press on a card that opens a thing is one
+    step, and where the entry below shows the area so focused already the page goes back to it); an entry's `replace`
+    and closing a view (its ×, its menu, its toggle) replace (the focus to its neighbour, else the transcript); the
+    agent's open, drags, splits and resizes move no history. On a phone, from the
     transcript to a view or back is a step, from one view to another a replace (an entry's `go` too), so Back from any
     view lands on Chat; × on the shown chip replaces with Chat.
   - **Stored per person, device, session and conversation** (`useStoredGrid`, key `pi.coding.session:<session>`
@@ -6056,17 +6058,18 @@ address, desktop and phone alike:
 | Action | History |
 |---|---|
 | open or focus a tab, switch View/Settings, the view or the app, navigate inside an app, Go to, a phone chip switch | a step |
+| focus a pane by a press inside it (its header or body; `PaneLayout`'s `onFocus` with `by: "press"`) | no step: replaced, so a press that opens something is one step; a press in the focused pane moves nothing |
 | follow a link to a target, or `open` it (`useLinks`) | a step: its arrival address, replaced in place by the full address once its `Locate` answers (the full address at once where its workspace is on the shown path); denied, "Not available" at the arrival address, Back returning; Back during the read leaves the page where Back went |
 | `useLinks().replace` | no step: replaced (the arrival address, then the full one, both in place) |
 | open a thing beside the transcript (it takes the focus) | a step |
-| a view of a session's area in the coding app: open or focus it, an entry's `go` | a desktop's step; on a phone a step from or to the transcript, a replace between two views (section 20, "The session's area") |
+| a view of a session's area in the coding app: open or focus it, an entry's `go` | a desktop's step (a press inside it: a replace); on a phone a step from or to the transcript, a replace between two views (section 20, "The session's area") |
 | the agent's open of a view in a session's area (`focus: false`) | nothing |
 | close a view of a session's area | a replace (the focus to its neighbour, else the transcript; on a phone the transcript) |
 | close a tab or a pane (the focus goes to the next, else the host's start) | no step: replaced |
 | write what draws into an address lacking it (`?app=` or `?view=`), fall back from a malformed piece | no step: replaced |
 | pick an app from the switcher or a tile (`?app=`), or Home | a step; moves from there stay in that app until one reaches a workspace opening with another |
 | navigate to the address shown (a row of the place one is on, a link to the screen under a sheet) | no step: the entry renewed in place (a new screen, as a link to the page shown reloads it in a browser), or an open stack of sheets closes, back to the entry under it |
-| a replace that would give the entry the address of the one below it (a view closed, a page gone up) | the replace, then back to the entry below: no two entries in a row show one screen |
+| a replace that would give the entry the address of the one below it (a view closed, a page gone up, a press focusing a pane) | the replace, then back to the entry below, so Back always moves. The limit: the entry it replaced stays ahead, so one later Forward lands on the screen already shown (no two entries in a row show one screen, but for that one) |
 | a target shown at an address turns unreadable (deleted, archived, access lost) | no step: replaced by the nearest place above it the reader sees, its `?app=` kept |
 | open tree nodes, drag, resize, collapse the tree | nothing |
 | open a Settings face in the coding app (`~settings`) | a step |
@@ -6212,7 +6215,14 @@ absorbs a hosted view's panes, and a drag stays within its own grid (drop target
 group has a band of tabs along its top, a group of one pane its one tab too, also a pane alone in its layout that can't
 close; groups are set apart by hairlines. A tab is the pane's icon (`Pane`'s `icon`, if it has one), its title and its ×
 where it closes; the tab in use has the content's tone and runs into it, and reads at full strength only in the group
-holding the focused pane (no other mark of the focus). A pane has a
+holding the focused pane (no other mark of the focus). The person focuses a pane by its tab (on a phone its chip or a
+swipe to it) or by a press inside it, its header or its body (a grid nested in it included); the grid tells its host
+which (`onFocus(pane, { by: "tab" | "press" })`): a tab is a history step (the host pushes its address), a press moves
+the focus in place (the host replaces it), so a press inside a pane that then opens something is one step, and a press
+in the focused pane tells nothing. A press in a grid nested in a pane focuses from the inside out: the inner grid tells
+its host first, then the outer one, so the outer host replaces once, with the piece the inner pane has then; a nested
+grid's tabs and dividers are its own (a nested tab's click focuses through its host's step, a nested drag or resize
+moves nothing). A pane has a
 header row (`Pane.header`) and may be new to the person (`Pane.unseen`: a dot on its tab or chip); tabs close by ×,
 middle click, a tab's context menu or the band's ⋯ (the tab in use: Close, and with more tabs Close others, to the
 right, all); an overflowing band shows "+n"; a host may accept drops from outside (`onExternalDrop`, a typed payload: a

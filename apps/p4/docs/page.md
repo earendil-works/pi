@@ -446,10 +446,13 @@ const sheet = useSheet();
   its link row staying for a host that gives `null`.
 - Steps: opening or focusing a tab, switching view or app, the first sheet, a link or `open` to a target (its arrival
   address replaced in place by the full one: one step, Back one step). Replaced: closing a tab or pane,
-  `links.replace`. No step:
+  `links.replace`, a press inside a pane focusing it (`PaneLayout`'s `onFocus` with `by: "press"`: the host replaces,
+  so a press that opens something is one step). No step:
   a navigation to the address shown (the entry renewed in place, a new screen; an open sheet closes instead). A
-  replace that would repeat the entry below goes back to it, so no two entries in a row show one screen; a place gone
-  while shown is replaced by the nearest place above. Full table: target-api §21 "Back, reload, links".
+  replace that would repeat the entry below goes back to it (a press focusing a pane, a view closed), so Back always
+  moves. The limit: the entry it replaced stays ahead, so one later Forward lands on the screen already shown (no two
+  entries in a row show one screen, but for that one). A place gone while shown is replaced by the nearest place
+  above. Full table: target-api §21 "Back, reload, links".
 
 ## The address and links
 
