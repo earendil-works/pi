@@ -1660,7 +1660,7 @@ asking the same list shares one.
 // rc-team/team-board.tsx
 import { ButtonLink, IconButton, Stack, Text } from "@earendil-works/elanor-react";
 import { compareNames, type ThingListRow } from "@earendil-works/p4/v1";
-import { NotesKind, NotesView } from "@earendil-works/p4/v1/notes";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
   SettingsIcon,
   useLinks,
@@ -1705,7 +1705,7 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
             <Notebook
               key={row.thing}
               row={row}
-              href={links.href({ kind: "thing", workspace, thing: row.thing }, { kind: "view", view: NotesView })}
+              href={links.href({ kind: "thing", workspace, thing: row.thing })}
             />
           ))}
         </div>
@@ -1731,9 +1731,10 @@ const Notebook = memo(function Notebook({ row, href }: { readonly row: ThingList
   `<FromLabel from={row.from} />` (`null`: set here).
 - `kind` takes a kind or an interface token; the hook sends its name.
 - The answer is one object per change of the list (page.md, "Identity"): the sort above runs once per list.
-- Each notebook is a link (`useLinks().href(target, { kind: "view", view })`): its address names the target's ids and
-  the view, reads nothing while the list renders, and opens in a new tab or copies as any link does; the page finds the
-  path on arrival. The gear is a move (`useLinks().open(target, { kind: "settings" })`).
+- Each notebook is a link (`useLinks().href(target)`): its address names the target's ids, reads nothing while the
+  list renders, and opens in a new tab or copies as any link does; the page finds the path on arrival. Inside an app
+  it stays in that app (the hub shows the notebook's view there); a `{ kind: "view", view }` destination would name
+  the view outright and leave the app. The gear is a move (`useLinks().open(target, { kind: "settings" })`).
 
 See: target [§14](target-api.md#14-lists-finding-things).
 

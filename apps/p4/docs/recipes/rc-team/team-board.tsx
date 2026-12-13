@@ -1,9 +1,9 @@
-// The team's own view (`acme.team.board`): its notebooks (whole, live), each a link to its notes view, a new one by
-// sheet, Invite and the team's Settings (a move through the view host: the face of the place, Back returns); the
-// grid's columns follow the pane's width (a container query).
+// The team's own view (`acme.team.board`): its notebooks (whole, live), each a link to it (in the app drawing the
+// board, if any), a new one by sheet, Invite and the team's Settings (a move through the view host: the face of the
+// place, Back returns); the grid's columns follow the pane's width (a container query).
 import { ButtonLink, IconButton, Stack, Text } from "@earendil-works/elanor-react";
 import { compareNames, type ThingListRow } from "@earendil-works/p4/v1";
-import { NotesKind, NotesView } from "@earendil-works/p4/v1/notes";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
 	SettingsIcon,
 	useLinks,
@@ -49,10 +49,7 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
 						<Notebook
 							key={row.thing}
 							row={row}
-							href={links.href(
-								{ kind: "thing", workspace, thing: row.thing },
-								{ kind: "view", view: NotesView },
-							)}
+							href={links.href({ kind: "thing", workspace, thing: row.thing })}
 						/>
 					))}
 				</div>
