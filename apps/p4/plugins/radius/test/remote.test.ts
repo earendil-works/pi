@@ -1,6 +1,6 @@
-// This Pi's registration with Radius (`remote.ts`) on p4's real server, signed in through the real plugin to a fake
+// This Pi's remote access through Radius (`remote.ts`) on p4's real server, connected through the real plugin to a fake
 // relay (`remote-world.ts`): the switch is off until an owner turns it on (an Admin who is no owner may not); on, the
-// Pi connects as a v5 host with its name, the bridge and `replace=1`, and the Radius thing shows it connected with the
+// Pi connects as a v5 host with its name, the bridge and `replace=1`, and the Radius thing shows it online with the
 // Pi's page in the shell; turned off or signed out, the link closes. One server id is kept across reconnects, a restart
 // and a reload of the plugin, a new one made for another account; each connect has a fresh bearer.
 
@@ -10,10 +10,10 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { ServerCommands, Things } from "@earendil-works/p4/v1/server";
 import { person, within } from "@earendil-works/p4/v1/testing";
+import { ORGANIZATION, signInRadius } from "../../../test/radius-stand-in.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
 import { SHELL } from "./fake-relay.ts";
-import { ORGANIZATION, signInRadius } from "./oauth-stand-in.ts";
 import { type RemoteWorld, remoteWorld, serverOf } from "./remote-world.ts";
 
 let w: RemoteWorld;
@@ -27,17 +27,17 @@ afterEach(() => w?.close());
 describe("the registration's switch", () => {
 	it("is off until an owner turns it on; then the Pi connects as a v5 host with its name, the bridge and replace=1", async () => {
 		assert.equal(await w.managing(async (account) => account.remote.value), false, "the switch reads off at first");
-		assert.deepEqual(await w.linkUntil(() => true, "the link"), { status: "off" });
+		assert.deepEqual(await w.statusUntil(() => true, "the status"), { status: "off" });
 		assert.equal(w.relay.attempts.length, 0, "no connect while off");
-		await w.connected();
+		await w.online();
 		const first = await w.relay.attempt(0);
 		assert.equal(first.protocols, "pi-server.host.v5");
 		assert.equal(first.url.searchParams.get("bridge"), "pi-host");
 		assert.equal(first.url.searchParams.get("replace"), "1");
 		assert.equal(first.url.searchParams.get("name"), hostname());
 		assert.ok(w.relay.oauth.valid.has(first.bearer), "the sign-in's bearer");
-		const link = await w.linkUntil((now) => now.status === "connected", "connected");
-		assert.deepEqual(link, { status: "connected", url: `${SHELL}/pi/${ORGANIZATION}/${serverOf(first.url)}` });
+		const status = await w.statusUntil((now) => now.status === "online", "online");
+		assert.deepEqual(status, { status: "online", url: `${SHELL}/pi/${ORGANIZATION}/${serverOf(first.url)}` });
 		await w.relay.ping();
 	});
 
@@ -54,22 +54,22 @@ describe("the registration's switch", () => {
 	});
 
 	it("closes the link when turned off, and when the Pi signs out", async () => {
-		await w.connected();
+		await w.online();
 		const closed = w.relay.hostClosed();
 		await w.setRemote(false);
 		await closed;
-		await w.linkUntil((link) => link.status === "off", "off");
-		await w.connected();
+		await w.statusUntil((now) => now.status === "off", "off");
+		await w.online();
 		const again = w.relay.hostClosed();
 		await (await w.t.host.registry(ServerCommands, context)).value.get("radius-logout")?.run(context);
 		await again;
-		await w.linkUntil((link) => link.status === "off", "off once signed out");
+		await w.statusUntil((now) => now.status === "off", "off once signed out");
 	});
 });
 
 describe("the registration", () => {
 	it("keeps one server id across reconnects and a restart, and makes a new one for another account", async () => {
-		await w.connected();
+		await w.online();
 		const first = serverOf((await w.relay.attempt(0)).url);
 		w.relay.drop();
 		assert.equal(serverOf((await w.relay.attempt(1)).url), first, "a reconnect");
@@ -90,11 +90,11 @@ describe("the registration", () => {
 	});
 
 	it("connects with a fresh bearer each time", async () => {
-		// A sign-in whose access token is stale half a second after it came: each connect refreshes it.
+		// A login whose access token is stale half a second after it came: each connect refreshes it.
 		await (await w.t.host.registry(ServerCommands, context)).value.get("radius-logout")?.run(context);
 		w.relay.oauth.expiresIn = 1;
 		await signInRadius(w.t.host, context);
-		await w.connected();
+		await w.online();
 		const first = (await w.relay.attempt(w.relay.attempts.length - 1)).bearer;
 		const from = w.relay.attempts.length;
 		w.relay.drop();
@@ -123,7 +123,7 @@ describe("a reload of the Radius plugin", () => {
 			assert.equal(serverOf(next.url), serverOf(first.url));
 			await w.relay.connected();
 			await w.managing(
-				(account, ctx) => until(account.link, (link) => link.status === "connected", within("connected", ctx)),
+				(account, ctx) => until(account.remoteStatus, (now) => now.status === "online", within("online", ctx)),
 				undefined,
 				e.t,
 			);

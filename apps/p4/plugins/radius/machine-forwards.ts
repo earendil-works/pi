@@ -5,7 +5,7 @@
 // it: anyone else's (another Pi's, one made by hand) show with no opener. One forward per port: opening a port already
 // forwarded changes that forward (its tag kept). The addresses are the agent's (`url`, `publicUrl`). A machine's
 // forwards are asked when the first follower attaches, after each write this Pi makes, and again whenever the keeper's
-// view of the machines or the sign-in changes; nothing else is polled, so a change made on the machine by another Pi
+// view of the machines or the Pi's sign-in to Radius changes; nothing else is polled, so a change made on the machine by another Pi
 // shows at those moments. Signed out or offline, the machine can't forward and lists nothing.
 
 import {
@@ -37,10 +37,10 @@ import { type ForwardCarrier, ForwardCarriers, type ForwardOpen } from "@earendi
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { RadiusMachine } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { open } from "./oauth.ts";
 import { problemOf, radiusError, SIGNED_OUT_FIX } from "./problems.ts";
+import { open } from "./radius-api.ts";
 
-/** What the carrier works with: the keeper and the sign-in now, a machine's connection, this Pi's id. */
+/** What the carrier works with: the keeper and the Radius access now, a machine's connection, this Pi's id. */
 export type MachineForwardsParts = {
 	keep(): MachineKeep;
 	access(): RadiusAccessValue | undefined;
@@ -52,8 +52,8 @@ export type MachineForwardsParts = {
 
 /**
  * Contributes the Radius machines' carrier from `object` (its own, for the plugin's life), each machine's connection
- * from `connections` (the connector's); the keeper's view of the machines or the sign-in changing asks every followed
- * machine again.
+ * from `connections` (the connector's); the keeper's view of the machines or the Radius access changing asks every
+ * followed machine again.
  */
 export function serveMachineForwards(
 	object: StoreSelf<P4Principal>,
@@ -89,7 +89,7 @@ export function serveMachineForwards(
 	});
 }
 
-/** The carrier, and how its owner tells it the machines or the sign-in changed (every followed machine asked again). */
+/** The carrier, and how its owner tells it the machines or the connection changed (each followed one asked anew). */
 export type MachineForwardsCarrier = { readonly carrier: ForwardCarrier; refresh(context: Context): Promise<void> };
 
 /** A followed machine: its forwards as last asked, its followers, and its first ask. */
@@ -247,8 +247,8 @@ function changes(request: ForwardOpen): Record<string, unknown> {
 }
 
 /**
- * Machine `machine`'s agent, ready for forward requests: its connection through the keeper (refused while signed out,
- * offline, or for an agent without the `forwards` feature).
+ * Machine `machine`'s agent, ready for forward requests: its connection through the keeper (refused while not
+ * connected, offline, or for an agent without the `forwards` feature).
  */
 async function agentOf(parts: MachineForwardsParts, machine: MachineId, context: Context): Promise<Connection> {
 	if (parts.access() === undefined) throw radiusError(messages.message("forwardsSignedOut"), SIGNED_OUT_FIX);

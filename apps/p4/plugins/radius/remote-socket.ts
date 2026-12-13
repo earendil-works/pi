@@ -92,7 +92,7 @@ export function socketChannel(open: SocketOpen, sink: ChannelSink, context: Cont
 					pipe(channel, loopback, []);
 				});
 			},
-			// Signed out or refused meanwhile: the link ends with it.
+			// Disconnected or refused meanwhile: the link ends with it.
 			() => end(1011, "", 1011),
 		);
 	});

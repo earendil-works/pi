@@ -1,14 +1,14 @@
 // The sync of the owner's machines at Radius into Pi (`RadiusSync`, server code of this plugin only). While the Pi is
-// signed in it lists the owner's machines at Radius (at each sign-in, about once a minute, and right after an
+// connected it lists the owner's machines at Radius (at each connect, about once a minute, and right after an
 // enrollment or a removal), keeping the last listing for the Radius thing's Settings; while the sync is on (it is
 // until an owner turns it off) it also makes a Radius machine in Pi for a machine new at Radius (by the owner, named as
 // Radius names it), deletes the thing of a machine gone from Radius, and renames the thing of a machine renamed at
 // Radius unless it was renamed in Pi since. What it knows of each machine is kept, by Radius server id: the
-// organization it was listed in (a sign-in to another one touches none of the first one's), its name at Radius as last
-// synced (what tells a rename in Pi), and where it is in Pi: made (its thing), going (its thing being deleted), or
+// organization it was listed in (a connection to another one touches none of the first one's), its name at Radius as
+// last synced (what tells a rename in Pi), and where it is in Pi: made (its thing), going (its thing being deleted), or
 // deleted by hand (made again only when an owner adds it back). A machine's thing is made under its Radius server id as
 // the key, so one made again (back in the listing, added back) has the same id and sessions working on it keep their
-// location. Signed out, or with the sync off, nothing in Pi changes. Passes and adds run one after another.
+// location. Not connected, or with the sync off, nothing in Pi changes. Passes and adds run one after another.
 
 import {
 	bool,
@@ -90,7 +90,7 @@ const Synced = radiusPlugin.document("sync", {
 	checkpointWhen: () => true,
 });
 
-/** Radius's last listing: none (signed out, or not listed yet), the machines of an organization, or why it failed. */
+/** Radius's last listing: none (not connected, or not listed yet), an organization's machines, or why it failed. */
 type Listing =
 	| { readonly kind: "none" }
 	| { readonly kind: "listed"; readonly organization: string; readonly machines: readonly ListedMachine[] }
@@ -116,7 +116,8 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 			things: self.get(Things, {}),
 		});
 		self.onLive((ctx) => sync.run(ctx));
-		// A sign-in, a sign-out or a sign-in to another account: a pass now. The first value is the one the first pass reads.
+		// A sign-in, a sign-out or a sign-in to another account: a pass now. The first value is the one the first
+		// pass reads.
 		let seen: { readonly access: RadiusAccessValue | undefined } | undefined;
 		self.on(access, ({ value }) => {
 			if (seen !== undefined && seen.access !== value) void sync.wake().catch(() => {});

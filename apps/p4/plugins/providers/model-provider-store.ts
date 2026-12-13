@@ -439,6 +439,12 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						} catch (error) {
 							reportError(`providers: model provider ${provider}: its request auth failed`, nameOf(error), ctx);
 							if (authorization.needsSignIn) throw needsSignIn(provider);
+							// pi-ai's OAuth refusal outside a refresh (its `toAuth` refusing a credential, one of another
+							// Radius gateway, say) needs a sign-in again as a failed refresh does, while the row still
+							// selects that credential (a sign-in again meanwhile is not cooled).
+							if (isOAuthRefusal(error) && (await settle(provider, row.token, { failedAt: epochNow() }, ctx))) {
+								throw needsSignIn(provider);
+							}
 							throw new PluginError(
 								providersPlugin.id("auth-failed"),
 								`providers: model provider ${provider}: its request auth failed`,
@@ -619,6 +625,16 @@ function rotatedModels(
 /** Whether a model provider needed sign-in a moment ago: refuse it at once during the cooldown. */
 function cooling(failedAt: EpochMs): boolean {
 	return failedAt > 0 && Date.now() - failedAt < RETRY_AFTER_MS;
+}
+
+/** Whether `error`, what pi-ai's `getAuth` threw, is its OAuth refusal (`ModelsError` code `oauth`). */
+function isOAuthRefusal(error: unknown): boolean {
+	try {
+		return error instanceof ModelsError && error.code === "oauth";
+	} catch {
+		// A value whose field throws: no refusal.
+		return false;
+	}
 }
 
 /** The error of a model provider that needs a sign-in again: a fixed text, never the provider's. */

@@ -107,7 +107,7 @@ first apply; a release records none, its code changes by an upgrade).
   `apply` and the owner's `ControlPlugins`); `things` (the things layer's pages and components: Settings, Share, the
   add, invite, manage and move dialogs, the person and group pages); `sign-in` (sign-ins by token, never a
   cookie, the owner link and the invite page); `auth` (external sign-in flows, attempts and their form, browser
-  returns); `harness` (the agent's runtime on a session's worker: Durable with the
+  returns caught on Pi's own callback); `harness` (the agent's runtime on a session's worker: Durable with the
   kinds' parts and tools, `thingHarness` and `thingTools`, and the agents' things tools);
   `sessions` (the session workspace kind and its agent thing); `transcript` (a conversation, and on the page the
   transcript and the composer, with its parts: buttons, completions and how files attach; the conversation's drop
@@ -133,9 +133,10 @@ first apply; a release records none, its code changes by an upgrade).
   `.pi/mcp.json`, run as programs where the agents work, by two switches, one seeded in Pi; a session's Settings lists
   them with their status, and the entries not loaded with why; for both, a server whose tools are still coming is
   listed as connecting, and a script's call to one waits for it); `radius`
-  (the Pi's one Radius sign-in on the Radius thing in Pi, `RadiusAccess`; the Radius machines, synced from the owner's
-  machines at Radius; the Radius model provider and Radius's MCP server, each kept in Pi while signed in unless
-  switched off; this Pi registered with Radius and opened through it by its owner, once switched on; the forward
+  (the Pi's one sign-in to Radius, Settings → Radius, a pointer at a Radius account (a `pi.providers.radius` model
+  provider, signed in by browser or device code), `RadiusAccess`; the Radius machines, synced from the owner's machines
+  at Radius; Radius's MCP server, kept in Pi while signed in unless switched off; remote access, this Pi opened through
+  Radius by its owner, once switched on; the forward
   carriers of This device, its forwards kept in the plugin's store and carried on that link, and of the Radius
   machines); `ports` (port forwards: a program on a port of a machine reached at an address of its own, private to the
   owner or public; the carriers registry by machine kind, which knows no relay); `providers`

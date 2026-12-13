@@ -1,5 +1,5 @@
 // Radius's MCP server the plugin keeps in Pi (`mcp-sync.ts`), on a real server against a stand-in Radius, signed in
-// through the real plugin: one is made at sign-in with the switch on (named "radius", by the plugin, at the gateway's
+// through the real plugin: one is made at a sign-in with the switch on (named "radius", by the plugin, at the gateway's
 // `/mcp`, signed in through the plugin's source), none with it off; turning it off deletes it and on makes it again
 // under the same id;
 // deleted by hand it stays deleted and the switch reads off; signed out it stays; nobody else makes a server with the

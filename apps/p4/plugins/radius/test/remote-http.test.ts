@@ -18,7 +18,7 @@ afterEach(() => w?.close());
 
 describe("the HTTP channels", () => {
 	it("answers the owner's / with the page, framable by the shell only, without cookies", async () => {
-		await w.connected();
+		await w.online();
 		const answer = await w.relay.http({
 			method: "GET",
 			path: "/",
@@ -39,7 +39,7 @@ describe("the HTTP channels", () => {
 	});
 
 	it("frames the page for no other shell than the expected one", async () => {
-		await w.connected();
+		await w.online();
 		const answer = await w.relay.http({
 			method: "GET",
 			path: "/",
@@ -53,7 +53,7 @@ describe("the HTTP channels", () => {
 	});
 
 	it("passes the body on, and neither the cookie nor the browser's forwarded headers or marks", async () => {
-		await w.connected();
+		await w.online();
 		const answer = await w.relay.http({
 			method: "POST",
 			path: "/_test/echo",
@@ -78,7 +78,7 @@ describe("the HTTP channels", () => {
 	});
 
 	it("sends bodies larger than the window both ways within the credit, never more unacknowledged", async () => {
-		await w.connected();
+		await w.online();
 		const body = Buffer.alloc(300 * 1024, 97);
 		const echoed = await w.relay.http(
 			{
@@ -100,7 +100,7 @@ describe("the HTTP channels", () => {
 	});
 
 	it("fails only the channel whose head the relay would refuse", async () => {
-		await w.connected();
+		await w.online();
 		const answer = await w.relay.http({ method: "GET", path: "/_test/headers" });
 		assert.deepEqual(answer.kind === "closed" && answer.code, 1011, "only that channel fails");
 		await w.relay.ping();

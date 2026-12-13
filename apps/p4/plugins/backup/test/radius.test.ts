@@ -16,7 +16,12 @@ const ORGANIZATION = "org_one";
 
 /** The owner's Radius access to `organization`. */
 function access(organization: string): RadiusAccessValue {
-	return { gateway: "https://radius.example", organization, token: async () => "radius-token" };
+	return {
+		gateway: "https://radius.example",
+		principal: "principal-1",
+		organization,
+		token: async () => "radius-token",
+	};
 }
 
 /** The type with `now` as this Pi's access. */

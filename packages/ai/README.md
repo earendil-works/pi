@@ -1902,6 +1902,7 @@ await models.login('anthropic', 'oauth', {
   prompt: async (p) => {
     // p.type: 'text' | 'secret' | 'select' | 'manual_code'
     // manual_code prompts race a local callback server; p.signal aborts them when the server wins
+    // a select may name a default option (p.default) an app can pick without asking
     return await askUser(p.message);
   },
   notify: (event) => {
@@ -1922,6 +1923,19 @@ await models.complete(model, context);
 
 // Logout
 await models.logout('anthropic');
+```
+
+Browser sign-ins send the browser back to a loopback callback server the flow starts on this machine. An app whose browser cannot reach it, for example a web app serving a remote machine, can catch the redirect itself with the optional `catchRedirect` member of the interaction. The flow calls it with the addresses its provider accepts (`accepts`: `exact`, `loopback` or `any`), the `state` the redirect will carry, and a `signal` that aborts once the flow no longer waits. The app answers the address to send the browser back to and a `wait()` that resolves with the full address the browser reached, or `undefined` when it cannot catch this request; the flow then listens itself. Pasting the redirect URL into the `manual_code` prompt works either way. Radius uses it so far; the other flows listen themselves.
+
+```typescript
+await models.login('radius', 'oauth', {
+  prompt, notify,
+  catchRedirect: async ({ accepts, state, signal }) => {
+    if (accepts.type === 'exact' || !state) return undefined; // this app cannot serve that address
+    const uri = `${myAppOrigin}/oauth/callback`;           // e.g. http://127.0.0.1:8080/oauth/callback
+    return { uri, wait: () => myCallbackRoute.next(state, signal) }; // resolves with the full callback URL
+  },
+});
 ```
 
 The Google AI Ultra plan provider is not part of `builtinProviders()`. Google approves each app's OAuth client separately and does not allow apps to share one, so pi-ai ships none. Register a `Desktop app` client in your own Google Cloud project, have Google approve it, and add the provider with it. Google also identifies apps by `User-Agent` (`<app>/<version>`), so set your app's identity (see [Client identity](#client-identity)):
