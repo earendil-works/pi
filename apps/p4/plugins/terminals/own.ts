@@ -20,11 +20,12 @@ import {
 	SessionId,
 	type Static,
 	str,
+	TypedPath,
 	union,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";
-import { Location } from "@earendil-works/p4/v1/harness";
+import { Location, LocationInput } from "@earendil-works/p4/v1/harness";
 import { TerminalId } from "./contract.ts";
 import { terminalsPlugin } from "./plugin.ts";
 
@@ -88,7 +89,7 @@ export const TerminalScreenOrder = ordered(TerminalScreen, { key: ["terminal"] }
  * Where a person opens a terminal elsewhere than a conversation works: a machine, and a folder on it (the machine's
  * home folder when left out).
  */
-export const TerminalPlace = obj({ machine: MachineId, folder: opt(FolderPath) });
+export const TerminalPlace = obj({ machine: MachineId, folder: opt(TypedPath) });
 
 /** Where a person opens a terminal (see `TerminalPlace`). */
 export type TerminalPlace = Static<typeof TerminalPlace>;
@@ -250,7 +251,7 @@ export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
 		open: method(
 			obj({
 				key: CallKey,
-				location: Location,
+				location: LocationInput,
 				name: opt(TerminalName),
 				command: opt(str({ max: 64 * 1024 })),
 				wait: opt(TerminalWait),

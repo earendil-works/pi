@@ -14,14 +14,7 @@
 // first attempt fails: it is `starting` no longer, its tools are not coming. Calls go to the program while it is
 // connected; one during a connect waits for its end.
 
-import {
-	awaitWithContext,
-	type Context,
-	type FolderPath,
-	invalid,
-	type Problem,
-	withCancel,
-} from "@earendil-works/p4/v1";
+import { awaitWithContext, type Context, invalid, type Problem, withCancel } from "@earendil-works/p4/v1";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import {
 	type ExecutionEnv,
@@ -239,7 +232,7 @@ export class FileServerRun {
 		const folder = await at.absolutePath(cwd, context);
 		if (!folder.ok) throw folder.error;
 		// A full path on the machine, as its environment resolved it, in its system's spelling (`FolderPath`).
-		const there = await harness.env({ machine: this.#location.machine, folder: folder.value as FolderPath }, context);
+		const there = await harness.env({ machine: this.#location.machine, folder: folder.value }, context);
 		if (there === undefined) throw new NoMachine();
 		return there;
 	}

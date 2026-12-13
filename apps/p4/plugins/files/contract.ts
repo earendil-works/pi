@@ -148,10 +148,12 @@ export const FilesFound = obj({
 export type FilesFound = Static<typeof FilesFound>;
 
 /**
- * What a completion found in a folder: its best entries by name (dotted ones last unless the start typed is dotted,
- * then folders first, then by rank; a link as a file), and whether a bound cut the folder's read (`partial`).
+ * What a completion found in a folder: the folder as the machine spells it (placed: what the entries' paths start
+ * with), its best entries by name (dotted ones last unless the start typed is dotted, then folders first, then by rank;
+ * a link as a file), and whether a bound cut the folder's read (`partial`).
  */
 export const FilesCompleted = obj({
+	folder: FolderPath,
 	entries: arr(obj({ name: str(), kind: oneOf("file", "directory") })),
 	partial: bool(),
 });
@@ -182,8 +184,8 @@ export const FILES_PAGE = 200;
  */
 export const Files = filesPlugin.remote("files", {
 	// 2: `search`; 3: `complete`; 4: `page`; 5: `attach`; 6: `home` followed state (no method), a folder's entries a
-	// `FolderListing` of its own; 7: paths in either system's spelling (`FilePath`: a Windows one too). An older holder
-	// gets `contract_mismatch` (a page from before reloads).
+	// `FolderListing` of its own; 7: paths in either system's spelling (`FilePath`: a Windows one too), `folder`,
+	// `complete`'s placed folder. An older holder gets `contract_mismatch` (a page from before reloads).
 	version: 7,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
@@ -196,6 +198,11 @@ export const Files = filesPlugin.remote("files", {
 	methods: {
 		/** Reads the machine's home folder again (a Retry after a failure). */
 		refresh: method(obj({})),
+		/**
+		 * Folder `path` placed: as the machine spells it, links resolved (`placedFolder`), what a page stores as a
+		 * location's folder (a picked one); refused when it is missing or no folder.
+		 */
+		folder: method(obj({ path: FilePath }), FolderPath),
 		/** What `path` names, resolved through links (never `symlink`): a one-off probe (a link's target, a place). */
 		info: method(obj({ path: FilePath }), FileEntry),
 		/**

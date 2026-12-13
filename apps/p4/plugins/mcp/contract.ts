@@ -24,6 +24,7 @@ import {
 	Problem,
 	type Static,
 	str,
+	TypedPath,
 	union,
 	unknown,
 	viewer,
@@ -46,7 +47,8 @@ const Argument = str({ max: 4096, pattern: "^[^\\x00]*$" });
 
 /**
  * How Pi's server reaches an MCP server: over HTTP at `url` (Streamable HTTP), or by starting `command` with `args` on
- * This device in `folder` (its home folder without one), speaking over the program's input and output (`stdio`).
+ * This device in `folder` (its home folder without one; placed: This device's spelling), speaking over the program's
+ * input and output (`stdio`). As stored and answered; a request names it as `McpTransportInput`.
  */
 export const McpTransport = union([
 	obj({ kind: lit("http"), url: McpUrl }),
@@ -55,6 +57,15 @@ export const McpTransport = union([
 
 /** How Pi's server reaches an MCP server (see `McpTransport`). */
 export type McpTransport = Static<typeof McpTransport>;
+
+/** A transport as a request names it (`McpTransport`, a stdio folder as typed: the server places it on This device). */
+export const McpTransportInput = union([
+	obj({ kind: lit("http"), url: McpUrl }),
+	obj({ kind: lit("stdio"), command: Command, args: arr(Argument, { max: 256 }), folder: opt(TypedPath) }),
+]);
+
+/** A transport as a request names it (see `McpTransportInput`). */
+export type McpTransportInput = Static<typeof McpTransportInput>;
 
 /**
  * The connection's status: connecting (with the last problem while it tries again, `null` at first), connected, held
@@ -84,10 +95,10 @@ export const McpToolCall = obj({ tool: str({ min: 1, max: 1024 }), arguments: ma
  * What a make hands over: how the server is reached, and the sign-in source it reaches it with (`source`, a name in
  * `McpSignInSources`: only that source's plugin's server code makes one, at the source's address).
  */
-export const McpServerInput = obj({ transport: McpTransport, source: opt(str({ min: 1, max: 200 })) });
+export const McpServerInput = obj({ transport: McpTransportInput, source: opt(str({ min: 1, max: 200 })) });
 
 /** Version 1's make input: how the server is reached. */
-const McpServerInputV1 = obj({ transport: McpTransport });
+const McpServerInputV1 = obj({ transport: McpTransportInput });
 
 /** What a make hands over (see `McpServerInput`). */
 export type McpServerInput = Static<typeof McpServerInput>;
@@ -102,7 +113,7 @@ const McpServerV1 = mcpPlugin.thing("server", {
 		tools: arr(obj({ name: str(), title: str(), description: str(), inputSchema: unknown() })),
 	},
 	methods: {
-		setTransport: method(obj({ transport: McpTransport }), nul()),
+		setTransport: method(obj({ transport: McpTransportInput }), nul()),
 		reconnect: method(undefined, nul()),
 		call: method(McpToolCall, unknown()),
 	},

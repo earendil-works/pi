@@ -1,6 +1,8 @@
 // This device's folders in its own spelling, end to end on p4's real server and a real worker, on whatever system runs
 // it (`/home/…` here, `C:\Users\…` on Windows, where it is the check that p4 works there): a session that names no
-// folder works in This device's home as the machine spells it; a session made in a folder below it has its agent's
+// folder works in This device's home as the machine spells it; one made at a folder typed another way (`C:/…/sub/` on
+// Windows) works at the folder as the machine spells it, the same `===` folder a move there names; a session made in a
+// folder below it has its agent's
 // tools work there (a relative `read` finds the file); Files at the home lists, reads and completes what is there, every
 // path as the machine spells it.
 
@@ -25,7 +27,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
-import type { Location, ModelChoice } from "@earendil-works/p4/v1/harness";
+import type { LocationInput, ModelChoice } from "@earendil-works/p4/v1/harness";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
@@ -65,7 +67,7 @@ beforeEach(async () => {
 afterEach(() => t?.close(context));
 
 /** Makes a session in Pi as the owner, with `input` (a model, a location), as the start screen's make does. */
-function made(input: { model?: ModelChoice; location?: Location }): Promise<SessionId> {
+function made(input: { model?: ModelChoice; location?: LocationInput }): Promise<SessionId> {
 	return t.host.root(async (ctx) => {
 		const by = { kind: "person", person: owner.person } as const;
 		const session = await makeWorkspace(
@@ -99,6 +101,25 @@ describe("a session on This device", () => {
 			return until(agent.location, (at) => at !== undefined, within("the session's location", ctx));
 		});
 		assert.deepEqual(location, { machine: device, folder: t.home });
+	});
+
+	it("at a folder typed another way works where the machine spells it, the same folder a move there names", async () => {
+		const placed = join(t.home, "WebShop");
+		await mkdir(placed);
+		// Typed as a person or an agent may: on Windows with `/`, another case and a trailing `/` (`C:/…/webshop/`);
+		// elsewhere, where case is the name, with a `.` and a trailing `/`.
+		const typed = SYSTEM === "windows" ? `${t.home.replaceAll("\\", "/")}/webshop/` : `${t.home}/./WebShop/`;
+		const session = await made({ location: { machine: device, folder: typed } });
+		const location = await asOwner(async (ctx) => {
+			const agent = await agentOf(session, ctx);
+			return until(agent.location, (at) => at !== undefined && at !== null, within("the session's location", ctx));
+		});
+		assert.deepEqual(location, { machine: device, folder: placed }, "stored as the machine spells it");
+		const moved = await asOwner(async (ctx) => {
+			const agent = await agentOf(session, ctx);
+			return withTicks(agent, "configure")!.moveLocation({ location: { machine: device, folder: typed } }, ctx);
+		});
+		assert.equal(moved?.folder, location?.folder, "the same folder, `===`");
 	});
 
 	it("made in a folder below the home has its agent's tools work there: a relative read finds the file", async () => {

@@ -137,7 +137,7 @@ describe("one connection per machine", () => {
 		one.release();
 		const device = await reachIn(ids.thing(found, MachineV1));
 		const host = await reachBox();
-		assert.deepEqual(host?.env, { box }, "the box through the box's connector");
+		assert.equal((host?.env as { box?: string } | undefined)?.box, box, "the box through the box's connector");
 		assert.ok(device !== undefined && device !== host, "This device through its own connector");
 		assert.equal(boxes.connects, 1, "the box's connector made only the box's connection");
 	});

@@ -96,6 +96,11 @@ export type SessionsServer = {
 	removed(): SessionId[];
 	/** This device's home (the server option's stand-in), in the test's own folder. */
 	readonly home: FolderPath;
+	/**
+	 * A real folder on This device for a location named `name` (`"/a"`, `"/work/p3"`), made in the test's own folder:
+	 * its full path, as the machine spells it, so a write that places it stores it unchanged.
+	 */
+	folder(name: string): Promise<FolderPath>;
 	/** Makes session `name` below `parent` (Pi by default) as server code with `input`, its `made` run; its id. */
 	session(name: string, input?: object, parent?: WorkspaceId): Promise<SessionId>;
 	/** Session `session`'s agent thing. */
@@ -255,6 +260,11 @@ export async function sessionsServer(
 		newRunner: () => n.world.reload("pi.server", context),
 		removed: () => runners.flatMap((runner) => runner.removed),
 		home,
+		folder: async (name) => {
+			const folder = join(own, "folders", name);
+			await mkdir(folder, { recursive: true });
+			return ids.folder(folder);
+		},
 		session: async (name, input = {}, parent = n.pi) => {
 			const session = sessionOf(
 				await n.things.makeWorkspace(

@@ -207,8 +207,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a tool card's relative path is placed in the session's location",
 		file: `${F}/spot.ts`,
-		find: '[folder, named].join("/")',
-		replace: '["", named].join("/")',
+		find: "resolvedPath(folder, named)",
+		replace: 'resolvedPath("/", named)',
 		tests: PANE,
 		fails: "data-mention-open",
 	},
@@ -354,17 +354,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: Files' home is the machine's home as its host gives it (This device's: the server's `home`)",
 		file: `${F}/files-object.ts`,
-		find: 'return { kind: "found", home: (await placed(at, at.home, context)) as FolderPath };',
-		replace:
-			'return { kind: "found", home: (await placed(at, must(await at.env.absolutePath("~", context)), context)) as FolderPath };',
+		find: 'return { kind: "found", home: await placedDir(at, at.home, context) };',
+		replace: 'return { kind: "found", home: await placedDir(at, must(await at.env.absolutePath("~", context)), context) };',
 		tests: SERVER,
 		fails: "the home is the server's home",
 	},
 	{
 		rule: "ERNDL-1598: the pickers' crumbs start at ~ below the machine's home",
 		file: `${F}/crumbs.tsx`,
-		find: "const below = home !== undefined && (folder === home || ",
-		replace: "const below = false && home !== undefined && (folder === home || ",
+		find: "const inHome = home === undefined || fromHome(folder, home) === undefined ? undefined : pathParts(home);",
+		replace: "const inHome = undefined;",
 		tests: ["plugins/sessions/test/location-picker.test.ts"],
 		fails: "the crumbs from ~",
 	},
@@ -490,7 +489,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-710: a file mention's path has no dot names",
-		file: `${F}/file-mention.ts`,
+		file: "src/api/v1/shared/full-paths.ts",
 		find: "(?!\\\\.\\\\.?(?:/|$))",
 		replace: "",
 		tests: OPEN,
@@ -563,7 +562,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-710: a path in the working folder is said relative",
 		file: `${F}/file-open.ts`,
-		find: "if (working !== undefined && path !== working && inside(working)) return below(working);",
+		find: 'if (working !== undefined && working.length > 0) return working.join("/");',
 		replace: "",
 		tests: OPEN,
 		fails: "src/app.ts said relative",

@@ -41,7 +41,7 @@ describe("the coding plugin's server", () => {
 			);
 		assert.notEqual(refused, "made");
 		for (const kind of [Project.name, SessionWorkspace.name]) {
-			const input = kind === Project.name ? { folder: "/p" } : {};
+			const input = kind === Project.name ? { folder: await s.folder("/p") } : {};
 			await s.n.things.makeWorkspace({ kind, workspace: s.n.pi, name: kind, input, by: BY }, context);
 		}
 		const below = s.n.world.rows("workspaces").filter((row) => row.parent === s.n.pi);

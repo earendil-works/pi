@@ -27,7 +27,7 @@ doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` ste
 A stored column (a `json(...)` cell's schema too) carries no pattern and no bounds: the wire's schemas check what is
 written, so a changed rule there changes nothing stored. The location columns show why: their version 1 kept
 `FolderPath`'s `^/`, so taking a Windows folder (`C:\Users\anna`) needed a version and a `migrate` per table; from
-version 2 they store `{ machine: str<MachineId>(), folder: str<FolderPath>() }` (`plugins/sessions/tables.ts`,
+version 2 they store `{ machine: str<MachineId>(), folder: FolderColumn }` (`plugins/sessions/tables.ts`,
 `StoredLocationOrNull`).
 
 Ids are opaque too: a new id format is no stored-data change. New UUID ids are UUIDv7s (`uuidv7()`, `/v1`), whose

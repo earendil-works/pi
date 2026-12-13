@@ -5,7 +5,7 @@
 // The base declares them, as its principals and the page's address hold them; `/v1` exports this module's names.
 
 import { type Brand, int, str } from "@earendil-works/chord";
-import { FULL_PATH_PATTERN } from "./full-paths.ts";
+import { FULL_PATH_PATTERN, normalPath, PLACED_PATH_PATTERN } from "./full-paths.ts";
 
 /** A workspace's id. Made by the things layer's make (a workspace's line) and the page's address parser. */
 export type WorkspaceId = Brand<string, "workspace">;
@@ -104,11 +104,40 @@ export function epochPlus(at: EpochMs, ms: number): EpochMs {
 export const NO_TIME = 0 as EpochMs;
 
 /**
- * A full folder path on a machine, in its system's spelling (`/home/anna`, `C:\Users\anna`: `full-paths.ts`), checked by
- * its schema at the wire.
+ * A placed folder: a full path on a machine as the machine spells it (`/home/anna`, `C:\Users\anna`), its links
+ * resolved, its case and Unicode form the disk's. Minted only by `placedFolder` (`/v1/server`, through the machine's
+ * environment), so every stored or answered folder is one and two of them name one folder exactly when they are `===`.
+ * Its schema checks the joined spelling (`PLACED_PATH_PATTERN`) at the wire: a tripwire for a path that skipped the
+ * machine. A request takes a `TypedPath`.
  */
 export type FolderPath = Brand<string, "folder">;
-export const FolderPath = str<FolderPath>({ min: 1, max: 4096, pattern: FULL_PATH_PATTERN });
+export const FolderPath = str<FolderPath>({ min: 1, max: 4096, pattern: PLACED_PATH_PATTERN });
+
+/**
+ * A full path as a person, an agent or a program typed it (POSIX's `/…`, Windows' `C:\…`, `c:/…/`, a share's), in a
+ * request: the server places it on its machine (`placedFolder`) before it stores or answers it.
+ */
+export const TypedPath = str({ min: 1, max: 4096, pattern: FULL_PATH_PATTERN });
+
+/** A full path as typed (see `TypedPath`). */
+export type TypedPath = string;
+
+/** `PLACED_PATH_PATTERN`, compiled once. */
+const PLACED = new RegExp(PLACED_PATH_PATTERN);
+
+/**
+ * The placed spelling of a machine's own full path `real` (a realpath it answered), joined; none when it is none. The
+ * one cast to the brand: `placedFolder` (`/v1/server`) mints through it, and the base's home (`src/server.ts`).
+ */
+export function mintedFolder(real: string): FolderPath | undefined {
+	const joined = normalPath(real);
+	if (joined === undefined || !PLACED.test(joined)) return undefined;
+	// The machine's spelling, joined, checked.
+	return joined as FolderPath;
+}
+
+/** A stored column of placed folders: no pattern (a column takes none: `FolderPath`'s is checked at the wire). */
+export const FolderColumn = str<FolderPath>();
 
 /** A sign-in's id: made only by the sign-in plugin's `issue`, read off a token by its parse (`signInOf`). */
 export type SignInId = Brand<string, "signIn">;

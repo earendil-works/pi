@@ -59,7 +59,7 @@ export function serveTerminalTools(host: FacetHost<P4Principal>): void {
 			const running = self.registry(RunningTerminalsRegistry);
 			const agents: Caller = { kind: "agent", session };
 			/** The session's terminal `target` names, the machine rule checked for the agents. */
-			const usable = async (target: WindowTarget, ctx: Ctx): Promise<RunningTerminal> => {
+			const usable = async (target: WindowTarget, ctx: Ctx<P4Principal>): Promise<RunningTerminal> => {
 				const found = targetOf(liveHost(running.value), session, target);
 				await checkUse(things, session, found.row.location.machine, agents, ctx);
 				return found;
@@ -72,7 +72,7 @@ export function serveTerminalTools(host: FacetHost<P4Principal>): void {
 				done: CallResult,
 				from: number | undefined,
 				wait: TerminalWait | undefined,
-				ctx: Ctx,
+				ctx: Ctx<P4Principal>,
 			): Promise<ToolRead> => {
 				const host = liveHost(running.value);
 				const found = host.find(session, done.terminal);
@@ -203,7 +203,7 @@ async function read(
 	running: RunningTerminal,
 	from: number,
 	wait: TerminalWait | undefined,
-	ctx: Ctx,
+	ctx: Ctx<P4Principal>,
 ): Promise<ToolRead> {
 	let waited: ToolRead["waited"];
 	if (wait !== undefined) {

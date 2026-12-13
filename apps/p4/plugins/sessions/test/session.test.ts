@@ -389,10 +389,17 @@ describe("where a session starts (R41)", () => {
 		assert.deepEqual((await rowOf(unusable))?.location, { machine: device, folder: s.home });
 	});
 
-	it("server code: the given location as it is; else the preset if its machine still exists; else This device's home", async () => {
+	it("server code: the given location placed; else the preset if its machine still exists; else This device's home", async () => {
 		const { box, device } = await machines();
-		const given = { machine: ids.thing("elsewhere", MachineV1), folder: ids.folder("/given") };
-		assert.deepEqual((await rowOf(await s.session("Given", { location: given })))?.location, given);
+		const folder = await s.folder("/given");
+		// As server code may type it: the machine places it (its spelling, `.` and the trailing `/` gone).
+		const given = { machine: device, folder: `${folder}/./` };
+		assert.deepEqual((await rowOf(await s.session("Given", { location: given })))?.location, {
+			machine: device,
+			folder,
+		});
+		const elsewhere = { machine: ids.thing("elsewhere", MachineV1), folder };
+		await refused(s.session("Elsewhere", { location: elsewhere }), "invalid", "notHere");
 		const preset = { machine: box, folder: ids.folder("/preset") };
 		await piDefaults({ model: null, location: preset, shared: true, opensWith: null });
 		assert.deepEqual((await rowOf(await s.session("Preset")))?.location, preset);

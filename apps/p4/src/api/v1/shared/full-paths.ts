@@ -5,7 +5,9 @@
 // a drive's root (`C:\`, `C:/`) or a share's (`\\server\share`), names split by `\` or `/`, case ignored; joined with
 // `\`. A path starting with `/` is POSIX's: on Windows it is rooted on the current drive, which only the machine knows,
 // so Files' and the tools' placing decides it there. The address's piece of a path (`pathSegments`) is its names, a
-// Windows path's root first as its own segment (`C:`, `\\server\share`).
+// Windows path's root first as its own segment (`C:`, `\\server\share`). A placed path (`PLACED_PATH_PATTERN`, `FolderPath`'s)
+// is the machine's own spelling, which only the machine gives (`placedFolder`, `/v1/server`): every path p4 stores or
+// compares is one, so two spellings of one folder never meet, and equality is `===`.
 
 /** How a system spells full paths (see the file's head). */
 export type PathRules = {
@@ -50,6 +52,23 @@ export const WINDOWS_PATHS: PathRules = {
  * `/`, a Windows drive's root or a share's.
  */
 export const FULL_PATH_PATTERN = `^(?:/|${WINDOWS_ROOT_PATTERN})`;
+
+/** A POSIX path as its system joins one: `/`, or each name after a `/`, never empty, `.` or `..`. */
+const POSIX_PLACED = "^(?:/|(?:/(?!\\.\\.?(?:/|$))[^/\\x00]+)+)$";
+
+/**
+ * A Windows path as its system joins one: a drive's (`C:`) or a share's (`\\server\share`) root and a `\`, then
+ * names split by `\` alone, never empty, `.` or `..`.
+ */
+const WINDOWS_PLACED =
+	"^(?:[A-Za-z]:|\\\\\\\\[^\\\\/\\x00]+\\\\[^\\\\/\\x00]+)\\\\(?:(?!\\.\\.?(?:\\\\|$))[^\\\\/\\x00]+(?:\\\\(?!\\.\\.?(?:\\\\|$))[^\\\\/\\x00]+)*)?$";
+
+/**
+ * A full path as its system joins one (`pathOf` of its parts: one separator between names, none at the end but a
+ * root's), the spelling of a placed path (`FolderPath`) and of a file mention's: the strict pattern a stored or
+ * answered path checks against, a tripwire for one that skipped the machine.
+ */
+export const PLACED_PATH_PATTERN = `${POSIX_PLACED}|${WINDOWS_PLACED}`;
 
 /** The rules full path `path` follows, by its spelling; none for a path full by neither (a relative one, `~/…`). */
 export function pathRules(path: string): PathRules | undefined {

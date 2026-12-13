@@ -73,17 +73,21 @@ function makeDefaults(here: SessionObjects["here"]) {
 			`you give replace theirs. Answers \`{ defaults }\`. ${MAKER_NOTE}`,
 		parameters: obj({ workspace: WorkspaceId, name: opt(str({ min: 1, max: 200 })), ...DefaultsFields }),
 		structuredOutputSchema: obj({ defaults: SessionDefaultsId }),
-		execute: async ({ workspace, name = "Defaults", ...given }, _api, context) => {
+		execute: async ({ workspace, name = "Defaults", location, ...given }, _api, context) => {
 			const defaults = await chord(async (ctx) => {
 				const nearest = await inEffectAt(here, workspace, SessionDefaultsKind, ctx);
 				const from = withTicks(nearest, "read")?.defaults.value ?? FIRST_DEFAULTS;
-				return makeAsAgents(
+				const made = await makeAsAgents(
 					here,
 					workspace,
 					SessionDefaultsKind,
 					{ name, input: { defaults: { ...from, ...given } } },
 					ctx,
 				);
+				// A make's defaults come placed: a location the agents typed is set after, where the server places it.
+				if (location !== undefined)
+					await (await getThingWith(SessionDefaultsKind, made, "edit", ctx)).setFields({ location }, ctx);
+				return made;
 			}, context);
 			return answered({ defaults });
 		},

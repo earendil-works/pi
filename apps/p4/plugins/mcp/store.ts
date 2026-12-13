@@ -11,7 +11,7 @@ import {
 	bool,
 	type Ctx,
 	type FacetHost,
-	type FolderPath,
+	FolderColumn,
 	keyed,
 	lit,
 	method,
@@ -29,7 +29,7 @@ import { mcpPlugin } from "./plugin.ts";
 /** A transport as stored: the contract's, unbounded (the arguments' schemas bound it). */
 const StoredTransport = union([
 	obj({ kind: lit("http"), url: str() }),
-	obj({ kind: lit("stdio"), command: str(), args: arr(str()), folder: opt(str<FolderPath>()) }),
+	obj({ kind: lit("stdio"), command: str(), args: arr(str()), folder: opt(FolderColumn) }),
 	nul(),
 ]);
 

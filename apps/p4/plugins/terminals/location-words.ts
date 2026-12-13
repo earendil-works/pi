@@ -60,7 +60,7 @@ const KEPT_SEGMENTS = 2;
  * `folder` from `home` (`~…`) or its root, cut to its last segments after `…` when it is deeper (`~/…/apps/p4`,
  * `…/T/x`; `…\T\x` on Windows).
  */
-function lastSegments(folder: FolderPath, home: FolderPath | undefined): string {
+function lastSegments(folder: string, home: FolderPath | undefined): string {
 	const parts = pathParts(folder);
 	if (parts === undefined) return folder;
 	const said = home === undefined ? undefined : fromHome(folder, home);

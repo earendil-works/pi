@@ -21,6 +21,7 @@ import {
 	pathSegments,
 	resolvedPath,
 	segmentsPath,
+	TypedPath,
 	WINDOWS_PATHS,
 } from "@earendil-works/p4/v1";
 
@@ -35,15 +36,41 @@ describe("the rules a path's spelling picks", () => {
 			assert.equal(pathRules(path), undefined, path);
 	});
 
-	it("checks the same at the wire: `FolderPath` takes a full path of either system, nothing else", () => {
-		for (const path of ["/", "/home/anna", "C:\\", "C:\\Users\\anna", "D:/work", "\\\\server\\share\\x"]) {
-			assert.equal(checkValue(FolderPath, path), undefined, path);
+	it("checks the same at the wire: `TypedPath` takes a full path of either system, nothing else", () => {
+		for (const path of [
+			"/",
+			"/home/anna",
+			"/a//b/",
+			"C:\\",
+			"C:\\Users\\anna",
+			"D:/work",
+			"c:/x\\",
+			"\\\\server\\share\\x",
+		]) {
+			assert.equal(checkValue(TypedPath, path), undefined, path);
 			assert.equal(isFullPath(path), true, path);
 		}
 		for (const path of ["home/anna", "~/code", "C:", "C:work", "\\\\server", ""]) {
-			assert.notEqual(checkValue(FolderPath, path), undefined, path);
+			assert.notEqual(checkValue(TypedPath, path), undefined, path);
 			assert.equal(isFullPath(path), false, path);
 		}
+	});
+
+	it("checks a placed folder's spelling at the wire: `FolderPath` takes a path joined as its system joins one", () => {
+		for (const path of ["/", "/home/anna", "C:\\", "C:\\Users\\anna", "\\\\server\\share\\", "\\\\server\\share\\x"])
+			assert.equal(checkValue(FolderPath, path), undefined, path);
+		for (const path of [
+			"/a//b",
+			"/a/",
+			"/a/./b",
+			"/a/../b",
+			"C:/work",
+			"C:\\x\\",
+			"C:\\a/b",
+			"\\\\server\\share",
+			"D:",
+		])
+			assert.notEqual(checkValue(FolderPath, path), undefined, path);
 	});
 });
 
@@ -127,6 +154,19 @@ describe("an address's segments", () => {
 		assert.deepEqual(pathSegments("C:\\Users\\anna"), ["C:", "Users", "anna"]);
 		assert.deepEqual(pathSegments("C:\\"), ["C:"]);
 		assert.deepEqual(pathSegments("\\\\server\\share\\docs"), ["\\\\server\\share", "docs"]);
+	});
+
+	it("round-trips CJK, an ideographic space, NFD Hangul and a share's Japanese names, as they are", () => {
+		for (const path of [
+			"C:\\Users\\anna\\文書\\議事録　12月.md",
+			`/home/anna/${"한글".normalize("NFD")}`,
+			"\\\\server\\share\\データ",
+		]) {
+			assert.equal(segmentsPath(pathSegments(path)), path, path);
+			// The address encodes each segment (UTF-8) and decodes it back unchanged.
+			const encoded = pathSegments(path).map((segment) => decodeURIComponent(encodeURIComponent(segment)));
+			assert.equal(segmentsPath(encoded), path, `${path} through the address`);
+		}
 	});
 
 	it("reads them back into the same path, and refuses an empty, `.` or `..` name or a separator in one", () => {

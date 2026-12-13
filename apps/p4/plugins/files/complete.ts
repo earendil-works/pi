@@ -51,7 +51,7 @@ export async function completeIn(
 	folder: string,
 	prefix: string,
 	context: Context,
-): Promise<FilesCompleted> {
+): Promise<Omit<FilesCompleted, "folder">> {
 	const { context: bound, cancel } = withCancel(context);
 	const timer = setTimeout(() => cancel(PAST_DEADLINE), COMPLETE_MS);
 	try {

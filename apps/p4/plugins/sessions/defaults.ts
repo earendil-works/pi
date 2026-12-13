@@ -4,7 +4,8 @@
 // provider) are indexed columns, so a move's report counts the defaults naming a thing without reading every row
 // (`references.ts`). `nearestDefaults` reads the nearest one at or above a workspace, as the server: the session
 // workspace kind's `making` where a session is made (`session.ts`), the coding plugin's project kind for what a
-// project's own Defaults leave out. The table's version 2 stores the location without pattern or bounds
+// project's own Defaults leave out. A location `setFields` names is placed on its machine before it is written
+// (`placedLocation`: the folder as the machine spells it; a missing one refuses); a make's comes placed (its input). The table's version 2 stores the location without pattern or bounds
 // (`StoredLocationOrNull`: a Windows folder too), where version 1 stored a POSIX folder only.
 
 import {
@@ -19,6 +20,7 @@ import {
 	json,
 	method,
 	obj,
+	opt,
 	type P4Principal,
 	queries,
 	query,
@@ -33,9 +35,11 @@ import {
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ProviderId } from "@earendil-works/p4/v1/providers";
 import { thingServer } from "@earendil-works/p4/v1/server";
+import { placedLocation } from "@earendil-works/p4/v1/server/environments";
 import {
 	DefaultsFields,
 	FIRST_DEFAULTS,
+	LocationOrNull,
 	ModelChoiceOrNull,
 	SessionDefaults,
 	SessionDefaultsId,
@@ -89,6 +93,9 @@ export const DefaultsNames = obj({
 /** A defaults thing as a move's report reads it (see `DefaultsNames`). */
 export type DefaultsNames = Static<typeof DefaultsNames>;
 
+/** `DefaultsFields` as the store writes them: the location placed. */
+const PLACED_FIELDS = { ...DefaultsFields, location: opt(LocationOrNull) };
+
 /** The defaults things' values: one by thing, and the writes. Server code of this plugin only: it checks no caller. */
 export const DefaultsStore = sessionsPlugin.local("defaults-store", {
 	// 2: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
@@ -103,7 +110,7 @@ export const DefaultsStore = sessionsPlugin.local("defaults-store", {
 		 * Changes defaults thing `sessionDefaults`' values in one commit: each field of `fields` given replaces its own,
 		 * the others kept as stored then (two changes at once both hold). Answers the values written.
 		 */
-		setFields: method(obj({ sessionDefaults: SessionDefaultsId, fields: obj(DefaultsFields) }), SessionDefaults),
+		setFields: method(obj({ sessionDefaults: SessionDefaultsId, fields: obj(PLACED_FIELDS) }), SessionDefaults),
 		/** Removes defaults thing `sessionDefaults`' values. Safe to repeat. */
 		remove: method(obj({ sessionDefaults: SessionDefaultsId })),
 		/**
@@ -182,7 +189,7 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 		};
 	});
 	thingServer(host, SessionDefaultsKind, {
-		implement: ({ thing: sessionDefaults, self }) => {
+		implement: ({ thing: sessionDefaults, workspace, self }) => {
 			const store = self.get(DefaultsStore, {});
 			return {
 				defaults: () => {
@@ -190,7 +197,14 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 					// No row only once the thing went (its `making` wrote one): the first values.
 					return self.derive([row], ([{ rows: found }]) => found[0] ?? FIRST_DEFAULTS);
 				},
-				setFields: (fields, ctx) => store.setFields({ sessionDefaults, fields }, ctx),
+				setFields: async ({ location, ...rest }, ctx) => {
+					const placed =
+						location === undefined || location === null
+							? location
+							: await placedLocation(workspace, location, ctx);
+					const fields = { ...rest, ...(placed === undefined ? {} : { location: placed }) };
+					return store.setFields({ sessionDefaults, fields }, ctx);
+				},
 			};
 		},
 		making: async ({ thing: sessionDefaults, input }, ctx) => {

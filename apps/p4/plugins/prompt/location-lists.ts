@@ -20,7 +20,6 @@ import {
 	type Context,
 	constant,
 	deny,
-	type FolderPath,
 	type FollowObserver,
 	type KindName,
 	type NativeWatchable,
@@ -75,8 +74,8 @@ export type Look<F extends { readonly kind: "found" }> = {
 export type Followed<F extends { readonly kind: "found" }> = {
 	readonly machine: MachineId;
 	readonly kind: KindName;
-	/** A full path, or `HOME_FOLDER`: the host's home. */
-	readonly folder: FolderPath | typeof HOME_FOLDER;
+	/** A full path (a stored location's, placed), or `HOME_FOLDER`: the host's home. */
+	readonly folder: string;
 	readonly keep: NativeWatchable<MachineKeep>;
 	readonly shown: Writable<Looked<F>>;
 };

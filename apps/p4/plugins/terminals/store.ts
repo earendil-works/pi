@@ -14,7 +14,7 @@ import {
 	eq,
 	evolveTable,
 	type FacetHost,
-	type FolderPath,
+	FolderColumn,
 	int,
 	invalid,
 	json,
@@ -139,7 +139,7 @@ export const TerminalsV1 = terminalsPlugin.table("terminals", {
 		location: json(
 			obj({
 				machine: str<MachineId>({ min: 1, max: 200 }),
-				folder: str<FolderPath>({ min: 1, max: 4096, pattern: "^/" }),
+				folder: str({ min: 1, max: 4096, pattern: "^/" }),
 			}),
 			{ version: 1 },
 		),
@@ -161,7 +161,7 @@ const Terminals = evolveTable(TerminalsV1, (t) =>
 	t.json(
 		"location",
 		// A version 1 cell passed its stricter schema when it was written: a value of this one too.
-		json(obj({ machine: str<MachineId>(), folder: str<FolderPath>() }), {
+		json(obj({ machine: str<MachineId>(), folder: FolderColumn }), {
 			version: 2,
 			migrate: (old) => old as Location,
 		}),

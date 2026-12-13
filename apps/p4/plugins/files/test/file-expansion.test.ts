@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT, type Ctx, type P4Principal } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import type { Location } from "@earendil-works/p4/v1/harness";
+import type { LocationInput } from "@earendil-works/p4/v1/harness";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
 import type { SessionObjects } from "@earendil-works/p4/v1/worker/harness";
@@ -52,10 +52,10 @@ afterEach(async () => {
  * agents' environment on each machine of `work` (each location asked recorded in `asked`).
  */
 function at(options: { readonly tools?: boolean; readonly work?: readonly MachineId[] } = {}): ExpandAt & {
-	readonly asked: Location[];
+	readonly asked: LocationInput[];
 } {
 	const { tools = true, work = [MACHINE] } = options;
-	const asked: Location[] = [];
+	const asked: LocationInput[] = [];
 	return {
 		// The file type reads nothing of the session's objects.
 		objects: undefined as unknown as ExpandAt["objects"],
@@ -211,7 +211,7 @@ describe("a conversation that moved", () => {
 				env: new NodeExecutionEnv({ cwd: dir }),
 			}),
 			// The agents work only there.
-			envAt: async (location: Location) =>
+			envAt: async (location: LocationInput) =>
 				location.machine === OTHER ? new NodeExecutionEnv({ cwd: dir }) : undefined,
 		};
 		const subject = { machine: MACHINE, path: join(dir, "a.txt") };

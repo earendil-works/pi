@@ -1,7 +1,8 @@
 // The folder target type (`folder.ts`) on this device (another machine is the same code through its environment): it
 // writes slots into the folder at its resolved path, names them with this Pi's device, never makes a missing folder
 // (unreachable: a drive or share not connected), and refuses a path that is relative, a file, or inside Pi's own data
-// folder, also through a link; a cancel stays a cancel. A session's backup is deleted as its folder, its copies kept.
+// folder, also through a link; a cancel stays a cancel; a choice stores its folder placed (a link to a folder and the
+// folder are one target). A session's backup is deleted as its folder, its copies kept.
 // A Windows machine's folder goes by its rules: a drive's full path, Pi's data folder in any case, `\` joined.
 
 import assert from "node:assert/strict";
@@ -80,6 +81,21 @@ describe("the folder target", () => {
 			await result.target.remote.putBatch("s1", 0, 3, result.target.device, body(), context);
 			assert.ok(existsSync(join(await realpath(real), "s1", "slots")));
 			assert.equal(existsSync(join(data, "s1")), false);
+		});
+	});
+
+	it("stores its folder placed: a link to a folder and the folder are one target", async () => {
+		await withBackup(async (world) => {
+			const folder = (await world.t.host.registry(BackupTargets, context)).value.get("folder")!.value;
+			const real = join(world.folder, "real");
+			await mkdir(real);
+			const link = join(world.folder, "link");
+			await symlink(real, link);
+			const viaLink = await folder.complete({ machine: world.machine, path: link }, context);
+			const direct = await folder.complete({ machine: world.machine, path: `${real}/./` }, context);
+			assert.deepEqual(viaLink, { machine: world.machine, path: await realpath(real) });
+			assert.deepEqual(direct, viaLink);
+			assert.ok(folder.samePlace(viaLink, direct), "one target");
 		});
 	});
 

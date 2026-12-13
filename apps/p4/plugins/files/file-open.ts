@@ -10,7 +10,6 @@
 // Page only (`/v1/web`'s and the mentions plugin's page types).
 
 import {
-	type FolderPath,
 	isFullPath,
 	type PathRules,
 	POSIX_PATHS,
@@ -40,7 +39,7 @@ export function fileOpenAt({ machine, path }: FileSubject, label: string): OpenA
 export function folderScope(subject: FileSubject, label: string, where: MentionWhere): MentionScope | undefined {
 	if (!label.endsWith("/")) return undefined;
 	// A checked subject's path is a full path (`FileSubject`), as a location's folder is.
-	return { workspace: where.workspace, location: { machine: subject.machine, folder: subject.path as FolderPath } };
+	return { workspace: where.workspace, location: { machine: subject.machine, folder: subject.path } };
 }
 
 /**

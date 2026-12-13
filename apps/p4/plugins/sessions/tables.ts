@@ -16,7 +16,7 @@ import {
 	type ColumnsOf,
 	EpochMs,
 	evolveTable,
-	type FolderPath,
+	FolderColumn,
 	int,
 	json,
 	lit,
@@ -65,7 +65,7 @@ const CONVERSATION = str<ConversationKey>();
 export const LocationOrNullV1 = union([
 	obj({
 		machine: str<MachineId>({ min: 1, max: 200 }),
-		folder: str<FolderPath>({ min: 1, max: 4096, pattern: "^/" }),
+		folder: str({ min: 1, max: 4096, pattern: "^/" }),
 	}),
 	nul(),
 ]);
@@ -74,7 +74,7 @@ export const LocationOrNullV1 = union([
  * A location or none as the location columns store it from version 2: no pattern or bounds (a column takes none: the
  * wire's `Location` checks them), so a folder in either system's spelling, and a later rule needs no migration.
  */
-export const StoredLocationOrNull = union([obj({ machine: str<MachineId>(), folder: str<FolderPath>() }), nul()]);
+export const StoredLocationOrNull = union([obj({ machine: str<MachineId>(), folder: FolderColumn }), nul()]);
 
 /** The location columns' version 2 over `schema` (one holding `StoredLocationOrNull`); a version 1 cell is one already. */
 function locationColumn<T>(schema: Schema<T>) {
@@ -252,7 +252,7 @@ export const Conversations = evolveTable(ConversationsV2, (t) =>
  */
 export const Recent = sessionsPlugin.table("recent", {
 	version: 1,
-	columns: { person: PersonId, machine: str<MachineId>(), folder: str<FolderPath>(), usedAt: EpochMs },
+	columns: { person: PersonId, machine: str<MachineId>(), folder: FolderColumn, usedAt: EpochMs },
 	key: ["person", "machine", "folder"],
 	indexes: { by_used: ["person", "machine", "usedAt", "folder"] },
 });

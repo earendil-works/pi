@@ -10,7 +10,6 @@ import {
 	type Context,
 	type Ctx,
 	described,
-	type FolderPath,
 	int,
 	invalid,
 	obj,
@@ -20,7 +19,7 @@ import {
 	type SessionId,
 	str,
 } from "@earendil-works/p4/v1";
-import type { Location } from "@earendil-works/p4/v1/harness";
+import type { Location, LocationInput } from "@earendil-works/p4/v1/harness";
 import { type ConversationId, chord, type TaskId, type ToolExecutionApi } from "@earendil-works/p4/v1/worker";
 import type { HarnessTool } from "@earendil-works/p4/v1/worker/harness";
 import { defineTool } from "@earendil-works/p4/v1/worker/harness";
@@ -286,12 +285,12 @@ function readAnswer(read: ToolRead) {
  * rules of the system the result is spelled for, `full-paths.ts`), its `.` and `..` resolved; refused where the
  * conversation works nowhere, and for a path from a home folder (`~`), which only the machine knows.
  */
-function startAt(location: Location | undefined, cwd: string | undefined): Location {
+function startAt(location: Location | undefined, cwd: string | undefined): LocationInput {
 	if (location === undefined)
 		throw invalid("args", "terminals: this conversation works on no machine, so a terminal has nowhere to open");
 	if (cwd === undefined) return location;
 	if (cwd.startsWith("~"))
 		throw invalid("args", "terminals: `cwd` from a home folder (~) is not known here: give it relative or full");
-	// A full path made from one (the location's folder) and the model's text: the folder's one minting point.
-	return { machine: location.machine, folder: resolvedPath(location.folder, cwd) as FolderPath };
+	// A full path made from the location's folder and the model's text; the server places it on the machine at the open.
+	return { machine: location.machine, folder: resolvedPath(location.folder, cwd)! };
 }

@@ -308,6 +308,25 @@ describe("a search", () => {
 	});
 });
 
+describe("a placed folder", () => {
+	it("is the folder as the machine spells it: `folder` and `complete`'s answer, a link resolved, a typed spelling joined", async () => {
+		const { files } = await filesOf(await someone());
+		await mkdir(join(dir, "src"));
+		await writeFile(join(dir, "src", "app.ts"), "");
+		await symlink(join(dir, "src"), join(dir, "linked"));
+		assert.equal(await files.folder({ path: `${dir}/./src/` }, context), join(dir, "src"));
+		assert.equal(await files.folder({ path: join(dir, "linked") }, context), join(dir, "src"));
+		const completed = await files.complete({ folder: `${dir}/linked/`, prefix: "ap" }, context);
+		assert.deepEqual(completed, {
+			folder: join(dir, "src"),
+			entries: [{ name: "app.ts", kind: "file" }],
+			partial: false,
+		});
+		await refused(files.folder({ path: join(dir, "missing") }, context), "invalid", "notFound");
+		await refused(files.folder({ path: join(dir, "src", "app.ts") }, context), "invalid", "notFolder");
+	});
+});
+
 describe("a folder's listing", () => {
 	it("is folders first, then by name; only the folders for a folder picker", async () => {
 		await mkdir(join(dir, "b"));

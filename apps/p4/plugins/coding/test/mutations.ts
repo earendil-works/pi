@@ -62,7 +62,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the project's Defaults start in its folder",
 		file: `${C}/project.ts`,
-		find: "location: { machine, folder: input.folder },",
+		find: "location: await placedLocation(parent, { machine, folder: input.folder }, ctx),",
 		replace: 'location: { machine, folder: "/" },',
 		tests: PROJECT,
 	},

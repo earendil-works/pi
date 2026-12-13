@@ -8,6 +8,7 @@
 
 import {
 	type Context,
+	type FolderPath,
 	invalid,
 	isChordError,
 	type MessageData,
@@ -16,7 +17,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import type { FileError, Result, Things } from "@earendil-works/p4/v1/server";
+import { type FileError, placedFolder, type Result, type Things } from "@earendil-works/p4/v1/server";
 import { type MachineHost, type MachineKeep, reachMachine } from "@earendil-works/p4/v1/server/environments";
 import type { ReadFailure } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -41,6 +42,14 @@ export async function reached(
 	}
 	if (at === undefined) throw unreachable(machine, undefined);
 	return at;
+}
+
+/**
+ * Folder `path` on `at` as the machine spells it (`placedFolder`: resolved through links, the on-disk spelling): what
+ * an answer names as a folder (`home`, `complete`'s), so the page's chips and keys hold the machine's spelling.
+ */
+export async function placedDir(at: MachineHost, path: string, context: Context): Promise<FolderPath> {
+	return must(await placedFolder(at.env, path, context));
 }
 
 /** Where full path `path` is on `at`, resolved through links. */
