@@ -483,7 +483,7 @@ export const NotesKind = notesPlugin.thing("notes", {                // "pi.note
 |---|---|---|
 | `implements` | the interface it implements (one at most), merged into its contract under the merge rules (section 7) | none |
 | `version` | the kind's one version: its Chord contract's (members and ticks); every change of either bumps it (section 23) | required |
-| `state`, `methods`, `events` | the members a reference has. `name` is on every reference and may not be declared | none |
+| `state`, `methods`, `events` | the members a reference has. `name` is on every reference and may not be declared: read live, never admitted, so a rename changes it on the same binding and re-admits nobody | none |
 | `ticks` | each: `label` (a message), `for` (`"people"`, `"agents"`, `"all"`), `gives` (members and other ticks of the kind), `atLeast` (the lowest rung that has it: `viewer`, `participant`, `editor`, `admin`; or a list whose entries each mean "that role and above", a plugin role among them: `[admin, Moderator]`; or one each for people and a session's agents, `{ people: editor, agents: admin }`: a tick that changes what agents may do (configuring their tools, Defaults, instructions) puts agents at Admin, so a setup agent configures and a session's own agents, Editor of their session, don't; only on a tick `for: "all"`). Without `gives`, a tick that gives no member, granted by its own name. Without `atLeast`, Admin's | `for: "all"`, Admin's |
 | `make` | who may make one: `{ atLeast, for? }`, the lowest rung at the place (one, or one each: `{ people: editor, agents: admin }`) and whom it may go to (`"people"`: a person makes it, an agent asks with `pi__things__workspace__request`, planned with ERNDL-1280). Without it only its plugin's server code makes one | none |
 | `override` | a nearer one overrides those above, one per place (a second make or move here is refused); hiding one from above at a place (`hideThing` `shown: false`) hides every one of the kind from above there and below, as a quiet place does for that kind: none applies there (no fallback to one further up), the kind's own "nothing" holds (no coding tools, no AGENTS.md files, the first session defaults) until one is made there (Override here) or shown again; a quiet place (`showsThings: false`) hides it with everything from above; `shown: true` brings a chosen one back (the nearest shown applies) | `false` |
@@ -507,7 +507,8 @@ registry's duplicate report for an entry.
 
 **The kind holds a Chord contract.** `<plugin>Plugin.thing` (the things layer's `defineThing`) passes the members and
 each tick's `label` and `gives` to Chord's `remote()`, with the things layer's params `{ workspace, thing }`
-(`THING_PARAMS`: a `WorkspaceId` and a `ThingId`), its host address and its admission; `NotesKind.contract` is that
+(`THING_PARAMS`: a `WorkspaceId` and a `ThingId`), its host address and its admission (who calls; `granted` the ticks;
+never the thing's name, which is read live); `NotesKind.contract` is that
 contract (a reference is `self.get(NotesKind.contract, { workspace, thing })`, section 14). Chord fingerprints and
 versions members and ticks together, so a kind has one version. `for`, `atLeast`, `make`, `override`, `input` and `seed`
 are the things layer's own data, read live from the kind its plugin registered (changing them needs no version). When a

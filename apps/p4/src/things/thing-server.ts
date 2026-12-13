@@ -6,14 +6,13 @@
 // interface the interface's composed in, `interface-accepts.ts`, checked at the load). The kind writes only
 // `implement`, its hooks and its own mappings: no admission, no table of who may. Its thing values (`values`,
 // `thing-value.ts`) are served here, each retired with its thing after the kind's own `deleted`. `name` is on every
-// reference, served from the admission's value. `workspaceServer` registers a workspace kind's data and hooks the same
-// way (target §8); its workspaces are held through the one `Workspace` object.
+// reference, read live (`thingName`: never admitted, so a rename re-admits nobody). `workspaceServer` registers a
+// workspace kind's data and hooks the same way (target §8); its workspaces are held through the one `Workspace` object.
 
 import {
 	type AcceptsTable,
 	type Contract,
 	type Ctx,
-	constant,
 	contribute,
 	type FacetHost,
 	type GrantedName,
@@ -23,7 +22,7 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { admitThing, type ThingAdmitted } from "./admission.ts";
+import { admitThing, type ThingAdmitted, thingName } from "./admission.ts";
 import { KindHooks, type RegisteredKind, ThingKinds, WorkspaceKinds } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
 import type { LooseVersion } from "./declaration.ts";
@@ -120,10 +119,13 @@ export function thingServer<C extends Contract, I, F = undefined>(
 	// The admission lets a caller in only on a thing of this kind: its id is one of the kind's things'.
 	const factory = (
 		{ workspace, thing }: ThingParams,
-		_principal: P4Principal,
-		{ granted, caller, name }: Granted<C, ThingAdmitted>,
+		principal: P4Principal,
+		{ granted, caller }: Granted<C, ThingAdmitted>,
 		self: Self<P4Principal>,
-	) => ({ ...implement({ thing: thing as KindId<C, F>, workspace, caller, granted, self }), name: constant(name) });
+	) => ({
+		...implement({ thing: thing as KindId<C, F>, workspace, caller, granted, self }),
+		name: thingName({ workspace, thing }, principal, self),
+	});
 	// `C` is generic here: Chord's factory and option types cannot be resolved for it; `ThingImplementation` checks the
 	// members against the contract at the call.
 	const serve = host.serve as (type: Contract, factory: unknown, options: unknown) => void;
