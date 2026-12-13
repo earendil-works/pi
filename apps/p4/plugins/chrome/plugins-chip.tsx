@@ -20,6 +20,7 @@ import {
 	useMessages,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { type ChipState, chipState } from "./chip-state.ts";
 import { messages } from "./messages.ts";
 
@@ -40,8 +41,13 @@ const CHIP = ["marks", "failures"] as const;
 /** The chip's state for the page: none for anyone but an owner. */
 export function usePluginsChip(): ChipState {
 	const plugins = useOwnerPlugins(CHIP);
-	if (plugins.kind !== "ready") return NO_CHIP;
-	return chipState(plugins.held.data.marks, plugins.held.data.failures);
+	const marks = plugins.kind === "ready" ? plugins.held.data.marks : undefined;
+	const failures = plugins.kind === "ready" ? plugins.held.data.failures : undefined;
+	// One state object while the marks and the failures stay: the chrome's bars take it as a prop.
+	return useMemo(
+		() => (marks === undefined || failures === undefined ? NO_CHIP : chipState(marks, failures)),
+		[marks, failures],
+	);
 }
 
 const NO_CHIP = { kind: "none" } as const;

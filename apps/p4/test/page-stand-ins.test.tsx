@@ -481,12 +481,12 @@ describe("page stand-ins: components, kinds, languages", () => {
 			context,
 		);
 		function Bell() {
-			const held = useThing(BellKind, webshop, bell, NO_READ);
+			const held = useThing(BellKind, webshop, bell, NAME);
 			const rings = useWatch(held.kind === "ready" ? held.held.can.hear?.rings : undefined);
 			if (held.kind !== "ready") return <p>{held.kind}</p>;
 			return (
 				<p>
-					{held.held.plain.name.value} rings {rings}, {held.held.can.pull === undefined ? "no pull" : "pull"}
+					{held.held.data.name} rings {rings}, {held.held.can.pull === undefined ? "no pull" : "pull"}
 				</p>
 			);
 		}
@@ -1176,6 +1176,9 @@ describe("`/v1/testing/page`", () => {
 
 /** A hold reading no member. */
 const NO_READ = [] as const;
+
+/** A hold reading the thing's name. */
+const NAME = ["name"] as const;
 
 /** What the install's default is read for. */
 const APP = ["app"] as const;

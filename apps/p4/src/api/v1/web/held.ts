@@ -76,10 +76,7 @@ export function useNamedHeld<C extends Contract, const R extends Read<C> = reado
 	params: ParamsOf<C> | undefined,
 	read: R,
 ): Hold<C, R> {
-	const key = params === undefined ? undefined : paramsKey(params);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `key` is `params` by value.
-	const each = useMemo(() => (params === undefined ? NO_PARAMS : [params]), [key]);
-	return (useNamedHeldEach(name, Type, each, read)[0] ?? LOADING) as Hold<C, R>;
+	return (useNamedHeldEach(name, Type, params === undefined ? NO_PARAMS : [params], read)[0] ?? LOADING) as Hold<C, R>;
 }
 
 const NO_PARAMS: readonly never[] = [];
@@ -109,13 +106,12 @@ function useNamedHeldEach<C extends Contract, const R extends Read<C> = readonly
 ): readonly Hold<C, R>[] {
 	const host = useHost();
 	const store = heldStoreOf(host);
-	const keys = params.map(paramsKey);
-	const joined = keys.join("\n");
+	const { keys, joined } = useKeys(params);
 	const readKey = read.join("\u0000");
-	const follow = followedOf(Type, read);
 	const [leases, setLeases] = useState<Leases>();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `joined`, `readKey`: `params`, `read` by value.
 	useEffect(() => {
+		const follow = followedOf(Type, read);
 		const taken = new Map<string, Taken<Contract>>();
 		params.forEach((each, at) => {
 			const take = store.take<Contract>(Type, each, keys[at]!, follow);
@@ -157,6 +153,41 @@ function useNamedHeldEach<C extends Contract, const R extends Read<C> = readonly
 	const reads = tracking ? tracker.current : undefined;
 	useEffect(() => reads?.mount(), [reads]);
 	return reads === undefined ? answers : reads.wrap(answers);
+}
+
+/** The params of a hook call with their Map keys, built once. */
+type Keyed = { readonly params: readonly object[]; readonly keys: readonly string[]; readonly joined: string };
+
+/**
+ * The Map keys of `params`, built only when they change: a render whose params say the same, field by field, as the
+ * last one's (callers pass `{ workspace }` made afresh) reuses the last keys, so no render serializes unchanged params.
+ */
+function useKeys(params: readonly object[]): Keyed {
+	const kept = useRef<Keyed | undefined>(undefined);
+	const last = kept.current;
+	if (last !== undefined && (last.params === params || sameParamsList(last.params, params))) return last;
+	const keys = params.map(paramsKey);
+	const made = { params, keys, joined: keys.join("\n") };
+	kept.current = made;
+	return made;
+}
+
+/** Whether two lists of flat params say the same, field by field. */
+function sameParamsList(a: readonly object[], b: readonly object[]): boolean {
+	return a.length === b.length && a.every((params, at) => sameParams(params, b[at]!));
+}
+
+/** Whether two flat params (Chord's params are flat values) have the same fields with the same values. */
+function sameParams(a: object, b: object): boolean {
+	const left = a as Readonly<Record<string, unknown>>;
+	const right = b as Readonly<Record<string, unknown>>;
+	let count = 0;
+	for (const name in left) {
+		if (left[name] !== right[name]) return false;
+		count++;
+	}
+	for (const _ in right) count--;
+	return count === 0;
 }
 
 /** A component's takes, with what they were taken for. */
@@ -703,10 +734,7 @@ export function heldStoreOf(host: HoldingHost): HeldStore {
 	return store;
 }
 
-/**
- * A Map key for flat params (Chord's params are flat values): their entries sorted by name, as JSON. Built once per
- * render, as Chord's `useHold` builds its own.
- */
+/** A Map key for flat params (Chord's params are flat values): their entries sorted by name, as JSON. */
 function paramsKey(params: object): string {
 	return JSON.stringify(Object.entries(params).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }

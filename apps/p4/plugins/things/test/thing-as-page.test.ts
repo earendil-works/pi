@@ -1,8 +1,8 @@
 // A thing held through an interface on the page, in a browser (`thing-as-page.ts`, target §7), with the probe plugin
 // (`test/plugins/thing-as-probe/`: the gauge interface, the box implementing its versions 1 and 2, the view showing
 // `useThingAs`'s answer, an interface view) and `Locate`, the World's over the real store: a thing `Locate` denies and
-// one it places whose hold the server denies (hidden there, for a Hide holder) answer the same; the kind is
-// `Locate`'s (the box ready with its reading); a mounted page holds once the kind's page facet loads (the
+// one it places whose hold the server denies (hidden there, for a Hide holder) both answer unavailable (the second
+// with the host's words); the kind is `Locate`'s (the box ready with its reading); a mounted page holds once the kind's page facet loads (the
 // crate plugin, copied into the server's user root, applied while the page is open), `INTERFACE_VERSION` is told
 // apart and reported once, and a reinstall of the kind's server facet heals without a remount; an interface view is
 // hosted with its piece, as the thing's order picks it. The page's binding choice itself (`pageBinding`: another
@@ -53,7 +53,7 @@ async function applied(page: OpenedPage, edit: () => Promise<void>): Promise<voi
 }
 
 describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
-	it("a thing Locate denies and one whose hold the server denies answer the same", async () => {
+	it("a thing Locate denies and one whose hold the server denies both answer unavailable", async () => {
 		await paging(
 			"anna",
 			async (page, { A, pi }, writes) => {
@@ -65,7 +65,8 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				await writes.role({ kind: "person", person: page.as.person }, "editor", { workspace: ids.workspace(A) });
 				await writes.hide({ kind: "thing", thing: hidden });
 				await page.open(`/w/${pi}/${A}/-/${hidden}/1?view=p4-test-thing-as-probe.answer`);
-				await answers(page, "unavailable");
+				// Unavailable as well, with the host's refusal in the reader's words (Locate's denial gives none).
+				await answers(page, "unavailable", "no access");
 			},
 			{ plugins: [PROBE] },
 		);

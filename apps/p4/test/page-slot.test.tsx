@@ -56,7 +56,9 @@ const renders: Record<string, unknown[]> = {};
 /** Renders `slot`'s value at `part`, each render's value kept under `name`; a button sets it to 4. */
 function Reader({ name, slot, part }: { readonly name: string; readonly slot: typeof Count; readonly part?: string }) {
 	const [value, set] = usePageSlot(slot, part);
-	(renders[name] ??= []).push(value);
+	const seen = renders[name] ?? [];
+	renders[name] = seen;
+	seen.push(value);
 	return (
 		<button type="button" data-reader={name} onClick={() => set(4)}>
 			{String(value)}

@@ -123,9 +123,9 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 					page.browser.evaluate(
 						`document.querySelector('[data-switcher-popup] ${selector}')?.closest("a")?.getAttribute("href")`,
 					);
-				// Every entry shows C in its app: `?app=`.
+				// Every entry shows C in its app: C's arrival address with `?app=`, replaced by the full one on arrival.
 				for (const app of EVERY.split(" "))
-					assert.equal(await href(`[data-switcher-app="${app}"]`), pathTo([pi, A, C], `?app=${app}`), app);
+					assert.equal(await href(`[data-switcher-app="${app}"]`), `/at/w/${C}?app=${app}`, app);
 				assert.equal(
 					await page.browser.evaluate(`document.querySelector("[data-switcher-pi]").getAttribute("href")`),
 					"/",

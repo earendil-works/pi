@@ -1,9 +1,9 @@
 // The status line across the foot of the Terminals pane, small and muted, its items apart by middle dots: where the
 // shown terminal runs (machine and short folder, the whole path as its tooltip), its state (running, connecting, the
 // machine out of reach, or how its program ended), and once it ended Start again here (a small link-style button: a new
-// terminal where it ran, in its place). A memo component reading only its terminal's reachability of the screens
-// (`useReachable`) and whether its view is connected (`useConnectionOf`): an update of another's screen, or of this
-// one's output, renders nothing here.
+// terminal where it ran, in its place). `TerminalFooter` reads its terminal's reachability of the screens
+// (`useReachable`), rendering at each screen update; the line itself (`FooterLine`) is a memo component reading whether
+// the view is connected (`useConnectionOf`): an update of another's screen, or of this one's output, draws nothing.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import { useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
@@ -13,26 +13,29 @@ import { messages } from "./messages.ts";
 import type { TerminalRow } from "./own.ts";
 import styles from "./pane.module.css";
 import type { PaneControls } from "./pane-controls.ts";
-import { type PaneScreens, useReachable } from "./pane-screens.ts";
+import { useReachable } from "./pane-screens.ts";
 import { useConnectionOf, type ViewConnection } from "./view-connection.ts";
 
-/** What the footer says: the pane's actions, the shown terminal, its view's connection, and the screens. */
+/** What the footer says: the pane's actions, the shown terminal and its view's connection. */
 export type TerminalFooterProps = {
 	readonly controls: PaneControls;
 	readonly row: TerminalRow;
 	readonly connection: ViewConnection;
-	readonly screens: PaneScreens;
 };
 
-/** The footer (see the file's head). */
-export const TerminalFooter = memo(function TerminalFooter({
+/** The footer (see the file's head): its terminal's reachability read from the screens, drawn by `FooterLine`. */
+export function TerminalFooter(props: TerminalFooterProps) {
+	return <FooterLine {...props} reachable={useReachable(props.row.terminal)} />;
+}
+
+/** The footer's line (see the file's head). */
+const FooterLine = memo(function FooterLine({
 	controls,
 	row,
 	connection,
-	screens,
-}: TerminalFooterProps) {
+	reachable,
+}: TerminalFooterProps & { readonly reachable: boolean }) {
 	const { t } = useMessages(messages);
-	const reachable = useReachable(screens, row.terminal);
 	const connected = useConnectionOf(connection, row.terminal) === "connected";
 	const narrow = useNarrowViewport();
 	const where = useLocationWords(controls.session, row.location, controls.machines);

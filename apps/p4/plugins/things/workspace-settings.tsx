@@ -78,7 +78,7 @@ import {
 	WorkspacePages,
 	workspaceFaceOf,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { OpensWithRow, useOpensWithChoices } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
@@ -126,29 +126,36 @@ function Face({
 	const pages = useRegistry(WorkspacePages);
 	const me = useMe();
 	const [adding, setAdding] = useState(false);
-	if (info?.present !== true || pages === undefined) return null;
+	// The lists below are memo parts given values made once per change of what they are made of (the rows, the kinds,
+	// the face), never of the place's facts (`info` changes with a running session's activity): a facts change renders
+	// the head alone.
 	const rows = managed.kind === "ready" ? managed.rows : undefined;
+	const kind = info?.kind;
+	const face = useMemo(
+		() => (pages === undefined || kind === undefined ? undefined : workspaceFaceOf(pages.get(kind)?.value)),
+		[pages, kind],
+	);
+	// What the face and the host both offer.
+	const offered = useMemo(() => face?.manage.filter((item) => manage.includes(item)) ?? [], [face, manage]);
+	const shown = useMemo(
+		() => (rows === undefined || kinds === undefined ? undefined : inEffect(rows, kinds)),
+		[rows, kinds],
+	);
+	const here = useMemo(() => shown?.filter((row) => row.from === null), [shown]);
+	const above = useMemo(() => (shown === undefined ? [] : placesAbove(shown)), [shown]);
+	const hidden = useMemo(() => rows?.filter((row) => row.from !== null && row.hidden) ?? [], [rows]);
+	if (info?.present !== true || face === undefined) return null;
 	const pi = info.parent === null;
 	const owner = me?.kind === "person" && me.owner;
-	const face = workspaceFaceOf(pages.get(info.kind)?.value);
-	// What the face and the host both offer.
-	const offered = face.manage.filter((item) => manage.includes(item));
-	const shown = rows === undefined || kinds === undefined ? undefined : inEffect(rows, kinds);
-	const above = shown === undefined ? [] : placesAbove(shown);
-	const hidden = rows?.filter((row) => row.from !== null && row.hidden) ?? [];
 	return (
 		<div className={styles.face} data-things-workspace-settings={workspace}>
 			<SettingsUp to={info.parent} />
 			{titled === "host" ? null : <Head workspace={workspace} />}
-			{shown === undefined || kinds === undefined ? null : (
+			{here === undefined ? null : (
 				<>
 					<RowHeading>{t("hereHeading")}</RowHeading>
 					<RowList data={{ "data-things-here": "" }}>
-						<KindGroups
-							place={names.place(info.kind, info.name)}
-							rows={shown.filter((row) => row.from === null)}
-							workspace={workspace}
-						/>
+						<KindGroups place={names.place(info.kind, info.name)} rows={here} workspace={workspace} />
 						{ready?.can.make === undefined ? null : (
 							<ActionRow
 								data={{ "data-things-new-here": "" }}
@@ -243,7 +250,7 @@ function Head({ workspace }: { readonly workspace: WorkspaceId }) {
 }
 
 /** One place above's group: "From <place>", its things by kind. */
-function AboveGroup({
+const AboveGroup = memo(function AboveGroup({
 	workspace,
 	from,
 	rows,
@@ -265,7 +272,7 @@ function AboveGroup({
 			</RowList>
 		</>
 	);
-}
+});
 
 /** `HereRows`: the place's things living there, grouped by kind as Here groups them (see the token). */
 export function HereRowsView({
@@ -291,7 +298,7 @@ export function HereRowsView({
  * more one row with their count, opening their list. A thing's tap opens its sheet, or (`tap: "open"`) the
  * thing itself through the view host, its ⋯ then the sheet. Nothing while the kinds' data loads.
  */
-function KindGroups({
+const KindGroups = memo(function KindGroups({
 	workspace,
 	rows,
 	place,
@@ -349,7 +356,7 @@ function KindGroups({
 			)}
 		</>
 	);
-}
+});
 
 /** A group's one row: its one thing itself, else the group with its count, opening the list of them. */
 function GroupRow({
@@ -458,7 +465,13 @@ function KindList({
 const KIND_LIST = "kind-list";
 
 /** "Hidden here (N)", folded: each thing hidden from above, with Show for a Hide holder. */
-function HiddenHere({ workspace, rows }: { readonly workspace: WorkspaceId; readonly rows: readonly ManagedRow[] }) {
+const HiddenHere = memo(function HiddenHere({
+	workspace,
+	rows,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly rows: readonly ManagedRow[];
+}) {
 	const { t } = useMessages(page);
 	const names = useNames();
 	const icon = useKindIcon();
@@ -521,7 +534,7 @@ function HiddenHere({ workspace, rows }: { readonly workspace: WorkspaceId; read
 			) : null}
 		</>
 	);
-}
+});
 
 /** Pi's "This Pi" group for its owners: Start app, then the rows plugins contribute. */
 function ThisPi({ pi }: { readonly pi: WorkspaceId }) {

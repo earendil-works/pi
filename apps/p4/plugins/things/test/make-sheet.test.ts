@@ -14,7 +14,14 @@ import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
-import { gatedFrames, gateFrames, heldFrames, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
+import {
+	gatedFrames,
+	gateFrames,
+	heldFrames,
+	releaseFrames,
+	sentFrames,
+	THINGS_PROBE,
+} from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 
@@ -103,19 +110,18 @@ describe("the add sheet makes once", { skip: BROWSER_SKIP }, () => {
 				await openList(w);
 				await browser.click(`[data-things-recommended] [data-things-make="${PLACE}"]`);
 				await w.shows("[data-things-make-go]:not([disabled])");
-				await gateFrames(w.page, "pi.things.locate");
-				try {
-					await browser.click("[data-things-make-go]");
-					await gatedFrames(w.page);
-					assert.equal(
-						await browser.evaluate(`document.querySelector("[data-things-make-go]").disabled`),
-						true,
-						"held while the made workspace opens",
-					);
-					assert.equal(await heldCalls(w), 0, "no second make");
-				} finally {
-					await releaseFrames(w.page);
-				}
+				// The open moves at once to the made workspace's arrival address (a probe page decides nothing: testing.md,
+				// `pageWorld`), the sheet's entry taken: Make is gone with it, never pressed twice.
+				const calls = async () => (await sentFrames(w.page)).filter((frame) => frame.kind === "call").length;
+				const before = await calls();
+				await browser.click("[data-things-make-go]");
+				await browser.wait(`location.pathname.startsWith("/at/w/")`);
+				assert.equal(
+					await browser.evaluate(`document.querySelector("[data-things-make-go]")?.disabled ?? true`),
+					true,
+					"held or gone once the made workspace opens",
+				);
+				assert.equal((await calls()) - before, 1, "one make");
 			} finally {
 				await w.close();
 			}

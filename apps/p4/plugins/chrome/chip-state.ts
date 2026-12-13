@@ -15,8 +15,13 @@ export type ChipState =
 
 /** The chip's state over the plugins' marks and each running host's failures now (see the file's head). */
 export function chipState(marks: PluginMarks, failures: readonly HostFailures[]): ChipState {
-	if (failingPlugins(failures).size > 0) return { kind: "failed" };
-	if (marks.base.length > 0) return { kind: "restart" };
+	if (failingPlugins(failures).size > 0) return FAILED;
+	if (marks.base.length > 0) return RESTART;
 	const changed = new Set([...marks.dirty, ...marks.install]).size;
-	return changed > 0 ? { kind: "changed", count: changed } : { kind: "none" };
+	return changed > 0 ? { kind: "changed", count: changed } : NONE;
 }
+
+// One object per state without data, so a reader keyed on the state runs again only when it changes.
+const FAILED: ChipState = { kind: "failed" };
+const RESTART: ChipState = { kind: "restart" };
+const NONE: ChipState = { kind: "none" };
