@@ -7,6 +7,12 @@
 // read's, reading again (tracing again) only when one differs, or when a watched folder went. Windows' registry has no
 // files: a helper waits on its changes (`registry-watch.ts`), and each line it prints reads it again.
 //
+// What watching the home costs while nothing it follows changes: on Linux an inotify watch reports the folder's own
+// entries only. On macOS `fs.watch` on a folder is an FSEvents stream, which reports every change below the folder (the
+// whole home), and libuv drops those not of the folder's own entries before any JavaScript runs: measured, a process
+// watching a temporary home spent 0.7 ms of CPU against 0.5 ms not watching, during an `npm install` that wrote 73,000
+// files in a folder below it (3 runs each). fseventsd records those changes whether or not anything watches.
+//
 // A watch that fails (a folder's watch can't start or reports an error: ENOSPC, EMFILE, EACCES, EPERM; the helper
 // can't start or ends), and a first read that fails, starts over once: every watch closed, the shell read (traced)
 // again and everything watched anew. A second failure stops the watch: it tells `stopped` with why, logs one line
