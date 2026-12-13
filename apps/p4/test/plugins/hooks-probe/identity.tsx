@@ -21,6 +21,7 @@ import {
 import {
 	type Hold,
 	PageConnection,
+	type PageShown,
 	PageView,
 	plugin,
 	useAction,
@@ -60,6 +61,7 @@ import {
 	useOpenThing,
 	useOverriddenStart,
 	usePageSlot,
+	usePageStep,
 	usePageView,
 	usePathRows,
 	usePeople,
@@ -162,6 +164,18 @@ const onClose = () => {};
 
 const NO_PIECE: readonly string[] = [];
 
+/** A target's page with nothing to show, for `usePageStep` where the page shows neither an app nor a target. */
+const NO_PAGE: Extract<PageShown, { readonly kind: "target" }> = {
+	kind: "target",
+	// A made-up id: the step is never called.
+	target: { kind: "workspace", workspace: "none" as WorkspaceId },
+	path: [],
+	end: undefined,
+	face: { kind: "none" },
+	area: "main",
+	content: { kind: "none" },
+};
+
 const GRID = { parse: (value: unknown) => (typeof value === "number" ? value : undefined), initial: 0 };
 
 /** No value read: what `useOverriddenStart` reads from the thing (its start is then the first values, `FIRST`). */
@@ -223,6 +237,10 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useOpensWith: ({ w }) => useOpensWith(w),
 	useOverriddenStart: ({ w, t }) => useOverriddenStart(BellKind, w, t, useNoValue, FIRST),
 	usePageSlot: () => usePageSlot(SLOT, "identity"),
+	usePageStep: () => {
+		const page = usePageView();
+		return usePageStep(page.kind === "app" || page.kind === "target" ? page : NO_PAGE, true);
+	},
 	usePageView: () => usePageView(),
 	usePathRows: ({ target }) => usePathRows(target),
 	usePeople: ({ w }) => usePeople(w),
