@@ -114,7 +114,9 @@ export type Closed = Static<typeof Closed>;
  * its place (`at`), never the server's choice.
  */
 export const Terminals = terminalsPlugin.remote("terminals", {
-	version: 2,
+	// 3: a terminal's location and `open`'s `at` in either system's spelling (`FolderPath` answered, `LocationInput`
+	// asked).
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
