@@ -40,8 +40,14 @@ import { ShownTracker } from "./shown.ts";
 import * as Timeline from "./stand-ins/timeline.tsx";
 import { useShownRun } from "./steps-shown.ts";
 import styles from "./steps-view.module.css";
-import { type StreamingStep, streamingId, useStreamingSteps } from "./streaming-steps.ts";
-import { TranscriptContext, type TranscriptShared, useLiveSlice, useTranscript } from "./transcript-context.ts";
+import { type StreamingStep, streamingCallPart, streamingId, useStreamingSteps } from "./streaming-steps.ts";
+import {
+	TranscriptContext,
+	type TranscriptShared,
+	useLiveSelection,
+	useLiveSlice,
+	useTranscript,
+} from "./transcript-context.ts";
 
 /** The steps view of the run its piece names, or what to press when it names none. */
 export function StepsView(props: SidePartProps<StepsSpot | undefined> & { readonly models: ConversationModels }) {
@@ -246,14 +252,11 @@ function CallStep({ call }: { readonly call: CallRef }) {
 /** A call of the streaming answer, its arguments still streaming: running, its input from its arguments so far. */
 function StreamingCallStep({ step }: { readonly step: Extract<StreamingStep, { kind: "call" }> }) {
 	const { session } = useTranscript();
-	const answer = useLiveSlice("answer");
+	// Its own part of the streaming answer: a token of another call's arguments renders nothing here.
+	const part = useLiveSelection("answer", (answer) => streamingCallPart(answer, step.at, step.toolCall));
 	const cards = useRegistry(ToolCards);
-	const part =
-		answer?.timestamp === step.at
-			? answer.content.find((each) => each.type === "toolCall" && each.id === step.toolCall)
-			: undefined;
 	const calls = useMemo(() => {
-		if (part?.type !== "toolCall") return undefined;
+		if (part === undefined) return undefined;
 		const call: CardCall = {
 			name: part.name,
 			args: { kind: "object", value: part.arguments },

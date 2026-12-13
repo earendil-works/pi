@@ -47,8 +47,8 @@ import type { LiveStore } from "../live-store.ts";
 import { messages } from "../messages.ts";
 import { type CallRef, type RunState, type Step, stepId } from "../rows.ts";
 import { useShownRun } from "../steps-shown.ts";
-import { type StreamingStep, streamingId, useStreamingSteps } from "../streaming-steps.ts";
-import { useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { type StreamingStep, streamingCallPart, streamingId, useStreamingSteps } from "../streaming-steps.ts";
+import { useLiveSelection, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { WrittenIn } from "../written-in.tsx";
 
 /** No steps: the run's line before anything of it is committed. */
@@ -294,18 +294,17 @@ function StreamingCallWords(props: {
 	readonly card: ToolCard | undefined;
 }) {
 	const { session } = useTranscript();
-	const answer = useLiveSlice("answer");
-	const part =
-		answer?.timestamp === props.at
-			? answer.content.find((each) => each.type === "toolCall" && each.id === props.toolCall)
-			: undefined;
-	if (part?.type !== "toolCall") return null;
-	const call: CardCall = {
-		name: part.name,
-		args: { kind: "object", value: part.arguments },
-		status: "pending",
-		session,
-	};
+	// Its own part of the streaming answer: the replica keeps an unchanged part's object, so a token of another call's
+	// arguments renders nothing here.
+	const part = useLiveSelection("answer", (answer) => streamingCallPart(answer, props.at, props.toolCall));
+	const call = useMemo<CardCall | undefined>(
+		() =>
+			part === undefined
+				? undefined
+				: { name: part.name, args: { kind: "object", value: part.arguments }, status: "pending", session },
+		[part, session],
+	);
+	if (call === undefined) return null;
 	return (
 		<>
 			<CallIcon card={props.card} call={call} />
