@@ -269,7 +269,7 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
 			tree: tree(ticks), // Pi (the reader's ticks there) > p3
 			builtIns: ["chrome", "preferences", "things"],
-			address: targetPath([pi], { kind: "workspace", workspace: pi }, APP),
+			address: targetPath([pi], { kind: "workspace", workspace: pi }, APP), // `/v1/testing`'s
 			viewport,
 		},
 		context,
@@ -383,7 +383,7 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   its address.
 - **Switching sessions in one document:** a second `page.open` reloads and can't catch state kept across a switch.
   Go with `history.pushState({ p4entry: crypto.randomUUID() }, "", path)` in `evaluate`
-  (`plugins/transcript/test/session-view.test.ts`), or `test/plugins/page-opener` (`openTarget`); entries at
+  (`plugins/transcript/test/session-view.test.ts`), or `test/plugins/page-opener` (`useLinks().open`); entries at
   chosen times come from `test/plugins/transcript-answer`. Test A → B → A: going to a session the page doesn't hold
   remounts anyway, so a missing key shows only on the way back to a still-held one (there: "returning to a session the
   page holds marks its newest answer shown read").
