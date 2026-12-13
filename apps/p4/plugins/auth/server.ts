@@ -1,10 +1,12 @@
-// Auth's server facet: collects sign-in flows, serves people's attempts, and holds pending browser returns.
+// Auth's server facet: collects sign-in flows, serves people's attempts, holds pending browser returns, and serves the
+// HTTP start and the browser's return (`sign-in-http.ts`).
 
 import { defineFacet, type TableItem } from "@earendil-works/p4/v1";
 import { type CredentialFlow, CredentialFlows, OAuthReturnReceiver } from "./contract.server.ts";
 import type { FlowName } from "./contract.ts";
 import { serveCredentialSignIns } from "./credential-sign-ins.ts";
 import { OAuthReturns } from "./oauth-returns.ts";
+import { serveSignInHttp } from "./sign-in-http.ts";
 
 export default defineFacet((host, self) => {
 	host.serve(OAuthReturnReceiver, {
@@ -17,7 +19,9 @@ export default defineFacet((host, self) => {
 			return table[0]?.value;
 		},
 	});
-	self.contribute(OAuthReturnReceiver, new OAuthReturns());
+	// Auth's own routes and attempts use its receiver directly: only Auth supplies one.
+	const returns = new OAuthReturns();
+	self.contribute(OAuthReturnReceiver, returns);
 	host.serve(CredentialFlows, {
 		compose: (table, { report }) => {
 			const flows = new Map<FlowName, TableItem<CredentialFlow>>();
@@ -34,5 +38,6 @@ export default defineFacet((host, self) => {
 			return flows;
 		},
 	});
-	serveCredentialSignIns(host);
+	serveCredentialSignIns(host, returns);
+	serveSignInHttp(self, returns);
 });

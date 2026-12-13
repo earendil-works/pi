@@ -163,6 +163,15 @@ export const BUILT_IN_MODEL_PROVIDERS = BUILT_IN_PROVIDERS.map(({ providerType }
 );
 
 /**
+ * The model provider kind of pi-ai's built-in provider `providerType` (its entry of `BUILT_IN_MODEL_PROVIDERS`, named
+ * `<plugin>.<providerType>`); `undefined` for an id pi-ai has no built-in provider of.
+ */
+export function builtInKindOf(providerType: string): (typeof BUILT_IN_MODEL_PROVIDERS)[number] | undefined {
+	const at = BUILT_IN_PROVIDERS.findIndex((provider) => provider.providerType === providerType);
+	return at < 0 ? undefined : BUILT_IN_MODEL_PROVIDERS[at];
+}
+
+/**
  * One model provider's models as a picker lists them: the model provider (its thing's id), its name as people know it
  * there (`name`: the thing's, "Personal Radius", else its provider's when the thing has none; what tells two logins
  * of one provider apart), its pi-ai provider's name (`providerName`: "Radius") and its account's models.

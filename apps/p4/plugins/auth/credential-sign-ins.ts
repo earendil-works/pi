@@ -6,8 +6,10 @@
 // a cancel, its time running out, or the object's end (a reload, the person's last page gone a while). Server code
 // holds a credential the same way for a model provider it makes (`hold`), perhaps with its source (an environment
 // variable its key follows: the login import's). `CredentialSignIn` forwards a person's page to their own object, for
-// a sign-in for no thing (one for a thing starts through it). A flow its plugin replaced or removed (a reload)
-// interrupts the attempt running it, so the old code's work (a listener) stops, and drops its unadopted result.
+// a sign-in for no thing (one for a thing starts through it). An attempt started over HTTP (Auth's start route, an MCP
+// server's) knows the browser's admitted origin: its flow's interaction catches the browser's redirect there
+// (`redirect-catcher.ts`). A flow its plugin replaced or removed (a reload) interrupts the attempt running it, so the
+// old code's work (a listener) stops, and drops its unadopted result.
 
 import {
 	type Admission,
@@ -32,7 +34,13 @@ import {
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { ModelsError } from "@earendil-works/p4/v1/server";
-import { type CredentialFlow, CredentialFlows, CredentialSignIns } from "./contract.server.ts";
+import {
+	type CredentialFlow,
+	CredentialFlows,
+	type CredentialInteraction,
+	CredentialSignIns,
+	type OAuthReturnHandler,
+} from "./contract.server.ts";
 import {
 	type Attempt,
 	type AttemptId,
@@ -45,6 +53,7 @@ import {
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { publicText } from "./pi-ai-texts.ts";
+import { redirectCatcher } from "./redirect-catcher.ts";
 
 /** How long a sign-in may take before it ends. */
 const DEADLINE_MS = 10 * 60_000;
@@ -73,7 +82,7 @@ type Held = {
 };
 
 /** Serves `CredentialSignIns` and `CredentialSignIn` on `host`. */
-export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
+export function serveCredentialSignIns(host: FacetHost<P4Principal>, returns: OAuthReturnHandler): void {
 	// One object per person (its params): what it holds is theirs alone.
 	host.serve(
 		CredentialSignIns,
@@ -182,7 +191,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 									thing: base.thing,
 									...(browserOrigin === undefined ? {} : { browserOrigin }),
 								};
-								const credential = await signIn(flow, options, running, ctx, {
+								const credential = await signIn(flow, options, running, returns, ctx, {
 									prompt: ask,
 									answered: () => ask(null),
 									notice: (notice) => update({ ...state, notices: [...state.notices, notice] }),
@@ -409,20 +418,26 @@ function failedMessage(error: unknown, flow: CredentialFlow): MessageData {
 	return why === "" ? messages.message("failed") : messages.message("failedWith", why);
 }
 
-/** Runs `flow` by `options` for `running`, its questions and steps told through `reports`: its credential. */
+/**
+ * Runs `flow` by `options` for `running`, its questions and steps told through `reports`, the browser's redirect caught
+ * through `returns` when the attempt knows the browser's origin: its credential.
+ */
 function signIn(
 	flow: CredentialFlow,
 	options: Parameters<CredentialFlow["run"]>[1],
 	running: Running,
+	returns: OAuthReturnHandler,
 	ctx: Ctx<P4Principal>,
 	reports: Reports,
 ): Promise<JsonValue> {
-	const interaction = {
+	const { browserOrigin } = options;
+	const interaction: CredentialInteraction = {
 		signal: running.signal,
 		prompt: (prompt: AuthPrompt) => running.ask(prompt, reports),
 		notify: (event: AuthEvent) => {
 			if (!running.signal.aborted) reports.notice(noticeOf(event));
 		},
+		catchRedirect: browserOrigin === undefined ? undefined : redirectCatcher(browserOrigin, returns, running.signal),
 	};
 	return flow.run(interaction, options, ctx);
 }
@@ -431,7 +446,10 @@ function signIn(
 function choices(flows: readonly CredentialFlow[]) {
 	return flows
 		.filter(({ methods }) => methods.length > 0)
-		.map(({ flow, methods }) => ({ flow, methods: methods.map(({ method, label }) => ({ method, label })) }));
+		.map(({ flow, methods }) => ({
+			flow,
+			methods: methods.map(({ method, label, browser }) => ({ method, label, ...(browser && { browser }) })),
+		}));
 }
 
 /** pi-ai's question as the contract carries it: an id, without its signal, absent fields left out. */
@@ -448,6 +466,7 @@ function promptOf(input: AuthPrompt): Prompt {
 				label,
 				...(description === undefined ? {} : { description }),
 			})),
+			...(input.default === undefined ? {} : { default: input.default }),
 		};
 	}
 	return {

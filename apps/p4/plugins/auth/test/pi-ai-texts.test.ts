@@ -213,7 +213,6 @@ describe("what Try again does", () => {
 	it("asks again when the way itself failed or another way may work (Astra: Codex's device code not enabled)", () => {
 		for (const said of [
 			"OpenAI Codex device code login is not enabled for this server. Use browser login or verify the server URL.",
-			"OAuth callback did not complete.",
 			"OpenRouter sign-in timed out",
 			"OpenAI Codex device code request failed with status 500",
 			"fetch failed",

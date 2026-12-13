@@ -132,3 +132,19 @@
 	font: var(--semantic-typography-ui-secondary);
 	overflow-wrap: anywhere;
 }
+
+/* The press, and under a sign-in waiting in the browser its small actions ("Doesn't work?", Cancel), in a row. */
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* The "Doesn't work?" sheet: the pasted address, then the other ways. */
+.sheet {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}

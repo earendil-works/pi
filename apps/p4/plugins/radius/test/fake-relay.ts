@@ -1,16 +1,16 @@
 // A fake Radius relay for the registration's tests (`remote.test.ts`): an HTTP server on a loopback port that is the
-// Pi's gateway, answering Radius's sign-in side (`oauth-stand-in.ts`, so the Pi signs in through the real plugin; its
-// `/v1/context` names the principal the relay knows as the owner), and speaking the relay's side of protocol v5: the
-// host socket (`/v1/servers/<id>/connect`, only `pi-server.host.v5` and a bearer Radius takes now; 409 while another
-// host holds the server unless `replace=1`; a refusal a case sets: 401, 403, 429 with `Retry-After`), control messages
-// and data frames on it, an HTTP channel's request body sent within its window and its response's credit granted as a
-// case reads it, and a WebSocket channel paired with the socket the Pi opens for it
+// Pi's gateway, answering Radius's sign-in side (`test/radius-stand-in.ts`, so the Pi signs in through the real plugin;
+// its `/v1/context` names the principal the relay knows as the owner), and speaking the relay's side of protocol v5:
+// the host socket (`/v1/servers/<id>/connect`, only `pi-server.host.v5` and a bearer Radius takes now; 409 while
+// another host holds the server unless `replace=1`; a refusal a case sets: 401, 403, 429 with `Retry-After`), control
+// messages and data frames on it, an HTTP channel's request body sent within its window and its response's credit
+// granted as a case reads it, and a WebSocket channel paired with the socket the Pi opens for it
 // (`/v1/servers/<id>/channels/<connection>`, `pi-server.channel.v1`, the bearer). Its upgrade answer names the
-// forwards' origin templates (`x-radius-forward-origin`, `x-radius-public-forward-origin`) unless a case clears them, as
-// an older gateway; a case opens a forward's channel by naming it (`forward`, the forward's public origin, no principal
-// for a visitor) in `open`. What the cases check is kept: every
-// connect attempt, the most unacknowledged response bytes of a channel. Every wait is named (`within`), with no
-// deadline of its own, and a reply pending when the host socket closes fails.
+// forwards' origin templates (`x-radius-forward-origin`, `x-radius-public-forward-origin`) unless a case clears them,
+// as an older gateway; a case opens a forward's channel by naming it (`forward`, the forward's public origin, no
+// principal for a visitor) in `open`. What the cases check is kept: every connect attempt, the most unacknowledged
+// response bytes of a channel. Every wait is named (`within`), with no deadline of its own, and a reply pending when
+// the host socket closes fails.
 
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
@@ -19,7 +19,7 @@ import type { Duplex } from "node:stream";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { within } from "@earendil-works/p4/v1/testing";
 import { type WebSocket, WebSocketServer } from "ws";
-import { ORGANIZATION, oauthStandIn, type StandInOAuth } from "./oauth-stand-in.ts";
+import { ORGANIZATION, oauthStandIn, type StandInOAuth } from "../../../test/radius-stand-in.ts";
 
 /** The principal the oauth stand-in's `/v1/context` names: the owner as the relay names a channel's principal. */
 export const OWNER = { kind: "user", id: "principal-1", organization_id: ORGANIZATION } as const;

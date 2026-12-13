@@ -1,9 +1,21 @@
 // The radius plugin's own names, which its facets share: not its public API (its contract files), so no other plugin
 // imports them.
 
-import { arr, method, nul, obj, opt, Server, type Static, str, WorkspaceId } from "@earendil-works/p4/v1";
-import type { ProviderTypeId } from "@earendil-works/p4/v1/providers";
-import { ListedMachine, RadiusMachineId, RadiusServerId } from "./contract.ts";
+import {
+	arr,
+	method,
+	nul,
+	obj,
+	opt,
+	Server,
+	type Static,
+	str,
+	type WithTicks,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { flowOf } from "@earendil-works/p4/v1/auth";
+import { builtInKindOf, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
+import { ListedMachine, type RadiusAccount, RadiusMachineId, RadiusServerId } from "./contract.ts";
 import { radiusPlugin } from "./plugin.ts";
 
 /** The file namespace of machine `machine`'s environments (`FileSystem.id`): the same on the server and workers. */
@@ -56,6 +68,22 @@ export const RadiusTargets = radiusPlugin.remote("targets", {
 	methods: { target: method(undefined, RadiusTarget) },
 });
 
-/** pi-ai's id of the Radius provider, whose models and request code the Radius model provider uses. */
+/** pi-ai's id of the Radius provider: a Radius account's, whose sign-in the commands run. */
 // pi-ai's provider id, written out here once: the brand is made here.
 export const RADIUS_PROVIDER = "radius" as ProviderTypeId;
+
+/**
+ * A Radius account: the providers plugin's model provider kind of pi-ai's Radius provider (`pi.providers.radius`),
+ * which the Pi's sign-in to Radius points at.
+ */
+// Radius is one of pi-ai's built-in providers (the providers plugin pins its list to pi-ai's).
+export const RadiusLogin = builtInKindOf(RADIUS_PROVIDER)!;
+
+/** A Radius account's sign-in flow (named as its kind). */
+export const LOGIN_FLOW = flowOf(RadiusLogin);
+
+/** The Radius thing as Manage gives it (its Settings parts' and Home's card's). */
+export type Managed = WithTicks<typeof RadiusAccount.contract, ["manage"]>;
+
+/** The Settings face, as a view host takes it. */
+export const SETTINGS = { kind: "settings" } as const;

@@ -11,7 +11,6 @@ export const catalog = {
 		app: "Startseite",
 		apps: "Apps",
 		aboutRadius: "Über Radius",
-		aboutRadiusText:
-			"Radius verbindet dieses Pi mit dem Internet: Du erreichst es von überall, meldest dich mit deinem Konto an und teilst Arbeitsbereiche mit anderen.",
+		aboutRadiusText: "Erreiche dieses Pi von überall, melde dich mit deinem Konto an und teile Arbeitsbereiche.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

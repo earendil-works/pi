@@ -207,7 +207,7 @@ export { makeThing, makeWorkspace, setRowFacts, thingIdFor } from "../../things/
 // `/v1`'s, here too: a server facet checks its own trust boundaries with it, as every host does.
 export { checkValue } from "./shared/check-value.ts";
 export * from "./shared/control.ts";
-export { loadProvider } from "./shared/providers.ts";
+export { loadProvider, radiusGateway } from "./shared/providers.ts";
 export { SessionAccess } from "./shared/session-access.ts";
 
 /** The server's process values, for plugins: what only the base has. */

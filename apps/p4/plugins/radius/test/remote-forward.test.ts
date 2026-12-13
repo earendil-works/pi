@@ -17,10 +17,10 @@ import { OneThing } from "@earendil-works/p4/v1/server";
 import { type ForwardCarrier, ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { type WebSocket, WebSocketServer } from "ws";
+import { ORGANIZATION } from "../../../test/radius-stand-in.ts";
 import { DeviceForwardsStore } from "../device-forwards.ts";
 import { VISITORS } from "../remote-forward.ts";
 import { forwardOrigin, named, OWNER, type SocketAnswer } from "./fake-relay.ts";
-import { ORGANIZATION } from "./oauth-stand-in.ts";
 import { type RemoteWorld, remoteWorld } from "./remote-world.ts";
 
 let w: RemoteWorld;
@@ -29,7 +29,7 @@ let program: Program;
 beforeEach(async () => {
 	w = await remoteWorld();
 	program = await startProgram();
-	await w.connected();
+	await w.online();
 });
 
 afterEach(async () => {

@@ -1,5 +1,5 @@
 // A Radius machine end to end, against a stand-in Radius serving each channel with a real `pi-env serve`: a real p4
-// server signed in to it through the Radius plugin, and a session's worker in this process. The owner lists their
+// server connected to it through the Radius plugin, and a session's worker in this process. The owner lists their
 // machines (`RadiusMachines`) and the sync makes one in Pi; Files' path reaches it (commands run there), it shows ready,
 // the machine picker lists it, and the session's worker runs commands and programs on it through the server's relay,
 // never holding the bearer.
@@ -30,10 +30,10 @@ import {
 import { withChordHost } from "@earendil-works/p4/v1/worker";
 import { MachineEnvs } from "@earendil-works/p4/v1/worker/environments";
 import { talked } from "../../../test/program.ts";
+import { signInRadius } from "../../../test/radius-stand-in.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusMachine, type RadiusMachineId } from "../contract.ts";
 import { RadiusMachines, RadiusTargets } from "../own.ts";
-import { signInRadius } from "./oauth-stand-in.ts";
 import { BEARER, DAEMON_SKIP, type StandInRadius, startRadius } from "./radius.ts";
 import { machinesIn, syncNow } from "./radius-world.ts";
 

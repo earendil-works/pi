@@ -19,12 +19,12 @@ import {
 } from "@earendil-works/p4/v1";
 import { makeThing, ServerCommands, Things, thingIdFor } from "@earendil-works/p4/v1/server";
 import { ids, owner as machineOwner, person, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { signInRadius } from "../../../test/radius-stand-in.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";
 import { type MachineListing, RadiusMachine } from "../contract.ts";
 import { RadiusMachines } from "../own.ts";
-import { signInRadius } from "./oauth-stand-in.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
 import { machinesIn, type RadiusWorld, radiusWorld, syncNow } from "./radius-world.ts";
 

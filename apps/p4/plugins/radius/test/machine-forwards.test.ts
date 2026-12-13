@@ -1,4 +1,4 @@
-// The Radius machine's forward carrier (`machine-forwards.ts`) on p4's real server signed in to a stand-in Radius
+// The Radius machine's forward carrier (`machine-forwards.ts`) on p4's real server connected to a stand-in Radius
 // (`radius-world.ts`) whose machine runs a scripted pi-env agent (`pi-env-agent.ts`): a port opened on the machine is
 // the agent's forward, tagged as this Pi's with how it was opened, at the agent's addresses; one forward per port
 // (opening it again changes it and keeps its opener); a forward this Pi didn't open (by hand, another Pi's) shows with

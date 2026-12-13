@@ -43,7 +43,7 @@ function reader(socket: WebSocket): () => Promise<{ data: string; binary: boolea
 
 describe("the WebSocket channels", () => {
 	it("pair on a socket of their own, pipe both ways and close with p4's close", async () => {
-		await w.connected();
+		await w.online();
 		const answer = await w.relay.socket("/_test/echo", [["Origin", PUBLIC_ORIGIN]]);
 		assert.equal(answer.kind, "paired");
 		const socket = (answer as Extract<typeof answer, { kind: "paired" }>).socket;
@@ -57,7 +57,7 @@ describe("the WebSocket channels", () => {
 	});
 
 	it("refuses one p4 refuses", async () => {
-		await w.connected();
+		await w.online();
 		assert.deepEqual(await w.relay.socket("/_test/none", [["Origin", PUBLIC_ORIGIN]]), {
 			kind: "refused",
 			code: 1011,

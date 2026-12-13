@@ -1,12 +1,13 @@
 // The first-login ask (target §20, §21 "Home"; `FirstLogin`'s component): where a session is about to be made and no
 // model provider reaches its agents there (`SessionModels` of a new session's agents complete and listing none: the
 // list only, never a provider's models, which a picker's hooks follow), for one who may make a model provider there
-// (`makes` offers a kind implementing `ModelProviderV1`) a notice with Sign in, which opens the add sheet over the kinds
-// implementing `ModelProviderV1` (the sign-in is the kind's own make form); for anyone else a line that the owner signs
-// in. It goes once a provider reaches them. The one ask for every built-in drawing it (the coding app's start, a
-// project's view, Home). For the owner it is one area, "Log in to a provider", with a card per way in: signing in (a
-// subscription or an API key, chosen in the provider's form), and, where the drawer passes one (Home: the login
-// import's card), importing existing logins. Once a provider reaches them, only that import card stays, to add more.
+// (`makes` offers a kind implementing `ModelProviderV1`) Sign in, which opens the add sheet over the kinds implementing
+// `ModelProviderV1` (the sign-in is the kind's own make form); for anyone else a line that the owner signs in. It goes
+// once a provider reaches them. The one ask for every built-in drawing it (the coding app's start, a project's view,
+// Home). For the owner it is one area, "Models" with one line, and a card per way in, each a line and its button:
+// signing in (a subscription or an API key, chosen in the provider's form), and, where the drawer passes one (Home: the
+// login import's card), importing existing logins. Once a provider reaches them, only that import card stays, to add
+// more.
 
 import { Button, Card, EmptyState, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { ThingKindsView, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -77,9 +78,6 @@ export function FirstLogin({
 					{reached ? null : (
 						<Card data-sessions-first-login-way="sign-in">
 							<Stack gap="medium">
-								<Heading level={3} size={5}>
-									{t("waySignIn")}
-								</Heading>
 								<Text>{t("waySignInWhy")}</Text>
 								<Stack align="start" direction="row">
 									<Button data-sessions-sign-in="" onClick={() => setAdding(true)}>

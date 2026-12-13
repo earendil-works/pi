@@ -1,15 +1,15 @@
 // The sign-in form inside the add dialog, and the made model provider's Settings part, in a browser
 // (`sign-in-form.tsx`, `model-provider-settings.tsx`; target §7), at both widths, light and dark, on the real server:
-// the "Model providers" kinds offered with `@make:pi.providers.model-provider`; Anthropic's make step
-// preselects its first method (OAuth: its question as option buttons, then the provider's address as a link opening a
-// new tab, never navigating the page); switching to the API key replaces the attempt; the key is masked with a show
+// the "Model providers" kinds offered with `@make:pi.providers.model-provider`; Anthropic's make step preselects its
+// first method (OAuth: one press, its choice answered with its default, then the provider's address as a link opening a
+// new tab, never navigating the page); switching to the API key ends that attempt; the key is masked with a show
 // toggle; the finished attempt makes the thing; its Settings part shows its provider, "Signed in", its models and, for
 // its maker (Manage), Sign in again; a login whose key follows an environment variable says so in its status, by the
 // variable's name, and that its changes aren't picked up while the server doesn't follow it; pi-ai's texts in the
-// person's words (`pi-ai-texts.ts`: Anthropic's way of signing in asked plainly, a code from an older sign-in said with
-// what to do, Try again going on with the way the person picked and Sign in another way asking again); Try again asking
-// again after a way the provider doesn't offer, and after an attempt this page made no choice in. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// person's words (`pi-ai-texts.ts`: Anthropic's other way under "Doesn't work?" and its way of signing in asked
+// plainly, a code from an older sign-in said with what to do, Try again going on with the way the person picked and
+// Sign in another way asking again); Try again asking again after a way the provider doesn't offer, and after an
+// attempt this page made no choice in. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -100,12 +100,15 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.type("[data-things-add-query]", "anthropic");
 				await w.shows(`[data-things-make="${KIND}"]`);
 				await w.page.browser.click(`[data-things-make="${KIND}"]`);
-				// OAuth first: its question, then the provider's address as a link to a new tab, not a script's
-				// `window.open` (docs/page.md, "Back and history"). Its click is left to the browser (the page's own link
-				// listener takes none of it) and stopped last on `window`, so no tab loads Anthropic's page.
-				await w.shows(`[data-providers-sign-in="${KIND}"] [data-providers-option="copy_code"]`);
-				await w.page.browser.click(`[data-providers-option="copy_code"]`);
+				// OAuth first, one press: its choice answered with its default (the browser login, never shown), then the
+				// provider's address as a link to a new tab (docs/page.md, "Back and history"). The press's own tab is
+				// refused here and the link's click stopped last on `window`, so no tab loads Anthropic's page.
+				await w.shows(`[data-providers-sign-in="${KIND}"] [data-providers-start]`);
+				await w.page.browser.evaluate("window.open = () => null");
+				await w.page.browser.settled("[data-providers-start]");
+				await w.page.browser.click("[data-providers-start]");
 				await w.shows("[data-providers-open]");
+				assert.equal(await w.gone("[data-providers-option]"), true, "no choice shown");
 				const at = await w.page.browser.evaluate("location.href");
 				assert.deepEqual(
 					await w.page.browser.evaluate(
@@ -119,8 +122,10 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.click("[data-providers-open]");
 				assert.equal(await w.page.browser.evaluate("window.leftToBrowser"), true, "the browser opens the link");
 				assert.equal(await w.page.browser.evaluate("location.href"), at, "the page stays");
-				// The API key instead: the attempt replaced, the key masked until shown.
+				// The API key instead: the browser attempt ended, the key masked until shown.
 				await w.page.browser.click(`[data-providers-method-item="api_key"]`);
+				await w.page.browser.settled("[data-providers-start]");
+				await w.page.browser.click("[data-providers-start]");
 				await w.shows(`[data-providers-prompt="secret"]`);
 				assert.equal(
 					await w.page.browser.evaluate(`document.querySelector("[data-providers-prompt]").type`),
@@ -161,6 +166,8 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.type("[data-things-add-query]", "copilot");
 			await w.shows(`[data-things-make="pi.providers.github-copilot"]`);
 			await w.page.browser.click(`[data-things-make="pi.providers.github-copilot"]`);
+			await w.page.browser.settled("[data-providers-start]");
+			await w.page.browser.click("[data-providers-start]");
 			// Its first question, before any call to GitHub: the enterprise address, blank for github.com.
 			await w.shows(`[data-providers-prompt="text"]`);
 			assert.deepEqual(
@@ -187,6 +194,26 @@ async function makeStep(w: PageWorld, query: string, kind: string): Promise<void
 	await b.click(`[data-things-make="${kind}"]`);
 }
 
+/**
+ * Presses Sign in (the provider's tab refused: no page leaves for the provider), then, once it waits in the browser,
+ * picks "Doesn't work?"'s other way `option`; what that way said.
+ */
+async function otherWay(w: PageWorld, option: string): Promise<string> {
+	const b = w.page.browser;
+	await w.shows("[data-providers-start]");
+	await b.evaluate("window.open = () => null");
+	await b.settled("[data-providers-start]");
+	await b.click("[data-providers-start]");
+	await w.shows("[data-providers-doesnt-work]");
+	await b.settled("[data-providers-doesnt-work]");
+	await b.click("[data-providers-doesnt-work]");
+	await w.shows(`[data-providers-other="${option}"]`);
+	await b.settled(`[data-providers-other="${option}"]`);
+	const said = await b.text(`[data-providers-other="${option}"]`);
+	await b.click(`[data-providers-other="${option}"]`);
+	return said;
+}
+
 describe("pi-ai's sign-in texts in the person's words", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS) {
 		it(`asks Anthropic's way of signing in plainly, says a code from an older sign-in, Try again goes on where it was, another way asks again (${look.viewport.width}px, ${look.colorScheme})`, async () => {
@@ -195,15 +222,11 @@ describe("pi-ai's sign-in texts in the person's words", { skip: BROWSER_SKIP }, 
 			try {
 				await makeStep(w, "anthropic", KIND);
 				// pi-ai's own choice ("Select Anthropic login method:", "Browser login (default)", "Copy code login
-				// (headless)") in plain words.
-				await w.shows(`[data-providers-option="copy_code"]`);
+				// (headless)"): its default answered at once, its other way under "Doesn't work?" in plain words.
 				const form = `[data-providers-sign-in="${KIND}"]`;
-				assert.match(await b.text(form), /How do you want to sign in\?/);
-				assert.doesNotMatch(await b.text(form), /Select Anthropic login method|headless/);
-				assert.match(await b.text(`[data-providers-option="browser"]`), /^Sign in with your browser/);
-				assert.match(await b.text(`[data-providers-option="copy_code"]`), /^Paste a code instead/);
-				await b.click(`[data-providers-option="copy_code"]`);
+				assert.equal(await otherWay(w, "copy_code"), "Paste a code instead");
 				await w.shows(`[data-providers-prompt="manual_code"]`);
+				assert.doesNotMatch(await b.text(form), /Select Anthropic login method|headless/);
 				// The question says it all under the step: pi-ai's note repeating it is left out, so is its `code#state`.
 				const question = "Sign in there, then paste the code Anthropic shows.";
 				assert.doesNotMatch(await b.text(form), /copy the code/);
@@ -228,12 +251,15 @@ describe("pi-ai's sign-in texts in the person's words", { skip: BROWSER_SKIP }, 
 				await w.shows(`[data-providers-attempt="working"] [data-providers-prompt="manual_code"]`);
 				await w.shows(`[data-providers-attempt="working"] [data-providers-open]`);
 				assert.equal(await b.evaluate(`document.querySelector("[data-providers-option]")`), null);
-				// Wrong again; this time another way: the choice comes back, the browser's way among it.
+				// Wrong again; this time another way: the choice is asked, in plain words, the browser's way among it.
 				await b.type("[data-providers-prompt]", "abc#not-this-sign-in");
 				await b.click("[data-providers-submit]");
 				await w.shows("[data-providers-other-way]");
 				await b.click("[data-providers-other-way]");
 				await w.shows(`[data-providers-option="browser"]`);
+				assert.match(await b.text(form), /How do you want to sign in\?/);
+				assert.match(await b.text(`[data-providers-option="browser"]`), /^Sign in with your browser/);
+				assert.match(await b.text(`[data-providers-option="copy_code"]`), /^Paste a code instead/);
 				assert.deepEqual(b.errors, []);
 			} finally {
 				await w.close();
@@ -261,8 +287,7 @@ describe("Try again", { skip: BROWSER_SKIP }, () => {
 		const b = w.page.browser;
 		try {
 			await makeStep(w, "OpenAI Codex", "pi.providers.openai-codex");
-			await w.shows(`[data-providers-option="device_code"]`);
-			await b.click(`[data-providers-option="device_code"]`);
+			await otherWay(w, "device_code");
 			await w.shows(`[data-providers-retry="choose"]`);
 			assert.match(await b.text("[data-error-line]"), /Sign in with your browser instead\.$/);
 			assert.equal(await b.evaluate(`document.querySelector("[data-providers-other-way]")`), null);
@@ -281,8 +306,7 @@ describe("Try again", { skip: BROWSER_SKIP }, () => {
 		const b = w.page.browser;
 		try {
 			await makeStep(w, "anthropic", KIND);
-			await w.shows(`[data-providers-option="copy_code"]`);
-			await b.click(`[data-providers-option="copy_code"]`);
+			await otherWay(w, "copy_code");
 			await w.shows(`[data-providers-prompt="manual_code"]`);
 			// The person's other device starts its own attempt, picks the browser's way, and pastes an old address.
 			assert.ok(w.party.kind === "person");

@@ -1,14 +1,14 @@
 // A stand-in Radius for the Radius machines' tests (as p2's `radius-fixture.ts` and `radius-machine.ts`, in one): an
-// HTTP server on a loopback port answering Radius's sign-in side (`oauth-stand-in.ts`, every access token it grants the
-// one bearer, so a Pi signs in to it through the real plugin), the owner's API (list the machines of kind `env`, mint an
-// enrollment code with its install commands, remove a machine) for that bearer, and each owner's client channel
-// (`/v1/servers/<id>/connect`, `pi-server.client.v2`) of an online machine with a real `pi-env serve` of this machine's
-// daemon (or, for a machine a case gave one, a scripted agent with forwards: `pi-env-agent.ts`), after the head
-// `{ type: "pi-env", token }`, as a machine running `pi-env agent` serves it. A refused channel
-// answers as Radius does: 401 for another bearer, 404 for a machine it doesn't list, 503 for one offline; every
-// refusal's body echoes the request's Authorization (as a careless gateway might), and the bearer is a sentinel, so a
-// case finds it wherever it leaks. A listing can be broken or down, the bearer refused, and open channels dropped. What
-// the cases check is kept: the heads it saw, the channels open, the enrollments and listings asked for.
+// HTTP server on a loopback port answering Radius's sign-in side (`test/radius-stand-in.ts`, every access token it
+// grants the one bearer, so a Pi connects to it through the real plugin), the owner's API (list the machines of kind
+// `env`, mint an enrollment code with its install commands, remove a machine) for that bearer, and each owner's client
+// channel (`/v1/servers/<id>/connect`, `pi-server.client.v2`) of an online machine with a real `pi-env serve` of this
+// machine's daemon (or, for a machine a case gave one, a scripted agent with forwards: `pi-env-agent.ts`), after the
+// head `{ type: "pi-env", token }`, as a machine running `pi-env agent` serves it. A refused channel answers as Radius
+// does: 401 for another bearer, 404 for a machine it doesn't list, 503 for one offline; every refusal's body echoes the
+// request's Authorization (as a careless gateway might), and the bearer is a sentinel, so a case finds it wherever it
+// leaks. A listing can be broken or down, the bearer refused, and open channels dropped. What the cases check is kept:
+// the heads it saw, the channels open, the enrollments and listings asked for.
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -16,7 +16,7 @@ import type { AddressInfo } from "node:net";
 import { uuidv7 } from "@earendil-works/p4/v1";
 import { piEnvDaemons } from "@earendil-works/p4/v1/server";
 import { WebSocketServer } from "ws";
-import { ORGANIZATION, oauthStandIn, type StandInOAuth } from "./oauth-stand-in.ts";
+import { ORGANIZATION, oauthStandIn, type StandInOAuth } from "../../../test/radius-stand-in.ts";
 import { type ScriptedAgent, serveAgent } from "./pi-env-agent.ts";
 
 /** Why the channel cases can't run here: no pi-env daemon for this machine; `false`: they run. */
@@ -54,7 +54,7 @@ export type StandInRadius = {
 	breakListing(body: unknown): void;
 	/** Whether every listing fails (500, its body echoing the request's Authorization, as a careless gateway might). */
 	listingDown: boolean;
-	/** Whether Radius refuses the bearer (401 for every request and channel), as for a sign-in it revoked. */
+	/** Whether Radius refuses the bearer (401 for every request and channel), as for a bearer it revoked. */
 	refusing: boolean;
 	/** How many listings were asked for. */
 	listings(): number;

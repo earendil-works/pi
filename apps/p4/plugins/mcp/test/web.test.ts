@@ -145,8 +145,13 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 				await w.shows(`[data-mcp-status="signIn"]`);
 				await w.shows(`[data-mcp-problem="signInNeeded"]`);
 				await w.page.browser.click(`[data-mcp-sign-in="ask"]`);
+				// The press opens the provider's page in a tab of its own: the test's own browser step follows it instead.
+				await w.page.browser.evaluate("window.open = () => null");
+				await w.shows("[data-providers-start]");
+				await w.page.browser.settled("[data-providers-start]");
+				await w.page.browser.click("[data-providers-start]");
 				await w.shows("[data-providers-sign-in] [data-providers-open]");
-				await w.shows(`[data-providers-question="manual_code"]`);
+				await w.shows("[data-providers-doesnt-work]");
 				await w.page.browser.screenshot(join(SHOTS, `mcp-sign-in-${look}.png`));
 				// The address step is a link to a new tab: the test's own browser step follows its address.
 				const opened = await w.page.browser.evaluate<string>(
@@ -154,8 +159,11 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 				);
 				const returned = await browse(opened);
 				if (viewport.phone) {
-					// A browser off Pi's machine can paste the address instead of opening it.
-					await w.page.browser.type('[data-providers-prompt="manual_code"]', returned);
+					// A browser off Pi's machine can paste the address instead of opening it, under "Doesn't work?".
+					await w.page.browser.click("[data-providers-doesnt-work]");
+					await w.shows("[data-providers-prompt]");
+					await w.page.browser.settled("[data-providers-prompt]");
+					await w.page.browser.type("[data-providers-prompt]", returned);
 					await w.page.browser.click("[data-providers-submit]");
 				} else {
 					await fetch(returned);
