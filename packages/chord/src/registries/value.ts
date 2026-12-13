@@ -19,6 +19,19 @@ export interface RegistryWaiter {
 	closed(error: ChordError): void;
 }
 
+/** A usable start of a value: a composition, or a failure with a last good one. */
+type Usable<T> =
+	| { readonly kind: "value"; readonly value: T }
+	| { readonly kind: "failed"; readonly error: unknown; readonly last: { readonly value: T } };
+
+/**
+ * Whether a value's start is usable: a composition, or a failure with a last good one. The one predicate of whether a
+ * registry has a value (`host.registry` waits for it, `host.usableRegistry` answers it, waiters are woken by it).
+ */
+export function usable<T>(start: NativeStart<T>): start is Usable<T> {
+	return start.kind === "value" || start.last !== undefined;
+}
+
 const USABLE = { kind: "usable" } as const;
 
 /** Whether two failures say the same: the same error, or ChordErrors alike (a version mismatch is made per read). */
@@ -180,7 +193,7 @@ export class RegistryValueSource extends FollowedSource<unknown> {
 	 */
 	#tell(start: NativeStart<unknown>, record: RegistryRecord): void {
 		const told = this.#told;
-		if (start.kind === "value" || start.last !== undefined) {
+		if (usable(start)) {
 			if (told?.kind === "usable") return;
 			this.#told = USABLE;
 			record.clock.stop(this);

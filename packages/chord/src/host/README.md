@@ -247,9 +247,11 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   `unavailable/undeclared`; a first `compose` or the version mapping that threw; a version the provider does not serve:
   `contract_mismatch`) the attempt parks `failed { waiting }` naming the registry, and every change of whether the value
   is usable wakes it. `host.registry(R, ctx, { readyTimeout? })` waits the same way up to its deadline (before `load`:
-  `not_ready` at once), and rejects with the last error. The last good composition is kept only while every contribution it was
-  built from is still in the table (a contributor that fails or ends drops it: `.value` throws until `compose`
-  succeeds).
+  `not_ready` at once), and rejects with the last error. `host.usableRegistry(R)` answers synchronously what
+  `host.registry` would resolve with at that moment (the value while usable, by the same predicate, else `undefined`:
+  before the publication, from `close` on, and without a usable value), so UI reads it in a first render. The last
+  good composition is kept only while every contribution it was built from is still in the table (a contributor that
+  fails or ends drops it: `.value` throws until `compose` succeeds).
 - **Wake signals** (`self.retryOn(...sources)`, D2): registry values (constants are accepted and never wake; anything
   else throws: a reference's member, the attempt's writable, `ref.state`). The object follows them from the factory's
   return (before hydration, references and natives, so a failed open still has them) until the next attempt's
