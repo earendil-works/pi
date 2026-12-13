@@ -120,6 +120,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a changed key fails",
 	},
 	{
+		rule: "a run ended while ssh signs in resolves only once that ssh exited",
+		file: `${S}/tester.ts`,
+		find: "else failure = error;",
+		replace: "else reject(error);",
+		tests: TESTER,
+		fails: "the sign-in's ssh exited before the run resolved",
+	},
+	{
+		rule: "a run ended while Pi starts on the host resolves only once its ssh exited",
+		file: `${S}/tester.ts`,
+		find: "await connection.close();",
+		replace: "void connection.close();",
+		tests: TESTER,
+		fails: "the detection's ssh exited before the run resolved",
+	},
+	{
 		rule: "a refused sign-in names the methods the host offers",
 		file: `${S}/problems.ts`,
 		find: 'if (denied !== null) return messages.message("signInRefused", denied[1]!.split(",").join(", "));',
