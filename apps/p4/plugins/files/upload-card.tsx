@@ -7,7 +7,7 @@ import { CloseIcon, RefreshIcon, UploadFileIcon, useMessages } from "@earendil-w
 import { messages } from "./messages.ts";
 import { formatSize } from "./size.ts";
 import styles from "./upload-card.module.css";
-import type { Upload } from "./uploads.ts";
+import type { Upload, UploadState } from "./uploads.ts";
 
 /** What an upload's card does. */
 export type UploadActions = {
@@ -17,9 +17,15 @@ export type UploadActions = {
 };
 
 /** One upload's card (see the file's head). */
-export function UploadCard({ upload, onReplace, onRetry, onCancel }: { readonly upload: Upload } & UploadActions) {
+export function UploadCard({
+	upload,
+	state,
+	onReplace,
+	onRetry,
+	onCancel,
+}: { readonly upload: Upload; readonly state: UploadState } & UploadActions) {
 	const { t } = useMessages(messages);
-	const { id, name, size, state } = upload;
+	const { id, name, size } = upload;
 	const sent = state.kind === "sending" ? Math.min(state.sent, size) : 0;
 	return (
 		<FileCard.Root className={styles.card} data-files-upload-row={name} data-files-upload-state={state.kind}>

@@ -1,7 +1,8 @@
 // The folders the Files pane has listed, by full path (`useFolders`): each folder's entries as the machine answers them
 // through `Files.entries`, a page at a time (folders first, then by name), its later pages appended at More; read
-// again from its first page after an upload landed in it. An answer for a folder read again since (a reload, or the
-// pane gone) is dropped.
+// again from its first page after an upload landed in it. A failed listing stays until its Retry (`reload`): opening it
+// again (a re-render, an expand) asks nothing. An answer for a folder read again since (a reload, or the pane gone) is
+// dropped.
 
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/p4/v1";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -23,7 +24,7 @@ export type Listing =
 /** The listed folders and how to read them. */
 export type Folders = {
 	readonly listings: ReadonlyMap<string, Listing>;
-	/** Reads folder `path` from its first page unless it is listed or being read. */
+	/** Reads folder `path` from its first page unless it is listed, being read, or failed (that waits for `reload`). */
 	open(path: string): void;
 	/** Reads folder `path`'s next page. */
 	more(path: string): void;
@@ -82,8 +83,7 @@ export function useFolders(files: FilesAccess): Folders {
 	);
 	const open = useCallback(
 		(path: string) => {
-			const shown = listings.get(path);
-			if (shown === undefined || shown.kind === "failed") reload(path);
+			if (!listings.has(path)) reload(path);
 		},
 		[listings, reload],
 	);

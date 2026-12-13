@@ -55,15 +55,19 @@ export function FilesRows({
 			</ChoiceList>
 			{sending.length === 0 ? null : (
 				<Stack align="stretch" data-files-uploads="" gap="xxSmall">
-					{sending.map((upload) => (
-						<UploadCard
-							key={upload.id}
-							onCancel={uploads.cancel}
-							onReplace={uploads.replace}
-							onRetry={uploads.retry}
-							upload={upload}
-						/>
-					))}
+					{sending.map((upload) => {
+						const state = uploads.states.get(upload.id);
+						return state === undefined ? null : (
+							<UploadCard
+								key={upload.id}
+								onCancel={uploads.cancel}
+								onReplace={uploads.replace}
+								onRetry={uploads.retry}
+								state={state}
+								upload={upload}
+							/>
+						);
+					})}
 				</Stack>
 			)}
 			{listing === undefined || listing.kind === "loading" ? (
