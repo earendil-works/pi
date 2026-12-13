@@ -153,7 +153,7 @@ function nameOf(holder: Holder): string {
 
 /**
  * One frame of a V8 stack: its function's name (`""` for none), its file (no `file://`) and where in it, line and column
- * (a minified bundle's lines are long: the column is what a source map needs).
+ * (a minified bundle's lines are long: the column finds the code).
  */
 function frameOf(stackLine: string): { readonly fn: string; readonly file: string; readonly at: string } {
 	const line = stackLine.replace("file://", "");

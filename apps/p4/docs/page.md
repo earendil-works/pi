@@ -101,8 +101,10 @@ held.plain.more; // what no tick gives, for anyone let in
   effect or a handler, in a child given `held` or `held.data`), and at its component's unmount, or when the page
   hides, each member read and never got is reported once (`reportWarning`, `/v1`):
   `p4: <component> reads "<member>" but never uses it: it re-renders on every change to it. Drop it from read.` The
-  component is named by its registration (a kind's view or Settings part) or by the hook's call site (a source-mapped
-  location in the page's bundle). Tests fail on it ([testing.md](testing.md)). A member a component uses in a branch it
+  component is named by its registration (a kind's view or Settings part) or by the hook's call site: in a page
+  stand-in the component's function and file; in the browser its minified name and its line and column in the
+  combined plugins file, which carries no source map (the code around that column names the plugin and the component;
+  a base hook called from a plugin names the plugin's caller). Tests fail on it ([testing.md](testing.md)). A member a component uses in a branch it
   rarely takes still renders it at every change: hold it where that branch draws. A page hold (`pageHold`) is never
   warned about: it exists to keep a hold with its follow set for the page's life, so the first answer carries what
   later readers need, and reads members it never renders by design (the base renders it with tracking off; the
