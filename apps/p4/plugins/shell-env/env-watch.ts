@@ -509,7 +509,10 @@ export function systemWatchDeps(setup: ShellSetup = systemShellSetup()): WatchDe
  * Watches `folder` with `fs.watch`. An event naming the folder itself (or nothing) checks that it is still there, the
  * same folder (its device and inode as at the start): a removed folder's watch says its own name (macOS) or then ends
  * silently (Linux), and one made again at the path before the check is another folder, the watch still on the old one
- * (Linux misses every edit then), so both are told as gone. An error is the watch's failure unless the folder went.
+ * (Linux misses every edit then), so both are told as gone. On Linux a rename naming the folder itself is its own
+ * removal or move (inotify's delete-self, move-self), told as gone without the check: ext4 gives a folder made again at
+ * once the old one's inode number, so the check would take it for the same. A rename of an entry named as the folder is
+ * told so too, which only traces again. An error is the watch's failure unless the folder went.
  */
 function watchFolder(folder: string, onEvent: (event: FolderEvent) => void): WatchStart {
 	let ended = false;
@@ -536,10 +539,11 @@ function watchFolder(folder: string, onEvent: (event: FolderEvent) => void): Wat
 	try {
 		// Before the watch: a folder replaced in between is told as gone at its first event, and traced again.
 		identity = statSync(folder);
-		watcher = watch(folder, { persistent: false }, (_event, name) => {
+		watcher = watch(folder, { persistent: false }, (event, name) => {
 			if (ended) return;
 			const entry = name === null ? null : String(name);
-			if (entry === null || entry === basename(folder)) checked({ kind: "change", name: entry });
+			if (LINUX && event === "rename" && entry === basename(folder)) end({ kind: "gone" });
+			else if (entry === null || entry === basename(folder)) checked({ kind: "change", name: entry });
 			else onEvent({ kind: "change", name: entry });
 		});
 	} catch (error) {
@@ -588,6 +592,9 @@ function watchFile(file: string, onChange: () => void): Watch | undefined {
 		return undefined;
 	}
 }
+
+/** Whether this is Linux, where a folder's own rename event is its removal or move (`watchFolder`). */
+const LINUX = process.platform === "linux";
 
 /** Whether `error` (from the file system) says the path is not there. */
 function missing(error: unknown): boolean {
