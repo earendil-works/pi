@@ -227,11 +227,10 @@ export const MAX_SOCKET_PATH_BYTES = process.platform === "linux" || process.pla
 
 /**
  * Throws unless the sockets of the data directory `dataDir` can be bound: their paths fit this system's, or they fit
- * through the short link this system has (`linkFolder`).
+ * through the short link this system has (`linkFolder`). POSIX only (`POSIX_DIRS` in `files.ts`): a pipe's name on
+ * Windows is a hash of fixed length.
  */
 export async function checkSocketPaths(dataDir: string): Promise<void> {
-	// A pipe's name is a hash of fixed length (`local-pipe.ts`).
-	if (process.platform === "win32") return;
 	// The longest of a Pi's socket names, a take's temporary names (13 bytes) included.
 	const path = supervisorSocket(dataDir);
 	const bytes = Buffer.byteLength(path);
