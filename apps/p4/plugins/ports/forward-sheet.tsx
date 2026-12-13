@@ -68,12 +68,10 @@ export function ForwardSheet({
 								data={{ "data-ports-close": forward }}
 								disabled={action.pending}
 								label={t("closeForward")}
-								onChoose={() =>
-									action.run(async (ctx) => {
-										await manage.close({ machine, forward }, ctx);
-										close();
-									})
-								}
+								onChoose={async () => {
+									const closed = await action.run((ctx) => manage.close({ machine, forward }, ctx));
+									if (closed.kind === "done") close();
+								}}
 							/>
 						)}
 					</RowList>

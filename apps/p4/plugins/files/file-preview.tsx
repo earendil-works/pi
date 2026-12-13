@@ -4,14 +4,13 @@
 // viewer shows has its text in the card already. Nothing while it loads, for a path that can't be placed, for a reader
 // without Use on the machine (the card's link names the file) and for a path that names no file now.
 
-import type { Context, Reference, SessionId } from "@earendil-works/p4/v1";
+import type { Context, SessionId } from "@earendil-works/p4/v1";
 import { useRegistry } from "@earendil-works/p4/v1/web";
 import { useCallback } from "react";
 import { useAnswer } from "./answer.tsx";
-import type { Files } from "./contract.ts";
 import { FileViewers } from "./contract.web.ts";
 import { FileView } from "./file-view.tsx";
-import { useMachineFiles } from "./machine-files.ts";
+import { type FilesAccess, useMachineFiles } from "./machine-files.ts";
 import { fullPath } from "./spot.ts";
 import { useFilesStart } from "./start.ts";
 import { listedViewers } from "./viewer-pick.ts";
@@ -28,13 +27,13 @@ export function FilePreviewPart({ session, path }: { readonly session: SessionId
 function Placed({ session, path }: { readonly session: SessionId; readonly path: string }) {
 	const start = useFilesStart(session);
 	const full = start.kind === "at" ? fullPath(path, start.folder) : undefined;
-	const held = useMachineFiles(session, full === undefined || start.kind !== "at" ? undefined : start.machine);
-	if (full === undefined || held.kind !== "ready") return null;
-	return <Resolved files={held.files} path={full} />;
+	const hold = useMachineFiles(session, full === undefined || start.kind !== "at" ? undefined : start.machine);
+	if (full === undefined || hold.kind !== "ready") return null;
+	return <Resolved files={hold.held.plain} path={full} />;
 }
 
 /** File `path` (full) once `info` resolved it to a file. */
-function Resolved({ files, path }: { readonly files: Reference<typeof Files>; readonly path: string }) {
+function Resolved({ files, path }: { readonly files: FilesAccess; readonly path: string }) {
 	const info = useAnswer(useCallback((ctx: Context) => files.info({ path }, ctx), [files, path]));
 	if (info.kind !== "done" || info.value.kind === "directory") return null;
 	return <FileView entry={info.value} files={files} place="inline" />;

@@ -18,11 +18,9 @@ import {
 	RUNGS,
 	type Rung,
 	type ThingId,
-	ThingKindsView,
 	type ThingListRow,
 	type WorkspaceId,
 	withAbortSignal,
-	withTicks,
 } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import {
@@ -35,7 +33,6 @@ import {
 	SheetFrame,
 	useAction,
 	useDialog,
-	useHeld,
 	useKindIcon,
 	useManagedThings,
 	useMessages,
@@ -45,19 +42,18 @@ import {
 	useSheet,
 	useThingFaces,
 	useThings,
-	useWatch,
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { INFO, useWorkspaceInfo } from "./workspace-info.ts";
-import { useKindsData } from "./kinds-data.ts";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./invite.module.css";
 import { previewLines } from "./invite-preview.ts";
+import { useKindsData } from "./kinds-data.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PickSheet } from "./pick-sheet.tsx";
 import type { ShareTicks } from "./share-ticks.ts";
+import { INFO } from "./workspace-info.ts";
 
 /** How long an invite may be valid, the first an hour, the rest days (the wire allows a minute to 90 days). */
 const VALID = [
@@ -103,7 +99,7 @@ export function Invite({
 	const { sheet, open } = useDialog(onClose);
 	const held = useWorkspace(workspace, INFO);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
-	const share = (held.kind === "ready" ? held.held.can.share : undefined);
+	const share = held.kind === "ready" ? held.held.can.share : undefined;
 	const targets = useTargets(workspace);
 	const [note, setNote] = useState("");
 	const [role, setRole] = useState<Rung>(initialRole);

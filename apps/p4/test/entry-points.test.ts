@@ -439,7 +439,6 @@ describe("the entry points", () => {
 				"WorkspacePages",
 				"WorkspaceTitle",
 				"appNamed",
-				"appOfLink",
 				"appView",
 				"componentOf",
 				"createPortal",
@@ -462,7 +461,6 @@ describe("the entry points", () => {
 				"pluginTitle",
 				"recommendedAt",
 				"redirect",
-				"targetPath",
 				"thingFaceOf",
 				"thingHoldOf",
 				"thingPage",
@@ -472,7 +470,6 @@ describe("the entry points", () => {
 				"useAllGroups",
 				"useAllInviteLinks",
 				"useAllPeople",
-				"useAppLinks",
 				"useArchived",
 				"useComponent",
 				"useDialog",
@@ -489,6 +486,7 @@ describe("the entry points", () => {
 				"useKindHeading",
 				"useKindIcon",
 				"useLinkHref",
+				"useLinks",
 				"useLocate",
 				"useMakeIn",
 				"useMakeState",
@@ -499,11 +497,10 @@ describe("the entry points", () => {
 				"useMoveDrop",
 				"useNames",
 				"useNarrowViewport",
-				"useOpenAppLink",
 				"useOpenThing",
-				"useOpenWorkspace",
 				"useOpensWith",
 				"useOverriddenStart",
+				"usePageStep",
 				"usePageView",
 				"usePathRows",
 				"usePeople",
@@ -522,7 +519,6 @@ describe("the entry points", () => {
 				"useThingHold",
 				"useThings",
 				"useViewChoices",
-				"useViewHost",
 				"useViewOrder",
 				"useWorkspace",
 				"useWorkspaceDrag",
@@ -534,7 +530,7 @@ describe("the entry points", () => {
 		);
 	});
 
-	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits, kind server, things store, page world, other plugins' facets", () => {
+	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits, kind server, things store, page world, other plugins' facets, a target's full address", () => {
 		assert.deepEqual(own(testing), [
 			"BROWSER_SKIP",
 			"Browser",
@@ -559,6 +555,7 @@ describe("the entry points", () => {
 			"pluginFacet",
 			"refused",
 			"runTool",
+			"targetPath",
 			"testHarness",
 			"testModelProvider",
 			"testPlugin",

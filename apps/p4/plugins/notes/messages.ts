@@ -19,7 +19,6 @@ export const messages = notesPlugin.messages({
 		newest: "Newest first",
 		oldest: "Oldest first",
 		order: "Order",
-		loading: "Loading…",
 		empty: "No notes yet.",
 		more: "More notes",
 		newNote: "A new note",

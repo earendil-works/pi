@@ -165,7 +165,7 @@ describe("a model's chip", () => {
 		assert.deepEqual(openProvider(subject, "Claude Opus 4.5", where), {
 			kind: "target",
 			target: { kind: "thing", workspace: where.workspace, thing: ANTHROPIC },
-			face: { kind: "settings" },
+			to: { kind: "settings" },
 		});
 	});
 });

@@ -17,7 +17,6 @@ import {
 	useAction,
 	useMessages,
 	useSheet,
-	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
@@ -37,10 +36,18 @@ const SIGN_IN_SHEET = "sign-in-again";
 /** The models' list's sheet. */
 const MODELS_SHEET = "models";
 
+/** What the Settings part reads of a model provider: its plain `info`. */
+export const SETTINGS_READ = ["info"] as const;
+
+/** What the status line reads of a model provider: its plain `info` and where its sign-in comes from. */
+export const STATUS_READ = ["info", "source"] as const;
+
 /** The Settings part of the model provider kind whose flow is `flow` (its kind's name). */
-export function modelProviderSettings(flow: FlowName): ComponentType<ThingSettingsProps<BuiltInModelProvider>> {
-	return function Settings({ ref, readOnly }) {
-		return <ModelProviderSettings flow={flow} readOnly={readOnly} ref={ref} />;
+export function modelProviderSettings(
+	flow: FlowName,
+): ComponentType<ThingSettingsProps<BuiltInModelProvider, typeof SETTINGS_READ>> {
+	return function Settings({ held, readOnly }) {
+		return <ModelProviderSettings flow={flow} held={held} readOnly={readOnly} />;
 	};
 }
 
@@ -49,11 +56,9 @@ export function modelProviderSettings(flow: FlowName): ComponentType<ThingSettin
  * holds may be any long-lived token; and that its changes aren't picked up while the server doesn't follow it), or
  * that it needs signing in again.
  */
-export function ModelProviderStatus({ ref }: ThingSettingsProps<BuiltInModelProvider>) {
+export function ModelProviderStatus({ held }: ThingSettingsProps<BuiltInModelProvider, typeof STATUS_READ>) {
 	const { t } = useMessages(messages);
-	const info = useWatch(ref.info);
-	const source = useWatch(ref.source);
-	if (info === undefined || source === undefined) return null;
+	const { info, source } = held.data;
 	const how =
 		source.kind === "env"
 			? t(source.followed ? "fromVariable" : "fromVariableNotFollowed", source.variable)
@@ -73,20 +78,18 @@ export function ModelProviderStatus({ ref }: ThingSettingsProps<BuiltInModelProv
 /** The Settings part: see the file's head. */
 function ModelProviderSettings({
 	flow,
-	ref,
+	held,
 	readOnly,
 }: {
 	readonly flow: FlowName;
-	readonly ref: ThingSettingsProps<BuiltInModelProvider>["ref"];
+	readonly held: ThingSettingsProps<BuiltInModelProvider, typeof SETTINGS_READ>["held"];
 	readonly readOnly: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const info = useWatch(ref.info);
+	const { info } = held.data;
 	const sheet = useSheet();
-	const action = useAction();
-	const again = readOnly ? undefined : ref.signInAgain;
-	// A reference's plain state has its value once held: `undefined` only before the first frame.
-	if (info === undefined) return null;
+	const action = useAction(held);
+	const again = readOnly ? undefined : held.can.manage?.signInAgain;
 	return (
 		<Stack data-providers-settings gap="xxSmall">
 			<RowList>
@@ -114,12 +117,10 @@ function ModelProviderSettings({
 				<SheetFrame onClose={sheet.close} title={t("signInAgain")}>
 					<SignInForm
 						flow={flow}
-						onDone={(attempt) =>
-							action.run(async (ctx) => {
-								await again({ attempt }, ctx);
-								sheet.close();
-							})
-						}
+						onDone={async (attempt) => {
+							const signed = await action.run((ctx) => again({ attempt }, ctx));
+							if (signed.kind === "done") sheet.close();
+						}}
 						name={info.providerName}
 					/>
 				</SheetFrame>

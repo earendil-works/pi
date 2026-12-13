@@ -4,7 +4,6 @@
 // in the Radius shell as a link; while retrying, why, in a notice. One column on a phone and a desktop alike.
 
 import { Link } from "@earendil-works/elanor-react";
-import type { WithTicks } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	RowHeading,
@@ -15,19 +14,25 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import type { RadiusAccount, RemoteLink } from "./contract.ts";
+import type { HeldAccount, Managed } from "./account-settings.tsx";
+import type { RemoteLink } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
 
-/** The Radius thing as Manage gives it. */
-type Managed = WithTicks<typeof RadiusAccount.contract, ["manage"]>;
-
 /** The remote access rows: see the file's head. `owner`: the reader is an owner. */
-export function AccountRemote({ manage, owner }: { readonly manage: Managed; readonly owner: boolean }) {
+export function AccountRemote({
+	held,
+	manage,
+	owner,
+}: {
+	readonly held: HeldAccount;
+	readonly manage: Managed;
+	readonly owner: boolean;
+}) {
 	const { t } = useMessages(messages);
 	const on = useWatch(manage.remote);
 	const link = useWatch(manage.link);
-	const action = useAction();
+	const action = useAction(held);
 	if (on === undefined || link === undefined) return null;
 	return (
 		<>

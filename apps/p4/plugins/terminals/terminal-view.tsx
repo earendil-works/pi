@@ -4,8 +4,8 @@
 // Keyed by its terminal: another terminal is another session.
 
 import { Text } from "@earendil-works/elanor-react";
-import type { ConnectionState, Reference } from "@earendil-works/p4/v1";
-import { useMessages } from "@earendil-works/p4/v1/web";
+import type { ConnectionState } from "@earendil-works/p4/v1";
+import { type PlainAccess, useMessages } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TerminalId } from "./contract.ts";
 import { KeyRow, NONE, useTouchScreen } from "./key-row.tsx";
@@ -20,7 +20,7 @@ import type { StickyModifiers } from "./typed-change.ts";
  * connection goes (the pane's footer says it).
  */
 export type TerminalViewProps = {
-	readonly terminals: Reference<typeof Terminals>;
+	readonly terminals: PlainAccess<typeof Terminals>;
 	readonly terminal: TerminalId;
 	readonly run: TerminalRun;
 	readonly onState: (state: ConnectionState) => void;

@@ -48,7 +48,7 @@ export function openProvider({ provider }: ModelSubject, _label: string, where: 
 	return {
 		kind: "target",
 		target: { kind: "thing", workspace: where.workspace, thing: provider },
-		face: { kind: "settings" },
+		to: { kind: "settings" },
 	};
 }
 

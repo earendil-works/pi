@@ -21,8 +21,8 @@ import {
 	RowNote,
 	RowSheet,
 	useInviteLinks,
+	useLinks,
 	useMessages,
-	useViewHost,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useState } from "react";
@@ -147,7 +147,7 @@ export function LinkSheet({
 }) {
 	const { t } = useMessages(page);
 	const setter = useSetterText();
-	const host = useViewHost();
+	const links = useLinks();
 	const name = useLinkName();
 	const [revoking, setRevoking] = useState(false);
 	// The row's last value: the sheet closes itself once the link is gone, drawing it meanwhile.
@@ -196,9 +196,7 @@ export function LinkSheet({
 										data={{ "data-things-link-person": person }}
 										key={person}
 										name={named}
-										onChoose={
-											opens ? () => host.openTarget({ kind: "person", workspace, person }) : undefined
-										}
+										onChoose={opens ? () => links.open({ kind: "person", workspace, person }) : undefined}
 										person={person}
 									/>
 								))}

@@ -80,7 +80,7 @@ export function DesktopCorner({ page }: { readonly page: PageShown }) {
 										endAdornment={entry.app.app === drawing ? <CheckIcon /> : undefined}
 										icon={<entry.app.Icon />}
 										key={entry.app.app}
-										onClick={() => navigate(entry.path)}
+										onClick={entry.open}
 									>
 										{text(entry.app.title)}
 									</Menu.Item>

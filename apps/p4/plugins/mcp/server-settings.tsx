@@ -9,11 +9,13 @@
 // A reader without Edit sees the status, the problem and the tools. One column, desktop and phone alike.
 
 import { Button, CodeSnippet, Collapsible, CopyButton, Stack, Text } from "@earendil-works/elanor-react";
-import { type Context, PAGE_SIGN_IN_STORAGE, type Problem, type WithTicks, withTicks } from "@earendil-works/p4/v1";
+import { type Context, PAGE_SIGN_IN_STORAGE, type Problem } from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import {
+	type Access,
 	ActionRow,
 	ErrorLine,
+	type Held,
 	KeyIcon,
 	LogoutIcon,
 	RefreshIcon,
@@ -44,8 +46,8 @@ const TOOLS_SHEET = "tools";
 const SIGN_IN_SHEET = "sign-in";
 
 /** The status line under the server's name: see the file's head. */
-export function McpServerStatus({ ref }: ThingSettingsProps<typeof McpServerKind>) {
-	const read = withTicks(ref, "read");
+export function McpServerStatus({ held }: ThingSettingsProps<typeof McpServerKind>) {
+	const read = held.can.read;
 	const status = useWatch(read?.status);
 	const tools = useWatch(read?.tools);
 	if (status === undefined || tools === undefined) return null;
@@ -69,19 +71,19 @@ export function StatusDot({ status }: { readonly status: McpStatus["kind"] }) {
 }
 
 /** The Settings part: see the file's head. */
-export function McpServerSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof McpServerKind>) {
+export function McpServerSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof McpServerKind>) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
-	const read = withTicks(ref, "read");
+	const read = held.can.read;
 	const status = useWatch(read?.status);
 	const tools = useWatch(read?.tools);
 	const source = useWatch(read?.source);
 	const text = useMessageText();
-	const editing = withTicks(ref, "edit");
+	const editing = held.can.edit;
 	const transport = useWatch(editing?.transport);
 	const signedIn = useWatch(editing?.signedIn);
 	const edit = readOnly ? undefined : editing;
-	const action = useAction();
+	const action = useAction(held);
 	// The HTTPS start is authenticated over HTTP to pick up Pi's admitted origin. Both starts go through Edit.
 	const forThing = useMemo(() => {
 		if (edit === undefined) return undefined;
@@ -123,15 +125,16 @@ export function McpServerSettings({ workspace, thing, ref, readOnly }: ThingSett
 					{t("signedInThrough", text(source.label))}
 				</Text>
 			)}
-			{edit === undefined || source === undefined || source === null ? null : <Reconnecting edit={edit} />}
+			{edit === undefined || source === undefined || source === null ? null : (
+				<Reconnecting edit={edit} held={held} />
+			)}
 			{readOnly && source === null && transport !== undefined && transport !== null ? (
 				<TransportRows transport={transport} />
 			) : null}
 			{edit === undefined || source !== null || transport === undefined || transport === null ? null : (
-				// Keyed by the thing: a host showing another thing in the same place gets a new form, never this draft.
 				<Editing
 					edit={edit}
-					key={thing}
+					held={held}
 					onSignIn={() => sheet.open(SIGN_IN_SHEET)}
 					signIn={signIn}
 					transport={transport}
@@ -143,12 +146,10 @@ export function McpServerSettings({ workspace, thing, ref, readOnly }: ThingSett
 						flow={MCP_FLOW}
 						forThing={forThing}
 						name={nameOf(transport)}
-						onDone={(attempt) =>
-							action.run(async (ctx) => {
-								await edit.signIn({ attempt }, ctx);
-								sheet.close();
-							})
-						}
+						onDone={async (attempt) => {
+							const signed = await action.run((ctx) => edit.signIn({ attempt }, ctx));
+							if (signed.kind === "done") sheet.close();
+						}}
 					/>
 					<ErrorLine text={action.error} />
 				</SheetFrame>
@@ -185,8 +186,11 @@ export function ProblemLines({ problem, retrying }: { readonly problem: Problem;
 	);
 }
 
-/** The server's reference with Edit. */
-type Edit = WithTicks<typeof McpServerKind.contract, ["edit"]>;
+/** The server as Edit gives it. */
+type Edit = Access<typeof McpServerKind.contract, "edit">;
+
+/** The server as the Settings part holds it: what its calls act on. */
+type HeldServer = Held<typeof McpServerKind.contract>;
 
 /**
  * Which sign-in rows Settings shows: Sign in (the server asks for one), Sign in again with Sign out (one is kept), or
@@ -197,17 +201,19 @@ type SignInRow = "ask" | "again" | "none";
 /** How the server is reached, Save once changed, the sign-in's rows (`signIn`, opening with `onSignIn`), Reconnect. */
 function Editing({
 	edit,
+	held,
 	transport,
 	signIn,
 	onSignIn,
 }: {
 	readonly edit: Edit;
+	readonly held: HeldServer;
 	readonly transport: McpTransport;
 	readonly signIn: SignInRow;
 	readonly onSignIn: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const action = useAction(held);
 	const [draft, setDraft] = useState(() => draftOf(transport));
 	const checked = useMemo(() => checkedTransport(draft), [draft]);
 	const changed = checked.kind === "ready" && !sameTransport(checked.transport, transport);
@@ -259,9 +265,9 @@ function Editing({
 }
 
 /** Reconnect alone, for a server whose address and sign-in its source keeps. */
-function Reconnecting({ edit }: { readonly edit: Edit }) {
+function Reconnecting({ edit, held }: { readonly edit: Edit; readonly held: HeldServer }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const action = useAction(held);
 	return (
 		<Stack align="stretch" gap="small">
 			<RowList>

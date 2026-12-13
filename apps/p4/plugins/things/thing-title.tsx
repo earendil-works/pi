@@ -4,10 +4,10 @@
 // Rename on a thing living here the reader is let in on; a place: its own Rename); Enter or leaving it saves a changed
 // name, Escape cancels, a refusal shows under it with the text kept.
 
-import { type ManagedRow, type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
-import { locatedThing, useLocate, useNames, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
-import { INFO, useWorkspaceInfo } from "./workspace-info.ts";
+import type { ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { locatedThing, useLocate, useNames, useWorkspace } from "@earendil-works/p4/v1/web";
 import { TitleInPlace } from "./title-in-place.tsx";
+import { INFO } from "./workspace-info.ts";
 
 /**
  * Thing `thing`'s name as seen from `workspace`, for a host's header that titles its Settings face: plain text in the
@@ -64,7 +64,7 @@ export function Name({
 	readonly inline?: boolean;
 }) {
 	const names = useNames();
-	const held = useWorkspace(workspace);
+	const held = useWorkspace(workspace, NO_READ);
 	const rename =
 		row.from === null && row.letIn ? (held.kind === "ready" ? held.held.can.rename : undefined) : undefined;
 	return (
@@ -77,3 +77,6 @@ export function Name({
 		/>
 	);
 }
+
+/** A hold reading no member. */
+const NO_READ = [] as const;

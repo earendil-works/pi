@@ -173,8 +173,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "shown read-only, the switches can't be switched",
 		file: `${T}/switches.tsx`,
-		find: 'const edit = readOnly ? undefined : withTicks(ref, "edit");',
-		replace: 'const edit = withTicks(ref, "edit");',
+		find: "const edit = readOnly ? undefined : held.can.edit;",
+		replace: "const edit = held.can.edit;",
 		tests: WEB,
 		fails: "read only, off: none",
 	},
