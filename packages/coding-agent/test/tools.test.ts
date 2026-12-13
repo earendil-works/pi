@@ -1451,6 +1451,79 @@ describe("Coding Agent Tools", () => {
 	});
 });
 
+// ERNDL-1783: a name holding a Unicode space is read, edited and written as written; a plain space typed for a
+// macOS screenshot's U+202F still finds the file
+describe("tool paths with Unicode spaces", () => {
+	const cjk = "会議\u3000メモ.md";
+	const screenshot = "Screenshot 2024-01-01 at 10.00.00\u202FAM.txt";
+	const readTool = createReadToolDefinition("/");
+	const writeTool = createWriteToolDefinition("/");
+	const editTool = createEditToolDefinition("/");
+	const lsTool = createLsToolDefinition("/");
+	let testDir: string;
+
+	beforeEach(() => {
+		testDir = join(tmpdir(), `coding-agent-unicode-spaces-${Date.now()}`);
+		mkdirSync(testDir, { recursive: true });
+	});
+
+	afterEach(() => {
+		rmSync(testDir, { recursive: true, force: true });
+	});
+
+	it("reads and edits a U+3000 name, not its plain-space sibling", async () => {
+		writeFileSync(join(testDir, cjk), "before: real");
+		writeFileSync(join(testDir, "会議 メモ.md"), "before: sibling");
+		const ctx = fakeCtx(testDir);
+		expect(getTextOutput(await readTool.execute("read-cjk", { path: cjk }, undefined, undefined, ctx))).toBe(
+			"before: real",
+		);
+		await editTool.execute(
+			"edit-cjk",
+			{ path: cjk, edits: [{ oldText: "before", newText: "after" }] },
+			undefined,
+			undefined,
+			ctx,
+		);
+		expect(readFileSync(join(testDir, cjk), "utf-8")).toBe("after: real");
+		expect(readFileSync(join(testDir, "会議 メモ.md"), "utf-8")).toBe("before: sibling");
+	});
+
+	it("writes a U+3000 or U+00A0 name exactly", async () => {
+		const ctx = fakeCtx(testDir);
+		for (const name of [cjk, "my\u00A0notes.md"]) {
+			await writeTool.execute("write-space", { path: name, content: "written" }, undefined, undefined, ctx);
+			expect(readFileSync(join(testDir, name), "utf-8")).toBe("written");
+		}
+		expect(existsSync(join(testDir, "会議 メモ.md"))).toBe(false);
+		expect(existsSync(join(testDir, "my notes.md"))).toBe(false);
+	});
+
+	it("edits a macOS screenshot name typed with a plain space, and writes that spelling as a new file", async () => {
+		writeFileSync(join(testDir, screenshot), "before: shot");
+		const ctx = fakeCtx(testDir);
+		const plain = screenshot.replace("\u202F", " ");
+		await editTool.execute(
+			"edit-shot",
+			{ path: plain, edits: [{ oldText: "before", newText: "after" }] },
+			undefined,
+			undefined,
+			ctx,
+		);
+		expect(readFileSync(join(testDir, screenshot), "utf-8")).toBe("after: shot");
+		await writeTool.execute("write-shot", { path: plain, content: "new" }, undefined, undefined, ctx);
+		expect(readFileSync(join(testDir, screenshot), "utf-8")).toBe("after: shot");
+		expect(readFileSync(join(testDir, plain), "utf-8")).toBe("new");
+	});
+
+	it("lists a folder whose name holds U+3000", async () => {
+		mkdirSync(join(testDir, "会議\u3000資料"));
+		writeFileSync(join(testDir, "会議\u3000資料", "a.txt"), "a");
+		const result = await lsTool.execute("ls-cjk", { path: "会議\u3000資料" }, undefined, undefined, fakeCtx(testDir));
+		expect(getTextOutput(result)).toBe("a.txt");
+	});
+});
+
 function fakeCtx(cwd: string): ExtensionToolContext {
 	return { cwd } as ExtensionToolContext;
 }

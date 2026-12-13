@@ -698,7 +698,7 @@ async function loadExtension(
 	runtime: ExtensionRuntime,
 	cacheToken?: ExtensionCacheToken,
 ): Promise<{ extension: Extension | null; error: string | null }> {
-	const resolvedPath = resolvePath(extensionPath, cwd, { normalizeUnicodeSpaces: true });
+	const resolvedPath = resolvePath(extensionPath, cwd);
 
 	try {
 		const factory = await loadExtensionModule(resolvedPath, cacheToken);
@@ -916,7 +916,7 @@ export async function discoverAndLoadExtensions(
 
 	// 3. Explicitly configured paths
 	for (const p of configuredPaths) {
-		const resolved = resolvePath(p, resolvedCwd, { normalizeUnicodeSpaces: true });
+		const resolved = resolvePath(p, resolvedCwd);
 		if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) {
 			// Check for package.json with pi manifest or index.ts
 			const entries = resolveExtensionEntries(resolved);

@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { expandPath, resolveReadPath, resolveToCwd } from "../src/core/tools/path-utils.ts";
+import { expandPath, resolveReadPath, resolveReadPathAsync, resolveToCwd } from "../src/core/tools/path-utils.ts";
 
 describe("path-utils", () => {
 	describe("expandPath", () => {
@@ -25,11 +25,10 @@ describe("path-utils", () => {
 			expect(expandPath("@types/global.d.ts")).toBe("@types/global.d.ts");
 		});
 
-		it("should normalize Unicode spaces", () => {
-			// Non-breaking space (U+00A0) should become regular space
-			const withNBSP = "file\u00A0name.txt";
-			const result = expandPath(withNBSP);
-			expect(result).toBe("file name.txt");
+		// ERNDL-1783: a name may really hold a Unicode space (U+3000 in Japanese and Chinese names)
+		it("should keep Unicode spaces as written", () => {
+			expect(expandPath("file\u00A0name.txt")).toBe("file\u00A0name.txt");
+			expect(expandPath("会議\u3000メモ.md")).toBe("会議\u3000メモ.md");
 		});
 	});
 
@@ -54,6 +53,13 @@ describe("path-utils", () => {
 		it("should resolve @-prefixed paths inside the @-named directory", () => {
 			const cwd = join(tmpdir(), "pi-path-utils-cwd");
 			expect(resolveToCwd("@types/global.d.ts", cwd)).toBe(resolve(cwd, "@types/global.d.ts"));
+		});
+
+		// ERNDL-1783: what `write` creates, never rewritten
+		it("should resolve Unicode spaces as written", () => {
+			const cwd = join(tmpdir(), "pi-path-utils-cwd");
+			expect(resolveToCwd("会議\u3000メモ.md", cwd)).toBe(resolve(cwd, "会議\u3000メモ.md"));
+			expect(resolveToCwd("my\u00A0notes.md", cwd)).toBe(resolve(cwd, "my\u00A0notes.md"));
 		});
 	});
 
@@ -163,6 +169,49 @@ describe("path-utils", () => {
 
 			// This works because tryMacOSScreenshotPath() handles this case
 			expect(result).toBe(join(tempDir, macosName));
+		});
+
+		// ERNDL-1783: the path as written comes first, the space-normalized one only as a fallback
+		for (const [name, plain] of [
+			["会議\u3000メモ.md", "会議 メモ.md"],
+			["my\u00A0notes.md", "my notes.md"],
+			["Screenshot 2024-01-01 at 10.00.00\u202FAM.png", "Screenshot 2024-01-01 at 10.00.00 AM.png"],
+		]) {
+			it(`should find ${JSON.stringify(name)} as written, not its plain-space sibling`, async () => {
+				writeFileSync(join(tempDir, name), "real");
+				writeFileSync(join(tempDir, plain), "sibling");
+				expect(resolveReadPath(name, tempDir)).toBe(join(tempDir, name));
+				expect(await resolveReadPathAsync(name, tempDir)).toBe(join(tempDir, name));
+			});
+		}
+
+		it("should find a plain-space name from a no-break or ideographic space", async () => {
+			writeFileSync(join(tempDir, "my notes.md"), "notes");
+			writeFileSync(join(tempDir, "会議 メモ.md"), "memo");
+			expect(resolveReadPath("my\u00A0notes.md", tempDir)).toBe(join(tempDir, "my notes.md"));
+			expect(await resolveReadPathAsync("会議\u3000メモ.md", tempDir)).toBe(join(tempDir, "会議 メモ.md"));
+		});
+
+		it("should find a plain-space name's variant from a no-break space", () => {
+			const curly = "Capture d\u2019\u00e9cran 2024-01-01.png";
+			writeFileSync(join(tempDir, curly), "capture");
+			expect(resolveReadPath("Capture d'\u00e9cran\u00A02024-01-01.png", tempDir)).toBe(join(tempDir, curly));
+		});
+
+		it("should return the path as written when nothing matches", async () => {
+			expect(resolveReadPath("会議\u3000メモ.md", tempDir)).toBe(join(tempDir, "会議\u3000メモ.md"));
+			expect(await resolveReadPathAsync("my\u00A0notes.md", tempDir)).toBe(join(tempDir, "my\u00A0notes.md"));
+		});
+
+		it("should ask the given check instead of the local file system", async () => {
+			const asked: string[] = [];
+			const plain = join(tempDir, "my notes.md");
+			const found = await resolveReadPathAsync("my\u00A0notes.md", tempDir, (candidate) => {
+				asked.push(candidate);
+				return candidate === plain;
+			});
+			expect(found).toBe(plain);
+			expect(asked[0]).toBe(join(tempDir, "my\u00A0notes.md"));
 		});
 
 		it("should handle macOS screenshot lowercase am/pm variant (en_AU locale)", () => {

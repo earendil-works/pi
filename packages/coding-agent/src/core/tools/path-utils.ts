@@ -4,19 +4,20 @@ import { normalizePath, resolvePath } from "../../utils/paths.ts";
 
 const NARROW_NO_BREAK_SPACE = "\u202F";
 
-function tryMacOSScreenshotPath(filePath: string): string {
-	return filePath.replace(/ (AM|PM)\./gi, `${NARROW_NO_BREAK_SPACE}$1.`);
-}
-
-function tryNFDVariant(filePath: string): string {
-	// macOS stores filenames in NFD (decomposed) form, try converting user input to NFD
-	return filePath.normalize("NFD");
-}
-
-function tryCurlyQuoteVariant(filePath: string): string {
-	// macOS uses U+2019 (right single quotation mark) in screenshot names like "Capture d'écran"
-	// Users typically type U+0027 (straight apostrophe)
-	return filePath.replace(/'/g, "\u2019");
+/**
+ * `filePath` and the spellings macOS gives names a model types otherwise: a narrow no-break space before AM/PM in
+ * screenshot names, decomposed (NFD) accents, and a curly apostrophe (`Capture d’écran`). NFD is only looked up,
+ * never written.
+ */
+function variants(filePath: string): string[] {
+	const decomposed = filePath.normalize("NFD");
+	return [
+		filePath,
+		filePath.replace(/ (AM|PM)\./gi, `${NARROW_NO_BREAK_SPACE}$1.`),
+		decomposed,
+		filePath.replace(/'/g, "\u2019"),
+		decomposed.replace(/'/g, "\u2019"),
+	];
 }
 
 function fileExists(filePath: string): boolean {
@@ -37,82 +38,51 @@ export async function pathExists(filePath: string): Promise<boolean> {
 	}
 }
 
+/** `filePath` with `~` expanded, otherwise as written. */
 export function expandPath(filePath: string): string {
-	return normalizePath(filePath, { normalizeUnicodeSpaces: true });
+	return normalizePath(filePath);
 }
 
 /**
- * Resolve a path relative to the given cwd.
+ * Resolve a path relative to the given cwd, as written: what `write` creates.
  * Handles ~ expansion and absolute paths.
  */
 export function resolveToCwd(filePath: string, cwd: string): string {
-	return resolvePath(filePath, cwd, { normalizeUnicodeSpaces: true });
+	return resolvePath(filePath, cwd);
 }
 
+const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
+
+/**
+ * Where an existing file may be, in the order tried: the path as written, then its variants, then the path with its
+ * Unicode spaces as plain ones and that path's variants. A name that really holds U+3000 or U+00A0 is found as
+ * written; a model that typed a plain space where the name has U+202F, or the reverse, still finds the file.
+ */
+function readCandidates(filePath: string, cwd: string): string[] {
+	const candidates = variants(resolveToCwd(filePath, cwd));
+	const spaced = filePath.replace(UNICODE_SPACES, " ");
+	if (spaced !== filePath) candidates.push(...variants(resolveToCwd(spaced, cwd)));
+	return [...new Set(candidates)];
+}
+
+/** The first of `readCandidates` that exists on the local file system, else the path as written. */
 export function resolveReadPath(filePath: string, cwd: string): string {
-	const resolved = resolveToCwd(filePath, cwd);
-
-	if (fileExists(resolved)) {
-		return resolved;
-	}
-
-	// Try macOS AM/PM variant (narrow no-break space before AM/PM)
-	const amPmVariant = tryMacOSScreenshotPath(resolved);
-	if (amPmVariant !== resolved && fileExists(amPmVariant)) {
-		return amPmVariant;
-	}
-
-	// Try NFD variant (macOS stores filenames in NFD form)
-	const nfdVariant = tryNFDVariant(resolved);
-	if (nfdVariant !== resolved && fileExists(nfdVariant)) {
-		return nfdVariant;
-	}
-
-	// Try curly quote variant (macOS uses U+2019 in screenshot names)
-	const curlyVariant = tryCurlyQuoteVariant(resolved);
-	if (curlyVariant !== resolved && fileExists(curlyVariant)) {
-		return curlyVariant;
-	}
-
-	// Try combined NFD + curly quote (for French macOS screenshots like "Capture d'écran")
-	const nfdCurlyVariant = tryCurlyQuoteVariant(nfdVariant);
-	if (nfdCurlyVariant !== resolved && fileExists(nfdCurlyVariant)) {
-		return nfdCurlyVariant;
-	}
-
-	return resolved;
+	const candidates = readCandidates(filePath, cwd);
+	return candidates.find(fileExists) ?? candidates[0];
 }
 
-export async function resolveReadPathAsync(filePath: string, cwd: string): Promise<string> {
-	const resolved = resolveToCwd(filePath, cwd);
-
-	if (await pathExists(resolved)) {
-		return resolved;
+/**
+ * The first of `readCandidates` that `exists` (default: on the local file system), else the path as written. Tools
+ * with custom operations pass their own check, so a remote file system is asked, not the local one.
+ */
+export async function resolveReadPathAsync(
+	filePath: string,
+	cwd: string,
+	exists: (absolutePath: string) => Promise<boolean> | boolean = pathExists,
+): Promise<string> {
+	const candidates = readCandidates(filePath, cwd);
+	for (const candidate of candidates) {
+		if (await exists(candidate)) return candidate;
 	}
-
-	// Try macOS AM/PM variant (narrow no-break space before AM/PM)
-	const amPmVariant = tryMacOSScreenshotPath(resolved);
-	if (amPmVariant !== resolved && (await pathExists(amPmVariant))) {
-		return amPmVariant;
-	}
-
-	// Try NFD variant (macOS stores filenames in NFD form)
-	const nfdVariant = tryNFDVariant(resolved);
-	if (nfdVariant !== resolved && (await pathExists(nfdVariant))) {
-		return nfdVariant;
-	}
-
-	// Try curly quote variant (macOS uses U+2019 in screenshot names)
-	const curlyVariant = tryCurlyQuoteVariant(resolved);
-	if (curlyVariant !== resolved && (await pathExists(curlyVariant))) {
-		return curlyVariant;
-	}
-
-	// Try combined NFD + curly quote (for French macOS screenshots like "Capture d'écran")
-	const nfdCurlyVariant = tryCurlyQuoteVariant(nfdVariant);
-	if (nfdCurlyVariant !== resolved && (await pathExists(nfdCurlyVariant))) {
-		return nfdCurlyVariant;
-	}
-
-	return resolved;
+	return candidates[0];
 }

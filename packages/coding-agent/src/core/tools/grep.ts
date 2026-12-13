@@ -5,7 +5,7 @@ import path from "path";
 import { type Static, Type } from "typebox";
 import { ensureTool } from "../../utils/tools-manager.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
-import { resolveToCwd } from "./path-utils.ts";
+import { resolveReadPathAsync } from "./path-utils.ts";
 import { grepRenderers } from "./renderers/grep.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import {
@@ -134,8 +134,20 @@ export function createGrepToolDefinition(
 							return;
 						}
 
-						const searchPath = resolveToCwd(searchDir || ".", ctx?.cwd || cwd);
 						const ops = customOps ?? defaultGrepOperations;
+						// `isDirectory` throws for a path that names nothing.
+						const searchPath = await resolveReadPathAsync(
+							searchDir || ".",
+							ctx?.cwd || cwd,
+							async (candidate) => {
+								try {
+									await ops.isDirectory(candidate);
+									return true;
+								} catch {
+									return false;
+								}
+							},
+						);
 						let isDirectory: boolean;
 						try {
 							isDirectory = await ops.isDirectory(searchPath);
