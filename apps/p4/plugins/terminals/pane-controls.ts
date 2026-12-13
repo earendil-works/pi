@@ -42,7 +42,8 @@ export type PaneControls = {
 
 /**
  * What the pane's hold reads of the session's `Terminals`: the list and the running terminals' screens, both in its
- * first answer. The holder tells the screens to the pane's `PaneScreens`; the pane itself reads none of them.
+ * first answer. The holder gives the screens to the parts that show them (`PaneScreensProvider`); the pane itself
+ * reads none of them.
  */
 export const PANE_READ = ["terminals", "screens"] as const;
 
