@@ -3,7 +3,7 @@ import type { TUI } from "@earendil-works/pi-tui";
 import { applyPatch } from "diff";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
-import { join } from "path";
+import { dirname, join } from "path";
 import { pathToFileURL } from "url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeBashWithOperations } from "../src/core/bash-executor.ts";
@@ -1758,6 +1758,41 @@ describe("tool paths with Unicode spaces", () => {
 		).rejects.toThrow(`Could not check ${join(testDir, "meeting notes.md")}: disk offline`);
 	});
 
+	// A file URL's forms are written back name by name, percent-encoded: a `%`, `\`, tab or `#` in a name stays in it.
+	describe("a file URL's spellings round-trip", () => {
+		const edits = [{ oldText: "before", newText: "after" }];
+		const edit = (path: string) =>
+			createEditToolDefinition(testDir).execute("x", { path, edits }, undefined, undefined, fakeCtx(testDir));
+
+		for (const [given, wrong] of [
+			["Q%20A\u3000B.md", "Q A\u3000B.md"],
+			["Q\\A\u3000B.md", "Q/A\u3000B.md"],
+			["Q\tA\u3000B.md", "QA\u3000B.md"],
+			["Q#A\u3000B.md", "Q/A\u3000B.md"],
+		]) {
+			it.skipIf(process.platform === "win32")(
+				`edits only the plain-space spelling of ${JSON.stringify(given)}`,
+				async () => {
+					const expected = join(testDir, given.replace("\u3000", " "));
+					const sibling = join(testDir, wrong);
+					mkdirSync(dirname(sibling), { recursive: true });
+					writeFileSync(expected, "before");
+					writeFileSync(sibling, "before");
+					await edit(pathToFileURL(join(testDir, given)).href);
+					expect([readFileSync(expected, "utf-8"), readFileSync(sibling, "utf-8")]).toEqual(["after", "before"]);
+				},
+			);
+		}
+
+		for (const name of ["100%.md", "100%\u3000done.md"]) {
+			it(`edits ${JSON.stringify(name)} through its own URL`, async () => {
+				writeFileSync(join(testDir, name), "before");
+				await edit(pathToFileURL(join(testDir, name)).href);
+				expect(readFileSync(join(testDir, name), "utf-8")).toBe("after");
+			});
+		}
+	});
+
 	it("reads a macOS screenshot through a file URL typed with a plain space", async () => {
 		writeFileSync(join(testDir, "10\u202FAM.txt"), "needle");
 		const url = pathToFileURL(join(testDir, "10 AM.txt")).href;
@@ -1771,7 +1806,7 @@ describe("tool paths with Unicode spaces", () => {
 		expect(getTextOutput(result)).toBe("needle");
 	});
 
-	it("asks nothing more once aborted right after a call with a single spelling", async () => {
+	it("asks nothing more once aborted right after a call with a single spelling (read, ls, find, grep)", async () => {
 		const asked: string[] = [];
 		const check = (path: string) => {
 			asked.push(path);
@@ -1791,6 +1826,10 @@ describe("tool paths with Unicode spaces", () => {
 			glob: () => [],
 		};
 		const runs = [
+			(signal: AbortSignal) =>
+				createReadToolDefinition(testDir, {
+					operations: { access: async (path) => void check(path), readFile: async () => Buffer.from("") },
+				}).execute("x", { path: "file.md" }, signal, undefined, fakeCtx(testDir)),
 			(signal: AbortSignal) =>
 				createLsToolDefinition(testDir, { operations }).execute(
 					"x",

@@ -379,6 +379,11 @@ describe("path-utils", () => {
 			}
 		});
 
+		it("keeps a file URL's drive in its forms", () => {
+			const spellings = readCandidates("file:///C:/notes/10%20AM.txt", dir).map((candidate) => candidate.spelling);
+			expect(spellings.slice(0, 2)).toEqual(["file:///C:/notes/10%20AM.txt", "file:///C:/notes/10%E2%80%AFAM.txt"]);
+		});
+
 		it("varies a file URL's decoded path, the URL as given first", () => {
 			const url = pathToFileURL(join(dir, "caf\u00e9 10 AM.txt")).href;
 			const places = readCandidates(url, dir).map((candidate) => candidate.absolutePath);
