@@ -11,7 +11,7 @@
 // Windows yet), and a failing daemon (its stand-in is a shell script).
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -113,6 +113,14 @@ async function parentOf(env: ExecutionEnv): Promise<number> {
 }
 
 describe("This device's host", () => {
+	it("hides Pi's data and state folders as This device spells them: a link to one, its target", async () => {
+		// Opus and Astra B, round 1: the backup's check compares placed folders with these, so they are placed too.
+		await mkdir(join(dir, "real-data"));
+		await symlink(join(dir, "real-data"), join(dir, "data"));
+		const { hidden } = await reach(await start());
+		assert.deepEqual(hidden, [join(dir, "real-data"), join(dir, "state")], "placed at the connect");
+	});
+
 	it("is Node without a daemon (P4_PI_ENV_DAEMONS on a directory without one): no listFiles", async () => {
 		process.env.P4_PI_ENV_DAEMONS = dir;
 		delete process.env.P4_LOCAL_PI_ENV;
@@ -165,17 +173,25 @@ describe("This device's kept terminals", () => {
 			test.after(() => closeTerminalScope(scope));
 			const { terminals } = await reach(server);
 			assert.ok(terminals !== undefined);
+			let first = "";
 			const opened = await terminals.open({
 				cwd: dir,
 				argv: ["/bin/sh"],
 				cols: 80,
 				rows: 24,
 				keep: { scope, tag: { case: 1 } },
-				onData: () => {},
+				onData: (bytes) => {
+					first += new TextDecoder().decode(bytes);
+				},
 			});
 			const id = opened.kept as string;
 			try {
 				opened.write("MARK=kept-$((20+1)); echo $MARK\r");
+				// The shell ran it before the connection goes: a write still in flight would go with it.
+				await eventually(
+					() => first,
+					(text) => text.includes("kept-21"),
+				);
 				await server.host.root(async (ctx) => reconnectMachine(await thisDevice(server), ctx), context);
 				const again = await reach(server);
 				assert.notEqual(again.terminals, terminals, "a new connection");
