@@ -3,9 +3,10 @@
 // again from its first page after an upload landed in it. An answer for a folder read again since (a reload, or the
 // pane gone) is dropped.
 
-import { BACKGROUND_CONTEXT, type Reference, withAbortSignal } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/p4/v1";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FileEntry, Files, FilesCursor } from "./contract.ts";
+import type { FileEntry, FilesCursor } from "./contract.ts";
+import type { FilesAccess } from "./machine-files.ts";
 
 /** A folder's listing as the pane shows it. */
 export type Listing =
@@ -31,7 +32,7 @@ export type Folders = {
 };
 
 /** The folders of machine `files` the pane lists (see the file's head). */
-export function useFolders(files: Reference<typeof Files>): Folders {
+export function useFolders(files: FilesAccess): Folders {
 	const [listings, setListings] = useState<ReadonlyMap<string, Listing>>(new Map());
 	// Each folder's read: a newer one (or the pane's end) drops an older one's answer.
 	const reads = useRef(new Map<string, AbortController>());

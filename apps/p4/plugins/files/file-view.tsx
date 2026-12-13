@@ -6,7 +6,7 @@
 // and lets the browser save it.
 
 import { FileCard, IconButton, SegmentedControl, Text } from "@earendil-works/elanor-react";
-import type { Context, Reference } from "@earendil-works/p4/v1";
+import type { Context } from "@earendil-works/p4/v1";
 import {
 	DescriptionIcon,
 	DownloadIcon,
@@ -16,9 +16,10 @@ import {
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
 import { useCallback, useMemo, useState } from "react";
-import type { FileEntry, Files } from "./contract.ts";
+import type { FileEntry } from "./contract.ts";
 import { type FilePlace, FileViewers, type ViewedFile, type ViewerStatus } from "./contract.web.ts";
 import styles from "./files.module.css";
+import type { FilesAccess } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import { formatSize } from "./size.ts";
 import { TEXT_VIEWER } from "./text-viewer.tsx";
@@ -30,7 +31,7 @@ export function FileView({
 	entry,
 	place,
 }: {
-	readonly files: Reference<typeof Files>;
+	readonly files: FilesAccess;
 	readonly entry: FileEntry;
 	readonly place: FilePlace;
 }) {
@@ -115,7 +116,7 @@ export function FileView({
 const LOADING: ViewerStatus = { kind: "loading" };
 
 /** File `entry` as its viewers read it, through `files`. */
-function viewedFile(files: Reference<typeof Files>, entry: FileEntry): ViewedFile {
+function viewedFile(files: FilesAccess, entry: FileEntry): ViewedFile {
 	const { name, path, size } = entry;
 	return {
 		name,
