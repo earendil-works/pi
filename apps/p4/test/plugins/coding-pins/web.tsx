@@ -11,7 +11,7 @@ import { CodingRailSections, type RailModel, type RailRow, RailRowView } from "@
 import { useEffect } from "react";
 
 export default defineFacet((_host, self) => {
-	self.contribute(CodingRailSections, [{ id: "p4-test-pins.pinned", order: 20, Section: Pinned }]);
+	self.contribute(CodingRailSections, [{ id: "p4-test-pins.pinned", order: 20, section: Pinned }]);
 });
 
 /** What the section reads of the root: its children. */

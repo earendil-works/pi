@@ -78,7 +78,7 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 					</Menu.Portal>
 				</Menu.Root>
 			</div>
-			{model.sections.map(({ id, title, Section }) => (
+			{model.sections.map(({ id, title, section: Section }) => (
 				<section className={styles.section} data-coding-section={id} key={id}>
 					{title === undefined ? null : (
 						<Heading className={styles.sectionTitle} level={3} size={6}>

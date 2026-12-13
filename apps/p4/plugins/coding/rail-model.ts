@@ -294,16 +294,16 @@ export type ThingGroup = GroupedRows<ThingRow>;
 /** How a row looks: its icon (its kind's `CodingRailRows` one, given the row, else the kind's own) and its line. */
 export type RowLook = {
 	readonly icon:
-		| { readonly kind: "row"; readonly Icon: ComponentType<{ readonly row: RailRow }> }
-		| { readonly kind: "kind"; readonly Icon: ComponentType };
-	readonly Line: ComponentType<{ readonly row: RailRow }> | undefined;
+		| { readonly kind: "row"; readonly component: ComponentType<{ readonly row: RailRow }> }
+		| { readonly kind: "kind"; readonly component: ComponentType };
+	readonly line: ComponentType<{ readonly row: RailRow }> | undefined;
 };
 
 /** The registered app other than the coding app a row's tap opens. */
 export type OpensInApp = {
 	readonly app: ViewId;
 	readonly title: MessageData;
-	readonly Icon: ComponentType;
+	readonly icon: ComponentType;
 };
 
 /** A row's menu: loading until the ticks it needs are in, then its items in order. */
@@ -532,8 +532,11 @@ function lookOf(row: RailRow, inputs: RailInputs): RowLook {
 	const kind = row.kind === "workspace" ? row.workspaceKind : row.thingKind;
 	const entry = inputs.rows.get(kind);
 	return {
-		icon: entry?.Icon === undefined ? { kind: "kind", Icon: inputs.iconOf(kind) } : { kind: "row", Icon: entry.Icon },
-		Line: entry?.Line,
+		icon:
+			entry?.icon === undefined
+				? { kind: "kind", component: inputs.iconOf(kind) }
+				: { kind: "row", component: entry.icon },
+		line: entry?.line,
 	};
 }
 
@@ -550,7 +553,7 @@ function ownApp(own: OpensWith, inputs: Pick<RailInputs, "apps" | "choice">): Vi
 /** The registered app `app` as a row names it (title and icon), if registered. */
 function appOf(app: ViewId, inputs: Pick<RailInputs, "apps">): OpensInApp | undefined {
 	const found = inputs.apps?.byId.get(app)?.value;
-	return found === undefined ? undefined : { app: found.id, title: found.title, Icon: found.icon };
+	return found === undefined ? undefined : { app: found.id, title: found.title, icon: found.icon };
 }
 
 /** `row`'s menu (target §20's table), loading until the levels it reads are in. */
@@ -589,7 +592,7 @@ function menuOf(row: RailRow, { own, parent }: MenuLevels, inputs: MenuInputs): 
 			base.push({
 				id: "pi.coding.open-in",
 				title: m("openIn", inputs.appTitle(shown.title)),
-				icon: shown.Icon,
+				icon: shown.icon,
 				danger: false,
 				kind: "run",
 				run: async () => act.open(target, { kind: "app", app: inputs.choice.app }),
@@ -710,7 +713,7 @@ function menuOf(row: RailRow, { own, parent }: MenuLevels, inputs: MenuInputs): 
 			(action): MenuItem => ({
 				id: action.id,
 				title: action.title,
-				icon: action.Icon,
+				icon: action.icon,
 				danger: false,
 				kind: "run",
 				run: (ctx) => action.run(row, ctx, inputs.links),

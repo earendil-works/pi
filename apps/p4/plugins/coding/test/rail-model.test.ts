@@ -246,7 +246,7 @@ describe("the rail model's looks", () => {
 	it("a kind's CodingRailRows look, else its own icon; a plugin's kind look too", () => {
 		const { fixture, model } = stateOf("pluginSection");
 		assert.equal(model.look(rowAt(model, fixture.levels, RAIL.project, RAIL.fixDeploy)).icon.kind, "row");
-		assert.notEqual(model.look(rowAt(model, fixture.levels, RAIL.project, RAIL.fixDeploy)).Line, undefined);
+		assert.notEqual(model.look(rowAt(model, fixture.levels, RAIL.project, RAIL.fixDeploy)).line, undefined);
 		assert.equal(model.look(rowAt(model, fixture.levels, RAIL.pi, RAIL.project)).icon.kind, "kind");
 		const board: RailRow = { ...rowAt(model, fixture.levels, RAIL.pi, RAIL.webshop), workspaceKind: KINDS.board };
 		assert.equal(model.look(board).icon.kind, "row");

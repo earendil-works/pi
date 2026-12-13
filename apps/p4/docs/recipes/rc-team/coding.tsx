@@ -53,11 +53,11 @@ export const TEAMS_SECTION: CodingRailSection = {
 	id: teamPlugin.id("teams"),
 	title: messages.message("teams"),
 	order: 20,
-	Section: TeamsSection,
+	section: TeamsSection,
 };
 
 /** Team rows' look. */
-export const TEAM_ROWS: CodingRailRow = { kind: Team.name, Icon: () => <GroupIcon />, Line: TeamLine };
+export const TEAM_ROWS: CodingRailRow = { kind: Team.name, icon: () => <GroupIcon />, line: TeamLine };
 
 /** "Open its board" on team rows: a move to the team with its board view. */
 export const OPEN_BOARD: RailAction = {
