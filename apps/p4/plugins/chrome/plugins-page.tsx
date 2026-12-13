@@ -14,7 +14,8 @@
 //   its folder (its root's path and its own), and what fails of it on each host that runs it (Chord's lines,
 //   `file:line:column: text`).
 // - Discovery's problems, and the last apply (its sheet: each step's hosts and their outcome) after the list.
-// Anyone but an owner sees nothing (the object admits only an owner, so nobody else holds it).
+// Anyone but an owner sees nothing (the object admits only an owner, so nobody else holds it); an owner's hold that
+// failed says why. Pi's "This Pi → Plugins" row is a link to it.
 
 import { Button, Heading, InlineCode, Stack, Text } from "@earendil-works/elanor-react";
 import type { ApplyRecord, HostFailures, PluginMarks, PluginPath, PluginRow, RunningHost } from "@earendil-works/p4/v1";
@@ -23,7 +24,6 @@ import {
 	ConfirmSheet,
 	ErrorLine,
 	type Held,
-	navigate,
 	PluginTitles,
 	RowHeading,
 	RowList,
@@ -31,6 +31,8 @@ import {
 	ShapesIcon,
 	SheetFrame,
 	useAction,
+	useDialog,
+	useLinkHref,
 	useMessages,
 	useMessageText,
 	useRegistry,
@@ -38,7 +40,7 @@ import {
 	ValueRow,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, useState } from "react";
+import { type ComponentType, useCallback, useState } from "react";
 import { messages } from "./messages.ts";
 import { PLUGINS_PAGE, useOwnerPlugins, usePluginsChip } from "./plugins-chip.tsx";
 import styles from "./plugins-page.module.css";
@@ -46,7 +48,15 @@ import styles from "./plugins-page.module.css";
 /** The page (see the file's head); `titled: "host"`, without its icon and title (the host's header names it). */
 export function PluginsPage({ titled }: { readonly titled?: "host" }) {
 	const plugins = useOwnerPlugins(PLUGINS);
-	return plugins.kind === "ready" ? <Plugins held={plugins.held} titled={titled} /> : null;
+	switch (plugins.kind) {
+		case "ready":
+			return <Plugins held={plugins.held} titled={titled} />;
+		case "failed":
+			return <ErrorLine text={plugins.error} />;
+		// Loading, or anyone but an owner (who holds nothing, so it stays loading), or the object refusing them.
+		default:
+			return null;
+	}
 }
 
 /** What the page reads of the owner's plugins. */
@@ -58,6 +68,7 @@ const PLUGINS = ["plugins", "problems", "marks", "failures", "lastApply", "super
  */
 export function PluginsSettingRow() {
 	const { t } = useMessages(messages);
+	const href = useLinkHref();
 	const state = usePluginsChip();
 	const value =
 		state.kind === "none"
@@ -71,8 +82,8 @@ export function PluginsSettingRow() {
 		<ValueRow
 			data={{ "data-chrome-plugins-row": "" }}
 			Icon={ShapesIcon}
+			href={href(PLUGINS_PAGE)}
 			label={t("plugins")}
-			onChoose={() => navigate(PLUGINS_PAGE)}
 			value={value}
 		/>
 	);
@@ -105,8 +116,10 @@ function Plugins({
 	// reloads instead).
 	const [restartedAt, setRestartedAt] = useState<PluginMarks | undefined>(undefined);
 	const sheet = useSheet();
-	// The plugin whose sheet is open.
+	// The plugin whose sheet is open: its sheet is its own `PluginDialog`'s, so a plugin gone from the list takes its
+	// sheet (and the sheet's history entry) with it.
 	const [shown, setShown] = useState<PluginPath | undefined>(undefined);
+	const closeShown = useCallback(() => setShown(undefined), []);
 	const failing = failingPlugins(failures);
 	const listed: Listed[] = rows
 		.map((row) => {
@@ -206,10 +219,7 @@ function Plugins({
 						Icon={Icon}
 						key={row.plugin}
 						label={title}
-						onChoose={() => {
-							setShown(row.plugin);
-							sheet.open(PLUGIN);
-						}}
+						onChoose={() => setShown(row.plugin)}
 						value={state.kind === "loaded" ? undefined : <StateWord state={state} />}
 					/>
 				))}
@@ -233,11 +243,9 @@ function Plugins({
 					/>
 				</RowList>
 			)}
-			{sheet.isOpen(PLUGIN) && open !== undefined ? (
-				<SheetFrame onClose={sheet.close} title={open.title}>
-					<PluginSheet failures={failures} listed={open} />
-				</SheetFrame>
-			) : null}
+			{open === undefined ? null : (
+				<PluginDialog failures={failures} key={open.row.plugin} listed={open} onClose={closeShown} />
+			)}
 			{sheet.isOpen(RESTART) ? (
 				<SheetFrame onClose={sheet.close} title={t("restartNeeded")}>
 					<Stack gap="small">
@@ -255,8 +263,7 @@ function Plugins({
 	);
 }
 
-/** The page's sheets: one plugin's, Restart needed's files, the last apply. */
-const PLUGIN = "plugin";
+/** The page's own sheets: Restart needed's files, the last apply (a plugin's is its `PluginDialog`'s). */
 const RESTART = "restart";
 const LAST_APPLY = "last-apply";
 
@@ -297,6 +304,25 @@ function StateWord({ state }: { readonly state: PluginState }) {
 		<span className={styles.state} data-state={state.kind}>
 			{word}
 		</span>
+	);
+}
+
+/** A plugin's sheet while it is listed, open from its mount; `onClose` once it ended (closed, Back, the plugin gone). */
+function PluginDialog({
+	listed,
+	failures,
+	onClose,
+}: {
+	readonly listed: Listed;
+	readonly failures: readonly HostFailures[];
+	readonly onClose: () => void;
+}) {
+	const dialog = useDialog(onClose);
+	if (!dialog.open) return null;
+	return (
+		<SheetFrame onClose={dialog.sheet.close} title={listed.title}>
+			<PluginSheet failures={failures} listed={listed} />
+		</SheetFrame>
 	);
 }
 
