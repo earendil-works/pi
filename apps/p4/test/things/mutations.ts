@@ -1080,14 +1080,9 @@ const RESHAPED: Mutation[] = [
 		replace: "level: here.depths.get(at)!,",
 		tests: ["test/things/list-objects.test.ts"],
 	},
-	{
-		rule: "an inert target shows no view (Not available) (in a browser)",
-		file: "src/things/use-view-order.ts",
-		find: 'if (held === "unavailable" || held === "failed" || info?.present === false) return DENIED;',
-		replace: 'if (held === "unavailable" || held === "failed") return DENIED;',
-		tests: ["plugins/things/test/page-view.test.ts"],
-		fails: "an inert target keeps its address",
-	},
+	// No rule for the view order's inert check (`use-view-order.ts`, `info?.present === false`): an inert workspace never
+	// reaches the order. `Locate` denies a workspace its reader isn't present in (its admission and its answer), so the
+	// page host shows Not available at its address first (`page-view.test.ts`, "a workspace the reader holds inert").
 	{
 		rule: "a people picker is not asked by its own workspace's access rows (a thing's switch there)",
 		file: "src/things/world.ts",
