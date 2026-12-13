@@ -47,7 +47,6 @@ export const catalog = {
 		viewerPdf: "PDF",
 		viewerPage: "Seite",
 		viewers: "Anzeigen als",
-		open: "Datei öffnen",
 		notFound: "Diese Datei oder dieser Ordner ist hier nicht vorhanden.",
 		notFolder: "Dies ist kein Ordner.",
 		notFile: "Dies ist keine Datei.",

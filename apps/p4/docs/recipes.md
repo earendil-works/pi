@@ -953,7 +953,7 @@ fileViewer(self, {
   CSP is the page's: a blob URL shows in an `img`, a frame or a player; anything else a plugin's own `Http` `csp`.
 - `place` is `"pane"` (the File pane: the whole file) or `"inline"` (cut to the card's height).
 - `FilePreview { session, path }` shows a file in place by its viewers (nothing for a file only the text viewer
-  shows); `FileLink` opens it in the File pane.
+  shows); the transcript's `PathChip { path }` is its chip, opening it in the File pane.
 
 See: target [§18](target-api.md#18-reusing-built-ins) (`FileViewers`, `FilePreview`).
 

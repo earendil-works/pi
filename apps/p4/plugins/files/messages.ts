@@ -59,7 +59,6 @@ export const messages = filesPlugin.messages({
 		viewerPage: "Page",
 		/** The viewer tabs' group. */
 		viewers: "Show as",
-		open: "Open the file",
 		notFound: "This file or folder is not here.",
 		notFolder: "This is not a folder.",
 		notFile: "This is not a file.",
