@@ -1,7 +1,7 @@
 // "May write": one switch per person with a role here, on Share's list for one notebook (`usePeople`): on gives them
 // Participant on the notebook alone (a role on one thing, enough for its Write), off takes that row away again.
 import { SelectionControlAndLabel, Switch } from "@earendil-works/elanor-react";
-import { participant, reaches, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { participant, reaches, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { NotebookId } from "@earendil-works/p4/v1/notes";
 import { useAction, usePeople, useWorkspace } from "@earendil-works/p4/v1/web";
 
@@ -14,9 +14,10 @@ export function WriteSwitches({
 	readonly notebook: NotebookId;
 }) {
 	const people = usePeople(workspace, { thing: notebook });
-	const held = useWorkspace(workspace);
-	const share = held.kind === "ready" ? withTicks(held.ref, "share") : undefined;
-	const action = useAction();
+	const hold = useWorkspace(workspace, NO_READ);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const share = held?.can.share; // undefined without Share
+	const action = useAction(held);
 	if (people.kind !== "ready" || share === undefined) return null;
 	return people.rows
 		.filter((row) => row.party.kind === "person")
@@ -43,3 +44,6 @@ export function WriteSwitches({
 			</SelectionControlAndLabel>
 		));
 }
+
+/** Reads nothing of the workspace: Share is a grant, in `held.can`. */
+const NO_READ = [] as const;
