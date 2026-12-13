@@ -10,13 +10,7 @@
 import { IconButton } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import {
-	ChevronLeftIcon,
-	ChevronRightIcon,
-	useAction,
-	useMessages,
-	useWorkspace,
-} from "@earendil-works/p4/v1/web";
+import { ChevronLeftIcon, ChevronRightIcon, useAction, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
 import { ArchiveMenu } from "./agent-list.tsx";
 import { useAgents } from "./agents.ts";

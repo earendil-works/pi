@@ -306,8 +306,7 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 			});
 		},
 		retry: () => {
-			for (const job of jobs.values())
-				if (!job.sending && data().states[job.chip.id]?.kind === "failed") start(job);
+			for (const job of jobs.values()) if (!job.sending && data().states[job.chip.id]?.kind === "failed") start(job);
 		},
 		dismissFailed: () => write({ failedDismissed: true }),
 		dismissLeftOut: () => {

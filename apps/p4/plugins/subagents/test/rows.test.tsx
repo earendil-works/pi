@@ -132,7 +132,9 @@ describe("the subagents' rows and pills", () => {
 		page.rendered("SubagentChip");
 		page.rendered("ArchiveMenu");
 		const started = ROWS.map((row) =>
-			row.conversation === first ? { ...row, run: { kind: "busy" as const }, lastActivityAt: ids.epochMs(100) } : row,
+			row.conversation === first
+				? { ...row, run: { kind: "busy" as const }, lastActivityAt: ids.epochMs(100) }
+				: row,
 		);
 		conversations.set(started);
 		await waitFor(() => assert.equal(document.querySelectorAll('[data-subagents-state="busy"]').length, 1));

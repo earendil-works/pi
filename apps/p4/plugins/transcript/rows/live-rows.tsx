@@ -86,7 +86,13 @@ function OwnQueued(props: {
 	};
 	const taking = action.pending;
 	const actions: readonly MessageAction[] = [
-		{ key: "edit", label: t("editQueued"), icon: <EditIcon />, disabled: taking, onPress: () => void takeBack("edit") },
+		{
+			key: "edit",
+			label: t("editQueued"),
+			icon: <EditIcon />,
+			disabled: taking,
+			onPress: () => void takeBack("edit"),
+		},
 		{
 			key: "cancel",
 			label: t("cancelQueued"),

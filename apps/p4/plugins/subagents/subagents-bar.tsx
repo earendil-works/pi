@@ -78,12 +78,7 @@ function Bar({ session, agents }: { readonly session: SessionId; readonly agents
 							{/* Above the bar, never flipped over the composer: its height is the room above (the list scrolls). */}
 							<Popover.Positioner align="start" collisionAvoidance={{ side: "none" }} side="top" sideOffset={4}>
 								<Popover.Popup aria-label={t("listTitle")} className={styles.popup} data-subagents-list="">
-									<AgentList
-										agents={agents}
-										key={opening}
-										onOpen={openFromList}
-										session={session}
-									/>
+									<AgentList agents={agents} key={opening} onOpen={openFromList} session={session} />
 								</Popover.Popup>
 							</Popover.Positioner>
 						</Popover.Portal>
