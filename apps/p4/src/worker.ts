@@ -4,13 +4,22 @@
 // host, serves `WorkerRuntime` (with the worker's one image processor and code mode's thread entry) and `WorkerBusy`,
 // loads the shipped plugins, says `ready` with what it runs and applies reloads, each answered with what it runs then
 // (`PluginRuntime.runs`). It stops on `WorkerRuntime.close` (saying `closed` first: a clean exit) or after
-// `WorkerRuntime.end`'s step (an ending worker takes no reload: it answers `ending` at once), `shutdown`, a disconnect or a signal: it closes its
-// host, then its store (which settles the queued commits), and exits 0, non-zero when a close failed or did not finish
-// in 3 s. Control messages travel beside the link's frames on the same IPC channel (`api/v1/shared/control.ts`).
+// `WorkerRuntime.end`'s step (an ending worker takes no reload: it answers `ending` at once), `shutdown`, its link's
+// close by either side or a signal: it closes its host, then its store (which settles the queued commits), and exits 0,
+// non-zero when a close failed or did not finish in 3 s. Control messages travel beside the link's frames on the same
+// IPC channel (`api/v1/shared/control.ts`).
 
 import { flushCompileCache } from "node:module";
 import { join } from "node:path";
-import { createHost, defineFacet, type Facet, type IpcPort, ipcLink } from "@earendil-works/chord";
+import {
+	createHost,
+	defineFacet,
+	type Facet,
+	type IpcPort,
+	ipcLink,
+	type Link,
+	TellingLink,
+} from "@earendil-works/chord";
 import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createPluginRuntime, type PluginScript } from "@earendil-works/chord/plugins/runtime";
 import { crossed, crossedReport, processLock } from "@earendil-works/chord/workers/child";
@@ -44,8 +53,8 @@ if (import.meta.main && process.send !== undefined) runWorker();
 
 /** Runs this process as a session worker on its IPC channel. */
 function runWorker(): void {
-	// A forked process is an IPC port.
-	const parent = ipcLink(process as unknown as IpcPort);
+	// A forked process is an IPC port. Made first: it queues what the server sends before the host listens.
+	const ipc = ipcLink(process as unknown as IpcPort);
 	const runtime = createPluginRuntime();
 	let started: WorkerRuntime | undefined;
 	let stopping = false;
@@ -78,10 +87,14 @@ function runWorker(): void {
 		if (failed.length > 0) reportError("p4 worker: its close failed", failed, context);
 		process.exit(failed.length === 0 ? 0 : 1);
 	};
-	/** Stops the worker (`shutdown`, a disconnect, a signal). */
+	/** Stops the worker (`shutdown`, its link's close, a signal). */
 	const shutdown = (): void => {
 		if (stopsNow()) void exit();
 	};
+	// Its link closed by either side stops it: by the server (the channel's `disconnect`), or by its own host (its
+	// heartbeat, a protocol error), whose `disconnect` never comes while a stalled server left a message half written
+	// (Node disconnects a channel only once the message it began to read arrived whole).
+	const parent = new TellingLink(ipc, { linkLost: shutdown, linkClosed: shutdown });
 	/** The worker stops itself (`WorkerRuntime.close`): the server hears `closed` while the link still stands. */
 	const leave = async (): Promise<void> => {
 		if (!stopsNow()) return;
@@ -138,7 +151,6 @@ function runWorker(): void {
 		else if (control?.kind === "reload") void reload(control.scripts);
 		else if (control?.kind === "shutdown") shutdown();
 	});
-	process.on("disconnect", shutdown);
 	for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, shutdown);
 	process.once("uncaughtException", fatal);
 	process.once("unhandledRejection", fatal);
@@ -154,7 +166,7 @@ const CODEMODE_WORKER = import.meta.url.endsWith(".ts") ? undefined : new URL(".
  * Opens the session's store (its lock is held) and host, connected to the server over `parent`; `close` is what
  * `WorkerRuntime.close` does.
  */
-async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: () => void): Promise<WorkerRuntime> {
+async function open(message: Start, parent: Link, close: () => void): Promise<WorkerRuntime> {
 	// The store's outbox keeps its persisted setting: the backup plugin switches it (`store.setOutbox`) as backup is
 	// turned on or off for the session.
 	const store = await openPrivateStore(join(message.dir, "store.sqlite"), context);

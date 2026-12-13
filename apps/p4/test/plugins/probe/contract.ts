@@ -21,7 +21,7 @@ export const Probe = probePlugin.remote("probe", {
 		crash: method(),
 		/**
 		 * Closes the worker's IPC channel, as its heartbeat does once the server stays silent past it: the worker closes
-		 * and exits 0, unasked.
+		 * and exits 0, unasked. Its answer may be lost to that close.
 		 */
 		unlink: method(),
 		/**

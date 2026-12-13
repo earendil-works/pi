@@ -143,14 +143,18 @@ contribute(host, controlPlugin.id("stop"), (self) => {
   the server stalled, and the worker closed and exited 0) is no crash: the worker gets 5 s to exit (`GRACE_MS`), and
   its session's next start forks a new one (the route resolves a held session again once its link dropped; Durable
   runs on what the old worker's close or crash left). A second lost link within a minute of that recovery
-  (`RECOVERY_MS`) fails the session, "lost its link (closed by the server) again within 60 s of the last", so a
-  worker that loses every link does not restart in a loop (Chord's workers follow the same rule). A link lost before
-  `ready` is a failed start; a non-zero exit after the worker's own close is a crash.
+  (`RECOVERY_MS`, measured on the monotonic clock: on a stalled server a timer runs late) fails the session, "lost its
+  link (closed by the server) again within 60 s of the last", so a worker that loses every link does not restart in a
+  loop (Chord's workers follow the same rule). A reload the loss interrupts is listed `failed` with that reason: the
+  next worker runs the new code, but the apply did not reach this one. A link lost before `ready` is a failed start; a
+  non-zero exit after the worker's own close is a crash. A loss the runner hears once it closes arms nothing.
 - **The worker** takes its session's `processLock` before it opens its store, so a successor waits for the previous
   worker's exit. Its heartbeat closes its link to the server only after 5 minutes of silence (`SERVER_SILENCE_MS`,
   `src/worker.ts`), not Chord's 30 s: the link is IPC on the same machine, so a server that is gone is seen at once
   (the channel's `disconnect`), and this close only fires on a server that lives but stalls, where leaving costs the
-  session a restart. The server's heartbeat still closes a stalled worker's link after 30 s. It says `locked`,
+  session a restart. The server's heartbeat still closes a stalled worker's link after 30 s. Its link's close by
+  either side stops it: it does not wait for the channel's `disconnect`, which Node holds back while a message it
+  began to read is not whole (a server that stalled half way through writing one). It says `locked`,
   `ready`, `reloaded` (control messages beside the link's frames on IPC, `src/api/v1/shared/control.ts`). Stopping, it
   closes its host, then its store, and exits within 3 s (`FORCED_EXIT_MS`, `src/worker.ts`).
 - **Idle:** the runner's worker facet calls `close` after `idleMs` (5 min, `IDLE_MS` in `src/server.ts`; 300 ms under

@@ -29,7 +29,7 @@ export default defineFacet((host) => {
 				return null;
 			},
 			unlink: async () => {
-				// After the answer went out.
+				// After this call returned: its answer may or may not reach the server before the channel closes.
 				setImmediate(() => process.disconnect());
 				return null;
 			},

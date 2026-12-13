@@ -8,12 +8,12 @@
 // (closes its IPC channel and exits 0, as a worker whose heartbeat closed its link), `mute` (stops answering reloads),
 // `failing` (its next `ready` or reload answer says plugin `q` failed), `throwing` (its next reload applies its first
 // plugin, then answers `reload_failed`), `unclosed` (says `closed`, then exits 1, as a worker whose close failed),
-// `cache` (reports the compile cache it was started with, `NODE_COMPILE_CACHE`); `stubborn`, `drop`, `failing` and
-// `throwing` are reported once taken (the word and a reload travel apart). As the real worker, it drops a reload that
-// comes before it is ready (and reports it `dropped`), and says what it runs with `ready` and each reload's answer:
-// each plugin at the digest and directory it loaded, a failed one at what it ran before (none when it never loaded). It
-// speaks the control messages through the base's `control.ts`, imported by path: `/v1/server` costs 350 to 500 ms per
-// start, and the suite forks dozens of stand-ins.
+// `cache` (reports the compile cache it was started with, `NODE_COMPILE_CACHE`); `stubborn`, `drop`, `mute`, `failing`
+// and `throwing` are reported once taken (the word and a reload travel apart). As the real worker, it drops a reload
+// that comes before it is ready (and reports it `dropped`), and says what it runs with `ready` and each reload's
+// answer: each plugin at the digest and directory it loaded, a failed one at what it ran before (none when it never
+// loaded). It speaks the control messages through the base's `control.ts`, imported by path: `/v1/server` costs 350 to
+// 500 ms per start, and the suite forks dozens of stand-ins.
 
 import { spawn } from "node:child_process";
 import { connect, type Socket } from "node:net";
@@ -110,6 +110,7 @@ const commands: Record<string, () => void> = {
 	unlink: () => process.disconnect(),
 	mute: () => {
 		mute = true;
+		report("mute", "");
 	},
 	failing: () => {
 		next = "failing";

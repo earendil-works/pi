@@ -55,14 +55,11 @@ export type RunnerRuntime = Pick<
 };
 
 /**
- * How a worker's exit ended: asked (a stop, or the worker leaving idle); a lost link of a running worker, closed `by`
- * the server (its heartbeat, a protocol error) or by the worker (its own heartbeat found the server silent), which
- * its session may recover from; or a crash with its reason.
+ * How a worker's exit ended: asked (a stop, or the worker leaving idle); a lost link of a running worker, closed by the
+ * server (its heartbeat, a protocol error) or by the worker (its own heartbeat found the server silent), which its
+ * session may recover from; or a crash. Each but a clean exit with its reason.
  */
-export type Exit =
-	| { readonly kind: "clean" }
-	| { readonly kind: "lost"; readonly by: "server" | "worker" }
-	| { readonly kind: "crash"; readonly reason: string };
+export type Exit = { readonly kind: "clean" } | { readonly kind: "lost" | "crash"; readonly reason: string };
 
 /**
  * What it runs as a rollout decides from it: until `ready` the set it was started with (its digests with their
@@ -248,7 +245,7 @@ export class WorkerProcess {
 			// A running worker exits 0 unasked only once its link is gone (its `disconnect`: its own heartbeat closed it),
 			// whether or not its channel's close was handled here before its exit (a stalled server meets both at once). A
 			// non-zero code or a signal before the grace is its own failure.
-			return { kind: "lost", by: this.#lost?.by ?? "worker" };
+			return { kind: "lost", reason: `lost its link (closed by the ${this.#lost?.by ?? "worker"})` };
 		}
 		return { kind: "crash", reason: this.#cause ?? `exited (${signal ?? `code ${code}`})` };
 	}
@@ -329,13 +326,15 @@ export class WorkerProcess {
 			case "ending":
 				return { kind: "stopped", host };
 			case "exited":
-				return this.#exit?.kind === "crash"
-					? {
+				// A lost link interrupted it, as a crash does: its session's next worker runs the new set, but this rollout
+				// did not reach it.
+				return this.#exit === undefined || this.#exit.kind === "clean"
+					? { kind: "stopped", host }
+					: {
 							kind: "failed",
 							host,
 							error: new ChordError({ code: "unavailable", message: `runner: ${this.#exit.reason}` }),
-						}
-					: { kind: "stopped", host };
+						};
 		}
 	}
 
