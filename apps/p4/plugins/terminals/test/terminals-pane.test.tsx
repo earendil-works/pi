@@ -3,9 +3,9 @@
 // whose answer it changed, never the pane, the terminal's view or the other rows; and the open follows the screens in its hold, so their first value comes with the
 // list (no follow after it). Two terminals run, the first
 // shown, at a desktop's width (the list); the session's `Terminals` is served by the test, its screens set as the host
-// publishes them (a title, an output time, the machine's reachability). The terminal's view attaches through
-// `Terminals.attach`, which the stand-in never answers: the view stays connecting (no retry tells a state), jsdom draws
-// no screen, and the pane's parts are what count.
+// publishes them (a title, an output time, the machine's reachability). The terminal's view can't draw here (jsdom
+// fetches no `?url` asset, so libghostty-vt never loads): it says so once, its socket stopped, and the pane's parts are
+// what count; that case is pinned too. The list's splitter keeps its width with a full storage.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -252,6 +252,54 @@ describe("the Terminals pane's renders", () => {
 			() => document.querySelector("[data-terminals-state]")?.textContent === "The machine can't be reached now.",
 		);
 		assert.deepEqual(counts(), { ...UPDATE, FooterLine: 1 });
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Page audit: libghostty-vt failing to load (here: jsdom fetches no `?url` asset) showed Connecting forever while the
+	// socket went on; now the view says why and the footer that it can't be shown.
+	it("says a terminal can't be shown when nothing can draw it", async () => {
+		page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-terminal]")?.getAttribute("data-terminal-state"), "failed"),
+		);
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-terminals-state]")?.textContent, "Can't be shown here."),
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Page audit: a full storage threw out of the splitter's key handler (reading it was guarded, writing not).
+	it("widens the list from its splitter's keys with a full storage, keeping the width for the page", async () => {
+		// The page's storage (the window's own, not Node's), full.
+		const storage: Storage = Object.getPrototypeOf(localStorage);
+		const setItem = storage.setItem;
+		storage.setItem = () => {
+			throw new DOMException("full", "QuotaExceededError");
+		};
+		// What a handler throws reaches the window, not React.
+		const thrown: unknown[] = [];
+		const heard = (event: ErrorEvent) => thrown.push(event.error);
+		window.addEventListener("error", heard);
+		try {
+			page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
+			const splitter = await waitFor(() => {
+				const found = document.querySelector<HTMLElement>("[data-terminals-splitter]");
+				assert.ok(found !== null);
+				return found;
+			});
+			splitter.focus();
+			await page.user.keyboard("{ArrowLeft}");
+			await waitFor(() =>
+				assert.equal(
+					document.querySelector<HTMLElement>("[data-terminals-list]")?.style.getPropertyValue("--list-width"),
+					"16px",
+				),
+			);
+		} finally {
+			storage.setItem = setItem;
+			window.removeEventListener("error", heard);
+		}
+		assert.deepEqual(thrown, []);
 		assert.deepEqual(page.errors, []);
 	});
 });

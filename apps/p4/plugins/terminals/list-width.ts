@@ -1,5 +1,7 @@
 // The width of the Terminals pane's list as the person drags its border (or steps it with the arrow keys), kept per
-// browser in its storage; none kept: the list's own narrow default (its stylesheet's). The border is a splitter.
+// browser in its storage (a full storage keeps it for this page only); none kept: the list's own narrow default (its
+// stylesheet's). The border is a splitter, its value the width laid out, measured whenever the list's box changes size
+// (the pane resized clamps it too).
 
 import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useState } from "react";
 import { terminalsPlugin } from "./plugin.ts";
@@ -25,14 +27,23 @@ const KEY_STEP = 16;
 export function useListWidth(list: { readonly current: HTMLElement | null }): ListWidth {
 	const [width, setWidth] = useState<number | undefined>(readWidth);
 	const [measured, setMeasured] = useState(0);
-	// The splitter says the width laid out: the default's, or one the stylesheet clamped.
+	// The splitter says the width laid out: the default's, or one the stylesheet clamped (also when the pane resizes).
 	useLayoutEffect(() => {
 		const element = list.current;
-		if (element !== null) setMeasured(Math.round(element.getBoundingClientRect().width));
-	});
+		if (element === null) return;
+		const measure = () => setMeasured(Math.round(element.getBoundingClientRect().width));
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, [list]);
 	const keep = (next: number) => {
 		setWidth(next);
-		storage()?.setItem(KEY, String(next));
+		try {
+			storage()?.setItem(KEY, String(next));
+		} catch {
+			// A full storage (or one refusing writes): the width stays for this page only.
+		}
 	};
 	return {
 		width,
