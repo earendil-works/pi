@@ -522,7 +522,7 @@ describe("a folder's watch failing", () => {
 		assert.equal(m.reads, 3, "started over once");
 		assert.deepEqual(m.stopped, [{ kind: "folder", folder: "/home/ann", code: "ENOSPC" }]);
 		assert.deepEqual(m.log, [
-			"shell-env: the watch of /home/ann failed (ENOSPC); changes of the followed variables are not picked up until the server starts again",
+			"shell-env: the watch of /home/ann failed (ENOSPC); changes of the followed variables are not picked up until the shell environment plugin starts again (a reload or the server's start)",
 		]);
 		assert.equal(m.log.join("\n").includes("sk-"), false, "no value logged");
 		assert.deepEqual(open(), [], "nothing watched");
@@ -552,7 +552,7 @@ describe("a folder's watch failing", () => {
 		assert.equal(m.reads, 2);
 		assert.deepEqual(m.stopped, [{ kind: "unread" }]);
 		assert.deepEqual(m.log, [
-			"shell-env: the login shell could not be read; changes of the followed variables are not picked up until the server starts again",
+			"shell-env: the login shell could not be read; changes of the followed variables are not picked up until the shell environment plugin starts again (a reload or the server's start)",
 		]);
 		watch.close();
 	});
@@ -581,7 +581,7 @@ describe("a folder's watch failing", () => {
 		assert.equal(m.reads, 1);
 		assert.deepEqual(m.stopped, [{ kind: "skipped", shell: "nu" }]);
 		assert.deepEqual(m.log, [
-			"shell-env: the login shell nu is not read; changes of the followed variables are not picked up until the server starts again",
+			"shell-env: the login shell nu is not read; changes of the followed variables are not picked up until the shell environment plugin starts again (a reload or the server's start)",
 		]);
 		watch.close();
 	});
@@ -624,7 +624,7 @@ describe("Windows' registry", () => {
 		assert.equal(m.helpers.length, 2, "no third");
 		assert.deepEqual(m.stopped, [{ kind: "registry", code: "ENOENT" }]);
 		assert.deepEqual(m.log, [
-			"shell-env: the registry's watch failed (ENOENT); changes of the followed variables are not picked up until the server starts again",
+			"shell-env: the registry's watch failed (ENOENT); changes of the followed variables are not picked up until the shell environment plugin starts again (a reload or the server's start)",
 		]);
 		m.helpers[1]?.handlers.line();
 		await drained();

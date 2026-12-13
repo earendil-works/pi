@@ -23,14 +23,20 @@ export type RunHelper = (
 	handlers: HelperHandlers,
 ) => { stop(): void };
 
-/** What a registry watch tells: a change (one line the helper printed, "ready" too), and its end (why: a fixed text). */
+/** What a registry watch tells: a change (a line the helper printed, "ready" too), and its end (why: a fixed text). */
 export type RegistryHandlers = { line(): void; end(code: string): void };
 
 /** A registry watch running: `stop` ends it, and nothing is told after. */
 export type RegistryWatch = { stop(): void };
 
-/** The one timer a registry watch sets: its helper's deadline to be ready, cleared at its first line. */
-export type ReadyTimer = { setTimeout(fn: () => void, ms: number): unknown; clearTimeout(handle: unknown): void };
+/**
+ * The timers a watch sets, one at a time: a folder watch's settle time after an event (`env-watch.ts`), a registry
+ * helper's deadline to be ready, cleared at its first line (no interval: nothing runs on a clock).
+ */
+export type WatchTimers = {
+	setTimeout(fn: () => void, ms: number): unknown;
+	clearTimeout(handle: unknown): void;
+};
 
 /** How long the helper may take to print its first line ("ready"): Windows PowerShell's start and `Add-Type`. */
 export const READY_TIMEOUT_MS = 60_000;
@@ -99,7 +105,7 @@ export function startRegistryWatch(
 	env: Readonly<Record<string, string | undefined>>,
 	parent: number,
 	handlers: RegistryHandlers,
-	timer: ReadyTimer,
+	timer: WatchTimers,
 ): RegistryWatch {
 	let pending = "";
 	let stopped = false;

@@ -3,33 +3,39 @@
 // shell it watches the startup files the read named, through their folders (`fs.watch` on each file's folder, the
 // link's and its target's for a linked dotfile, events filtered by file name; on macOS each existing file itself too,
 // as a folder's watch there can miss a change: `watchFile`; a folder that is missing through its nearest existing
-// parent, for the child that leads to it): any event waits 500 ms for more, then watches again what
-// moved (a link's new target, a folder made or gone) and compares each file's size, time and content hash with the
-// read's, reading again (tracing again) only when one differs, or when a watched folder went. Windows' registry has no
-// files: a helper waits on its changes (`registry-watch.ts`), and each line it prints reads it again.
+// parent, for the child that leads to it): any event waits 500 ms for more, then watches again what moved (a link's new
+// target, a folder made or gone) and compares each file's size, time and content hash with the read's, reading again
+// (tracing again) only when one differs, or when a watched folder went. Windows' registry has no files: a helper waits
+// on its changes (`registry-watch.ts`), and each line it prints reads it again.
 //
 // What watching the home costs while nothing it follows changes: on Linux an inotify watch reports the folder's own
 // entries only. On macOS `fs.watch` on a folder is an FSEvents stream, which reports every change below the folder (the
 // whole home), and libuv drops those not of the folder's own entries before any JavaScript runs: measured, a process
 // watching a temporary home spent 0.7 ms of CPU against 0.5 ms not watching, during an `npm install` that wrote 73,000
-// files in a folder below it (3 runs each). fseventsd records those changes whether or not anything watches. The
-// files' own watches on macOS hold one descriptor each (a dozen startup files) and wake only for their file.
+// files in a folder below it (3 runs each). fseventsd records those changes whether or not anything watches. The files'
+// own watches on macOS hold one descriptor each (a dozen startup files) and wake only for their file.
 //
-// A watch that fails (a folder's watch can't start or reports an error: ENOSPC, EMFILE, EACCES, EPERM; the helper
-// can't start or ends), and a first read that fails, starts over once: every watch closed, the shell read (traced)
-// again and everything watched anew. A second failure stops the watch: it tells `stopped` with why, logs one line
-// (the folder and the code, never a value) and follows nothing until the next start of its owner (the server's). A
-// shell that is not read (nushell) stops it at once. Values and file contents never leave memory.
+// A watch that fails (a folder's watch can't start or reports an error: ENOSPC, EMFILE, EACCES, EPERM; the helper can't
+// start or ends), and a first read that fails, starts over once: every watch closed, the shell read (traced) again and
+// everything watched anew. A second failure stops the watch: it tells `stopped` with why, logs one line (the folder and
+// the code, never a value) and follows nothing until its owner starts again (a reload of the plugin or the server's
+// start). A shell that is not read (nushell) stops it at once. Values and file contents never leave memory.
 
 import { createHash } from "node:crypto";
 import { constants, type FSWatcher, statSync, watch } from "node:fs";
 import { open, readdir, realpath, stat } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import { readLoginShell, type ShellRead, type ShellSetup, systemShellSetup } from "./login-shell-env.ts";
-import { type RegistryHandlers, type RegistryWatch, runHelper, startRegistryWatch } from "./registry-watch.ts";
+import {
+	type RegistryHandlers,
+	type RegistryWatch,
+	runHelper,
+	startRegistryWatch,
+	type WatchTimers,
+} from "./registry-watch.ts";
 
-/** A watch of one folder, closed when the watched files change. */
-export type FolderWatch = { close(): void };
+/** A watch of a folder or of one file, closed by its owner. */
+export type Watch = { close(): void };
 
 /**
  * What a folder's watch tells: an entry changed (`name`, `null` when the platform doesn't say), the folder went, or the
@@ -40,28 +46,22 @@ export type FolderEvent =
 	| { readonly kind: "gone" }
 	| { readonly kind: "failed"; readonly code: string };
 
-/** How starting a folder's watch went: watching, the folder missing (its parent is watched then), or failed (`code`). */
+/** How a folder's watch started: watching, the folder missing (its parent is watched then), or failed (`code`). */
 export type WatchStart =
-	| { readonly kind: "watching"; readonly watch: FolderWatch }
+	| { readonly kind: "watching"; readonly watch: Watch }
 	| { readonly kind: "missing" }
 	| { readonly kind: "failed"; readonly code: string };
-
-/** The one timer a watch sets: the settle time after an event (no interval: nothing runs without an event). */
-export type WatchTimers = {
-	setTimeout(fn: () => void, ms: number): unknown;
-	clearTimeout(handle: unknown): void;
-};
 
 /**
  * What a watch uses: reading the variables, watching a folder (no event after a `gone` or `failed` one), watching a
  * file itself where a folder's watch can miss its change (`undefined`: not watched so, the folder's watch alone),
- * watching Windows' registry (its helper), a path's stamp (`Stamp`), a path's target (itself when it is no link), its settle
- * timer and its log.
+ * watching Windows' registry (its helper), a path's stamp (`Stamp`), a path's target (itself when it is no link), its
+ * settle timer and its log.
  */
 export type WatchDeps = {
 	readonly read: (names: ReadonlySet<string>) => Promise<ShellRead>;
 	readonly watchFolder: (folder: string, onEvent: (event: FolderEvent) => void) => WatchStart;
-	readonly watchFile: (file: string, onChange: () => void) => FolderWatch | undefined;
+	readonly watchFile: (file: string, onChange: () => void) => Watch | undefined;
 	readonly watchRegistry: (handlers: RegistryHandlers) => RegistryWatch;
 	readonly stamp: (path: string) => Promise<Stamp>;
 	readonly target: (path: string) => Promise<string>;
@@ -92,7 +92,7 @@ export type WatchHandlers = {
 export const SETTLE_MS = 500;
 
 /** One folder watched: which entries of it count (`undefined`: every one) and its watch. */
-type Watched = { readonly names: ReadonlySet<string> | undefined; readonly watch: FolderWatch };
+type Watched = { readonly names: ReadonlySet<string> | undefined; readonly watch: Watch };
 
 /**
  * What a path is as of a look: missing (or neither a regular file nor a folder: a pipe, a device), a regular file (its
@@ -143,7 +143,7 @@ export class EnvWatch {
 	#stamps = new Map<string, Stamp>();
 	#folders = new Map<string, Watched>();
 	/** The files watched themselves (`watchFile`), by path: a change of one drops its watch, started again at once. */
-	#files = new Map<string, FolderWatch>();
+	#files = new Map<string, Watch>();
 	#registry: RegistryWatch | undefined;
 	/** Work asked for and not done yet: a read (which watches again too), or a comparison. */
 	#wantRead = false;
@@ -441,7 +441,7 @@ export class EnvWatch {
 	#stop(reason: StopReason): void {
 		this.close();
 		this.#deps.log(
-			`shell-env: ${why(reason)}; changes of the followed variables are not picked up until the server starts again`,
+			`shell-env: ${why(reason)}; changes of the followed variables are not picked up until the shell environment plugin starts again (a reload or the server's start)`,
 		);
 		this.#handlers.stopped(reason);
 	}
@@ -565,7 +565,7 @@ function watchFolder(folder: string, onEvent: (event: FolderEvent) => void): Wat
  * place before the event loop's next turn and never restarted by another watch. `undefined` for a file missing or no
  * regular file (a folder's watch would be FSEvents again): the folder's watch tells it.
  */
-function watchFile(file: string, onChange: () => void): FolderWatch | undefined {
+function watchFile(file: string, onChange: () => void): Watch | undefined {
 	try {
 		if (!statSync(file).isFile()) return undefined;
 		let ended = false;

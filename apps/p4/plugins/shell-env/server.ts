@@ -1,6 +1,6 @@
 // The shell environment plugin on the server: `ShellEnv` and its followers' registry (`contract.server.ts`). A read
-// runs the login shell for the names asked (`login-shell-env.ts`). The followers are the registry's entries: each
-// entry says the names it follows, live (`names`), and the object follows the union of them all by one watch
+// runs the login shell for the names asked (`login-shell-env.ts`). The followers are the registry's entries: each entry
+// says the names it follows, live (`names`), and the object follows the union of them all by one watch
 // (`env-watch.ts`), started with the first name and ended with the last (and with the object: a reload, the server's
 // end). An entry that comes or is replaced (its plugin reloaded) is a new subscriber: it is told every value already
 // read of its names and whether they are followed, and nothing more goes to the entry it replaced. Each value the watch

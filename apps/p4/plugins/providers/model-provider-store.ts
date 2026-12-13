@@ -1,20 +1,20 @@
-// The model providers' server store keeps an opaque Secrets token and account metadata per thing. Each sign-in
-// selects a new secret; the named query each holder reads leaves out its token. Only the server resolves credentials.
+// The model providers' server store keeps an opaque Secrets token and account metadata per thing. Each sign-in selects
+// a new secret; the named query each holder reads leaves out its token. Only the server resolves credentials.
 //
 // A login may follow an environment variable (its source, `LoginSource`; the login import makes such logins): its key
 // is pi-ai's API key like a typed one, and whoever follows the variable hands its new value (`keyChanged`), which
 // writes a new secret and selects it only while the row still selects the one it compared, so a sign-in again or a
 // newer value that won meanwhile keeps its own (never written over at the row's token: a store a reload replaced may
 // still be writing). A sign-in again sets the source anew: a typed key's ends the following. A stored key that can't be
-// read (a restored Pi's, sealed by the old machine's vault) counts as another: the login works again by itself. Keys are
-// compared here only, never logged or answered; the log names the variable alone. The variables whose changes are not
-// picked up now (the follower's watch failed) are kept in memory (`notFollowed`), for the logins' `source`: the shell
-// environment plugin's next start (a reload or the server's start) follows them again.
+// read (a restored Pi's, sealed by the old machine's vault) counts as another: the login works again by itself. Keys
+// are compared here only, never logged or answered; the log names the variable alone. The variables whose changes are
+// not picked up now (the follower's watch failed) are kept in memory (`notFollowed`), for the logins' `source`: the
+// shell environment plugin's next start (a reload or the server's start) follows them again.
 //
-// A provider may refuse its old refresh token after rotating it. The row's lease serializes refresh across reloads,
-// and background writes outlive the caller and store object. A refresh updates only the secret it leased. Its
-// metadata updates and lease release count only while the row still selects that token. A lease of a server host
-// that is gone holds nothing; one still running never has its refresh token sent a second time.
+// A provider may refuse its old refresh token after rotating it. The row's lease serializes refresh across reloads, and
+// background writes outlive the caller and store object. A refresh updates only the secret it leased. Its metadata
+// updates and lease release count only while the row still selects that token. A lease of a server host that is gone
+// holds nothing; one still running never has its refresh token sent a second time.
 
 import {
 	type Api,
@@ -498,7 +498,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						return { changed, failed };
 					}),
 				setNotFollowed: async ({ variables }) => {
-					// The same variables again (a refresh hands them each time) keep the value, so no source derives again.
+					// The same variables again keep the value, so no source derives again.
 					const now = notFollowed.value;
 					const same = now.length === variables.length && variables.every((variable) => now.includes(variable));
 					if (!same) notFollowed.set(variables);

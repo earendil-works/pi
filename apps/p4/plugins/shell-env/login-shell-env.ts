@@ -1,15 +1,15 @@
 // Reading the environment of the login shell on the server's machine: the values of some variables as a terminal the
 // person opens would have them (`shellValues`), and with them the startup files that made them (`readLoginShell`, what
-// `env-watch.ts` watches). The shell runs as an interactive login shell (`$SHELL -l -i -c`), else as a login shell
-// (`-l -c`), started with a minimal environment (`loginShellEnv`: what a terminal starts its shell with, so a variable
+// `env-watch.ts` watches). The shell runs as an interactive login shell (`$SHELL -l -i -c`), else as a login shell (`-l
+// -c`), started with a minimal environment (`loginShellEnv`: what a terminal starts its shell with, so a variable
 // exported where the server was started masks no startup file's), its input closed, killed after five seconds; its
-// command writes the values asked for to private files (`runLoginShell`), never to its output. Only `readLoginShell` traces, and only zsh, which names the files it sources
-// (`SOURCE_TRACE`: file names, never a command). bash is not traced: its trace (`-x`) prints every command expanded,
-// values included, to a descriptor a startup file may send anywhere (its standard error, or a descriptor 3 it opens
-// itself for `BASH_XTRACEFD`), so its known startup files are watched alone, and a file one of them sources is not
-// followed. fish's files are known. The values asked for are read in memory, and nothing of them is logged, thrown or
-// kept. nushell is not read. Windows has no login
-// shell: the user's and the system's variables come from the registry (`reg query`), the user's first.
+// command writes the values asked for to private files (`runLoginShell`), never to its output. Only `readLoginShell`
+// traces, and only zsh, which names the files it sources (`SOURCE_TRACE`: file names, never a command). bash is not
+// traced: its trace (`-x`) prints every command expanded, values included, to a descriptor a startup file may send
+// anywhere (its standard error, or a descriptor 3 it opens itself for `BASH_XTRACEFD`), so its known startup files are
+// watched alone, and a file one of them sources is not followed. fish's files are known. The values asked for are read
+// in memory, and nothing of them is logged, thrown or kept. nushell is not read. Windows has no login shell: the user's
+// and the system's variables come from the registry (`reg query`), the user's first.
 
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
@@ -20,7 +20,8 @@ import { basename, isAbsolute, join } from "node:path";
 export type ShellOutput = { readonly code: number | null; readonly stdout: Buffer; readonly stderr: Buffer };
 
 /**
- * Runs program `file` with `args` in `cwd` with environment `env`, its input closed; rejects (with a fixed text) when it can't start, prints too much or runs too long, killed then.
+ * Runs program `file` with `args` in `cwd` with environment `env`, its input closed; rejects (with a fixed text) when
+ * it can't start, prints too much or runs too long, killed then.
  */
 export type RunShell = (
 	file: string,
@@ -249,7 +250,7 @@ function shellKind(shell: string): ShellKind {
 	return name === "nushell" ? "nu" : "other";
 }
 
-/** The output of shell `setup.shell` run with `args`, traced as `trace` says; `undefined` when it failed or ran too long. */
+/** What shell `setup.shell` printed run with `args`, traced as `trace` says; `undefined`: it failed or ran too long. */
 async function shellOutput(setup: ShellSetup, trace: Trace, args: readonly string[]): Promise<ShellOutput | undefined> {
 	try {
 		return await setup.run(setup.shell, trace.kind === "none" ? args : [...trace.args, ...args], {

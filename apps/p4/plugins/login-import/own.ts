@@ -60,7 +60,8 @@ export type Found = Static<typeof Found>;
  * credentials in this object's memory while the caller holds it (the card on screen), under the find's id: a later
  * find (another tab of the owner's) replaces them. `hold` turns the picked rows of find `find` into the caller's
  * finished sign-ins (one attempt each), the credentials then dropped; a pick of nothing that find kept, or of a find
- * replaced since, answers a refusal and leaves the latest find's as they are. A login made from a variable is followed by the providers plugin from its commit on.
+ * replaced since, answers a refusal and leaves the latest find's as they are. A login made from a variable is
+ * followed by the providers plugin from its commit on.
  */
 export const LoginImport = loginImportPlugin.remote("import", {
 	// 2: rows are keys only (no subscriptions, no `method`); 3: no `made` (the providers plugin follows the logins'

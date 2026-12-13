@@ -3,10 +3,10 @@
 // names set; a follower is told each of its variables at the first read and at a change, never another follower's; a
 // follower starting on a variable already read is told at once; the watch follows the union of the followers' names,
 // starts with the first and ends with the last, and with a reload; a follower whose plugin is gone is followed no more;
-// one replaced by its plugin's reload is told every value again; a variable nobody follows is forgotten, so following it
-// again waits for a fresh read; a watch that stopped tells each follower its variables are not followed, and a follower
-// following later too, and none starts again until a reload, after which each is told it is followed. On this machine:
-// a change to `/bin/sh`'s startup file reaches the follower through the real watch.
+// one replaced by its plugin's reload is told every value again; a variable nobody follows is forgotten, so following
+// it again waits for a fresh read; a watch that stopped tells each follower its variables are not followed, and a
+// follower following later too, and none starts again until a reload, after which each is told it is followed. On this
+// machine: a change to `/bin/sh`'s startup file reaches the follower through the real watch.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";

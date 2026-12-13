@@ -1,6 +1,6 @@
 // A stand-in shell's side of the read's command (`returnCommand` in `login-shell-env.ts`) for the shell environment
-// plugin's tests: given the variables a stand-in shell holds, it does what a real shell running the command does: writes
-// each asked variable that is set to its file, as `printenv` prints it, then the file saying the command ran.
+// plugin's tests: given the variables a stand-in shell holds, it does what a real shell running the command does:
+// writes each asked variable that is set to its file, as `printenv` prints it, then the file saying the command ran.
 
 import { writeFile } from "node:fs/promises";
 
