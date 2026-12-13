@@ -96,15 +96,19 @@ describe("the rows", () => {
 		});
 	});
 
-	it("are in id order, whatever order the machines were made in", async () => {
-		const made = [device];
-		// Made until the order they were made in is not their ids' order, so the order shown can only be the sort's.
-		while (made.length < 3 || made.every((id, i) => i === 0 || made[i - 1]! < id)) made.push(await box(n.pi, "box"));
+	it("are in id order, whatever order the machines came into the workspace in", async () => {
+		// Ids grow with time (UUIDv7): the box made first, elsewhere, and moved here after the second came, arrives last
+		// with the smaller id, so the order shown can only be the sort's.
+		const other = await n.workspace(ids.session("s2"));
+		const first = await box(other, "first");
+		const second = await box(n.pi, "second");
+		await n.things.move({ workspace: n.pi, from: other, thing: first }, context);
+		assert.ok(first < second, "the box moved here last has the smaller id");
 		const leo = await n.person("Leo");
 		await picking(leo, n.pi, async (picker) => {
 			assert.deepEqual(
 				picker.machines.value.map(({ machine }) => machine),
-				[...made].sort(),
+				[device, first, second].sort(),
 				"the machines by id",
 			);
 		});
