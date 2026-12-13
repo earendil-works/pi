@@ -293,8 +293,7 @@ export const ToolTask = defineTask<ToolTaskInput, ToolTaskCheckpoint, ToolTaskRe
 				}, context);
 				return run(runtime, task.input, call, tool, args, { wake, checkpoint }, context);
 			}
-			// Taken before `cancel`, which gets the arguments too. Not cut off too often (checked above), so the hooks and
-			// `subject` run.
+			// Not cut off too often (checked above), so the hooks and `subject` run.
 			const intended = intendedAt(task.input, tool, task.state.checkpoint);
 			// A woken run may have restarted external work that nothing will collect now.
 			if (wake !== undefined && tool !== undefined)
@@ -322,7 +321,7 @@ export const ToolTask = defineTask<ToolTaskInput, ToolTaskCheckpoint, ToolTaskRe
 						: ["abandoned", `Tool ${call.name} was not started: its caller ended with a restart`];
 		const tool = await toolForLimits(runtime, task.input, call.name, context);
 		// The scheduler faults the task without a result when its last abort attempt is cut off. That attempt skips the
-		// hooks, which may be what cuts it off, and `subject` with them; taken before `cancel`, which gets the arguments too.
+		// hooks, which may be what cuts it off, and `subject` with them.
 		const hooks = (task.restarts ?? 0) < runtime.settings.restartLimit - 1 ? { tool } : undefined;
 		const intended = intendedAt(task.input, hooks?.tool, checkpoint);
 		// External work may be live while no code of the tool runs: parked, or woken and cut off before it parked again.
@@ -459,9 +458,9 @@ function intendedAt(
 
 /**
  * What a nested call's tool's `subject()` reads: the tool and a copy of the call's final arguments (its recorded
- * intent), taken before any of the tool's code runs, so what `execute` or `cancel` does to the object it is given changes
- * nothing; none for a model-issued call, without the tool, or for a tool without `subject` (whose arguments are never
- * copied).
+ * intent), taken before the tool's code runs: a first run's `execute` gets the live object and may change it (a stored
+ * checkpoint, which the other paths read, is read-only). None for a model-issued call, without the tool, or for a tool
+ * without `subject` (whose arguments are never copied).
  */
 function intendedOf(input: ToolTaskInput, tool: ToolRegistration | undefined, args: JsonObject): Intended | undefined {
 	if (input.kind !== "nested" || tool?.subject === undefined) return undefined;

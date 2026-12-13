@@ -305,7 +305,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'const path = call.subject === undefined ? stringArg(call, "path") : call.subject?.path;',
 		replace: 'const path = call.subject?.path ?? stringArg(call, "path");',
 		tests: [`${T}/test/coding-words.test.ts`],
-		fails: "names a settled script's write by its subject's path",
+		fails: "listed without a subject: no file",
 	},
 	{
 		rule: "a read is named by its arguments, never a subject",

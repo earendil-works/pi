@@ -470,9 +470,9 @@ export type ToolRegistration<
 	/**
 	 * What a call of this tool acts on, for a caller that lists its nested calls (code mode's `details.calls`), kept whole
 	 * where the arguments are cut for display: a small object from the call's recorded final arguments (after
-	 * `prepareArguments`, validation and `beforeTool`, as stored, whatever `execute` later does to its own copy), such as
-	 * the path a file tool acts on. Pure and fast: called when a nested call that reached intent settles, whatever its
-	 * ending, never for a model-issued call; once per settling attempt, so again when an abort wins before the result's
+	 * `prepareArguments`, validation and `beforeTool`, as stored, whatever `execute` later does to the object it gets),
+	 * such as the path a file tool acts on. Pure and fast: called when a nested call that reached intent settles, whatever
+	 * its ending, never for a model-issued call; once per settling attempt, so again when an abort wins before the result's
 	 * commit or a crash cuts the attempt off. Only the committed result keeps a value, and a stored result is never
 	 * computed again. Its compact JSON may have at most 1,024 characters (every listed call of a script keeps it, and a
 	 * script's calls are not bounded in number): a longer subject, a value that is not strict JSON, or a throw is dropped,

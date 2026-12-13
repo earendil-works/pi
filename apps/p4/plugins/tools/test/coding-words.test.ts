@@ -224,7 +224,11 @@ describe("write's card", () => {
 		assert.equal(writeWords.description!(rewritten), "actual.txt", "the subject over the request");
 		// A script stored before subjects existed: its list kept none, so no file is named, also with whole arguments.
 		assert.equal(writeWords.describe!({ ...cut, subject: null }).label.object, undefined);
-		assert.equal(writeWords.description!({ ...call("write", { path: "a.ts" }), subject: null }), undefined);
+		assert.equal(
+			writeWords.description!({ ...call("write", { path: "a.ts" }), subject: null }),
+			undefined,
+			"listed without a subject: no file",
+		);
 		// A stored value: a subject path that isn't text names nothing.
 		assert.equal(writeWords.describe!({ ...cut, subject: { path: 3 } }).label.object, undefined);
 		// A call of the run (no subject at all) is named by its arguments.
