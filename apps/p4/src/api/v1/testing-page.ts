@@ -7,6 +7,7 @@
 import "./testing/page/dom.ts";
 
 export type { StandInAnswers, StandInCall } from "./testing/page/calls.ts";
+export { insertText } from "./testing/page/insert-text.ts";
 export type {
 	PlaceTick,
 	StandInFacts,

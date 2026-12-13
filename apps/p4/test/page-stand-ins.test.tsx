@@ -1170,7 +1170,13 @@ describe("page stand-ins: closing", () => {
 
 describe("`/v1/testing/page`", () => {
 	it("exports the page stand-ins and the test's own stand-ins", () => {
-		assert.deepEqual(Object.keys(testingPage).sort(), ["pageStandIns", "standIn", "standInRows", "standInValue"]);
+		assert.deepEqual(Object.keys(testingPage).sort(), [
+			"insertText",
+			"pageStandIns",
+			"standIn",
+			"standInRows",
+			"standInValue",
+		]);
 	});
 });
 

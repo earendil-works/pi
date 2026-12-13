@@ -296,7 +296,12 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   with a thing are its own; without them it keeps those it had), `setRows` (a row left out ages out; the rows kept keep
   their place in the order, so a list's window keeps its end), `setPreference`, `setViewport`, `setLanguage`), `back()`
   and `forward()` (the person's, synchronous), `history` (`index`, `url`, `urls()`); `host` and `server` are the two
-  Chord hosts.
+  Chord hosts. Text goes into an editor (the composer's field) by `insertText(element, text)` (`/v1/testing/page`): one
+  `insertText` input carrying the whole text, as a browser's input method commits it (the browser driver's `type`);
+  `user.keyboard` types a key at a time, and an editor reads that differently (a list answering `@Le` makes a chip at
+  the next space). Keys stay `user.keyboard`'s, but a list that takes keys only while its anchor shows takes none here
+  (the Faked table, "the browser"): a case pressing Escape, arrows, Enter or Tab in the composer's suggestions keeps
+  that step in the browser, as do IME, the caret after a real pointer press and edits around chips.
 - **What to assert:** `log.moves` (the page's own moves, each `push`, `replace` or `traverse` with its address: the
   exact history steps; it starts with the page's start, a `replace` keying the first entry, so a test slices from a
   length it took; the person's `back()` and `forward()` are not the page's and are not in it), `log.calls` (contract,

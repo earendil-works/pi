@@ -16,6 +16,7 @@ import {
 	ShareRow,
 	sessionOf,
 } from "@earendil-works/p4/v1";
+import { SessionModels } from "@earendil-works/p4/v1/providers";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, type Viewport } from "@earendil-works/p4/v1/testing";
 import {
@@ -25,7 +26,6 @@ import {
 	type StandIn,
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
-import { SessionModels } from "../plugins/providers/contract.ts";
 import { Place } from "../src/api/v1/testing/places/contract.ts";
 import { ShareList } from "../src/things/lists.ts";
 import { Pi } from "../src/things/workspace.ts";
@@ -168,28 +168,3 @@ export const WHERE = { workspace: SESSION_PLACE, session: SESSION } as const;
 /** The composer's draft key of the session's main conversation, and the key it is stored under for Anna. */
 export const DRAFT = `${SESSION}/1`;
 export const draftKey = (name: string) => `pi.transcript.composer:${ANNA}:${name}`;
-
-/**
- * Inserts `text` at the field's caret in one input, as a browser's `Input.insertText` does (an input method's commit, a
- * dictation): one `beforeinput` and one `input` of type `insertText` carrying the whole text, no key events. The edit
- * goes into the DOM only where the editor lets it through (it handles a caret inside a chip's host itself).
- */
-export function insertText(element: HTMLElement, text: string): void {
-	const InputEventOf = element.ownerDocument.defaultView!.InputEvent;
-	const init = { inputType: "insertText", data: text, bubbles: true, cancelable: true, composed: true };
-	if (!element.dispatchEvent(new InputEventOf("beforeinput", init))) return;
-	const selection = element.ownerDocument.getSelection()!;
-	const range = selection.getRangeAt(0);
-	range.deleteContents();
-	const at = range.startContainer;
-	if (at.nodeType === at.TEXT_NODE) {
-		const node = at as Text;
-		node.insertData(range.startOffset, text);
-		selection.collapse(node, range.startOffset + text.length);
-	} else {
-		const node = element.ownerDocument.createTextNode(text);
-		range.insertNode(node);
-		selection.collapse(node, text.length);
-	}
-	element.dispatchEvent(new InputEventOf("input", { ...init, cancelable: false }));
-}
