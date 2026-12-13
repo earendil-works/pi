@@ -22,6 +22,9 @@ import {
 import { pathTo } from "./chrome-page.ts";
 import { MAIN, PLUGINS } from "./tall-page.ts";
 
+/** Ctrl in a DevTools key event's modifiers: the text size's shortcut off a Mac. */
+const CTRL = 2;
+
 /** An apply builds the copy's chrome: about 5 s alone, 50 s in a mutation run's copy, over 120 s there under load. */
 const BUILDS = { timeout: 600_000 };
 
@@ -42,8 +45,20 @@ describe("the main area's position over an apply of the chrome", { skip: BROWSER
 		BUILDS,
 		async () => {
 			await overApply({ width: 300, height: 480, phone: false }, async (browser) => {
-				// A large text size, as a person sets it: the base's least width (20rem) far wider than the window.
-				await browser.evaluate(`void (document.documentElement.style.fontSize = "200%")`);
+				// A large text size, as a person sets it (Ctrl + five times, from 100 % to 200 %: the chrome's text size,
+				// kept for the device, so the frame mounted anew sets it again): the base's least width (20rem) far wider
+				// than the window.
+				for (let step = 0; step < 5; step++) {
+					for (const type of ["keyDown", "keyUp"])
+						await browser.call("Input.dispatchKeyEvent", {
+							type,
+							modifiers: CTRL,
+							key: "=",
+							code: "Equal",
+							windowsVirtualKeyCode: 187,
+						});
+				}
+				await browser.wait(`document.documentElement.style.fontSize === "200%"`);
 				await browser.evaluate(`dispatchEvent(new CustomEvent("tall-view.prose"))`);
 				await browser.wait(`document.querySelector("[data-tall-paragraph]") !== null`);
 				return browser.evaluate<number>(`${MAIN}.scrollTop = ${MAIN}.scrollHeight - ${MAIN}.clientHeight`);
