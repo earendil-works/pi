@@ -215,17 +215,16 @@ export function bashSourced(stderr: string, home: string): string[] {
 
 /**
  * The startup files and folders of shell kind `kind` that are watched whether or not this read sourced them (one made
- * later counts too): zsh's and bash's own, fish's (it has no trace), `sh`'s profile; on Linux also the session's
- * environment (`/etc/environment`, `environment.d`).
+ * later counts too): zsh's and bash's own, fish's (it has no trace), `sh`'s profile. Linux's `/etc/environment` and
+ * `environment.d` are not: PAM and systemd read them at login, a login shell doesn't, so a change there changes no read.
  */
 function knownFiles(
 	kind: Exclude<ShellKind, "nu">,
 	setup: ShellSetup,
 ): { readonly files: readonly string[]; readonly folders: readonly string[] } {
 	const config = setup.env.XDG_CONFIG_HOME || join(setup.home, ".config");
-	const linux = setup.platform === "linux";
-	const files = linux ? ["/etc/environment"] : [];
-	const folders = linux ? [join(config, "environment.d")] : [];
+	const files: string[] = [];
+	const folders: string[] = [];
 	switch (kind) {
 		case "zsh": {
 			const zdot = setup.env.ZDOTDIR || setup.home;

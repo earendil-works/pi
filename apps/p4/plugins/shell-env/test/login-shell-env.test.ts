@@ -3,7 +3,7 @@
 // fails; the server's started with a minimal environment, so its own exports mask no startup file), only the variables
 // asked for kept and what the startup files print before the marker skipped; the files to watch from zsh's and bash's
 // traces (never a traced command, which holds expanded values; never a pipe under `/proc` or `/dev`, which `source
-// <(…)` traces) and each shell's own, fish's and Linux's session files and folders; nushell not run;
+// <(…)` traces) and each shell's own and fish's files and folders, never Linux's session environment; nushell not run;
 // Windows' registry, the user's over the system's, with `%VAR%` expanded; and a real `/bin/sh` reading a startup file,
 // killed when it runs too long; a real zsh and bash reading a value from `source <(…)`, watching no pipe.
 
@@ -125,16 +125,16 @@ describe("a login shell's read", () => {
 		assert.equal(JSON.stringify(read).includes("sk-traced-secret"), false, "a traced command is never kept");
 	});
 
-	it("watches fish's files, which it doesn't trace, and Linux's session environment", async () => {
+	it("watches fish's files, which it doesn't trace, never Linux's session environment: a login shell doesn't read it", async () => {
 		const shell = standIn((_run, marker) => printed(marker, {}));
 		const read = await readLoginShell(ASKED, mac("/usr/bin/fish", shell.run, "linux"));
 		assert.deepEqual(shell.runs[0]?.args.slice(0, 3), ["-l", "-i", "-c"]);
 		assert.ok(read.kind === "shell");
 		assert.ok(read.files.includes("/Users/ann/.config/fish/config.fish"));
 		assert.ok(read.files.includes("/Users/ann/.config/fish/fish_variables"));
-		assert.ok(read.files.includes("/etc/environment"));
 		assert.ok(read.folders.includes("/Users/ann/.config/fish/conf.d"));
-		assert.ok(read.folders.includes("/Users/ann/.config/environment.d"));
+		assert.equal(read.files.includes("/etc/environment"), false, "PAM's file, read at login only");
+		assert.equal(read.folders.includes("/Users/ann/.config/environment.d"), false, "systemd's, read at login only");
 	});
 
 	it("doesn't run nushell", async () => {
