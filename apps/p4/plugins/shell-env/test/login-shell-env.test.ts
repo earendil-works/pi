@@ -1,5 +1,5 @@
 // Reading the login shell's environment (`login-shell-env.ts`): each shell run as it must be (zsh with its source
-// trace, bash untraced, an interactive login shell first, a login shell when that fails; the server's started with a
+// trace, its files absolute, bash untraced, an interactive login shell first, a login shell when that fails; the server's started with a
 // minimal environment, so its own exports mask no startup file), values alone read untraced, only the variables asked
 // for written back, through private files (never the shell's output), a run whose command never ran failing; the files to watch from zsh's trace (never a pipe
 // under `/proc` or `/dev`, which `source <(…)` traces) and each shell's own and fish's files and folders (each `*.fish`
@@ -10,7 +10,7 @@
 // which gets no expanded value.
 
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -77,8 +77,9 @@ describe("a login shell's read", () => {
 			),
 		);
 		const read = await readLoginShell(ASKED, mac("/bin/zsh", shell.run));
-		assert.deepEqual(shell.runs[0]?.args.slice(0, 5), ["-o", "SOURCE_TRACE", "-l", "-i", "-c"]);
-		assert.equal(shell.runs[0]?.ps4, "+%N:%i> ", "the trace prompt names each file");
+		assert.deepEqual(shell.runs[0]?.args.slice(0, 7), ["-o", "SOURCE_TRACE", "-o", "PROMPT_SUBST", "-l", "-i", "-c"]);
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: zsh expands it, not JavaScript.
+		assert.equal(shell.runs[0]?.ps4, "+${${(%):-%x}:a}:%i> ", "the trace prompt names each file, absolute");
 		assert.ok(read.kind === "shell");
 		assert.deepEqual([...read.values], [["OPENAI_API_KEY", "sk-one"]], "the variable asked and set, nothing else");
 		assert.ok(read.files.includes("/Users/ann/.config/secrets.zsh"), "a file the trace named");
@@ -424,6 +425,30 @@ describe("on this machine", { skip: process.platform === "win32" }, () => {
 			"no other entry, nothing below a subfolder",
 		);
 	});
+
+	it(
+		"watches a file zsh sources by a relative path, made absolute where zsh was then",
+		{ skip: !existsSync("/bin/zsh") },
+		async () => {
+			await mkdir(join(home, "config"));
+			await writeFile(join(home, "config", "keys.zsh"), "export OPENAI_API_KEY=sk-relative\n");
+			await writeFile(join(home, ".zshrc"), "cd ~/config\nsource ./keys.zsh\ncd ~\n");
+			const read = await readLoginShell(ASKED, {
+				platform: process.platform,
+				shell: "/bin/zsh",
+				home,
+				env: { PATH: process.env.PATH, HOME: home },
+				run: runShell,
+			});
+			assert.ok(read.kind === "shell" && read.values.get("OPENAI_API_KEY") === "sk-relative");
+			const keys = join(home, "config", "keys.zsh");
+			// zsh may name it through the folder's real path (macOS's /var is a link to /private/var).
+			assert.ok(
+				read.files.includes(keys) || read.files.includes(realpathSync(keys)),
+				"the sourced file, by its absolute path",
+			);
+		},
+	);
 
 	it("returns the values through private files, never the shell's output: a startup file logging its output gets none", async () => {
 		await writeFile(join(home, ".profile"), 'exec >>"$HOME/log" 2>&1\nexport OPENAI_API_KEY=sk-never-logged\n');

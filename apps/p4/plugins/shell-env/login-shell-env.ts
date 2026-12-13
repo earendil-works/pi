@@ -100,8 +100,17 @@ type Trace =
 /** No trace: the shell's values only. */
 const UNTRACED: Trace = { kind: "none" };
 
-/** zsh's trace: each file it sources, named on its standard error (paths only). */
-const ZSH_TRACE: Trace = { kind: "zsh", args: ["-o", "SOURCE_TRACE"], env: { PS4: "+%N:%i> " } };
+/**
+ * zsh's trace: each file it sources, named on its standard error (paths only), made absolute against the folder the
+ * shell is in as it sources it (`:a`; `PROMPT_SUBST` expands it in the trace prompt), so `cd ~/config; source ./keys`
+ * names `~/config/keys`.
+ */
+const ZSH_TRACE: Trace = {
+	kind: "zsh",
+	args: ["-o", "SOURCE_TRACE", "-o", "PROMPT_SUBST"],
+	// biome-ignore lint/suspicious/noTemplateCurlyInString: zsh expands it in each trace line, not JavaScript.
+	env: { PS4: "+${${(%):-%x}:a}:%i> " },
+};
 
 /** A variable's name as the shell's command may hold it: nothing it would read as syntax. */
 const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
