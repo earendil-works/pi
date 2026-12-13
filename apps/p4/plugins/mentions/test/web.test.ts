@@ -364,7 +364,7 @@ function Source({ query, report }: TextSourceProps) {
 }
 
 export default defineFacet((_host, self) => {
-	composerPart(self, { slot: "suggestions", part: late.id("amp"), trigger: { character: "&" }, completes: { kind: "text", title: messages.message("late"), Source } });
+	composerPart(self, { slot: "suggestions", part: late.id("amp"), trigger: { character: "&" }, completes: { kind: "text", title: messages.message("late"), source: Source } });
 	self.contribute(Translations, messages.translations);
 });
 `,
