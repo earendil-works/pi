@@ -76,6 +76,7 @@ export function isRouteKey(key: string): boolean {
 	// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses.
 	if (/[\\#\u0000-\u001f\u007f]/u.test(key)) return false;
 	const [path = ""] = key.split("?", 1);
+	// machine-paths: a key's URL path, never a machine's.
 	return path.split("/").every((segment) => {
 		try {
 			const decoded = decodeURIComponent(segment);

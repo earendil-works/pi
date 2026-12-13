@@ -276,6 +276,7 @@ function applies(state: PluginState): boolean {
 
 /** A folder's name in words, for a plugin without a title: "host-bridge" is "Host bridge". */
 function inWords(path: string): string {
+	// machine-paths: a plugin's folder name in its root (`acme-suite/stats`), never a machine's path.
 	const words = path.split("/").at(-1)?.replaceAll("-", " ") ?? path;
 	return words.charAt(0).toUpperCase() + words.slice(1);
 }

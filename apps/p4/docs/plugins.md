@@ -453,6 +453,17 @@ migration and a test that opens the old store; nothing is edited in place. How: 
 - No `self.job` in an admitted type: work for a person lives in a local store and asks again each run.
 - Never read a caller from a `ctx` that passed through another plugin's store: hooks get `by`.
 
+**Store only placed paths.** A path a person, an agent or a program typed (`C:/Users/ANNA/work/`, an NFC name the disk
+keeps as NFD, a link) is not the machine's spelling, and two spellings of one folder compare as two. Place it on its
+machine before you store, compare or answer it: `placedFolder(host.env, path, ctx)` (`/v1/server`) with a host,
+`placedLocation(workspace, location, ctx)` (`/v1/server/environments`) with only a `ctx`; both refuse a missing folder.
+Requests take a `TypedPath` (or `LocationInput`), rows and answers a `FolderPath` (a column: `FolderColumn`), which only
+`placedFolder` mints: never `as FolderPath`. Then compare with `===`. Take a path apart with `/v1`'s `full-paths.ts`
+(`pathParts`, `parentPath`, `lastName`, `pathSegments`), never `split("/")` or `node:path` in a page or worker facet:
+the machine may be Windows under a Linux server. Never `.normalize()` a path. `npm run check:machine-paths` (part of
+`npm run check`) reports a split, a hand-minted `FolderPath` and `node:path` where a page or worker loads it; a line that
+is no machine path says why in a `machine-paths:` comment.
+
 **Reload:** what survives is in tables and documents; writables start over. Reload every facet you touch while in
 use (a list open, a worker running), in a test.
 
