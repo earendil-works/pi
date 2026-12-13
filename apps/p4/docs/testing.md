@@ -392,8 +392,9 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   Go with `history.pushState({ p4entry: crypto.randomUUID() }, "", path)` in `evaluate`
   (`plugins/transcript/test/session-view.test.ts`), or `test/plugins/page-opener` (`useLinks().open`); entries at
   chosen times come from `test/plugins/transcript-answer`. Test A → B → A: going to a session the page doesn't hold
-  remounts anyway, so a missing key shows only on the way back to a still-held one (there: "returning to a session the
-  page holds marks its newest answer shown read").
+  remounts anyway, so state carried from one session to the next (a component of your own not keyed by its target)
+  shows only on the way back to a still-held one (there: "returning to a session the page holds marks its newest answer
+  shown read").
 - **A link under a framing host's link base:** pass `test/plugins/framing-host` in `plugins`: it gives `LinkBase` a
   fixed base (`LINK_BASE`, its `link-base.ts`), so a link site's `href` is checked without a framing host;
   `changeBase(base)` is a page expression giving another base (`null`: none), and `hrefIs` (its `href-is.ts`) waits for
