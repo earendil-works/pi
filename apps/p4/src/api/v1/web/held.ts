@@ -95,15 +95,18 @@ function useNamedHeldEach<C extends Contract, const R extends Read<C> = readonly
 	const host = useHost();
 	const store = heldStoreOf(host);
 	const { keys, joined } = useKeys(params);
-	const readKey = read.join("\u0000");
+	const readKey = useReadKey(read);
 	const [leases, setLeases] = useState<Leases>();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `joined`, `readKey`: `params`, `read` by value.
 	useEffect(() => {
 		const follow = followedOf(Type, read);
 		const taken = new Map<string, Taken<Contract>>();
 		params.forEach((each, at) => {
-			const take = store.take<Contract>(Type, each, keys[at]!, follow);
-			taken.set(keys[at]!, take);
+			const key = keys[at]!;
+			// One take per params: the same params twice share it (every take is given back at the cleanup).
+			if (taken.has(key)) return;
+			const take = store.take<Contract>(Type, each, key, follow);
+			taken.set(key, take);
 			// One report per refusal: the reader whose take made it reports; readers sharing it while it stands don't.
 			if (take.kind === "refused" && take.fresh)
 				reportError("p4 web: a hold the host refused", take.error, BACKGROUND_CONTEXT);
@@ -158,6 +161,21 @@ function useKeys(params: readonly object[]): Keyed {
 	const made = { params, keys, joined: keys.join("\n") };
 	kept.current = made;
 	return made;
+}
+
+/** The read set's key, built only when it changes: the last one while `read` is that array or names the same members. */
+function useReadKey(read: readonly string[]): string {
+	const kept = useRef<{ readonly read: readonly string[]; readonly key: string } | undefined>(undefined);
+	const last = kept.current;
+	if (last !== undefined && (last.read === read || sameNames(last.read, read))) return last.key;
+	const key = read.join("\u0000");
+	kept.current = { read, key };
+	return key;
+}
+
+/** Whether two read sets name the same members in the same order. */
+function sameNames(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((name, at) => name === b[at]);
 }
 
 /** Whether two lists of flat params say the same, field by field. */
