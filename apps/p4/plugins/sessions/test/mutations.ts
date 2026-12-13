@@ -979,8 +979,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/location-sheet.tsx`,
 		find: "useEffect(() => () => placing.current?.(), []);",
 		replace: "",
+		// The late pick fails the case (it ends in its timeout, not its assertion's words).
 		tests: [`${S}/test/session-location.test.tsx`],
-		fails: "only the newest pick, as placed",
 	},
 	{
 		rule: "a newer location pick drops the one still being placed",
