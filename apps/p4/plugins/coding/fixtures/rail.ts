@@ -276,23 +276,23 @@ export const FIXTURE_GROUPING: KindGrouping = kindGrouping({
 });
 
 /** The coding plugin's own sections, as its web facet contributes them (their components stand-ins). */
-export const BUILT_IN_SECTIONS: readonly CodingRailSection[] = [{ id: "pi.coding.places", order: 50, Section: Stub }];
+export const BUILT_IN_SECTIONS: readonly CodingRailSection[] = [{ id: "pi.coding.places", order: 50, section: Stub }];
 
 /** A plugin's section, Pinned, before Places, under its own title. */
 export const PINNED: CodingRailSection = {
 	id: "acme.pins.pinned",
 	title: messages.message("app"),
 	order: 20,
-	Section: Stub,
+	section: Stub,
 };
 
 /** The coding plugin's session rows' look (stand-ins). */
-const BUILT_IN_ROWS: readonly CodingRailRow[] = [{ kind: KINDS.session, Icon: Stub, Line: Stub }];
+const BUILT_IN_ROWS: readonly CodingRailRow[] = [{ kind: KINDS.session, icon: Stub, line: Stub }];
 
 /** A plugin's look for boards, with an action of its own. */
 export const BOARD_ROWS: CodingRailRow = {
 	kind: KINDS.board,
-	Icon: Stub,
+	icon: Stub,
 	actions: [{ id: "acme.boards.clear", title: messages.message("open"), order: 60, run: async () => {} }],
 };
 

@@ -5013,12 +5013,13 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   ```ts
   /** A group of the rail, in order: Active (10) and Places (50) are the coding plugin's own. */
   type CodingRailSection = { id: string; title?: MessageData; order: number;
-    Section: ComponentType<{ root: WorkspaceId; model: RailModel }> };  // holds what it draws, rows through RailRowView
+    section: ComponentType<{ root: WorkspaceId; model: RailModel }> };  // holds what it draws, rows through RailRowView
   /** How rows of one kind look and what their menu adds (the first in plugin order wins a kind). */
-  type CodingRailRow = { kind: KindName; Icon?: ComponentType<{ row: RailRow }>;
-    Line?: ComponentType<{ row: RailRow }>; actions?: readonly RailAction[] };
+  type CodingRailRow = { kind: KindName; icon?: ComponentType<{ row: RailRow }>;
+    line?: ComponentType<{ row: RailRow }>; actions?: readonly RailAction[] };
   /** A menu item on rows of any kind; order 50-89 sits between the base items; `run` moves through `links.open`. */
-  type RailAction = { id: string; title: MessageData; order: number; appliesTo?: (row: RailRow) => boolean;
+  type RailAction = { id: string; title: MessageData; order: number; icon?: ComponentType;
+    appliesTo?: (row: RailRow) => boolean;
     run: (row: RailRow, ctx: Context, links: Pick<Links, "open">) => Promise<void> };
   /** A rail row: a workspace, or in the things view a thing listed at a level. */
   type RailRow =

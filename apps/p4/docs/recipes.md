@@ -876,7 +876,7 @@ closed (`Drawer.Portal keepMounted`, hidden and inert), so its holds, folds and 
 a drawer reopened or a navigation inside the app sends nothing. The example is the coding app's rail:
 `plugins/coding/app-frame.tsx` (the drawer kept mounted), `plugins/coding/rail-sections.tsx` (a component per open
 level, each holding that level) and `plugins/coding/rail-data.tsx` (what outlives the rail's components: which levels
-are open). A group of your own in the coding rail holds in its `Section` the same way ([my own group in the coding
+are open). A group of your own in the coding rail holds in its `section` the same way ([my own group in the coding
 rail](#i-want-my-own-group-in-the-coding-rail)).
 
 - A tree holds what is open: a component per open level, holding it; a folded level draws from its parent's rows and
@@ -1031,12 +1031,12 @@ one entry per kind, the first in plugin order winning a kind; without one, the k
 
 ```tsx
 // rc-team/coding.tsx
-export const TEAM_ROWS: CodingRailRow = { kind: Team.name, Icon: () => <GroupIcon />, Line: TeamLine };
+export const TEAM_ROWS: CodingRailRow = { kind: Team.name, icon: () => <GroupIcon />, line: TeamLine };
 // rc-team/web.tsx
 	self.contribute(CodingRailRows, [TEAM_ROWS]);
 ```
 
-- `Icon` and `Line` get `{ row }` (a `RailRow`: a workspace, or in the things view a thing); a thing kind's entry styles
+- `icon` and `line` get `{ row }` (a `RailRow`: a workspace, or in the things view a thing); a thing kind's entry styles
   its rows in the things view.
 - A line that holds something holds per row while the row shows: keep it cheap (a session's time is the coding plugin's
   own entry, from the row's facts, holding nothing).
@@ -1092,7 +1092,7 @@ export const TEAMS_SECTION: CodingRailSection = {
 	id: teamPlugin.id("teams"),
 	title: messages.message("teams"),
 	order: 20,
-	Section: TeamsSection,
+	section: TeamsSection,
 };
 // rc-team/web.tsx
 	self.contribute(CodingRailSections, [TEAMS_SECTION]);

@@ -280,12 +280,12 @@ redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the da
 
 ### The rail's extension points
 
-- **A group of your own:** `CodingRailSections`, `{ id, title?, order, Section }`; Active is 10, Places 50. Its
-  `Section` gets `{ root, model }`, holds what it draws (the rail stays mounted for the app's life, a phone's drawer
+- **A group of your own:** `CodingRailSections`, `{ id, title?, order, section }`; Active is 10, Places 50. Its
+  `section` gets `{ root, model }`, holds what it draws (the rail stays mounted for the app's life, a phone's drawer
   keeping it while closed, so its holds stay) and draws rows through `RailRowView` (so they open and have the menu).
-- **How your kind's rows look:** `CodingRailRows`, `{ kind, Icon?, Line?, actions? }` (the first in plugin order wins
+- **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, line?, actions? }` (the first in plugin order wins
   a kind).
-- **A menu item:** `CodingRailActions`, `{ id, title, order, appliesTo?, run }` on rows of any kind (50-89 sit between
+- **A menu item:** `CodingRailActions`, `{ id, title, order, icon?, appliesTo?, run }` on rows of any kind (50-89 sit between
   the base items), or a kind's own in its `CodingRailRows` entry. `run(row, ctx, links)` calls, or moves through
   `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).
 - **The tree can't go** (Places is always drawn); a plugin wanting its own rail replaces `RailView` (`componentOf(...,
