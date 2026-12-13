@@ -208,12 +208,14 @@ const HOSTS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
- * The one way into another host's folder: the `p4` command (`src/bin.ts`) reaches the worker's through the repo check
- * of stored definitions (`p4 stored`), which evaluates a plugin's worker script with the worker's API
- * (`STORING_MODULES`), so a name or a schema the script takes from `/v1/worker` is the one the worker gets; it costs
- * the command about 50 ms and 2 MB, once. Only that start, that folder and that file: every other walk is whole.
+ * The one way into another host's folder, by host: the repo check of stored definitions (`p4 stored`, in the `p4`
+ * command) evaluates a plugin's worker script with the worker's own modules (`STORING_MODULES`), so a name or a schema
+ * the script takes from `/v1/worker` is the one the worker gets; the worker's API costs the command about 70 ms and
+ * 2 MB, once. Nothing else crosses: the folder is reached through this file only.
  */
-const CROSSING = { start: "src/bin.ts", host: "worker", via: "src/stored-declarations.ts" } as const;
+const CROSSINGS: Readonly<Record<string, ReadonlySet<string>>> = {
+	worker: new Set(["src/stored-declarations.ts"]),
+};
 
 /** The files of the API's folder `name` (`src/api/v1/<name>/`), none while it is absent. */
 function apiFolder(name: string): string[] {
@@ -280,12 +282,7 @@ describe("p4's public API", () => {
 			const others = Object.entries(HOSTS).flatMap(([name, starts]) => (name === host ? [] : starts));
 			// `/v1` (`index.ts`) is every host's: it reaches no host's folder either.
 			return ["src/api/v1/index.ts", ...others].flatMap((start) =>
-				[
-					...reachable(
-						[start],
-						start === CROSSING.start && host === CROSSING.host ? new Set([CROSSING.via]) : undefined,
-					),
-				]
+				[...reachable([start], CROSSINGS[host])]
 					.filter((file) => own.has(file))
 					.map((file) => `${start} reaches ${file}`),
 			);

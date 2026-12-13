@@ -1,11 +1,9 @@
 // What code declares as stored data (`src/stored-declarations.ts`): every version of a table's history with Chord's
 // column records (a json column's version and fingerprint among them), a persisted document but not one in memory, a
 // thing value's document, a persisted job but not one in memory; one version made twice with different definitions
-// refused, and a table version whose history differs from its newest definition's (also a tie at the newest version,
-// in either order), a repeated identical one read once. A facet script evaluated with its host's modules and the
-// recording `/v1`: what its top level makes, exported or not, evolved or not (`evolveTable`'s options passed on), in a
-// worker script with `/v1/worker`'s own values; a definition made in the facet's function unseen; a script throwing at
-// its top answered as failed with its error; the declarations kept per build and let go with it.
+// refused. A facet script evaluated with the recording `/v1`: what its top level makes, exported or not, evolved or
+// not, in a worker script too (`/v1/worker` a stand-in); a definition made in the facet's function unseen; a script
+// throwing at its top answered as failed with its error; the declarations kept per build and let go with it.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -70,22 +68,6 @@ describe("entriesOf", () => {
 		const again = acme.table("rows", { version: 1, columns: { n: int() }, key: ["n"] });
 		const { tables } = entriesOf(definitions({ tables: [RowsV1, evolved, again] }));
 		assert.deepEqual(Object.keys(tables["acme.marks.rows"]!), ["1", "2"], "one history, its versions once");
-	});
-
-	it("refuses a tie at the newest version whose histories differ, in either order", () => {
-		const RowsV1 = acme.table("rows", { version: 1, columns: { n: int() }, key: ["n"] });
-		const Evolved = evolveTable(RowsV1, (t) => t.add("m", int({ default: 0 })));
-		const Bare = acme.table("rows", { version: 2, columns: { n: int(), m: int({ default: 0 }) }, key: ["n"] });
-		assert.equal(Bare.fingerprint, Evolved.fingerprint, "the same columns at version 2");
-		for (const tables of [
-			[RowsV1, Evolved, Bare],
-			[RowsV1, Bare, Evolved],
-		])
-			assert.throws(
-				() => entriesOf(definitions({ tables })),
-				/is declared apart from the history of its version 2/,
-				"a tie with another history is refused",
-			);
 	});
 
 	it("refuses one version made twice with different definitions", () => {

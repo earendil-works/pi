@@ -34,10 +34,7 @@ import {
 } from "./stored-entries.ts";
 import { BASE_STORED } from "./things/stored.ts";
 
-/**
- * One plugin's stored definitions as its code declares them and its file records them (with why a facet couldn't be
- * read); or a discovery problem.
- */
+/** One plugin's stored definitions as its code declares them and its file records them; or why they can't be read. */
 export type PluginStored =
 	| {
 			readonly kind: "read";
@@ -45,10 +42,8 @@ export type PluginStored =
 			readonly name: string;
 			/** Its `stored.json`: in the plugin's folder (a layout B repository's top, beside `package.json`). */
 			readonly file: string;
-			/** What each of its storing facets that could be read declares, by kind (`server`, `worker`; the base's, `base`). */
+			/** What each of its storing facets declares, by kind (`server`, `worker`; the base's one, `base`). */
 			readonly facets: readonly { readonly kind: string; readonly entries: StoredEntries }[];
-			/** Why its other facets couldn't be read (one didn't build or evaluate), line by line; none when all were. */
-			readonly failed: readonly string[];
 			readonly recorded: StoredEntries;
 	  }
 	| { readonly kind: "failed"; readonly name: string; readonly lines: readonly string[] };
@@ -68,7 +63,7 @@ export async function repositoryStored(dir: string, context: Context): Promise<P
 export async function baseStored(): Promise<PluginStored> {
 	const file = join(ROOT, "src", "things", STORED_FILE);
 	const facets = [{ kind: "base", entries: entriesOf(BASE_STORED) }];
-	return { kind: "read", name: "base", file, facets, failed: [], recorded: await recordedIn(file) };
+	return { kind: "read", name: "base", file, facets, recorded: await recordedIn(file) };
 }
 
 /** Checks `items` against their files and each other: every problem, also a declared version a file lacks. */
@@ -82,18 +77,16 @@ export function checkedStored(items: readonly PluginStored[]): StoredOutcome {
 
 /**
  * Writes the versions each of `items` declares that its file lacks (a plugin without stored data and without a file
- * gets none), only for one without problems, the file it would write checked first (`conflictLines` compares each facet
- * with it); never changes an entry. Writes nothing while any of `items` couldn't be read: which definitions it declares,
- * and so which are claimed twice, is unknown.
+ * gets none), and only for one without other problems; never changes an entry.
  */
 export async function writtenStored(items: readonly PluginStored[]): Promise<StoredOutcome> {
 	const claims = claimsOf(items);
-	const problems = items.flatMap((stored) => conflictLines(stored, claims));
-	if (items.some((stored) => stored.kind === "failed" || stored.failed.length > 0))
-		return { problems: [...problems, NOT_WRITTEN], written: [] };
+	const problems: string[] = [];
 	const written: string[] = [];
 	for (const stored of items) {
-		if (stored.kind === "failed" || conflictLines(stored, claims).length > 0) continue;
+		const lines = conflictLines(stored, claims);
+		problems.push(...lines);
+		if (stored.kind === "failed" || lines.length > 0) continue;
 		const next = merged(stored.recorded, declaredOf(stored));
 		if (sameEntries(next, stored.recorded)) continue;
 		await writeFile(stored.file, entriesText(next));
@@ -112,26 +105,20 @@ export function reportStored({ problems, written }: StoredOutcome): void {
 /** The file each plugin commits its stored definitions in. */
 const STORED_FILE = "stored.json";
 
-/** Why `--write` wrote nothing. */
-const NOT_WRITTEN =
-	"nothing written: a plugin's code couldn't be read, so which stored definitions it declares (and which of them " +
-	"another plugin declares too) is unknown";
-
 /** Why one stored definition is in two plugins' code, and the rule (plugins.md §6). */
 const COPIED =
 	"a plugin's stored definitions are its own; a contract file re-exporting from a module that declares stored data " +
 	"copies the definition into every importer's bundle (plugins.md §6)";
 
 /**
- * What keeps `stored` from being written, one line each: a facet couldn't be read, it declares a definition another
- * of the checked plugins declares too (`claims`), its facets declare one version differently, or a facet changes or
- * drops a version of the file it would write (the recorded one with every facet's versions added): a recorded version
- * (`conflictText`), or one another facet declares (`apartLine`).
+ * What keeps `stored` from being written, one line each: it couldn't be read, it declares a definition another of
+ * the checked plugins declares too (`claims`), its facets declare one version differently, or one of them changes or
+ * drops a recorded version.
  */
 function conflictLines(stored: PluginStored, claims: ReadonlyMap<string, readonly string[]>): string[] {
 	if (stored.kind === "failed") return stored.lines.map((line) => `${stored.name}: ${line}`);
 	const { name, file, facets, recorded } = stored;
-	const lines = new Set(stored.failed.map((line) => `${name}: ${line}`));
+	const lines = new Set<string>();
 	for (const { stored: kind, definition } of definitionsOf(declaredOf(stored))) {
 		const others = (claims.get(definition) ?? []).filter((plugin) => plugin !== name);
 		if (others.length > 0)
@@ -149,41 +136,9 @@ function conflictLines(stored: PluginStored, claims: ReadonlyMap<string, readonl
 					);
 			}
 		}
-		const withRecorded = conflicts(recorded, entries);
-		for (const conflict of withRecorded) lines.add(`${name}: ${conflictText(conflict, file)}`);
-		for (const conflict of conflicts(merged(recorded, declaredOf(stored)), entries)) {
-			if (conflict.kind !== "edited" && !withRecorded.some((each) => sameConflict(each, conflict)))
-				lines.add(`${name}: ${apartLine(conflict, kind, facets)}`);
-		}
+		for (const conflict of conflicts(recorded, entries)) lines.add(`${name}: ${conflictText(conflict, file)}`);
 	}
 	return [...lines];
-}
-
-/**
- * A version facet `kind` lacks or declares no newer than, which another of `facets` declares: a definition in several
- * of a plugin's facets has one history.
- */
-function apartLine(
-	conflict: Exclude<Conflict, { readonly kind: "edited" }>,
-	kind: string,
-	facets: PluginFacets,
-): string {
-	const stored = conflict.kind === "dropped" ? "tables" : conflict.stored;
-	const others = facets
-		.filter((facet) => facet.kind !== kind && facet.entries[stored][conflict.name]?.[conflict.version] !== undefined)
-		.map((facet) => facet.kind);
-	return (
-		`${conflict.name} (${SINGULAR[stored]}) version ${conflict.version} is in its ${others.join(" and ")} code's ` +
-		`history, not its ${kind} code's: a definition in several of a plugin's facets has one history, the same in each`
-	);
-}
-
-/** A plugin's facets as `PluginStored` holds them. */
-type PluginFacets = Extract<PluginStored, { readonly kind: "read" }>["facets"];
-
-/** Whether two conflicts name the same kind, definition and version. */
-function sameConflict(a: Conflict, b: Conflict): boolean {
-	return a.kind === b.kind && a.name === b.name && a.version === b.version;
 }
 
 /** Each definition name to the checked plugins whose code declares it. */
@@ -254,8 +209,9 @@ async function pluginStored(plugin: Plugin, plugins: readonly Plugin[], context:
 		}
 		facets.push({ kind, entries: read.entries });
 	}
+	if (lines.length > 0) return { kind: "failed", name: plugin.name, lines };
 	const file = join(plugin.dir, STORED_FILE);
-	return { kind: "read", name: plugin.name, file, facets, failed: lines, recorded: await recordedIn(file) };
+	return { kind: "read", name: plugin.name, file, facets, recorded: await recordedIn(file) };
 }
 
 /** The entries `file` records; none without the file. */
