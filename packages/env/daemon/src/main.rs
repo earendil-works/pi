@@ -378,12 +378,6 @@ fn scan_lines(file: &File, path: &str, json: &Value, control: &Control) -> Resul
     }
 }
 
-fn kill_all(groups: &exec::Groups) {
-    for pid in groups.lock().unwrap().keys() {
-        exec::kill_group(*pid);
-    }
-}
-
 /// Stdin that records when bytes last arrived, so a large frame arriving slowly counts as a live client.
 struct Seen<R> {
     inner: R,
@@ -562,7 +556,7 @@ fn serve(token: &str) -> io::Result<()> {
         // A client that stops the daemon (Node's `child.kill()`), or a hangup, leaves nothing running either.
         let groups = groups.clone();
         sys::on_exit_signal(move |signal| {
-            kill_all(&groups);
+            exec::kill_all(&groups);
             std::process::exit(128 + signal);
         });
     }
@@ -575,7 +569,7 @@ fn serve(token: &str) -> io::Result<()> {
         let groups = groups.clone();
         // A client that went silent (a phone that lost its network) leaves nothing running.
         move || {
-            kill_all(&groups);
+            exec::kill_all(&groups);
             std::process::exit(0);
         }
     };
@@ -651,7 +645,7 @@ fn run_session<W: Write>(
     ended.store(true, Ordering::SeqCst);
     // However input ended, the client is gone: stop everything it started. Cancelling every request also ends the
     // attachments to kept terminals, which only detach, in a process that lives on (`pi-env agent`).
-    kill_all(&server.groups);
+    exec::kill_all(&server.groups);
     for control in server.controls.lock().unwrap().values() {
         control.cancel(false);
     }

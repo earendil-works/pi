@@ -12,16 +12,16 @@ use std::hash::{BuildHasher, Hasher};
 use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::FileExt;
-use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-use std::os::windows::process::CommandExt;
+use std::os::windows::io::{AsHandle, AsRawHandle, FromRawHandle, OwnedHandle};
+use std::os::windows::process::{ChildExt, CommandExt};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_IO_PENDING, FALSE, HANDLE, INVALID_HANDLE_VALUE, TRUE, WAIT_OBJECT_0,
-    WAIT_TIMEOUT,
+    CloseHandle, ERROR_IO_PENDING, FALSE, FILETIME, HANDLE, INVALID_HANDLE_VALUE, TRUE,
+    WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, CREATE_ALWAYS, CreateFileW, FILE_APPEND_DATA,
@@ -30,6 +30,9 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_WRITE_DATA, GetFileInformationByHandle, MOVEFILE_REPLACE_EXISTING, MoveFileExW,
     OPEN_ALWAYS, OPEN_EXISTING, ReadFile, WriteFile,
 };
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+};
 use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
@@ -37,7 +40,11 @@ use windows_sys::Win32::System::JobObjects::{
     JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
 };
-use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CreateEventW, WaitForSingleObject};
+use windows_sys::Win32::System::Threading::{
+    CREATE_NO_WINDOW, CREATE_SUSPENDED, CreateEventW, GetProcessId, GetProcessTimes, OpenProcess,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, ResumeThread, TerminateProcess,
+    WaitForSingleObject,
+};
 use windows_sys::core::BOOL;
 
 /// libuv's `uv_translate_sys_error` for the errors file and process operations produce.
@@ -675,33 +682,64 @@ pub fn configure(
     command.creation_flags(CREATE_NO_WINDOW);
 }
 
+/// Start a command `configure` prepared, with its group (`Group`). The program starts suspended and runs once it is in
+/// its job: a child it started before the assignment would stay outside the job.
+pub fn start(command: &mut Command) -> io::Result<(Child, Group)> {
+    command.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
+    let child = command.spawn()?;
+    let fail = |mut child: Child, error: io::Error| {
+        let _ = child.kill();
+        let _ = child.wait();
+        Err(error)
+    };
+    let group = match group(&child) {
+        Ok(group) => group,
+        Err(error) => return fail(child, error),
+    };
+    // SAFETY: the handle of the child's main thread, open while `child` lives.
+    if unsafe { ResumeThread(child.main_thread_handle().as_raw_handle() as HANDLE) } == u32::MAX {
+        return fail(child, io::Error::last_os_error());
+    }
+    Ok((child, group))
+}
+
 /// libuv puts every child it starts into one job that ends its processes when the daemon exits.
 fn job() -> Option<isize> {
     static JOB: OnceLock<Option<isize>> = OnceLock::new();
     *JOB.get_or_init(|| {
-        // SAFETY: plain Win32 calls with a zeroed, correctly sized information struct.
-        unsafe {
-            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-            if job.is_null() {
-                return None;
-            }
-            let mut information: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-            information.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_BREAKAWAY_OK
+        // SAFETY: a plain Win32 call.
+        let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+        if job.is_null() {
+            return None;
+        }
+        set_limits(
+            job,
+            JOB_OBJECT_LIMIT_BREAKAWAY_OK
                 | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK
                 | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION
-                | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            SetInformationJobObject(
-                job,
-                JobObjectExtendedLimitInformation,
-                (&information as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
-                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-            );
-            Some(job as isize)
-        }
+                | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        );
+        Some(job as isize)
     })
 }
 
-pub fn after_spawn(child: &Child) {
+/// Set a job's limit flags, clearing its other limits; false if that failed.
+fn set_limits(job: HANDLE, flags: u32) -> bool {
+    // SAFETY: a zeroed, correctly sized information struct for a job handle the caller holds.
+    unsafe {
+        let mut information: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        information.BasicLimitInformation.LimitFlags = flags;
+        SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            (&information as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        ) != FALSE
+    }
+}
+
+/// Put a child into the daemon's job, as libuv does; one that cannot join stays outside it.
+fn join_daemon_job(child: &Child) {
     if let Some(job) = job() {
         // SAFETY: both handles are valid for the duration of the call.
         unsafe {
@@ -710,71 +748,174 @@ pub fn after_spawn(child: &Child) {
     }
 }
 
-/// Nothing to do: the daemon cannot catch `TerminateProcess`. When it ends, the job object kills each command's own
-/// process; processes those start leave the job (silent breakaway, as in libuv) and keep running.
+/// Nothing to do: the daemon cannot catch `TerminateProcess`. When it ends, the job objects it holds kill what its
+/// running commands started (see `Group`).
 pub fn on_exit_signal(_on_signal: impl FnOnce(i32) + Send + 'static) {}
 
-/// Node's `killProcessTree` on Windows: `taskkill /F /T`, not waited for.
-pub fn kill_tree(pid: u32) {
-    let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
-    let _ = Command::new(format!("{system_root}\\System32\\taskkill.exe"))
-        .args(["/F", "/T", "/PID", &pid.to_string()])
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
-}
-
-/// The job object of a `process` program: what is left in it is killed once the program exits, and when the daemon
-/// ends (the job is closed with it). It is nested in the daemon's job.
+/// What ends a command: the program and, where one could be set up, its job object, which holds everything it starts,
+/// also processes whose parent exited, since none may break away. Until released the job is killed with the daemon
+/// (the job is closed with it).
 pub struct Group {
-    job: OwnedHandle,
+    /// The program, held so that its pid, which its children name as their parent, names no other process meanwhile.
+    program: OwnedHandle,
+    /// `None` where no job could be set up (a parent job that forbids it, say): the program is then in the daemon's job,
+    /// and ending the group reaches only what the walk from the program finds.
+    job: Option<OwnedHandle>,
 }
 
-/// Put a program just started into a job object of its own. The program already runs: a child it starts before this
-/// assignment stays outside the job, as one started before `after_spawn` stays outside the daemon's job. Starting it
-/// suspended would close that gap.
+/// The group of a program just started; `start` makes it before the program runs. The program goes into a job of its
+/// own, or the daemon's if that fails.
+///
+/// Not in both: a job inside the daemon's would keep what the command leaves in the background after it settled
+/// (`server &`) in the daemon's job, which ends it with the daemon. Its own job ends it with the daemon while it runs.
 pub fn group(child: &Child) -> io::Result<Group> {
-    // SAFETY: plain Win32 calls with a zeroed, correctly sized information struct; the job handle is owned from here.
-    unsafe {
+    // Before the job: a job dropped on a later failure would kill the program.
+    let program = child.as_handle().try_clone_to_owned()?;
+    let job = own_job(child).ok();
+    if job.is_none() {
+        join_daemon_job(child);
+    }
+    Ok(Group { program, job })
+}
+
+/// A job object for `child` alone, which ends what is in it once its handle closes.
+fn own_job(child: &Child) -> io::Result<OwnedHandle> {
+    // SAFETY: a plain Win32 call; the job handle is owned from here.
+    let job = unsafe {
         let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
         if job.is_null() {
             return Err(io::Error::last_os_error());
         }
-        let job = OwnedHandle::from_raw_handle(job as _);
-        let mut information: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-        // No breakaway: a child started after the assignment stays in this job, even if the daemon's job allows
-        // breakaway.
-        information.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if SetInformationJobObject(
-            job.as_raw_handle() as _,
-            JobObjectExtendedLimitInformation,
-            (&information as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
-            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-        ) == FALSE
-            || AssignProcessToJobObject(job.as_raw_handle() as _, child.as_raw_handle() as _)
-                == FALSE
-        {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(Group { job })
+        OwnedHandle::from_raw_handle(job as _)
+    };
+    // No breakaway: a child started after the assignment stays in this job. A crash ends the process instead of
+    // waiting for an error report nobody sees, as in the daemon's job.
+    let limits = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
+    if !set_limits(job.as_raw_handle() as _, limits)
+        // SAFETY: both handles are valid for the duration of the call.
+        || unsafe { AssignProcessToJobObject(job.as_raw_handle() as _, child.as_raw_handle() as _) }
+            == FALSE
+    {
+        return Err(io::Error::last_os_error());
     }
+    Ok(job)
 }
 
 impl Group {
-    /// Wait until the program has exited; the child's open handle keeps its pid from naming another process.
-    pub fn wait_for_exit(&self, child: &mut Child) -> io::Result<()> {
-        child.wait().map(drop)
-    }
-
-    /// Kill what is left in the job, the program too if it still runs.
+    /// Kill the program's descendants, the program too if it still runs, and what is left in its job. The walk from the
+    /// program reaches descendants outside the job, which a packaged (MSIX) program's children are (they leave every
+    /// job, as those of the Store's `pwsh.exe` do); it misses those whose parent already exited, which only a job holds.
     pub fn end(&self) {
-        // SAFETY: the job handle is valid while `self` lives.
+        // Before the job ends: the walk opens each process on its way, which fails for one the job killed.
+        kill_descendants(&self.program);
+        // SAFETY: handles valid while `self` lives.
         unsafe {
-            TerminateJobObject(self.job.as_raw_handle() as _, 1);
+            match &self.job {
+                Some(job) => TerminateJobObject(job.as_raw_handle() as _, 1),
+                None => TerminateProcess(self.program.as_raw_handle() as HANDLE, 1),
+            };
         }
     }
+
+    /// Let go of the group, leaving what is left in its job running, also once the daemon ends.
+    pub fn release(self) {
+        if let Some(job) = &self.job {
+            // Without `KILL_ON_JOB_CLOSE`, closing the handle kills nothing.
+            set_limits(
+                job.as_raw_handle() as _,
+                JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION,
+            );
+        }
+    }
+}
+
+/// Wait until `child` has exited; its open handle keeps its pid from naming another process.
+pub fn wait_for_exit(child: &mut Child) -> io::Result<()> {
+    child.wait().map(drop)
+}
+
+/// Kill the descendants of `root`, walking by parent pid through one snapshot of the processes, as `taskkill /T` does.
+/// A process created before the one its parent pid names is skipped: that pid named another process, which exited.
+fn kill_descendants(root: &OwnedHandle) {
+    let Some(root_time) = creation_time(root) else {
+        return;
+    };
+    // SAFETY: a valid process handle.
+    let root_pid = unsafe { GetProcessId(root.as_raw_handle() as HANDLE) };
+    let processes = processes();
+    // Held until the walk ends, so the pid of a killed process names no other process meanwhile.
+    let mut killed: Vec<(u32, OwnedHandle)> = Vec::new();
+    let mut parents = vec![(root_pid, root_time)];
+    while let Some((parent, parent_time)) = parents.pop() {
+        for &(pid, parent_pid) in &processes {
+            if parent_pid != parent
+                || pid == root_pid
+                || killed.iter().any(|(seen, _)| *seen == pid)
+            {
+                continue;
+            }
+            // SAFETY: a plain process query; the handle is owned from here.
+            let handle = unsafe {
+                let handle = OpenProcess(
+                    PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
+                    FALSE,
+                    pid,
+                );
+                if handle.is_null() {
+                    continue;
+                }
+                OwnedHandle::from_raw_handle(handle as _)
+            };
+            let Some(time) = creation_time(&handle).filter(|time| *time >= parent_time) else {
+                continue;
+            };
+            // SAFETY: a valid process handle opened for termination.
+            unsafe { TerminateProcess(handle.as_raw_handle() as HANDLE, 1) };
+            parents.push((pid, time));
+            killed.push((pid, handle));
+        }
+    }
+}
+
+/// When `process` was created, in 100 ns ticks.
+fn creation_time(process: &OwnedHandle) -> Option<u64> {
+    // SAFETY: zeroed FILETIMEs for the call to fill, on a valid process handle.
+    unsafe {
+        let mut times: [FILETIME; 4] = std::mem::zeroed();
+        let [creation, exit, kernel, user] = &mut times;
+        if GetProcessTimes(
+            process.as_raw_handle() as HANDLE,
+            creation,
+            exit,
+            kernel,
+            user,
+        ) == FALSE
+        {
+            return None;
+        }
+        Some((u64::from(creation.dwHighDateTime) << 32) | u64::from(creation.dwLowDateTime))
+    }
+}
+
+/// The pid and parent pid of every process, from one Toolhelp snapshot.
+fn processes() -> Vec<(u32, u32)> {
+    let mut processes = Vec::new();
+    // SAFETY: a snapshot handle owned from here, and an entry with its size set, as the walk requires.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return processes;
+        }
+        let snapshot = OwnedHandle::from_raw_handle(snapshot as _);
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snapshot.as_raw_handle() as HANDLE, &mut entry) != FALSE;
+        while more {
+            processes.push((entry.th32ProcessID, entry.th32ParentProcessID));
+            more = Process32NextW(snapshot.as_raw_handle() as HANDLE, &mut entry) != FALSE;
+        }
+    }
+    processes
 }
 
 /// Exit codes are unsigned 32-bit values on Windows (an access violation is 3221225477).
@@ -862,7 +1003,31 @@ pub fn path_identity(path: &str, metadata: &Metadata, follow: bool) -> (u64, u64
 
 #[cfg(test)]
 mod tests {
-    use super::{CommandTransport, bash_config, quote_argument};
+    use super::*;
+    use windows_sys::Win32::System::JobObjects::IsProcessInJob;
+
+    #[test]
+    fn a_command_in_a_job_of_its_own_stays_out_of_the_daemons() {
+        // In the daemon's job, what a command leaves in the background after it settled would end with the daemon.
+        let mut command = Command::new("cmd.exe");
+        command
+            .args(["/c", "ping -n 30 127.0.0.1 >nul"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null());
+        let (mut child, group) = start(&mut command).unwrap();
+        let mut inside = TRUE;
+        // SAFETY: a valid process handle and the daemon's job handle.
+        unsafe {
+            IsProcessInJob(
+                child.as_raw_handle() as HANDLE,
+                job().unwrap() as HANDLE,
+                &mut inside,
+            )
+        };
+        group.end();
+        child.wait().unwrap();
+        assert_eq!(inside, FALSE);
+    }
 
     // #12704: the Cygwin runtime of Windows bash cuts quoted arguments after about 8 KB.
     #[test]

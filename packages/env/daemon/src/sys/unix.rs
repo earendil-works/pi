@@ -327,7 +327,13 @@ pub fn configure(
     }
 }
 
-pub fn after_spawn(_child: &Child) {}
+/// Start a command `configure` prepared, with its group (`Group`): `configure` already made it a process group of its
+/// own.
+pub fn start(command: &mut Command) -> io::Result<(Child, Group)> {
+    let child = command.spawn()?;
+    let group = group(&child);
+    Ok((child, group))
+}
 
 /// Run `on_signal` with the signal on its own thread when `SIGTERM`, `SIGINT` or `SIGHUP` arrives, instead of dying
 /// at once. Call before starting any other thread: threads inherit the blocked signals, so only this one receives
@@ -452,44 +458,48 @@ fn all_pids() -> Vec<i32> {
     }
 }
 
-/// The process group of a `process` program: what the program started there is killed once it exits.
+/// The process group (and session) of an `exec` command, a `process` program or a terminal's program.
 pub struct Group {
     pid: u32,
 }
 
-/// The group of a program just started; `configure` already made it a process group of its own.
-pub fn group(child: &Child) -> io::Result<Group> {
-    Ok(Group { pid: child.id() })
+/// The group of a program just started in a session of its own (`configure`, or a terminal's start).
+pub fn group(child: &Child) -> Group {
+    Group { pid: child.id() }
 }
 
 impl Group {
-    /// Wait until the program has exited, leaving it unreaped: its pid, which is the group's id, names no other
-    /// process until it is reaped.
-    pub fn wait_for_exit(&self, child: &mut Child) -> io::Result<()> {
-        loop {
-            // SAFETY: a zeroed siginfo_t for waitid to fill; WNOWAIT leaves the program unreaped.
-            let waited = unsafe {
-                let mut info: libc::siginfo_t = std::mem::zeroed();
-                libc::waitid(
-                    libc::P_PID,
-                    child.id() as libc::id_t,
-                    &mut info,
-                    libc::WEXITED | libc::WNOWAIT,
-                )
-            };
-            if waited == 0 {
-                return Ok(());
-            }
-            let error = io::Error::last_os_error();
-            if error.kind() != io::ErrorKind::Interrupted {
-                return Err(error);
-            }
-        }
-    }
-
-    /// Kill what is left in the group, the program too if it still runs.
+    /// Kill what is left in the group, the program too if it still runs. Only while the program is not reaped: until
+    /// then its pid names no other process.
     pub fn end(&self) {
         kill_tree(self.pid);
+    }
+
+    /// Let go of the group, leaving what is left in it running: nothing holds it here.
+    pub fn release(self) {}
+}
+
+/// Wait until `child` has exited, leaving it unreaped: its pid, which is its group's id, names no other process until it
+/// is reaped.
+pub fn wait_for_exit(child: &mut Child) -> io::Result<()> {
+    loop {
+        // SAFETY: a zeroed siginfo_t for waitid to fill; WNOWAIT leaves the program unreaped.
+        let waited = unsafe {
+            let mut info: libc::siginfo_t = std::mem::zeroed();
+            libc::waitid(
+                libc::P_PID,
+                child.id() as libc::id_t,
+                &mut info,
+                libc::WEXITED | libc::WNOWAIT,
+            )
+        };
+        if waited == 0 {
+            return Ok(());
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
     }
 }
 
@@ -540,7 +550,7 @@ mod tests {
             true,
         );
         let mut child = command.spawn().unwrap();
-        let group = group(&child).unwrap();
+        let group = group(&child);
         let mut stdout = String::new();
         child
             .stdout
@@ -549,7 +559,7 @@ mod tests {
             .read_to_string(&mut stdout)
             .unwrap();
         let sleeper: i32 = stdout.trim().parse().unwrap();
-        group.wait_for_exit(&mut child).unwrap();
+        wait_for_exit(&mut child).unwrap();
         group.end();
         assert!(child.wait().unwrap().success());
         // The killed sleeper is an orphan; it is gone once init has reaped it.

@@ -59,6 +59,14 @@ env conformance suite and `test/differential.test.ts` check each rule below.
   `env`.
 - Each command gets a new session (process group), default signal dispositions and an empty signal mask. Timeout,
   abort and `cleanup()` kill the group with `SIGKILL`.
+- On Windows each command runs in a job object of its own, and timeout, abort, `cleanup()` and a lost connection end
+  the job: everything the command started, also processes whose parent already exited (which `taskkill /T` misses),
+  and the command's descendants outside the job (a packaged app's children, such as those of the Store's `pwsh.exe`,
+  leave every job). The command starts suspended and runs once it is in its job, so nothing it starts misses the job.
+  A command whose job cannot be set up runs anyway, and a kill reaches only its descendants found from it, not those
+  whose parent already exited.
+- What a command leaves running in the background (`server &`, `start /b server`) keeps running once the command
+  settled, also after the connection ends, as under Node.
 - After the process exits, output is still collected until both pipes end, or 100 ms pass without output; the timeout
   still applies meanwhile. The pipes are closed when the command settles, even if a descendant keeps them open.
 - An abort settles as `aborted`; `cleanup()` kills without aborting, so the command settles with exit code 137.
