@@ -48,15 +48,25 @@ describe("the view's boundary", { skip: BROWSER_SKIP }, () => {
 					await shown("[data-title-bar] [data-own-bar] [data-switcher]");
 					assert.equal(await browser.evaluate(homes), 1, "the app's switcher only, none of the chrome's");
 					// Its view throws: the app's items went with it, so the chrome's own come, the account among them.
-					await browser.evaluate(`navigation.navigate("/-/throws?app=${TestOwnApp}")`);
+					await browser.evaluate(`document.querySelector("[data-title-bar]").dataset.kept = ""`);
+					await browser.evaluate(
+						`history.pushState({ p4entry: crypto.randomUUID() }, "", "/-/throws?app=${TestOwnApp}")`,
+					);
 					await shown("[data-view-error]");
 					await shown("[data-title-bar] [data-switcher-pi]");
 					await shown("[data-title-bar] [data-account-menu]");
 					assert.equal(await browser.evaluate(`document.querySelector("[data-own-bar]") === null`), true);
 					// It renders again at another address: its own items, and none of the chrome's.
-					await browser.evaluate(`navigation.navigate("/-/fine?app=${TestOwnApp}")`);
+					await browser.evaluate(
+						`history.pushState({ p4entry: crypto.randomUUID() }, "", "/-/fine?app=${TestOwnApp}")`,
+					);
 					await shown("[data-title-bar] [data-own-bar] [data-switcher]");
 					await browser.wait(`${homes} === 1`);
+					assert.equal(
+						await browser.evaluate(`document.querySelector("[data-title-bar]").dataset.kept`),
+						"",
+						"the same bar, the same document",
+					);
 					const errors = browser.errors.splice(0);
 					assert.ok(
 						errors.every(

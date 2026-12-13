@@ -283,8 +283,15 @@ apps) do, so they draw again only when those changed.
   your own: name your screen with `TitleBarTitle { title, subtitle?, icon? }` and put its buttons in
   `TitleBarItem { slot, children }` (`/v1/web/chrome`). Both render where you declare them, so they keep your
   context. The latest title mounted shows; order your buttons inside one item. Inside a hosted view both render
-  nothing. Everything else is content below the bar, clear of the window's controls (recipes.md, "I want my screen's
-  title and buttons in the window's title bar").
+  nothing. A page no app draws is named by the chrome already (`TargetTitle`, above the view): an app and the screens
+  it draws name themselves, a view opened alone doesn't. Everything else is content below the bar, clear of the
+  window's controls (recipes.md, "I want my screen's title and buttons in the window's title bar").
+- **The window's zones**, in an app's window (the host bridge's `--titlebar-area-*` and `--safe-area-inset-*`):
+  backgrounds reach the window's edges; the title bar lies in the titlebar area; content stays in the safe area. A
+  panel of your own that reaches the window's top (a drawer, a sheet) pads its content below
+  `max(var(--safe-area-inset-top, 0px), calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px)))`, so
+  the window's buttons never cover it (`plugins/things/sheet-frame.module.css`, the coding app's `.drawer`). The
+  host's own controls (the Radius shell's switcher) don't reach the page yet: nothing keeps clear of them.
 - **The viewport picks the form**: `useNarrowViewport()`, below 48rem, a media query known before the first render.
   Never measure a container for it: a narrow desktop pane shows the desktop form, and a look that follows the pane
   uses `@container` (each pane's body is a query container).
@@ -312,8 +319,8 @@ apps) do, so they draw again only when those changed.
   `[data-things-confirm-cancel]`, the act `[data-things-confirm-go]`; `plugins/things/row-sheet.tsx`). Phone touch
   targets: at least `var(--semantic-dimension-size-x-large)` (3rem, 48 px); Elanor's `Dropdown` and `SearchableDropdown`
   keep their own trigger and row sizes (32 px field triggers and rows).
-- The top view's controls go into `TopBarSlot` (the phone's View sheet, "This tab"); inside a hosted view it renders
-  nothing.
+- Controls the page's top view offers only in the phone's View sheet ("This tab") go into `TopBarSlot`; controls for
+  the title bar itself are `TitleBarItem`s. Inside a hosted view both render nothing.
 - A sheet shown at one width only (a phone drawer) is closed with `sheet.close()` when the viewport crosses, so no
   invisible sheet keeps a history entry (`plugins/coding/app-frame.tsx`).
 - Panes: `PaneLayout` (splits and tabs on a desktop, chips on a phone), a host's grid in `useStoredGrid`.

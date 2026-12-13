@@ -4351,7 +4351,7 @@ by `PluginPath`, the folder path).
 | `HostedView { target, view, piece, onPiece }` | shows a registered view as a hosted part: hands it its piece of the address and receives each change (section 21); a view not offered to this reader shows "Not available", naming nothing; it never applies an app (apps draw the page's main area only). It renders the view inside `InHostedView`, so `useHostedView()` answers `true` there (`false` in the page's top view); a replacement of `HostedView` does the same |
 | `PageView { page, current? }` | the page host: draws the page it's given; a frame gives it what still draws, `useDrawnPage(usePageView())` (the chrome's frame calls them once, so it knows the view's `area` before it renders), with `current: false` while that is a page only still drawn (its piece's replaces then leave the address alone, and it draws the page inside `<PageCurrent current>`, so each hosted route below asks its correction again once it turns current; a replacement of `PageView` does the same; section 21, "While the next address loads") |
 | `TitleBarItem { slot, children }`, `TitleBarTitle { title, subtitle?, icon? }`, `TitleBarSlotName` | what a screen puts into the window's one title bar, which the chrome draws at both widths (section 21, "The chrome"): an item renders where it is declared (it keeps its context) and shows in the slot it asks for, named after where it shows, as a session part's (`SessionParts`): `"leading"` (before the title: an app's own controls, a phone's ☰) or `"trailing"` (at the end, before the window's controls); the chrome decides where a slot shows, the app which items it gives at which width; the author orders controls inside one item, items of one slot follow their mount order; the title (a heading, the icon before it, the subtitle beside it, under it on a phone) is the latest mounted's. Only the page's top view fills the bar: inside a hosted view (`useHostedView()`) items and titles render nothing; with no bar (a whole-page view, the chrome hidden) neither |
-| `TopBarSlot` | where the page's top view puts its own controls in the top bar: on a phone they render (a portal) in the View sheet's "This tab" while it is open; nothing on a wide viewport. Only the top view's count: a slot inside a hosted view (`useHostedView()`) renders nothing, so a nested host's own controls never join its host's (a host that wants its focused tab's controls there renders them in its own slot) |
+| `TopBarSlot` | where the page's top view puts controls only the phone's View sheet offers: on a phone they render (a portal) in the View sheet's "This tab" while it is open; nothing on a wide viewport. Only the top view's count: a slot inside a hosted view (`useHostedView()`) renders nothing, so a nested host's own controls never join its host's (a host that wants its focused tab's controls there renders them in its own slot) |
 | `SheetFrame { title, onClose, children }` | the frame of every sheet and dialog: Elanor's modal from 48rem of the viewport, a full-screen drawer below (a sheet covers the page, so the viewport decides, not the container); each dismissal (Escape, the close button, the backdrop, a swipe) calls `onClose`, the owner's `sheet.close()`, and the owner renders it while its sheet is open |
 | `ConfirmSheet { title, text, act, danger?, onConfirm, onClose, children?, data? }` | the one confirm, a question before an act: its title, what happens in words (no counts), optional rows (a `CheckRow`), Cancel at the start and the act at the end (the danger colour unless `danger: false`), a refusal above them as the server words it; a small sheet under a drag handle on a phone, a small modal on a wide viewport; it opens as it mounts and is its own history entry (Back closes it), closes once `onConfirm` is done, then calls `onClose`: the owner renders it while it asks |
 | `RowSheet { Icon, title, line, onClose, children, note?, onRename?, rename?, data? }` | a row's sheet, one rule for every row (section 20): tapping a row opens it, every action for the row in one place (`ActionRow`s, given `{ close, rename }`), its removal last in the danger colour, `note` the muted line saying what the removal does; with `onRename` the head's name becomes a field in place when the rows call `rename()` (Enter or leaving it saves, Escape cancels, a refusal under it); `rename: "only"` (a desktop menu's Rename) opens with the name a focused field and closes once it is saved or cancelled. A bottom sheet sized to its content on a phone, a small modal on a wide viewport, its own history entry |
@@ -4359,7 +4359,7 @@ by `PluginPath`, the folder path).
 | `SearchField { placeholder, value, onChange, autoFocus?, data? }` | the one search above a list (the add sheet's, a picker's, a long list's): full width, its placeholder its name, bounded by `QUERY_MAX`, focused on open where a keyboard is (not on a phone, whose keyboard would cover the list), never with `autoFocus: false` (a filter inside a section opened for something else: Share's) |
 | `PickerShell { trigger, title, align?, data?, children }` | the one frame of a picker a trigger opens (Where, the folder picker, where a session runs): a popover from the trigger on a wide viewport, a sheet titled `title` on a phone (its own history entry), the same choices (`children(close)`) in both; each opening starts afresh |
 | `ThingTitle { workspace, thing }`, `WorkspaceTitle { workspace }` | a thing's or a place's name in a host's header that titles its Settings face (`titled: "host"`): plain text in the header's type; pressed, where the reader may rename, a text field in place (Enter or leaving it saves, Escape cancels, a refusal under it), as the face's own title; at most `NAME_MAX` (200) characters, the wire's bound |
-| `TitleRow { lead?, mark?, name, title?, line?, actions?, gear?, end?, level, data? }` | the one title row of a screen in its content (a placed session frame's header, the chrome's row over a page no app draws): `lead` (a phone's ☰), the title block (`mark`, the name or `title` in its place, "· Settings" muted after it while its Settings show, `line` beside it on a desktop, giving way before the title so the row stays one line, and under it on a phone), `actions`, the gear (`TitleGear`: pressed while its Settings show; pressed and inert where Settings are all there is), `end`; the title truncates first, every button keeps its size |
+| `TitleRow { lead?, mark?, name, title?, line?, actions?, gear?, end?, level, data? }` | the one title row of a screen in its content (a placed session frame's header, the chrome's row over a page no app draws): `lead` (first in the row), the title block (`mark`, the name or `title` in its place, "· Settings" muted after it while its Settings show, `line` beside it on a desktop, giving way before the title so the row stays one line, and under it on a phone), `actions`, the gear (`TitleGear`: pressed while its Settings show; pressed and inert where Settings are all there is), `end`; the title truncates first, every button keeps its size |
 | `ErrorLine { text?, failure? }` | the one failure line, under the control whose act failed: a refused call's words (`text`, as `useAction` gives it) or a list's failure (`failure`, through `useErrorText`), whole, wrapping, in the negative colour, announced as an alert; nothing for neither |
 | `NotAvailable {}` | the neutral "Not available" state with its lock, naming nothing of the target (section 21, "Fewer ticks") |
 
@@ -5594,7 +5594,7 @@ section 5). **View ids** are made by `<plugin>Plugin.view(name)`, `<plugin>.<nam
 `pi.transcript.session`), unique among one target's views, of a plugin name's characters, which never hold `/` or `~`
 (`VIEW_ID_PATTERN`; they appear in addresses: section 2 "Names"). `nests: false` means the view never runs inside a host
 (another view showing it, below): resolution inside a host skips it at every step, and a host's choices leave it
-out. `area` is `"main"` (the default, under the top bar) or `"page"` (the whole page, with the corner button, decision
+out. `area` is `"main"` (the default, under the title bar) or `"page"` (the whole page, with the corner button, decision
 64).
 
 An **app** draws the whole main area for a path and a focus, its own way: `appView(self, { app, title, Icon, View,
@@ -6137,7 +6137,7 @@ Session workers resume through Durable. A session's agents holding Work on This 
 through their tools (section 6, "The control plugin's tools"). After it, discovery's problems and the last apply's
 outcome per host (the server, each worker, the page build). Anyone but an owner sees nothing there and never holds
 `pi.control.plugins`. A failed build keeps the old code, so every view keeps its last good code; the owner sees the
-error on the page and in the top bar's chip ("Apply failed"). The state is the base's (`ServerRuntime.plugins`, read
+error on the page and in the title bar's chip ("Apply failed"). The state is the base's (`ServerRuntime.plugins`, read
 only for server code; its shapes `ApplyRecord`, `HostFailures`, `PluginRow`, ... in `/v1`); the control plugin only
 shows it to the owner. The data is the owner's remote object `pi.control.plugins`
 (the control plugin's contract, admitted for the owner only with `admitOwner`, section 10): `plugins` and `problems`
@@ -6186,12 +6186,13 @@ the routes and views above.
   a phone). Which items an app gives at which width is its own (the coding app: its switcher leads on a desktop, ☰ on a
   phone). Only the page's top view fills the bar: an item in a hosted view renders nothing. The chrome adds its own
   items, π and the switcher first in "leading", the statuses and the account last in "trailing", but for an app that
-  places them itself (`frame: "own"`). A whole-page view and an app hiding the chrome get no bar. Open: the Radius
-  shell's own switcher takes the area's left 180 px (the bar's leading items go right of it, or Radius gets a design of
-  its own); in macOS full screen with the transparent bar the bar's buttons get no hover or tooltip (a native limit);
-  the title starts after the leading items, not where the app's sidebar ends (an app telling the chrome its sidebar's
-  width, as a column, is not decided); trailing items that don't fit a narrow window are cut, an overflow menu is not
-  decided.
+  places them itself (`frame: "own"`). A whole-page view and an app hiding the chrome get no bar. Open ([ERNDL-1749 p4
+  title bar: follow-ups and open points](https://linear.app/earendil/issue/ERNDL-1749), planned): what `frame: "own"` is
+  still for; the Radius shell's own switcher takes the area's left 180 px (the bar's leading items go right of it, or
+  Radius gets a design of its own); in macOS full screen with the transparent bar the bar's buttons get no hover or
+  tooltip (a native limit); the title starts after the leading items, not where the app's sidebar ends (an app telling
+  the chrome its sidebar's width, as a column, is not decided); trailing items that don't fit a narrow window are cut,
+  an overflow menu is not decided.
 
 - **The app switcher** (`AppSwitcher`) is π, a link Home (the Pi mark, named "Home": the one way Home), then the app
   drawing the page by its title with ▾ ("Coding ▾"; "Home" at home with no app, "Apps" on a page no app draws), its menu
@@ -6654,7 +6655,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | the things store's secret records, read by the secrets plugin's server code | `ThingRecords` (records any plugin binds to a thing, by `owner`) and `ThingCleanups` (each owner's step when such a thing is deleted) |
 | the sign-in plugin's sign-out hook in the things layer, End sign-ins on the things store | `PersonsRemoved` (every plugin's step for removed persons); End sign-ins is `PeopleSignIns.endSignIns` (the sign-in plugin's) |
 | a make's model requirement in the things layer | a generic `check` requirement; the sessions plugin's `modelOfferedCheck` |
-| an app's three chrome flags (its own bar, its own account, the chrome its choice) | `frame: "own" \| "app"`; `ChromeChoice`, `useChrome` in `/v1/web/chrome` |
+| an app's three chrome flags (its own switcher and statuses, its own account, the chrome its choice) | `frame: "own" \| "app"`; `ChromeChoice`, `useChrome` in `/v1/web/chrome` |
 | the invite page under the sign-in providers' routes | `INVITE_PATH` (`/_p4/invite/`) in `/v1`, served by the sign-in plugin |
 | `defineThing` generating Chord's `grantable(...)` members and `flags` from its ticks | the ticks are the Chord contract's own (`ticks`, giving members and ticks); `granted` holds ticks and the members they give |
 | `ticksVersion` and `migrateTicks` beside the contract's `version` | one version; tick edits through `Kind.evolve`; nothing stored keyed by ticks (roles are rows of rungs) |

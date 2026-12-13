@@ -68,6 +68,7 @@ export function AppFrame({
 				<TitleBarItem slot="leading">
 					<IconButton
 						aria-label={t("openRail")}
+						className={styles.railOpen}
 						data-coding-rail-open=""
 						hierarchy="tertiary"
 						onClick={() => sheet.open("rail")}

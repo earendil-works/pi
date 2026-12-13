@@ -1,9 +1,9 @@
 // The title bar's items (`title-bar-items.tsx`, `title-bar.tsx`) in a browser, with the test app's `p4-test-app.own`
 // placing the chrome's items itself (`frame: "own"`): each item in its slot, the title a heading with its subtitle,
-// none of the chrome's own items, at both widths; a screen's items go with it and the chrome's own come back; the
-// latest title mounted shows alone, the one before once it goes; an item or a title in a hosted view is in no bar, the
-// same view as the page's top view fills it. Where the bar sits in an app's window: `frame.test.ts`.
-// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// none of the chrome's own items, at both widths; an item's changing content keeps its place among the slot's items; a
+// screen's items go with it and the chrome's own come back; the latest title mounted shows alone, the one before once
+// it goes; an item or a title in a hosted view is in no bar, the same view as the page's top view fills it. Where the
+// bar sits in an app's window: `frame.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -55,6 +55,67 @@ describe("the title bar's items", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+
+		it(`truncates a long title and subtitle, the slots' items keeping their room (${form})`, async () => {
+			await chromePage(
+				"anna",
+				async (page) => {
+					const { browser } = page;
+					await page.open(`/-/long?app=${TestOwnApp}`);
+					await browser.wait(shown("[data-title-bar] [data-own-bar] [data-switcher]"));
+					await browser.wait(shown("[data-title-bar] [data-account-menu]"));
+					const fits = (selector: string) =>
+						`[...document.querySelectorAll(${JSON.stringify(selector)})].every((e) => e.scrollWidth <= e.clientWidth)`;
+					assert.equal(await browser.evaluate(fits('[data-title-bar-slot="leading"]')), true, "leading whole");
+					assert.equal(await browser.evaluate(fits('[data-title-bar-slot="trailing"]')), true, "trailing whole");
+					const lead = await browser.box('[data-title-bar-slot="leading"]');
+					const title = await browser.box('[data-title-bar-slot="title"]');
+					const trail = await browser.box('[data-title-bar-slot="trailing"]');
+					assert.ok(title.x >= lead.x + lead.width, "the title after the leading items");
+					assert.ok(trail.x >= title.x + title.width, "the trailing items after the title");
+					assert.ok(trail.x + trail.width <= viewport.width, "the trailing items in the window");
+					// Each clipped inside its own box, which ends within the title's.
+					for (const part of ["[data-own-title]", "[data-own-subtitle]"]) {
+						const clip = `document.querySelector(${JSON.stringify(part)}).parentElement`;
+						const box = await browser.evaluate<{ end: number; cut: boolean }>(
+							`(() => { const e = ${clip}; const r = e.getBoundingClientRect(); return { end: r.right, cut: e.scrollWidth > e.clientWidth }; })()`,
+						);
+						assert.ok(box.cut, `${part} truncated`);
+						assert.ok(box.end <= title.x + title.width + 1, `${part} within the title`);
+					}
+					assert.deepEqual(browser.errors, []);
+				},
+				{ viewport },
+			);
+		});
+	}
+
+	it(`keeps an item's content in its place among the slot's items when the content changes`, async () => {
+		await chromePage(
+			"anna",
+			async (page) => {
+				const { browser } = page;
+				await page.open(`/-/fine?app=${TestOwnApp}`);
+				await browser.wait(shown("[data-title-bar] [data-own-lead2]"));
+				await browser.evaluate(
+					`history.pushState({ p4entry: crypto.randomUUID() }, "", "/-/extra?app=${TestOwnApp}")`,
+				);
+				await browser.wait(shown("[data-title-bar] [data-own-extra]"));
+				assert.equal(
+					await browser.evaluate(
+						`!!(document.querySelector("[data-own-extra]").compareDocumentPosition(document.querySelector("[data-own-lead2]")) & Node.DOCUMENT_POSITION_FOLLOWING)`,
+					),
+					true,
+					"the first item's new content before the second item",
+				);
+				assert.deepEqual(browser.errors, []);
+			},
+			{ viewport: DESKTOP },
+		);
+	});
+
 	it(`takes a screen's items and title with it, and the chrome's own come back`, async () => {
 		await chromePage(
 			"anna",
@@ -62,7 +123,7 @@ describe("the title bar's items", { skip: BROWSER_SKIP }, () => {
 				const { browser } = page;
 				await page.open(`/?app=${TestOwnApp}`);
 				await browser.wait(shown("[data-title-bar] [data-own-title]"));
-				await browser.evaluate(`navigation.navigate("/")`);
+				await browser.evaluate(`history.pushState({ p4entry: crypto.randomUUID() }, "", "/")`);
 				await browser.wait(`document.querySelector("[data-app='p4-test-app.global']") !== null`);
 				await browser.wait(none("[data-own-title]"));
 				assert.equal(await browser.evaluate(none("[data-own-bar], [data-own-trailing]")), true);
@@ -84,9 +145,18 @@ describe("the title bar's items", { skip: BROWSER_SKIP }, () => {
 				await page.open(`/-/second?app=${TestOwnApp}`);
 				await browser.wait(shown("[data-title-bar] [data-own-second]"));
 				assert.equal(await browser.evaluate(none("[data-own-title]")), true, "the latest title alone");
-				await browser.evaluate(`navigation.navigate("/-/fine?app=${TestOwnApp}")`);
+				// In the same document: the bar stays, the second title goes.
+				await browser.evaluate(`document.querySelector("[data-title-bar]").dataset.kept = ""`);
+				await browser.evaluate(
+					`history.pushState({ p4entry: crypto.randomUUID() }, "", "/-/fine?app=${TestOwnApp}")`,
+				);
 				await browser.wait(shown("[data-title-bar] [data-own-title]"));
 				assert.equal(await browser.evaluate(none("[data-own-second]")), true);
+				assert.equal(
+					await browser.evaluate(`document.querySelector("[data-title-bar]").dataset.kept`),
+					"",
+					"the same bar, the same document",
+				);
 				assert.deepEqual(browser.errors, []);
 			},
 			{ viewport: DESKTOP },

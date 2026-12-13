@@ -81,7 +81,7 @@ function Other({ path }) {
 }`;
 
 /**
- * The app `other.app` as a user plugin for its reloads: `version` on its root (`data-other`), drawing the page's top bar
+ * The app `other.app` as a user plugin for its reloads: `version` on its root (`data-other`), placing the chrome's items
  * itself where `own`, a piece of one segment where `route` (none of its own without), a link to A (`[data-go]`) and a
  * button pushing its piece `new` (`[data-push]`).
  */
@@ -267,7 +267,7 @@ for (const [form, viewport] of [
 			});
 		}
 
-		// A reload of the app still drawn, its piece or its bar changed: it draws as its new registration says, and the
+		// A reload of the app still drawn, its piece or its frame changed: it draws as its new registration says, and the
 		// address, the next page's by now, is never corrected for it; the kept page's own address is, once it is current.
 		for (const change of ["piece", "bar", "removed"] as const) {
 			it(`never moves the next page's address for a kept app reloaded (${change})`, async () => {
@@ -288,7 +288,8 @@ for (const [form, viewport] of [
 						await page.browser.wait(
 							`document.documentElement.dataset.drawing === "other.app" && document.querySelector('[data-other="1"] [data-go]') !== null`,
 						);
-						const bar = `[document.querySelector("[data-frame]").dataset.bar ?? "none", document.querySelector("[data-top-bar]")?.dataset.topBar ?? "none"]`;
+						// The frame's padding for an app placing the chrome's items, and whether the chrome's own are in the bar.
+						const bar = `[document.querySelector("[data-frame]").dataset.bar ?? "none", document.querySelector("[data-title-bar] [data-account-menu]") === null ? "none" : "chrome"]`;
 						assert.deepEqual(await page.browser.evaluate(bar), ["own", "none"]);
 						// A's page waits for its Locate while Other still draws C.
 						await gateFrames(page, LOCATE);
@@ -304,13 +305,13 @@ for (const [form, viewport] of [
 							assert.deepEqual(await page.browser.evaluate(bar), ["none", "none"]);
 							assert.equal(await mark(page, "drawing"), "none");
 						} else {
-							// Its own bar gone either way; "piece": no route of its own any more, so `details` is none of its.
+							// Its own items gone either way; "piece": no route of its own any more, so `details` is none of its.
 							await load("2", false, change === "bar");
 							await page.browser.wait(
 								`document.documentElement.dataset.registrations === "2" && document.querySelector('[data-other="2"]') !== null`,
 							);
 							await page.browser.evaluate(PAINTED);
-							assert.deepEqual(await page.browser.evaluate(bar), ["none", viewport.phone ? "phone" : "desktop"]);
+							assert.deepEqual(await page.browser.evaluate(bar), ["none", "chrome"]);
 						}
 						assert.equal(
 							await page.browser.evaluate("location.pathname + location.search"),

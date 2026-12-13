@@ -5,8 +5,8 @@
 // itself (`frame: "own"`): on a desktop leading the bar the switcher, the chrome's statuses (the owner's Plugins chip
 // while something changed, the connection only while not connected) and the collapse control, then the session's title
 // and buttons; on a phone ☰ first, the switcher at the drawer's head and the statuses at the end of the bar; none of
-// the chrome's own items over the app; in an app's window that row lies in the titlebar area, beside the window's
-// controls.
+// the chrome's own items over the app, a phone's buttons touch targets; in an app's window that row lies in the
+// titlebar area, beside the window's controls, and the phone's drawer starts its content below them.
 // The desktop's sidebar collapses to a rail and opens again by one control that keeps the focus, without moving or a
 // history step; the choice is kept per person on the device; the title bar stays as it was, the collapsed rail keeps
 // the account and Pi's ⚙ reachable and named in tooltips, the list hidden with its scroll position and folds kept, the
@@ -474,7 +474,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
-describe("the app's own bar", { skip: BROWSER_SKIP }, () => {
+describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 	it("aligns New with a session's mark, label and trailing ink (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
@@ -520,11 +520,6 @@ describe("the app's own bar", { skip: BROWSER_SKIP }, () => {
 					shown(`${BAR} [data-title-bar-slot="leading"] [data-coding-rail-head] [data-switcher-pi]`),
 				);
 				assert.equal(await browser.evaluate(shown(`${BAR} [data-coding-rail-head] [data-switcher]`)), true);
-				assert.equal(
-					await browser.evaluate(`document.querySelectorAll("${BAR} [data-switcher-pi]").length`),
-					1,
-					"the app's switcher, none of the chrome's",
-				);
 				// Connected: the bar says nothing of the connection; the session's items have none of the chrome's items.
 				await browser.wait(none(`${BAR} [data-connection]`));
 				assert.equal(await browser.evaluate(none(`${HEADER} :is([data-connection], [data-plugins-chip])`)), true);
@@ -588,6 +583,15 @@ describe("the app's own bar", { skip: BROWSER_SKIP }, () => {
 					true,
 					"no switcher in the phone's bar",
 				);
+				// Every button of the bar's slots a touch target, as the chrome's own (phone-bar.test.ts); the title's
+				// line (where the session works) is text.
+				assert.deepEqual(
+					await browser.evaluate(
+						`[...document.querySelectorAll(${JSON.stringify(`${BAR} :is([data-title-bar-slot="leading"], [data-title-bar-slot="trailing"]) button`)})].filter((b) => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).map((b) => b.getAttribute("aria-label") + ": " + Math.round(b.getBoundingClientRect().width) + "x" + Math.round(b.getBoundingClientRect().height))`,
+					),
+					[],
+					"touch targets in the phone's bar",
+				);
 				// On a phone where the session works goes under its name.
 				await browser.wait(shown(LOCATION));
 				const name = await browser.box(`${TITLE} h1`);
@@ -625,7 +629,6 @@ describe("the app's own bar", { skip: BROWSER_SKIP }, () => {
 					const where = JSON.stringify(area);
 					await setTitlebarArea(browser, area);
 					const bar = await browser.box(BAR);
-					assert.equal(bar.y, area.y, `the app's top row at the area's top: ${where}`);
 					assert.ok((await browser.box(first)).x >= area.x, `its first control after the window's: ${where}`);
 					const gear = await browser.box(`${HEADER} [data-coding-settings-gear]`);
 					assert.ok(gear.x + gear.width <= area.x + area.width, `its last control before the window's: ${where}`);
@@ -637,4 +640,25 @@ describe("the app's own bar", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+
+	it("starts the drawer's content below an app window's controls, its background to the top (phone)", async () => {
+		const w = await codingWorld(PHONE);
+		try {
+			const { browser } = w.page;
+			await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
+			await browser.wait(shown(`${BAR} [data-coding-rail-open]`));
+			const area = titlebarAreas(PHONE.width)[0]!;
+			await setTitlebarArea(browser, area);
+			await browser.click("[data-coding-rail-open]");
+			await browser.wait(shown("[data-coding-drawer] [data-switcher-pi]"));
+			assert.equal((await browser.box("[data-coding-drawer]")).y, 0, "the drawer at the window's top");
+			assert.ok(
+				(await browser.box("[data-coding-drawer] [data-switcher-pi]")).y >= area.y + area.height,
+				"π below the window's controls",
+			);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 });

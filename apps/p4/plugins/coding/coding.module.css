@@ -71,7 +71,7 @@
 	margin-inline: var(--rail-start) var(--rail-end);
 }
 
-/* The list's place, between the head and the foot. Collapsed, the list is hidden but kept with its rendering state
+/* The list's place, above the foot. Collapsed, the list is hidden but kept with its rendering state
  * (where its scroller was scrolled, which `display: none` and hiding the scroller itself both lose); out of the tab
  * order and the accessibility tree, adding nothing to the rail's width. */
 .railContent {
@@ -85,11 +85,7 @@
 	content-visibility: hidden;
 }
 
-.sidebar[data-collapsed] :is(.railHead, .railFoot) {
-	flex-direction: column;
-}
-
-/* Keep the collapse target as large as the icon buttons beside it (π, ⚙), independent of the glyph inside. */
+/* Keep the collapse target as large as the icon buttons beside it in the title bar, independent of the glyph inside. */
 .collapse {
 	inline-size: var(--semantic-dimension-size-small);
 	block-size: var(--semantic-dimension-size-small);
@@ -128,6 +124,11 @@
 .sidebar .railFoot {
 	padding-block-start: var(--semantic-dimension-space-padding-large);
 	padding-inline: var(--rail-start) var(--rail-end);
+}
+
+/* The compact rail's foot: the person over Pi's ⚙. */
+.sidebar[data-collapsed] .railFoot {
+	flex-direction: column;
 }
 
 .main {
@@ -179,6 +180,16 @@
 	flex: none;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* On a phone the bar's buttons are touch targets, as the chrome's own (48 px, Elanor's x-large size): ☰, the gear,
+ * the side toggles. */
+@media (width < 48rem) {
+	.barItems .gear,
+	.railOpen {
+		inline-size: var(--semantic-dimension-size-x-large);
+		block-size: var(--semantic-dimension-size-x-large);
+	}
 }
 
 /* A screen's title in the title bar: the name gives way, cut short; "· Settings" keeps its place after it, muted. */
@@ -261,11 +272,18 @@
 	}
 }
 
+/* The drawer reaches the window's top; in an app its content starts below the top inset and the titlebar area, so the
+ * window's own buttons never cover the switcher (as the chrome's sheets: things/sheet-frame.module.css). */
 .drawer {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 	padding-block: var(--semantic-dimension-space-padding-medium);
+	padding-block-start: max(
+		var(--semantic-dimension-space-padding-medium),
+		var(--safe-area-inset-top, 0px),
+		calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
+	);
 	inline-size: min(20rem, 85vw);
 	block-size: 100dvh;
 	border-radius: 0;
