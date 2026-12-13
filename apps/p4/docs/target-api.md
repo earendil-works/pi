@@ -5859,7 +5859,7 @@ agree.
 same component, so an app's frame and what it holds (the coding app's rail) survive a move inside the app; nothing of
 the next address shows before it is decided. An app is kept only while its plugin registers it, its registration and
 the registry read anew from the live registry by its id (one reloaded draws its new registration, one removed
-nothing). A page only still drawn never corrects the next address's entry: a replace of its piece, at any level of it
+nothing, the chrome staying around it with what it holds, an open sheet too). A page only still drawn never corrects the next address's entry: a replace of its piece, at any level of it
 (a view it hosts too, through its host's `replace`), changes the address only from the page decided for it
 (`PageView`'s `current`), and a correction it needs is made when it is drawn for its own address again, mounted or
 anew (each hosted route asks again as the page turns current, `PageCurrent`); its pushes (a click in it) go as ever. One rule decides what still draws (`useDrawnPage`, `/v1/web`): the page's frame follows
