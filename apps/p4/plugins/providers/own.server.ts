@@ -111,7 +111,10 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		 * credential's token as a rotation, so a sign-in again meanwhile keeps its own; whether one did (`changed`), and
 		 * whether one still following it could not (`failed`: the vault failed, say).
 		 */
-		keyChanged: method(obj({ variable: str(), key: str({ min: 1 }) }), obj({ changed: bool(), failed: bool() })),
+		keyChanged: method(
+			obj({ variable: str({ min: 1 }), key: str({ min: 1 }) }),
+			obj({ changed: bool(), failed: bool() }),
+		),
 		/** Sets the variables whose changes are not picked up now (the follower's watch failed): all of them. */
 		setNotFollowed: method(obj({ variables: arr(str()) })),
 		/** This Pi's device id, made at its first use (an OAuth sign-in that sends one). */

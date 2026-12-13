@@ -1898,7 +1898,7 @@ kind's flow replaces the credential); Use at Viewer (agents use a login that com
 `variable` of the login shell, `followed` false while its changes are not picked up: the shell environment plugin's
 watch failed twice, until that plugin's object starts again, a reload or the server's start), made with the maker's own
 finished sign-in (section 15). Server code hands a finished sign-in with a source (`CredentialSignIns.hold({ flow,
-credential, source })`, `LoginSource`: `stored` or `{ kind: "env", variable }`: the login
+credential, source })`, `LoginSource`: `stored` or `{ kind: "env", variable }`, a variable never empty (the store's column for a key used as stored): the login
 import's keys from a variable of the login shell); a sign-in again makes it `stored`. The providers plugin follows the
 variables of its logins itself, from each login's commit on (a login removed or signed in again stops it when it was
 the variable's last), through the shell environment plugin (`ShellEnv`, `ShellVariableFollowers`,

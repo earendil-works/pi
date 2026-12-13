@@ -944,6 +944,24 @@ describe("a login following an environment variable", () => {
 		assert.deepEqual(logged, []);
 	});
 
+	it("refuses an empty variable, the column of a key used as stored: typed and OAuth logins keep their credentials", async () => {
+		const typed = await s.thing();
+		await store.create(await holdSignIn(typed, { type: "api_key", key: "typed" }), context);
+		await store.create(await holdSignIn(thing, EXPIRED), context);
+		const tokens = [tokenOf(typed), tokenOf(thing)];
+		await assert.rejects(store.keyChanged({ variable: "", key: "sk-everyone" }, context), { code: "invalid" });
+		assert.equal(await keyOf(typed), "typed");
+		assert.deepEqual(
+			await stored(thing, (value) => JSON.parse(new TextDecoder().decode(value))),
+			EXPIRED,
+			"the OAuth login's credential untouched",
+		);
+		assert.deepEqual([tokenOf(typed), tokenOf(thing)], tokens);
+		await assert.rejects(holdSignIn(thing, { type: "api_key", key: "sk" }, { kind: "env", variable: "" }), {
+			code: "invalid",
+		});
+	});
+
 	it("follows no more once a sign-in again with a typed key replaces it", async () => {
 		await following(thing);
 		await store.replace(await holdSignIn(thing, { type: "api_key", key: "typed" }), context);

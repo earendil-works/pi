@@ -58,7 +58,7 @@ export type SignInMethod = Static<typeof SignInMethod>;
  */
 export const LoginSourceInfo = union([
 	obj({ kind: lit("stored") }),
-	obj({ kind: lit("env"), variable: str(), followed: bool() }),
+	obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
 ]);
 
 /** Where a model provider's credential comes from, as everyone let in on it sees it (see `LoginSourceInfo`). */
