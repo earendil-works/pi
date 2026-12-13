@@ -295,7 +295,10 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   length it took; the person's `back()` and `forward()` are not the page's and are not in it), `log.calls` (contract,
   params, method, arguments), `rendered(name)` (the renders of a component by its function's name since the last
   read, each its key: a `memo` row that didn't render isn't counted; a `memo` with a comparison counts under its key),
-  and `errors` empty at the end (the hosts', React's and every `console.error`, `reportError` among them).
+  and `errors` empty at the end (the hosts', React's and every `console.error`, `reportError` among them, and every
+  `reportWarning`: a member a component reads and never uses, page.md "Holds"; `close` throws on one written as the
+  page unmounts). A test that warns on purpose says why: `pageStandIns({ …, allowWarnings: "<why>" })`, its warnings
+  then in `warnings` alone.
 - **Closing:** `close` ends the recorded history first (nothing the close does moves it: a sheet released at the
   unmount, a traversal under way), unmounts the page and releases every reference it held (nothing lingers on a
   timer), closes both hosts and the window, and lets go of every media query listener; each step runs also when one
@@ -347,7 +350,10 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   test that reads it checks for text only it wrote (a look's own, `plugins/transcript/test/transcript-view.test.ts`
   "Copy on an answer").
 - **Every look:** `PHONE`, `DESKTOP`, light and dark; each case ends with `page.browser.errors` and
-  `page.server.errors` empty. A test server's `errors` holds its failures only: an apply's note that it still waits
+  `page.server.errors` empty. `browser.errors` holds every `reportWarning` line too (`browser.warnings` alone, after
+  `openPage({ …, allowWarnings: "<why>" })` or `browser.allowWarnings(why)`); `browser.leave()` takes the page to
+  `about:blank`, so what its mounted components read and never used is reported before the last look (`paging` and
+  the hooks world's `closeChecked` do it). A test server's `errors` holds its failures only: an apply's note that it still waits
   (every minute it goes on, as under load) is no failure and goes to `waiting`. `onEveryPage` runs a component on its probe without the chrome;
   an app loops over `LOOKS` (`test/page-tools.ts`) with `openPage`.
 - **Visibility, not existence.** `querySelector(...) !== null` passes on a page rendered hidden or blank, and

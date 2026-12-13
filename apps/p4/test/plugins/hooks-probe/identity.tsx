@@ -309,7 +309,7 @@ export function IdentityProbe(props: {
 	const [bumps, setBumps] = useState(0);
 	const inputs = useInputs(props.w, props.t, props.s, props.b);
 	// The fixtures run in a fixed order in every render: each a hook call at the same place.
-	const answers = Object.entries(FIXTURES).map(([name, fixture]) => [name, fixture(inputs)] as const);
+	const answers = Object.entries(FIXTURES).map(([name, fixture]) => [name, used(fixture(inputs))] as const);
 	useLayoutEffect(() => {
 		const seen = counts.identity;
 		for (const [name, answer] of answers) {
@@ -336,6 +336,19 @@ export function IdentityProbe(props: {
 			</button>
 		</section>
 	);
+}
+
+/**
+ * `answer`, each member a ready hold among it read got: the probes use what the fixtures read (their point is the
+ * answer's identity), so no member is reported read and never used (`read-tracker.ts`).
+ */
+function used<T>(answer: T): T {
+	for (const hold of Array.isArray(answer) ? answer : [answer]) {
+		if (typeof hold !== "object" || hold === null || hold.kind !== "ready" || !("held" in hold)) continue;
+		const { data } = hold.held as { readonly data: Readonly<Record<string, unknown>> };
+		for (const member of Object.keys(data)) void data[member];
+	}
+	return answer;
 }
 
 /** The last commit's bump and answers. */
@@ -388,7 +401,7 @@ function LoopChild({
 	readonly bumps: number;
 	readonly reflect: (value: unknown) => void;
 }) {
-	const answer = FIXTURES[name]!(inputs);
+	const answer = used(FIXTURES[name]!(inputs));
 	const derived = useMemo(() => ({ answer }), [answer]);
 	useEffect(() => {
 		counts.loops.reflected[name] = (counts.loops.reflected[name] ?? 0) + 1;

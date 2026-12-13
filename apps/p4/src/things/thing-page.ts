@@ -34,6 +34,7 @@ import {
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement, type ReactNode, useCallback } from "react";
+import { useNamedHeld } from "../api/v1/web/held.ts";
 import { collect } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
 import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
@@ -290,10 +291,13 @@ export function thingPage<
 		title,
 		icon,
 		views: views.map((view) =>
-			hostedEntry({ ...view, component: holding(Kind, view.component, view.read ?? NO_READ) }),
+			hostedEntry({
+				...view,
+				component: holding(Kind, view.component, view.read ?? NO_READ, `${Kind.name}'s view ${view.id}`),
+			}),
 		),
-		...(settings === undefined ? {} : { settings: holdingSettings(Kind, settings) }),
-		...(status === undefined ? {} : { status: holdingSettings(Kind, status) }),
+		...(settings === undefined ? {} : { settings: holdingSettings(Kind, settings, `${Kind.name}'s Settings part`) }),
+		...(status === undefined ? {} : { status: holdingSettings(Kind, status, `${Kind.name}'s status line`) }),
 		// The page hands a kind's make step only input of the kind's own schema.
 		...(make === undefined ? {} : { make: make.component as ComponentType<MakeProps<unknown>> }),
 		...(hiddenLine === undefined ? {} : { hiddenLine }),
@@ -348,17 +352,19 @@ export function useWorkspace<const R extends Read<typeof Workspace> = readonly [
 /**
  * `View` of kind `Kind`, holding the thing it shows with the members it reads (`read`): keyed by the thing, so another
  * thing is another mount; nothing while it loads, "Not available" when unavailable, the failure's words when failed,
- * else the view with its snapshot and the route its host gave.
+ * else the view with its snapshot and the route its host gave. A member read and never used is reported as `name`'s
+ * (its registration).
  */
 function holding<K extends AnyKind, P>(
 	Kind: K,
 	View: ComponentType<ThingViewProps<K, Read<K["contract"]>, P>>,
 	read: Read<K["contract"]>,
+	name: string,
 ): ComponentType<HostedThingProps & { readonly route: ViewRoute<P> }> {
 	return function HeldThingView({ workspace, thing, route }: HostedThingProps & { readonly route: ViewRoute<P> }) {
 		// The view host draws a kind's view only for a thing of that kind.
 		const own = thing as IdOf<K>;
-		return drawn(useThing(Kind, workspace, own, read), (held) =>
+		return drawn(useNamedHeld(name, Kind.contract, paramsOf<K>(workspace, own), read), (held) =>
 			createElement(View, {
 				key: targetKey({ kind: "thing", workspace, thing: own }),
 				workspace,
@@ -379,13 +385,14 @@ function holding<K extends AnyKind, P>(
 function holdingSettings<K extends AnyKind, R extends Read<K["contract"]>>(
 	Kind: K,
 	part: SettingsPart<K, R>,
+	name: string,
 ): ComponentType<SettingsPartTarget> {
 	// No read set: the part's `held.data` is empty, as its type (the default `readonly []`) says.
 	const read = part.read ?? (NO_READ as Read<K["contract"]> as R);
 	return function HeldSettings({ workspace, thing, readOnly }: SettingsPartTarget) {
 		// A kind's Settings part is drawn only for a thing of that kind.
 		const own = thing as IdOf<K>;
-		const hold = useThing(Kind, workspace, own, read);
+		const hold = useNamedHeld(name, Kind.contract, paramsOf<K>(workspace, own), read);
 		if (hold.kind === "unavailable") return null;
 		return drawn(hold, (held) =>
 			createElement(part.component, {

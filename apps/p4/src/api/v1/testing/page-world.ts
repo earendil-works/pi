@@ -154,6 +154,8 @@ export async function pageWorld(options: {
 	readonly as?: PageWorldAs;
 	readonly viewport?: Viewport;
 	readonly colorScheme?: "light" | "dark";
+	/** Why this test lets the page warn (`openPage`'s `allowWarnings`): without it, a warning is an error. */
+	readonly allowWarnings?: string;
 }): Promise<PageWorld> {
 	/** What the sign-in made: set once `openPage` signed the person in, before it answers. */
 	let made: { readonly team: WorkspaceId; readonly pi: WorkspaceId; readonly person: PersonId } | undefined;
@@ -163,6 +165,7 @@ export async function pageWorld(options: {
 			leaveOut: ["chrome", "home"],
 			viewport: options.viewport ?? DESKTOP,
 			colorScheme: options.colorScheme,
+			allowWarnings: options.allowWarnings,
 			as: async (server, ctx) => {
 				const store = await thingsStore(server.host, ctx);
 				const { pi } = store;

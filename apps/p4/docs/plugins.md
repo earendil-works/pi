@@ -403,7 +403,8 @@ function noNote(notebook: NotebookId, note: NoteId) {
 ```
 
 `invalid("args", …)` for a bad argument or a refusing state; `forbidden(…)` for a caller who may not use another thing;
-`reportError("<plugin>: …", error, ctx)` for a failure nobody awaits. Texts start with `<plugin>: `. Secrets never
+`reportError("<plugin>: …", error, ctx)` for a failure nobody awaits; `reportWarning("<plugin>: …", ctx)` for code
+that works but costs or misleads (the page's tests fail on one). Texts start with `<plugin>: `. Secrets never
 reach an error, log or state. Tests assert the code and the key.
 
 **Routes** carry bytes a browser reads or sends directly (downloads, uploads, streams); everything else is a member.

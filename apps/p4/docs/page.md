@@ -93,8 +93,33 @@ held.plain.more; // what no tick gives, for anyone let in
   `whileFollowed`), so the first answer carries them, and `held.data` has each one's value whenever the hold is ready:
   no loading branch for them. A member `read` names that the reader's grant doesn't give makes the hold `unavailable`;
   one that failed on its own makes it `failed`. A member only some readers have stays out of `read`: watch it through
-  its tick, `useWatch(held.can.read?.member)`. A component renders again when any member it reads changes: read what
-  you show, or `useMemo` over the fields you use.
+  its tick, `useWatch(held.can.read?.member)`.
+- **Read what this component renders; a hook takes its caller's read list; pass narrow parts down.** `read` is also
+  what renders the holder again: every change of a member it names renders it, used or not. A hook that holds for its
+  callers takes their `read` (never a list of its own "in case"); a child gets the part it shows (`held.data.info`,
+  `held.can.write`), not a wider hold. Each hook call records which members of `held.data` are got (in render, in an
+  effect or a handler, in a child given `held` or `held.data`), and at its component's unmount, or when the page
+  hides, each member read and never got is reported once (`reportWarning`, `/v1`):
+  `p4: <component> reads "<member>" but never uses it: it re-renders on every change to it. Drop it from read.` The
+  component is named by its registration (a kind's view or Settings part) or by the hook's call site (a source-mapped
+  location in the page's bundle). Tests fail on it ([testing.md](testing.md)). A member a component uses in a branch it
+  rarely takes still renders it at every change: hold it where that branch draws.
+
+```tsx
+// wrong: every caller re-renders at each change of `conversations`, which only the subagents' bar shows
+function useSessionAgent(session: SessionId) {
+	return useThing(AgentKind, session, useAgentThing(session), ["main", "settings", "conversations"]);
+}
+// right: the caller says what it shows (plugins/sessions/session-agent.ts)
+function useSessionAgent<const R extends Read<AgentContract>>(session: SessionId, read: R): Hold<AgentContract, R> {
+	return useThing(AgentKind, session, useAgentThing(session), read);
+}
+const agent = useSessionAgent(session, ["main"]); // the composer: its conversation only
+```
+
+- The answer `held` is the hook call's own: one per answer (the same object while the answer is, a new one when it
+  changes), its values the shared ones as they are (`Object.is`), `can` and `plain` the shared snapshots. Keying a memo
+  on `held` or passing it to a `memo` child is as before; two components holding one object get two `held`s.
 - **`held.can.<tick>` is a snapshot per grant**, never the reference: its member handles and methods. A grant change
   makes new snapshots and a new `held`, so a `memo` child given `held` or `held.can.write` renders again when Write goes.
   A method captured from a snapshot reaches the reference's binding at its call: the server refuses it once the tick is
@@ -452,6 +477,13 @@ tests" in a browser: both widths, visibility, the first wave from gated frames, 
 switch that catches a missing `key`.
 
 ## Footguns
+
+**A member read and never used** renders the component at every change of it (reported at its unmount, "Holds").
+
+```tsx
+const hold = useWorkspace(level, ["info", "children"]); // wrong: shows only the name; renders at every child's change
+const hold = useWorkspace(level, ["info"]); // right: what it shows
+```
 
 **Writing before the hold is there**: [sessions.md](sessions.md) "Footguns" (the read mark).
 

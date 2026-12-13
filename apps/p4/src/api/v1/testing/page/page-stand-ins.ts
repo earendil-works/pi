@@ -52,6 +52,7 @@ import { startHistoryOf } from "../../web/route.ts";
 import { DESKTOP, type Viewport } from "../browser.ts";
 import { builtFacet, builtInPlugin } from "../plugin-facet.ts";
 import { ids } from "../test-ids.ts";
+import { WARNING_LINE } from "../warning-line.ts";
 import { type StandInAnswers, type StandInCall, StandInCalls } from "./calls.ts";
 import { StandInMedia } from "./media.ts";
 import {
@@ -105,6 +106,12 @@ export type PageStandInsOptions = {
 	readonly language?: string;
 	/** What `localStorage` holds when the page starts (a stored grid's record). */
 	readonly storage?: Readonly<Record<string, string>>;
+	/**
+	 * Why this test lets the page warn (`reportWarning`): with it, warnings are kept in `warnings` only; without it each
+	 * one is an error too, and `close` throws naming them, one written as the page closes included (a member read and
+	 * never used, reported as its component unmounts).
+	 */
+	readonly allowWarnings?: string;
 };
 
 /** The setters that change what the page's server shows, live (`StandInModel`'s), and the device's. */
@@ -147,8 +154,13 @@ export type PageStandIns = {
 	readonly log: { readonly moves: readonly Move[]; readonly calls: readonly StandInCall[] };
 	/** The page's history now: its entries' addresses, the current one's place among them. */
 	readonly history: { readonly index: number; readonly url: string; urls(): readonly string[] };
-	/** The hosts' errors, React's, every `console.error` and the language's reports, in order. */
+	/**
+	 * The hosts' errors, React's, every `console.error`, the language's reports and (unless `allowWarnings`) every
+	 * warning, in order.
+	 */
 	readonly errors: readonly unknown[];
+	/** Every line `reportWarning` wrote, in order. */
+	readonly warnings: readonly string[];
 	/**
 	 * The renders of the components named `name` (a function's name; a `memo`'s, its inner function's) since the last
 	 * read: each render's key (`null` without one), in the order React rendered them.
@@ -177,8 +189,9 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 	const closers: Closer[] = [];
 	try {
 		const errors: unknown[] = [];
+		const warnings: string[] = [];
 		const renders: Renders = new Map();
-		closers.push(recording(errors, renders));
+		closers.push(recording(errors, warnings, options.allowWarnings, renders));
 		MEDIA.set({ viewport: options.viewport ?? DESKTOP, colorScheme: options.colorScheme ?? "light" });
 		closers.push(() => MEDIA.end());
 		const { dom, recorded } = pageWindow(options.address ?? "/", closers);
@@ -223,6 +236,7 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 			log: { moves: recorded.moves, calls: calls.log },
 			history: historyOf(recorded),
 			errors,
+			warnings,
 			rendered: (name) => {
 				const keys = renders.get(name) ?? [];
 				renders.delete(name);
@@ -398,19 +412,38 @@ function behaviorOf(model: StandInModel, language: { setDevice(preferred: readon
 }
 
 /**
- * Records into `errors` every `console.error` (still printed) and into `renders` React's renders (`renders.ts`); answers
- * how to stop.
+ * Records into `errors` every `console.error`, into `warnings` every line `reportWarning` writes (each an error too
+ * unless `allowed` says why not; all still printed), and into `renders` React's renders (`renders.ts`); answers how to
+ * stop, which throws naming the warnings not allowed (one written as the page closes too: a component unmounting
+ * reports a member it read and never used a microtask after the unmount, after a test's last look at `errors`).
  */
-function recording(errors: unknown[], renders: Renders): () => void {
-	const original = console.error;
+function recording(
+	errors: unknown[],
+	warnings: string[],
+	allowed: string | undefined,
+	renders: Renders,
+): (context: Context) => Promise<void> {
+	const original = { error: console.error, warn: console.warn };
 	console.error = (...args: unknown[]) => {
 		errors.push(args.length === 1 ? args[0] : args);
-		original(...args);
+		original.error(...args);
+	};
+	console.warn = (...args: unknown[]) => {
+		const [line] = args;
+		if (typeof line === "string" && WARNING_LINE.test(line)) {
+			warnings.push(line);
+			if (allowed === undefined) errors.push(line);
+		}
+		original.warn(...args);
 	};
 	const stopCounting = listen(renders);
-	return () => {
+	return async () => {
+		// The unmount's checks run a microtask after it (closers before this one unmounted the page).
+		await Promise.resolve();
 		stopCounting();
-		console.error = original;
+		console.error = original.error;
+		console.warn = original.warn;
+		if (allowed === undefined && warnings.length > 0) throw new Error(`the page warned:\n${warnings.join("\n")}`);
 	};
 }
 

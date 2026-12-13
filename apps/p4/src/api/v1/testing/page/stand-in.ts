@@ -106,10 +106,10 @@ export function standIn<K extends AnyKind>(
 				return { ...recorded, name: self.derive([grant], ([{ name }]) => name) };
 			};
 			const admit = ({ workspace, thing }: ThingParams, principal: P4Principal, self: AdmitSelf) =>
-				self.derive([self.get(ThingGrants, { workspace, thing }).grant], ([{ ticks, kind, name }]) =>
+				self.derive([self.get(ThingGrants, { workspace, thing }).grant], ([{ ticks, kind }]) =>
 					ticks.length === 0 || kind !== Kind.name
 						? DENIED
-						: allow({ granted: ticks, caller: callerOfPrincipal(principal), name }),
+						: allow({ granted: ticks, caller: callerOfPrincipal(principal) }),
 				);
 			// Every kind's contract has the things layer's params and admission (`ThingParams`, `ThingAdmitted`), and the
 			// members `implement` builds are its own: a type parameter's contract TypeScript can't resolve to them.
@@ -139,7 +139,7 @@ function recording(
 type ThingParams = { readonly workspace: WorkspaceId; readonly thing: ThingId };
 
 /** What a thing's object is admitted with (`ThingAdmission`, and Chord's `granted`). */
-type ThingAdmitted = { readonly granted: ReadonlySet<string>; readonly caller: Caller; readonly name: string };
+type ThingAdmitted = { readonly granted: ReadonlySet<string>; readonly caller: Caller };
 
 /** A value a stand-in object shows (`watch(self)`), set live by the test (`set`). */
 export function standInValue<T extends JsonValue>(initial: T): StandInValue<T> {
