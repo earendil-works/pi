@@ -109,4 +109,20 @@ describe("the model picker's rows", () => {
 		await waitFor(() => assert.equal(shownRows(), 41));
 		assert.deepEqual(page.errors, []);
 	});
+
+	it("keeps its handle while what opens the list stays", async () => {
+		const providers = standInValue<string[]>([alpha, beta, gamma]);
+		const models = new Map([alpha, beta, gamma].map((provider) => [provider, standInValue(ten(provider))]));
+		page = await pageStandIns({ serve: [served(providers, models, Promise.withResolvers<void>().promise)] }, context);
+		const handle = createRef<ModelPickerHandle>();
+		page.render(<Picker handle={handle} />);
+		await waitFor(() => assert.ok(handle.current !== null));
+		const first = handle.current;
+		page.rendered("ModelPickerView");
+		// A provider's models told again: the picker draws again, the list closed as it was.
+		models.get(alpha)!.set([...ten(alpha), model("p-a-new")]);
+		await waitFor(() => assert.notEqual(page!.rendered("ModelPickerView").length, 0));
+		assert.equal(handle.current, first, "the same handle");
+		assert.deepEqual(page.errors, []);
+	});
 });

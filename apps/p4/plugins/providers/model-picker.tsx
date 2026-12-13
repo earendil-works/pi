@@ -37,7 +37,7 @@ import {
 	ValueRow,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
-import { memo, type ReactNode, type Ref, useImperativeHandle, useMemo, useState } from "react";
+import { memo, type ReactNode, type Ref, useCallback, useImperativeHandle, useMemo, useState } from "react";
 import type { ProviderRows } from "./contract.ts";
 import { ModelProviderV1 } from "./contract.ts";
 import type { ModelPickerHandle, ModelPickerProps, ModelPickerVariant } from "./contract.web.ts";
@@ -523,10 +523,11 @@ function useModelList(
 			if (next !== null) picked(next);
 		},
 	};
-	const opened = () => {
+	// One function for the list's life: the picker's handle is built over it.
+	const opened = useCallback(() => {
 		setQuery("");
 		setRecent(recentProviders());
-	};
+	}, []);
 	return { root, shown: { groups, found, searching } satisfies Shown, opened };
 }
 
