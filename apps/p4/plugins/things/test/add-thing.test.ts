@@ -331,7 +331,8 @@ describe("the add sheet's steps", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate(TRACK_TRAVERSALS);
 			// Notes: made at once on the pick, then opened.
 			await browser.click(`[data-things-recommended] [data-things-make="${NOTES}"]`);
-			const at = `/w/${w.pi}/${w.team}/t/`;
+			// A probe page decides nothing: the open stays at the thing's arrival address (testing.md, `pageWorld`).
+			const at = `/at/w/${w.team}/t/`;
 			await browser.wait(`location.pathname.startsWith(${JSON.stringify(at)})`);
 			await browser.evaluate(TRAVERSALS_SETTLED);
 			const after = await browser.history();

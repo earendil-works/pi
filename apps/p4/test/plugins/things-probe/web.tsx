@@ -12,8 +12,7 @@
 // hosted, by the view order as a host's tab shows them; `useLinks().open` from inside shows that target there instead, as a
 // host's tabs do), `person-details` (of `p`)) on workspace `w` (thing `t`, `of=notes` or `of=providers` where it
 // narrows); a dialog's close and add are shown (`[data-closed]`, `[data-added]`); `window.titleReads` counts the host's
-// reads of the plugins' titles registry (one per subscriber: what a list of people reads it with). An arrival address
-// a component opens is resolved as the chrome's frame resolves it (the page host's decision). Test code: plain
+// reads of the plugins' titles registry (one per subscriber: what a list of people reads it with). Test code: plain
 // elements around the components.
 
 import {
@@ -43,7 +42,6 @@ import {
 	TextRow,
 	ThingPart,
 	useHost,
-	usePageView,
 	useRoute,
 	ViewHostProvider,
 } from "@earendil-works/p4/v1/web";
@@ -98,18 +96,8 @@ function ThingsProbe() {
 				from={from === null ? null : (from as WorkspaceId)}
 				start={start}
 			/>
-			{route.kind === "at" ? <Arrival /> : null}
 		</main>
 	);
-}
-
-/**
- * An arrival address (`/at/…`, where `useLinks().open` goes from this page, which draws no page host) resolved as the
- * chrome's frame resolves it: the page host's decision replaces it in place with the full address.
- */
-function Arrival() {
-	usePageView();
-	return null;
 }
 
 /** Counts on `window.titleReads` each read of the plugins' titles registry from `host` (wrapped once per page). */

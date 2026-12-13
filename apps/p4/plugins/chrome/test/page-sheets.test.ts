@@ -114,12 +114,12 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 				await page.browser.click(`[data-corner-button="phone"]`);
 				const href = (selector: string) =>
 					`document.querySelector('[data-apps-sheet] ${selector}')?.getAttribute("href")`;
-				// The entries' places follow the path's rows, which may come after the sheet drew: wait for each link.
+				// Each entry links to C's arrival address in its app (replaced by the full one on arrival).
 				await page.browser.wait(
-					`${href(`[data-switcher-app="p4-test-home.launcher"]`)} === ${JSON.stringify(pathTo([pi, A, C], "?app=p4-test-home.launcher"))}`,
+					`${href(`[data-switcher-app="p4-test-home.launcher"]`)} === ${JSON.stringify(`/at/w/${C}?app=p4-test-home.launcher`)}`,
 				);
 				await page.browser.wait(
-					`${href(`[data-switcher-app="p4-test-app.nested"]`)} === ${JSON.stringify(pathTo([pi, A, C], "?app=p4-test-app.nested"))}`,
+					`${href(`[data-switcher-app="p4-test-app.nested"]`)} === ${JSON.stringify(`/at/w/${C}?app=p4-test-app.nested`)}`,
 				);
 				await page.browser.click(`[data-apps-sheet] [data-switcher-app="p4-test-home.launcher"]`);
 				await at(page, pathTo([pi, A, C], "?app=p4-test-home.launcher"));
@@ -138,9 +138,9 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 				await page.open(start);
 				await page.browser.click(`[data-corner-button="phone"]`);
 				const entry = `[data-apps-sheet] [data-switcher-app="p4-test-home.launcher"]`;
-				// Aimed once the sheet is in place and the entry at its place: its link follows the path's rows.
+				// Aimed once the sheet is in place and the entry at its place, its link C's arrival address.
 				await page.browser.wait(
-					`document.querySelector('${entry}')?.getAttribute("href") === ${JSON.stringify(pathTo([pi, A, C], "?app=p4-test-home.launcher"))}`,
+					`document.querySelector('${entry}')?.getAttribute("href") === ${JSON.stringify(`/at/w/${C}?app=p4-test-home.launcher`)}`,
 				);
 				await page.browser.settled(`[data-sheet-frame="drawer"]`);
 				const pages = await openPages(page);
