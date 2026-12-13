@@ -24,6 +24,12 @@ import { eventually } from "../../../test/until.ts";
 import { LoginImport } from "../own.ts";
 import { standIn } from "./environment.ts";
 
+/**
+ * POSIX only: the server's login shell is `/bin/sh` reading the test's startup file; on Windows it is the machine's
+ * registry, which a test can't stand in for on a real server.
+ */
+const POSIX = { skip: process.platform === "win32" };
+
 let dir: string;
 let home: string;
 /** pi's subscription of Anthropic in its auth.json, as pi stores it: never offered. */
@@ -74,7 +80,7 @@ function kindOf(providerType: string) {
 	return kind;
 }
 
-describe("finding logins", () => {
+describe("finding logins", POSIX, () => {
 	it("names where each key was, never the key, and offers no subscription", async () => {
 		const found = await asCaller(theOwner, (i, ctx) => i.find({}, ctx));
 		assert.deepEqual(
@@ -90,7 +96,7 @@ describe("finding logins", () => {
 	});
 });
 
-describe("holding picks", () => {
+describe("holding picks", POSIX, () => {
 	it("makes a variable's key the owner's sign-in with the variable as its source", async () => {
 		const held = await asCaller(theOwner, async (i, ctx) => {
 			const rows = await i.find({}, ctx);
@@ -172,7 +178,7 @@ describe("holding picks", () => {
 	});
 });
 
-describe("a login made from a variable", () => {
+describe("a login made from a variable", POSIX, () => {
 	it("follows it: a new value in the startup file replaces its key, the log naming the variable only", async () => {
 		const logged: string[] = [];
 		mock.method(console, "info", (line: string) => logged.push(line));
@@ -204,7 +210,7 @@ describe("a login made from a variable", () => {
 	});
 });
 
-describe("who may", () => {
+describe("who may", POSIX, () => {
 	it("refuses a person who is not the owner", async () => {
 		const ann = await person(t, { name: "Ann" }, context);
 		await refused(asCaller(ann, (i, ctx) => i.find({}, ctx)));

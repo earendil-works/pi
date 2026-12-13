@@ -89,7 +89,8 @@ function kindName(providerType: string): KindName {
 	return kind.name;
 }
 
-describe("the login import card", { skip: BROWSER_SKIP }, () => {
+// POSIX only besides: on Windows the server's login shell is the machine's registry, which no test stands in for.
+describe("the login import card", { skip: BROWSER_SKIP || process.platform === "win32" }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
 
