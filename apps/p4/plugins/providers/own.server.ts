@@ -7,6 +7,7 @@ import {
 	bool,
 	EpochMs,
 	KindName,
+	lit,
 	map,
 	method,
 	nul,
@@ -14,9 +15,11 @@ import {
 	oneOf,
 	opt,
 	PersonId,
+	PluginName,
 	queries,
 	type Static,
 	str,
+	ThingId,
 	union,
 	unknown,
 	WorkspaceId,
@@ -43,12 +46,14 @@ export const STORED: LoginSource = { kind: "stored" };
  * Never the credential.
  */
 export const ModelProviderRow = obj({
-	provider: ProviderId,
+	provider: ThingId,
 	providerType: ProviderTypeId,
 	method: SignInMethod,
 	status: oneOf("signedIn", "signInAgain"),
 	models: union([arr(ModelId), nul()]),
-	source: LoginSource,
+	source: union([LoginSource, obj({ kind: lit("radius") })]),
+	/** Only the Radius thing itself has a sign-in id. */
+	signIn: opt(str()),
 });
 
 /** A model provider as its many holders read it (see `ModelProviderRow`). */
@@ -83,23 +88,30 @@ const ProviderSignInInput = obj({
 export type ProviderSignIn = Static<typeof ProviderSignInInput>;
 
 /**
- * Every model provider of a built-in kind, keyed by its thing's id: its Secrets token, its account's model
+ * Every built-in model provider and the Pi's own Radius sign-in, keyed by thing id: its Secrets token, model
  * ids, and its request auth, refreshed here and only here. Server code of this plugin only: it checks
  * no caller (the things layer admits them).
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
 	// 5: a row's `source`, the variables not followed; 6: `create` and `replace` take a finished sign-in's attempt;
 	// 7: `keyChanged` says what failed, `rows.following` the rows following a variable.
-	version: 7,
+	// 8: Global Radius's own credential and a provider linked to it.
+	version: 8,
 	params: {},
 	members: {
 		/** The variables whose changes are not picked up now (`setNotFollowed`), in memory only. */
 		notFollowed: arr(str()),
 		/**
-		 * Model provider `provider`'s row (`one`), and the rows following an environment variable, by variable then
-		 * provider (`following`, read whole), each without its Secrets token.
+		 * Model provider `provider`'s row (`one`), the rows following an environment variable, by variable then
+		 * provider (`following`, read whole), and the Pi's Radius sign-in (`radius`), each without its Secrets token.
 		 */
-		rows: queries(ModelProviderRow, { one: obj({ provider: ProviderId }), following: obj({}) }),
+		rows: queries(ModelProviderRow, { one: obj({ provider: ProviderId }), following: obj({}), radius: obj({}) }),
+		/** Creates a model provider linked to the Pi's Radius sign-in. */
+		link: method(obj({ provider: ProviderId })),
+		/** Selects the Pi's own Radius credential, stored under its thing's id, never a provider's. */
+		signIn: method(obj({ thing: ThingId, token: str({ min: 1 }), signIn: str({ min: 1 }) })),
+		/** Drops the Pi's own Radius credential, not a model provider. */
+		signOut: method(obj({})),
 		/** Selects the maker's finished sign-in for a new model provider. */
 		create: method(ProviderSignInInput),
 		/** Selects a finished sign-in of the same provider type, replacing the old secret and its source. */
@@ -107,9 +119,9 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		/** Removes a model provider's row. Safe to repeat. */
 		remove: method(obj({ provider: ProviderId })),
 		/** One request's auth for model provider `provider`, refreshed here when it expired (one refresh at a time). */
-		authorize: method(obj({ provider: ProviderId }), RequestAuth),
+		authorize: method(obj({ provider: ThingId, signIn: opt(str({ min: 1 })) }), RequestAuth),
 		/** Changes metadata only while the row selects `expectedToken`; answers whether it did. */
-		settle: method(obj({ provider: ProviderId, expectedToken: str(), change: ProviderChange }), bool()),
+		settle: method(obj({ provider: ThingId, expectedToken: str(), change: ProviderChange }), bool()),
 		/**
 		 * Variable `variable` now holds `key`: every login following it that holds another key takes it, at its
 		 * credential's token as a rotation, so a sign-in again meanwhile keeps its own; whether one did (`changed`), and
@@ -123,6 +135,16 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		setNotFollowed: method(obj({ variables: arr(str()) })),
 		/** This Pi's device id, made at its first use (an OAuth sign-in that sends one). */
 		device: method(obj({}), DeviceId),
+	},
+});
+
+/** The Radius plugin alone creates a linked provider; it hears when that provider goes away. */
+export const RadiusLinks = providersPlugin.local("radius-links", {
+	version: 1,
+	params: {},
+	members: {
+		link: method(obj({ provider: ProviderId, by: PluginName })),
+		deleted: method(obj({ provider: ProviderId })),
 	},
 });
 

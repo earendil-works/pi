@@ -1,5 +1,6 @@
-// The model providers' server store keeps an opaque Secrets token and account metadata per thing. Each sign-in selects
-// a new secret; the named query each holder reads leaves out its token. Only the server resolves credentials.
+// The model providers' server store keeps an opaque Secrets token and account metadata per thing, including the
+// Pi's own Radius sign-in. A linked provider keeps no token and only the Radius plugin authorizes it. Each sign-in
+// selects a new secret; the named query each holder reads leaves out its token. Only the server resolves credentials.
 //
 // A login may follow an environment variable (its source, `LoginSource`; the login import makes such logins): its key
 // is pi-ai's API key like a typed one, and whoever follows the variable hands its new value (`keyChanged`), which
@@ -22,6 +23,7 @@ import {
 	type AuthResult,
 	arr,
 	BACKGROUND_CONTEXT,
+	bool,
 	type Context,
 	type Credential,
 	type CredentialStore,
@@ -46,6 +48,7 @@ import {
 	reportError,
 	sleep,
 	str,
+	ThingId,
 	type Tx,
 	union,
 	uuidv7,
@@ -54,7 +57,14 @@ import { createModels, ModelsError, ServerRuntime } from "@earendil-works/p4/v1/
 import { saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
 import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { ModelProviderTypes } from "./contract.server.ts";
-import { type LoginSource, ModelId, ProviderId, ProviderTypeId, type RequestAuth, SignInMethod } from "./contract.ts";
+import {
+	type LoginSource,
+	ModelId,
+	type ProviderId,
+	ProviderTypeId,
+	type RequestAuth,
+	SignInMethod,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { DeviceId, ModelProviderStore, type ProviderChange, type ProviderSignIn, STORED } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
@@ -68,7 +78,7 @@ import { Turns } from "./turns.ts";
 export const RowsV1 = providersPlugin.table("model-providers", {
 	version: 1,
 	columns: {
-		provider: ProviderId,
+		provider: ThingId,
 		providerType: ProviderTypeId,
 		method: json(SignInMethod, { version: 1 }),
 		token: str(),
@@ -83,9 +93,28 @@ export const RowsV1 = providersPlugin.table("model-providers", {
  * Version 2: the environment variable its key follows (`variable`, `""`: none, the key used as stored; rows from
  * before have none), indexed to find a variable's logins.
  */
-const Rows = evolveTable(RowsV1, (t) =>
+const RowsV2 = evolveTable(RowsV1, (t) =>
 	t.add("variable", str({ default: "" })).index("by_variable", ["variable", "provider"]),
 );
+
+/**
+ * Version 3: `linked` on a provider with no credential of its own; `signIn` only on the Pi's own Radius thing.
+ * Existing logins own their credentials, neither linked nor the Pi's own sign-in.
+ */
+const Rows = evolveTable(RowsV2, (t) =>
+	t
+		.add("linked", bool({ default: false }))
+		.add("signIn", str({ default: "" }))
+		.index("by_sign_in", ["signIn", "provider"]),
+);
+
+/** Index `by_sign_in`: only the Pi's own sign-in has a nonempty id. */
+const radius = query(Rows)
+	.where((row) => gt(row.signIn, ""))
+	.orderBy((row) => row.signIn);
+
+// The built-in pi-ai id of both the Radius thing's credential and the provider linked to it.
+const RADIUS = "radius" as ProviderTypeId;
 
 /** This Pi's device id (`device`), one row (`slot` `"pi"`), made by the first sign-in that needs it. */
 const Device = providersPlugin.table("device", {
@@ -132,7 +161,8 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			self.open(
 				async (ctx) => {
 					// Every secret of a provider but its own goes (one a sign-in cancelled meanwhile put too).
-					for await (const { provider, token } of rows.rows(query(Rows), ctx)) {
+					for await (const { provider, token, linked } of rows.rows(query(Rows), ctx)) {
+						if (linked) continue;
 						await secrets.keepOnly({ thing: provider, token }, ctx);
 					}
 				},
@@ -143,8 +173,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			const turns = new Turns();
 			/** One new value of a variable at a time, by variable: the last one handed is the one kept. */
 			const changes = new Turns();
-			const read = (provider: ProviderId, context: Context) =>
-				self.tx((tx: Tx) => tx.get(rows, { provider }), context);
+			const read = (provider: ThingId, context: Context) => self.tx((tx: Tx) => tx.get(rows, { provider }), context);
 			type ProviderRow = NonNullable<Awaited<ReturnType<typeof read>>>;
 			const credentialOf = async (row: ProviderRow, authorization: Authorization, context: Context) => {
 				try {
@@ -167,7 +196,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				}
 			};
 			/** Changes metadata only while the model provider still selects the secret the writer used. */
-			const settle = (provider: ProviderId, expectedToken: string, change: ProviderChange, context: Context) =>
+			const settle = (provider: ThingId, expectedToken: string, change: ProviderChange, context: Context) =>
 				self.tx(async (tx) => {
 					if ((await tx.get(rows, { provider }))?.token !== expectedToken) return false;
 					tx.update(rows, { provider }, change);
@@ -176,7 +205,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			/** A rotation that outlives this store is settled by its successor, without the caller's context. */
 			const ifStill = async (
 				host: Host<P4Principal>,
-				provider: ProviderId,
+				provider: ThingId,
 				expectedToken: string,
 				change: ProviderChange,
 			) => {
@@ -192,7 +221,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				}
 			};
 			/** Leases the selected secret, waiting for a refresh of this host (including one across reload). */
-			const lease = async (provider: ProviderId, expectedToken: string, context: Context) => {
+			const lease = async (provider: ThingId, expectedToken: string, context: Context) => {
 				const me = runtime.value.host.incarnation;
 				const until = performance.now() + WAIT_MS;
 				for (;;) {
@@ -293,7 +322,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			 * read (missing, unreadable: a restored Pi's, sealed by the old machine's vault) counts as another: a new secret
 			 * replaces it, so the login works again by itself. Whether it did.
 			 */
-			const keepKey = async (provider: ProviderId, variable: string, key: string, context: Context) => {
+			const keepKey = async (provider: ThingId, variable: string, key: string, context: Context) => {
 				const row = await read(provider, context);
 				if (row?.variable !== variable) return false;
 				const next: Credential = { type: "api_key", key };
@@ -354,7 +383,9 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				context: Ctx<P4Principal>,
 			) => {
 				const allowed = (row: ProviderRow | undefined) =>
-					mode === "create" ? row === undefined : row?.providerType === providerType;
+					mode === "create"
+						? row === undefined
+						: row?.providerType === providerType && !row.linked && row.signIn === "";
 				const refused = () =>
 					invalid(
 						"args",
@@ -397,19 +428,25 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				rows: self.queries(
 					rows,
 					{
-						map: ({ provider, providerType, method, failedAt, models, variable }) => ({
+						map: ({ provider, providerType, method, failedAt, models, variable, linked, signIn }) => ({
 							provider,
 							providerType,
 							method,
 							status: failedAt > 0 ? ("signInAgain" as const) : ("signedIn" as const),
 							models,
-							source: variable === "" ? STORED : { kind: "env" as const, variable },
+							source: linked
+								? { kind: "radius" as const }
+								: variable === ""
+									? STORED
+									: { kind: "env" as const, variable },
+							...(signIn === "" ? {} : { signIn }),
 						}),
 						// The Secrets token is never read for the many holders of a model provider.
-						reads: ["provider", "providerType", "method", "failedAt", "models", "variable"],
+						reads: ["provider", "providerType", "method", "failedAt", "models", "variable", "linked", "signIn"],
 					},
-					// The key.
 					{
+						radius: (_args: Record<string, never>) => radius,
+						// The key.
 						one: ({ provider }: { provider: ProviderId }) =>
 							query(Rows).where((row) => eq(row.provider, provider)),
 						// Index `by_variable`: the rows following a variable, by variable then provider.
@@ -420,6 +457,57 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 								.orderBy((row) => row.provider),
 					},
 				),
+				link: ({ provider }, ctx) =>
+					self.tx(async (tx) => {
+						if (await tx.get(rows, { provider })) throw invalid("args", "providers: this login already exists");
+						tx.put(rows, {
+							provider,
+							providerType: RADIUS,
+							method: "oauth",
+							linked: true,
+							token: "",
+							failedAt: NO_TIME,
+							models: null,
+							...RELEASED,
+						});
+						return null;
+					}, ctx),
+				signIn: async ({ thing: provider, token, signIn }, ctx) => {
+					const previous = await self.tx(async (tx) => {
+						const row = await tx.get(rows, { provider });
+						if (row?.signIn === "")
+							throw invalid("args", "providers: a model provider cannot own the Pi's sign-in");
+						if (!row) {
+							for await (const _ of tx.rows(rows, radius))
+								throw invalid("args", "providers: the Pi has a Radius sign-in already");
+						}
+						tx.put(rows, {
+							provider,
+							providerType: RADIUS,
+							method: "oauth",
+							token,
+							signIn,
+							failedAt: NO_TIME,
+							models: null,
+							...RELEASED,
+						});
+						return row?.token;
+					}, ctx);
+					if (previous !== undefined && previous !== token)
+						await secrets.remove({ thing: provider, token: previous }, ctx).catch(() => undefined);
+					return null;
+				},
+				signOut: async (_args, ctx) => {
+					const previous = await self.tx(async (tx) => {
+						for await (const { provider, token } of tx.rows(rows, radius)) {
+							tx.delete(rows, { provider });
+							return { thing: provider, token };
+						}
+						return undefined;
+					}, ctx);
+					if (previous !== undefined) await secrets.remove(previous, ctx);
+					return null;
+				},
 				create: (signIn, ctx) => selectSignIn("create", signIn, ctx),
 				replace: (signIn, ctx) => selectSignIn("replace", signIn, ctx),
 				remove: ({ provider }, ctx) =>
@@ -427,11 +515,11 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						tx.delete(rows, { provider });
 						return null;
 					}, ctx),
-				authorize: ({ provider }, ctx) =>
+				authorize: ({ provider, signIn }, ctx) =>
 					turns.run(provider, async () => {
 						const row = await read(provider, ctx);
 						if (row === undefined) throw invalid("args", `providers: no model provider ${provider}`);
-						if (cooling(row.failedAt)) throw needsSignIn(provider);
+						if (row.linked || row.signIn !== (signIn ?? "") || cooling(row.failedAt)) throw needsSignIn(provider);
 						const { host } = runtime.value;
 						const pi = await providerOf(row.providerType);
 						const authorization: Authorization = { needsSignIn: false };
@@ -463,12 +551,15 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						}
 						// Working again without a refresh.
 						if (row.failedAt > 0) await settle(provider, row.token, { failedAt: NO_TIME }, ctx);
+						// Sign-out or another sign-in may have won while an unexpired bearer was being read.
+						if (signIn !== undefined && (await read(provider, ctx))?.signIn !== signIn)
+							throw needsSignIn(provider);
 						return requestAuth(result);
 					}),
 				settle: ({ provider, expectedToken, change }, ctx) => settle(provider, expectedToken, change, ctx),
 				keyChanged: ({ variable, key }, ctx) =>
 					changes.run(variable, async () => {
-						const providers: ProviderId[] = [];
+						const providers: ThingId[] = [];
 						// Index `by_variable`: the variable fixed.
 						for await (const { provider } of rows.rows(
 							query(Rows).where((row) => eq(row.variable, variable)),
@@ -522,7 +613,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 /** Saves a rotation through a fresh reference that outlives an old Providers object or cancelled caller. */
 async function replaceCredential(
 	host: Host<P4Principal>,
-	row: { readonly provider: ProviderId; readonly token: string },
+	row: { readonly provider: ThingId; readonly token: string },
 	credential: Credential,
 ): Promise<void> {
 	await host.root(async (root) => {
@@ -595,7 +686,7 @@ function modelsOf(pi: Provider, credential: Credential): ModelId[] | null {
 
 /** The models of model provider `provider`'s account after rotation. A failed cut leaves the known model list alone. */
 function rotatedModels(
-	provider: ProviderId,
+	provider: ThingId,
 	pi: Provider,
 	next: Credential,
 	context: Context,
@@ -625,7 +716,7 @@ function isOAuthRefusal(error: unknown): boolean {
 }
 
 /** The error of a model provider that needs a sign-in again: a fixed text, never the provider's. */
-function needsSignIn(provider: ProviderId): PluginError {
+function needsSignIn(provider: ThingId): PluginError {
 	return new PluginError(
 		providersPlugin.id("sign-in-again"),
 		`providers: model provider ${provider} needs a sign-in again`,

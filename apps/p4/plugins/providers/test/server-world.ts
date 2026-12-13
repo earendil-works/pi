@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
 	type AuthPrompt,
+	bool,
 	type Context,
 	type Credential,
 	type Ctx,
@@ -11,18 +12,22 @@ import {
 	defineFacet,
 	type Host,
 	type KindName,
+	lit,
+	obj,
 	type P4Principal,
 	type PluginFacet,
 	type Provider,
 	type Reference,
 	type SessionId,
 	sessionOf,
+	str,
+	union,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
 	type Attempt,
-	type AttemptId,
+	AttemptId,
 	CredentialSignIn,
 	type FlowName,
 	flowOf,
@@ -37,11 +42,34 @@ import { Board } from "../../../test/things/kinds.ts";
 import type { World } from "../../../test/things/world.ts";
 import { vaultRoot, vaultWorld } from "../../../test/vault-world.ts";
 import { ModelProviderTypes } from "../contract.server.ts";
-import { ModelProviderV1, type ProviderId } from "../contract.ts";
+import { LoginSourceInfo, ModelProviderInput, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { modelProviderFlow, type SignInLabels } from "../credential-flows.ts";
 import type { ProviderSignIn } from "../own.server.ts";
+import { providersPlugin } from "../plugin.ts";
 import providersFacet from "../server.ts";
 import { own } from "./own-ids.ts";
+
+/** A test provider with the built-in kinds' member history, served the same way. */
+export function testProviderKind(name: string) {
+	return providersPlugin
+		.thing(name, {
+			implements: ModelProviderV1,
+			version: 1,
+			make: { atLeast: "editor", for: "people" },
+			ticks: {},
+			input: obj({ attempt: AttemptId }),
+		})
+		.evolve((e) =>
+			e.addState(
+				"source",
+				union([
+					obj({ kind: lit("stored") }),
+					obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
+				]),
+			),
+		)
+		.evolve((e) => e.state("source", LoginSourceInfo), { input: ModelProviderInput });
+}
 
 /** A person's principal. */
 export type Person = Extract<P4Principal, { kind: "person" }>;

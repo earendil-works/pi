@@ -11,24 +11,15 @@ import {
 } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
-import { LoginSourceInfo, ModelProviderInput, ModelProviderV1, type ProviderId } from "../contract.ts";
+import type { ProviderId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
 import { ModelProviderStore } from "../own.server.ts";
-import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
-import { holdProviderSignIn, type ProvidersServer, providersServer } from "./server-world.ts";
+import { holdProviderSignIn, type ProvidersServer, providersServer, testProviderKind } from "./server-world.ts";
 
 export const TEST_ENV = own.providerType("test-env");
 
-export const Kind = providersPlugin
-	.thing("test-env", {
-		implements: ModelProviderV1,
-		version: 1,
-		make: { atLeast: "editor", for: "people" },
-		ticks: {},
-		input: ModelProviderInput,
-	})
-	.evolve((e) => e.addState("source", LoginSourceInfo));
+export const Kind = testProviderKind("test-env");
 
 /** A provider signing in with an API key only. */
 function apiKeyProvider(): Provider {

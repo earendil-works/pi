@@ -10,7 +10,7 @@ import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
 import { modelMentionPage } from "./model-mention-web.ts";
 import { ModelPickerView } from "./model-picker.tsx";
-import { ModelProviderStatus, modelProviderSettings, SETTINGS_READ, STATUS_READ } from "./model-provider-settings.tsx";
+import { ModelProviderStatus, modelProviderSettings, SETTINGS_READ } from "./model-provider-settings.tsx";
 import { providersPlugin } from "./plugin.ts";
 import { signInMake } from "./sign-in-make.tsx";
 
@@ -31,7 +31,7 @@ export default defineFacet((_host, self) => {
 			views: [],
 			make: { component: signInMake(flowOf(Kind), name) },
 			settings: { component: modelProviderSettings(flowOf(Kind)), read: SETTINGS_READ },
-			status: { component: ModelProviderStatus, read: STATUS_READ },
+			status: { component: ModelProviderStatus, read: SETTINGS_READ },
 		});
 	}
 	self.contribute(Components, [componentOf(ModelPicker, ModelPickerView)]);

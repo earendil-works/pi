@@ -133,9 +133,9 @@ first apply; a release records none, its code changes by an upgrade).
   `.pi/mcp.json`, run as programs where the agents work, by two switches, one seeded in Pi; a session's Settings lists
   them with their status, and the entries not loaded with why; for both, a server whose tools are still coming is
   listed as connecting, and a script's call to one waits for it); `radius`
-  (the Pi's one sign-in to Radius, Settings → Radius, a pointer at a Radius account (a `pi.providers.radius` model
-  provider, signed in by browser or device code), `RadiusAccess`; the Radius machines, synced from the owner's machines
-  at Radius; Radius's MCP server, kept in Pi while signed in unless switched off; remote access, this Pi opened through
+  (the Pi's one sign-in to Radius by browser or device code, Settings → Radius, `RadiusAccess`; separate switches
+  for the linked model provider and MCP server, both using that sign-in; standalone Radius model providers sign in
+  independently; the Radius machines, synced from the owner's machines at Radius; remote access, this Pi opened through
   Radius by its owner, once switched on; the forward
   carriers of This device, its forwards kept in the plugin's store and carried on that link, and of the Radius
   machines); `ports` (port forwards: a program on a port of a machine reached at an address of its own, private to the

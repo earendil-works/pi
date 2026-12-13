@@ -1,13 +1,11 @@
-// The Radius thing's switch keeping Radius's MCP server in Pi, below its connection in its Settings part while the Pi
-// is connected: "Add Radius tools to Pi", an owner's to turn (anyone else reads it), saying what shows in Pi while
-// connected, and that deleting it there turns the switch off.
+// What the Pi adds on sign-in: the linked model provider and the MCP server. Only the owner turns either switch.
 
 import { ErrorLine, RowHeading, RowList, SwitchRow, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import type { HeldAccount, Managed } from "./account-settings.tsx";
 import { messages } from "./messages.ts";
 
-/** The tools' switch: see the file's head. `owner`: the reader is an owner. */
-export function AccountTools({
+/** The two independent switches in Global → Radius. */
+export function AccountSwitches({
 	held,
 	manage,
 	owner,
@@ -17,23 +15,34 @@ export function AccountTools({
 	readonly owner: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const checked = useWatch(manage.tools);
-	const action = useAction(held);
-	if (checked === undefined) return null;
+	const models = useWatch(manage.models);
+	const tools = useWatch(manage.tools);
+	const setModels = useAction(held);
+	const setTools = useAction(held);
+	if (models === undefined || tools === undefined) return null;
 	return (
 		<>
-			<RowHeading>{t("tools")}</RowHeading>
+			<RowHeading>{t("modelsAndTools")}</RowHeading>
 			<RowList>
 				<SwitchRow
-					checked={checked}
+					checked={models}
+					data={{ "data-radius-models": "" }}
+					description={t("modelsHint")}
+					disabled={setModels.pending}
+					label={t("modelsSwitch")}
+					onChange={owner ? (on) => setModels.run((ctx) => manage.setModels({ on }, ctx)) : undefined}
+				/>
+				<SwitchRow
+					checked={tools}
 					data={{ "data-radius-tools": "" }}
 					description={t("toolsHint")}
-					disabled={action.pending}
+					disabled={setTools.pending}
 					label={t("toolsSwitch")}
-					onChange={owner ? (next) => action.run((ctx) => manage.setTools({ on: next }, ctx)) : undefined}
+					onChange={owner ? (on) => setTools.run((ctx) => manage.setTools({ on }, ctx)) : undefined}
 				/>
 			</RowList>
-			<ErrorLine text={action.error} />
+			<ErrorLine text={setModels.error} />
+			<ErrorLine text={setTools.error} />
 		</>
 	);
 }

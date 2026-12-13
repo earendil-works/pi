@@ -1,8 +1,7 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the Radius plugin's rules. The sign-in: signing the
-// Pi in is an owner's, only a finished OAuth sign-in of a Radius account signs it in, an account by API key can't sign
-// it in, only what authorize answered as an OAuth credential is a bearer, deleting its account signs the Pi out,
-// another person's account behind it asks for a sign-in again, an old access's tokens are refused, the commands'
-// sign-in writes nothing once the object ended. A new choice ends the commands' sign-in under way. The machines: nobody makes one by hand, the
+// Pi in and turning models on or off are an owner's. Only OAuth signs the Pi in. A refresh for another principal
+// or organization asks for a sign-in again, an old access's tokens are refused, and a new choice or the object's
+// end stops the commands' sign-in. The machines: nobody makes one by hand, the
 // sync makes a machine Radius lists, deletes one removed there, follows a rename unless renamed in Pi, changes nothing
 // with the sync off, leaves another organization's machines, remembers a hand delete until an owner adds it back (only
 // a machine Radius lists), syncs at once after an enrollment, a removal and the switch turned on, keeps what it knows
@@ -52,39 +51,31 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "only an owner signs the Pi in",
 	},
 	{
-		rule: "only a finished OAuth sign-in of a Radius account signs the Pi in",
-		file: `${R}/account-sign-in.ts`,
-		find: "shown.method !== OAUTH",
-		replace: "false",
+		rule: "the Global Radius flow offers no API key",
+		file: `${R}/server.ts`,
+		find: 'methods: [{ method: "oauth",',
+		replace: 'methods: [{ method: "api_key", label: messages.message("signIn") }, { method: "oauth",',
 		tests: SERVER,
-		fails: "no account made",
+		fails: "Global Radius offers only OAuth",
 	},
 	{
-		rule: "a Radius account by API key can't sign the Pi in",
-		file: `${R}/account-sign-in.ts`,
-		find: 'if (answered.kind === "apiKey") {\n\t\t\t\tthrow invalid(',
-		replace: "if (false) {\n\t\t\t\tthrow invalid(",
-		tests: SERVER,
-		fails: "an account by API key is refused",
-	},
-	{
-		rule: "only what authorize answered as an OAuth credential is a bearer",
-		file: `${R}/account-sign-in.ts`,
-		find: 'if (answered.source !== OAUTH_SOURCE) return { kind: "apiKey" };',
+		rule: "only the owner turns the models switch",
+		file: `${R}/account.ts`,
+		find: "await owner(MODELS_OWNER_ONLY, ctx);",
 		replace: "",
-		tests: SERVER,
-		fails: "did not pass",
+		tests: [`${R}/test/provider-sync.test.ts`],
+		fails: "the models switch is an owner's",
 	},
 	{
-		rule: "deleting the sign-in's account signs the Pi out",
+		rule: "sign-out supersedes a pending identity check",
 		file: `${R}/account-sign-in.ts`,
-		find: "await this.#clear(pointer.signIn, context);",
-		replace: "",
+		find: "if (!this.holds(claim)) {",
+		replace: "if (false) {",
 		tests: SERVER,
-		fails: "signed out once the account went",
+		fails: "a late sign-in cannot undo sign-out",
 	},
 	{
-		rule: "another person's account behind the sign-in asks for a sign-in again",
+		rule: "another identity on refresh asks for a sign-in again",
 		file: `${R}/account-sign-in.ts`,
 		find: "if (who.principal === pointer.principal && who.organization === pointer.organization) {",
 		replace: "if (true) {",
@@ -110,8 +101,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a new choice ends the commands' sign-in under way",
 		file: `${R}/account-sign-in.ts`,
-		find: "signInWith: async ({ person, provider }, ctx) => {\n\t\t\t\tcommand.stop();",
-		replace: "signInWith: async ({ person, provider }, ctx) => {",
+		find: "signIn: async ({ person, attempt }, ctx) => {\n\t\t\t\t\tcommand.stop();",
+		replace: "signIn: async ({ person, attempt }, ctx) => {",
 		tests: SERVER,
 		fails: "the commands' sign-in ended",
 	},

@@ -4,11 +4,61 @@
 // The model providers' store, one provider's account models and the computation of which model providers reach some
 // agents are the plugin's own (`own.server.ts`).
 
-import type { Ctx, JsonValue, KindName, P4Principal, Provider, TableItem } from "@earendil-works/p4/v1";
-import type { ModelId, ProviderId, ProviderTypeId } from "./contract.ts";
+import {
+	type Context,
+	type Ctx,
+	type JsonValue,
+	type KindName,
+	method,
+	nul,
+	obj,
+	oneOf,
+	type P4Principal,
+	type PluginName,
+	type Provider,
+	str,
+	type TableItem,
+	ThingId,
+	union,
+} from "@earendil-works/p4/v1";
+import { type ModelId, type ProviderId, type ProviderTypeId, RequestAuth } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
 
 export { listOffers } from "./list-offers.ts";
+
+/**
+ * The Radius plugin's credential in Secrets under its own thing, refreshed like a standalone model provider's.
+ * The plugin serializes its choices and gives each a fresh `signIn`: only that choice's authorization is answered.
+ * Server code only, after the owner's check. `current` never carries a token.
+ */
+export const RadiusCredentials = providersPlugin.local("radius-credentials", {
+	version: 1,
+	params: {},
+	members: {
+		current: union([obj({ signIn: str(), status: oneOf("signedIn", "signInAgain") }), nul()]),
+		/** Selects the opaque Secrets token the Radius plugin saved after verifying the owner's OAuth identity. */
+		signIn: method(obj({ thing: ThingId, token: str({ min: 1 }), signIn: str({ min: 1 }) })),
+		signOut: method(obj({})),
+		authorize: method(obj({ signIn: str({ min: 1 }) }), RequestAuth),
+	},
+});
+
+/**
+ * What the Radius plugin contributes for the model provider it links to its sign-in. Only `maker` makes one;
+ * `authorize` gives the verified sign-in's request auth, and `gone` hears of a deletion before the link is cleared.
+ */
+export type RadiusProviderAccessValue = {
+	readonly maker: PluginName;
+	readonly status: "signedIn" | "signInAgain";
+	authorize(context: Context): Promise<RequestAuth>;
+	gone(provider: ProviderId, ctx: Ctx<P4Principal>): Promise<void>;
+};
+
+/** The one Radius plugin's model access; absent without that plugin. */
+export const RadiusProviderAccess = providersPlugin.registry<
+	RadiusProviderAccessValue,
+	RadiusProviderAccessValue | undefined
+>("radius-provider-access", { version: 1 });
 
 /**
  * A pi-ai provider the built-in kinds sign in, refresh and list models with: its id (`providerType`), its name, and

@@ -193,7 +193,7 @@ The contracts' names now (each described in its section):
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
-| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `SignInMethod` | `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `ModelProviderType`, `ModelProviderTypes` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `useModelNotice`, `useSessionModels` |
+| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `SignInMethod` | `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `ModelProviderType`, `ModelProviderTypes`, `RadiusCredentials`, `RadiusProviderAccess`, `RadiusProviderAccessValue` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `useModelNotice`, `useSessionModels` |
 | radius | `AccountMachine`, `AccountState`, `InPi`, `ListedMachine`, `MachineFacts`, `MachineListing`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusSetup` |
 | secrets | `FileVaultKind`, `messages`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `secretError`, `Secrets`, `VaultBackend`, `VaultBackends`, `withSecret` |  |  |
 | shell-env |  | `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
@@ -1890,7 +1890,7 @@ answered for nobody. A delete meanwhile waits for the kind's `deleted` hook. Rei
 | Interface | Kinds | What each kind supplies |
 |---|---|---|
 | `pi.environments.machine` | `pi.environments.this-device`, `pi.ssh.host` (the ssh plugin), `pi.radius.machine` (the Radius plugin) | server: its `MachineHosts` connector; worker: its execution environment (`MachineEnvs`); page: title, icon, Settings, Make (none for a Radius machine: the sync makes them) ([ERNDL-1261 p4: environments reimplemented](https://linear.app/earendil/issue/ERNDL-1261)) |
-| `pi.providers.model-provider` | one per pi-ai built-in provider (`pi.providers.<id>`, `BUILT_IN_MODEL_PROVIDERS`; `pi.providers.radius` is also the Radius account the Pi's sign-in to Radius points at, section 15), a compatible endpoint (ERNDL-1330, planned) | server: its sign-in flow (`CredentialFlows`) and its models' definitions (`ModelDefinitions`); worker: the provider's request code (`ModelProviderCode`); page: the sign-in form as Make, Settings ([ERNDL-1260 p4: providers reimplemented](https://linear.app/earendil/issue/ERNDL-1260)) |
+| `pi.providers.model-provider` | one per pi-ai built-in provider (`pi.providers.<id>`, `BUILT_IN_MODEL_PROVIDERS`; `pi.providers.radius` can also inherit the Pi's sign-in to Radius, section 15), a compatible endpoint (ERNDL-1330, planned) | server: its sign-in flow (`CredentialFlows`) and its models' definitions (`ModelDefinitions`); worker: the provider's request code (`ModelProviderCode`); page: the sign-in form as Make, Settings ([ERNDL-1260 p4: providers reimplemented](https://linear.app/earendil/issue/ERNDL-1260)) |
 | `pi.secrets.vault` | `pi.secrets.file`, its one thing fixed in Pi | server: its built-in file key custody ([ERNDL-1282 p4: The vault](https://linear.app/earendil/issue/ERNDL-1282)) |
 
 `VaultV1` identifies the built-in key-custodian role so Things can record `pi.secrets.file`; it is not
@@ -1909,7 +1909,10 @@ kind's flow replaces the credential); Use at Viewer (agents use a login that com
 `{ kind: "stored" }`, or `{ kind: "env", variable, followed }` for a login whose API key follows environment variable
 `variable` of the login shell, `followed` false while its changes are not picked up: the shell environment plugin's
 watch failed twice, until that plugin's object starts again, a reload or the server's start), made with the maker's own
-finished sign-in (section 15). Server code hands a finished sign-in with a source (`CredentialSignIns.hold({ flow,
+finished sign-in (section 15). Version 3 adds the source `{ kind: "radius" }` to `LoginSourceInfo`.
+Only the Radius plugin can make this link, only on `pi.providers.radius`, with `{ source: "radius" }` instead of
+`{ attempt }`. The credential belongs to Global Radius; `signInAgain` on the provider is refused.
+Server code hands a finished sign-in with a source (`CredentialSignIns.hold({ flow,
 credential, source })`, `LoginSource`: `stored` or `{ kind: "env", variable }`, a variable never empty (the store's column for a key used as stored): the login
 import's keys from a variable of the login shell); a sign-in again makes it `stored`. The providers plugin follows the
 variables of its logins itself, from each login's commit on (a login removed or signed in again stops it when it was
@@ -1926,7 +1929,7 @@ section 14) and given to the provider before the harness configures a conversati
 `pi__providers__model_provider` namespace's `models` tool; and `ready` (the session's models complete and the models in
 use defined).
 
-**External sign-ins** (`pi.auth`). MCP and Providers contribute flows and own their grants. Auth keeps pending
+**External sign-ins** (`pi.auth`). MCP, Providers and Radius contribute flows and own their grants. Auth keeps pending
 attempts and unadopted credentials in memory; it does not make Things or grant access to Pi. A kind's sign-in is its
 flow in `CredentialFlows` (`/v1/server/auth`; named as the kind, `flowOf`): `{ flow, methods, failures?,
 run(interaction, { method, thing, browserOrigin? }, ctx) }`, its methods each with a label (a browser login,
@@ -4216,51 +4219,36 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
 - **Agents never get the stored value:** a worker cannot hold `Secrets`. Provider server code resolves the credential
   only to construct request-scoped authorization; no stored credential, token, ciphertext or key reaches a
   page, worker store, tool result, prompt, transcript or model context.
-- **The Pi's sign-in to Radius** (the Radius plugin, ERNDL-721): one per Pi, the owner's, shown by the Radius thing
-  seeded in Pi as Settings → Radius (`pi.radius.account`, version 4, fixed there; Manage an Admin's; signing in,
-  picking an account and signing out an owner's). It is a pointer, never a credential: which Radius account the Pi is
-  signed in with, a `pi.providers.radius` model provider (pi-ai's Radius flow by browser or device code; the providers
-  plugin stores and refreshes its credential), the gateway it signed in through, and who it is at Radius (principal
-  id, organization id and name, the person's name), read with `/v1/context` when it is set (`account`,
-  `AccountState`: signed out with the account it was last signed in with, signed in, or to sign in again and why,
-  `SignInAgainWhy`: its session ended, it signs in to another Radius account or by an API key now, or Radius changed
-  for this Pi, another gateway). Which gateway this Pi uses is one rule of the base's, `radiusGateway` (`/v1/server`:
-  `P4_RADIUS_GATEWAY`'s origin when set, `https:` or a loopback `http:`, else Radius's own), which also gives pi-ai's
-  Radius provider its gateway. An owner signs in with a finished OAuth sign-in of that flow (`signIn { attempt }`: the
-  plugin makes the account, named "Radius", in their name; Settings → Radius and Home's Radius card draw Auth's
-  `SignInForm` with `methods: ["oauth"]`, one component for both) or with an OAuth Radius account in Pi they manage
-  (`signInWith { provider }`, offered as "Use the Radius account “<name>”", the one last signed in with first, named
-  by its name in Pi only: someone with Manage may have signed it in again since, so whom it signs in as is read when
-  it is used, and Settings shows it then); an account by API key can't sign it in. `signOut` clears the pointer: the account
-  stays (its models keep working; deleting it is the providers' Delete) and is offered first at the next sign-in, and
-  deleting the account signs the Pi out. Every choice (a sign-in, a sign-out, the commands' sign-in) takes a generation as it starts and commits only while no later choice came, so a slow one (a command's sign-in
-  approved after `radius-logout`) never overwrites a newer one. Server
-  code uses the sign-in through `RadiusAccess` (`/v1/server/radius`, section 19): its bearer is the account's request
-  auth (`authorize`, called as the server, one call for every caller asking meanwhile), answered only when what
-  `authorize` answered is an OAuth credential's (pi-ai's `source`, `"OAuth"`: the method read before the call may
-  change meanwhile) and only once verified: a bearer other than the last verified one (only its hash is kept) is
-  checked with `/v1/context` against the pinned principal first, so another person's account behind it (signed in
-  again by someone else with Manage) or an account by API key now asks the owner to sign in again before its bearer
-  goes anywhere. A sign-in made through another gateway than the one this Pi uses now asks for it the same way (it
-  follows the configuration); only a fresh sign-in is offered then, never the account as it is (made under the other
-  gateway). The access names the verified principal, which remote access uses (below). A non-default gateway's
-  account lists no models until pi-ai's live catalogs reach p4 ([ERNDL-1730 Live model
-  catalogs](https://linear.app/earendil/issue/ERNDL-1730)): its models come from the gateway's own catalog, which p4
-  doesn't read yet. A Radius credential names the gateway that issued it (pi-ai's Radius flow records it, and its
-  refresh, request auth and catalog refresh refuse another gateway's before sending anything), so when an operator
-  changes `P4_RADIUS_GATEWAY` a Radius account made under the other gateway says to sign in again (the providers
-  store takes pi-ai's OAuth refusal outside a refresh as a failed refresh: sign in again, refused at once for a
-  while), and signing the Pi in with it is refused the same way; a credential made before pi-ai recorded the gateway
-  carries none and is not bound. The commands `radius-status`, `radius-login` (the same Radius flow by device code
-  on the server, its credential held for the owner, `CredentialSignIns.hold`, then signed in, its claim checked before
-  the credential is held and before an account is made; what the gateway answers a failed one is never shown or
-  logged; the server's stop ends it quietly) and `radius-logout` (signs out, ending a command's sign-in under way) are
-  `ServerCommands`; a sign-in on the page ends a command's sign-in under way too. Nothing of the version before moves
-  (p4 is unreleased; its stores start fresh at the first release): its own device-code sign-in is dropped, and an
-  owner signed in with it signs in to Radius again once; a Radius model provider it kept (`pi.radius.model-provider`,
-  a kind gone with it) stays as an unavailable row until deleted, as any uninstalled kind's thing (§7). While the
-  switch "Add Radius tools to Pi" in Settings → Radius is on (it is until an owner turns it off), the
-  plugin keeps exactly one MCP server in Pi (the mcp plugin's kind), named "radius", made by the plugin at the
+- **The Pi's sign-in to Radius** (the Radius plugin): the one fixed thing in Global (`pi.radius.account`, version 5,
+  Settings → Radius) owns the credential. Manage is an Admin's; only an owner signs in, signs out or changes a switch.
+  Settings and Home use the same `SignInForm` for pi-ai's Radius login (OAuth only, browser or device code).
+  Its Auth flow is named `pi.radius.account`, not `pi.providers.radius`, so Home never resumes or adopts an
+  attempt meant for a standalone provider. The owner hands the finished attempt to `signIn`. The plugin checks
+  the gateway and reads the principal, organization and name at `/v1/context` before selecting the credential.
+  `saveSignInCredential` stores it in Secrets under the fixed thing,
+  not a model provider. `RadiusCredentials` (`/v1/server/providers`) handles selection and refresh through the same
+  pi-ai code and refresh lease as a standalone provider. It works even with no model provider. Each choice takes a
+  generation so a late approval cannot overwrite a newer choice. Each selected sign-in gets a fresh id: its identity
+  and credential must name the same sign-in. `signOut` drops the global credential, not the switches or any standalone
+  provider. No existing model provider becomes the global sign-in: the owner signs in once after the change.
+  Server code uses `RadiusAccess` (`/v1/server/radius`, section 19). Concurrent callers share one request for a fresh
+  bearer. Each new bearer (compared by hash) must match both the principal and organization at `/v1/context` before
+  use. A changed identity, an ended session or another gateway asks for a fresh sign-in (`account`, `AccountState`,
+  `SignInAgainWhy`). The plugin and pi-ai share `radiusGateway` (`/v1/server`: `P4_RADIUS_GATEWAY`'s origin, `https:`
+  or a loopback `http:`, else Radius's own). A credential is bound to the gateway that issued it: pi-ai refuses a
+  different one before request auth, credential refresh or catalog refresh. A non-default gateway lists no models
+  until [ERNDL-1730 Live model catalogs](https://linear.app/earendil/issue/ERNDL-1730).
+  The owner's commands are `radius-status`, `radius-login` (the same pi-ai OAuth flow by device code, held with
+  `CredentialSignIns.hold`) and `radius-logout`. Signing in on the page or signing out ends a pending command sign-in.
+- **Add Radius models to Pi** (`models`, `setModels`, on by default) keeps one linked `pi.providers.radius` model
+  provider named "Radius models", made by the plugin in Global at sign-in with key `pi.radius.models`. Its source
+  is `{ kind: "radius" }`. It owns no secret and asks the global sign-in for request auth. Its Settings shows the
+  link instead of Sign in again. It can be moved and shared as usual. While signed out it stays but offers no
+  models or auth. Turning the switch off removes only this provider; deleting it by hand turns the switch off.
+  Turning it back on recreates it with the same id, so saved model choices work again. A standalone provider
+  made through + New → Model provider → Radius signs in with its own OAuth or API key and is independent of the switch.
+- **Add Radius tools to Pi** (`tools`, `setTools`, on by default) keeps one MCP server in Pi (the mcp plugin's
+  kind), named "radius", made by the plugin at the
   gateway's `/mcp` with the key `pi.radius.mcp` (the kind is the mcp plugin's, so the key names the plugin), signed in
   through the plugin's sign-in source (`McpSignInSources`, `/v1/server/mcp`: the Pi's sign-in to Radius, its token
   fresh at each request, for that address only; only the source's maker makes such a server, and nobody changes its
@@ -4954,6 +4942,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server | `pi.server-commands`, `pi.link-opened`, `pi.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps; `p4 apply` and the owner's `pi.control.plugins` (section 21) call the base's one apply path | kept |
 | server | `SignedOutPageScripts` (`pi.signed-out-page-scripts`) | plain script a page with no sign-in runs (`SignedOutPageScript`, run as section 10 says: the host bridge's tells the page's host, ERNDL-1474) (new) | |
 | server | `ForwardCarriers` (`pi.ports.carriers`, `/v1/server/ports`; its name and the plugin's, `pi.ports`, Mario's to confirm) | a machine kind's forward carrier, by kind (`{ kind, follow, read, open, setPublic, close }`: a machine's forwards, followed or read now, and whether it can forward; opening a port, one forward per port, making one public or private, closing it), read by the ports plugin; the Radius plugin contributes This device's and the Radius machine's; a kind contributed twice is reported, the first in plugin order kept; a machine kind with none (an SSH host) can't forward (ERNDL-1623) | |
+| server | `RadiusProviderAccess` (`pi.providers.radius-provider-access`, `/v1/server/providers`) | the Radius plugin's contribution for a linked provider (`RadiusProviderAccessValue`: maker, status, authorization and deletion callback); absent without the plugin | |
 | server | `RadiusAccess` (`pi.radius.access`, `/v1/server/radius`, version 2) | the owner's sign-in to Radius for server code (`RadiusAccessValue`: gateway, the verified principal, organization, a fresh bearer of its Radius account, never another principal's), served and contributed by the Radius plugin (`pi.radius`, section 15; a real-Radius test leaves it out and loads `test/plugins/radius-access`, which serves it in its place); the first contribution by plugin name | |
 | server, page | `Translations` | the plugin's messages in every language | kept |
 | page | `thingPage` (views, settings, status, make), `personView`, `groupView` | a kind's views and parts; views of persons and groups (the things plugin's `pi.things.person` and `pi.things.group`, section 10) | replace `ThingParts`, `Views` |
@@ -6172,24 +6161,19 @@ own app has none, nor has the app drawing the page). First, for Pi's owner (anyo
 plugin's `RadiusSetup` (`/v1/web/radius`), signing this Pi in to Radius one step at a time over the Radius thing in
 Pi (section 15, "The Pi's sign-in to Radius"), each step a card headed "Radius" with at most one line of words and its
 buttons: signed out, one line of what it brings (this Pi from anywhere, Radius models, the owner's machines, backups),
-the ways to sign in Settings → Radius
-draws too (one component: "Use the Radius account “<name>”" for each OAuth Radius account in Pi the owner manages, the
-one last signed in with first, Sign in to Radius the press of Auth's `SignInForm` of
-a Radius account, OAuth only, shown in place, its finished sign-in signing in at once), and Not now, which puts the step off to one
+the same OAuth `SignInForm` as Settings → Radius, and Not now, which puts the step off to one
 line on this device (the browser's storage) that opens it again; signed in with remote access off, who it is and Turn
 on remote access, an explicit choice (Not now the same way); signed in with remote access on,
-one line with the Pi's page at Radius ("Open in Radius", or its status meanwhile); to sign in again, it says why with
-its way out (its session ended: the account's Settings, where it signs in again; another Radius account: a fresh
-sign-in, the account as it is now, Settings → Radius; an API key, or Radius changed for this Pi: a fresh sign-in and
-Settings → Radius). Without the Radius plugin a
+one line with the Pi's page at Radius ("Open in Radius", or its status meanwhile); to sign in again, it says why and
+offers the sign-in form and Settings → Radius. Without the Radius plugin a
 static About Radius card shows under the tiles instead. Then, while no model provider reaches a new session in Pi
 (`SessionModels` of a new session's agents at Pi complete and listing none: the card reads that list, never a provider's
 models, which the picker's hooks follow), the sessions plugin's `FirstLogin` at Pi (section 20): a reader whose `makes`
 in Pi offers a model provider kind gets "Models", "Sign in to a model provider to start a session." and a card per way
 in, one line and a button each (Sign in, which opens `AddThing` over `ModelProviderV1` in Pi; the login import's
 "Import logins"); Home keeps every card to a short heading, at most one line of words and its buttons; anyone else present in Pi (a reader inert there, a guest below,
-gets no card) a line that the owner signs in; it goes once a provider reaches the reader (once signed in to Radius,
-the Radius account does), and the owner's restore of a new Pi (the backup plugin's `RestoreBackup`). Not yet: the app and plugin
+gets no card) a line that the owner signs in; it goes once a provider reaches the reader (such as the linked Radius
+provider), and the owner's restore of a new Pi (the backup plugin's `RestoreBackup`). Not yet: the app and plugin
 builder, tiles for providers, people and groups, a tour of the tiles.
 
 Start in (section 16) redirects only a page load that starts at `/`; navigating to `/` inside the page (the

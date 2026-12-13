@@ -1,5 +1,5 @@
 // One thing the Radius plugin keeps in Pi while the Pi is signed in to Radius (`keepOne`): Radius's MCP server
-// (`mcp-sync.ts`) is kept so. While signed in and its switch is on (it is until an owner turns it off), exactly one
+// (`mcp-sync.ts`) and linked model provider (`provider-sync.ts`). While signed in and its switch is on, exactly one
 // such thing made by the plugin lives in Pi: made at a sign-in, when the switch is turned on, and at the start when it
 // is missing. Turned off, the plugin deletes the one it made; on again, it makes one again. Deleted by hand, it is
 // remembered by turning the switch off, so it isn't made again; each pass checks the thing it names is still there (a

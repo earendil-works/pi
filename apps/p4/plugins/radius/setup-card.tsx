@@ -1,13 +1,6 @@
-// Home's Radius card (`RadiusSetup`'s component, `contract.web.ts`): the owner's guided sign-in of this Pi to Radius,
-// one step at a time, over the Radius thing in Pi, each step a card headed "Radius" with at most one line of words and
-// its buttons. Signed out: what signing in brings, in one line, then the ways to sign in Settings → Radius draws too
-// (`sign-in-parts.tsx`: "Use the Radius account “<name>”", Sign in to Radius with the shared sign-in form); Not now
-// puts it off on this device to one line, which opens it again. Signed in with remote access off: who it is, and Turn
-// on remote access, an explicit choice (Not now puts it off the same way). Signed in with remote access on: one line
-// with the Pi's page at Radius (or its status meanwhile). To sign in again, it says why: its session ended, with the
-// row opening the Radius account, where it signs in again; otherwise with a fresh sign-in (and, when the account signs
-// in to another Radius account now, using it as it is now; never after Radius changed for this Pi) and Settings →
-// Radius. For Pi's owner only: anyone else gets nothing. Elanor's parts and tokens, one column at both widths.
+// Home's Radius card for the owner: sign this Pi in, then offer remote access, then show its page at Radius.
+// Each step can wait until later on this device. A sign-in that needs renewing says why and offers the same
+// sign-in form as Global → Radius.
 
 import { Button, ButtonLink, Card, Heading, Link, Notice, Stack, Text } from "@earendil-works/elanor-react";
 import { type IdOf, idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -32,7 +25,7 @@ import { messages } from "./messages.ts";
 import { SETTINGS } from "./own.ts";
 import styles from "./setup.module.css";
 import { useLater } from "./setup-later.ts";
-import { FreshSignIn, OpenAccountRow, SignInChoices } from "./sign-in-parts.tsx";
+import { RadiusSignIn } from "./sign-in-parts.tsx";
 
 /** The card, for Pi's owner; nothing for anyone else or while Pi loads. */
 export function RadiusSetupCard() {
@@ -83,10 +76,10 @@ function Steps({ pi, thing }: { readonly pi: WorkspaceId; readonly thing: IdOf<t
 			return signInLater ? (
 				<Later onOpen={() => setSignInLater(false)} step="sign-in-later" />
 			) : (
-				<SignIn held={held} last={account.last} manage={manage} onLater={() => setSignInLater(true)} pi={pi} />
+				<SignIn held={held} manage={manage} onLater={() => setSignInLater(true)} />
 			);
 		case "signInAgain":
-			return <SignInAgain account={account} held={held} manage={manage} pi={pi} settings={settings} />;
+			return <SignInAgain account={account} held={held} manage={manage} settings={settings} />;
 		case "signedIn":
 			if (!remote) {
 				return remoteLater ? (
@@ -126,26 +119,21 @@ function StepCard({
 	);
 }
 
-/** Signed out: what signing in brings, in one line, the ways to sign in, and Not now beside Sign in to Radius. */
+/** What signing in brings, and Not now beside Sign in to Radius. */
 function SignIn({
 	held,
 	manage,
-	pi,
-	last,
 	onLater,
 }: {
 	readonly held: HeldAccount;
 	readonly manage: Managed;
-	readonly pi: WorkspaceId;
-	readonly last: Extract<AccountState, { readonly status: "signedOut" }>["last"];
 	readonly onLater: () => void;
 }) {
 	const { t } = useMessages(messages);
 	return (
 		<StepCard step="sign-in" text={t("setupWhy")} title={t("setupTitle")}>
-			<SignInChoices
+			<RadiusSignIn
 				held={held}
-				last={last}
 				manage={manage}
 				press="button"
 				secondary={
@@ -153,7 +141,6 @@ function SignIn({
 						{t("notNow")}
 					</Button>
 				}
-				workspace={pi}
 			/>
 		</StepCard>
 	);
@@ -231,59 +218,29 @@ function Reachable({ status, settings }: { readonly status: RemoteStatus; readon
 	);
 }
 
-/**
- * To sign in again: says why; its session ended, the row opening the Radius account, where it signs in again;
- * otherwise a fresh sign-in (with the account as it is now, when it signs in to another Radius account) and Settings →
- * Radius.
- */
+/** Renew the Pi's sign-in here, or open its settings. */
 function SignInAgain({
 	account,
 	held,
 	manage,
-	pi,
 	settings,
 }: {
 	readonly account: Extract<AccountState, { readonly status: "signInAgain" }>;
 	readonly held: HeldAccount;
 	readonly manage: Managed;
-	readonly pi: WorkspaceId;
-	/** The link to Settings → Radius. */
 	readonly settings: string;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction(held);
-	const { why } = account;
-	const asNow = (
-		<ActionRow
-			data={{ "data-radius-use-as-now": "" }}
-			disabled={action.pending}
-			key="as-now"
-			label={t("useAsNow")}
-			onChoose={() => action.run((ctx) => manage.signInWith({ provider: account.provider }, ctx))}
-		/>
-	);
-	const toSettings = (
-		<ActionRow data={{ "data-radius-open-settings": "" }} href={settings} key="settings" label={t("openSettings")} />
-	);
 	return (
-		<StepCard step={`sign-in-again-${why}`} title={t("setupTitle")}>
+		<StepCard step={`sign-in-again-${account.why}`} title={t("setupTitle")}>
 			<Notice.Root live={false} semantic="warning">
 				<Notice.Icon />
-				<Notice.Title>{t(why)}</Notice.Title>
+				<Notice.Title>{t(account.why)}</Notice.Title>
 			</Notice.Root>
-			{why === "sessionEnded" ? (
-				<RowList>
-					<OpenAccountRow provider={account.provider} workspace={pi} />
-				</RowList>
-			) : (
-				<FreshSignIn
-					action={action}
-					manage={manage}
-					press="button"
-					// The account as it is now only for another Radius account behind it (as Settings → Radius).
-					rows={why === "otherAccount" ? [asNow, toSettings] : [toSettings]}
-				/>
-			)}
+			<RadiusSignIn held={held} manage={manage} press="button" />
+			<RowList>
+				<ActionRow data={{ "data-radius-open-settings": "" }} href={settings} label={t("openSettings")} />
+			</RowList>
 		</StepCard>
 	);
 }

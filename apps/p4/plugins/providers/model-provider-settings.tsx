@@ -3,10 +3,13 @@
 // sheet, its finished attempt handed to `signInAgain`; and its status line under the name (`modelProviderStatus`:
 // "Signed in · subscription", "Signed in · From environment variable OPENAI_API_KEY", with "· changes aren't picked up
 // until Pi restarts" while the server can't follow that variable, or that it needs signing in again). Readers without
-// Manage, and every reader where the part is shown read-only, see the same without Sign in again.
+// Manage, and every reader where the part is shown read-only, see the same without Sign in again. A linked Radius
+// provider sends the reader to Global → Radius instead if they can open it.
 
 import { Search, Stack, Text } from "@earendil-works/elanor-react";
+import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { FlowName } from "@earendil-works/p4/v1/auth";
+import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import {
 	ActionRow,
 	ErrorLine,
@@ -15,8 +18,11 @@ import {
 	SheetFrame,
 	type ThingSettingsProps,
 	useAction,
+	useLinks,
 	useMessages,
 	useSheet,
+	useThings,
+	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
@@ -36,11 +42,8 @@ const SIGN_IN_SHEET = "sign-in-again";
 /** The models' list's sheet. */
 const MODELS_SHEET = "models";
 
-/** What the Settings part reads of a model provider: its plain `info`. */
-export const SETTINGS_READ = ["info"] as const;
-
-/** What the status line reads of a model provider: its plain `info` and where its sign-in comes from. */
-export const STATUS_READ = ["info", "source"] as const;
+/** Settings and status both show the provider's models or sign-in status and where its sign-in comes from. */
+export const SETTINGS_READ = ["info", "source"] as const;
 
 /** The Settings part of the model provider kind whose flow is `flow` (its kind's name). */
 export function modelProviderSettings(
@@ -56,13 +59,21 @@ export function modelProviderSettings(
  * holds may be any long-lived token; and that its changes aren't picked up while the server doesn't follow it), or
  * that it needs signing in again.
  */
-export function ModelProviderStatus({ held }: ThingSettingsProps<BuiltInModelProvider, typeof STATUS_READ>) {
+export function ModelProviderStatus({ held }: ThingSettingsProps<BuiltInModelProvider, typeof SETTINGS_READ>) {
 	const { t } = useMessages(messages);
 	const { info, source } = held.data;
-	const how =
-		source.kind === "env"
-			? t(source.followed ? "fromVariable" : "fromVariableNotFollowed", source.variable)
-			: t(info.method === "oauth" ? "methodSubscription" : "methodApiKey");
+	let status: string;
+	if (source.kind === "radius") {
+		status = t(info.status === "signedIn" ? "linkedRadiusStatus" : "linkedRadiusNeedsSignIn");
+	} else if (info.status === "signInAgain") {
+		status = t("signInAgain");
+	} else {
+		const how =
+			source.kind === "env"
+				? t(source.followed ? "fromVariable" : "fromVariableNotFollowed", source.variable)
+				: t(info.method === "oauth" ? "methodSubscription" : "methodApiKey");
+		status = t("signedInHow", how);
+	}
 	return (
 		<Text
 			data-providers-followed={source.kind === "env" ? String(source.followed) : undefined}
@@ -70,7 +81,7 @@ export function ModelProviderStatus({ held }: ThingSettingsProps<BuiltInModelPro
 			data-providers-status={info.status}
 		>
 			<span className={styles.dot} data-ok={info.status === "signedIn" ? "" : undefined} />
-			{info.status === "signedIn" ? t("signedInHow", how) : t(info.status)}
+			{status}
 		</Text>
 	);
 }
@@ -86,10 +97,10 @@ function ModelProviderSettings({
 	readonly readOnly: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const { info } = held.data;
+	const { info, source } = held.data;
 	const sheet = useSheet();
 	const action = useAction(held);
-	const again = readOnly ? undefined : held.can.manage?.signInAgain;
+	const again = readOnly || source.kind === "radius" ? undefined : held.can.manage?.signInAgain;
 	return (
 		<Stack data-providers-settings gap="xxSmall">
 			<RowList>
@@ -99,6 +110,7 @@ function ModelProviderSettings({
 					onChoose={() => sheet.open(MODELS_SHEET)}
 					value={String(info.models.length)}
 				/>
+				{source.kind === "radius" ? <GlobalRadius /> : null}
 				{again === undefined ? null : (
 					<ActionRow
 						data={{ "data-providers-sign-in-again": "" }}
@@ -127,6 +139,28 @@ function ModelProviderSettings({
 			) : null}
 			<ErrorLine text={action.error} />
 		</Stack>
+	);
+}
+
+/** A provider may be inherited where the reader isn't even present in Global. */
+function GlobalRadius() {
+	const hold = useWorkspace(PI_WORKSPACE, ["info"]);
+	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
+	return info?.present === true ? <OpenRadius pi={info.workspace} /> : null;
+}
+
+/** The list includes the one Radius account only for readers let in on it. */
+function OpenRadius({ pi }: { readonly pi: WorkspaceId }) {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	const accounts = useThings(pi, { kind: RadiusAccount });
+	const account = accounts.kind === "ready" ? accounts.rows[0] : undefined;
+	return account === undefined ? null : (
+		<ValueRow
+			data={{ "data-providers-open-radius": "" }}
+			label={t("openRadius")}
+			href={links.href({ kind: "thing", workspace: pi, thing: account.thing }, { kind: "settings" })}
+		/>
 	);
 }
 

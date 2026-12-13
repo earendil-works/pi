@@ -39,7 +39,7 @@ import { RecordWrites, THINGS_STORE } from "../../../test/things/faults.ts";
 import { world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
 import { fileVaultKeyPath, gateKeyRead } from "../../../test/vault-key.ts";
-import { LoginSourceInfo, ModelProviderInput, ModelProviderV1, ProviderId, ProviderTypeId } from "../contract.ts";
+import { ModelProviderV1, ProviderId, ProviderTypeId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
 import { RowsV1 } from "../model-provider-store.ts";
 import { ModelProviderStore } from "../own.server.ts";
@@ -52,21 +52,14 @@ import {
 	providersServer,
 	providersServerIn,
 	storedProvider,
+	testProviderKind,
 } from "./server-world.ts";
 import { workerWorld } from "./worker-world.ts";
 
 /** The secrets plugin's records' owner on the things store: its name. */
 const SECRETS_OWNER = ids.plugin("pi.secrets");
 
-const Kind = providersPlugin
-	.thing("test-oauth", {
-		implements: ModelProviderV1,
-		version: 1,
-		make: { atLeast: "editor", for: "people" },
-		ticks: {},
-		input: ModelProviderInput,
-	})
-	.evolve((e) => e.addState("source", LoginSourceInfo));
+const Kind = testProviderKind("test-oauth");
 
 const EXPIRED = { type: "oauth", access: "old-access", refresh: "faux-refresh-old", expires: 1 } as const;
 const WINNER = "faux-new-sign-in";
