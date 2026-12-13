@@ -66,6 +66,16 @@ describe("a written path", () => {
 		);
 	});
 
+	it("names nothing for a file the machine answers past what a mention carries", async () => {
+		// Astra A and B, round 2: a short link's 4,511-character target became an invalid subject.
+		const long = `C:\\${"projects\\".repeat(500)}file.txt`;
+		const held = {
+			home: async () => "C:\\" as FolderPath,
+			info: async () => ({ name: "file.txt", path: long, kind: "file", size: 1, modified: 0 }) as FileEntry,
+		};
+		assert.equal(await filePathRead(held, MACHINE, "C:\\")("C:/link"), undefined, "no invalid subject");
+	});
+
 	it("names a file on a Windows machine by its rules: full, relative, `~/` or `~\\` in home", async () => {
 		const home = "C:\\Users\\anna";
 		const held = files(["C:\\work\\src\\app.ts", "C:\\Users\\anna\\notes.md"]);

@@ -26,7 +26,6 @@ import {
 	oneOf,
 	opt,
 	ordered,
-	PLACED_PATH_PATTERN,
 	Server,
 	type Static,
 	str,
@@ -36,6 +35,7 @@ import {
 	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";
+import { PlacedFilePath } from "./file-mention.ts";
 import { filesPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
@@ -160,7 +160,7 @@ export const FilesCompleted = obj({
 		obj({
 			name: str(),
 			kind: oneOf("file", "directory"),
-			placed: opt(str({ min: 1, max: 4096, pattern: PLACED_PATH_PATTERN })),
+			placed: opt(PlacedFilePath),
 		}),
 	),
 	partial: bool(),

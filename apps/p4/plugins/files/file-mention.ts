@@ -11,6 +11,12 @@ import { defineMentionType } from "@earendil-works/p4/v1/mentions";
 import { filesPlugin } from "./plugin.ts";
 
 /**
+ * A file's or a folder's full path as its machine spells it (`PLACED_PATH_PATTERN`, `FolderPath`'s grammar and bound,
+ * unbranded: a file's too): what a mention names and a completion's resolved link answers.
+ */
+export const PlacedFilePath = str({ min: 1, max: 4096, pattern: PLACED_PATH_PATTERN });
+
+/**
  * What a file mention names: a machine (one plain segment: no `/`, `\`, `?`, `#`, `%`, never `.` or `..`) and a full
  * path on it as its system joins one (`full-paths.ts`: POSIX's `/…`, Windows' `C:\…` or `\\server\share\…` with `\`
  * alone between names; its names neither empty, `.` nor `..`), a file's or a folder's. Wire input and stored data: the
@@ -18,7 +24,7 @@ import { filesPlugin } from "./plugin.ts";
  */
 export const FileSubject = obj({
 	machine: str<MachineId>({ min: 1, max: 200, pattern: "^(?!\\.\\.?$)[^/\\\\?#%\\s]+$" }),
-	path: str({ min: 1, max: 4096, pattern: PLACED_PATH_PATTERN }),
+	path: PlacedFilePath,
 });
 
 /** What a file mention names (see `FileSubject`). */

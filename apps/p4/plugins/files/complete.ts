@@ -5,17 +5,25 @@
 // only time bounds them); a reader opened after the deadline is closed. Its names are ranked on the composer's one
 // scale (`rankLabel` of the prefix against each name; an empty prefix keeps every name). A link is resolved before the
 // best are taken, the best ones only (`LINKS_MAX`, under the caller's context, outside the read's deadline: the read is
-// what a large folder makes slow), so a link to a folder ranks as the folder it is: one leading nowhere is left out,
-// one to a folder is a folder (it can be gone into), any other a file, each with its target as the machine spells it. Dotted names (`dotted`) last unless the start
-// typed is dotted itself, then by rank, folders first only among equals (a folder the typed start barely matches
-// never goes before the file it names), the best `COMPLETE_MAX` answered. Never a walk: the person goes deeper by
-// picking a folder, one step each.
+// what a large folder makes slow), so a link to a folder ranks as the folder it is: one leading nowhere (or to a path
+// no answer carries) is left out, one to a folder is a folder (it can be gone into), any other a file, each with its
+// target as the machine spells it. Dotted names (`dotted`) last unless the start typed is dotted itself, then by rank,
+// folders first only among equals (a folder the typed start barely matches never goes before the file it names), the
+// best `COMPLETE_MAX` answered. Never a walk: the person goes deeper by picking a folder, one step each.
 
-import { awaitWithContext, BACKGROUND_CONTEXT, type Context, resolvedPath, withCancel } from "@earendil-works/p4/v1";
+import {
+	awaitWithContext,
+	BACKGROUND_CONTEXT,
+	type Context,
+	checkValue,
+	resolvedPath,
+	withCancel,
+} from "@earendil-works/p4/v1";
 import { rankLabel } from "@earendil-works/p4/v1/mentions";
 import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
 import type { FilesCompleted } from "./contract.ts";
 import { dotted } from "./dotted.ts";
+import { PlacedFilePath } from "./file-mention.ts";
 import { must } from "./places.ts";
 
 /** How many of a folder's entries one step reads at most. */
@@ -193,6 +201,9 @@ async function linkTarget(
 	if (!real.ok) return undefined;
 	const info = await at.env.fileInfo(real.value, context);
 	if (!info.ok) return undefined;
-	// A realpath is full on its machine.
-	return { kind: info.value.kind === "directory" ? "directory" : "file", placed: resolvedPath(real.value, "")! };
+	// A realpath is full on its machine; one no answer can carry (a short link to a path past 4,096 characters) is left
+	// out, as a link leading nowhere is.
+	const placed = resolvedPath(real.value, "")!;
+	if (checkValue(PlacedFilePath, placed) !== undefined) return undefined;
+	return { kind: info.value.kind === "directory" ? "directory" : "file", placed };
 }
