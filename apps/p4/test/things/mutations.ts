@@ -3175,8 +3175,8 @@ const PEOPLE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1607 an owner's sheet offers no removal",
 		file: "plugins/things/person-manage.tsx",
-		find: 'const manage = row.owner || owners.kind !== "ready" ? undefined : owners.held.plain;',
-		replace: 'const manage = owners.kind !== "ready" ? undefined : owners.held.plain;',
+		find: "const manage = row.owner ? undefined : people;",
+		replace: "const manage = people;",
 		tests: ["plugins/things/test/pi-overviews.test.ts"],
 		fails: "an owner is not removed",
 	},
