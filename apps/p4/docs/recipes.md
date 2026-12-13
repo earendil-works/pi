@@ -1012,9 +1012,9 @@ See: target [§20 "A place's Settings"](target-api.md#a-places-settings),
 
 A place's settings are its Settings face (the coding app's ⚙, a rail row's Settings): it lists the things living there
 and those coming down from above, each opening its own face with its kind's Settings part. There is no section
-registry: a setting is a thing. Declare a thing kind with a Settings part, and it shows there like any other: under
-Here once made at the place (+ New here, the add sheet), under From <place> where one comes down from above; an
-`override` kind shows only the one in effect, with Override here and Disable here on one from above.
+registry: a setting is a thing. Declare a thing kind with a Settings part, and it appears in Things like any other.
+A thing made at the place (+ New here) shows its name alone; an inherited one adds `(from <place>)`. An `override`
+kind shows only the one in effect, with Override here and Disable here on one from above.
 
 ```tsx
 // rc-team/web.tsx

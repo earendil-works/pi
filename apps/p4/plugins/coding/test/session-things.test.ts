@@ -4,7 +4,7 @@
 // settled (a file card: "Plan", "shown to Anna", Open), at the same row; a guest of the session, not let in on a
 // notebook made in another session, sees "Showed something", "Not available" and no Open. Things · N in the session's
 // header counts the session's things but its fixed parts (its agent thing; `session-things-rows.test.ts` for another
-// kind's) and lists them as Settings' Here does, a popover on a desktop and a sheet on a phone; Settings' Here, its own
+// kind's) and lists them as Settings does, a popover on a desktop and a sheet on a phone; Settings, its own
 // path, lists a place's fixed part of another kind (a crew's badge, `test/plugins/fixed-probe`). Shots of each, looked
 // at.
 
@@ -117,7 +117,7 @@ for (const { name, viewport } of LOOKS) {
 			}
 		});
 
-		it("lists a place's fixed part of another kind in Settings' Here (Things · N leaves fixed parts out)", async () => {
+		it("lists a place's fixed part of another kind in Settings (Things · N leaves fixed parts out)", async () => {
 			const w = await codingWorld(viewport, "light", "owner", ["test/plugins/fixed-probe"]);
 			try {
 				const { browser } = w.page;
@@ -130,7 +130,7 @@ for (const { name, viewport } of LOOKS) {
 				);
 				await w.page.open(pathTo([w.pi, crew], "/-/~settings?app=pi.coding.app"));
 				await browser.wait(
-					`[...document.querySelectorAll("[data-things-here] [data-things-row]")].some((row) => row.textContent.includes("Badge"))`,
+					`[...document.querySelectorAll("[data-things-list] [data-things-row]")].some((row) => row.textContent.includes("Badge"))`,
 				);
 				assert.deepEqual(browser.errors, []);
 			} finally {
@@ -150,7 +150,7 @@ for (const { name, viewport } of LOOKS) {
 				await notebook(w, w.deployFix, "Notes two");
 				await browser.wait(`document.querySelector("[data-coding-things]")?.textContent === "Things · 2"`);
 				await browser.click("[data-coding-things]");
-				// Two notebooks: one row "Notebooks 2" as Settings' Here groups them, its sheet listing both.
+				// Two notebooks: one row "Notebooks 2" as Settings groups them, its sheet listing both.
 				await browser.wait(`document.querySelector("[data-coding-things-list] [data-things-kind-group]") !== null`);
 				await browser.settled("[data-coding-things-popup], [data-coding-things-list]");
 				await browser.screenshot(join(SHOTS, `open-things-${name}.png`));

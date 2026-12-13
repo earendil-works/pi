@@ -9,6 +9,11 @@
 	overscroll-behavior: contain;
 }
 
+/* The actions or Private row already draw the divider above the scrolling list. */
+ul + .list > ul {
+	border-block-start: 0;
+}
+
 /* The party's mark, the dot placed on its lower end corner. */
 .mark {
 	position: relative;

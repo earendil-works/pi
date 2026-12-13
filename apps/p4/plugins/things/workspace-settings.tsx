@@ -4,17 +4,10 @@
 // - The way up: "‹ <parent> Settings" (`SettingsUp`; none at Pi).
 // - The head: the workspace kind's icon, its name as the title (renamed in place with Rename: Enter or leaving it
 //   saves, Escape cancels), "<kind> · in <parent>" (Pi: its kind alone). Titled by its host (`titled: "host"`): none.
-// - Here: the things living here, then + New here (the add sheet at the place). From <place>, one group per place
-//   above, nearest first: the things reaching here from there, read only behind their rows. Of an `override` kind only
-//   the one in effect shows (the nearest: one here hides those above). Within a group the things go by kind
-//   (`groupRows`, the rail's rule too), the override and one-per-place kinds first, then by kind title, kinds
-//   implementing an interface with a heading as one group under it (the add sheet's rule: "Model provider",
-//   "Machines"): a group with one thing shows the thing, one with more one row named by the kind or heading, their
-//   count as its value ("Model provider", "2 ›"), whose sheet lists them by name with a search over their names (the
-//   place's managed things are read whole, `useManagedThings`, as the rail reads them; the sheet filters and searches
-//   those rows on the page). A row opens a sheet leading to its Settings. Inherit things (with Hide, below
-//   Pi, where the face and the host offer it) sits between Here and the From groups it turns off. Hidden here (N),
-//   folded last, each with Show for a Hide holder.
+// - Things: one list by displayed name, local and inherited together. Only the nearest override shows. A muted
+//   origin follows each inherited thing's name, never a group heading. The face reads the
+//   management listing whole and filters and searches it on the page. + New here ends the list, followed by Inherit
+//   things (with Hide, below Pi, where offered) and Disabled here, with Enable for a Hide holder.
 // - This Pi (at Pi, for its owners): Start app (`DefaultApp`), then the rows plugins contribute (`PiSettings`: the
 //   chrome's Plugins).
 // - Share as rows (`ShareRows`: the parties, Add people, Invite link, the open links, Private), where the face shows it.
@@ -69,6 +62,7 @@ import {
 	useMessageText,
 	useNames,
 	useOpenThing,
+	usePathRows,
 	useRegistry,
 	useSheet,
 	useWorkspace,
@@ -78,7 +72,7 @@ import {
 	WorkspacePages,
 	workspaceFaceOf,
 } from "@earendil-works/p4/v1/web";
-import { memo, useContext, useMemo, useState } from "react";
+import { memo, type ReactNode, useContext, useMemo, useState } from "react";
 import { SettingsNavigation } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { OpensWithRow, useOpensWithChoices } from "./opens-with-choice.tsx";
@@ -122,6 +116,12 @@ function Face({
 	const ready = held.kind === "ready" ? held.held : undefined;
 	const info = ready?.data.info;
 	const managed = useManagedThings(workspace);
+	// The same path as Opens with, not another Workspace hold per origin.
+	const path = usePathRows({ kind: "workspace", workspace });
+	const origins = useMemo(() => {
+		if (path.kind !== "ready") return undefined;
+		return new Map(path.rows.map((step) => [step.workspace, names.place(step.kind, step.name)]));
+	}, [path, names]);
 	const kindsView = useHeld(ThingKindsView, {}, KINDS);
 	const kinds = kindsView.kind === "ready" ? kindsView.held.data.kinds : undefined;
 	const pages = useRegistry(WorkspacePages);
@@ -144,8 +144,6 @@ function Face({
 		() => (rows === undefined || kinds === undefined ? undefined : inEffect(rows, kinds)),
 		[rows, kinds],
 	);
-	const here = useMemo(() => shown?.filter((row) => row.from === null), [shown]);
-	const above = useMemo(() => (shown === undefined ? [] : placesAbove(shown)), [shown]);
 	const hidden = useMemo(() => rows?.filter((row) => row.from !== null && row.hidden) ?? [], [rows]);
 	if (info?.present !== true || face === undefined) return null;
 	const pi = info.parent === null;
@@ -154,11 +152,17 @@ function Face({
 		<div className={styles.face} data-things-workspace-settings={workspace}>
 			{navigation === "parent" ? <SettingsUp to={info.parent} /> : null}
 			{titled === "host" ? null : <Head workspace={workspace} />}
-			{here === undefined ? null : (
+			{shown === undefined ? null : (
 				<>
-					<RowHeading>{t("hereHeading")}</RowHeading>
-					<RowList data={{ "data-things-here": "" }}>
-						<KindGroups place={names.place(info.kind, info.name)} rows={here} workspace={workspace} />
+					<RowHeading>{t("things")}</RowHeading>
+					<RowList data={{ "data-things-list": "" }}>
+						<KindGroups
+							order="name"
+							origins={origins}
+							place={names.place(info.kind, info.name)}
+							rows={shown}
+							workspace={workspace}
+						/>
 						{ready?.can.make === undefined ? null : (
 							<ActionRow
 								data={{ "data-things-new-here": "" }}
@@ -169,9 +173,6 @@ function Face({
 						)}
 					</RowList>
 					{offered.includes("inheritThings") ? <InheritThings workspace={workspace} /> : null}
-					{above.map(({ from, rows: reaching }) => (
-						<AboveGroup from={from} key={from} rows={reaching} workspace={workspace} />
-					))}
 					{hidden.length === 0 ? null : <HiddenHere rows={hidden} workspace={workspace} />}
 				</>
 			)}
@@ -216,20 +217,6 @@ function closer(a: ManagedRow, b: ManagedRow): boolean {
 	return a.level > b.level;
 }
 
-/** The rows from above by the place they come from, the nearest place first. */
-function placesAbove(rows: readonly ManagedRow[]): readonly { from: WorkspaceId; rows: readonly ManagedRow[] }[] {
-	const places = new Map<WorkspaceId, { level: number; rows: ManagedRow[] }>();
-	for (const row of rows) {
-		if (row.from === null) continue;
-		const place = places.get(row.from) ?? { level: row.level, rows: [] };
-		place.rows.push(row);
-		places.set(row.from, place);
-	}
-	return [...places.entries()]
-		.sort(([, a], [, b]) => b.level - a.level)
-		.map(([from, place]) => ({ from, rows: place.rows }));
-}
-
 /** The head: the workspace kind's icon, its name renamed in place, what it is and where. */
 function Head({ workspace }: { readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
@@ -260,32 +247,7 @@ function Head({ workspace }: { readonly workspace: WorkspaceId }) {
 	);
 }
 
-/** One place above's group: "From <place>", its things by kind. */
-const AboveGroup = memo(function AboveGroup({
-	workspace,
-	from,
-	rows,
-}: {
-	readonly workspace: WorkspaceId;
-	readonly from: WorkspaceId;
-	readonly rows: readonly ManagedRow[];
-}) {
-	const { t } = useMessages(page);
-	const names = useNames();
-	const held = useWorkspace(from, INFO);
-	const info = held.kind === "ready" ? held.held.data.info : undefined;
-	const name = info === undefined ? undefined : names.place(info.kind, info.name);
-	return (
-		<>
-			<RowHeading>{name === undefined ? t("fromAboveTitle") : t("fromHeading", name)}</RowHeading>
-			<RowList data={{ "data-things-from": from }}>
-				<KindGroups place={name ?? ""} rows={rows} workspace={workspace} />
-			</RowList>
-		</>
-	);
-});
-
-/** `HereRows`: the place's things living there, grouped by kind as Here groups them (see the token). */
+/** `HereRows`: just the local things, grouped as in Settings. */
 export function HereRowsView({
 	workspace,
 	rows,
@@ -299,29 +261,35 @@ export function HereRowsView({
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	const names = useNames();
 	if (info?.present !== true) return null;
-	return <KindGroups place={names.place(info.kind, info.name)} rows={rows} tap={tap} workspace={workspace} />;
+	return (
+		<KindGroups order="kind" place={names.place(info.kind, info.name)} rows={rows} tap={tap} workspace={workspace} />
+	);
 }
 
 /**
  * `rows` in groups (`groupRows`), each a kind or, for kinds implementing an interface with a heading, that interface
  * (the add sheet's rule: Anthropic and OpenAI Codex are one "Model provider" group, This device and an SSH host one
- * "Machines"): the override and one-per-place kinds first, then by title; a group with one thing its row, one with
- * more one row with their count, opening their list. A thing's tap opens its sheet, or (`tap: "open"`) the
+ * "Machines"): Settings orders by the name shown, HereRows keeps the kind order. One thing gets its own row,
+ * several get one row with their count, opening their list. A thing's tap opens its sheet, or (`tap: "open"`) the
  * thing itself through the view host, its ⋯ then the sheet. Nothing while the kinds' data loads.
  */
 const KindGroups = memo(function KindGroups({
 	workspace,
 	rows,
+	order,
 	place,
+	origins,
 	tap = "sheet",
 }: {
 	readonly workspace: WorkspaceId;
 	readonly rows: readonly ManagedRow[];
-	/** Where the rows live: this place, or the one above they come from (their sheets' line). */
+	readonly order: "name" | "kind";
 	readonly place: string;
+	readonly origins?: ReadonlyMap<WorkspaceId, string>;
 	readonly tap?: "sheet" | "open";
 }) {
 	const { t } = useMessages(page);
+	const names = useNames();
 	const openThing = useOpenThing();
 	const sheet = useSheet();
 	const grouping = useKindGrouping();
@@ -336,15 +304,35 @@ const KindGroups = memo(function KindGroups({
 			? { label: t("rowActions", name), onChoose: () => setChosen(row), data: { "data-things-row-more": row.thing } }
 			: undefined;
 	if (grouping === undefined) return null;
-	const ordered = groupRows(rows, kindOfRow, grouping);
+	const selected = chosen === undefined ? undefined : (rows.find((row) => row.thing === chosen.thing) ?? chosen);
+	const label: RowLabel = (name, from) => {
+		if (from === null) return name;
+		const source = origins?.get(from);
+		return (
+			<>
+				{name}{" "}
+				<span className={styles.origin} data-things-from={from}>
+					({source === undefined ? t("fromAbove") : t("fromNamed", source)})
+				</span>
+			</>
+		);
+	};
+	const ordered = groupRows(rows, kindOfRow, grouping).map(({ group, rows }) => {
+		const only = rows.length === 1 ? rows[0] : undefined;
+		const name = only === undefined ? group.title : names.thing(only.kind, only.name);
+		return { group, rows, name };
+	});
+	if (order === "name") ordered.sort((a, b) => a.name.localeCompare(b.name));
 	const listed = listing === undefined ? undefined : ordered.find(({ group }) => group.key === listing);
 	return (
 		<>
-			{ordered.map(({ group, rows: things }) => (
+			{ordered.map(({ group, rows: things, name }) => (
 				<GroupRow
 					group={group}
 					key={group.key}
+					label={label}
 					more={more}
+					name={name}
 					onList={() => {
 						setListing(group.key);
 						sheet.open(KIND_LIST);
@@ -355,14 +343,21 @@ const KindGroups = memo(function KindGroups({
 			))}
 			{listed === undefined || !sheet.isOpen(KIND_LIST) ? null : (
 				// A pick opens the thing's row sheet over the list.
-				<KindList group={listed.group} more={more} onClose={sheet.close} onOpen={open} rows={listed.rows} />
+				<KindList
+					group={listed.group}
+					label={label}
+					more={more}
+					onClose={sheet.close}
+					onOpen={open}
+					rows={listed.rows}
+				/>
 			)}
-			{chosen === undefined ? null : (
+			{selected === undefined ? null : (
 				<ThingRowSheet
 					destination={tap === "open" ? "view" : "settings"}
-					from={place}
+					from={selected.from === null ? place : (origins?.get(selected.from) ?? "")}
 					onClose={() => setChosen(undefined)}
-					row={rows.find((row) => row.thing === chosen.thing) ?? chosen}
+					row={selected}
 					workspace={workspace}
 				/>
 			)}
@@ -370,21 +365,27 @@ const KindGroups = memo(function KindGroups({
 	);
 });
 
+/** A name with its origin when inherited. */
+type RowLabel = (name: string, from: WorkspaceId | null) => ReactNode;
+
 /** A group's one row: its one thing itself, else the group with its count, opening the list of them. */
 function GroupRow({
 	group,
+	name,
 	rows,
+	label,
 	more,
 	onOpen,
 	onList,
 }: {
 	readonly group: KindGroup;
+	readonly label: RowLabel;
 	readonly rows: readonly ManagedRow[];
 	readonly more: (row: ManagedRow, name: string) => More | undefined;
 	readonly onOpen: (row: ManagedRow) => void;
 	readonly onList: () => void;
+	readonly name: string;
 }) {
-	const names = useNames();
 	const icon = useKindIcon();
 	const [only] = rows;
 	if (rows.length === 1 && only !== undefined)
@@ -392,8 +393,8 @@ function GroupRow({
 			<ValueRow
 				data={{ "data-things-row": only.thing }}
 				Icon={icon(only.kind)}
-				label={names.thing(only.kind, only.name)}
-				more={more(only, names.thing(only.kind, only.name))}
+				label={label(name, only.from)}
+				more={more(only, name)}
 				onChoose={() => onOpen(only)}
 			/>
 		);
@@ -405,7 +406,7 @@ function GroupRow({
 					: { "data-things-kind-group": group.key }
 			}
 			Icon={group.icon}
-			label={group.title}
+			label={name}
 			onChoose={onList}
 			value={String(rows.length)}
 		/>
@@ -424,11 +425,13 @@ function kindOfRow(row: ManagedRow): KindName {
 function KindList({
 	group,
 	rows,
+	label,
 	onOpen,
 	more,
 	onClose,
 }: {
 	readonly group: KindGroup;
+	readonly label: RowLabel;
 	readonly rows: readonly ManagedRow[];
 	readonly onOpen: (row: ManagedRow) => void;
 	/** A row's ⋯, if it has one. */
@@ -463,7 +466,7 @@ function KindList({
 							Icon={icon(row.kind)}
 							key={row.thing}
 							more={more(row, names.thing(row.kind, row.name))}
-							name={names.thing(row.kind, row.name)}
+							name={label(names.thing(row.kind, row.name), row.from)}
 							onChoose={() => onOpen(row)}
 						/>
 					))}
@@ -476,7 +479,7 @@ function KindList({
 /** The kind list's sheet. */
 const KIND_LIST = "kind-list";
 
-/** "Hidden here (N)", folded: each thing hidden from above, with Show for a Hide holder. */
+/** Disabled here, folded: each thing hidden from above, with Enable for a Hide holder. */
 const HiddenHere = memo(function HiddenHere({
 	workspace,
 	rows,
@@ -500,7 +503,8 @@ const HiddenHere = memo(function HiddenHere({
 				<ValueRow
 					data={{ "data-things-hidden-open": "" }}
 					Icon={VisibilityOffIcon}
-					label={t("hiddenHere", rows.length)}
+					label={t("disabledHere")}
+					value={String(rows.length)}
 					onChoose={() => setOpen(true)}
 				/>
 			</RowList>
@@ -644,10 +648,11 @@ function InheritThings({ workspace }: { readonly workspace: WorkspaceId }) {
 				<SwitchRow
 					checked={info.showsThings}
 					data={{ "data-things-shows-things": "" }}
-					description={t(
-						"showsThingsLine",
-						parentInfo === undefined ? "" : names.place(parentInfo.kind, parentInfo.name),
-					)}
+					description={
+						info.showsThings || parentInfo === undefined
+							? undefined
+							: t("showsThingsLine", names.place(parentInfo.kind, parentInfo.name))
+					}
 					disabled={action.pending}
 					label={t("showsThings")}
 					onChange={(shown) => action.run((ctx) => hide.setShowsThings({ shown }, ctx))}

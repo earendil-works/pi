@@ -274,7 +274,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			const workspace = (w: string) =>
 				[
 					`location.pathname.endsWith("${w}/settings")`,
-					present('[data-things-settings="workspace"] [data-things-here]'),
+					present('[data-things-settings="workspace"] [data-things-list]'),
 					present(`[data-things-share="${w}"] [data-things-share-row]`),
 				].join(" && ");
 			const notebook = `document.body.textContent.includes("No notes yet")`;
@@ -340,7 +340,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			const workspace = (w: string) =>
 				[
 					`location.pathname.endsWith("${w}/settings")`,
-					present('[data-things-settings="workspace"] [data-things-here]'),
+					present('[data-things-settings="workspace"] [data-things-list]'),
 					present(`[data-things-share="${w}"] [data-things-share-row]`),
 				].join(" && ");
 			const notebook = `document.body.textContent.includes("No notes yet")`;
@@ -384,7 +384,7 @@ describe("request waves of a place's Settings face in the coding app", { skip: B
 					`(() => { const at = window.__frames.length; ${click("[data-coding-settings-gear]")}; return at; })()`,
 				);
 				await b.wait(
-					`${present('[data-things-settings="workspace"] [data-things-here]')} && ${present(`[data-things-share="${tree.project}"] [data-things-share-row]`)}`,
+					`${present('[data-things-settings="workspace"] [data-things-list]')} && ${present(`[data-things-share="${tree.project}"] [data-things-share-row]`)}`,
 				);
 				await b.wait(QUIET);
 				const held = heldPerWave(await b.evaluate(`window.__frames.slice(${mark})`));
@@ -394,7 +394,7 @@ describe("request waves of a place's Settings face in the coding app", { skip: B
 					["pi.things.invite-links", "pi.things.share-list", "pi.things.managed-things-list"],
 				]);
 				assert.equal(await waves(page, click("[data-coding-settings-close]"), present("[data-coding-project]")), 0);
-				assert.equal(await waves(page, click("[data-coding-settings-gear]"), present("[data-things-here]")), 0);
+				assert.equal(await waves(page, click("[data-coding-settings-gear]"), present("[data-things-list]")), 0);
 				assert.deepEqual(page.browser.errors, []);
 			} finally {
 				await page.close(context);

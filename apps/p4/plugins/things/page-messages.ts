@@ -33,13 +33,12 @@ export const page = thingsPlugin.messages(
 			showsThings: "Inherit things",
 			showsThingsLine: (place: string) => `Off: nothing from ${place} is inherited here.`,
 			// A workspace's Settings face (`workspace-settings.tsx`).
-			hereHeading: "Here",
 			searchPeople: "Search people and agents",
 			/** A party's row in Share: the reader's own, and the mark of someone who has the place open now. */
 			partyYou: (name: string) => `${name} (you)`,
 			hereNow: "Here now",
-			fromHeading: (place: string) => `From ${place}`,
 			newHere: "New here",
+			disabledHere: "Disabled here",
 			hiddenHere: (count: number) => `Disabled here (${count})`,
 			showHere: "Enable",
 			thisPi: "This Pi",
@@ -77,7 +76,6 @@ export const page = thingsPlugin.messages(
 			privateChoiceHint: "Only you and people you add see it.",
 			search: "Search",
 			// A place's things from above and an override's words.
-			fromAboveTitle: "Inherited",
 			removeThing: "Remove",
 			noneApplies: "None applies here.",
 			overrideHere: "Override here",

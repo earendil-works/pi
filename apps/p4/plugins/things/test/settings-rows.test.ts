@@ -1,6 +1,6 @@
 // A workspace's Settings face's rows and their sheets (`workspace-settings.tsx`, `thing-row-sheet.tsx`; target §20, the
 // one rule for every row) in a browser, on the real store, at both widths: a thing living here whose sheet renames it
-// in place, offers Move…, opens it and deletes it behind its question; a thing from above under From <place> whose
+// in place, offers Move…, opens it and deletes it behind its question; a thing from above with its origin whose
 // sheet opens it and hides it here, where it stays, and Hidden here showing it again; a kind's things past one as one
 // row with their count opening their searched list, a pick its sheet. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { BROWSER_SKIP, DESKTOP, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { FACE, inPi, renameIn } from "./share-page.ts";
 
@@ -22,7 +22,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 			try {
 				const plan = await w.thing("Plan", { kind: NotesKind.name });
 				const sheet = `[data-things-thing-sheet="${plan}"]`;
-				const row = `${FACE} [data-things-here] [data-things-row="${plan}"]`;
+				const row = `${FACE} [data-things-list] [data-things-row="${plan}"]`;
 				await w.probe("settings");
 				await press(w, row);
 				await w.page.browser.settled(sheet);
@@ -55,8 +55,9 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 				await inPi(w);
 				const up = await w.thing("Groceries", { kind: NotesKind.name, workspace: w.pi });
 				const sheet = `[data-things-thing-sheet="${up}"]`;
-				const row = `${FACE} [data-things-from="${w.pi}"] [data-things-row="${up}"]`;
+				const row = `${FACE} [data-things-list] [data-things-row="${up}"]`;
 				await w.probe("settings");
+				await w.page.browser.wait(`document.querySelector('${row}')?.textContent === "Groceries (from Global)"`);
 				await press(w, row);
 				await w.page.browser.settled(sheet);
 				await w.shows(`${sheet} [data-things-row-open="${up}"]`);
@@ -80,12 +81,34 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
+		it(`only the nearest override shows, with its source until overridden locally (${form})`, async () => {
+			const w = await pageWorld({ as: "owner", plugins: [THINGS_PROBE], viewport });
+			try {
+				const kind = ids.kind("pi.prompt.agents-files");
+				const child = await w.workspace("Project", w.team);
+				const team = await w.thing("Team files", { kind });
+				await w.probe("settings", { w: child });
+				const inherited = `[data-things-row="${team}"]`;
+				await w.page.browser.wait(
+					`document.querySelector('${inherited}')?.textContent === "Team files (from Team)"`,
+				);
+				const local = await w.thing("Local files", { kind, workspace: child });
+				const row = `[data-things-row="${local}"]`;
+				await w.shows(row);
+				assert.equal(await w.page.browser.text(row), "Local files");
+				assert.ok(await w.gone(inherited));
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
 		it(`a kind's things past one: one row with their count, opening their list, a pick its sheet (${form})`, async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const plan = await w.thing("Plan", { kind: NotesKind.name });
 				await w.thing("Map", { kind: NotesKind.name });
-				const group = `${FACE} [data-things-here] [data-things-kind-group="${NotesKind.name}"]`;
+				const group = `${FACE} [data-things-list] [data-things-kind-group="${NotesKind.name}"]`;
 				await w.probe("settings");
 				await w.page.browser.wait(`document.querySelector(${JSON.stringify(group)})?.textContent.endsWith("2")`);
 				assert.ok(await w.gone(`${FACE} [data-things-row="${plan}"]`), "no row of its own");
