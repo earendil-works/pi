@@ -63,11 +63,12 @@ const KEPT_SEGMENTS = 2;
 function lastSegments(folder: string, home: FolderPath | undefined): string {
 	const parts = pathParts(folder);
 	if (parts === undefined) return folder;
-	const said = home === undefined ? undefined : fromHome(folder, home);
-	const below = home === undefined || said === undefined ? undefined : pathBelow(home, folder);
-	const names = below ?? parts.names;
-	if (names.length <= KEPT_SEGMENTS) return said ?? folder;
 	const { separator } = parts.rules;
+	// Below a home that is no root (one at a root would say every path from it), as `fromHome` says it.
+	const inHome = home === undefined ? undefined : pathBelow(home, folder);
+	const below = inHome !== undefined && inHome.length < parts.names.length ? inHome : undefined;
+	const names = below ?? parts.names;
+	if (names.length <= KEPT_SEGMENTS) return below === undefined ? folder : [HOME, ...below].join(separator);
 	const kept = names.slice(-KEPT_SEGMENTS).join(separator);
 	return below === undefined ? `…${separator}${kept}` : `${HOME_WORDS}${separator}…${separator}${kept}`;
 }

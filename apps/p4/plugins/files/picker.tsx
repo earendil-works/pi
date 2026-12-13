@@ -22,6 +22,7 @@
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
+	fromHome,
 	isFullPath,
 	matchesWords,
 	type WorkspaceId,
@@ -47,7 +48,7 @@ import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState
 import { Unavailable } from "./answer.tsx";
 import type { FileEntry, FolderEntry } from "./contract.ts";
 import type { BrowseProps, PickerProps } from "./contract.web.ts";
-import { Crumbs, shortened } from "./crumbs.tsx";
+import { Crumbs } from "./crumbs.tsx";
 import { useFailureText } from "./failure-text.ts";
 import { type Shown, useListings } from "./folders.ts";
 import { type FilesAccess, HOME, NO_READ, useMachineFiles } from "./machine-files.ts";
@@ -400,7 +401,7 @@ function Listing({
 							Icon={CheckIcon}
 							// The folder listed: resolved (the start and home through `info` and `home`, every other a
 							// resolved folder's entry or one above it).
-							name={t("useFolder", shortened(path, home))}
+							name={t("useFolder", (home === undefined ? undefined : fromHome(path, home)) ?? path)}
 							onChoose={() => onUse(path)}
 						/>
 					) : null}

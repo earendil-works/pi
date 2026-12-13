@@ -1,12 +1,13 @@
-// The session defaults on the server (`pi.sessions.defaults`, target §20): each defaults thing's
-// values, one row per thing in a table of its own (`DefaultsStore`), written by its `making` before the commit that
-// makes it, set with Edit, and gone with the thing; the things its values name (a location's machine, a model's
-// provider) are indexed columns, so a move's report counts the defaults naming a thing without reading every row
-// (`references.ts`). `nearestDefaults` reads the nearest one at or above a workspace, as the server: the session
-// workspace kind's `making` where a session is made (`session.ts`), the coding plugin's project kind for what a
-// project's own Defaults leave out. A location `setFields` names is placed on its machine before it is written
-// (`placedLocation`: the folder as the machine spells it; a missing one refuses); a make's comes placed (its input). The table's version 2 stores the location without pattern or bounds
-// (`StoredLocationOrNull`: a Windows folder too), where version 1 stored a POSIX folder only.
+// The session defaults on the server (`pi.sessions.defaults`, target §20): each defaults thing's values, one row per
+// thing in a table of its own (`DefaultsStore`), written by its `making` before the commit that makes it, set with
+// Edit, and gone with the thing; the things its values name (a location's machine, a model's provider) are indexed
+// columns, so a move's report counts the defaults naming a thing without reading every row (`references.ts`).
+// `nearestDefaults` reads the nearest one at or above a workspace, as the server: the session workspace kind's `making`
+// where a session is made (`session.ts`), the coding plugin's project kind for what a project's own Defaults leave out.
+// A location `setFields` names is placed on its machine before it is written (`placedLocation`: the folder as the
+// machine spells it; a missing one refuses); a make's comes placed (its input). The table's version 2 stores the
+// location without pattern or bounds (`StoredLocationOrNull`: a Windows folder too), where version 1 stored a POSIX
+// folder only.
 
 import {
 	arr,
@@ -46,6 +47,7 @@ import {
 	SessionDefaultsKind,
 	ViewOrNull,
 } from "./contract.ts";
+import { withPlacedLocation } from "./placed-fields.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import { LocationOrNullV1, machineOf, providerOf, StoredLocationOrNull } from "./tables.ts";
 
@@ -197,12 +199,8 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 					// No row only once the thing went (its `making` wrote one): the first values.
 					return self.derive([row], ([{ rows: found }]) => found[0] ?? FIRST_DEFAULTS);
 				},
-				setFields: async ({ location, ...rest }, ctx) => {
-					const placed =
-						location === undefined || location === null
-							? location
-							: await placedLocation(workspace, location, ctx);
-					const fields = { ...rest, ...(placed === undefined ? {} : { location: placed }) };
+				setFields: async (asked, ctx) => {
+					const fields = await withPlacedLocation(asked, (location) => placedLocation(workspace, location, ctx));
 					return store.setFields({ sessionDefaults, fields }, ctx);
 				},
 			};

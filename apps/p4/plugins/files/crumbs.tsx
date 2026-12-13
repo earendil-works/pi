@@ -3,19 +3,17 @@
 // path below the home (`~/code`, `~\code` on Windows: `full-paths.ts`).
 
 import { Button } from "@earendil-works/elanor-react";
-import { fromHome, pathOf, pathParts } from "@earendil-works/p4/v1";
+import { pathBelow, pathOf, pathParts } from "@earendil-works/p4/v1";
 import { ChevronRightIcon } from "@earendil-works/p4/v1/web";
 import styles from "./crumbs.module.css";
 
 /** How the home reads. */
 export const HOME = "~";
 
-/** `folder` as `~` or `~/…` when it is `home` or below it, else as it is. */
-export function shortened(folder: string, home: string | undefined): string {
-	return (home === undefined ? undefined : fromHome(folder, home)) ?? folder;
-}
-
-/** The path line: `~` and the folders below the home, else the root and each folder; a tap goes there, the last is here. */
+/**
+ * The path line: `~` and the folders below the home, else the root and each folder; a tap goes there, the last is
+ * here.
+ */
 export function Crumbs({
 	folder,
 	home,
@@ -59,11 +57,12 @@ function stepsOf(
 ): readonly { readonly name: string; readonly path: string }[] {
 	const parts = pathParts(folder);
 	if (parts === undefined) return [{ name: folder, path: folder }];
-	const inHome = home === undefined || fromHome(folder, home) === undefined ? undefined : pathParts(home);
-	const from = inHome?.names.length ?? 0;
+	// Below a home that is no root (one at a root would start every path at `~`), the steps start at `~`.
+	const below = home === undefined ? undefined : pathBelow(home, folder);
+	const from = below === undefined ? 0 : parts.names.length - below.length;
 	// Each a prefix of a resolved full path: resolved too.
 	const at = (count: number) => pathOf({ ...parts, names: parts.names.slice(0, count) });
-	const steps = [{ name: inHome === undefined ? parts.root : HOME, path: at(from) }];
+	const steps = [{ name: from === 0 ? parts.root : HOME, path: at(from) }];
 	for (let count = from + 1; count <= parts.names.length; count++)
 		steps.push({ name: parts.names[count - 1]!, path: at(count) });
 	return steps;

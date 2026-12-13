@@ -97,8 +97,9 @@ export type FollowedSettings = Static<typeof FollowedSettings>;
  * names it so, renaming it while it still has its stand-in, and then it waits no more.
  */
 export const OwnAgent = sessionsPlugin.remote("own-agent", {
-	// 2: `naming` and `name`; 3: the settings' `main` and the `archived` list; 4: a folder or path in either system's spelling (`FolderPath`: a Windows one too). The worker
-	// and the server restart together (an older holder waits `contract_mismatch`).
+	// 2: `naming` and `name`; 3: the settings' `main` and the `archived` list; 4: a folder or path in either system's
+	// spelling (`FolderPath`: a Windows one too). The worker and the server restart together (an older holder waits
+	// `contract_mismatch`).
 	version: 4,
 	params: { session: SessionId },
 	hostAddress: () => Server(),

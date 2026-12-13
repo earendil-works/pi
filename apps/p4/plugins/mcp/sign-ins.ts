@@ -34,7 +34,8 @@ import { McpStore } from "./store.ts";
 
 /** The MCP servers' sign-ins and transports, as written (see the file's head). */
 export const McpSignIns = mcpPlugin.local("sign-ins", {
-	// 2: `makeWithSource`, `deleted`; 3: `keep` takes the caller's attempt instead of the OAuth state. 4: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	// 2: `makeWithSource`, `deleted`; 3: `keep` takes the caller's attempt instead of the OAuth state. 4: a folder or
+	// path in either system's spelling (`FolderPath`: a Windows one too).
 	version: 4,
 	params: {},
 	members: {

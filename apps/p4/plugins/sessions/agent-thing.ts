@@ -22,6 +22,7 @@ import { ServerRuntime, thingServer } from "@earendil-works/p4/v1/server";
 import { checkModel, placedMove } from "./choice-checks.ts";
 import { AgentKind } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { withPlacedLocation } from "./placed-fields.ts";
 import { AgentStore } from "./store.ts";
 
 /** Serves the agent kind on `host`. */
@@ -72,15 +73,8 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 						});
 					if (agent.model !== undefined && agent.model !== null)
 						await checkModel(runtime.value.host, session, agent.model, ctx);
-					const { location, ...rest } = agent;
-					const placed =
-						location === undefined || location === null
-							? location
-							: await placedMove(session, location, caller, ctx);
-					return store.addAgent(
-						{ agentThing, agent: { ...rest, ...(placed === undefined ? {} : { location: placed }) } },
-						ctx,
-					);
+					const placed = await withPlacedLocation(agent, (location) => placedMove(session, location, caller, ctx));
+					return store.addAgent({ agentThing, agent: placed }, ctx);
 				},
 			};
 		},

@@ -86,10 +86,11 @@ describe("the machine-paths guard", () => {
 				'const d = path.lastIndexOf("/", offset);',
 				"const e = path.split(/[\\\\/]/);",
 				'const f = home().endsWith("\\\\");',
+				// biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture's own template, as source text.
 				"const g = `${folder}/${name}`;",
 				"const h = arg as",
 				"\tFolderPath;",
-				"const i = str<FolderPath | \"\">();",
+				'const i = str<FolderPath | "">();',
 			].join("\n"),
 			"plugins/acme/worker.ts": 'export { join } from "node:path";\n',
 		});
@@ -117,7 +118,8 @@ describe("the machine-paths guard", () => {
 				'import { type ParsedPath } from "node:path";',
 				'import type { FormatInputPathObject } from "node:path";',
 				"const help = 'Do not use path.split(\"/\")';",
-				"const text = `folder.split(\"/\") as FolderPath`;",
+				'const text = `folder.split("/") as FolderPath`;',
+				// biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture's own template, as source text.
 				"const route = `${DOWNLOAD_PATH}/:workspace`;",
 				"const ratio = width / height; const re = /a/.test(path);",
 			].join("\n"),

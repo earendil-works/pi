@@ -60,10 +60,11 @@ async function upload(
 	const started = await startTransfer(request.params, things, keep, ctx);
 	if (started.kind === "refused") return started.response;
 	const { at, machine, path, lost, working, release } = started.transfer;
-	// The address names the new file: its folder and its name (the router refuses `.`, `..` and `/` in a name).
-	const folder = parentPath(path);
+	// The address names the new file: its folder and its name (the router refuses `.`, `..` and `/` in a name). A full
+	// path (`startTransfer` checked it) has a folder; a root has no name to make.
+	const folder = parentPath(path)!;
 	const name = lastName(path);
-	if (folder === undefined || name === "") {
+	if (name === "") {
 		release();
 		return { kind: "error", status: 400 };
 	}

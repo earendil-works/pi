@@ -46,6 +46,7 @@ import {
 	SessionDefaultsKind,
 	SessionWorkspace,
 } from "./contract.ts";
+import { withPlacedLocation } from "./placed-fields.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import { sessionToolsOf } from "./session-tools.ts";
 
@@ -81,11 +82,8 @@ function makeDefaults(here: SessionObjects["here"], harness: { readonly value: O
 			`you give replace theirs. Answers \`{ defaults }\`. ${MAKER_NOTE}`,
 		parameters: obj({ workspace: WorkspaceId, name: opt(str({ min: 1, max: 200 })), ...DefaultsFields }),
 		structuredOutputSchema: obj({ defaults: SessionDefaultsId }),
-		execute: async ({ workspace, name = "Defaults", location, ...given }, _api, context) => {
-			const placed =
-				location === undefined || location === null
-					? { ...given, ...(location === null ? { location } : {}) }
-					: { ...given, location: await placedLocation(harness.value, location, context) };
+		execute: async ({ workspace, name = "Defaults", ...given }, _api, context) => {
+			const placed = await withPlacedLocation(given, (location) => placedLocation(harness.value, location, context));
 			const defaults = await chord(async (ctx) => {
 				const nearest = await inEffectAt(here, workspace, SessionDefaultsKind, ctx);
 				const from = withTicks(nearest, "read")?.defaults.value ?? FIRST_DEFAULTS;
