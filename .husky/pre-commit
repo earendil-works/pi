@@ -34,6 +34,21 @@ if [ -d apps/p2 ]; then
   done
 fi
 
+# p4 has its own check (its own biome.json and tsconfig; the root check doesn't cover apps/p4's lint).
+for file in $STAGED_FILES; do
+  case "$file" in
+    apps/p4/*|packages/*|package.json|package-lock.json)
+      echo "Checking apps/p4..."
+      npm --prefix apps/p4 run check
+      if [ $? -ne 0 ]; then
+        echo "❌ apps/p4 checks failed."
+        exit 1
+      fi
+      break
+      ;;
+  esac
+done
+
 RUN_BROWSER_SMOKE=0
 for file in $STAGED_FILES; do
   case "$file" in

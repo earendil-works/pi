@@ -1,6 +1,7 @@
 // The owner's restore card (`restore-card.tsx`) in a browser, on the home app of a fresh Pi with every built-in
-// plugin: the owner of a new Pi sees it first on Home; choosing their Radius account while the Pi is not signed in to
-// Radius says so, and the card stays on where the backup is; a member present in Pi gets no card, nor does the owner
+// plugin: the owner of a new Pi sees it first on Home, with its machines (This device alone: the line pointing at Add a
+// machine) and Add a machine, which opens the add sheet; choosing their Radius account while the Pi is not signed in
+// to Radius says so, and the card stays on where the backup is; a member present in Pi gets no card, nor does the owner
 // once a session exists (the Pi is in use). Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -73,6 +74,23 @@ describe("the restore card", { skip: BROWSER_SKIP }, () => {
 				const { browser } = page;
 				await page.open("/");
 				await browser.wait(present("[data-backup-restore-radius]"));
+				await browser.wait(present("[data-backup-restore-machine]"));
+				assert.equal(
+					await browser.evaluate(`document.querySelectorAll("[data-backup-restore-machine]").length`),
+					1,
+					"This device alone",
+				);
+				assert.match(
+					String(
+						await browser.evaluate(`document.querySelector("[data-backup-restore-machines-line]").innerText`),
+					),
+					/Only this device is connected/,
+				);
+				await browser.click("[data-backup-restore-add-machine]");
+				await browser.wait(present("[role=dialog]"));
+				await browser.evaluate(
+					`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`,
+				);
 				await browser.click("[data-backup-restore-radius]");
 				await browser.wait(
 					`document.querySelector("[data-backup-restore]")?.innerText.includes("not signed in to Radius")`,

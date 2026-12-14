@@ -57,7 +57,7 @@ import type { SessionFrameProps } from "./contract.web.ts";
 import { HeaderPlace } from "./main-header.tsx";
 import { useMarkRead } from "./mark-read.ts";
 import { SessionArea } from "./session-area.tsx";
-import { SessionHeader, type SessionInfo } from "./session-header.tsx";
+import { SessionHeader } from "./session-header.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
 import { SessionThings, useSessionThings } from "./session-things.tsx";
 import { OpenSettings } from "./settings-route.tsx";
@@ -76,7 +76,7 @@ function Placed({ session }: SessionFrameProps) {
 	// The settings button opens the session's Settings face where moves go (the placing app's Settings piece, else the base's face):
 	// it never shows in the frame, so there is nothing to close.
 	const settings = useCallback(
-		() => links.open({ kind: "workspace", workspace: session }, SETTINGS),
+		() => links.open({ kind: "workspace", workspace: session }, SETTINGS_FACE),
 		[links, session],
 	);
 	return (
@@ -90,10 +90,13 @@ function Placed({ session }: SessionFrameProps) {
 	);
 }
 
-const SETTINGS = { kind: "settings" } as const;
+const SETTINGS_FACE = { kind: "settings" } as const;
 
-/** What the frame reads of the session's workspace: its header's name and row facts. */
-const INFO = ["info"] as const;
+/**
+ * The frame holds the session's workspace for its states alone (denied, failed, ready): its header holds `info`, so a
+ * fact changing (a message, a run starting or ending) renders the header's title and mark, not the frame.
+ */
+const NO_READ = [] as const;
 
 /** Session `session`'s frame over the app's `route` (the conversation it is bound to, its area's focused view). */
 export function RoutedSessionFrame({
@@ -103,7 +106,7 @@ export function RoutedSessionFrame({
 	readonly session: SessionId;
 	readonly route: ViewRoute<CodingRoute>;
 }) {
-	const held = useWorkspace(session, INFO);
+	const held = useWorkspace(session, NO_READ);
 	const entries = useRegistry(SessionParts);
 	const parts = useMemo(() => (entries === undefined ? undefined : frameParts(entries)), [entries]);
 	// The session's main conversation (A's `main`; the transcript loads until A answers it): a switch of the session's
@@ -131,7 +134,6 @@ export function RoutedSessionFrame({
 		<FrameBody
 			area={area}
 			bound={bound}
-			info={held.kind === "ready" ? held.held.data.info : undefined}
 			// Each conversation's view starts over: its own area, header and composer.
 			key={bound ?? ""}
 			main={main}
@@ -154,16 +156,12 @@ function conversationOf(route: CodingRoute): ConversationKey | null {
 	}
 }
 
-/** The conversation's hold reads nothing: only whether the reader may Send. */
-const NO_READ = [] as const;
-
 /**
  * The frame of a session the reader may see, bound to conversation `bound` (`null`: the main one, `main` once A
  * answers it), with the registry's `parts` there and that conversation's stored `area`.
  */
 function FrameBody({
 	session,
-	info,
 	parts,
 	route,
 	bound,
@@ -171,8 +169,6 @@ function FrameBody({
 	area,
 }: {
 	readonly session: SessionId;
-	/** The session's info, once its hold answered. */
-	readonly info: SessionInfo | undefined;
 	readonly parts: FrameParts;
 	readonly route: ViewRoute<CodingRoute>;
 	readonly bound: ConversationKey | null;
@@ -182,7 +178,10 @@ function FrameBody({
 	const moves = useAreaMoves(route, bound, parts.side, area);
 	const things = useSessionThings(session);
 	const thingsButton = useMemo(
-		() => (things.length === 0 ? undefined : <SessionThings rows={things} session={session} />),
+		() =>
+			things.kind === "ready" && things.rows.length === 0 ? undefined : (
+				<SessionThings session={session} things={things} />
+			),
 		[things, session],
 	);
 	const onShown = useMarkRead(session);
@@ -190,7 +189,8 @@ function FrameBody({
 	// The conversation shown: the subagent's the view is bound to, else the main one.
 	const shown = bound ?? main;
 	const subagent = bound !== null;
-	// The same reference the transcript and the composer hold (`useHeld`): Send gives the composer, so the Quote.
+	// The same reference the transcript and the composer hold (`useHeld`), reading nothing: Send gives the composer, so
+	// the Quote.
 	const feed = useHeld(AgentConversation, shown === undefined ? undefined : { session, conversation: shown }, NO_READ);
 	const writes = feed.kind === "ready" && feed.held.can.send !== undefined;
 	const { act } = moves;
@@ -236,7 +236,6 @@ function FrameBody({
 						session={session}
 						side={parts.toggles}
 						subagent={subagent}
-						info={info}
 						things={moves.narrow ? undefined : thingsButton}
 					/>
 					<SessionArea

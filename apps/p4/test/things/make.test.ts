@@ -892,6 +892,7 @@ describe("things a workspace is made with", () => {
 			write: async () => {
 				throw new Error("reached the commit");
 			},
+			refuseWrite: () => {},
 			asServer: async () => {
 				throw new Error("reached a check");
 			},

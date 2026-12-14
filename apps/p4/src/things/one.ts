@@ -18,6 +18,7 @@ import { OneThing, ThingKinds, ThingsStore } from "./contract.server.ts";
 import { pluginOfName, type Source, sourceKey } from "./contract.ts";
 import type { KindInfo } from "./kind.ts";
 import { type MakeStore, make } from "./make.ts";
+import { isRestoreRefusal } from "./restores.ts";
 import type { Made } from "./tree.ts";
 
 /** What `OneSeeding` works with: the kinds registered now, a read transaction, and the store's make path. */
@@ -37,6 +38,11 @@ export class OneSeeding {
 	readonly #seeding = new Map<string, Promise<string>>();
 	/** The kinds' registrations (`#registration`) whose seeded thing failed and was reported. */
 	readonly #failed = new WeakSet<object>();
+	/**
+	 * The kinds' registrations whose last attempt a restore refused (not reported: expected), each tried once more when
+	 * the restore ends (`afterRestore`).
+	 */
+	readonly #refused = new WeakSet<object>();
 
 	constructor(store: SeedingStore) {
 		this.#store = store;
@@ -70,6 +76,21 @@ export class OneSeeding {
 	}
 
 	/**
+	 * The seeded things a restore refused, once it ended (`ThingsStore.endRestore`): each kind's attempt still under way
+	 * is let settle first; then a registration whose attempt the restore refused (that one, or an earlier one settled
+	 * already) is tried once more. A registration whose seed failed otherwise is left as it was (reported once, tried
+	 * again at the next start or registry change), and a refusal never keeps a later real failure from being reported.
+	 */
+	async afterRestore(ctx: Ctx<P4Principal>): Promise<void> {
+		for (const [kind, { value }] of this.#store.kinds()) {
+			if (value.seed === undefined) continue;
+			await this.#seeding.get(kind)?.catch(() => {});
+			const registered = this.#registration(kind);
+			if (registered !== undefined && this.#refused.delete(registered)) await this.thing(kind, ctx).catch(() => {});
+		}
+	}
+
+	/**
 	 * `thing`'s work, one per kind at a time. An attempt that fails while its kind's registration changed (a reinstall
 	 * that joined it) is made again with the new one; an unchanged registration's failure ends it.
 	 */
@@ -98,6 +119,11 @@ export class OneSeeding {
 				});
 			} catch (error) {
 				if (!unchanged()) continue;
+				// A restore's refusal is expected: kept for the restore's end, never reported (nor counted as reported).
+				if (isRestoreRefusal(error)) {
+					this.#refused.add(registered);
+					throw error;
+				}
 				// Reported here only, once per registration whose attempt failed; every waiter (a seeding pass, a
 				// server code's ask) gets the rejection.
 				if (!this.#failed.has(registered)) {

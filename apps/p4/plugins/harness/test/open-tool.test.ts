@@ -2,7 +2,8 @@
 // behind code mode): a thing in the session is shown to the person whose message started the turn, named; its call's
 // details (written before it answers) name the thing and the author of the run's first entry; a thing at a place
 // elsewhere where the agents have a role is shown too; one they can't reach is refused with the one refusal (gone
-// alike); a turn another session's agent started has nobody to show it to. Mutation rules: `test/mutations.ts` (`open-tool`).
+// alike), and so is one hidden in the session (a hidden row is no way in) whose home they have no role at; a turn
+// another session's agent started has nobody to show it to. Mutation rules: `test/mutations.ts` (`open-tool`).
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -182,6 +183,19 @@ describe("open from a script", () => {
 				{ thing: there, to: { person: owner.person, name: "Ann" } },
 			],
 		);
+	});
+
+	it("refuses a thing hidden in the session whose home the agents have no role at", async () => {
+		// The agents are Admin of the session, so they hold Hide there and its row shows; a hidden row is no way in.
+		const agents = { kind: "agent", session: sessionOf(h.workspace) } as const;
+		const hidden = await notebook(pi, "Hidden");
+		await store.setRole({ workspace: h.workspace, party: agents, role: "admin", source: by(), by: by() }, context);
+		await store.setSwitch({ workspace: h.workspace, item: { kind: "thing", thing: hidden }, shown: false }, context);
+		const { isError, text } = await script(
+			`return await tools.pi__things__workspace__open({ thing: "${hidden}" }).catch((e) => e.message);`,
+		);
+		assert.equal(isError, false, text);
+		assert.match(text, new RegExp(`${hidden} is no thing you can reach`));
 	});
 
 	it("has nobody to show it to in a turn another session's agent started", async () => {

@@ -206,7 +206,54 @@ const BackupKindV2 = BackupKindV1.evolve((e) => e.result("backupsIn", arr(PiBack
  * Home's restore card, gets no frame per upload. A state says why it retries or stopped as a problem (`BackupState`
  * version 2). Version 2's holders are refused (a page from before reloads).
  */
-export const BackupKind = BackupKindV2.evolve((e) => e.state("server", whileFollowed(union([BackupNow, nul()]))));
+const BackupKindV3 = BackupKindV2.evolve((e) => e.state("server", whileFollowed(union([BackupNow, nul()]))));
+
+/**
+ * How a restore of this Pi stands (`BackupKind.restoring`): none under way (`idle`); pulling the backup, with how many
+ * of the sessions the target holds were looked at (`total` is 0 until its server store is in); staged, the server
+ * restarting into it; failed (or stopped), with why, the Pi still new; or stuck: it failed once its mark may have been
+ * written and the mark couldn't be removed, so the Pi stays held and its next start may become the restored Pi (kept
+ * with the things layer's gate, `Things.stuckRestore`, so it shows after a reload of the plugin too). Nothing else runs
+ * meanwhile: the things layer takes no change from the restore's start to its restart or its end
+ * (`Things.beginRestore`).
+ */
+export const RestoreProgress = union([
+	obj({ kind: lit("idle") }),
+	obj({ kind: lit("pulling"), done: int({ min: 0 }), total: int({ min: 0 }) }),
+	obj({ kind: lit("staged") }),
+	obj({ kind: lit("failed"), problem: Problem }),
+	obj({ kind: lit("stuck"), problem: Problem }),
+]);
+
+/** How a restore of this Pi stands (see `RestoreProgress`). */
+export type RestoreProgress = Static<typeof RestoreProgress>;
+
+/**
+ * The backup thing (see versions 1 to 3 above), version 4: how a restore stands (`restoring`, followed only while
+ * read), and its cancel (`cancelRestore`: a restore still pulling stops, drops what it staged and lets the Pi take
+ * changes again; refused once staged, the restart under way). Version 3's holders are refused (a page from before
+ * reloads).
+ */
+export const BackupKind = BackupKindV3.evolve((e) =>
+	e
+		.addState("restoring", whileFollowed(RestoreProgress))
+		.addMethod("cancelRestore", obj({}), nul())
+		.changeTick("manage", {
+			gives: [
+				"enabled",
+				"target",
+				"server",
+				"counts",
+				"restoring",
+				"setEnabled",
+				"setTarget",
+				"isNew",
+				"backupsIn",
+				"restore",
+				"cancelRestore",
+			],
+		}),
+);
 
 /** The backup's id: the one thing of `BackupKind` in Pi. */
 export type BackupId = IdOf<typeof BackupKind>;

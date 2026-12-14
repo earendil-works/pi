@@ -11,6 +11,9 @@ const KEYED = "test/things/keyed-make.test.ts";
 /** The children, inert ancestors and paths to presence held through `Workspace` (ERNDL-1410). */
 const WORKSPACE_OBJECT = "test/things/workspace-object.test.ts";
 
+/** A restore under way: the things layer takes no change (`restores.ts`, page audit Q6). */
+const RESTORES = "test/things/restores.test.ts";
+
 /** The page hooks' identity: each the same answer while nothing changed, the next one when something did. */
 const IDENTITY = "test/hook-identity.test.ts";
 
@@ -2950,7 +2953,7 @@ const OPEN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1314: open refuses a thing the agents can't reach (nothing named)",
 		file: "plugins/harness/open-tool.ts",
-		find: "\tif (place !== undefined && (await letInFrom(place.workspace.value, thing, ctx))) return;\n",
+		find: "\tif (await letInFrom(session, thing, ctx)) return;\n",
 		replace: "\treturn;\n",
 		tests: ["plugins/harness/test/open-tool.test.ts"],
 		fails: "is no thing you can reach",
@@ -2959,7 +2962,7 @@ const OPEN: readonly Mutation[] = [
 		rule: "ERNDL-1314: open finds a thing at its own place where the agents have a role",
 		file: "plugins/harness/open-tool.ts",
 		find: "if (place !== undefined && (await letInFrom(place.workspace.value, thing, ctx))) return;",
-		replace: "if (place === undefined) return;",
+		replace: "",
 		tests: ["plugins/harness/test/open-tool.test.ts"],
 	},
 	{
@@ -3526,7 +3529,7 @@ const RUNNING_CALLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1251 every method of a kind's object runs counted",
 		file: "src/things/thing-server.ts",
-		find: "runningCalls().run(thing, workspace, own as Method, first, second);",
+		find: "admittedCalls().run(thing, workspace, own as Method, first, second);",
 		replace: "(own as Method)(first, second);",
 		tests: ["test/things/thing-server.test.ts"],
 		fails: "every method call is counted under its thing",
@@ -6541,6 +6544,103 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'return "live";',
 		tests: [KEYED],
 		fails: "an archived thing of the id refuses a keyed make",
+	},
+	{
+		rule: "Q6: the things store takes no write while a restore runs",
+		file: "src/things/store.ts",
+		find: "\t\t\t\trestores.value.refuseWrite();\n\t\t\t\treturn body(tx);",
+		replace: "\t\t\t\treturn body(tx);",
+		tests: [RESTORES],
+		fails: "a write refused while a restore runs",
+	},
+	{
+		rule: "Q6: a write is refused at its turn on the line, not before it queues",
+		file: "src/things/store.ts",
+		find: "\t\t\tself.tx(async (tx) => {\n\t\t\t\trestores.value.refuseWrite();\n\t\t\t\treturn body(tx);\n\t\t\t}, ctx);",
+		replace: "{\n\t\t\trestores.value.refuseWrite();\n\t\t\treturn self.tx(async (tx) => body(tx), ctx);\n\t\t};",
+		tests: [RESTORES],
+		fails: "a write queued after begin is refused",
+	},
+	{
+		rule: "Q6: a restore begins on the store's line",
+		file: "src/things/store.ts",
+		find: "\t\t\t\tawait self.tx(async () => {\n\t\t\t\t\trestore = restores.value.begin(kind);\n\t\t\t\t}, withoutAbortSignal(ctx));",
+		replace: "\t\t\t\trestore = restores.value.begin(kind);",
+		tests: [RESTORES],
+		fails: "the first make is visible as soon as begin resolves",
+	},
+	{
+		rule: "Q6: a begin whose caller was cancelled ends its gate",
+		file: "src/things/store.ts",
+		find: "\t\t\t\trestores.value.end(begun);\n",
+		replace: "",
+		tests: [RESTORES],
+		fails: "the Pi takes no changes until it is done",
+	},
+	{
+		rule: "Q6: the records plugins bind to things take no write while a restore runs",
+		file: "src/things/store.ts",
+		find: "reserveRecord: (args, ctx) => gated(",
+		replace: "reserveRecord: (args, ctx) => self.tx(",
+		tests: [RESTORES],
+		fails: "every record write refused",
+	},
+	{
+		rule: "Q6: a make is refused before its making runs",
+		file: "src/things/make.ts",
+		find: "\tstore.refuseWrite();\n",
+		replace: "",
+		tests: [RESTORES],
+		fails: "no workspace's making ran",
+	},
+	{
+		rule: "Q6: a seed attempt still settling a restore's refusal is tried again once it ends",
+		file: "src/things/one.ts",
+		find: "\t\t\tawait this.#seeding.get(kind)?.catch(() => {});\n",
+		replace: "",
+		tests: [RESTORES],
+		fails: "eventually: false did not pass",
+	},
+	{
+		rule: "Q6: a staged Pi is unmarked durably",
+		file: "src/files.ts",
+		find: "\t\tthrow error;\n\t}\n\tawait flushDir(staged);\n}",
+		replace: "\t\tthrow error;\n\t}\n}",
+		tests: ["test/files.test.ts"],
+		fails: "the staging folder flushed after the mark went",
+	},
+	{
+		rule: "Q6: a restore's end retries only the seeds it refused",
+		file: "src/things/one.ts",
+		find: "if (registered !== undefined && this.#refused.delete(registered))",
+		replace: "if (registered !== undefined)",
+		tests: [RESTORES],
+		fails: "an unrelated seed failure isn't retried by the restore's end",
+	},
+	{
+		rule: "Q6: why a restore is stuck is kept with the gate",
+		file: "src/things/store.ts",
+		find: "\t\t\t\tstuck.set(problem);\n",
+		replace: "",
+		tests: [RESTORES],
+		fails: "kept with the gate",
+	},
+	{
+		rule: "Q6: a thing's method of another kind is refused while a restore runs, a replacement too",
+		file: "src/things/thing-server.ts",
+		find: "\t\trestores!.value.refuseCall(Kind.name);\n",
+		replace: "",
+		tests: [RESTORES],
+		fails: "another kind's method refused while a restore runs",
+	},
+	{
+		rule: "Q6: the seeded things a restore refused are made once it ends",
+		file: "src/things/store.ts",
+		find: "if (live !== undefined) void seeding.afterRestore(live);",
+		replace: "",
+		tests: [RESTORES],
+		// The wait for the seeded thing on disk never passes: the case's waits name it.
+		fails: "eventually: false did not pass",
 	},
 ];
 

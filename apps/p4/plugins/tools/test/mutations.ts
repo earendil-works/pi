@@ -12,7 +12,9 @@ const CONTRACT = [`${T}/test/contract.test.ts`];
 const SERVER = [`${T}/test/server.test.ts`];
 const WORKER = [`${T}/test/worker.test.ts`];
 const E2E = [`${T}/test/e2e.test.ts`];
-const WEB = [`${T}/test/web.test.ts`];
+// The switches' rules on page stand-ins (ERNDL-1768: `web.test.tsx`; one run each of the stored switch and the makes
+// stays in `web.test.ts`).
+const WEB_STAND_INS = [`${T}/test/web.test.tsx`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -177,7 +179,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/switches.tsx`,
 		find: "const edit = readOnly ? undefined : held.can.edit;",
 		replace: "const edit = held.can.edit;",
-		tests: WEB,
+		tests: WEB_STAND_INS,
 		fails: "read only, off: none",
 	},
 	{
@@ -185,7 +187,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/switches.tsx`,
 		find: "edit.switchTool({ tool, on }, ctx)",
 		replace: "edit.switchTool({ tool, on: !on }, ctx)",
-		tests: WEB,
+		tests: WEB_STAND_INS,
 		fails: "bash switched off by its switch alone",
 	},
 	{
@@ -195,7 +197,7 @@ const MUTATIONS: readonly Mutation[] = [
 		// Every switch written from the page's copy: a whole list, as a whole-value setter would.
 		replace:
 			"Promise.all(CODING_TOOLS.map((name) => edit.switchTool({ tool: name, on: !switched(off, tool, on).includes(name) }, ctx)))",
-		tests: WEB,
+		tests: WEB_STAND_INS,
 		fails: "both flips kept",
 	},
 	{
@@ -203,7 +205,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/switches.tsx`,
 		find: 'useMakeState(onState, () => ({ kind: "ready", input: { disabled: [...off] } }), [off]);',
 		replace: 'useMakeState(onState, () => ({ kind: "ready", input: { disabled: [] } }), [off]);',
-		tests: WEB,
+		tests: WEB_STAND_INS,
 		fails: "made with Pi's bash off and write off",
 	},
 	{
@@ -211,7 +213,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/switches.tsx`,
 		find: "<FromThing {...props} thing={overrides} />",
 		replace: "<MakeForm {...props} start={ALL_ON} />",
-		tests: WEB,
+		tests: WEB_STAND_INS,
 		fails: "switchable, off: bash",
 	},
 	{

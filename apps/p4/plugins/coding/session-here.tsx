@@ -6,19 +6,16 @@
 // people icon and the count. Named "Anna, Leo, and 1 more are
 // here" (its label and tooltip: two names at most); nothing while the reader is the only one here (any number of their
 // own tabs). A press opens the one Share sheet: the session's Share (`Share`: its actions on top, then one list of the
-// people with a role), given who is here (`here`) from `SessionHere`, held only while the sheet shows and read to its
-// end a page at a time, so the people here now come first in it with a mark and the reader's row says "(you)".
+// people with a role), given who is here (`here`) from `SessionHere`, one whole list held only while the sheet shows, so
+// the people here now come first in it with a mark and the reader's row says "(you)"; a refused list says so above it.
+// The sheet stays open while it is open, also once the last other person left (only the indicator goes): a sheet hidden
+// while open would keep its history entry for Back to spend.
 
 import { Tooltip } from "@earendil-works/elanor-react";
-import {
-	BACKGROUND_CONTEXT,
-	type PersonId,
-	reportError,
-	type SessionId,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import type { PersonId, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionHere as Here, type PresentPerson, SessionPresence } from "@earendil-works/p4/v1/sessions";
 import {
+	ErrorLine,
 	GroupIcon,
 	Share,
 	SheetFrame,
@@ -29,7 +26,7 @@ import {
 	useSheet,
 } from "@earendil-works/p4/v1/web";
 import { PersonInitial } from "@earendil-works/p4/v1/web/chrome";
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 
@@ -55,35 +52,34 @@ export function SessionHere({ session }: { readonly session: SessionId }) {
 	// The reader holds it too: counted once among them.
 	const others = count - 1;
 	const faces = first?.filter((row) => row.person !== reader) ?? [];
-	if (others <= 0) return null;
+	const list = useMemo(() => new Intl.ListFormat(locale, { type: "conjunction" }), [locale]);
 	const named = faces.slice(0, NAMED).map((row) => row.name);
 	const rest = others - named.length;
-	const names = new Intl.ListFormat(locale, { type: "conjunction" }).format(
-		rest === 0 ? named : [...named, t("hereMore", rest)],
-	);
-	const label = t("hereNamed", names, others);
+	const label = t("hereNamed", list.format(rest === 0 ? named : [...named, t("hereMore", rest)]), others);
 	return (
 		<>
-			<Tooltip.Root>
-				<Tooltip.Trigger
-					render={
-						<button
-							aria-label={label}
-							className={styles.here}
-							data-coding-here={String(others)}
-							onClick={() => sheet.open(SHEET)}
-							type="button"
-						/>
-					}
-				>
-					{narrow ? <Count count={others} /> : <Initials faces={faces} others={others} />}
-				</Tooltip.Trigger>
-				<Tooltip.Portal>
-					<Tooltip.Positioner>
-						<Tooltip.Popup>{label}</Tooltip.Popup>
-					</Tooltip.Positioner>
-				</Tooltip.Portal>
-			</Tooltip.Root>
+			{others <= 0 ? null : (
+				<Tooltip.Root>
+					<Tooltip.Trigger
+						render={
+							<button
+								aria-label={label}
+								className={styles.here}
+								data-coding-here={String(others)}
+								onClick={() => sheet.open(SHEET)}
+								type="button"
+							/>
+						}
+					>
+						{narrow ? <Count count={others} /> : <Initials faces={faces} others={others} />}
+					</Tooltip.Trigger>
+					<Tooltip.Portal>
+						<Tooltip.Positioner>
+							<Tooltip.Popup>{label}</Tooltip.Popup>
+						</Tooltip.Positioner>
+					</Tooltip.Portal>
+				</Tooltip.Root>
+			)}
 			{sheet.isOpen(SHEET) ? (
 				<SheetFrame onClose={sheet.close} title={t("hereShare")}>
 					<HereShare reader={reader} session={session} />
@@ -128,25 +124,25 @@ function Initials({ faces, others }: { readonly faces: readonly PresentPerson[];
 }
 
 /**
- * The session's Share given who is here: everyone with the session open (`SessionHere`, held while it shows, its pages
- * read to the end: the people here are at most the people let in), and the reader, who holds the presence too.
+ * The session's Share given who is here: everyone with the session open (`SessionHere`, held while it shows, one whole
+ * list), and the reader, who holds the presence too; a list refused or failed says so above Share, which still marks the
+ * reader.
  */
 function HereShare({ session, reader }: { readonly session: SessionId; readonly reader: PersonId | undefined }) {
 	const hold = useHeld(Here, { session }, LIST);
-	const list = hold.kind === "ready" ? hold.held.data.list : undefined;
-	const more = hold.kind === "ready" ? hold.held.plain.more : undefined;
-	// Each page's value that says more follow asks the next one.
-	useEffect(() => {
-		if (list?.moreAfter !== true) return;
-		more?.(BACKGROUND_CONTEXT).catch((error: unknown) => reportError("who is here: more", error, BACKGROUND_CONTEXT));
-	}, [more, list]);
-	const rows = list?.rows;
+	const rows = hold.kind === "ready" ? hold.held.data.list.rows : undefined;
 	const here = useMemo(
 		() => new Set<PersonId>([...(reader === undefined ? [] : [reader]), ...(rows ?? []).map((row) => row.person)]),
 		[rows, reader],
 	);
-	// A session's id is its workspace's.
-	return <Share here={here} workspace={session as string as WorkspaceId} />;
+	const refused = hold.kind === "failed" ? hold.error : hold.kind === "unavailable" ? hold.why : undefined;
+	return (
+		<>
+			<ErrorLine text={refused} />
+			{/* A session's id is its workspace's. */}
+			<Share here={here} workspace={session as string as WorkspaceId} />
+		</>
+	);
 }
 
 /** What the Share sheet reads of who is here. */

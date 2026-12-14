@@ -107,6 +107,8 @@ async function sheetOver(n: number, hidden: readonly number[] = []) {
 					isNew: (args, ctx) => answer("isNew", args, ctx),
 					backupsIn: (args, ctx) => answer("backupsIn", args, ctx),
 					restore: (args, ctx) => answer("restore", args, ctx),
+					restoring: () => constant({ kind: "idle" }),
+					cancelRestore: (args, ctx) => answer("cancelRestore", args, ctx),
 				})),
 				{
 					serve: (host) =>

@@ -1,7 +1,7 @@
 // The things layer's objects as a page stand-in's server serves them (`serveStandIns`), from its model (`model.ts`):
 // `Workspace` (its info, what the person may make there, the places right below), the things lists (`ThingsList`,
 // `ManagedThingsList`), a Selection's list (`SelectionList`, paged as the real one is), `Locate`, `TargetNames`, `Me`,
-// `MyMarks`, `DefaultApp`, `ThingKindsView` (no kind: the page's registries name its kinds), the person's preferences
+// `MyMarks`, `DefaultApp`, `ThingKindsView` (the kinds the test names, `kinds.ts`), the person's preferences
 // (`MyPreferences`) and Chord's `LocaleChoice` (no pick). Each admits the person by the ticks the model gives them
 // there, live, as the things layer's admissions follow its answers, so a ticks change re-admits and the page sees the
 // grant change; a list is a Chord list over an ordered source of the model's rows, as the World's are. Every method
@@ -12,6 +12,7 @@
 import { LocaleChoice } from "@earendil-works/chord";
 import {
 	type AdmitSelf,
+	type AnyKind,
 	allow,
 	arr,
 	type Context,
@@ -27,6 +28,7 @@ import {
 	ThingId,
 	type TickName,
 	WorkspaceId,
+	type WorkspaceKind,
 } from "@earendil-works/p4/v1";
 import { MyPreferences } from "@earendil-works/p4/v1/preferences";
 import { DENIED } from "../../../../things/admission.ts";
@@ -48,6 +50,7 @@ import { SelectionRowOrder } from "../../../../things/selection-spec.ts";
 import { TargetNames, TargetThingOrder, TargetWorkspaceOrder } from "../../../../things/target-names.ts";
 import { Workspace } from "../../../../things/workspace.ts";
 import type { StandInCalls } from "./calls.ts";
+import { kindsViewOf } from "./kinds.ts";
 import type { StandInModel } from "./model.ts";
 import { standInsPlugin } from "./plugin.ts";
 
@@ -108,12 +111,16 @@ const SelectionRows = standInsPlugin.local("selection-rows", {
 /** Who the page stand-in signs in as: a person, and whether they are an owner (`DefaultApp`'s `set`). */
 export type StandInPerson = { readonly person: PersonId; readonly name: string; readonly owner: boolean };
 
-/** Serves the things layer's objects from `model` on `host`, the person `person`, their methods through `calls`. */
+/**
+ * Serves the things layer's objects from `model` on `host`, the person `person`, their methods through `calls`, the
+ * kinds `kinds` names in `ThingKindsView`.
+ */
 export function serveStandIns(
 	host: FacetHost<P4Principal>,
 	model: StandInModel,
 	person: StandInPerson,
 	calls: StandInCalls,
+	kinds: { readonly kinds: readonly AnyKind[]; readonly workspaceKinds: readonly WorkspaceKind[] },
 ): void {
 	host.serve(PlaceGrants, ({ workspace }, self) => ({ grant: model.grant(workspace).watch(self) }));
 	host.serve(ThingGrants, ({ workspace, thing }, self) => ({ grant: model.thingGrant(workspace, thing).watch(self) }));
@@ -164,7 +171,12 @@ export function serveStandIns(
 		}),
 		{ admit: () => constant(allow({ granted: person.owner ? SET : NO_TICKS })) },
 	);
-	host.serve(ThingKindsView, () => ({ kinds: constant({}), workspaceKinds: constant({}), interfaces: constant({}) }));
+	const view = kindsViewOf(kinds.kinds, kinds.workspaceKinds);
+	host.serve(ThingKindsView, () => ({
+		kinds: constant(view.kinds),
+		workspaceKinds: constant(view.workspaceKinds),
+		interfaces: constant(view.interfaces),
+	}));
 	host.serve(
 		MyPreferences,
 		({ key }, _principal, _admitted, self) => ({

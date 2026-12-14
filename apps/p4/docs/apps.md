@@ -280,13 +280,17 @@ redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the da
   each holding what it reads (`useLevel` for an open level no row holds, the root's and an inert one's; `usePathLevel`
   for a place its row holds that the address opened, its children read; `useRowLevel` for one the person opened, its
   children watched; `useFacts` for a place row's own facts and an open menu's levels; `useThings`, `useGrouping` with
-  things on), so the rail is plain recursion: a component per open level, a fold unmounting it. What the main area
-  shows and how each level stands is the model's `state` (`RailState`), hooks each row reads on its own, so a click or
-  a fold renders only the rows whose answer changed. The
+  things on), each answering its hold's states (`LevelAnswer`: loading, unavailable, failed, ready), so a level refused
+  or failed says so and only one on its way draws as loading; an open level reads only what it draws (`HeldLevel`:
+  its path, whether the reader is present there, its children). The rail is plain recursion: a component per open
+  level, a fold unmounting it. What the main area shows (`RailSelection`: a workspace, or a thing at the place it is
+  shown in) and how each level stands (a page slot per root and level, so a plugin reload keeps the folds) is the
+  model's `state` (`RailState`), hooks each row reads on its own, so a click or a fold renders only the rows whose
+  answer changed. The
   model turns their answers into everything a view needs: sections in order, a level's rows (`level(held)`), its
   things (`things(...)`), looks, links (`linkOf`: the row's target by id, `useLinks().href`), the app a place opens in
   (`opensIn(row, facts)`), `newIn`, `settingsOf`, and the menus (`model.menus`: `levelsOf(row)` names what an open
-  menu holds, `menu(row, levels)` its items, each call the granted tick's own).
+  menu holds, `menu(row, levels)` its items, each call the granted tick's own, a move to a target a link item).
 - **Views:** `RailView`, `RailRowView`, component tokens; a plugin replaces one
   with `self.contribute(Components, [componentOf(RailView, MyRail, { replaces: true })])` (a declared replacement wins
   over the built-in one, the first in plugin order among replacements; without `replaces` the coding plugin's own,

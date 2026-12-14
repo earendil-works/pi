@@ -1,5 +1,6 @@
 // The providers plugin's page contract (`@earendil-works/p4/v1/web/providers`, target §14, §18): the model picker's
-// token (its component is the web facet's, `model-picker.tsx`, so a live apply changes it on every open page), the
+// token and a model provider's models row (`ModelsRow`, any kind's Settings part); their components are the web
+// facet's (`model-picker.tsx`, `model-provider-settings.tsx`), so a live apply changes them on every open page; the
 // hooks that feed the picker, and whether a model can answer (`modelOffer`) with what a host says above its field
 // when none can (`useModelNotice`). `useSessionModels(workspace, agents)` holds the provider list of some agents
 // in a workspace (a session's own, or a new session's there) and each listed provider's `ModelProviderModels` through
@@ -11,7 +12,7 @@ import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { plugin, type ReadData, useHeld, useHeldEach, useMessages } from "@earendil-works/p4/v1/web";
 import { type Ref as ReactRef, useMemo, useState } from "react";
-import { type ProviderId, type ProviderRows, SessionModels } from "./contract.ts";
+import { type ModelInfo, type ProviderId, type ProviderRows, SessionModels } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { modelOffer } from "./model-offer.ts";
 import { ModelProviderModels } from "./own.ts";
@@ -72,6 +73,15 @@ export type ModelPickerHandle = {
  * and never makes a field's one control; in a toolbar (`"ghost"`), the toolbar's own parts (see `variant`).
  */
 export const ModelPicker = providersWeb.component<ModelPickerProps>("model-picker");
+
+/** What `ModelsRow` takes: a model provider's models (its `info.models`) and its provider's name (`info.providerName`). */
+export type ModelsRowProps = { readonly models: readonly ModelInfo[]; readonly providerName: string };
+
+/**
+ * A model provider's models in its Settings part, as the built-in kinds show them: one row, "Models 16 ›", opening the
+ * list in a sheet (searched by name when it is long). A row: placed in a `RowList`; any model provider kind's.
+ */
+export const ModelsRow = providersWeb.component<ModelsRowProps>("models-row");
 
 /**
  * What a host says above its field when `choice` can't answer among `models` (Max's Composer spec: a notice about a

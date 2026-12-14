@@ -19,7 +19,7 @@ import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { collected } from "../../../test/until.ts";
 import { ModelProviderTypes } from "../contract.server.ts";
 import { ModelProviderV1, type ProviderId, type ProviderTypeId } from "../contract.ts";
-import { modelInfo } from "../model-provider-account.ts";
+import { modelInfo } from "../model-definitions.ts";
 import { ModelProviderAccount, ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
 import { holdProviderSignIn, type ProvidersServer, providersServer } from "./server-world.ts";

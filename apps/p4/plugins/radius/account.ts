@@ -1,6 +1,6 @@
 // The Radius thing on the server (`thingServer`): the Pi's sign-in to Radius as Manage shows it, over the sign-in
 // (`account-sign-in.ts`), the owner's machines at Radius with where each is in Pi, over the sync (`sync.ts`), the
-// switches keeping a linked model provider and MCP server in Pi, and the remote access switch with how it
+// switches keeping Radius's models and MCP server in Pi, and the remote access switch with how it
 // stands, over the registration (`remote.ts`). Signing in, signing out, turning any switch on or off
 // and adding a machine to Pi are an owner's (the sign-in is the owner's); anyone else with Manage sees it all.
 

@@ -1,18 +1,21 @@
 // The owner's restore card (`restore-card.tsx`, `RestoreCard`) on page stand-ins: two backups found under one machine's
 // name are told apart by when each last backed up and its sessions, in the order `backupsIn` gives (newest first), no
 // device id shown; one of today or yesterday says so with the time of day; a backup the target kept no time for says
-// so; the backup thing's hold failing says why on the card instead of drawing nothing. The browser twin
+// so; the backup thing's hold failing says why on the card instead of drawing nothing; a restore under way shows how far
+// it is, that changes made elsewhere are not kept, and Cancel, and a cancelled one says so above the steps; a stuck one
+// says the Pi stays held, with no steps. The browser twin
 // (`restore-card.test.ts`) shows the card on a fresh Pi's home, at both widths.
 
 import assert from "node:assert/strict";
 import { it, type TestContext } from "node:test";
-import { constant, BACKGROUND_CONTEXT as context, formatTime } from "@earendil-works/p4/v1";
+import { constant, BACKGROUND_CONTEXT as context, defineFacet, formatTime, Translations } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { pageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
+import { pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
 import { componentOf } from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
-import { BackupKind, type PiBackup } from "../contract.ts";
+import { BackupKind, type PiBackup, type RestoreProgress } from "../contract.ts";
+import { messages } from "../messages.ts";
 import { RestoreCard } from "../restore-card.tsx";
 
 /** Two devices made in the same millisecond: UUIDv7s of one time, so the same first digits. */
@@ -21,6 +24,11 @@ const [EARLIER, LATER] = ["019b1c2d-3e4f-7a01-8b2c-3d4e5f601234", "019b1c2d-3e4f
 /** When the newer of the two last backed up, and the older, a day before. */
 const NEWER = ids.epochMs(1_796_000_000_000);
 const OLDER = ids.epochMs(1_796_000_000_000 - 86_400_000);
+
+/** The backup plugin's texts, as its web facet contributes them. */
+const TEXTS = defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+});
 
 /** An hour, in milliseconds. */
 const HOUR = 3_600_000;
@@ -53,6 +61,8 @@ async function choices(t: TestContext, backups: readonly PiBackup[]) {
 					restore: async () => null,
 					isNew: async () => true,
 					backupsIn: async () => [...backups],
+					restoring: () => constant({ kind: "idle" }),
+					cancelRestore: async () => null,
 				})),
 			],
 		},
@@ -141,4 +151,112 @@ it("says why when the backup thing's hold fails, instead of drawing no card", as
 	t.after(() => page.close(context));
 	page.render(<RestoreCard />);
 	await waitFor(() => assert.ok(document.querySelector("[data-backup-restore] [data-error-line]") !== null));
+});
+
+it("shows how far a restore is with Cancel, and a cancelled one says so above the steps", async (t) => {
+	// Q6: nothing runs during a restore; the page shows its progress, and the owner can cancel it.
+	const progress = standInValue<RestoreProgress>({ kind: "pulling", done: 3, total: 7 });
+	let cancels = 0;
+	const page = await pageStandIns(
+		{
+			builtIns: ["things"],
+			// The plugin's texts: a problem is shown in the reader's words.
+			facets: [{ name: "backup-test-texts", facet: TEXTS }],
+			as: { person: ids.person("anna"), name: "Anna", owner: true },
+			tree: {
+				workspace: ids.workspace("pi"),
+				kind: ids.kind("pi.things.pi"),
+				name: "Pi",
+				things: [
+					{ thing: ids.thing("backup", BackupKind), kind: BackupKind.name, name: "Backup", ticks: ["manage"] },
+				],
+			},
+			components: [componentOf(LocationPicker, () => null)],
+			serve: [
+				standIn(BackupKind, ({ self }) => ({
+					enabled: () => constant(false),
+					target: () => constant(null),
+					server: () => constant(null),
+					counts: () => constant({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
+					setEnabled: async () => null,
+					setTarget: async () => null,
+					restore: async () => null,
+					isNew: async () => true,
+					backupsIn: async () => [],
+					restoring: () => progress.watch(self),
+					cancelRestore: async () => {
+						cancels++;
+						progress.set({
+							kind: "failed",
+							problem: { message: messages.message("restoreCancelled"), details: "" },
+						});
+						return null;
+					},
+				})),
+			],
+		},
+		context,
+	);
+	t.after(() => page.close(context));
+	page.render(<RestoreCard />);
+	const shownProgress = await waitFor(() => {
+		const found = document.querySelector("[data-backup-restore-progress]");
+		assert.ok(found !== null);
+		return found.textContent;
+	});
+	assert.equal(shownProgress, "Restoring your Pi… 3 of 7 sessions");
+	assert.match(document.querySelector('[data-backup-restore="pulling"]')?.textContent ?? "", /Changes made elsewhere/);
+	await page.user.click(document.querySelector<HTMLElement>("[data-backup-restore-cancel]")!);
+	await waitFor(() => assert.ok(document.querySelector("[data-backup-restore-radius]") !== null, "the steps again"));
+	assert.equal(cancels, 1);
+	await waitFor(() =>
+		assert.match(document.querySelector("[data-backup-restore]")?.textContent ?? "", /The restore was cancelled/),
+	);
+});
+
+it("says a stuck restore holds the Pi, with no steps to try again", async (t) => {
+	// Astra's probe (Q6 r2): a mark that couldn't be removed said "Nothing changed" and offered a retry.
+	const problem = { message: messages.message("restoreStuck"), details: "mark sync failed" };
+	const page = await pageStandIns(
+		{
+			builtIns: ["things"],
+			facets: [{ name: "backup-test-texts", facet: TEXTS }],
+			as: { person: ids.person("anna"), name: "Anna", owner: true },
+			tree: {
+				workspace: ids.workspace("pi"),
+				kind: ids.kind("pi.things.pi"),
+				name: "Pi",
+				things: [
+					{ thing: ids.thing("backup", BackupKind), kind: BackupKind.name, name: "Backup", ticks: ["manage"] },
+				],
+			},
+			components: [componentOf(LocationPicker, () => null)],
+			serve: [
+				standIn(BackupKind, () => ({
+					enabled: () => constant(false),
+					target: () => constant(null),
+					server: () => constant(null),
+					counts: () => constant({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
+					setEnabled: async () => null,
+					setTarget: async () => null,
+					restore: async () => null,
+					isNew: async () => true,
+					backupsIn: async () => [],
+					restoring: () => constant({ kind: "stuck", problem }),
+					cancelRestore: async () => null,
+				})),
+			],
+		},
+		context,
+	);
+	t.after(() => page.close(context));
+	page.render(<RestoreCard />);
+	const said = await waitFor(() => {
+		const card = document.querySelector('[data-backup-restore="stuck"]');
+		assert.ok(card !== null);
+		return card.textContent ?? "";
+	});
+	assert.match(said, /the mark couldn't be removed/);
+	assert.match(said, /mark sync failed/);
+	assert.ok(document.querySelector("[data-backup-restore-radius]") === null, "no steps to try again");
 });

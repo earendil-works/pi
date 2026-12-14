@@ -129,6 +129,44 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	// Page audit round 2 (coding D4): the widening's cleanup stopped the listeners only, so a swipe under way stayed
+	// active: back at the phone's width the drawer showed open with no sheet for Back to close, and no swipe began.
+	it("ends a swipe under way when the viewport widens: back at a phone's width the drawer is closed (phone, desktop, phone)", async () => {
+		const w = await codingWorld(PHONE);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.p3]));
+			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
+			const touch = (type: string, x: number) =>
+				browser.call("Input.dispatchTouchEvent", {
+					type,
+					touchPoints: type === "touchEnd" ? [] : [{ x, y: 600 }],
+				});
+			// A drag under way, the drawer following the finger.
+			await touch("touchStart", 100);
+			for (let x = 110; x <= 300; x += 10) await touch("touchMove", x);
+			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
+			await browser.size(DESKTOP);
+			await browser.wait(`document.querySelector("[data-coding-sidebar]") !== null`);
+			await touch("touchEnd", 300);
+			await browser.size(PHONE);
+			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
+			await frames(browser);
+			assert.equal(
+				await browser.evaluate(`document.querySelector("[data-coding-drawer]") === null`),
+				true,
+				"no drawer held open by an ended swipe",
+			);
+			// A new swipe opens it, through its sheet.
+			await browser.swipe(100, 600, 380, 600);
+			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
+			await browser.wait(`history.state?.p4sheet !== undefined`);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("closes the drawer when the viewport widens, leaving its history entry (phone, then desktop)", async () => {
 		const w = await codingWorld(PHONE);
 		try {

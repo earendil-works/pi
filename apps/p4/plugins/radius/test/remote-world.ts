@@ -21,6 +21,7 @@ import {
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
 import { owner as machineOwner, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { signInRadius } from "../../../test/radius-stand-in.ts";
+import type { RadiusAccessValue } from "../contract.server.ts";
 import { RadiusAccount, type RemoteStatus } from "../contract.ts";
 import { type FakeRelay, SHELL, startRelay } from "./fake-relay.ts";
 
@@ -87,6 +88,8 @@ type Managed = WithTicks<typeof RadiusAccount.contract, ["manage"]>;
 /** The relay, the server (the one a restart gave, once one did), and what the cases do there. */
 export type RemoteWorld = {
 	readonly relay: FakeRelay;
+	/** The initial sign-in, so a case can count bearer lookups. */
+	readonly access: RadiusAccessValue;
 	t: TestServer;
 	/** Runs `fn` with the Radius thing of `server` (the world's) held as `principal` (its owner by default). */
 	managing<T>(
@@ -115,9 +118,9 @@ export async function remoteWorld(): Promise<RemoteWorld> {
 	await writeFile(join(echo, "package.json"), JSON.stringify({ name: "relay-echo", private: true, type: "module" }));
 	await writeFile(join(echo, "server.ts"), ECHO_PLUGIN);
 	const t = await testServer({ plugins: [PROBE, echo] }, context);
-	await signInRadius(t.host, context);
 	const world: RemoteWorld = {
 		relay,
+		access: await signInRadius(t.host, context),
 		t,
 		managing: async (fn, principal, server = world.t) => {
 			const as = principal ?? (await machineOwner(server, context));

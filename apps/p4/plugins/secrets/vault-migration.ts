@@ -90,6 +90,7 @@ export function serveVaultMigration(host: FacetHost<P4Principal>): void {
 									name,
 									input,
 									by: { kind: "person", person },
+									fixed: true,
 								},
 								ctx,
 							);

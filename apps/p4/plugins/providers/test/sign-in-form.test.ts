@@ -4,9 +4,8 @@
 // first method (OAuth: one press, its choice answered with its default, then the provider's address as a link opening a
 // new tab, never navigating the page); switching to the API key ends that attempt; the key is masked with a show
 // toggle; the finished attempt makes the thing; its Settings part shows its provider, "Signed in", its models and, for
-// its maker (Manage), Sign in again; a login whose key follows an environment variable says so in its status, by the
-// variable's name, and that its changes aren't picked up while the server doesn't follow it (its login shell the test's
-// own, in an empty home); pi-ai's texts in the person's words (`pi-ai-texts.ts`: Anthropic's other way under "Doesn't
+// its maker (Manage), Sign in again (a login whose key follows an environment variable, its status saying so:
+// `model-provider-settings.test.tsx`, ERNDL-1768); pi-ai's texts in the person's words (`pi-ai-texts.ts`: Anthropic's other way under "Doesn't
 // work?" and its way of signing in asked plainly, a code from an older sign-in said with what to do, Try again going on
 // with the way the person picked and Sign in another way asking again); Try again asking again after a way the provider
 // doesn't offer, and after an attempt this page made no choice in; Anthropic's browser login on this loopback page
@@ -15,105 +14,17 @@
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { BUILT_IN_MODEL_PROVIDERS } from "@earendil-works/p4/v1/providers";
-import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { BROWSER_SKIP, type PageWorld, pageWorld, within } from "@earendil-works/p4/v1/testing";
 
 import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
-import { ModelProviderStore } from "../own.server.ts";
 
 const KIND = "pi.providers.anthropic";
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === KIND)!;
-
-/** A login following `ANTHROPIC_API_KEY` in `w`'s Team, made from the login import's hand-over, its Settings shown. */
-async function envLogin(w: PageWorld): Promise<void> {
-	const Kind = Anthropic;
-	assert.ok(w.party.kind === "person");
-	const { person } = w.party;
-	const thing = await w.page.server.host.root(async (ctx) => {
-		// The login import's hand-over: a finished sign-in held with its source.
-		const signIns = await ctx.get(CredentialSignIns, { person });
-		const attempt = await signIns.hold(
-			{
-				flow: flowOf(Kind),
-				credential: { type: "api_key", key: "sk-env" },
-				source: { kind: "env", variable: "ANTHROPIC_API_KEY" },
-			},
-			ctx,
-		);
-		const things = await ctx.get(Things, {});
-		const by = { kind: "person", person } as const;
-		return (await makeThing(things, Kind, { workspace: w.team, name: "Anthropic", input: { attempt }, by }, ctx))
-			.thing;
-	}, context);
-	await w.probe("settings-thing", { t: thing });
-	await w.shows(`[data-providers-source="env"]`);
-}
-
-// The env login's variable is followed by the real server's shell environment plugin, which runs the login shell of the
-// test's own process: a home of its own with no startup file and `/bin/sh` (POSIX only; Windows reads its registry), so
-// no developer's startup file runs and no developer's key reaches the test's vault.
-describe("a login following an environment variable", { skip: BROWSER_SKIP || process.platform === "win32" }, () => {
-	let home: string;
-	const before = { HOME: process.env.HOME, SHELL: process.env.SHELL };
-
-	beforeEach(async () => {
-		home = await mkdtemp(join(tmpdir(), "p4-sign-in-form-home-"));
-		Object.assign(process.env, { HOME: home, SHELL: "/bin/sh" });
-	});
-
-	afterEach(async () => {
-		for (const [name, value] of Object.entries(before)) {
-			if (value === undefined) delete process.env[name];
-			else process.env[name] = value;
-		}
-		await rm(home, { recursive: true, force: true });
-	});
-
-	for (const look of LOOKS) {
-		it(`says so in its status, by the variable's name (${look.viewport.width}px, ${look.colorScheme})`, async () => {
-			const w = await pageWorld({ plugins: [THINGS_PROBE], ...look });
-			try {
-				await envLogin(w);
-				assert.match(
-					await w.page.browser.text("[data-providers-status]"),
-					/Signed in · From environment variable ANTHROPIC_API_KEY$/,
-				);
-				assert.deepEqual(w.page.browser.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
-
-		it(`says changes aren't picked up while the variable isn't followed (${look.viewport.width}px, ${look.colorScheme})`, async () => {
-			const w = await pageWorld({ plugins: [THINGS_PROBE], ...look });
-			try {
-				await envLogin(w);
-				// The follower's word that the login shell's watch stopped.
-				await w.page.server.host.root(
-					async (ctx) =>
-						(await ctx.get(ModelProviderStore, {})).setNotFollowed({ variables: ["ANTHROPIC_API_KEY"] }, ctx),
-					context,
-				);
-				await w.shows(`[data-providers-followed="false"]`);
-				assert.equal(
-					await w.page.browser.text("[data-providers-status]"),
-					"Signed in · From environment variable ANTHROPIC_API_KEY · changes aren't picked up until Pi restarts",
-				);
-				assert.deepEqual(w.page.browser.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
-	}
-});
 
 describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS) {

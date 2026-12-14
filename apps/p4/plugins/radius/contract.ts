@@ -1,9 +1,10 @@
 // The Radius plugin's contract (`@earendil-works/p4/v1/radius`, target §7, §15): the Pi's one Radius sign-in, the
 // owner's, as the thing seeded in Pi (`RadiusAccount`, shown as Settings → Radius: Manage, an Admin's, shows it; only
-// an owner signs it in or out and decides whether to add a linked model provider and MCP server; the owner's
+// an owner signs it in or out and decides whether to add Radius's models and MCP server to Pi; the owner's
 // machines at Radius with whether each is in Pi, and this Pi's remote access through Radius), what its page shows of it
 // (`AccountState`, `Listing` with its `RadiusMachineRow`s, `RemoteStatus`), and the Radius machine (`RadiusMachine`, a machine running
-// `pi-env agent` enrolled with that Radius, implementing `pi.environments.machine`, made only by this plugin's sync).
+// `pi-env agent` enrolled with that Radius, implementing `pi.environments.machine`, made only by this plugin's sync),
+// and Radius's models in Pi (`RadiusModels`, a model provider over the Pi's sign-in, made only by this plugin).
 // The owner's machines at Radius (list, enroll, remove) and a session's worker's way to a Radius machine (the server's
 // relay: the worker never gets the bearer) are the plugin's own (`own.ts`).
 
@@ -27,7 +28,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { AttemptId } from "@earendil-works/p4/v1/auth";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
-import { ProviderId } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV1, ProviderId } from "@earendil-works/p4/v1/providers";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
 
@@ -321,8 +322,8 @@ export const AccountState = union([
 export type AccountState = Static<typeof AccountState>;
 
 /**
- * Version 5: Global Radius owns the OAuth credential. Only the owner can sign in or out and switch the linked model provider
- * on or off. Standalone providers keep their own credentials and are never linked by signing in here.
+ * Version 5: Global Radius owns the OAuth credential. Only the owner can sign in or out and switch the model provider
+ * over that sign-in on or off. Radius model providers with their own sign-in keep their credentials.
  */
 const RadiusAccountV5 = RadiusAccountV4.evolve((e) =>
 	e
@@ -412,3 +413,16 @@ export const RadiusMachine = radiusPlugin.thing("machine", {
 /** A Radius machine's id. */
 export type RadiusMachineId = IdOf<typeof RadiusMachine>;
 export const RadiusMachineId = str<RadiusMachineId>();
+
+/**
+ * Radius's models in Pi (`pi.radius.models`, a model provider): the one thing of it is made by this plugin only, in
+ * Global while the Pi is signed in to Radius and the Radius thing's `models` switch is on (no make). Its `info` lists
+ * Radius's models while the Pi is signed in, none otherwise; Use's `authorize` gives the Pi's sign-in's fresh bearer;
+ * `signInAgain` is refused: the Pi signs in under Global → Radius. It can be moved and shared as any model provider.
+ */
+export const RadiusModels = radiusPlugin.thing("models", {
+	implements: ModelProviderV1,
+	version: 1,
+	ticks: {},
+	input: obj({}),
+});
