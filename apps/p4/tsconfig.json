@@ -18,6 +18,7 @@
 		"test/**/*.tsx",
 		"bench/**/*.ts",
 		"bench/**/*.tsx",
+		"eval/**/*.ts",
 		"scripts/**/*.ts",
 		"docs/recipes/**/*.ts",
 		"docs/recipes/**/*.tsx"

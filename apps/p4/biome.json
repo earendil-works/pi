@@ -38,6 +38,7 @@
 			"plugins/**",
 			"test/**",
 			"bench/**",
+			"eval/**",
 			"scripts/**",
 			"docs/recipes/**",
 			"*.json",

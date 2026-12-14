@@ -1,0 +1,27 @@
+;; The eval's sandbox (macOS `sandbox-exec`): an eval run's server and the agents in it (their bash, their scripts) may
+;; read the checkout and the system, but not the person's secrets and settings, and may write only temporary folders
+;; and the run's output folder. Parameters: HOME (the person's real home), OUT (the run's folder).
+(version 1)
+(allow default)
+
+;; Secrets and settings in the real home: nothing in the eval reads them (the parent hands the credential over).
+(deny file-read*
+	(subpath (string-append (param "HOME") "/.pi"))
+	(subpath (string-append (param "HOME") "/.ssh"))
+	(subpath (string-append (param "HOME") "/.config"))
+	(subpath (string-append (param "HOME") "/.aws"))
+	(subpath (string-append (param "HOME") "/.gnupg"))
+	(subpath (string-append (param "HOME") "/.docker"))
+	(subpath (string-append (param "HOME") "/.kube"))
+	(subpath (string-append (param "HOME") "/.netrc"))
+	(subpath (string-append (param "HOME") "/.npmrc"))
+	(subpath (string-append (param "HOME") "/.zsh_history"))
+	(subpath (string-append (param "HOME") "/.bash_history"))
+	(subpath (string-append (param "HOME") "/Library/Keychains"))
+	(subpath (string-append (param "HOME") "/Library/Cookies"))
+	(subpath (string-append (param "HOME") "/Library/Application Support/Pi"))
+	(subpath (string-append (param "HOME") "/Library/Logs/Pi")))
+
+;; No writes in the real home (the checkout among it), but the run's folder.
+(deny file-write* (subpath (param "HOME")))
+(allow file-write* (subpath (param "OUT")))
