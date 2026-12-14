@@ -1,16 +1,23 @@
 // The folder and file pickers on page stand-ins (`picker.tsx`), inline, over a `Files` the test serves (its answers
 // held back where a case needs an order): a new place never shows under its crumbs the rows of the place before; only
-// the latest pick of a link acts; home is asked once on a home open; a change of language keeps the pages loaded.
+// the latest pick of a link acts; home is asked once on a home open; a change of language keeps the pages loaded. Over
+// a machine's tree (`test/files-stand-in.ts`; the browser's `picker.test.ts`, ERNDL-1768): the folder picker lists only
+// folders and picks the folder shown; a folder that can't be listed says why, and Retry lists it once it can be; a
+// filter narrows the folders loaded; folders a page at a time (More), and no page read past the folders; the file
+// picker lists folders, then files and links, and picks a file by a tap; a start is resolved first (a link, a trailing
+// `/`), so the folder picked is; a link's answer that comes after the picker closed picks nothing; the path line goes
+// to the folders above; without a start the picker opens at the machine's home.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, type EpochMs, memberNames } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import type { FileEntry, FilesPage } from "../contract.ts";
+import { FakeFiles } from "../../../test/files-stand-in.ts";
+import { type FileEntry, type FilesPage, FILES_PAGE as PAGE } from "../contract.ts";
 import { FilePickerSheet, FolderPickerSheet } from "../picker.tsx";
 
 const pi = ids.workspace("pi");
@@ -196,6 +203,206 @@ describe("the pickers on stand-ins", () => {
 		await new Promise((turn) => setTimeout(turn, 50));
 		assert.ok(page.screen.queryByText("a") !== null && page.screen.queryByText("b") !== null);
 		assert.deepEqual(asked, ["home", "entries /h", "entries /h more"]);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+/** The tree every case starts from: `/r` with a project, a file and links to both; home `/home/anna`. */
+function tree(): FakeFiles {
+	return new FakeFiles("/home/anna", {
+		"/r/webshop/src": { kind: "directory" },
+		"/r/webshop/package.json": { kind: "file", text: "{}" },
+		"/r/notes.txt": { kind: "file", text: "notes" },
+		"/r/link-to-notes": { kind: "symlink", target: "/r/notes.txt" },
+		"/r/link-to-webshop": { kind: "symlink", target: "/r/webshop" },
+	});
+}
+
+describe("the pickers over a machine's tree", () => {
+	let page: PageStandIns;
+	afterEach(() => page.close(context));
+
+	/** What was picked, in order. */
+	let picked: string[] = [];
+
+	/** A page at `viewport` over `files`, the things plugin beside it. */
+	const open = async (files: FakeFiles, viewport: Viewport = DESKTOP) => {
+		picked = [];
+		page = await pageStandIns(
+			{
+				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
+				serve: [files],
+				builtIns: ["things"],
+				viewport,
+			},
+			context,
+		);
+	};
+
+	/** The `pick` picker, inline, at `start` when given. */
+	const picker = (pick: "folder" | "file", start?: string) => {
+		const Sheet = pick === "folder" ? FolderPickerSheet : FilePickerSheet;
+		return (
+			<Sheet
+				frame="inline"
+				machine={machine}
+				onClose={() => {}}
+				onPick={(path) => void picked.push(path)}
+				workspace={pi}
+				{...(start === undefined ? {} : { start })}
+			/>
+		);
+	};
+
+	/** Waits until the picker shows `folder` listed (`message` names the wait). */
+	const at = (folder: string, message = folder) =>
+		waitFor(() =>
+			assert.ok(document.querySelector(`[data-files-picker-at="${folder}"] [data-files-rows]`) !== null, message),
+		);
+
+	/** The names the picker lists now, in order. */
+	const listed = () =>
+		[...document.querySelectorAll<HTMLElement>("[data-files-entry]")].map((row) => row.dataset.filesEntry);
+
+	/** Waits until the picker lists `names`, in order (`message` names the wait). */
+	const lists = (names: readonly string[], message?: string) =>
+		waitFor(() => assert.deepEqual(listed(), names, message));
+
+	/** Clicks the entry named `name` once it is drawn. */
+	const enter = async (name: string) => {
+		await waitFor(() => assert.ok(document.querySelector(`[data-files-entry="${name}"]`) !== null, name));
+		await page.user.click(document.querySelector<HTMLElement>(`[data-files-entry="${name}"]`)!);
+	};
+
+	// The phone's run stays in the browser (`picker.test.ts`): the sheet's Use visible on a phone.
+	it("the folder picker lists only folders and picks the folder shown (desktop)", async () => {
+		await open(tree());
+		page.render(picker("folder", "/r"));
+		await at("/r");
+		await lists(["webshop"], "no file in the folder picker");
+		await enter("webshop");
+		await at("/r/webshop");
+		await lists(["src"]);
+		await page.user.click(document.querySelector<HTMLElement>("[data-files-use]")!);
+		assert.deepEqual(picked, ["/r/webshop"], "the folder shown is picked");
+		assert.deepEqual(page.errors, []);
+	});
+
+	for (const viewport of [DESKTOP, PHONE]) {
+		it(`a folder that can't be listed says why, and Retry lists it once it can be (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const files = tree();
+			files.lock("/r/locked", true);
+			await open(files, viewport);
+			page.render(picker("folder", "/r"));
+			await at("/r");
+			await enter("locked");
+			await waitFor(() => assert.ok(document.querySelector("[data-files-failed] [role=alert]") !== null));
+			assert.match(
+				document.querySelector("[data-files-failed] [role=alert]")?.textContent ?? "",
+				/permission denied/,
+			);
+			files.lock("/r/locked", false);
+			await page.user.click(document.querySelector<HTMLElement>("[data-files-retry]")!);
+			await at("/r/locked", "the folder listed after Retry");
+			await lists([]);
+			assert.deepEqual(page.errors, []);
+		});
+	}
+
+	it("the folder picker filters the folders loaded by words", async () => {
+		const files = tree();
+		files.set("/r/website", { kind: "directory" });
+		await open(files);
+		page.render(picker("folder", "/r"));
+		await at("/r");
+		await lists(["webshop", "website"]);
+		await page.user.type(document.querySelector<HTMLElement>("[data-files-filter]")!, "websi");
+		await lists(["website"], "the filter narrows the folders loaded");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("the folder picker reads the folders a page at a time", async () => {
+		const files = tree();
+		const names = Array.from({ length: PAGE + 1 }, (_, n) => `d${String(n).padStart(3, "0")}`);
+		for (const name of names) files.set(`/r/many/${name}`, { kind: "directory" });
+		await open(files);
+		page.render(picker("folder", "/r/many"));
+		await at("/r/many");
+		await lists(names.slice(0, PAGE));
+		await page.user.click(document.querySelector<HTMLElement>("[data-files-more]")!);
+		await lists(names);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("the folder picker reads no page past the folders", async () => {
+		const files = tree();
+		const folders = Array.from({ length: PAGE / 2 }, (_, n) => `d${String(n).padStart(3, "0")}`);
+		for (const name of folders) files.set(`/r/mixed/${name}`, { kind: "directory" });
+		for (let n = 0; n < PAGE; n++) files.set(`/r/mixed/f${String(n).padStart(3, "0")}.txt`, { kind: "file" });
+		await open(files);
+		page.render(picker("folder", "/r/mixed"));
+		await at("/r/mixed");
+		await lists(folders);
+		assert.ok(document.querySelector("[data-files-more]") === null, "no More once the folders ended");
+		assert.deepEqual(page.errors, []);
+	});
+
+	for (const viewport of [DESKTOP, PHONE]) {
+		it(`the file picker lists folders and files and picks a file by a tap (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			await open(tree(), viewport);
+			page.render(picker("file", "/r"));
+			await at("/r");
+			await lists(["webshop", "link-to-notes", "link-to-webshop", "notes.txt"]);
+			await enter("webshop");
+			await at("/r/webshop");
+			await enter("package.json");
+			assert.deepEqual(picked, ["/r/webshop/package.json"], "the file picker picks a file by a tap");
+			assert.deepEqual(page.errors, []);
+		});
+	}
+
+	it("a start is resolved first, so the folder picked is", async () => {
+		await open(tree());
+		page.render(picker("folder", "/r/link-to-webshop/"));
+		await at("/r/webshop", "the folder shown is resolved");
+		await page.user.click(document.querySelector<HTMLElement>("[data-files-use]")!);
+		assert.deepEqual(picked, ["/r/webshop"], "the folder picked is resolved");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("a link's answer that comes after the picker closed picks nothing", async () => {
+		await open(tree());
+		page.render(picker("file", "/r"));
+		await at("/r");
+		// The link's `info` held back until the picker is gone.
+		page.frames.gate("link-to-notes");
+		await enter("link-to-notes");
+		await waitFor(() => assert.ok(page.frames.held().length > 0, "the link's info held back"));
+		page.render(null);
+		page.frames.release();
+		// A listing asked after it is answered after it: once it shows, the late answer has come.
+		page.render(picker("file", "/r"));
+		await at("/r");
+		assert.deepEqual(picked, [], "a late answer picks nothing");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("the path line goes to the folders above", async () => {
+		await open(tree());
+		page.render(picker("folder", "/r/webshop/src"));
+		await at("/r/webshop/src");
+		await page.user.click(document.querySelector<HTMLElement>('[data-files-crumb="/r/webshop"]')!);
+		await at("/r/webshop");
+		await page.user.click(document.querySelector<HTMLElement>('[data-files-crumb="/r"]')!);
+		await at("/r");
+		await lists(["webshop"]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("without a start the picker opens at the machine's home", async () => {
+		await open(tree());
+		page.render(picker("folder"));
+		await at("/home/anna");
 		assert.deepEqual(page.errors, []);
 	});
 });

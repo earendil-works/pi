@@ -10,7 +10,7 @@
 // path completed there, a file's chip adding no scope; a mention on another machine read there with its note, or why
 // not); the viewers' (ERNDL-1659: a page sandboxed under a CSP of its own without scripts, only HTML shown as a page, a
 // frame that runs nothing, no text tab beside bytes, a preview in place only for a file a viewer lists, the PDF
-// viewer's absence said, a file opened in the File pane). Its pane and picker cases need `P4_BROWSER_TESTS=1` and
+// viewer's absence said, a file opened in the File pane). Its pane cases need `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`. Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/files/test/mutations.ts [--rule=<rule>...]
 
@@ -23,7 +23,8 @@ const TREE = [`${F}/test/files-tree.test.ts`];
 const SPOT = [`${F}/test/spot.test.ts`];
 const UPLOAD = [`${F}/test/upload.test.ts`];
 const TRANSFER = [`${F}/test/transfer.test.ts`];
-const PICKER = [`${F}/test/picker.test.ts`];
+// The pickers' rules on page stand-ins (ERNDL-1768: `picker-stand-ins.test.tsx`; their phone sheet in a browser).
+const PICKER = [`${F}/test/picker-stand-ins.test.tsx`];
 const SEARCH = [`${F}/test/search.test.ts`];
 const EXPANSION = [`${F}/test/file-expansion.test.ts`];
 const MENTION = [`${F}/test/file-mention.test.ts`];
@@ -363,7 +364,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'const rows = words === "" ? shown.rows : shown.rows.filter((row) => matchesWords(row.name, words));',
 		replace: "const rows = shown.rows;",
 		tests: PICKER,
-		fails: '"[data-files-entry]").length === 1 (at',
+		fails: "the filter narrows the folders loaded",
 	},
 	{
 		rule: "ERNDL-1598: Retry lists a folder that failed again",
@@ -371,7 +372,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const retry = useCallback(() => setTries((count) => count + 1), []);",
 		replace: "const retry = useCallback(() => undefined, []);",
 		tests: PICKER,
-		fails: 'locked"] [data-files-rows]',
+		fails: "the folder listed after Retry",
 	},
 	{
 		rule: "ERNDL-1598: a file dropped on a folder's row lands in that folder",
