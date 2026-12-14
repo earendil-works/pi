@@ -54,7 +54,13 @@ struct PiSwitcher: View {
 		.menuIndicator(.hidden)
 		.background(SwitcherMarker())
 		.accessibilityLabel(Text("Switch Pi", bundle: .module))
-		.accessibilityValue(Text(verbatim: name))
+		.accessibilityValue(Text(verbatim: Self.value(name, pi?.state ?? .unknown)))
+	}
+
+	/// What accessibility says of the switcher, closed: its Pi's name and its state's words, "dev, Starting" (the dots
+	/// of a starting and a running Pi are both green: Astra, ERNDL-1693's last review round).
+	static func value(_ name: String, _ state: Pi.State) -> String {
+		"\(name), \(state.words)"
 	}
 
 	/// What a pick does.

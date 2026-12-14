@@ -216,12 +216,15 @@ final class PiUITests: XCTestCase {
 		XCTAssertEqual(window.title, "default")
 		let switcher = window.descendants(matching: .any)["Switch Pi"].firstMatch
 		XCTAssertTrue(switcher.waitForExistence(timeout: 10), "no switcher")
+		// Its value says the Pi's state with its name (a starting Pi's dot is as green as a running one's).
+		wait(until: "the switcher says the default Pi runs") { switcher.value as? String == "default, Running" }
 		switcher.click()
 		let dev = app.menuItems["dev"].firstMatch
 		XCTAssertTrue(dev.waitForExistence(timeout: 30), "dev not listed")
 		dev.click()
 		XCTAssertTrue(app.windows["dev"].waitForExistence(timeout: 10), "the window switched to dev")
 		XCTAssertEqual(app.windows.count, 1)
+		wait(until: "the switcher says dev runs") { switcher.value as? String == "dev, Running" }
 		pageShown()
 		XCTAssertTrue(p4Page(in: window).waitForExistence(timeout: 10), "dev's page")
 		switcher.click()
