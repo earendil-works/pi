@@ -32,9 +32,10 @@ export type ServerMessage =
 
 /**
  * What the page sends as text, checked by the server (its trust boundary): binary bytes its socket delivered since
- * its last `ack` (snapshots included); its terminal box changed (`resize`: the program's terminal takes its size, the last resize wins); its
- * colors (`theme`: the server makes the terminal's palette from its text and background colours, `terminalPalette`, as
- * the page does; it answers the program's color queries, and its light or dark reaches programs that follow it).
+ * its last `ack` (snapshots included); its terminal box changed (`resize`: the program's terminal takes its size, the
+ * last resize wins); its colors (`theme`: the server makes the terminal's palette from its text and background
+ * colours, `terminalPalette`, as the page does; it answers the program's color queries, and its light or dark reaches
+ * programs that follow it).
  */
 export const ViewerMessage = union([
 	obj({ type: lit("ack"), bytes: int({ min: 0 }) }),

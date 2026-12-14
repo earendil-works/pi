@@ -11,9 +11,9 @@ import { serveTerminals } from "./terminals-object.ts";
 import { serveTerminalTools } from "./tools-object.ts";
 
 /**
- * What the page's CSP needs for the terminal view: it runs libghostty-vt as WebAssembly (`WebAssembly.instantiate`, and
- * `ghostty.ts` compiles tiny modules with `new WebAssembly.Module` for its callbacks), which `script-src` blocks without
- * `'wasm-unsafe-eval'`. That source allows compiling WebAssembly only, never JavaScript `eval`.
+ * What the page's CSP needs for the terminal view: it runs libghostty-vt as WebAssembly (`WebAssembly.instantiate`,
+ * and `ghostty.ts` compiles tiny modules with `new WebAssembly.Module` for its callbacks), which `script-src` blocks
+ * without `'wasm-unsafe-eval'`. That source allows compiling WebAssembly only, never JavaScript `eval`.
  */
 const WASM_CSP: Readonly<Record<string, readonly string[]>> = { "script-src": ["'wasm-unsafe-eval'"] };
 
