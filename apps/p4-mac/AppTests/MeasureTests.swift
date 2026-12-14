@@ -1,8 +1,8 @@
-// The packaged app's launch time and memory, as a person runs it (S10): a first launch, not measured, starts the Pi in
-// the test's root (`Support/PackagedApp.swift`); each measured launch starts in a new empty home and attaches to that Pi.
-// XCTest's default 5 measured launches, after one it discards: on an idle Mac their deviation stays within a few
-// percent. The `Measure` test plan, run by hand, never in CI; it takes the screen.
-// The window's saved frame is not reset: user defaults stay in the real `com.earendil.pi.dev` domain, not the home.
+// The packaged app's launch time and memory, as a person runs it (S10): a first launch, not measured, starts the Pi
+// in the test's root (`Support/PackagedApp.swift`); each measured launch starts in a new empty home and attaches to
+// that Pi. XCTest's default 5 measured launches, after one it discards: on an idle Mac their deviation stays within a
+// few percent. The `Measure` test plan, run by hand, never in CI; it takes the screen.
+// The window's saved frame is not reset: user defaults stay in the app's real user defaults domain, not the home.
 
 import XCTest
 
@@ -39,7 +39,6 @@ final class MeasureTests: XCTestCase {
 			XCTApplicationLaunchMetric(waitUntilResponsive: true), XCTMemoryMetric(application: app),
 		]
 		measure(metrics: metrics, options: options) {
-			// Not `XCTAssertNoThrow`: a `try` in its autoclosure makes this closure throwing, which `measure` refuses.
 			let home: URL
 			do {
 				home = try packaged.newHome(for: app)
