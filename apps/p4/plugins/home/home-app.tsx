@@ -1,16 +1,7 @@
-// The home app (target §21, "Home"): a global app, the install's default, drawing home as a launcher. First, for the
-// owner, the Radius plugin's `RadiusSetup` (signing this Pi in to Radius, step by step; without the Radius plugin, the
-// static About Radius card under the tiles instead); then, while it applies, the first-login ask at Pi (the sessions
-// plugin's `FirstLogin`: "Models", the owner's login import, the login import plugin's `ImportLogins`,
-// its second card; a provider such as Radius's models dismisses it) and the owner's restore of
-// a new Pi (the backup plugin's `RestoreBackup`), after the owner's Machines card while Pi is new
-// (`machines-card.tsx`); then every app the reader can reach as tiles: the chrome's
-// `AppTiles`, the app switcher's own entries, so new apps show up by themselves and the set and order are the
-// switcher's. Its piece is none (`appView` without `route`); it reads no path or focus: at home both are empty, and
-// named on a workspace (`?app=pi.home.app`) it draws the same launcher, its tiles keeping that path. A new Pi's first
-// start opens with the Pi Roam intro (`intro.tsx`) before all of this: when home opens for a reader present in Pi while
-// no model provider reaches a new session there (the first-use flow will show); the launcher draws once it ends, its
-// sections rising in one after another as the intro fades.
+// The home app (target §21, "Home"): a global app, the install's default, drawing home as a launcher.
+// Its tiles are the chrome's `AppTiles`, the app switcher's own entries, so new apps show up by themselves and the set
+// and order are the switcher's. It reads no path or focus: at home both are empty, and named on a workspace it draws
+// the same launcher.
 
 import { Container, Heading, Stack } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";

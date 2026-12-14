@@ -1,9 +1,6 @@
-// The first start's Machines card (`MachinesCard`), between signing in to a model provider and the restore: where the
-// owner's agents work. It lists the machines in Pi (This device, SSH hosts, Radius machines: every kind implementing
-// the environments plugin's `MachineV1`), adds one through the add sheet narrowed to those kinds, and, while the Pi is
-// not signed in to Radius, links to the Radius thing's Settings, where signing in brings the account's machines. For the
-// owner while the Pi is new (the backup thing's `isNew`, as the restore card asks), so it goes with the restore once the
-// Pi is in use.
+// The first start's Machines card (`MachinesCard`): where the owner's agents work.
+// For the owner while the Pi is new (the backup thing's `isNew`, as the restore card asks), so it goes with the restore
+// once the Pi is in use.
 
 import { Button, ButtonLink, Card, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { type IdOf, idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
