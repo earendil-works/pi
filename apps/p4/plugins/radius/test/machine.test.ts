@@ -3,10 +3,10 @@
 // machine and its last connection problem (a person with Use only gets none of it); deleting one forgets its data and
 // leaves it enrolled at Radius; nobody makes one by hand. `RadiusMachines` is the owner's: it shows the sync's listing
 // live as a list (an unchanged row kept, a changed one new; why the listing failed, when it did) and removes one; the
-// Radius thing enrolls one for an owner (a code with the install commands). Radius's answers are wire input; signed out, or with
-// a bearer Radius refuses, a request says so in plain words. `RadiusTargets` admits only a session's agent with Work
-// there. With a pi-env daemon: withdrawn Work, a deleted machine and a sign-out close the open channels and refuse the
-// next.
+// Radius thing enrolls one for an owner (a code with the install commands). Radius's answers are wire input; signed
+// out, or with a bearer Radius refuses, a request says so in plain words. `RadiusTargets` admits only a session's agent
+// with Work there. With a pi-env daemon: withdrawn Work, a deleted machine and a sign-out close the open channels and
+// refuse the next.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

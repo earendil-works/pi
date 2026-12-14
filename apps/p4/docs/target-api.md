@@ -810,11 +810,12 @@ view renders only once its hold is ready.
   also while it lingers after its last reader left (`useHeld`'s linger, section 18), so Back shows it with no message.
 - **`held.can.<tick>` is a snapshot per grant:** the tick's members (watchables, events) and its methods bound to the
   reference, never the reference itself; `undefined` without the tick, typed by what the tick gives. `held.plain` has
-  what no tick gives. A snapshot carries state, method and event members only, and its type says so: a local
-  contract's keyed, `queries`, ordered and cached members are its implementation's, never on a snapshot. A grant change makes new snapshots and a new `held`, so a `memo` child given `held` or
-  `held.can.write` renders again when Write goes; a method taken from a snapshot reaches the reference's binding at its
-  call, so the server refuses it once the tick is withdrawn. Narrowing Read and Write apart gives a reader the list
-  and no add box. A tick that gives no member reads as `held.can.send !== undefined`.
+  what no tick gives. A snapshot carries state, method and event members only, and its type says so: a local contract's
+  keyed, `queries`, ordered and cached members are its implementation's, never on a snapshot. A grant change makes new
+  snapshots and a new `held`, so a `memo` child given `held` or `held.can.write` renders again when Write goes; a method
+  taken from a snapshot reaches the reference's binding at its call, so the server refuses it once the tick is
+  withdrawn. Narrowing Read and Write apart gives a reader the list and no add box. A tick that gives no member reads as
+  `held.can.send !== undefined`.
 - **A member left out of `read` is a watchable:** `useWatch(held.can.read?.order)` gives its value and re-renders on
   change; `useWatch(undefined)` is `undefined` (no tick, nothing shown). Outside React, a watchable's current value is `.value` (`ref.name.value`
   in a tool).
@@ -1792,10 +1793,10 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   (each channel's last outcome, whatever the keeper's status: in plain words, a status or fixed reason as details, never
   Radius's body). The Radius thing (`RadiusAccount`, Manage) shows the owner's machines (kind `env`) as the sync last
   listed them (a list read whole, and the listing's state) and enrolls one for an owner (`enroll`: a code with the
-  install commands, beside `addMachine`); the owners' `RadiusMachines` removes one at Radius (with the sync on, its
-  thing goes too); deleting the thing leaves the machine enrolled. Every channel (`/v1/servers/<id>/connect`, `pi-server.client.v2`,
-  the head `{ type: "pi-env", token }`, then pi-env's bytes) opens on the server, through its relay socket
-  (`<ticket> <token>` per connection): the connector's and each worker's
+  install commands, beside `addMachine`); the owners' `RadiusMachines` (a machine's Settings: the same listing) removes
+  one at Radius (with the sync on, its thing goes too); deleting the thing leaves the machine enrolled. Every channel
+  (`/v1/servers/<id>/connect`, `pi-server.client.v2`, the head `{ type: "pi-env", token }`, then pi-env's bytes) opens
+  on the server, through its relay socket (`<ticket> <token>` per connection): the connector's and each worker's
   (`RadiusTargets { workspace, machine }`, for the session's agent with Work there, answers the socket and its ticket),
   so workers never get the bearer. A refused upgrade says why from its own status (signed out, the session ended, the
   machine offline or removed). An agent's Work is checked at each channel and followed: its loss closes the agent's
@@ -4185,14 +4186,13 @@ const list = await ctx.get(SelectionList,
 - **A row** (`SelectionRow`) is `{ row, kind, name, parent, touchedAt, attention, summary, marks, g, m1, n1, s1, m2, n2,
   s2, t }`: its key `row` (a workspace's id or a thing's, a `SelectionRowKey`: the ids share one space; typed by the
   Selection's kinds, `SelectionRow<WorkspaceId>` over workspace kinds only, `SelectionRow<ThingId>` over thing kinds
-  only, either over both, an interface or every kind), its kind and
-  name, the workspace it sits in (`parent`), its facts, its summary in its kind's current shape, the marks the viewer
-  has stored on it, and its place in the order as fields of its own (`SelectionRowOrder`: `g`, `m1`, `n1`, `s1`, `m2`,
-  `n2`, `s2`, `t`, `row`), so a list's kept end is restored exactly after a restart: `g` the group, each fact, summary
-  or mark key three fields (`m` true when missing, so a missing one sorts last both ways; `n` a number's value, negated
-  when descending; `s` a text summary field's value folded as names are), `t` the text key. A place (`group: "where"`, a
-  sort by where) is named by the folded names of the workspaces the viewer is present in and by the id of one above them
-  they aren't: no hidden name leaves the server.
+  only, either over both, an interface or every kind), its kind and name, the workspace it sits in (`parent`), its
+  facts, its summary in its kind's current shape, the marks the viewer has stored on it, and its place in the order as
+  fields of its own (`SelectionRowOrder`: `g`, `m1`, `n1`, `s1`, `m2`, `n2`, `s2`, `t`, `row`), so a list's kept end is
+  restored exactly after a restart: `g` the group, each fact, summary or mark key three fields (`m` true when missing,
+  so a missing one sorts last both ways; `n` a number's value, negated when descending; `s` a text summary field's value
+  folded as names are), `t` the text key. A place (`group: "where"`, a sort by where) is named by the folded names of
+  the workspaces the viewer is present in and by the id of one above them they aren't: no hidden name leaves the server.
 - **A registration changed** (the plugin reloaded with another spec, or uninstalled) builds that name's views again
   with the new spec, their screens told their rows whole; one no longer registered holds nothing (reported).
 - **A move reaches the views near it:** the views scoped at

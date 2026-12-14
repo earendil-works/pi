@@ -172,7 +172,10 @@ export type Plugin<P extends string> = {
 	): Mark<Static<S>>;
 	/** A personal preference (target §16). */
 	preference<T extends JsonValue>(short: string, declaration: Omit<Preference<T>, "name">): Preference<T>;
-	/** A Selection (target §14), its rows keyed by its kinds' ids (`RowKeyOf`). */
+	/**
+	 * A Selection (target §14), its rows keyed by its kinds' ids: a workspace's over workspace kinds only, a thing's over
+	 * thing kinds only, either otherwise.
+	 */
 	selection<const K extends SelectionKinds>(
 		short: string,
 		definition: SelectionDefinition & { readonly kinds: K },

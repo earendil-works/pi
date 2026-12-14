@@ -1,7 +1,7 @@
 // The Radius plugin's contract (`@earendil-works/p4/v1/radius`, target §7, §15): the Pi's one Radius sign-in, the
 // owner's, as the thing seeded in Pi (`RadiusAccount`, shown as Settings → Radius: Manage, an Admin's, shows it; only
-// an owner signs it in or out and decides whether to add Radius's models and MCP server to Pi; the owner's
-// machines at Radius with whether each is in Pi, and this Pi's remote access through Radius), what its page shows of it
+// an owner signs it in or out, decides whether to add Radius's models and MCP server to Pi and enrolls a machine at
+// Radius; the owner's machines at Radius with whether each is in Pi, and this Pi's remote access through Radius), what its page shows of it
 // (`AccountState`, `Listing` with its `RadiusMachineRow`s, `RemoteStatus`), and the Radius machine (`RadiusMachine`, a machine running
 // `pi-env agent` enrolled with that Radius, implementing `pi.environments.machine`, made only by this plugin's sync),
 // and Radius's models in Pi (`RadiusModels`, a model provider over the Pi's sign-in, made only by this plugin).
