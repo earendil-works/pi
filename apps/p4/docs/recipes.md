@@ -1135,13 +1135,12 @@ rail to the other groups.
 // rc-team/coding.tsx
 /** The teams right below the root, each a rail row (the rail's own rows of its root's level, its full paths). */
 function TeamsSection({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
-	const { t } = useMessages(messages);
 	const level = model.source.useLevel(root, model.rootPath);
 	switch (level.kind) {
 		case "loading":
 			return null;
 		case "unavailable":
-			return <Text>{level.why ?? t("notAvailable")}</Text>;
+			return level.why === undefined ? <NotAvailable /> : <Text>{level.why}</Text>;
 		case "failed":
 			return <ErrorLine text={level.error} />;
 		case "ready":
@@ -1164,7 +1163,9 @@ export const TEAMS_SECTION: CodingRailSection = {
 - The section holds what it draws: the rail stays mounted for the app's life (a phone's drawer keeps it while closed),
   so its hold stays and a drawer reopened sends nothing. `model.source.useLevel(root, model.rootPath)` holds the root's
   level as the rail's own tree does (one reference for both) and answers its states: draw nothing while it loads, a
-  refusal's words (or "not available"), a failure's line (`ErrorLine`), so a failure never looks like no teams.
+  refusal's words where the host gave some, else the base's `NotAvailable` (the words every host draws for unavailable),
+  a failure's line (`ErrorLine`), so a failure never looks like no teams. The board, the overview and the sessions view
+  draw an unavailable answer the same way.
 - `model.level(held)` gives the level's rows as the rail draws them (the same objects while they stay, each with its
   path from Pi): draw yours through `RailRowView` with the model, for the row look, the link (Opens with included) and
   the menu.
@@ -1787,6 +1788,7 @@ import { compareNames, type ThingListRow } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
   ErrorLine,
+  NotAvailable,
   SettingsIcon,
   useLinks,
   useMessages,
@@ -1821,7 +1823,11 @@ export function TeamBoard({ workspace }: WorkspaceViewProps) {
         </IconButton>
       </Stack>
       {notebooks.kind === "unavailable" ? (
-        <Text>{t("notAvailable")}</Text>
+        notebooks.why === undefined ? (
+          <NotAvailable />
+        ) : (
+          <Text>{notebooks.why}</Text>
+        )
       ) : notebooks.kind === "failed" ? (
         <ErrorLine text={notebooks.error} />
       ) : notebooks.kind === "loading" ? (
@@ -1884,6 +1890,7 @@ import { type ChildRow, compareNames, PI_WORKSPACE, type WorkspaceId } from "@ea
 import {
   type AppProps,
   ErrorLine,
+  NotAvailable,
   Share,
   useLinks,
   useMessages,
@@ -1922,7 +1929,7 @@ function Workspaces({ workspace }: { readonly workspace: WorkspaceId }) {
     case "loading":
       return <Text>{t("loading")}</Text>;
     case "unavailable":
-      return <Text>{t("notAvailable")}</Text>;
+      return hold.why === undefined ? <NotAvailable /> : <Text>{hold.why}</Text>;
     case "failed":
       return <ErrorLine text={hold.error} />;
     case "ready":
@@ -2077,6 +2084,7 @@ import { Button, ButtonLink, Stack, Text } from "@earendil-works/elanor-react";
 import type { SelectionRow } from "@earendil-works/p4/v1";
 import {
   ErrorLine,
+  NotAvailable,
   useAction,
   useLinks,
   useMessages,
@@ -2095,7 +2103,7 @@ export function Sessions({ workspace }: WorkspaceViewProps) {
   const action = useAction();
   const { t } = useMessages(messages);
   if (rows.kind === "loading") return null;
-  if (rows.kind === "unavailable") return <Text>{t("notAvailable")}</Text>;
+  if (rows.kind === "unavailable") return rows.why === undefined ? <NotAvailable /> : <Text>{rows.why}</Text>;
   if (rows.kind === "failed") return <ErrorLine text={rows.error} />;
   return (
     <Stack gap="xSmall">

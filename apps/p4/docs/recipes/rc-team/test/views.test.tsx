@@ -1,5 +1,5 @@
 // The team's board and sessions views on page stand-ins (`/v1/testing/page`), each drawn as its host draws it (the
-// team held): a list whose hold failed shows the failure's own words, never the refusal's "This isn't available.". The
+// team held): a list whose hold failed shows the failure's own words, never Not available. The
 // team's rows offer Move to only where the reader has Move on the team. Run with
 // `node --import @earendil-works/p4/v1/testing/page --test ./test/views.test.tsx`.
 import assert from "node:assert/strict";
@@ -85,7 +85,7 @@ describe("the team's lists say why they can't show", () => {
 			await waitFor(() =>
 				assert.match(document.querySelector("[data-error-line]")?.textContent ?? "", /test hold down/),
 			);
-			assert.equal(document.body.textContent?.includes("This isn't available."), false);
+			assert.ok(document.querySelector("[data-things-not-available]") === null, "a failure is never Not available");
 		});
 	}
 });

@@ -1,6 +1,6 @@
 // The team plugin's group in the coding rail (`coding.tsx`, `TEAMS_SECTION`) on page stand-ins, over a level source the
-// test answers: the root's level refused says so (its words, else the plugin's "not available"), and failed says its
-// words, never an empty group that looks like no teams. Run with `node --import @earendil-works/p4/v1/testing/page
+// test answers: the root's level refused says so (the host's words, else the base's `NotAvailable`), and failed says
+// its words, never an empty group that looks like no teams. Run with `node --import @earendil-works/p4/v1/testing/page
 // --test ./test/teams-section.test.tsx` (the `.tsx`: page stand-ins' tests).
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
@@ -40,9 +40,17 @@ function teams(level: LevelAnswer<HeldLevel>): void {
 	);
 }
 
-it("says the root's level is not available when it is refused", async () => {
+it("says the root's level is not available when it is refused: the base's Not available", async () => {
 	teams({ kind: "unavailable", why: undefined });
-	await waitFor(() => assert.equal(drawn(), "This isn't available."));
+	await waitFor(() => assert.ok(document.querySelector("[data-teams] [data-things-not-available]") !== null));
+	assert.deepEqual(page.errors, []);
+});
+
+it("says a refused root level in the host's words where it gave some", async () => {
+	teams({ kind: "unavailable", why: "Pi is gone." });
+	await waitFor(() => assert.notEqual(drawn(), ""));
+	assert.equal(drawn(), "Pi is gone.", "the host's words");
+	assert.ok(document.querySelector("[data-teams] [data-things-not-available]") === null);
 	assert.deepEqual(page.errors, []);
 });
 

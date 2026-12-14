@@ -6,6 +6,7 @@ import { type ChildRow, compareNames, PI_WORKSPACE, type WorkspaceId } from "@ea
 import {
 	type AppProps,
 	ErrorLine,
+	NotAvailable,
 	Share,
 	useLinks,
 	useMessages,
@@ -44,7 +45,7 @@ function Workspaces({ workspace }: { readonly workspace: WorkspaceId }) {
 		case "loading":
 			return <Text>{t("loading")}</Text>;
 		case "unavailable":
-			return <Text>{t("notAvailable")}</Text>;
+			return hold.why === undefined ? <NotAvailable /> : <Text>{hold.why}</Text>;
 		case "failed":
 			return <ErrorLine text={hold.error} />;
 		case "ready":

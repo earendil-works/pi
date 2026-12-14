@@ -4,6 +4,7 @@ import { Button, ButtonLink, Stack, Text } from "@earendil-works/elanor-react";
 import type { SelectionRow } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
+	NotAvailable,
 	useAction,
 	useLinks,
 	useMessages,
@@ -23,7 +24,7 @@ export function Sessions({ workspace }: WorkspaceViewProps) {
 	const action = useAction();
 	const { t } = useMessages(messages);
 	if (rows.kind === "loading") return null;
-	if (rows.kind === "unavailable") return <Text>{t("notAvailable")}</Text>;
+	if (rows.kind === "unavailable") return rows.why === undefined ? <NotAvailable /> : <Text>{rows.why}</Text>;
 	if (rows.kind === "failed") return <ErrorLine text={rows.error} />;
 	return (
 		<Stack gap="xSmall">

@@ -6,6 +6,7 @@ import { compareNames, type ThingListRow } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
 	ErrorLine,
+	NotAvailable,
 	SettingsIcon,
 	useLinks,
 	useMessages,
@@ -41,7 +42,11 @@ export function TeamBoard({ workspace }: WorkspaceViewProps) {
 				</IconButton>
 			</Stack>
 			{notebooks.kind === "unavailable" ? (
-				<Text>{t("notAvailable")}</Text>
+				notebooks.why === undefined ? (
+					<NotAvailable />
+				) : (
+					<Text>{notebooks.why}</Text>
+				)
 			) : notebooks.kind === "failed" ? (
 				<ErrorLine text={notebooks.error} />
 			) : notebooks.kind === "loading" ? (
