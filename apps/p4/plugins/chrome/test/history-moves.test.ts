@@ -1,10 +1,10 @@
 // The chrome's history moves in a browser, made when asked (target §21 "Back, reload, links"). Each flow makes exactly
 // its calls, and no entry is left behind it: at the desktop's width a menu's pick is one push (the account menu's own
 // page, the switcher's app, π Home, the corner's app, Home and own page; a bare address (home's) and an arrival address
-// (the switcher's links) then resolve in place, a replace); at the phone's a sheet's open is one push, its close one
-// traversal back, and a pick from it replaces the sheet's entry with the new page (the account sheet's own page, the
-// apps sheet's app, arriving and then resolved in place, and own page). End
-// to end at both widths: from Home or a whole-page view, a sheet or a menu, a pick, Back, Back leaves the page's
+// (the switcher's links, the corner menu's apps too) then resolve in place, a replace); at the phone's a sheet's open
+// is one push, its close one traversal back, and a pick from it replaces the sheet's entry with the new page (the
+// account sheet's own page, the apps sheet's app, arriving and then resolved in place, and own page). End to end at
+// both widths: from Home or a whole-page view, a sheet or a menu, a pick, Back, Back leaves the page's
 // entries (the account sheet's or menu's own page, the switcher's app, the corner's app). Forward onto a closed sheet's
 // entry after a reload at a width that mounts no sheet goes back to its base, and with an address typed while a sheet
 // was open, Back then Forward reaches the typed page. Nothing waits for a paint or a closed menu: with the page's
@@ -57,9 +57,10 @@ describe("the chrome's history moves", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
 			seen = (await historyMoves(page)).length;
 			await browser.click("[data-corner-button]");
+			// The corner menu's apps are the switcher's links (arrival addresses), replaced in place by the full one.
 			await browser.click(`[data-corner-popup] [data-switcher-app="p4-test-app.global"]`);
 			await at(page, `/w/${pi}/${A}?app=p4-test-app.global`);
-			seen = await moved(page, seen, ["pushState"], "the corner's app");
+			seen = await moved(page, seen, ["pushState", "replaceState"], "the corner's app");
 			await browser.back();
 			await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
 			await browser.click("[data-corner-button]");
