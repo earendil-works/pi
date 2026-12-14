@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
+import { realpathSync } from "node:fs";
 import { appendFile, copyFile, cp, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { createPlugins } from "@earendil-works/chord/plugins";
 import { num, str } from "@earendil-works/pi-schema";
 import { BACKGROUND_CONTEXT, follow, method, param, remote, serverHost, sessionHost, statusOf } from "@p2/app/v1";
 import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
 import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { SessionStatus } from "../../plugins/status/contract.ts";
+import { devControl } from "../../src/hosts/dev.ts";
+import { LoadedModules } from "../../src/hosts/dev-modules.ts";
 import type { Host } from "../../src/runtime/chord.ts";
 import type { DevCommand, DevStatus } from "../../src/runtime/dev-protocol.ts";
 import { Browser, browserTests } from "./browser.ts";
@@ -798,4 +803,90 @@ test("forced restarts reap locked workers before resuming their stores and end a
 		}
 		await rm(directory, { recursive: true, force: true });
 	}
+});
+
+test("a plugin whose file the adopted TUI bundle read holds other bytes is dirty until they are back, a terminal-only one too", async (t) => {
+	const root = realpathSync(await mkdtemp(join(tmpdir(), "p2-dev-tui-")));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	// `quiet` has only a TUI facet: Chord's discovery leaves it out (no facet of its kinds), p2 bundles it.
+	await writeFile(join(root, "package.json"), JSON.stringify({ chord: { plugins: ["*", "!quiet"] } }));
+	for (const name of ["chat", "quiet"]) {
+		await mkdir(join(root, name));
+		await pluginPackage(join(root, name));
+		await writeFile(join(root, name, "tui.ts"), "export const tui = 1;");
+	}
+	await writeFile(join(root, "chat/server.ts"), 'export default "server";');
+	const plugins = createPlugins(
+		{ roots: [root], kinds: { server: { platform: "node", hostPackages: [] } }, onError: () => {} },
+		BACKGROUND_CONTEXT,
+	);
+	t.after(() => plugins.close());
+	await plugins.scripts("server", BACKGROUND_CONTEXT);
+	const hash = createHash("sha256").update("export const tui = 1;").digest("hex");
+	const read = ["chat", "quiet"].map((plugin) => ({ plugin, file: join(root, plugin, "tui.ts"), hash }));
+	const dev = devControl({
+		plugins,
+		reload: async () => ({ plugins: [], value: undefined }),
+		runtimeDirectory: root,
+		setChanges: () => [],
+		tuiInputs: () => read,
+	});
+	assert.deepEqual(dev.status().dirty, []);
+	// Chord builds no TUI facet: its marks never name these edits.
+	for (const plugin of ["chat", "quiet"]) await writeFile(join(root, plugin, "tui.ts"), "export const tui = 2;");
+	await plugins.changedBase(BACKGROUND_CONTEXT);
+	assert.deepEqual(plugins.state.value.dirty, []);
+	assert.deepEqual(dev.status().dirty, ["chat", "quiet"]);
+	await writeFile(join(root, "chat/tui.ts"), "export const tui = 1;");
+	await rm(join(root, "quiet/tui.ts"));
+	assert.deepEqual(dev.status().dirty, ["quiet"]);
+});
+
+test(
+	"a TUI input replaced by a pipe is a change, read without waiting for a writer",
+	{ skip: process.platform === "win32" },
+	async (t) => {
+		const root = realpathSync(await mkdtemp(join(tmpdir(), "p2-dev-tui-pipe-")));
+		t.after(() => rm(root, { recursive: true, force: true }));
+		const file = join(root, "tui.ts");
+		execFileSync("mkfifo", [file]);
+		const plugins = createPlugins(
+			{ roots: [root], kinds: { server: { platform: "node", hostPackages: [] } }, onError: () => {} },
+			BACKGROUND_CONTEXT,
+		);
+		t.after(() => plugins.close());
+		const dev = devControl({
+			plugins,
+			reload: async () => ({ plugins: [], value: undefined }),
+			runtimeDirectory: root,
+			setChanges: () => [],
+			tuiInputs: () => [{ plugin: "chat", file, hash: "the bytes it read" }],
+		});
+		assert.deepEqual(dev.status().dirty, ["chat"]);
+	},
+);
+
+test("a status read reads and hashes the adopted TUI inputs once, also when the restart files changed", async (t) => {
+	const root = realpathSync(await mkdtemp(join(tmpdir(), "p2-dev-tui-once-")));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const plugins = createPlugins(
+		{ roots: [root], kinds: { server: { platform: "node", hostPackages: [] } }, onError: () => {} },
+		BACKGROUND_CONTEXT,
+	);
+	t.after(() => plugins.close());
+	let reads = 0;
+	const loadedModules = new LoadedModules(new Map([[join(root, "runtime.ts"), "the bytes it loaded"]]));
+	const dev = devControl({
+		plugins,
+		reload: async () => ({ plugins: [], value: undefined }),
+		runtimeDirectory: root,
+		loadedModules,
+		setChanges: () => [],
+		tuiInputs: () => {
+			reads++;
+			return [{ plugin: "chat", file: join(root, "tui.ts"), hash: "the bytes it read" }];
+		},
+	});
+	const status = dev.status();
+	assert.deepEqual([status.restartNeeded, status.dirty, reads], [true, ["chat"], 1]);
 });
