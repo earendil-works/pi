@@ -1,5 +1,6 @@
 // A version as its frame loads it (`frame.ts`) and the page route serving it (`server.ts`) on a real server: the bridge
-// goes at the top of the head, else after the doctype, else first, the stored HTML otherwise unchanged; `frame` answers
+// goes at the top of the head, else after the doctype, else first, the stored HTML otherwise unchanged, and says the
+// page's own address as `page` in an error (one error, one text, however often the page opens); `frame` answers
 // a one-time address of the version for the calling person's sign-in (refused without one, and for a version the page
 // doesn't have); the route answers the framed HTML under the page's own CSP (sandboxed with scripts, no same origin,
 // framed only by the Pi's page, and by the Radius shell around it when a relay names one), once per address, 403 for a
@@ -8,6 +9,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { createContext, runInContext } from "node:vm";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -38,6 +40,42 @@ describe("framedPage", () => {
 		assert.ok(framedPage("<!DOCTYPE html>\n<p>x</p>").startsWith(`<!DOCTYPE html>${BRIDGE}`));
 		assert.ok(framedPage("<p>x</p>").startsWith(BRIDGE));
 		assert.ok(framedPage("<p>x</p>").endsWith("</script><p>x</p>"));
+	});
+});
+
+/**
+ * What the bridge posts when page `href` throws an error with `stack` once: it runs as a framed page runs it, in a
+ * context of its own (its own `Error`, as a page has), its parent stubbed.
+ */
+function postedFor(href: string, stack: string): readonly { readonly kind: string; readonly text?: string }[] {
+	const posted: { kind: string; text?: string }[] = [];
+	const listeners = new Map<string, (event: object) => void>();
+	const script = /<script>([\s\S]*?)<\/script>/.exec(framedPage("<head></head>"))?.[1] ?? "";
+	const page = createContext({
+		location: { href },
+		parent: { postMessage: (message: { kind: string; text?: string }) => posted.push(message) },
+		console: { error: () => {} },
+		addEventListener: (type: string, listener: (event: object) => void) => listeners.set(type, listener),
+		document: { readyState: "complete", documentElement: null, body: null },
+		ResizeObserver: class {},
+		stack,
+	});
+	runInContext(script, page);
+	const error: unknown = runInContext("Object.assign(new Error('drawChart is not defined'), { stack })", page);
+	listeners.get("error")?.({ error, message: "drawChart is not defined", filename: href, lineno: 62, colno: 5 });
+	return posted.filter(({ kind }) => kind === "error");
+}
+
+describe("the bridge", () => {
+	it("says the page's own address as `page`: one error is one text however often the page is opened", () => {
+		const first = "http://127.0.0.1:55101/x/pi.html-pages/frame/w/p/2?token=one";
+		const second = "http://127.0.0.1:55101/x/pi.html-pages/frame/w/p/2?token=two";
+		const stack = (href: string) => `ReferenceError: drawChart is not defined\n    at ${href}:62:5`;
+		const [a] = postedFor(first, stack(first));
+		const [b] = postedFor(second, stack(second));
+		assert.equal(a?.text, b?.text);
+		assert.match(a?.text ?? "", /at page:62:5/);
+		assert.doesNotMatch(a?.text ?? "", /token=/);
 	});
 });
 
