@@ -117,7 +117,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				},
 			),
 			add: async ({ notebook, text, author }, ctx) => {
-				// A note's id is made here.
 				const note = uuidv7() as NoteId;
 				await self.tx(async (tx) => {
 					tx.put(rows, { notebook, note, text, writtenAt: await nextAt(tx, notebook), author });

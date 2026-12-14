@@ -80,7 +80,6 @@ export const NotesKind = notesPlugin.thing("notes", {
 		order: NotesOrder,
 		/**
 		 * The pages of notes the caller loaded, in the order, with their authors' names; followed only while watched.
-		 *
 		 */
 		list: listOf(Note),
 	},
