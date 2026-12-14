@@ -1,7 +1,6 @@
-// An SSH host's pi-env connection, on the server and on a session's worker alike: pi-env's `sshConnection` over what
-// the server prepared (`SshTarget`), deploying the daemon of the system it detects on the host, as p4 finds it
-// (`piEnvDaemons().for`). Both facets import it, so it imports neither API's values, only types (which load nothing):
-// each passes its own `sshConnection` and `piEnvDaemons`.
+// An SSH host's pi-env connection over what the server prepared (`SshTarget`), on the server and a worker alike.
+// Both facets import it, so it imports neither API's values, only types (which load nothing): each passes its own
+// `sshConnection` and `piEnvDaemons`.
 
 import type { PiEnvDaemons, RemotePlatform, SshConnectOptions, sshConnection } from "@earendil-works/p4/v1/worker";
 import type { SshHostId } from "./contract.ts";

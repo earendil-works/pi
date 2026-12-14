@@ -1,10 +1,8 @@
-// Secrets a person staged for an SSH host, on the server: a password, a pasted private key with its passphrase, or
-// Pi's key made for a new host, each under a one-time handle the page hands to a make, a sign-in change or a test,
-// never the secret itself (target §15: a secret comes as a one-time handle), a few per person at a time, one per use
-// of each of their drafts (staging again replaces it; Pi's key is handed out again while it waits). Only the person
-// who staged a secret may use its handle; a make or a sign-in change takes it (into the vault), a test only reads it;
-// one left alone is dropped after a while, and every one when the server's object ends. A pasted key is checked as it is staged: it must open
-// (with its passphrase) in a throwaway agent, which also tells its public key.
+// Secrets a person staged for an SSH host, on the server, each under a one-time handle, never the secret (target §15).
+// A few per person at a time, one per use of each of their drafts (staging again replaces it). Only the person who
+// staged a secret may use its handle; a make or sign-in change takes it into the vault, a test only reads it; one left
+// alone is dropped after a while, and every one when the server's object ends. A pasted key must open (with its
+// passphrase) in a throwaway agent as it is staged, which also tells its public key.
 
 import { randomBytes } from "node:crypto";
 import { rm } from "node:fs/promises";

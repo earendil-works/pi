@@ -1,10 +1,9 @@
-// A master connection (`ControlMaster`) the server keeps for a host signed in to with a password: the server signs in
-// once (its password through the askpass broker, `askpass.ts`), and every other connection to the host, the server's
-// and the workers', runs over the master's socket with `ControlMaster=no`, so no worker ever needs the password. The
-// master stays in the foreground under the pid the server owns from its spawn (a configuration's `ControlPersist` or
-// `ForkAfterAuthentication` can't fork it away), and it is ready only once ssh answers `-O check` on its socket. The
-// socket goes in a private folder of the server's, its path short (ssh adds a suffix while it makes it, and Unix
-// sockets take about 100 bytes). Windows' OpenSSH has no master connections: a password host is refused there.
+// A master connection (`ControlMaster`) the server keeps for a host signed in to with a password.
+// The server signs in once and every other connection, the server's and the workers', runs over the master's socket,
+// so no worker ever needs the password. The master stays in the foreground under the pid the server owns from its
+// spawn (a configuration's `ControlPersist` or `ForkAfterAuthentication` can't fork it away), and it is ready only once
+// ssh answers `-O check` on its socket. The socket's path is kept short: ssh adds a suffix while it makes it, and Unix
+// sockets take about 100 bytes. Windows' OpenSSH has no master connections: a password host is refused there.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";

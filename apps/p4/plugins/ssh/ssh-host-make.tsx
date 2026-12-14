@@ -1,12 +1,8 @@
-// The SSH host's make form, as rows under the make step's frame (`MakeProps`): the address (Host, Port, User), the
-// sign-in, then Test connection, its steps shown live; the frame's name follows `user@host` until the person edits it
-// (`MakeState.name`). Leaving Host or Port starts the host-key check by itself; a new key waits for the person's Trust,
-// which tests again with it. Of tests that overlap, only the one started last shows, and none once a field changed. The
-// frame's Make is held until a test passed, or, when the test failed (a host offline now), until the person chose Save
-// anyway (not offered while Pi's key is to be installed with a password: only a test installs it). Secrets reach the
-// server only as `SshDraft` stages them (at a test, or at Save anyway): the make's input carries their handles. A
-// draft refused or failed says so, and holds Make. While the frame makes the host the fields are frozen. One column,
-// desktop and phone alike.
+// The SSH host's make form, as rows under the make step's frame (`MakeProps`). One column, desktop and phone alike.
+// Of tests that overlap, only the one started last shows, and none once a field changed. Make is held until a test
+// passed or, after a failed one (a host offline now), the person chose Save anyway; that is not offered while Pi's key
+// is to be installed with a password: only a test installs it. Secrets reach the server only as `SshDraft` stages
+// them: the make's input carries their handles.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import {

@@ -1,18 +1,14 @@
-// The SSH hosts' one writer on the server (`SshAccess`): every make, change, connection's preparation and delete of a
-// host runs here, one at a time per host (a promise chain per host), so a change never sees another's half, a
-// preparation never puts back a key a change or delete just took out, and the known-hosts file always holds the pins
-// the store holds. Trust takes effect at the write: a make or a change that brings host keys replaces the host's pins in
-// Pi's known-hosts file under its own alias at once. Secrets come in staged (`staging.ts`: a person's one-time handles)
-// and go into the vault at the make or sign-in change that takes them. A preparation readies the sign-in: a key (Pi's
-// or a pasted one, its passphrase through the askpass broker) loaded into Pi's private agent (`agent.ts`) with the
-// host's route without the machine's own credentials (`route.ts`); a password signed in once by the server's master
-// connection (`runtime.ts`), which the workers' connections run over, so no worker ever needs the password; the
-// machine's own setup as ssh has it. A replaced secret is listed in the store as retired until it left the agent and
-// the vault, so a failed cleanup is finished by the next write or preparation. Every change of the trusted keys or the
-// sign-in raises the host's revision, which a worker compares to replace a connection made before. Test connection runs
-// here too (`tester.ts`), each person's last run kept in memory for their page; so does each host's last connection
-// problem, for its Settings. The server's connector and a worker's `SshTargets` both prepare here, so only the server
-// writes the known-hosts file (pi-env orders one process's writes; two processes could lose one).
+// The SSH hosts' one writer on the server (`SshAccess`): every make, change, connection's preparation and delete.
+// They run one at a time per host (a promise chain per host), so a change never sees another's half, a preparation
+// never puts back a key a change or delete just took out, and the known-hosts file always holds the pins the store
+// holds. Trust takes effect at the write: host keys a make or change brings replace the host's pins in Pi's known-hosts
+// file at once. Only the server writes that file (the server's connector and a worker's `SshTargets` both prepare
+// here): pi-env orders one process's writes; two processes could lose one.
+//
+// A password is signed in once by the server's master connection, which the workers' connections run over, so no
+// worker ever needs it. A replaced secret is listed in the store as retired until it left the agent and the vault, so
+// a failed cleanup is finished by the next write or preparation. Every change of the trusted keys or the sign-in raises
+// the host's revision, which a worker compares to replace a connection made before.
 
 import { randomBytes } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
