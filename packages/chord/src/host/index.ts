@@ -19,6 +19,7 @@ export { defineFacet, type Facet, type FacetHost, type FacetSelf, type ServeOpti
 export type { FollowAttach, FollowAttachment, FollowObserver } from "./follow.ts";
 export type { FollowOverAttach } from "./follow-over.ts";
 export {
+	type AcceptOptions,
 	type CommittedReload,
 	createHost,
 	type GetOptions,

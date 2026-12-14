@@ -472,6 +472,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 8 | `ctx` with telemetry and signal | 1 |
 | 8 | `ctx.principal`, `ctx.incarnation` (R20), `ctx.get` (3a); relayed incarnations (Q13, 4a) | 3a, 4a |
 | 8 | `ctx.trace` (C11) | 9 |
+| 8 | `ctx.admittedOrigin`: the web origin an entry point admitted a child link from (`accept`'s `admittedOrigin`; the HTTP links endpoint's `request.origin`); the link's, not in the principal or sharing key, not carried by `ctx.get`, never sent | admitted origin (2026-12-14) |
 | 8 | a job's `ctx.jobId`, `ctx.state` | 5 |
 | 9 | `defineDocument`, singleton and keyed handles, `self.document`, in-memory documents (P2) | 1 |
 | 9 | `self.tx`, `tx.draft`, `tx.retire`, drafts revoked (R12), no existence check (R13), lines per object | 1 |

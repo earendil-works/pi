@@ -1,8 +1,8 @@
 // One link of a host (§3, §22): its channel, its role, the peer's principal (and the web origin an entry point admitted
-// it from), its limits per part, and both sides: a provider side per origin (holds and calls the peer sent, its own or a
-// relay's for one of its downstream links) and the consumer side (holds and calls this host sent). Message kinds are
-// directional, so each goes to its side; a revocation is honoured from the parent only. Parts are made and opened here,
-// with the host's compressor, or inflated asynchronously for their owner when the host has none.
+// it from), its limits per part, and both sides: a provider side per relay origin (holds and calls the peer sent, its
+// own or a relay's for one of its downstream links) and the consumer side (holds and calls this host sent). Message
+// kinds are directional, so each goes to its side; a revocation is honoured from the parent only. Parts are made and
+// opened here, with the host's compressor, or inflated asynchronously for their owner when the host has none.
 
 import type { Context } from "../context/index.ts";
 import type { ChordError, Principal } from "../data/index.ts";
