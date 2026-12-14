@@ -4,6 +4,7 @@
 // and the preferences' real page facets, at an address.
 
 import {
+	allow,
 	type Context,
 	constant,
 	type KindName,
@@ -13,6 +14,7 @@ import {
 	type PluginFacet,
 	type SessionId,
 } from "@earendil-works/p4/v1";
+import { ListedProvider, type ProviderId, SessionModels } from "@earendil-works/p4/v1/providers";
 import { AgentKind, ConversationInfo, ConversationSetting, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, type Viewport } from "@earendil-works/p4/v1/testing";
 import {
@@ -22,12 +24,15 @@ import {
 	type StandInAnswers,
 	type StandInPlace,
 	type StandInThing,
+	type StandInValue,
 	standIn,
 	standInRows,
+	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
 import { type ComponentEntry, componentOf, PageRoot, useRegistry } from "@earendil-works/p4/v1/web";
 import { SubagentsBar } from "@earendil-works/p4/v1/web/subagents";
 import { SessionComposer, Transcript } from "@earendil-works/p4/v1/web/transcript";
+import type { ConversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import { CodingApp, Project } from "../contract.ts";
 
@@ -169,6 +174,11 @@ export async function codingStandIns(
 		readonly answers?: StandInAnswers;
 		/** What `localStorage` holds when the page starts (a page loaded again: the last one's). */
 		readonly storage?: Readonly<Record<string, string>>;
+		/**
+		 * The sessions' conversations (`test/conversation-stand-in.ts`): given, the transcript and the composer are the
+		 * transcript plugin's own, drawing them.
+		 */
+		readonly conversations?: readonly ConversationStandIn[];
 		/** More built-in plugins' real page facets (a thing kind's views: `["notes"]`). */
 		readonly builtIns?: readonly string[];
 	},
@@ -178,8 +188,10 @@ export async function codingStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
 			tree: tree(options),
-			serve: [...AGENTS, ...(options.serve ?? [])],
-			components: COMPONENTS,
+			serve: [...AGENTS, ...(options.conversations ?? []).map(({ standIn }) => standIn), ...(options.serve ?? [])],
+			components: options.conversations === undefined ? COMPONENTS : [],
+			// The transcript's list, sized: it draws its rows (jsdom lays nothing out).
+			sizes: [{ selector: "[data-transcript-scroller]", height: 800, width: 600 }],
 			builtIns: ["chrome", "coding", "things", "layout", "preferences", "transcript", ...(options.builtIns ?? [])],
 			facets: options.facets ?? [],
 			address: options.address,
@@ -195,4 +207,29 @@ export async function codingStandIns(
 	);
 	page.render(<Root />);
 	return page;
+}
+
+/**
+ * The models a new session (or a session's agents) gets anywhere: the providers `providers` holds (by default none: the
+ * first-login ask, the composer's "no model"), none listed; its calls recorded and answered by the case.
+ */
+export function sessionModels(providers: StandInValue<ProviderId[]> = standInValue<ProviderId[]>([])): StandIn {
+	const listed = standInRows("listed", ordered(ListedProvider, { key: ["provider"] }), []);
+	return {
+		serve: (host, calls) => {
+			listed.serve(host);
+			host.serve(
+				SessionModels,
+				(params, _principal, _admitted, self) => ({
+					complete: constant(true),
+					providers: providers.watch(self),
+					listed: listed.list(self, "listed").value,
+					definition: (args, ctx) =>
+						calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),
+					list: (args, ctx) => calls.answer({ contract: SessionModels.name, params, method: "list", args }, ctx),
+				}),
+				{ admit: () => constant(allow({})) },
+			);
+		},
+	};
 }

@@ -25,6 +25,7 @@ const PROJECT = [`${C}/test/project.test.ts`];
 const APP = [`${C}/test/coding-app.test.ts`];
 const APP_STAND_INS = [`${C}/test/coding-app.test.tsx`];
 const FRAME = [`${C}/test/session-frame.test.ts`];
+const FRAME_STAND_INS = [`${C}/test/session-frame.test.tsx`];
 const AREA_GRID = [`${C}/test/area-grid.test.ts`];
 const AREA = [`${C}/test/session-area.test.ts`];
 const STRIP = [`${C}/test/session-strip.test.ts`];
@@ -156,7 +157,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/session-parts.ts`,
 		find: "header.push(entry);",
 		replace: "header.unshift(entry);",
-		tests: [`${C}/test/session-parts.test.ts`, ...FRAME],
+		tests: [`${C}/test/session-parts.test.ts`, ...FRAME_STAND_INS],
 	},
 	{
 		rule: "the frame quotes an answer into its composer",

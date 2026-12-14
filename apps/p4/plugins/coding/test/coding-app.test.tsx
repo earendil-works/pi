@@ -13,17 +13,15 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/p4/v1";
-import { ListedProvider, type ModelProviderId, ModelProviderV1, SessionModels } from "@earendil-works/p4/v1/providers";
+import { constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { ModelProviderV1, type ProviderId } from "@earendil-works/p4/v1/providers";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, targetPath } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
 	pageStandIns,
-	type StandIn,
 	type StandInPlace,
 	standIn,
-	standInRows,
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
 import { homePath, navigate, PageView, usePageView } from "@earendil-works/p4/v1/web";
@@ -33,7 +31,7 @@ import { CardKind, TagKind } from "../../../test/plugins/chrome-kinds/contract.t
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
 import testApp from "../../../test/plugins/test-app/web.tsx";
 import { CodingApp, Project } from "../contract.ts";
-import { at, codingStandIns, DEPLOY_FIX } from "./coding-stand-ins.tsx";
+import { at, codingStandIns, DEPLOY_FIX, sessionModels } from "./coding-stand-ins.tsx";
 
 const pi = ids.workspace("pi");
 const p3 = ids.workspace("p3");
@@ -254,27 +252,8 @@ describe("the coding app's main area on stand-ins", () => {
 	});
 
 	it("asks for a login while no model reaches a new session, gone live once one does (desktop)", async () => {
-		const providers = standInValue<readonly ModelProviderId[]>([]);
-		const listed = standInRows("listed", ordered(ListedProvider, { key: ["provider"] }), []);
-		// The models a new session at Pi gets: none, then the test provider's.
-		const models: StandIn = {
-			serve: (host, calls) => {
-				listed.serve(host);
-				host.serve(
-					SessionModels,
-					(params, _principal, _admitted, self) => ({
-						complete: constant(true),
-						providers: providers.watch(self),
-						listed: listed.list(self, "listed").value,
-						definition: (args, ctx) =>
-							calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),
-						list: (args, ctx) =>
-							calls.answer({ contract: SessionModels.name, params, method: "list", args }, ctx),
-					}),
-					{ admit: () => constant(allow({})) },
-				);
-			},
-		};
+		const providers = standInValue<ProviderId[]>([]);
+		const models = sessionModels(providers);
 		page = await codingStandIns(
 			{ address: at([PI]), viewport: DESKTOP, builtIns: ["sessions"], serve: [models] },
 			context,
