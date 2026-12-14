@@ -12,7 +12,7 @@ import { canonicalizePath, isLocalPath, isPathWithin, pathsEqual, resolvePath } 
 import { stripBom } from "../utils/text.ts";
 import { createEventBus, type EventBus } from "./event-bus.ts";
 import {
-	clearExtensionCache,
+	clearExtensionCacheForCwd,
 	createExtensionRuntime,
 	loadExtensionFromFactory,
 	loadExtensionsCached,
@@ -550,7 +550,8 @@ export class DefaultResourceLoader implements ResourceLoader {
 		resetTimings("extensions");
 
 		if (this.loaded) {
-			clearExtensionCache();
+			// Only this workspace's factories: another workspace's compiled modules stay cached.
+			clearExtensionCacheForCwd(this.cwd);
 		}
 
 		let preTrustExtensions: LoadExtensionsResult | undefined;

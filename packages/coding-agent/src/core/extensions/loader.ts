@@ -12,7 +12,7 @@ import { mcpNamespace } from "@earendil-works/pi-mcp";
 import type { KeyId } from "@earendil-works/pi-tui";
 import type { createJiti } from "jiti";
 import { CONFIG_DIR_NAME, getAgentDir, isBunBinary, isBundledNode } from "../../config.ts";
-import { canonicalizePath, pathsEqual, resolvePath } from "../../utils/paths.ts";
+import { canonicalizePath, resolvePath } from "../../utils/paths.ts";
 import { createEventBus, type EventBus } from "../event-bus.ts";
 import type { ExecOptions } from "../exec.ts";
 import { execCommand } from "../exec.ts";
@@ -133,9 +133,16 @@ function getAliases(): Record<string, string> {
 
 type HandlerFn = (...args: unknown[]) => Promise<unknown>;
 
-let extensionCacheCwd: string | undefined;
+/**
+ * Cwds kept in the module cache, least recently used first in `extensionCache`.
+ * One host process can load extensions for several workspaces; each cwd needs its own
+ * factories because extension paths resolve against the cwd, and an unbounded map would
+ * leak one module graph per workspace.
+ */
+const EXTENSION_CACHE_MAX_CWDS = 4;
+
 let extensionCacheGeneration = 0;
-const extensionCache = new Map<string, ExtensionFactory>();
+const extensionCache = new Map<string, Map<string, ExtensionFactory>>();
 
 interface ExtensionCacheToken {
 	cwd: string;
@@ -144,17 +151,48 @@ interface ExtensionCacheToken {
 
 export function clearExtensionCache(): void {
 	extensionCache.clear();
-	extensionCacheCwd = undefined;
 	extensionCacheGeneration++;
 }
 
-function useExtensionCacheCwd(cwd: string): ExtensionCacheToken {
-	const resolvedCwd = resolvePath(cwd);
-	if (extensionCacheCwd !== undefined && !pathsEqual(extensionCacheCwd, resolvedCwd)) {
-		clearExtensionCache();
+/**
+ * Drop cached factories for ONE workspace only. `DefaultResourceLoader.reload()` uses this so that
+ * reloading in workspace A does not throw away the compiled modules of workspace B (a host process
+ * can serve several workspaces). Full `clearExtensionCache()` still drops everything.
+ */
+export function clearExtensionCacheForCwd(cwd: string): void {
+	extensionCache.delete(resolvePath(cwd));
+}
+
+/**
+ * Factories cached for the token's cwd, or undefined when clearExtensionCache() ran after the
+ * token was issued. A bucket evicted by the LRU bound is recreated: eviction only bounds memory
+ * and must not invalidate a load that is still running.
+ */
+function extensionCacheBucket(cacheToken: ExtensionCacheToken): Map<string, ExtensionFactory> | undefined {
+	if (cacheToken.generation !== extensionCacheGeneration) {
+		return undefined;
 	}
-	extensionCacheCwd = resolvedCwd;
-	return { cwd: resolvedCwd, generation: extensionCacheGeneration };
+	const existing = extensionCache.get(cacheToken.cwd);
+	if (existing) {
+		extensionCache.delete(cacheToken.cwd);
+		extensionCache.set(cacheToken.cwd, existing);
+		return existing;
+	}
+	const bucket = new Map<string, ExtensionFactory>();
+	extensionCache.set(cacheToken.cwd, bucket);
+	while (extensionCache.size > EXTENSION_CACHE_MAX_CWDS) {
+		const oldestCwd = extensionCache.keys().next().value;
+		if (oldestCwd === undefined) break;
+		extensionCache.delete(oldestCwd);
+	}
+	return bucket;
+}
+
+function useExtensionCacheCwd(cwd: string): ExtensionCacheToken {
+	const cacheToken: ExtensionCacheToken = { cwd: resolvePath(cwd), generation: extensionCacheGeneration };
+	// Register the bucket now so this cwd counts as most recently used even when nothing is cached.
+	extensionCacheBucket(cacheToken);
+	return cacheToken;
 }
 
 /**
@@ -576,20 +614,13 @@ function createExtensionAPI(
 	};
 }
 
-function isCurrentCacheToken(cacheToken: ExtensionCacheToken | undefined): cacheToken is ExtensionCacheToken {
-	return (
-		cacheToken !== undefined &&
-		extensionCacheCwd === cacheToken.cwd &&
-		extensionCacheGeneration === cacheToken.generation
-	);
-}
-
 async function loadExtensionModule(extensionPath: string, cacheToken?: ExtensionCacheToken) {
-	if (isCurrentCacheToken(cacheToken)) {
-		const cachedFactory = extensionCache.get(extensionPath);
-		if (cachedFactory) {
-			return cachedFactory;
-		}
+	// Captured before the first await: clearExtensionCache() during the compile must not let the
+	// factory land in the cache of a later generation.
+	const bucket = cacheToken === undefined ? undefined : extensionCacheBucket(cacheToken);
+	const cachedFactory = bucket?.get(extensionPath);
+	if (cachedFactory) {
+		return cachedFactory;
 	}
 
 	const createJitiImpl = await getCreateJiti();
@@ -611,9 +642,7 @@ async function loadExtensionModule(extensionPath: string, cacheToken?: Extension
 	if (typeof factory !== "function") {
 		return undefined;
 	}
-	if (isCurrentCacheToken(cacheToken)) {
-		extensionCache.set(extensionPath, factory);
-	}
+	bucket?.set(extensionPath, factory);
 	return factory;
 }
 
