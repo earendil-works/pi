@@ -8,10 +8,9 @@
 // window drags from the parts of the titlebar area the page marks for dragging and answers free (TitlebarDrag.swift).
 //
 // The page reaches its Pi by the best route the directory of Pis knows (PiDirectory.swift), else where p4 keeps a Pi of
-// that name; the default Pi always where the app's start asks (LocalPi.swift), whose start it shows on its cover. It
-// tells the window the route it shows as it navigates, for the window to load again when it comes back to this Pi. When
-// its Pi stops answering, its model asks the directory anew (`refreshPis`), once per wait: the cover says what the
-// directory then knows of it.
+// that name; the default Pi's start (LocalPi.swift) on its cover. As it goes (the window switching away), it tells the
+// window the route it shows, for the window to load again when it comes back to this Pi. When its Pi stops answering,
+// its model asks the directory anew (`refreshPis`), once per wait: the cover says what the directory then knows of it.
 
 import AppKit
 import SwiftUI
@@ -25,7 +24,7 @@ import WebKit
 /// their requests to the Pi end (decision D4: within 5 s).
 struct PiPage: View {
 	private let pi: Pi.ID
-	/// The route the window last showed of the Pi: loaded once signed in, and kept up to date as the page navigates.
+	/// The route the window last showed of the Pi: loaded once signed in, and the one the page shows as it goes.
 	@Binding private var route: String?
 	/// Made once for the page, in its task: a value made in `init` would be made again with each new `PiPage`.
 	@State private var model: PiWindowModel?
@@ -37,7 +36,7 @@ struct PiPage: View {
 	@Environment(PiDirectory.self) private var directory: PiDirectory?
 	@Environment(\.refreshPis) private var refreshPis
 
-	/// The page of the Pi `pi` names, at `route`, the route the window last showed of it, which it keeps up to date.
+	/// The page of the Pi `pi` names, at `route`, the route the window last showed of it, which it tells as it goes.
 	init(pi: Pi.ID, route: Binding<String?>) {
 		self.pi = pi
 		_route = route
@@ -64,18 +63,16 @@ struct PiPage: View {
 		}
 		.ignoresSafeArea()
 		.task {
-			// The app's start is the default Pi's: a page of another Pi has none, and the default Pi's goes where the
-			// start asks.
+			// The app's start is the default Pi's: a page of another Pi has none.
 			let started = pi == .defaultPi ? localPi : nil
 			let model =
 				self.model
 				?? PiWindowModel(
-					route: started != nil ? pi.presumedRoute() : directory?.pi(pi)?.routes.first ?? pi.presumedRoute(),
+					route: directory?.pi(pi)?.routes.first ?? pi.presumedRoute(),
 					shown: route, localPi: started, refreshPis: refreshPis)
 			self.model = model
 			await model.run()
 		}
-		.onChange(of: model?.page.url) { route = model?.shownRoute ?? route }
 		.onDisappear {
 			route = model?.shownRoute ?? route
 			model?.detach()

@@ -176,6 +176,46 @@
     "This Mac": {
       "comment": "The source of the Pis on this Mac: the title of their section in the menus of Pis",
       "extractionState": "manual"
+    },
+    "Switch Pi": {
+      "comment": "The Pi switcher in the window's bar: its accessibility label; its value is the window's Pi's name",
+      "extractionState": "manual"
+    },
+    "Running": {
+      "comment": "A Pi's state, said for its dot in the Pi switcher and the menus of Pis: its server runs",
+      "extractionState": "manual"
+    },
+    "Starting": {
+      "comment": "A Pi's state, said for its dot in the Pi switcher and the menus of Pis: its server is starting",
+      "extractionState": "manual"
+    },
+    "Stopped": {
+      "comment": "A Pi's state, said for its dot in the Pi switcher and the menus of Pis: nothing runs it",
+      "extractionState": "manual"
+    },
+    "Not answering": {
+      "comment": "A Pi's state, said for its dot in the Pi switcher and the menus of Pis: something holds its socket and does not answer",
+      "extractionState": "manual"
+    },
+    "Unknown": {
+      "comment": "A Pi's state, said for its dot in the Pi switcher and the menus of Pis: not known yet",
+      "extractionState": "manual"
+    },
+    "Looking for Pis…": {
+      "comment": "A line in a menu of Pis, under a source's title, while the source has not answered yet",
+      "extractionState": "manual"
+    },
+    "Couldn't list the Pis.": {
+      "comment": "A line in a menu of Pis, under a source's title, when the source's last refresh failed; its Pis shown are the ones it had before",
+      "extractionState": "manual"
+    },
+    "New Window": {
+      "comment": "File menu: opens a new window on the Pi of the window in front",
+      "extractionState": "manual"
+    },
+    "New Window for Pi": {
+      "comment": "File menu: a submenu of the Pis; a pick opens a new window on that Pi",
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

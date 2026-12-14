@@ -4,9 +4,12 @@
 // the move's alert can show: first the move; then, unless the app moved and quits, the updater's start, only where the
 // app stays unasked (a writable volume: from a read-only one Sparkle cannot replace the app, yet a failed check counts
 // as its last), the Pi's start and the directory's first refresh (nothing lists Pis before: from a disk image it would
-// copy the runtime before the move).
+// copy the runtime before the move). It gives the Dock its menu of Pis (PiMenuContent.swift): a pick brings forward a
+// window showing that Pi, else opens one (HIG, Dock menus); with ⌥, a new one. AppKit asks for it as the menu opens,
+// which the directory takes as a menu opening (AppKit may tell no menu's tracking for the Dock's).
 
 import AppKit
+import SwiftUI
 
 /// The app's delegate: the move to Applications, the start of the default Pi, the directory of Pis and the updater, for
 /// the app's life.
@@ -64,5 +67,24 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 			localPi.startAsked()
 			directory.launched()
 		}
+	}
+
+	/// The Dock's menu: the Pis, a pick bringing forward a window showing it, else opening one; the directory
+	/// refreshes.
+	public func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+		directory.dockMenuOpened()
+		return NSHostingMenu(rootView: DockMenu(directory: directory, windows: windows))
+	}
+}
+
+/// The Dock's menu of Pis, opening them through SwiftUI's `openWindow`.
+private struct DockMenu: View {
+	let directory: PiDirectory
+	let windows: OpenWindows
+	@Environment(\.openWindow) private var openWindow
+
+	var body: some View {
+		PiMenuContent(
+			directory: directory, pick: .open(OpenPiAction(openWindow: openWindow, windows: windows), .existingOrNew))
 	}
 }

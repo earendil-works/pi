@@ -36,3 +36,8 @@ protocol PiSource: AnyObject, Observable {
 	/// Asks for its Pis anew; returns once its listing says the answer. The directory never runs two at once.
 	func refresh() async
 }
+
+extension PiSource {
+	/// The source as an object: which one it is, among the directory's.
+	var identity: ObjectIdentifier { ObjectIdentifier(self) }
+}

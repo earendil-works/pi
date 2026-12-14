@@ -2,10 +2,11 @@
 // restoration and gives back at relaunch ("SwiftUI persists the value of the binding for the purposes of state
 // restoration, and reapplies the same value when restoring the window", WindowGroup's documentation), so each window
 // comes back on its Pi; the page of that Pi (PiPage.swift), made anew for each Pi the window switches to (`.id`), the
-// page before dropped (decision A3); the transparent bar; its title, the Pi's name (the Window menu, Mission Control,
-// the Dock's window list), hidden in the bar. The bar holds a flexible space, which makes it 52 points tall, as it will
-// be with the native controls to come (Home, Share), so the page's top bar fits in it (owner, 2026-11-28); the space
-// lets left clicks through to the page but takes right-clicks across the middle of the bar (measured in the spike).
+// page before dropped (decision A3); the transparent bar with the Pi switcher at its leading edge, after the window
+// buttons (PiSwitcher.swift); its title, the Pi's name (the Window menu, Mission Control, the Dock's window list),
+// hidden in the bar. The bar holds a flexible space after the switcher, which makes it 52 points tall, as it will be
+// with the native controls to come (Home, Share), so the page's top bar fits in it (owner, 2026-11-28); the space lets
+// left clicks through to the page but takes right-clicks across the middle of the bar (measured in the spike).
 //
 // The window's own UUID is in its value because SwiftUI brings forward a window that already has the value
 // `openWindow` is given (same page: "If a window with a binding to the same value … already appears … the system brings
@@ -37,8 +38,6 @@ public struct PiWindow: View {
 	@Binding private var value: Value
 	/// The route the window last showed of each Pi.
 	@State private var routes: [Pi.ID: String] = [:]
-	/// The app's directory of Pis (the app gives it), if any.
-	@Environment(PiDirectory.self) private var directory: PiDirectory?
 	/// The app's open windows (the app gives them), if any.
 	@Environment(OpenWindows.self) private var windows: OpenWindows?
 	@Environment(\.openWindow) private var openWindow
@@ -52,10 +51,14 @@ public struct PiWindow: View {
 	public var body: some View {
 		PiPage(pi: value.pi, route: $routes[value.pi])
 			.id(value.pi)
-			.toolbar { ToolbarSpacer(.flexible) }
+			.toolbar {
+				ToolbarItem(placement: .navigation) { PiSwitcher(value: $value) }
+				ToolbarSpacer(.flexible)
+			}
 			.toolbar(removing: .title)
 			.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-			.navigationTitle(Text(verbatim: directory?.pi(value.pi)?.name ?? value.pi.name))
+			// A Pi of this Mac is named by its identity: the window follows no listing for it.
+			.navigationTitle(Text(verbatim: value.pi.name))
 			.focusedSceneValue(\.windowPi, value.pi)
 			.environment(\.openPi, windows.map { OpenPiAction(openWindow: openWindow, windows: $0) })
 			.onAppear { windows?.show(value) }

@@ -3,8 +3,9 @@
 // from a writable volume the updater starts, then the Pi, nothing offered, and with no updater only the Pi; from a
 // read-only one the person is asked first, and Not Now, a move that fails and a relaunch that fails start the Pi but
 // never the updater; the directory loads once the Pi's start was asked; a move that relaunches quits, starting
-// nothing and loading nothing.
+// nothing and loading nothing. The Dock's menu lists the directory's Pis, and its opening refreshes the directory.
 
+import AppKit
 import Foundation
 import Testing
 
@@ -102,6 +103,23 @@ import Testing
 				try await until("the first refresh ended") { source.ended >= 1 }
 			}
 			#expect((updater?.canCheckForUpdates ?? false) == (launch == .writable), "the updater started")
+		}
+	}
+
+	@Test func theDocksMenuListsThePisAndItsOpeningRefreshesTheDirectory() async throws {
+		let folder = try temporaryDirectory()
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let localPi = LocalPi(dataDirectory: folder, payload: nil, copies: RuntimeCopies(root: folder))
+		let source = StandInSource(.loaded([.standIn("default"), .standIn("dev")]))
+		let directory = PiDirectory(sources: [source])
+		directory.launched()
+		try await until("the directory ready") { directory.machine.phase == .ready }
+		let delegate = PiAppDelegate(localPi: localPi, directory: directory, appMove: AppMove(), updater: nil)
+		let menu = try #require(delegate.applicationDockMenu(NSApplication.shared))
+		try await until("the menu lists the Pis and the directory refreshed") {
+			menu.update()
+			return menu.items.map(\.title).filter { ["default", "dev"].contains($0) } == ["default", "dev"]
+				&& source.ended >= 2
 		}
 	}
 }

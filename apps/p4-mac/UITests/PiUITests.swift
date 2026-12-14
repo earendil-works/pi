@@ -6,7 +6,7 @@
 // windowed and in full screen, in both full-screen bar modes (set at launch as a user default; in the transparent one in
 // the bar's row, also while the menu bar is shown; below the bar in the opaque one, also with the menu bar away); the
 // empty part of the top bar drags the window, a drag from the page's control there does not; the Edit menu is there;
-// File > New Pi Window opens another window showing the Pi, a window of its own also with tabs preferred; with no Pi
+// File > New Window opens another window showing the Pi, a window of its own also with tabs preferred; with no Pi
 // the window shows the cover, says it waits for one and, a Debug build carrying no runtime, how to start one, and its
 // covered page is out of the accessibility tree. Run with `xcodebuild test -testPlan UITests` or ⌘U (README "Test": it
 // takes the screen; the Mac must be unlocked and in automation mode).
@@ -197,8 +197,8 @@ final class PiUITests: XCTestCase {
 		// Owner, 2026-12-02: Pi is a multi-window app; it had one window and no File menu.
 		pageShown()
 		app.menuBars.menuBarItems["File"].click()
-		// SwiftUI names the item after the window group.
-		app.menuBars.menuItems["New Pi Window"].click()
+		// On the front window's Pi (ERNDL-1693).
+		app.menuBars.menuItems["New Window"].click()
 		XCTAssertTrue(app.windows.element(boundBy: 1).waitForExistence(timeout: 10), "no second window")
 		for index in 0..<2 {
 			let window = app.windows.element(boundBy: index)
@@ -216,7 +216,7 @@ final class PiUITests: XCTestCase {
 		launch(["-AppleWindowTabbingMode", "always"])
 		pageShown()
 		app.menuBars.menuBarItems["File"].click()
-		app.menuBars.menuItems["New Pi Window"].click()
+		app.menuBars.menuItems["New Window"].click()
 		XCTAssertTrue(app.windows.element(boundBy: 1).waitForExistence(timeout: 10), "a window of its own, not a tab")
 		// Tabbed, the two would be one window to accessibility (measured with tabbing left on).
 		XCTAssertEqual(app.windows.count, 2)
