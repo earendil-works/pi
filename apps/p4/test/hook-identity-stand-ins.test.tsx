@@ -105,7 +105,7 @@ async function identityOn(
 		},
 		context,
 	);
-	page.render(<IdentityProbe w={w} t={bell as ThingId} s={null} b={null} />);
+	page.render(<IdentityProbe w={w} t={bell as ThingId} s={null} />);
 	await waitFor(() => {
 		const { kinds } = probe.identityCounts.identity;
 		const unsettled = Object.entries(settled).filter(([name, kind]) => kinds[name] !== kind);

@@ -15,7 +15,7 @@
 // sent as the file). A page load ends every upload, and the draft read back has no upload chips.
 
 import type { PersonId } from "@earendil-works/p4/v1";
-import { type SlotHandle, type SlotValue, slotOf, useHost } from "@earendil-works/p4/v1/web";
+import { type SlotHandle, slotOf, useHost } from "@earendil-works/p4/v1/web";
 import type { MentionChip } from "@earendil-works/p4/v1/web/mentions";
 import type { Message, MessageChip, UploadChip } from "./chips.tsx";
 import type { Attach } from "./contract.web.ts";
@@ -81,10 +81,7 @@ export const ATTACH_MAX = 25 * 1024 * 1024;
 
 /** The uploads of `person`'s draft `draft`, over its store `store`: one per draft and running code. */
 export function useDraftUploads(person: PersonId, draft: string, store: DraftStore): DraftUploads {
-	// See `Uploads`: a part only ever holds an `UploadsData`, or nothing before its first upload.
-	const handle = slotOf(useHost(), Uploads, `${UPLOADS}:${person}:${draft}`) as unknown as SlotHandle<
-		UploadsData | undefined
-	>;
+	const handle = slotOf(useHost(), Uploads, `${UPLOADS}:${person}:${draft}`);
 	let uploads = made.get(handle);
 	if (uploads === undefined) {
 		uploads = draftUploads(handle, store);
@@ -95,12 +92,8 @@ export function useDraftUploads(person: PersonId, draft: string, store: DraftSto
 
 const UPLOADS = transcriptPlugin.id("uploads");
 
-/**
- * How every draft's uploads go, by person and draft key. A landed upload's mention is JSON (its subject a JSON value
- * its type's schema checked), which its `unknown` subject hides from TypeScript: the slot is typed as any data, and
- * read as `UploadsData`.
- */
-const Uploads = transcriptWeb.pageSlot<SlotValue>("uploads", { initial: undefined });
+/** How every draft's uploads go, by person and draft key. */
+const Uploads = transcriptWeb.pageSlot<UploadsData | undefined>("uploads", { initial: undefined });
 
 /** One draft's uploads as data: how each chip's upload goes, the files left out, and the notices they make. */
 type UploadsData = {

@@ -386,8 +386,8 @@ never removed or moved). Any non-leaf place may hold it; `Recommended` says wher
 
 **Interfaces** are one contract many kinds implement (`MachineV1` and `ThisDevice` in `environments/contract.ts`): the
 owner declares it (`<plugin>Plugin.interface`) and registers it (`thingInterface`); a kind declares `implements`;
-consumers hold through it, never naming a kind (`thingAs` on the server, `useThingAs` on the page, `thingHarness(self,
-Interface, part)`).
+consumers hold through it, never naming a kind (`thingAs` on the server, `thingHarness(self, Interface, part)` on the
+worker; the page holds a kind's own things only).
 
 Interface names are reserved in the kind; a plain interface member stays plain; a kind adds no members to an
 interface tick. Native code goes through the owner's registries keyed by kind

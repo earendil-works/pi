@@ -5,8 +5,7 @@
 // workspace kinds' page entries (`workspacePage`, `pi.things.workspace-pages`) are there; a kind implementing an
 // interface takes a page entry as any kind, its views getting its merged contract's reference; a kind registers without
 // its look too; a kind's and a workspace kind's page register the views they are given, in that order (a kind declares
-// none); an interface's group
-// heading is its owner's only (`headingOf`), and every plugin's interface-wide views are offered. The view and app
+// none); an interface's group heading is its owner's only (`headingOf`). The view and app
 // registries (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the first listed app, and a second app,
 // all-workspace, person or group view of one id is reported, the first by plugin name keeping it. In a browser, on the
 // hooks probe (`hooks-world.ts`): a kind's view as `thingPage` holds it draws nothing while the thing loads, "Not
@@ -40,7 +39,6 @@ import {
 	appView,
 	groupView,
 	interfaceHeading,
-	interfaceViews,
 	personView,
 	pluginTitle,
 	Recommended,
@@ -54,7 +52,6 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { headingOf, InterfaceHeadings, PluginTitles, ThingPages, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
 import { servePageRegistries } from "../../src/things/page-registries.ts";
-import { InterfaceViews } from "../../src/things/thing-page.ts";
 import { GroupViews, PersonViews, WorkspaceViews } from "../../src/things/views.ts";
 import { closeChecked, type HooksWorld, hooksWorld } from "../hooks-world.ts";
 import { BellKind } from "../plugins/hooks-probe/contract.ts";
@@ -399,23 +396,18 @@ describe("the things plugin's web facet", () => {
 });
 
 describe("an interface on the page", () => {
-	it("takes its group's heading from its owner only, and offers every plugin's interface-wide views", async () => {
-		const views = (view: string) => [
-			{ id: ids.view(view), title: title(view), area: "main" as const, component: () => null },
-		];
+	it("takes its group's heading from its owner only", async () => {
 		const page = await pageHost([
 			{
 				name: "test-devices",
 				facet: defineFacet((_host, self) => {
 					interfaceHeading(self, Device, { title: title("devices"), icon: View });
-					interfaceViews(self, Device, views("test.status"));
 				}),
 			},
 			{
 				name: "test-other",
 				facet: defineFacet((_host, self) => {
 					interfaceHeading(self, Device, { title: title("not-mine"), icon: View });
-					interfaceViews(self, Device, views("test.terminal"));
 				}),
 			},
 		]);
@@ -423,14 +415,6 @@ describe("an interface on the page", () => {
 		// The owner is the plugin the server names for the interface (`ThingKindsView`'s interfaces).
 		assert.equal(headingOf(headings, Device.name, "test-devices")?.title.key, "devices");
 		assert.equal(headingOf(headings, Device.name, undefined), undefined);
-		const offered = (await page.registry(InterfaceViews, context)).value.get(Device.name) ?? [];
-		assert.deepEqual(
-			offered.map(({ plugin, value }) => [plugin, value.views.map(({ id }) => id)]),
-			[
-				["test-devices", ["test.status"]],
-				["test-other", ["test.terminal"]],
-			],
-		);
 	});
 });
 

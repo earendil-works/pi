@@ -96,6 +96,7 @@ export function MentionChipView(props: MentionChipViewProps) {
 	// A trust boundary: a stored mention, or a draft's, from before its type changed.
 	if (entry === undefined || checkValue(entry.type.subject, props.subject) !== undefined)
 		return <span data-mention-words="">{`@${props.label}`}</span>;
+	// Checked just above against its type's schema, whose values are JSON.
 	return <Known {...props} entry={entry} subject={props.subject as JsonValue} />;
 }
 

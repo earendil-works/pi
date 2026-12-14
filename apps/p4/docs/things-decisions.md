@@ -1358,8 +1358,8 @@ problem and recommendation.
        interface's part. Everything else is an ordinary kind: its own store (its data, which its Settings view shows
        some or all of), views, part, Make and ticks. Rejected: a facade object over the kinds (a second admission and
        forwarding), and a strict split where kind ticks give only kind members (it forbade Edit including Use).
-     - **Holding through the interface** (`thingAs`; `useThingAs` on the page; the worker's holding) takes the kind
-       from an authority, selects the newest version the server binds that implements exactly the requested identity,
+     - **Holding through the interface** (`thingAs`; the worker's holding; the page's hook went with ERNDL-1789,
+       unused) takes the kind from an authority, selects the newest version the server binds that implements exactly the requested identity,
        and holds the real object at that version: no cast, no waiting on a mismatch, a `PluginError` naming the party
        to update (`not_on_this_host`, `uninstalled`, `interface_version`, `interface_mismatch`).
      - **Versioning is the kinds' own:** each interface step (`evolveInterface`) carries Chord `accepts` mappings for

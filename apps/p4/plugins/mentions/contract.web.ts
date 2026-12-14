@@ -9,18 +9,24 @@
 // drag (`mention-drag.ts`) and a source's search (`mention-search.ts`) come from their own files.
 
 import {
+	arr,
+	bool,
 	type Ctx,
 	collect,
 	type FacetSelf,
 	type JsonValue,
 	lit,
 	type MessageData,
+	map,
+	nul,
+	num,
 	obj,
+	recursive,
 	type P4Principal,
 	type Static,
 	str,
 	type TableItem,
-	unknown,
+	union,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { SentMention } from "@earendil-works/p4/v1/harness";
@@ -189,6 +195,14 @@ export type ChipTooltipProps = {
 export type MentionOutcome = SentMention["outcome"];
 
 /**
+ * A mention's subject as a chip holds it: a JSON value, whichever type's (its type's own schema checks it when it is
+ * sent), so a draft holding chips is data its slot can store.
+ */
+const ChipSubject = recursive<JsonValue>(mentionsPlugin.id("json"), (self) =>
+	union([str(), num(), bool(), nul(), arr(self), map(self)]),
+);
+
+/**
  * A mention as the composer holds it (an Elanor chip: `id` is the editor's, one per chip), every type alike: people,
  * things, files. Stored in drafts.
  */
@@ -197,7 +211,7 @@ export const MentionChip = obj({
 	id: str(),
 	label: str({ min: 1, max: LABEL_MAX }),
 	type: MentionTypeName,
-	subject: unknown(),
+	subject: ChipSubject,
 });
 
 /** A mention as the composer holds it (see `MentionChip`). */

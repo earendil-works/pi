@@ -41,7 +41,6 @@ import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
 import type { AnyKind, IdOf, InputOf, KindInfo } from "./kind.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { thingsPlugin } from "./plugin.ts";
-import { KINDS_VIEW, useThingAs } from "./thing-as-page.ts";
 import {
 	drawn,
 	entryOf,
@@ -613,6 +612,9 @@ export function headingOf(
 	return headings.get(name)?.find(({ plugin }) => plugin === owner)?.value;
 }
 
+/** What a holder of the kinds' data reads. */
+const KINDS_VIEW = ["kinds", "interfaces"] as const;
+
 /**
  * The heading of the interface each kind implements (`headingOf`, its owner's), none for a kind implementing none or
  * one whose owner gives none: one function while the registry and the kinds' data stay.
@@ -631,105 +633,4 @@ export function useKindHeading(): (kind: KindName) => InterfaceHeading | undefin
 		},
 		[headings, kinds, interfaces],
 	);
-}
-
-/**
- * What an interface-wide view gets: where the thing is seen from, the thing, the thing as the person reads it through
- * the interface (`held`, with the members `R` names), and the view's piece of the address (target §7, §21).
- */
-export type InterfaceViewProps<
-	I extends ThingInterface = ThingInterface,
-	R extends Read<I["contract"]> = readonly [],
-	P = undefined,
-> = {
-	readonly workspace: WorkspaceId;
-	readonly thing: IdOf<I>;
-	readonly held: Held<I["contract"], R>;
-	readonly route: ViewRoute<P>;
-};
-
-/**
- * One interface-wide way to look at a thing: as `ThingView`, its component getting the thing as the interface, what
- * it reads, and the shape of its piece (none: no segments).
- */
-export type InterfaceView<
-	I extends ThingInterface = ThingInterface,
-	P = undefined,
-	R extends Read<I["contract"]> = Read<I["contract"]>,
-> = {
-	readonly id: ViewId;
-	readonly title: MessageData;
-	readonly area: "main" | "page";
-	readonly component: ComponentType<InterfaceViewProps<I, R, P>>;
-	readonly route?: RouteShape<P>;
-	readonly read?: R;
-};
-
-/** An interface's views `Vs`, each checked as an `InterfaceView` of its own piece and read set (`ThingViews`'). */
-type InterfaceViewList<I extends ThingInterface, Vs extends readonly AnyThingView[]> = {
-	readonly [N in keyof Vs]: InterfaceView<I, PieceOf<Vs[N]>, InterfaceRead<I, Vs[N]>>;
-};
-
-/** The read set of a view entry of interface `I`: its `read` (members `I` doesn't have: refused), none without one. */
-type InterfaceRead<I extends ThingInterface, V> = V extends { readonly read: infer R extends readonly string[] }
-	? R extends Read<I["contract"]>
-		? R
-		: never
-	: readonly [];
-
-/**
- * A plugin's interface-wide views as `pi.things.interface-views` holds them: the interface version they
- * were built for, each view holding the thing as that interface (`useThingAs`) for its component.
- */
-export type InterfaceViewSet = {
-	readonly interface: InterfaceIdentity;
-	readonly views: readonly HostedEntry<HostedThingProps>[];
-};
-
-/** The interface-wide views by interface name: each plugin's, by plugin name, all offered. */
-export const InterfaceViews = thingsPlugin.registry<
-	readonly InterfaceViewSet[],
-	ReadonlyMap<string, readonly TableItem<InterfaceViewSet>[]>
->("interface-views", { version: 1 });
-
-/**
- * Offers `views` for every thing implementing `Interface`, beside its kind's own views: from any plugin, one entry per
- * plugin and interface. Each view holds the thing as the interface (`useThingAs`) with what it reads and draws loading,
- * unavailable and failed itself, as a kind's view does (its hosts key it by the thing).
- */
-export function interfaceViews<I extends ThingInterface, const Vs extends readonly AnyThingView[]>(
-	self: FacetSelf,
-	Interface: I,
-	views: Vs & InterfaceViewList<I, Vs>,
-): void {
-	// `InterfaceViewList` checked each entry against its own piece and read set.
-	const held = (views as unknown as readonly InterfaceView<I, unknown>[]).map((view) =>
-		entryOf(view, holdingAs(Interface, view.component, view.read ?? NO_READ)),
-	);
-	collect(self, InterfaceViews, [{ interface: Interface.identity, views: held }]);
-}
-
-/**
- * `View` of interface `Interface`, holding the thing it shows as that interface with what it reads (its hosts key it
- * by the thing): nothing while it loads, "Not available" when unavailable (also a kind this page can't bind as the interface),
- * the failure's words when failed, else the view with its snapshot and the route its host gave.
- */
-function holdingAs<I extends ThingInterface, P>(
-	Interface: I,
-	View: ComponentType<InterfaceViewProps<I, Read<I["contract"]>, P>>,
-	read: Read<I["contract"]>,
-): ComponentType<HostedThingProps> {
-	return function HeldInterfaceView({ workspace, thing, route }: HostedThingProps) {
-		// The view host draws an interface's view only for a thing whose kind implements it, and parses the piece with
-		// the view's own shape, so its route only ever holds values of `P`.
-		const own = thing as IdOf<I>;
-		return drawn(useThingAs(Interface, workspace, own, read), ({ held }) =>
-			createElement(View, {
-				workspace,
-				thing: own,
-				held,
-				route: route as ViewRoute<P>,
-			}),
-		);
-	};
 }

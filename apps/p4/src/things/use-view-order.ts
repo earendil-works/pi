@@ -14,8 +14,6 @@ import { type NotReady, useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
 import {
 	type HostedThingProps,
-	type InterfaceViewSet,
-	InterfaceViews,
 	type OwnView,
 	type ThingPage,
 	ThingPages,
@@ -188,7 +186,6 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 	const workspacePages = useRegistry(WorkspacePages);
 	const wide = useRegistry(WorkspaceViews);
 	const thingPages = useRegistry(ThingPages);
-	const shared = useRegistry(InterfaceViews);
 	const persons = useRegistry(PersonViews);
 	const groups = useRegistry(GroupViews);
 	const kind = owner?.kind;
@@ -198,11 +195,10 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 				workspacePages,
 				wide,
 				thingPages,
-				shared,
 				persons,
 				groups,
 			}),
-		[kind, asked, located, held, refused, info, workspacePages, wide, thingPages, shared, persons, groups],
+		[kind, asked, located, held, refused, info, workspacePages, wide, thingPages, persons, groups],
 	);
 }
 
@@ -211,7 +207,6 @@ type OrderRegistries = {
 	readonly workspacePages: ReadonlyMap<string, TableItem<WorkspacePage>> | undefined;
 	readonly wide: RegisteredWorkspaceViews | undefined;
 	readonly thingPages: ReadonlyMap<string, TableItem<ThingPage>> | undefined;
-	readonly shared: ReadonlyMap<string, readonly TableItem<InterfaceViewSet>[]> | undefined;
 	readonly persons: ReadonlyMap<string, TableItem<PersonEntry>> | undefined;
 	readonly groups: ReadonlyMap<string, TableItem<GroupEntry>> | undefined;
 };
@@ -224,7 +219,7 @@ function factsOf(
 	held: Hold<typeof Workspace>["kind"],
 	refused: NotReady | undefined,
 	info: WorkspaceInfo | undefined,
-	{ workspacePages, wide, thingPages, shared, persons, groups }: OrderRegistries,
+	{ workspacePages, wide, thingPages, persons, groups }: OrderRegistries,
 ): Facts {
 	switch (kind) {
 		case undefined:
@@ -254,8 +249,8 @@ function factsOf(
 				// A bare row is only a manager's (Move, Hide or Share on it there: the management listing).
 				return { kind: "bare", manages: held === "ready" };
 			}
-			if (thingPages === undefined || shared === undefined) return LOADING;
-			return { kind: "thing", facts: thingFactsOf(row, asked, thingPages, shared) };
+			if (thingPages === undefined) return LOADING;
+			return { kind: "thing", facts: thingFactsOf(row, asked, thingPages) };
 		}
 		case "person":
 			if (located.kind !== "ready") return located;
@@ -268,25 +263,21 @@ function factsOf(
 	}
 }
 
-/** What a thing's row tells the order: its kind, the interface it implements (`""`: none) and its Opens with. */
+/** What a thing's row tells the order: its kind and its Opens with. */
 export type ThingRowFacts = {
 	readonly kind: KindName;
-	readonly implements: string;
 	readonly view: ViewId | null;
 	/** `false`: a management row (the reader isn't let in on it): it opens its Settings face. */
 	readonly letIn?: boolean;
 };
 
-/** The order's facts for a thing of `row`'s facts, `asked` the address's view: its kind's views and its interface's. */
+/** The order's facts for a thing of `row`'s facts, `asked` the address's view: its kind's views. */
 function thingFactsOf(
 	row: ThingRowFacts,
 	asked: string | undefined,
 	thingPages: ReadonlyMap<string, TableItem<ThingPage>>,
-	shared: ReadonlyMap<string, readonly TableItem<InterfaceViewSet>[]>,
 ): ThingFacts {
-	const own = thingPages.get(row.kind)?.value.views ?? [];
-	const sets = row.implements === "" ? [] : (shared.get(row.implements) ?? []);
-	return { asked, opensWith: row.view, own, shared: sets.flatMap(({ value }) => value.views) };
+	return { asked, opensWith: row.view, own: thingPages.get(row.kind)?.value.views ?? [] };
 }
 
 /**
@@ -300,7 +291,6 @@ export function useOpenThing(): (workspace: WorkspaceId, thing: ThingId, row: Th
 	const links = useLinks();
 	const drawing = useDrawingApp();
 	const thingPages = useRegistry(ThingPages);
-	const shared = useRegistry(InterfaceViews);
 	return useCallback(
 		(workspace: WorkspaceId, thing: ThingId, row: ThingRowFacts) => {
 			const target: Target = { kind: "thing", workspace, thing };
@@ -308,14 +298,14 @@ export function useOpenThing(): (workspace: WorkspaceId, thing: ThingId, row: Th
 				links.open(target, SETTINGS);
 				return;
 			}
-			if (drawing !== undefined || thingPages === undefined || shared === undefined) {
+			if (drawing !== undefined || thingPages === undefined) {
 				links.open(target);
 				return;
 			}
-			const ordered = orderThing(thingFactsOf(row, undefined, thingPages, shared));
+			const ordered = orderThing(thingFactsOf(row, undefined, thingPages));
 			links.open(target, ordered.kind === "view" ? { kind: "view", view: ordered.entry.id } : SETTINGS);
 		},
-		[links, drawing, thingPages, shared],
+		[links, drawing, thingPages],
 	);
 }
 

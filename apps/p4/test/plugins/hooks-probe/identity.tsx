@@ -1,6 +1,6 @@
 // The hooks probe's identity probes (`test/hook-identity.test.ts`): `identity` calls every page hook p4 exports that
 // answers something, each by its fixture (`FIXTURES`, by the hook's name) with inputs that stay the same (the session
-// `s` and the box `b`, a thing of `test/plugins/thing-as-probe`, where the address names them), and compares
+// `s` where the address names it), and compares
 // each answer at every commit with the last commit's (`Object.is`): a bump re-renders it with nothing else changed, so a
 // hook answering a new object then is counted (`changed`), and a render the bumps didn't cause is counted apart
 // (`foreign`: something did change). `loops` is the pattern a stable answer keeps from looping: a child memoizes a
@@ -59,7 +59,6 @@ import {
 	useSheet,
 	useTargetNames,
 	useThing,
-	useThingAs,
 	useThings,
 	useWatch,
 	useWorkspace,
@@ -97,9 +96,8 @@ import {
 	useSessionAgent,
 } from "@earendil-works/p4/v1/web/sessions";
 import { useThingTitleScope } from "@earendil-works/p4/v1/web/things";
-import { useOpenConversation, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
+import { useMarkRead, useOpenConversation, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { GaugeV2 } from "../thing-as-probe/crate/interface.ts";
 import { BellKind, Flag, messages, Places } from "./contract.ts";
 
 /** What the identity probes count, for a test to read. */
@@ -142,8 +140,6 @@ Object.assign(globalThis, { identityCounts: counts, armIdentity: arm });
 type Inputs = {
 	readonly w: WorkspaceId;
 	readonly t: ThingId;
-	/** The box, a thing implementing the gauge (`thing-as-probe`); the bell where the address names none. */
-	readonly box: ThingId;
 	readonly session: SessionId;
 	readonly target: { readonly kind: "workspace"; readonly workspace: WorkspaceId };
 	readonly moved: {
@@ -239,6 +235,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useNames: () => useNames(),
 	useNarrowViewport: () => useNarrowViewport(),
 	useNearestDefaults: ({ w }) => useNearestDefaults(w),
+	useMarkRead: ({ session }) => useMarkRead(session),
 	useOpenConversation: () => useOpenConversation(),
 	useOpenThing: () => useOpenThing(),
 	useOpensWith: ({ w }) => useOpensWith(w),
@@ -270,7 +267,6 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	// A new array of the same ids each render: the same answer.
 	useTargetNames: ({ w, t }) => useTargetNames({ workspaces: [w], things: [t] }),
 	useThing: ({ w, t }) => useThing(BellKind, w, t as IdOf<typeof BellKind>, NO_READ),
-	useThingAs: ({ w, box }) => useThingAs(GaugeV2, w, box as IdOf<typeof GaugeV2>, NO_READ),
 	useThingFaces: () => useThingFaces(),
 	useThingTitleScope: () => useThingTitleScope(),
 	useThings: ({ w }) => useThings(w),
@@ -288,34 +284,27 @@ counts.identity.names = Object.keys(FIXTURES);
 
 /**
  * The inputs the fixtures get, the same objects in every render: the session `s` where given, else `w`, a workspace
- * that is no session (the session hooks then answer their loading state, as on any other page); the box `b` where
- * given, else the bell.
+ * that is no session (the session hooks then answer their loading state, as on any other page).
  */
-function useInputs(w: WorkspaceId, t: ThingId, s?: string | null, b?: string | null): Inputs {
+function useInputs(w: WorkspaceId, t: ThingId, s?: string | null): Inputs {
 	return useMemo(
 		() => ({
 			w,
 			t,
-			// Ids from the address: a test plugin makes them where they come in.
-			box: (b ?? t) as ThingId,
+			// An id from the address: a test makes it where it comes in.
 			session: (s ?? w) as SessionId,
 			target: { kind: "workspace", workspace: w },
 			moved: { moving: "thing", from: w, thing: t, name: "Bell" },
 			held: [{ workspace: w }],
 		}),
-		[w, t, s, b],
+		[w, t, s],
 	);
 }
 
 /** Every fixture's answer, compared at each commit with the last one's (see the file's head). */
-export function IdentityProbe(props: {
-	readonly w: WorkspaceId;
-	readonly t: ThingId;
-	readonly s: string | null;
-	readonly b: string | null;
-}) {
+export function IdentityProbe(props: { readonly w: WorkspaceId; readonly t: ThingId; readonly s: string | null }) {
 	const [bumps, setBumps] = useState(0);
-	const inputs = useInputs(props.w, props.t, props.s, props.b);
+	const inputs = useInputs(props.w, props.t, props.s);
 	// The fixtures run in a fixed order in every render: each a hook call at the same place.
 	const answers = Object.entries(FIXTURES).map(([name, fixture]) => [name, used(fixture(inputs))] as const);
 	useLayoutEffect(() => {

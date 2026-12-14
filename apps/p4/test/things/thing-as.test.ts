@@ -1,18 +1,17 @@
 // Holding a thing through an interface on the server (`thing-as.ts`, target §7): `thingAs(self, I)` holds the real
-// object of the thing's kind (from the caller's answer), at the newest version the server binds that implemented exactly
-// the requested interface identity, typed as the interface; an older consumer binds an older served version and reads
-// through its mappings; a refused version is skipped; a kind not installed (`UNINSTALLED`), one implementing no such
-// version (`INTERFACE_VERSION`) and one implementing another copy of it (`INTERFACE_MISMATCH`) are told apart, the last
-// two reported once per holder and kind registration; the selection works on identities, never version numbers (a
+// object of the thing's kind (from the caller's answer), at the newest version the server binds that implemented
+// exactly the requested interface identity, typed as the interface; an older consumer binds an older served version and
+// reads through its mappings; a refused version is skipped; a kind not installed (`UNINSTALLED`), one implementing no
+// such version (`INTERFACE_VERSION`) and one implementing another copy of it (`INTERFACE_MISMATCH`) are told apart, the
+// last two reported once per holder and kind registration; the selection works on identities, never version numbers (a
 // rollback, the same wire shape with other audiences); the owner's history is what kinds are compared with: a kind its
-// owner contradicts implements nothing in the kinds' view, the answers and the interface's Make offers alike, and it
-// is reported, as is a kind implementing only an older version; an owner older than a kind contradicts nothing. The
-// page's binding (`pageBinding`, what `useThingAs` selects with): the newest version both the server binds and the
-// page knows, with the page's handle; `NOT_ON_THIS_HOST` without the kind's page facet or for a version only another
-// build has, `UNINSTALLED` and `INTERFACE_VERSION` from the server's side first; a changed advertisement selects again
-// (no match refuses, a match keeps the handle); separate builds whose fifth versions differ bind their shared fourth.
-// The page reports a refusal naming a party to update once per kind registration and interface, and what it told goes
-// with the registration (garbage).
+// owner contradicts implements nothing in the kinds' view, the answers and the interface's Make offers alike, and it is
+// reported, as is a kind implementing only an older version; an owner older than a kind contradicts nothing. The page's
+// binding (`pageBinding`, what a page's holder of a thing as an interface selects with): the newest version both the
+// server binds and the page knows, with the page's handle; `NOT_ON_THIS_HOST` without the kind's page facet or for a
+// version only another build has, `UNINSTALLED` and `INTERFACE_VERSION` from the server's side first; a changed
+// advertisement selects again (no match refuses, a match keeps the handle); separate builds whose fifth versions differ
+// bind their shared fourth.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, type TestContext } from "node:test";
@@ -52,9 +51,7 @@ import { type RegisteredKind, type ServedBinding, ThingsStore } from "../../src/
 import { kindAccepts, servedOf } from "../../src/things/interface-accepts.ts";
 import { kindView } from "../../src/things/kinds-view.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { reportOnce } from "../../src/things/thing-as-page.ts";
-import type { ThingPage } from "../../src/things/thing-page.ts";
-import { collected, eventually } from "../until.ts";
+import { eventually } from "../until.ts";
 import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
@@ -488,56 +485,6 @@ describe("the page's binding (pure)", () => {
 			undefined,
 		);
 		assert.equal(onServer.kind === "bound" ? onServer.binding.contract : undefined, server.v5.contract);
-	});
-});
-
-describe("the page's reports of a refusal", () => {
-	// Opus's round-1 nit: a GC test per cache.
-	it("tells one naming a party to update once per registration and interface, kept no longer than the registration", async (t) => {
-		const reported = t.mock.method(console, "error", () => {});
-		const behind = new PluginError("pi.things.interface-version", "things: behind", {});
-		let page: ThingPage | undefined = {
-			kind: ids.kind("test.box"),
-			info: BoxV2.info,
-			contract: BoxV2.contract,
-			reads: new Map(),
-			views: [],
-			configuration: false,
-		};
-		reportOnce(page, Probe2, behind);
-		reportOnce(page, Probe2, behind);
-		reportOnce(page, Probe1, behind);
-		// A refusal naming nobody to update isn't told.
-		reportOnce(
-			{
-				kind: ids.kind("test.box"),
-				info: BoxV2.info,
-				contract: BoxV2.contract,
-				reads: new Map(),
-				views: [],
-				configuration: false,
-			},
-			Probe2,
-			new PluginError("pi.things.uninstalled", "gone", {}),
-		);
-		assert.equal(reported.mock.callCount(), 2);
-		// A new registration of the kind (a reload) is told again.
-		reportOnce(
-			{
-				kind: ids.kind("test.box"),
-				info: BoxV2.info,
-				contract: BoxV2.contract,
-				reads: new Map(),
-				views: [],
-				configuration: false,
-			},
-			Probe2,
-			behind,
-		);
-		assert.equal(reported.mock.callCount(), 3);
-		const registration = new WeakRef(page);
-		page = undefined;
-		assert.ok(await collected([registration]), "the told refusals keep their registration");
 	});
 });
 

@@ -125,7 +125,7 @@ held.plain.more; // what no tick gives, for anyone let in (state, method and eve
 
 - **One reference per object per page**, shared by every component that holds it through the same contract:
   `useHeld(Type, params, read)`, `useHeldEach(Type, params[], read)` for a set that changes (one answer per params,
-  the same array while every answer is), and the things layer's `useThing`, `useWorkspace`, `useThingAs`, `usePerson`
+  the same array while every answer is), and the things layer's `useThing`, `useWorkspace`, `usePerson`
   over it; each takes `undefined` for "nothing yet" (no params, no id) and answers `loading` then. The page keys a
   reference by its contract, and each plugin bundles its own copy of a contract it imports: two plugins holding one
   object share Chord's one synced object and one wire hold, but each copy has its own page snapshot (`heldA !== heldB`).

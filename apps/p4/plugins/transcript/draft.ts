@@ -16,7 +16,7 @@
 
 import { checkValue, type Host, type PersonId, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { type SlotHandle, type SlotValue, slotOf, useHost } from "@earendil-works/p4/v1/web";
+import { type SlotHandle, slotOf, useHost } from "@earendil-works/p4/v1/web";
 import { Message } from "./chips.tsx";
 import { transcriptPlugin } from "./plugin.ts";
 import { transcriptWeb } from "./web-plugin.ts";
@@ -73,8 +73,7 @@ export function useDraftStore(person: PersonId, draft: string): DraftStore {
 /** `person`'s draft `draft` on `host` (see `DraftStore`): one store per draft and running code. */
 function draftStoreOf(host: Host, person: PersonId, draft: string): DraftStore {
 	const key = draftKey(person, draft);
-	// See `Drafts`: a part only ever holds a `DraftData`, or nothing before its first read.
-	const handle = slotOf(host, Drafts, key) as unknown as SlotHandle<DraftData | undefined>;
+	const handle = slotOf(host, Drafts, key);
 	let store = stores.get(handle);
 	if (store === undefined) {
 		store = draftStore(handle, key);
@@ -83,12 +82,8 @@ function draftStoreOf(host: Host, person: PersonId, draft: string): DraftStore {
 	return store;
 }
 
-/**
- * Every draft's data, by person and draft key, from its first read on. Its messages are JSON (words, and chips whose
- * mentions' subjects their types' schemas checked), which a mention's `unknown` subject hides from TypeScript: the slot
- * is typed as any data, and read as `DraftData`.
- */
-const Drafts = transcriptWeb.pageSlot<SlotValue>("drafts", { initial: undefined });
+/** Every draft's data, by person and draft key, from its first read on. */
+const Drafts = transcriptWeb.pageSlot<DraftData | undefined>("drafts", { initial: undefined });
 
 /** One draft's data in `Drafts` (see the file's head). */
 type DraftData = Draft & {

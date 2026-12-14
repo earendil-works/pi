@@ -362,7 +362,7 @@ const DraftRoot = memo(function DraftRoot(props: {
 				// chip of a type this page doesn't have, or a subject its schema refuses, shows as words: say its label.
 				if (entry === undefined || checkValue(entry.type.subject, chip.subject) !== undefined) return chip.label;
 				// Checked against the type's schema just above: the subject the type's `describe` takes.
-				return text(entry.page.describe?.(chip.subject as never) ?? entry.page.title);
+				return text(entry.page.describe?.(chip.subject) ?? entry.page.title);
 			}
 			case "paste":
 				return t("pastedText");

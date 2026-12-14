@@ -31,13 +31,7 @@ import type {
 } from "@earendil-works/p4/v1";
 import { collect } from "@earendil-works/p4/v1";
 import type { ConversationKey, InputAuthor, Location } from "@earendil-works/p4/v1/harness";
-import type {
-	MentionAvailability,
-	MentionPart,
-	MentionScope,
-	MentionTypeName,
-	MentionWhere,
-} from "@earendil-works/p4/v1/mentions";
+import type { MentionAvailability, MentionScope, MentionTypeName, MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { ImageReference, SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import {
 	type EntryRecord,
@@ -698,7 +692,7 @@ export type Attach = {
 
 /** How an upload of `Attach` ended: landed as a mention (its label the person's name of the file), or failed. */
 export type AttachResult =
-	| { readonly kind: "landed"; readonly mention: MentionPart }
+	| { readonly kind: "landed"; readonly mention: Omit<MentionChip, "id"> }
 	| { readonly kind: "failed"; readonly why: string };
 
 /**

@@ -3,7 +3,7 @@
 // view, Opens with, its kind's own views, the all-workspace views offered on its kind (`workspaceView`'s `kinds`), the
 // all-workspace views offered on every kind, Settings. Inside a host that resolves by the order (`HostedView`,
 // which never applies an app) the same, a view registered `nests: false` skipped at every step. A thing: the asked
-// view, Opens with, its kind's first view, its interface's first view, Settings. A person or a group: the asked view,
+// view, Opens with, its kind's first view, Settings. A person or a group: the asked view,
 // its first view (no Settings face). The asked view counts only where it is offered to this reader: an id not
 // installed, not offered here or, inside a host, one that never nests is resolved by the order. Data only.
 
@@ -28,12 +28,11 @@ export type WorkspaceFacts = {
 	readonly own: readonly WorkspaceEntry[];
 };
 
-/** What the order picks for a thing from: its kind's views and its interface's, in order. */
+/** What the order picks for a thing from: its kind's views, in order. */
 export type ThingFacts = {
 	readonly asked: string | undefined;
 	readonly opensWith: string | null;
 	readonly own: readonly HostedEntry<HostedThingProps>[];
-	readonly shared: readonly HostedEntry<HostedThingProps>[];
 };
 
 /** What the order picks for a person or a group from: the views registered for them, in plugin order. */
@@ -83,14 +82,14 @@ const NO_ENTRIES: readonly WorkspaceEntry[] = [];
 export function orderThing(facts: ThingFacts): Ordered<HostedEntry<HostedThingProps>> {
 	const offered = thingChoices(facts);
 	const pick = (id: string | null | undefined) => offered.find((entry) => entry.id === id);
-	const entry = pick(facts.asked) ?? pick(facts.opensWith) ?? facts.own[0] ?? facts.shared[0];
+	const entry = pick(facts.asked) ?? pick(facts.opensWith) ?? facts.own[0];
 	return entry === undefined ? SETTINGS : { kind: "view", entry };
 }
 
-/** The views a thing offers, each id once: its kind's own, then its interface's. */
+/** The views a thing offers, each id once: its kind's own. */
 export function thingChoices(facts: ThingFacts): readonly HostedEntry<HostedThingProps>[] {
 	const byId = new Map<string, HostedEntry<HostedThingProps>>();
-	for (const entry of [...facts.own, ...facts.shared]) if (!byId.has(entry.id)) byId.set(entry.id, entry);
+	for (const entry of facts.own) if (!byId.has(entry.id)) byId.set(entry.id, entry);
 	return [...byId.values()];
 }
 

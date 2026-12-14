@@ -115,17 +115,11 @@ export {
 } from "./row-tokens.ts";
 export { targetKey } from "./target-key.ts";
 export { messageOf, useErrorText, useMessageText } from "./texts.ts";
-export { useThingAs } from "./thing-as-page.ts";
 export {
 	headingOf,
 	type InterfaceHeading,
 	InterfaceHeadings,
-	type InterfaceView,
-	type InterfaceViewProps,
-	type InterfaceViewSet,
-	InterfaceViews,
 	interfaceHeading,
-	interfaceViews,
 	type PluginTitle,
 	PluginTitles,
 	pluginTitle,

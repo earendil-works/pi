@@ -716,8 +716,8 @@ import { ManualMeter } from "./contract.ts";
 
 - Registration and ticks across an interface: [`plugins.md`](plugins.md) §4.
 - The kind comes from an authority (the caller's answer, the held list, `useLocate`), never from a list row.
-- On the page: `useThingAs(MeterV1, workspace, thing)`; on the worker: `thingHarness(self, MeterV1, part)` over every
-  implementing kind; `makes` lists each implementing kind the caller may make.
+- On the worker: `thingHarness(self, MeterV1, part)` over every implementing kind (the page holds a kind's own things
+  only); `makes` lists each implementing kind the caller may make.
 
 Test: `rc-gauge/test/server.test.ts`, "is held through the interface by server code".
 

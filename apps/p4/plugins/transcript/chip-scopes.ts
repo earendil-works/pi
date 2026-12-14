@@ -6,7 +6,7 @@
 // while the places stay the same: typing words renders nothing more.
 
 import { Composer } from "@earendil-works/elanor-react";
-import { checkValue, type JsonValue, type TableItem } from "@earendil-works/p4/v1";
+import { checkValue, type TableItem } from "@earendil-works/p4/v1";
 import type { Location, LocationInput } from "@earendil-works/p4/v1/harness";
 import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { useRegistry } from "@earendil-works/p4/v1/web";
@@ -68,7 +68,7 @@ export function chipScopes(
 		// A trust boundary: a draft's subject is stored data, from before its type changed or written by hand.
 		if (entry?.page.scope === undefined || checkValue(entry.type.subject, segment.subject) !== undefined) continue;
 		// Checked against the type's schema just above.
-		const scope = entry.page.scope(segment.subject as JsonValue, segment.label, where);
+		const scope = entry.page.scope(segment.subject, segment.label, where);
 		if (scope === undefined || scopes.some((seen) => sameScope(seen, scope))) continue;
 		scopes.push(scope);
 	}

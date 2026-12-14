@@ -6,7 +6,7 @@
 import { type Context, type EpochMs, isChordError, MyMarks, type SessionId } from "@earendil-works/p4/v1";
 import { ReadAt } from "@earendil-works/p4/v1/sessions";
 import { messageOf, type PlainAccess, useAction, useHeld } from "@earendil-works/p4/v1/web";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 /** The marks' hold reads nothing: their `set` is all a mark calls. */
 const NO_READ = [] as const;
@@ -14,7 +14,7 @@ const NO_READ = [] as const;
 /**
  * The reader's read mark on `session` from what the transcript shows: the newest answer reported (`onShown`) is
  * written (`markRead`) once the reader's `MyMarks` is held (a report before then is kept, not lost); a refusal other
- * than for being lower is the view's `error`.
+ * than for being lower is the view's `error`. One object while both stay.
  */
 export function useMarkRead(session: SessionId): {
 	readonly onShown: (answeredAt: EpochMs) => void;
@@ -37,7 +37,7 @@ export function useMarkRead(session: SessionId): {
 		if (marks === undefined || shown?.session !== session) return;
 		void overlap((ctx) => markRead(marks.plain, session, shown.answeredAt, ctx));
 	}, [marks, shown, session, overlap]);
-	return { onShown, error };
+	return useMemo(() => ({ onShown, error }), [onShown, error]);
 }
 
 /**
