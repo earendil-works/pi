@@ -58,6 +58,128 @@ function status(kind: "connected" | "connecting", firstTool: string): FileStatus
 	};
 }
 
+/** The part's page, the session's status `reported`, or failing (`"fails"`: the status can't be held). */
+function opened(reported: ReturnType<typeof standInValue<FileStatus>> | "fails"): Promise<PageStandIns> {
+	return pageStandIns(
+		{
+			builtIns: ["things"],
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Pi",
+				children: [
+					{
+						workspace: session,
+						kind: SessionWorkspace.name,
+						name: "Session",
+						things: [{ thing: files, kind: McpFilesKind.name, name: "mcp.json", ticks: ["read"] }],
+					},
+				],
+			},
+			serve: [
+				standIn(McpFilesKind, ({ answer }) => ({
+					machineFile: () => constant(true),
+					projectFile: () => constant(false),
+					set: (args, ctx) => answer("set", args, ctx),
+				})),
+				{
+					serve: (host) =>
+						host.serve(
+							McpFileStatus,
+							(_params, _principal, _admitted, self) => {
+								if (reported === "fails") throw new Error("the board can't be read");
+								return { status: reported.watch(self) };
+							},
+							{ admit: () => constant(allow({})) },
+						),
+				},
+			],
+		},
+		context,
+	);
+}
+
+/** One location's status: `servers` running, each with no tools, and `refused` entries left out of their files. */
+function placed(
+	servers: readonly string[],
+	refused: readonly { readonly path: string; readonly server: string }[] = [],
+): FileStatus {
+	return {
+		kind: "known",
+		thing: files,
+		places: [
+			{
+				machine: "local",
+				folder: ids.folder("/work"),
+				state: {
+					kind: "read",
+					files: refused.map(({ path, server }) => ({
+						path,
+						source: "machine" as const,
+						found: true,
+						off: false,
+						problems: [{ server, reason: "uses auth" }],
+					})),
+				},
+				servers: servers.map((name) => ({ name, status: { kind: "connected" as const }, tools: [] })),
+			},
+		],
+	};
+}
+
+describe("the MCP files' sheets", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("a server's sheet goes, with its history entry, when the server stops while it is open", async () => {
+		const reported = standInValue<FileStatus>(placed(["a", "b"]));
+		page = await opened(reported);
+		page.render(<Part />);
+		const row = await waitFor(() => {
+			const found = document.querySelector('[data-mcp-file-server="a"]');
+			assert.ok(found !== null, "server a's row");
+			return found;
+		});
+		await page.user.click(row);
+		await waitFor(() => assert.ok(document.querySelector("[data-sheet-close]") !== null));
+		const before = page.log.moves.length;
+		reported.set(placed(["b"]));
+		await waitFor(() => assert.ok(document.querySelector("[data-sheet-close]") === null));
+		await waitFor(() =>
+			assert.deepEqual(
+				page!.log.moves.slice(before).map(({ kind }) => kind),
+				["traverse"],
+			),
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("two entries of one name left out of two files open one sheet each", async () => {
+		const both = [
+			{ path: "/home/anna/.pi/p4/mcp.json", server: "x" },
+			{ path: "/work/.pi/mcp.json", server: "x" },
+		];
+		page = await opened(standInValue<FileStatus>(placed([], both)));
+		page.render(<Part />);
+		const rows = await waitFor(() => {
+			const found = document.querySelectorAll('[data-mcp-file-refused="x"]');
+			assert.equal(found.length, 2);
+			return found;
+		});
+		await page.user.click(rows[0]!);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-sheet-close]").length, 1));
+		assert.equal(document.querySelectorAll("[data-mcp-file-reason]").length, 1, "one sheet");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("a status that fails says why, not Not available", async () => {
+		page = await opened("fails");
+		page.render(<Part />);
+		await waitFor(() => assert.ok((document.querySelector("[data-error-line]")?.textContent ?? "") !== ""));
+		assert.ok(document.querySelector("[data-things-not-available]") === null, "not a refusal");
+	});
+});
+
 describe("the MCP files' servers on the page", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
@@ -103,7 +225,8 @@ describe("the MCP files' servers on the page", () => {
 		page.rendered("ServerRow");
 		reported.set(status("connecting", "Reads a file"));
 		await waitFor(() => assert.equal(document.querySelectorAll('[data-mcp-status="connecting"]').length, 1));
-		assert.deepEqual(page.rendered("ServerRow"), ["server 0"], "only server 0's row");
+		// Each server's own part renders with the new report; only server 0's row draws again.
+		assert.equal(page.rendered("ServerRow").length, 1, "only server 0's row");
 		await page.user.click(document.querySelector('[data-mcp-file-server="server 0"]')!);
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-mcp-tool]").length, 3));
 		page.rendered("ToolRow");

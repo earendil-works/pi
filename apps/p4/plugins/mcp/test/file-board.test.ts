@@ -23,6 +23,7 @@ import {
 import { builtInPlugin, ids, pluginFacet, within } from "@earendil-works/p4/v1/testing";
 import { type SessionsServer, sessionsServer, withMachines } from "../../../test/sessions-server.ts";
 import { BY } from "../../../test/things/kind-server.ts";
+import { bySession } from "../file-board.ts";
 import { type FileStatus, McpFileReport, McpFileStatus } from "../file-status.ts";
 
 /** The mcp plugin's name as `pluginFacet` names it: its folder's. */
@@ -160,6 +161,30 @@ describe("the board", () => {
 		await report.report({ status: known("/after") }, context);
 		await shows(status, "/after");
 		assert.equal(status.state.value.kind, "live");
+	});
+});
+
+describe("the boards' one index of the reporting workers", () => {
+	it("groups the references by session once per change, a session unchanged keeping its row", () => {
+		const a = "a" as SessionId;
+		const b = "b" as SessionId;
+		const first = bySession(
+			[
+				{ params: { session: a }, incarnation: "w1" },
+				{ params: { session: b }, incarnation: "w2" },
+			],
+			{},
+		);
+		assert.deepEqual(first, { a: ["w1"], b: ["w2"] });
+		const next = bySession(
+			[
+				{ params: { session: a }, incarnation: "w1" },
+				{ params: { session: b }, incarnation: "w3" },
+			],
+			first,
+		);
+		assert.ok(next.a === first.a, "session a's row kept: its board reads nothing new");
+		assert.deepEqual(next.b, ["w3"]);
 	});
 });
 
