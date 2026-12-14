@@ -231,7 +231,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a tool card's file URL names its path",
 		file: `${F}/spot.ts`,
-		find: "return decodeURIComponent(new URL(path).pathname);",
+		find: "return fileUrlPath(new URL(path));",
 		replace: "return path;",
 		tests: SPOT,
 		fails: "a file URL's path",
