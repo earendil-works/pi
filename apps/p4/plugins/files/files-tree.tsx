@@ -1,27 +1,32 @@
-// The Files pane's tree on a desktop (Elanor's `FileTree`): one folder as its root, its entries a page at a time
-// (`useFolders`), folders expanding in place (an expand reads that folder's first page), More a row of its own for a
-// folder's next page; the open file is the tree's current row. A file or a link a tap opens (`onOpen`: the pane opens
-// it where it leads); a folder a tap expands. Each folder row has a menu with "Upload here…", and takes files dropped from the
+// The Files pane's tree on a desktop (Elanor's `FileTree`): one folder as its root, each folder shown (the root and
+// every expanded folder whose folders above are expanded too) a `FolderListing` of its own (`useListings`: the server
+// reads it once while shown and again after an upload landed in it), folders expanding in place (an expand holds that
+// folder's listing; a collapse lets go of it and of every folder below it), More a row of its own widening a folder's
+// list. The open file is the tree's current row. A file or a link a tap opens (`onOpen`: the pane opens it where it
+// leads); a folder a tap expands. Each folder row has a menu with "Upload here…", and takes files dropped from the
 // device (it highlights while they are over it); files dropped on the tree's free space go to its root. An upload's
 // card stands first under its folder (the root's first in the tree) until it landed. The tree's rows are made of the
-// listings and the uploads under way, never of how an upload stands: a byte sent renders its card alone
-// (`UploadStates`), not the tree.
+// listings and the uploads under way (grouped by folder once per change), never of how an upload stands: a byte sent
+// renders its card alone (`UploadStates`), not the tree. A failed listing is a row saying why; a tap on it reads the
+// folder again (`refresh`).
 
 import { FileTree, IconButton, Menu, Text } from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	FolderIcon,
 	LinkIcon,
 	MoreHorizIcon,
 	UploadFileIcon,
-	useErrorText,
+	useAction,
 	useMessages,
 	usePopup,
 } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
-import { createContext, type DragEvent, use, useCallback, useEffect, useMemo, useState } from "react";
+import { createContext, type DragEvent, use, useCallback, useMemo, useState } from "react";
 import type { FileEntry } from "./contract.ts";
 import styles from "./files.module.css";
-import type { Folders, Listing } from "./folders.ts";
+import { type ListingCalls, type Shown, useListings } from "./folders.ts";
 import { messages } from "./messages.ts";
 import { type UploadActions, UploadCard } from "./upload-card.tsx";
 import type { Upload, UploadState, Uploads } from "./uploads.ts";
@@ -40,22 +45,24 @@ type TreeNode =
 			readonly id: string;
 			readonly name: string;
 			readonly folder: string;
-			readonly pending: boolean;
+			readonly calls: ListingCalls;
 	  }
 	| { readonly kind: "loading"; readonly id: string; readonly name: string }
 	| {
 			readonly kind: "failed";
 			readonly id: string;
 			readonly name: string;
-			readonly folder: string;
-			readonly error: unknown;
+			readonly text: string;
+			/** Reads the folder again; none where that can't help (the reader kept out). */
+			readonly calls: ListingCalls | undefined;
 	  }
 	| { readonly kind: "upload"; readonly id: string; readonly name: string; readonly upload: Upload };
 
-/** The tree rooted at folder `root` (see the file's head). */
+/** The tree rooted at folder `root` of machine `machine` from `workspace` (see the file's head). */
 export function FilesTree({
+	workspace,
+	machine,
 	root,
-	folders,
 	uploads,
 	expanded,
 	current,
@@ -64,8 +71,9 @@ export function FilesTree({
 	onUpload,
 	onFiles,
 }: {
+	readonly workspace: WorkspaceId;
+	readonly machine: MachineId;
 	readonly root: string;
-	readonly folders: Folders;
 	readonly uploads: Uploads;
 	readonly expanded: readonly string[];
 	/** The open file's path: the tree's current row. */
@@ -77,27 +85,28 @@ export function FilesTree({
 	readonly onFiles: (picked: readonly File[], folder: string) => void;
 }) {
 	const { t } = useMessages(messages);
-	const { listings, open, more, reload } = folders;
 	// The folder files are dragged over (`null`: none).
 	const [over, setOver] = useState<string | null>(null);
-	useEffect(() => open(root), [open, root]);
+	const paths = useMemo(() => shownFolders(root, expanded), [root, expanded]);
+	const shown = useListings(workspace, machine, paths, false);
 	const placed = uploads.uploads;
-	const items = useMemo(
-		() => childrenOf(root, listings, placed, t("loading"), t("more")),
-		[root, listings, placed, t],
-	);
-	const { cancel, replace, retry } = uploads;
+	const sending = useMemo(() => byFolder(placed), [placed]);
+	const items = useMemo(() => {
+		const listed = new Map(shown.map((each) => [each.path, each]));
+		return childrenOf(root, listed, sending, t("loading"), t("more"));
+	}, [root, shown, sending, t]);
+	const { cancel, replace, retry: again } = uploads;
 	const actions = useMemo(
-		(): UploadActions => ({ onCancel: cancel, onReplace: replace, onRetry: retry }),
-		[cancel, replace, retry],
+		(): UploadActions => ({ onCancel: cancel, onReplace: replace, onRetry: again }),
+		[cancel, replace, again],
 	);
+	// A Retry's call is the tree's: its refusal shows above the tree.
+	const action = useAction();
+	const { run } = action;
+	const retry = useCallback((calls: ListingCalls) => void run((ctx) => calls.refresh({}, ctx)), [run]);
 	const expand = useCallback(
-		(next: string[]) => {
-			// Each folder opened now reads its first page (one listed before keeps its listing).
-			for (const id of next) if (!expanded.includes(id)) open(id);
-			onExpanded(next);
-		},
-		[expanded, open, onExpanded],
+		(next: string[]) => onExpanded(next.filter((path) => reached(root, path, next))),
+		[root, onExpanded],
 	);
 	const dropped = useCallback(
 		(folder: string) => (event: DragEvent) => {
@@ -127,16 +136,15 @@ export function FilesTree({
 				node={node}
 				onDragOver={dragging}
 				onDrop={dropped}
-				onMore={more}
 				onOpen={onOpen}
-				onRetry={reload}
+				onRetry={retry}
 				onUpload={onUpload}
 				over={over}
 			/>
 		),
-		[actions, dragging, dropped, more, onOpen, reload, onUpload, over],
+		[actions, dragging, dropped, onOpen, retry, onUpload, over],
 	);
-	const rootListing = listings.get(root);
+	const rootView = shown[0]?.view;
 	return (
 		<section
 			aria-label={t("folder")}
@@ -151,9 +159,14 @@ export function FilesTree({
 			onDragOver={dragging(root)}
 			onDrop={dropped(root)}
 		>
-			{rootListing?.kind === "listed" && rootListing.entries.length === 0 ? (
+			{rootView?.kind === "listed" && rootView.rows.length === 0 ? (
 				<Text className={styles.faded}>{t("empty")}</Text>
 			) : null}
+			{action.error === undefined ? null : (
+				<Text className={styles.error} role="alert">
+					{action.error}
+				</Text>
+			)}
 			<UploadStates value={uploads.states}>
 				<FileTree.Root
 					aria-label={root}
@@ -177,41 +190,74 @@ function hasFiles(event: DragEvent): boolean {
 	return event.dataTransfer.types.includes("Files");
 }
 
+/** The folders the tree shows: its root, then each expanded folder below it whose folders above it are expanded. */
+function shownFolders(root: string, expanded: readonly string[]): readonly string[] {
+	return [root, ...expanded.filter((path) => reached(root, path, expanded))];
+}
+
+/** Whether folder `path` shows in the tree rooted at `root` with `expanded` open: below it, every folder between open. */
+function reached(root: string, path: string, expanded: readonly string[]): boolean {
+	const start = root === "/" ? 1 : root.length + 1;
+	if (path.length < start || !path.startsWith(root === "/" ? "/" : `${root}/`)) return false;
+	for (let slash = path.indexOf("/", start); slash !== -1; slash = path.indexOf("/", slash + 1))
+		if (!expanded.includes(path.slice(0, slash))) return false;
+	return true;
+}
+
+/** The uploads under way by folder, each folder's in the order picked. */
+function byFolder(uploads: readonly Upload[]): ReadonlyMap<string, readonly TreeNode[]> {
+	const sending = new Map<string, TreeNode[]>();
+	for (const upload of uploads) {
+		const node: TreeNode = { kind: "upload", id: `upload:${upload.id}`, name: upload.name, upload };
+		const shown = sending.get(upload.folder);
+		if (shown === undefined) sending.set(upload.folder, [node]);
+		else shown.push(node);
+	}
+	return sending;
+}
+
+/** No rows. */
+const NONE: readonly TreeNode[] = [];
+
 /**
- * Folder `folder`'s rows: its uploads first, then its entries as listed (a folder with its own rows, none until it is
- * listed), More while a page follows; while it loads or after it failed, one row saying so.
+ * Folder `folder`'s rows: its uploads first, then its entries as listed (a folder with its own rows while shown, else
+ * only its uploads), More while the list goes on; while it loads or after it failed, one row saying so.
  */
 function childrenOf(
 	folder: string,
-	listings: ReadonlyMap<string, Listing>,
-	uploads: readonly Upload[],
+	listed: ReadonlyMap<string, Shown>,
+	sending: ReadonlyMap<string, readonly TreeNode[]>,
 	loading: string,
 	moreName: string,
 ): readonly TreeNode[] {
-	const sending: TreeNode[] = uploads
-		.filter((upload) => upload.folder === folder)
-		.map((upload) => ({ kind: "upload", id: `upload:${upload.id}`, name: upload.name, upload }));
-	const listing = listings.get(folder);
-	if (listing === undefined) return sending;
-	if (listing.kind === "loading") return [...sending, { kind: "loading", id: `loading:${folder}`, name: loading }];
-	if (listing.kind === "failed")
-		return [...sending, { kind: "failed", id: `failed:${folder}`, name: folder, folder, error: listing.error }];
-	const entries: TreeNode[] = listing.entries.map((entry) =>
-		entry.kind === "directory"
-			? {
-					kind: "entry",
-					id: entry.path,
-					name: entry.name,
-					entry,
-					children: childrenOf(entry.path, listings, uploads, loading, moreName),
-				}
-			: { kind: "entry", id: entry.path, name: entry.name, entry },
-	);
-	const more: TreeNode[] =
-		listing.next === undefined
-			? []
-			: [{ kind: "more", id: `more:${folder}`, name: moreName, folder, pending: listing.more }];
-	return [...sending, ...entries, ...more];
+	const uploads = sending.get(folder) ?? NONE;
+	const view = listed.get(folder)?.view;
+	if (view === undefined) return uploads;
+	switch (view.kind) {
+		case "loading":
+			return [...uploads, { kind: "loading", id: `loading:${folder}`, name: loading }];
+		case "failed":
+			return [
+				...uploads,
+				{ kind: "failed", id: `failed:${folder}`, name: folder, text: view.text, calls: view.calls },
+			];
+		case "listed": {
+			const { rows, more: goesOn, calls } = view;
+			const entries: TreeNode[] = rows.map((entry) =>
+				entry.kind === "directory"
+					? {
+							kind: "entry",
+							id: entry.path,
+							name: entry.name,
+							entry,
+							children: childrenOf(entry.path, listed, sending, loading, moreName),
+						}
+					: { kind: "entry", id: entry.path, name: entry.name, entry },
+			);
+			const more: TreeNode[] = goesOn ? [{ kind: "more", id: `more:${folder}`, name: moreName, folder, calls }] : [];
+			return [...uploads, ...entries, ...more];
+		}
+	}
 }
 
 /** One row of the tree (see `TreeNode`). */
@@ -220,7 +266,6 @@ function Row({
 	over,
 	actions,
 	onOpen,
-	onMore,
 	onRetry,
 	onUpload,
 	onDragOver,
@@ -230,14 +275,12 @@ function Row({
 	readonly over: string | null;
 	readonly actions: UploadActions;
 	readonly onOpen: (entry: FileEntry) => void;
-	readonly onMore: (folder: string) => void;
-	readonly onRetry: (folder: string) => void;
+	readonly onRetry: (calls: ListingCalls) => void;
 	readonly onUpload: (folder: string) => void;
 	readonly onDragOver: (folder: string) => (event: DragEvent) => void;
 	readonly onDrop: (folder: string) => (event: DragEvent) => void;
 }) {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
 	switch (node.kind) {
 		case "entry": {
 			const { entry } = node;
@@ -263,18 +306,7 @@ function Row({
 			);
 		}
 		case "more":
-			return (
-				<FileTree.Item
-					aria-disabled={node.pending || undefined}
-					data-files-more={node.folder}
-					onClick={() => onMore(node.folder)}
-				>
-					<FileTree.ItemIcon>
-						<MoreHorizIcon />
-					</FileTree.ItemIcon>
-					<FileTree.ItemLabel className={styles.faded}>{t(node.pending ? "loading" : "more")}</FileTree.ItemLabel>
-				</FileTree.Item>
-			);
+			return <MoreRow calls={node.calls} folder={node.folder} />;
 		case "loading":
 			return (
 				<FileTree.Item aria-busy data-files-loading="">
@@ -284,17 +316,19 @@ function Row({
 					<FileTree.ItemLabel className={styles.faded}>{node.name}</FileTree.ItemLabel>
 				</FileTree.Item>
 			);
-		case "failed":
+		case "failed": {
+			const { calls } = node;
 			return (
-				<FileTree.Item data-files-failed="" onClick={() => onRetry(node.folder)}>
+				<FileTree.Item data-files-failed="" onClick={calls === undefined ? undefined : () => onRetry(calls)}>
 					<FileTree.ItemIcon>
 						<FolderIcon />
 					</FileTree.ItemIcon>
 					<FileTree.ItemLabel className={styles.error} role="alert">
-						{t("failedRetry", errorText(node.error))}
+						{calls === undefined ? node.text : t("failedRetry", node.text)}
 					</FileTree.ItemLabel>
 				</FileTree.Item>
 			);
+		}
 		case "upload":
 			return (
 				<FileTree.Item className={styles.uploadRow}>
@@ -305,6 +339,29 @@ function Row({
 				</FileTree.Item>
 			);
 	}
+}
+
+/** A folder's More: widens its list by a page (pending while the call is out). */
+function MoreRow({ folder, calls }: { readonly folder: string; readonly calls: ListingCalls }) {
+	const { t } = useMessages(messages);
+	const action = useAction();
+	const { pending } = action;
+	return (
+		<FileTree.Item
+			aria-disabled={pending || undefined}
+			data-files-more={folder}
+			onClick={() => {
+				if (!pending) void action.run((ctx) => calls.more({}, ctx));
+			}}
+		>
+			<FileTree.ItemIcon>
+				<MoreHorizIcon />
+			</FileTree.ItemIcon>
+			<FileTree.ItemLabel className={action.error === undefined ? styles.faded : styles.error}>
+				{action.error ?? t(pending ? "loading" : "more")}
+			</FileTree.ItemLabel>
+		</FileTree.Item>
+	);
 }
 
 /** An upload's card in the tree, as its state stands now (`UploadStates`). */

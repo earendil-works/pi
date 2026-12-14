@@ -12,7 +12,7 @@ import { useErrorText, useMessages } from "@earendil-works/p4/v1/web";
 import { type Attach, type AttacherProps, composerPart } from "@earendil-works/p4/v1/web/transcript";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { FileMention } from "./file-mention.ts";
-import { type FilesAccess, useMachineFiles } from "./machine-files.ts";
+import { type FilesAccess, NO_READ, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import { filesPlugin } from "./plugin.ts";
 import { putFile, SendFailed } from "./send.ts";
@@ -56,7 +56,7 @@ function StartedAttacher(props: {
 }) {
 	const { session, start, report } = props;
 	const machine = start.kind === "at" ? start.machine : undefined;
-	const hold = useMachineFiles(session, machine);
+	const hold = useMachineFiles(session, machine, NO_READ);
 	const files = hold.kind === "ready" ? hold.held.plain : undefined;
 	const why = useWhy();
 	const attach = useMemo(

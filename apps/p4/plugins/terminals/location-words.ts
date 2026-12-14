@@ -1,16 +1,16 @@
 // Where a terminal runs or opens, in plain words: the machine's name and the folder ("This device · ~/webshop"), the
 // folder as `~` or `~/…` below the machine's home once that home is known, and of a deep folder only its last two
 // segments ("…/T/p4-terminals-pane-9zZfRB", "~/…/apps/p4"); the words come with the whole path for a tooltip. The home
-// is asked once per held `Files` (the files plugin's server object reaches the machine: one per grant of its reference,
-// shared by every caller on the page), as the folder picker's words do; until it is known, or for a reader the machine rule keeps out, the folder reads from its root.
+// is `Files`' followed `home` (the files plugin's server object reaches the machine; one reference per page, shared by
+// every caller), as the folder picker's words read it; until it is known, or for a reader the machine rule keeps out,
+// the folder reads from its root.
 // A place without a folder (a machine's home) reads `~` and holds nothing; a list of places on one machine holds its
 // `Files` once (`useHome`) and words each row with `folderWords`.
 
-import { BACKGROUND_CONTEXT, type FolderPath, type Static, type WorkspaceId } from "@earendil-works/p4/v1";
+import type { FolderPath, Static, WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId, MachineRow } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
-import { type PlainAccess, useHeld, useMessages } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
+import { useHeld, useMessages } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import type { TerminalPlace } from "./own.ts";
 
@@ -73,48 +73,15 @@ function lastSegments(folder: string): string {
 }
 
 /**
- * Machine `machine`'s home once reached through `Files { workspace, machine }`; none until then or ever, and none held
- * for no machine.
+ * Machine `machine`'s home as `Files { workspace, machine }` follows it; none while it loads, for a reader the machine
+ * rule keeps out or a failed read (the words then read from the root, nothing else depends on it), and none held for
+ * no machine.
  */
 export function useHome(workspace: WorkspaceId, machine: MachineId | undefined): FolderPath | undefined {
-	const hold = useHeld(Files, machine === undefined ? undefined : { workspace, machine }, NO_READ);
-	const files = hold.kind === "ready" ? hold.held.plain : undefined;
-	const [known, setKnown] = useState<{ readonly of: FilesAccess; readonly home: FolderPath }>();
-	useEffect(() => {
-		if (files === undefined) return;
-		let shown = true;
-		homeOf(files).then(
-			(home) => {
-				if (shown) setKnown({ of: files, home });
-			},
-			// Unknown stays unknown: the words show the full path.
-			() => {},
-		);
-		return () => {
-			shown = false;
-		};
-	}, [files]);
-	return known !== undefined && known.of === files ? known.home : undefined;
+	const hold = useHeld(Files, machine === undefined ? undefined : { workspace, machine }, HOME);
+	const home = hold.kind === "ready" ? hold.held.data.home : undefined;
+	return home?.kind === "found" ? home.home : undefined;
 }
 
-/** A hold reading no state member: `Files` has none. */
-const NO_READ = [] as const;
-
-/** What the words call of a machine's `Files`: its methods, every one plain. */
-type FilesAccess = PlainAccess<typeof Files>;
-
-/**
- * Each held `Files`' `home` answer, shared by every caller on the page (a reference is one per page, `useHeld`, and its
- * `plain` one object per grant).
- */
-const homes = new WeakMap<FilesAccess, Promise<FolderPath>>();
-
-/** `files`' home, asked at its first caller; one that failed is asked again by the next. */
-function homeOf(files: FilesAccess): Promise<FolderPath> {
-	const asked = homes.get(files);
-	if (asked !== undefined) return asked;
-	const answer = files.home({}, BACKGROUND_CONTEXT);
-	homes.set(files, answer);
-	answer.catch(() => homes.delete(files));
-	return answer;
-}
+/** What the words read of a machine's `Files`: its home. */
+const HOME = ["home"] as const;

@@ -62,11 +62,11 @@ const MACHINE: StandIn = {
 		};
 		host.serve(
 			Files,
-			// Only `home` is asked; the stand-in's other methods refuse.
+			// Only `home` is read; the stand-in's methods refuse.
 			() =>
 				({
 					...Object.fromEntries(memberNames(Files).methods.map((name) => [name, refused])),
-					home: async () => "/home/a",
+					home: constant({ kind: "found", home: "/home/a" }),
 				}) as never,
 			{ admit: () => constant(allow({})) },
 		);

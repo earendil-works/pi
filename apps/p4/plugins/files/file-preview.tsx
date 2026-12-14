@@ -4,13 +4,13 @@
 // the card already. Nothing while it loads, for a path that can't be placed, for a reader without Use on the machine
 // (the card's chip names the file) and for a path that names no file now.
 
-import type { Context, SessionId } from "@earendil-works/p4/v1";
-import { useRegistry } from "@earendil-works/p4/v1/web";
-import { useCallback } from "react";
-import { useAnswer } from "./answer.tsx";
+import type { SessionId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { useHeld, useRegistry } from "@earendil-works/p4/v1/web";
+import { FileShown } from "./contract.ts";
 import { FileViewers } from "./contract.web.ts";
 import { FileView } from "./file-view.tsx";
-import { type FilesAccess, useMachineFiles } from "./machine-files.ts";
+import { NO_READ, useMachineFiles } from "./machine-files.ts";
 import { fullPath } from "./spot.ts";
 import { useFilesStart } from "./start.tsx";
 import { listedViewers } from "./viewer-pick.ts";
@@ -23,18 +23,31 @@ export function FilePreviewPart({ session, path }: { readonly session: SessionId
 	return <Placed path={path} session={session} />;
 }
 
-/** The preview once the path is placed and the machine's files held. */
+/** The preview once the path is placed. */
 function Placed({ session, path }: { readonly session: SessionId; readonly path: string }) {
 	const start = useFilesStart(session);
-	const full = start.kind === "at" ? fullPath(path, start.folder) : undefined;
-	const hold = useMachineFiles(session, full === undefined || start.kind !== "at" ? undefined : start.machine);
-	if (full === undefined || hold.kind !== "ready") return null;
-	return <Resolved files={hold.held.plain} path={full} />;
+	if (start.kind !== "at") return null;
+	const full = fullPath(path, start.folder);
+	if (full === undefined) return null;
+	return <Resolved machine={start.machine} path={full} workspace={session} />;
 }
 
-/** File `path` (full) once `info` resolved it to a file. */
-function Resolved({ files, path }: { readonly files: FilesAccess; readonly path: string }) {
-	const info = useAnswer(useCallback((ctx: Context) => files.info({ path }, ctx), [files, path]));
-	if (info.kind !== "done" || info.value.kind === "directory") return null;
-	return <FileView entry={info.value} files={files} place="inline" />;
+/** What the preview reads of what a path names. */
+const ENTRY = ["entry"] as const;
+
+/** File `path` (full) of `machine` from `workspace` once it is resolved to a file (`FileShown`, followed). */
+function Resolved({
+	workspace,
+	machine,
+	path,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly machine: MachineId;
+	readonly path: string;
+}) {
+	const hold = useMachineFiles(workspace, machine, NO_READ);
+	const shown = useHeld(FileShown, { workspace, machine, path }, ENTRY);
+	const found = shown.kind === "ready" ? shown.held.data.entry : undefined;
+	if (hold.kind !== "ready" || found?.kind !== "found" || found.entry.kind === "directory") return null;
+	return <FileView entry={found.entry} files={hold.held.plain} place="inline" />;
 }

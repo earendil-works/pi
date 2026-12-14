@@ -44,12 +44,9 @@ function machine(): { files: FilesAccess; uploads: Asked[] } {
 	return { files, uploads };
 }
 
-/** Nothing reads a folder again here. */
-const LANDED = () => {};
-
 /** The uploads of `files`, each upload's name and state drawn; `files` picked into `/r` once drawn. */
 function Uploading({ files, picked }: { readonly files: FilesAccess; readonly picked: readonly File[] }) {
-	const uploads: Uploads = useUploads(files, LANDED);
+	const uploads: Uploads = useUploads(files);
 	const { start } = uploads;
 	useEffect(() => start(picked, "/r"), [start, picked]);
 	return (

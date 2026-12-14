@@ -3,7 +3,8 @@
 // viewers in a card whose media starts whole (`file-view.tsx`). The Files pane and a file's chip open it (no toggle
 // does); opened again it shows the next file where it is. A refused hold shows the refusal, a path that names a folder
 // (a link, or an answer's folder written without its slash) says so and offers it in the Files pane, and no spot says
-// no file is open.
+// no file is open. What the spot names is followed (`FileShown`): an upload replacing the file shows its new size and
+// content.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
@@ -14,7 +15,7 @@ import { HeldPart, Spot } from "./answer.tsx";
 import { FilesPane } from "./contract.web.ts";
 import { FileView } from "./file-view.tsx";
 import styles from "./files.module.css";
-import { useMachineFiles } from "./machine-files.ts";
+import { NO_READ, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import type { FilesSpot } from "./spot.ts";
 
@@ -35,13 +36,13 @@ export function FilePaneView({ session, route }: SidePartProps<FilesSpot | undef
 /** File `spot` of session `session`. */
 function SessionFile({ session, spot }: { readonly session: SessionId; readonly spot: FilesSpot }) {
 	const { t } = useMessages(messages);
-	const hold = useMachineFiles(session, spot.machine);
+	const hold = useMachineFiles(session, spot.machine, NO_READ);
 	const side = useSessionSide();
 	return (
 		<section className={styles.pane} data-files-pane-file={spot.path}>
 			<HeldPart hold={hold}>
-				{(files) => (
-					<Spot files={files} path={spot.path}>
+				{(held) => (
+					<Spot machine={spot.machine} path={spot.path} workspace={session}>
 						{(entry) =>
 							entry.kind === "directory" ? (
 								<div className={styles.folderNote} data-files-folder-spot="">
@@ -58,7 +59,7 @@ function SessionFile({ session, spot }: { readonly session: SessionId; readonly 
 									)}
 								</div>
 							) : (
-								<FileView entry={entry} files={files} place="pane" />
+								<FileView entry={entry} files={held.plain} place="pane" />
 							)
 						}
 					</Spot>

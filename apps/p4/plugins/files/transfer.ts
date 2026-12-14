@@ -22,6 +22,8 @@ import { reached } from "./places.ts";
 /** A transfer under way: the machine and its context (cut by a loss of the hold), its target, and its end. */
 export type Transfer = {
 	readonly at: MachineHost;
+	/** The machine the address names. */
+	readonly machine: MachineId;
 	/** The full path the address names. */
 	readonly path: string;
 	/** Aborted once the person's hold loses `Files` (Use withdrawn) or the transfer is released. */
@@ -73,7 +75,7 @@ export async function startTransfer(
 	const working = withAbortSignal(ended.signal, ctx);
 	try {
 		const at = await reached(things, keep, workspace, machine, working);
-		return { kind: "started", transfer: { at, path, lost: ended.signal, working, release } };
+		return { kind: "started", transfer: { at, machine, path, lost: ended.signal, working, release } };
 	} catch (error) {
 		// Read before `release` aborts it too: Use withdrawn while connecting is the person's refusal.
 		const lostUse = ended.signal.aborted && ctx.abortSignal?.aborted !== true;

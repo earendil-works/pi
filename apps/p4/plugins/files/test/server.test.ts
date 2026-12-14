@@ -3,8 +3,10 @@
 // on the route (a person with Use is let in; Use withheld refuses with the rule's message; Use withdrawn while held
 // ends the hold and a running download); never anyone but a person; Pi's data folder listed, read, searched, completed
 // and downloaded like any other, also through a link; a search's files relative to its folder (ERNDL-710); a folder's
-// entries folders first, then by name, a page at a time; a file read as text up to the limit, else only its size; the
-// home folder; the route's ranges, its single-use URL (signed in as the calling sign-in, for its file only), one asked
+// listing (`FolderListing`) folders first, then by name, More widening it with no read (page audit round 2, M1: each
+// page read and sorted the folder again), a failed read its status's failure, never an empty folder, read again at
+// `refresh`; what a shown path names (`FileShown`), a path not there its failure until a `refresh` finds it; a file
+// read as text up to the limit, else only its size; the home folder, followed (a failure its value); the route's ranges, its single-use URL (signed in as the calling sign-in, for its file only), one asked
 // to last an hour serving every request (a player's ranged reads), media typed by its name and everything else as
 // bytes, its 400 and 404; the page route: an HTML file inline under a CSP of its own (sandboxed, its styles only,
 // framed by the page's origin), signed in by the address `page` answers for every request within the hour, `page`
@@ -31,7 +33,16 @@ import { OneThing } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { person, refused, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { BY, type Person } from "../../../test/things/kind-server.ts";
-import { FILES_PAGE, FILES_TEXT_MAX, type FileEntry, Files, type FilesCursor } from "../contract.ts";
+import {
+	FILES_PAGE,
+	FILES_TEXT_MAX,
+	type FileEntry,
+	FileShown,
+	Files,
+	type FolderEntry,
+	FolderListing,
+	type FolderRead,
+} from "../contract.ts";
 import { downloadPath, pagePath } from "../own.ts";
 
 let server: TestServer;
@@ -91,6 +102,28 @@ function refusal(code: string, key: string): (error: unknown) => boolean {
 /** The names of `entries`. */
 const names = (entries: readonly FileEntry[]) => entries.map((entry) => entry.name);
 
+/** `who`'s listing of folder `path` on This device in Pi (only its folders with `folders`), on a screen of its own. */
+async function listingOf(who: P4Principal, path: string, folders = false): Promise<Reference<typeof FolderListing>> {
+	const client = await server.client(who, context);
+	return client.get(FolderListing, { workspace: pi, machine: device, path, folders, screen: "s1" }, context);
+}
+
+/**
+ * A listing once its read ended: its status, and its rows as that read left them (the rows read first: the status
+ * tells how the read of the rows a holder follows stands).
+ */
+async function listed(
+	listing: Reference<typeof FolderListing>,
+): Promise<{ status: FolderRead; rows: readonly FolderEntry[]; moreAfter: boolean }> {
+	const entries = await until(listing.entries, (value) => value !== undefined, within("the rows", context));
+	const status = await until(
+		listing.status,
+		(value) => value !== undefined && value.kind !== "reading",
+		within("the read", context),
+	);
+	return { status, rows: entries.rows, moreAfter: entries.moreAfter };
+}
+
 /** `who` with a real sign-in of the sign-in plugin's (a single-use address signs in as one). */
 async function signedIn(who: Person): Promise<Person & { readonly signIn: SignInId }> {
 	const { signIn } = await server.host.root(
@@ -128,9 +161,10 @@ const route = (path: string) => downloadPath(pi, device, path);
 describe("the machine rule", () => {
 	it("lets a person with Use on the machine in", async () => {
 		await writeFile(join(dir, "a.txt"), "hello");
-		const { files } = await filesOf(await someone());
+		const ann = await someone();
+		const { files } = await filesOf(ann);
 		assert.equal((await files.info({ path: join(dir, "a.txt") }, context)).kind, "file");
-		assert.deepEqual(names((await files.entries({ path: dir }, context)).entries), ["a.txt"]);
+		assert.deepEqual(names((await listed(await listingOf(ann, dir))).rows), ["a.txt"]);
 		assert.deepEqual(await files.read({ path: join(dir, "a.txt") }, context), {
 			kind: "text",
 			text: "hello",
@@ -138,7 +172,8 @@ describe("the machine rule", () => {
 		});
 		assert.match((await files.download({ path: join(dir, "a.txt") }, context)).url, /^\/x\/pi\.files\/download\//);
 		// The machine's home as its host gives it: the server's `home` (a folder in the test's own root).
-		assert.equal(await files.home({}, context), await realpath(server.home), "the home is the server's home");
+		const home = await until(files.home, (value) => value !== undefined, within("the home", context));
+		assert.deepEqual(home, { kind: "found", home: await realpath(server.home) }, "the home is the server's home");
 	});
 
 	it("refuses a person whose Use is withheld with the rule's message", async () => {
@@ -163,7 +198,7 @@ describe("the machine rule", () => {
 		const { files } = await filesOf(ann);
 		await use(ann, false);
 		await until(files.state, (state) => state.kind === "failed", within("the hold to fail", context));
-		await assert.rejects(files.entries({ path: dir }, context));
+		await assert.rejects(files.info({ path: dir }, context));
 	});
 
 	it("refuses anyone but a person", async () => {
@@ -210,9 +245,10 @@ describe("Pi's data folder", () => {
 		const data = await realpath(server.dataDir);
 		await writeFile(join(data, "files-note.txt"), "inside");
 		await symlink(data, join(dir, "data"));
-		const { files } = await filesOf(await someone());
-		assert.ok(names((await files.entries({ path: data }, context)).entries).includes("files-note.txt"));
-		assert.ok(names((await files.entries({ path: join(dir, "data") }, context)).entries).includes("files-note.txt"));
+		const ann = await someone();
+		const { files } = await filesOf(ann);
+		assert.ok(names((await listed(await listingOf(ann, data))).rows).includes("files-note.txt"));
+		assert.ok(names((await listed(await listingOf(ann, join(dir, "data")))).rows).includes("files-note.txt"));
 		assert.equal((await files.info({ path: join(dir, "data") }, context)).path, data, "the link resolved");
 		assert.deepEqual(await files.read({ path: join(data, "files-note.txt") }, context), {
 			kind: "text",
@@ -228,15 +264,16 @@ describe("Pi's data folder", () => {
 	it("is in its parent's listing", async () => {
 		const data = await realpath(server.dataDir);
 		const parent = data.slice(0, data.lastIndexOf("/"));
-		const { files } = await filesOf(await someone());
-		const listed: string[] = [];
-		let after: FilesCursor | undefined;
-		do {
-			const page = await files.entries({ path: parent, ...(after === undefined ? {} : { after }) }, context);
-			listed.push(...page.entries.map((entry) => entry.path));
-			after = page.next;
-		} while (after !== undefined);
-		assert.ok(listed.includes(data));
+		const listing = await listingOf(await someone(), parent, true);
+		let shown = await listed(listing);
+		while (shown.moreAfter) {
+			await listing.more({}, context);
+			shown = {
+				...shown,
+				...(await until(listing.entries, (value) => value !== undefined, within("more", context))),
+			};
+		}
+		assert.ok(shown.rows.some((row) => row.path === data));
 	});
 
 	it("downloads its files through the route", async () => {
@@ -266,45 +303,92 @@ describe("a search", () => {
 	});
 });
 
-describe("a folder's entries", () => {
-	it("are folders first, then by name", async () => {
+describe("a folder's listing", () => {
+	it("is folders first, then by name; only the folders for a folder picker", async () => {
 		await mkdir(join(dir, "b"));
 		await mkdir(join(dir, "Z"));
 		await writeFile(join(dir, "a.txt"), "");
 		await writeFile(join(dir, "C.txt"), "");
 		await symlink(join(dir, "b"), join(dir, "link"));
-		const { files } = await filesOf(await someone());
-		const { entries, next } = await files.entries({ path: dir }, context);
+		const ann = await someone();
+		const { status, rows, moreAfter } = await listed(await listingOf(ann, dir));
+		assert.deepEqual(status, { kind: "read", count: 5 });
+		assert.deepEqual(names(rows), ["Z", "b", "C.txt", "a.txt", "link"], "the folders first, each by name");
 		assert.deepEqual(
-			names(entries),
-			["Z", "b", "C.txt", "a.txt", "link"],
-			"the folders come before the files, each by name",
-		);
-		assert.deepEqual(
-			entries.map((entry) => entry.kind),
+			rows.map((entry) => entry.kind),
 			["directory", "directory", "file", "file", "symlink"],
 		);
-		assert.equal(next, undefined);
+		assert.equal(moreAfter, false);
+		assert.deepEqual(names((await listed(await listingOf(ann, dir, true))).rows), ["Z", "b"], "only the folders");
 	});
 
-	it("come a page at a time, each after the last one's place", async () => {
+	// Page audit round 2 (M1): each More read and sorted the whole folder again, 10,000 entries at 200 a page reading
+	// 500,000; a file made a folder between pages showed twice.
+	it("shows a page first and More the rest, reading the folder no more", async () => {
 		await mkdir(join(dir, "zz"));
 		const made = Array.from({ length: FILES_PAGE + 10 }, (_, i) => `f${String(i).padStart(4, "0")}`);
 		for (const name of made) await writeFile(join(dir, name), "");
-		const { files } = await filesOf(await someone());
-		const first = await files.entries({ path: dir }, context);
-		assert.equal(first.entries.length, FILES_PAGE);
-		assert.equal(first.entries[0]!.name, "zz", "the folder first");
-		assert.deepEqual(first.next, { folder: false, name: made[FILES_PAGE - 2] });
-		const second = await files.entries({ path: dir, after: first.next }, context);
-		assert.deepEqual(names(second.entries), made.slice(FILES_PAGE - 1), "the second page starts after the first");
-		assert.equal(second.next, undefined);
+		const listing = await listingOf(await someone(), dir);
+		// Followed for the whole case, as a screen follows it: the list's window and the folder's read are kept.
+		const following = await listing.entries.watch(context);
+		following.start(async () => {});
+		const first = await listed(listing);
+		assert.equal(first.rows.length, FILES_PAGE);
+		assert.equal(first.rows[0]!.name, "zz", "the folder first");
+		assert.equal(first.moreAfter, true);
+		// Made on the machine after the read: only a new read shows it, and More reads nothing.
+		await writeFile(join(dir, "f9999"), "");
+		await listing.more({}, context);
+		const all = await until(
+			listing.entries,
+			(value) => value?.rows.length === made.length + 1,
+			within("the rest", context),
+		);
+		assert.deepEqual(names(all.rows), ["zz", ...made], "the rest after the first page, the read's rows only");
+		await listing.refresh({}, context);
+		await until(
+			listing.entries,
+			(value) => value?.rows.at(-1)?.name === "f9999",
+			within("a refresh reads the folder again", context),
+		);
+		await following.stop();
 	});
 
-	it("are refused for a file", async () => {
+	// Page audit round 2 (M1): a failed read was a refused page that dropped every row shown, and nothing said a failed
+	// read from an empty folder apart on a list.
+	it("says a failed read as its status, never an empty folder, and reads again at a refresh", async () => {
 		await writeFile(join(dir, "a.txt"), "");
-		const { files } = await filesOf(await someone());
-		await refused(files.entries({ path: join(dir, "a.txt") }, context), "invalid", "notFolder");
+		const ann = await someone();
+		const onFile = await listed(await listingOf(ann, join(dir, "a.txt")));
+		assert.equal(onFile.status.kind, "failed");
+		assert.equal(onFile.status.kind === "failed" ? onFile.status.message?.key : undefined, "notFolder");
+		assert.deepEqual(onFile.rows, []);
+		const gone = join(dir, "later");
+		const listing = await listingOf(ann, gone);
+		assert.equal((await listed(listing)).status.kind, "failed", "no such folder yet");
+		await mkdir(gone);
+		await writeFile(join(gone, "b.txt"), "");
+		await listing.refresh({}, context);
+		const again = await listed(listing);
+		assert.deepEqual(again.status, { kind: "read", count: 1 });
+		assert.deepEqual(names(again.rows), ["b.txt"]);
+	});
+});
+
+describe("a shown path", () => {
+	it("follows what it names, links resolved; a path not there is its failure until a refresh finds it", async () => {
+		await writeFile(join(dir, "a.txt"), "hello");
+		await symlink(join(dir, "a.txt"), join(dir, "link"));
+		const client = await server.client(await someone(), context);
+		const shown = await client.get(FileShown, { workspace: pi, machine: device, path: join(dir, "link") }, context);
+		const found = await until(shown.entry, (value) => value !== undefined, within("the entry", context));
+		assert.equal(found.kind === "found" ? found.entry.path : undefined, join(dir, "a.txt"), "the link resolved");
+		const later = await client.get(FileShown, { workspace: pi, machine: device, path: join(dir, "b.txt") }, context);
+		const missing = await until(later.entry, (value) => value !== undefined, within("the failure", context));
+		assert.equal(missing.kind === "failed" ? missing.message?.key : undefined, "notFound");
+		await writeFile(join(dir, "b.txt"), "hi");
+		await later.refresh({}, context);
+		await until(later.entry, (value) => value?.kind === "found", within("found after a refresh", context));
 	});
 });
 

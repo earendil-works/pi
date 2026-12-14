@@ -1,13 +1,15 @@
 // Files (`@earendil-works/p4/v1/files`) on a page stand-in's server, for the files plugin's page tests on stand-ins:
-// one machine's files as an in-memory tree the test seeds and changes (`set`, `remove`), answering `home`, `info`
-// (through links), `entries` (folders first, then by name in byte order, `FILES_PAGE` a page, `next` where more
-// follow), `complete` and `read` as the real `Files` does, and refusing what the tree marks unreadable with the
-// machine's words. The person is admitted unless `denied` (no Use on the machine there), as the machine rule says.
+// one machine's files as an in-memory tree the test seeds and changes (`set`, `lock`), answering `home` (followed),
+// `info` (through links), `complete` and `read` as the real `Files` does, a folder's `FolderListing` (folders first,
+// then by name, `FILES_PAGE` at first, More widening it, `refresh` reading it again; through
+// `folder-stand-in.ts`) and a shown path's `FileShown`, and refusing what the tree marks unreadable with the machine's
+// words (a listing's or a shown path's failure as its value, as the real ones answer it). The person is admitted unless `denied` (no Use on the machine there), as the machine rule says.
 // What it answers is seeded: the machine's real reading (links, permissions, encodings) is `Files`' own tests'.
 
 import { allow, constant, deny, type EpochMs, type FolderPath, invalid } from "@earendil-works/p4/v1";
-import { FILES_PAGE, type FileEntry, Files, type FilesPage } from "@earendil-works/p4/v1/files";
+import { type FileEntry, FileShown, Files, type ShownEntry } from "@earendil-works/p4/v1/files";
 import type { StandIn } from "@earendil-works/p4/v1/testing/page";
+import { servedFolders } from "./folder-stand-in.ts";
 
 /** A node of the tree: a file (its text), a folder (unreadable when `locked`), or a link to a full path. */
 export type FakeNode =
@@ -39,13 +41,29 @@ export class FakeFiles implements StandIn {
 		this.#nodes.set(path, node);
 	}
 
-	readonly serve: StandIn["serve"] = (host) => {
+	readonly serve: StandIn["serve"] = (host, calls) => {
+		const admit = () => constant(this.#denied ? deny("files: no Use on the machine here", undefined) : allow({}));
+		servedFolders(async (path) => this.#children(this.#resolved(path)), this.asked).serve(host, calls);
+		host.serve(
+			FileShown,
+			({ path }, _principal, _admitted, self) => {
+				const asked = self.writable(0);
+				return {
+					entry: self.follow(asked, async () => ({ value: this.#shown(path), detach: () => {} })),
+					refresh: async () => {
+						asked.set(asked.value + 1);
+						return null;
+					},
+				};
+			},
+			{ admit },
+		);
 		host.serve(
 			Files,
 			() => ({
-				home: async () => this.home as FolderPath,
+				home: constant({ kind: "found" as const, home: this.home as FolderPath }),
+				refresh: async () => null,
 				info: async ({ path }) => this.#entry(this.#resolved(path)),
-				entries: async ({ path, after }) => this.#entries(this.#resolved(path), after),
 				complete: async ({ folder, prefix }) => ({
 					entries: this.#children(this.#resolved(folder))
 						.filter((entry) => entry.name.startsWith(prefix))
@@ -72,11 +90,21 @@ export class FakeFiles implements StandIn {
 						: { kind: "absent" as const };
 				},
 			}),
-			{
-				admit: () => constant(this.#denied ? deny("files: no Use on the machine here", undefined) : allow({})),
-			},
+			{ admit },
 		);
 	};
+
+	/** The folders' reads, in order (`entries <path>`). */
+	readonly asked: string[] = [];
+
+	/** What `path` names now, as `FileShown` answers it. */
+	#shown(path: string): ShownEntry {
+		try {
+			return { kind: "found", entry: this.#entry(this.#resolved(path)) };
+		} catch (error) {
+			return { kind: "failed", details: error instanceof Error ? error.message : String(error) };
+		}
+	}
 
 	/** `path` with its links followed (a trailing `/` dropped); refused where nothing is. */
 	#resolved(path: string): string {
@@ -116,25 +144,6 @@ export class FakeFiles implements StandIn {
 				Number(b.kind === "directory") - Number(a.kind === "directory") ||
 				(a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
 		);
-	}
-
-	/** A page of folder `folder`'s entries after `after`. */
-	#entries(folder: string, after: FilesPage["next"]): FilesPage {
-		const all = this.#children(folder);
-		const from =
-			after === undefined
-				? 0
-				: all.findIndex(
-						(entry) =>
-							Number(entry.kind === "directory") < Number(after.folder) ||
-							(Number(entry.kind === "directory") === Number(after.folder) && entry.name > after.name),
-					);
-		const start = from === -1 ? all.length : from;
-		const entries = all.slice(start, start + FILES_PAGE);
-		const last = entries.at(-1);
-		return start + FILES_PAGE < all.length && last !== undefined
-			? { entries, next: { folder: last.kind === "directory", name: last.name } }
-			: { entries };
 	}
 
 	/** Makes folder `path` readable, or unreadable (`locked`). */

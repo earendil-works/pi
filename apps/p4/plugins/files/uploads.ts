@@ -6,8 +6,9 @@
 // engine plugs in at). One name in one folder has one upload under way at a time: a Replace while another of its name
 // is under way waits (shown as checking) until that one settled, then sends, so the later choice lands last. Cancel at
 // any step ends it, and every step after an await checks it, so a cancelled upload never lands; the pane's end cancels
-// every upload under way, as Cancel does (nothing would show it or its failure). A landing tells its folder to read
-// itself again (`onLanded`); a failure stays until dismissed (Cancel) or tried again (Retry: from the name's check).
+// every upload under way, as Cancel does (nothing would show it or its failure). A landing needs nothing more here: the
+// server reads the folder's listings again (`FolderListing`); a failure stays until dismissed (Cancel) or tried again
+// (Retry: from the name's check).
 
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/p4/v1";
 import { useErrorText, useMessages } from "@earendil-works/p4/v1/web";
@@ -56,8 +57,8 @@ type Flying = { readonly job: Job; readonly settled: Promise<void> };
 /** An upload's first state: its name being checked. */
 const CHECKING: UploadState = { kind: "checking" };
 
-/** The uploads of machine `files` (see the file's head); `onLanded(folder)` after each landing in `folder`. */
-export function useUploads(files: FilesAccess, onLanded: (folder: string) => void): Uploads {
+/** The uploads of machine `files` (see the file's head). */
+export function useUploads(files: FilesAccess): Uploads {
 	const { t } = useMessages(messages);
 	const errorText = useErrorText();
 	const [uploads, setUploads] = useState<readonly Upload[]>([]);
@@ -106,12 +107,11 @@ export function useUploads(files: FilesAccess, onLanded: (folder: string) => voi
 				);
 				if (signal.aborted) return;
 				update(id, undefined);
-				onLanded(folder);
 			} catch (error) {
 				if (!signal.aborted) update(id, { kind: "failed", error: failed(error) });
 			}
 		},
-		[files, update, onLanded, failed],
+		[files, update, failed],
 	);
 	const check = useCallback(
 		async (id: number, job: Job) => {

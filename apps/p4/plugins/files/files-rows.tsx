@@ -1,9 +1,12 @@
 // The Files pane's folder on a phone: one folder at a time as rows, in the pickers' look (`ChoiceRow`): "Upload here…"
 // first (the device's file picker), the uploads into this folder as cards, then its entries (a folder with its ›, a
-// link, a file), a tap opening each where it leads (`onOpen`: a folder a step, a file in the File pane), More while a
-// page follows; loading, an empty folder and a failure (with Retry) as notes.
+// link, a file), a tap opening each where it leads (`onOpen`: a folder a step, a file in the File pane), More while the
+// list goes on; loading, an empty folder and a failure (with Retry) as notes. The entries are the folder's
+// `FolderListing` (`useListings`), drawn by a part of their own that an upload's progress doesn't render.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	ChevronRightIcon,
 	ChoiceList,
@@ -12,36 +15,36 @@ import {
 	FolderIcon,
 	LinkIcon,
 	UploadFileIcon,
-	useErrorText,
+	useAction,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
-import { useEffect } from "react";
-import type { FileEntry } from "./contract.ts";
+import { memo, useMemo } from "react";
+import type { FileEntry, FolderEntry } from "./contract.ts";
 import styles from "./files.module.css";
-import type { Folders } from "./folders.ts";
+import { type Shown, useListings } from "./folders.ts";
 import { messages } from "./messages.ts";
 import { UploadCard } from "./upload-card.tsx";
 import type { Uploads } from "./uploads.ts";
 
-/** Folder `folder`'s rows (see the file's head). */
+/** Folder `folder` of machine `machine` from `workspace` as rows (see the file's head). */
 export function FilesRows({
+	workspace,
+	machine,
 	folder,
-	folders,
 	uploads,
 	onOpen,
 	onUpload,
 }: {
+	readonly workspace: WorkspaceId;
+	readonly machine: MachineId;
 	readonly folder: string;
-	readonly folders: Folders;
 	readonly uploads: Uploads;
 	readonly onOpen: (entry: FileEntry) => void;
 	readonly onUpload: (folder: string) => void;
 }) {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
-	const { listings, open, more, reload } = folders;
-	useEffect(() => open(folder), [open, folder]);
-	const listing = listings.get(folder);
+	const paths = useMemo(() => [folder], [folder]);
+	const [shown] = useListings(workspace, machine, paths, false);
 	const sending = uploads.uploads.filter((upload) => upload.folder === folder);
 	return (
 		<Stack align="stretch" data-files-rows="" gap="xxSmall">
@@ -70,46 +73,99 @@ export function FilesRows({
 					})}
 				</Stack>
 			)}
-			{listing === undefined || listing.kind === "loading" ? (
-				<Text className={styles.faded} data-files-loading="">
-					{t("loading")}
-				</Text>
-			) : listing.kind === "failed" ? (
-				<Stack className={styles.note} data-files-failed="" gap="xxSmall">
-					<Text role="alert">{errorText(listing.error)}</Text>
-					<div>
-						<Button data-files-retry="" density="compact" hierarchy="secondary" onClick={() => reload(folder)}>
-							{t("retry")}
-						</Button>
-					</div>
-				</Stack>
-			) : listing.entries.length === 0 ? (
-				<Text className={styles.faded}>{t("empty")}</Text>
-			) : (
-				<ChoiceList>
-					{listing.entries.map((entry) => (
-						<ChoiceRow
-							data={{ "data-files-entry": entry.name, "data-files-entry-kind": entry.kind }}
-							end={entry.kind === "directory" ? <ChevronRightIcon /> : undefined}
-							Icon={
-								entry.kind === "directory" ? FolderIcon : entry.kind === "symlink" ? LinkIcon : DescriptionIcon
-							}
-							key={entry.path}
-							name={entry.name}
-							onChoose={() => onOpen(entry)}
-						/>
-					))}
-					{listing.next === undefined ? null : (
-						<ChoiceRow
-							data={{ "data-files-more": folder }}
-							disabled={listing.more}
-							Icon={undefined}
-							name={t(listing.more ? "loading" : "more")}
-							onChoose={() => more(folder)}
-						/>
-					)}
-				</ChoiceList>
-			)}
+			{shown === undefined ? null : <Entries onOpen={onOpen} shown={shown} />}
 		</Stack>
 	);
 }
+
+/** The folder's entries as its listing holds them, More while it goes on, or why not (see the file's head). */
+const Entries = memo(function Entries({
+	shown,
+	onOpen,
+}: {
+	readonly shown: Shown;
+	readonly onOpen: (entry: FileEntry) => void;
+}) {
+	const { t } = useMessages(messages);
+	const { path, view } = shown;
+	// The listing's calls, More and Retry: pending while out, a refusal shown.
+	const action = useAction();
+	const refusal =
+		action.error === undefined ? null : (
+			<Text className={styles.error} role="alert">
+				{action.error}
+			</Text>
+		);
+	switch (view.kind) {
+		case "loading":
+			return (
+				<Text className={styles.faded} data-files-loading="">
+					{t("loading")}
+				</Text>
+			);
+		case "failed": {
+			const { calls } = view;
+			return (
+				<Stack className={styles.note} data-files-failed="" gap="xxSmall">
+					<Text role="alert">{view.text}</Text>
+					{calls === undefined ? null : (
+						<div>
+							<Button
+								data-files-retry=""
+								density="compact"
+								disabled={action.pending}
+								hierarchy="secondary"
+								onClick={() => action.run((ctx) => calls.refresh({}, ctx))}
+							>
+								{t("retry")}
+							</Button>
+						</div>
+					)}
+					{refusal}
+				</Stack>
+			);
+		}
+		case "listed": {
+			const { rows, more, calls } = view;
+			if (rows.length === 0) return <Text className={styles.faded}>{t("empty")}</Text>;
+			return (
+				<>
+					<ChoiceList>
+						{rows.map((entry) => (
+							<EntryRow entry={entry} key={entry.path} onOpen={onOpen} />
+						))}
+						{more ? (
+							<ChoiceRow
+								data={{ "data-files-more": path }}
+								disabled={action.pending}
+								Icon={undefined}
+								name={t(action.pending ? "loading" : "more")}
+								onChoose={() => action.run((ctx) => calls.more({}, ctx))}
+							/>
+						) : null}
+					</ChoiceList>
+					{refusal}
+				</>
+			);
+		}
+	}
+});
+
+/** One entry: a folder with its ›, a link, a file; a tap opens it where it leads. */
+const EntryRow = memo(function EntryRow({
+	entry,
+	onOpen,
+}: {
+	readonly entry: FolderEntry;
+	readonly onOpen: (entry: FileEntry) => void;
+}) {
+	return (
+		<ChoiceRow
+			data={{ "data-files-entry": entry.name, "data-files-entry-kind": entry.kind }}
+			end={entry.kind === "directory" ? <ChevronRightIcon /> : undefined}
+			Icon={entry.kind === "directory" ? FolderIcon : entry.kind === "symlink" ? LinkIcon : DescriptionIcon}
+			name={entry.name}
+			onChoose={() => onOpen(entry)}
+		/>
+	);
+});

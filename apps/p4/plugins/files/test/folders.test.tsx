@@ -1,76 +1,50 @@
-// The Files pane's tree on page stand-ins (`files-tree.tsx` over `folders.ts`), with a `Files` of the test's own (the
-// machine's answers as plain functions): a listing that failed stays failed until its Retry, asking nothing on its own;
-// and a byte of an upload under way renders its card alone, never the tree's other rows.
+// The Files pane's tree on page stand-ins (`files-tree.tsx` over `folders.ts`), over folders the test serves
+// (`FolderListing`, the machine's reads as plain functions): a listing whose read failed is shown failed, never empty,
+// and stays failed until its Retry, which reads the folder again and shows its rows; and a byte of an upload under way
+// renders its card alone, never the tree's other rows.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type EpochMs } from "@earendil-works/p4/v1";
+import { afterEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { useEffect, useState } from "react";
-import type { FileEntry, FilesPage } from "../contract.ts";
+import { entry, servedFolders } from "../../../test/folder-stand-in.ts";
+import type { FileEntry } from "../contract.ts";
 import { FilesTree } from "../files-tree.tsx";
-import { useFolders } from "../folders.ts";
-import type { FilesAccess } from "../machine-files.ts";
 import type { Upload, UploadState, Uploads } from "../uploads.ts";
 
 const pi = ids.workspace("pi");
-
-/** Entry `name` in folder `folder`, a folder or a file. */
-const entry = (folder: string, name: string, kind: "file" | "directory"): FileEntry => ({
-	name,
-	path: `${folder}/${name}`,
-	kind,
-	size: 1,
-	modified: 1 as EpochMs,
-});
-
-/** A machine whose `entries` answers `answer` for each folder asked, counting the asks by folder. */
-function machine(answer: (path: string) => Promise<FilesPage>): { files: FilesAccess; asked: string[] } {
-	const asked: string[] = [];
-	const files = {
-		entries: ({ path }: { readonly path: string }) => {
-			asked.push(path);
-			return answer(path);
-		},
-	} as unknown as FilesAccess;
-	return { files, asked };
-}
+const machine = "m1" as MachineId;
 
 /** No upload's action is taken here. */
 const NOTHING = () => {};
 
-/** The tree at `root` of `files`, its uploads `uploads`, with every folder in `expanded` open. */
+/** The tree at `root`, its uploads `uploads`, with every folder in `expanded` open. */
 function Tree({
-	files,
 	root,
 	uploads,
 	expanded,
 }: {
-	readonly files: FilesAccess;
 	readonly root: string;
 	readonly uploads: Uploads;
 	readonly expanded: readonly string[];
 }) {
-	const folders = useFolders(files);
 	const [shown, setShown] = useState(expanded);
-	// The folders open from the start are listed, as the pane lists a folder it opens.
-	const { open } = folders;
-	useEffect(() => {
-		for (const folder of expanded) open(folder);
-	}, [expanded, open]);
 	return (
 		<FilesTree
 			current={undefined}
 			expanded={shown}
-			folders={folders}
+			machine={machine}
 			onExpanded={setShown}
 			onFiles={NOTHING}
 			onOpen={NOTHING}
 			onUpload={NOTHING}
 			root={root}
 			uploads={uploads}
+			workspace={pi}
 		/>
 	);
 }
@@ -87,36 +61,52 @@ const uploadsOf = (uploads: readonly Upload[], states: ReadonlyMap<number, Uploa
 
 describe("the Files pane's tree", () => {
 	let page: PageStandIns;
+	/** The folders' reads, in order. */
+	let asked: string[];
 
-	beforeEach(async () => {
-		page = await pageStandIns({ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" } }, context);
-	});
+	/** A page whose machine reads each folder as `answer` says. */
+	const open = async (answer: (path: string) => Promise<readonly FileEntry[]>) => {
+		asked = [];
+		page = await pageStandIns(
+			{
+				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
+				serve: [servedFolders(answer, asked)],
+			},
+			context,
+		);
+	};
 
 	afterEach(async () => {
 		await page.close(context);
 	});
 
-	// Page audit (C2): recording a failure made the tree's open ask again: three refusals, four asks, no click.
-	it("keeps a failed listing until its Retry, asking nothing on its own", async () => {
-		const { files, asked } = machine(() => Promise.reject(new Error("refused")));
-		page.render(<Tree expanded={[]} files={files} root="/r" uploads={uploadsOf([], new Map())} />);
+	// Page audit (C2, and round 2's M1: a failed read shows failed, never empty, and its Retry reads it again).
+	it("keeps a failed listing until its Retry, asking nothing on its own; the Retry shows its rows", async () => {
+		let fails = true;
+		await open(async (path) => {
+			if (fails) throw new Error("refused");
+			return [entry(path, "a.txt", "file")];
+		});
+		page.render(<Tree expanded={[]} root="/r" uploads={uploadsOf([], new Map())} />);
 		await page.screen.findByText(/refused/);
 		await new Promise((turn) => setTimeout(turn, 100));
-		assert.deepEqual(asked, ["/r"]);
+		assert.deepEqual(asked, ["entries /r"]);
+		assert.ok(page.screen.queryByText("This folder is empty.") === null, "never said empty");
+		fails = false;
 		await page.user.click(page.screen.getByText(/refused/));
-		await waitFor(() => assert.deepEqual(asked, ["/r", "/r"]));
+		await page.screen.findByText("a.txt");
 		await new Promise((turn) => setTimeout(turn, 100));
-		assert.deepEqual(asked, ["/r", "/r"]);
+		assert.deepEqual(asked, ["entries /r", "entries /r"]);
 		assert.deepEqual(page.errors, []);
 	});
 
 	// Page audit (contexts P7): a byte sent built the whole tree again, every row with it.
 	it("renders an upload's card alone for a byte sent, never the tree's other rows", { timeout: 20_000 }, async () => {
 		const folders = Array.from({ length: 5 }, (_, at) => `d${at}`);
-		const { files } = machine(async (path) =>
+		await open(async (path) =>
 			path === "/r"
-				? { entries: folders.map((name) => entry("/r", name, "directory")) }
-				: { entries: Array.from({ length: 5 }, (_, at) => entry(path, `f${at}`, "file")) },
+				? folders.map((name) => entry("/r", name, "directory"))
+				: Array.from({ length: 5 }, (_, at) => entry(path, `f${at}`, "file")),
 		);
 		const EXPANDED = folders.map((name) => `/r/${name}`);
 		const upload: Upload = { id: 1, folder: "/r", name: "big.bin", size: 100 };
@@ -129,7 +119,7 @@ describe("the Files pane's tree", () => {
 			useEffect(() => {
 				setUploads = set;
 			}, []);
-			return <Tree expanded={EXPANDED} files={files} root="/r" uploads={uploads} />;
+			return <Tree expanded={EXPANDED} root="/r" uploads={uploads} />;
 		}
 		page.render(<Sending />);
 		await waitFor(() => assert.equal(document.querySelectorAll('[data-files-entry^="f"]').length, 25));

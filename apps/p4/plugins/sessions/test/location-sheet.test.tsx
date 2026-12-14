@@ -40,10 +40,12 @@ function served(rows: readonly Row[], options: { readonly homes?: false; readonl
 				({ machine }) =>
 					({
 						...Object.fromEntries(memberNames(Files).methods.map((name) => [name, refused])),
-						home: async () => {
-							if (options.homes === false) throw new Error("the machine's home can't be read");
-							return `/home/${rows.find((row) => row.machine === machine)?.name}`;
-						},
+						// The home's read: found, or failed (a followed read's failure is its value).
+						home: constant(
+							options.homes === false
+								? { kind: "failed", details: "the machine's home can't be read" }
+								: { kind: "found", home: `/home/${rows.find((row) => row.machine === machine)?.name}` },
+						),
 					}) as never,
 				{ admit: () => constant(allow({})) },
 			);
