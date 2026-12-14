@@ -18,13 +18,14 @@
 // on. Leaving the form while the attempt runs cancels it. The credential is never in the page.
 
 import { Button, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/p4/v1";
+import type { Context } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckIcon,
 	ChoiceList,
 	ChoiceRow,
 	ErrorLine,
+	NotAvailable,
 	RowList,
 	useAction,
 	useHeld,
@@ -107,6 +108,8 @@ export function SignInFormView({
 	const tab = useProviderTab(shown);
 	const [way, setWay] = useState<Way>(BY_DEFAULT);
 	const [picked, setPicked] = useState<Picked | undefined>(undefined);
+	// Whether the form is still shown: a start that answers once it went cancels the attempt it started.
+	const mounted = useRef(false);
 	// A sign-in for a thing starts through the thing, one for none through the person's sign-ins.
 	const startBy = (by: string, context: Context): Promise<AttemptId> =>
 		forThing !== undefined ? forThing.start(by, context) : sign!.start({ flow, method: by }, context);
@@ -115,7 +118,14 @@ export function SignInFormView({
 		setMethod(by);
 		action.run(async (ctx) => {
 			try {
-				tab.waitFor(await startBy(by, ctx));
+				const started = await startBy(by, ctx);
+				// Left between the press and its answer (Back, Escape): nothing shows the attempt, so it ends now.
+				if (!mounted.current) {
+					tab.drop();
+					await sign!.cancel({ attempt: started }, ctx);
+					return;
+				}
+				tab.waitFor(started);
 			} catch (error) {
 				tab.drop();
 				throw error;
@@ -171,13 +181,19 @@ export function SignInFormView({
 		setPicked(pickedOf(shown.attempt, asked, own));
 		action.run((ctx) => sign!.answer({ prompt: asked.prompt, value: own }, ctx));
 	}, [shown, asked, own, sign, action]);
-	// A running attempt is cancelled when the form goes (Cancel, Escape, Back); a finished one stays for the make.
+	// A running attempt is cancelled when the form goes (Cancel, Escape, Back); a finished one stays for the make. The
+	// action's call outlives the component (`run` holds its own context, and its answer sets nothing shown).
 	const cancelRunning = useEffectEvent(() => {
-		// The cancel at unmount outlives the component: no context of its own.
-		if (mine?.status === "working")
-			void sign?.cancel({ attempt: mine.attempt }, BACKGROUND_CONTEXT).catch(() => undefined);
+		const running = mine?.status === "working" ? mine.attempt : undefined;
+		if (running !== undefined) void action.run((ctx) => sign!.cancel({ attempt: running }, ctx));
 	});
-	useEffect(() => () => cancelRunning(), []);
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+			cancelRunning();
+		};
+	}, []);
 	// The finished attempt handed on last: only the one shown counts (its method the chosen one).
 	const handed = useRef<AttemptId | undefined>(undefined);
 	const finished = shown?.status === "done" ? shown.attempt : undefined;
@@ -187,6 +203,9 @@ export function SignInFormView({
 		if (finished === undefined) onUndone?.();
 		else onDone(finished);
 	}, [finished, onDone, onUndone]);
+	// The person's sign-ins can't be held (refused, failed): said so, never "Signing in…" for good.
+	if (hold.kind === "unavailable") return <NotAvailable />;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (methods === undefined) return <Text>{flows === undefined ? t("working") : t("noSignIn")}</Text>;
 	const ours = picked !== undefined && picked.attempt === shown?.attempt ? picked : undefined;
 	const waiting = shown?.status === "working" && shown.notices.some((notice) => notice.type === "auth_url");
@@ -227,6 +246,7 @@ export function SignInFormView({
 					attempt={shown}
 					onAnswer={answer}
 					onRetry={(again) => retry(shown.method, again)}
+					pending={action.pending}
 					providerName={providerName}
 					repeatable={ours !== undefined}
 					unreachable={stranded === undefined ? undefined : new URL(stranded).host}
@@ -260,6 +280,7 @@ export function SignInFormView({
 							onOther={(other) => startOther(shown.method, other)}
 							others={others}
 							paste={paste}
+							pending={action.pending}
 							providerName={providerName}
 						/>
 					) : null}

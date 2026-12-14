@@ -39,12 +39,15 @@ export function DoesntWork({
 	paste,
 	others,
 	providerName,
+	pending,
 	onAnswer,
 	onOther,
 }: {
 	readonly paste: Extract<Prompt, { readonly type: "manual_code" }> | undefined;
 	readonly others: readonly OtherOption[];
 	readonly providerName: string;
+	/** Whether a call of the form's is out: the paste takes no second answer meanwhile. */
+	readonly pending: boolean;
 	readonly onAnswer: (prompt: PromptId, value: string) => Promise<Result<null>>;
 	readonly onOther: (option: string) => void;
 }) {
@@ -86,6 +89,7 @@ export function DoesntWork({
 								key={paste.prompt}
 								message={t("pasteEndedOn")}
 								onAnswer={answer}
+								pending={pending}
 								placeholder={placeholderOf(paste.message, paste.placeholder)}
 								prompt={paste}
 							/>

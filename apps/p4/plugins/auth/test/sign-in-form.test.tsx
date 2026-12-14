@@ -220,3 +220,94 @@ describe("leaving the form", () => {
 		assert.deepEqual(on.errors, []);
 	});
 });
+
+describe("the form's own calls and hold", () => {
+	// Page audit round 2 (auth-small-1 P4): a second Continue while the first answer was out sent it again, and the flow's
+	// refusal of the second ("no longer asked") showed under a sign-in going fine.
+	it("takes no second answer while one is out", async () => {
+		const out = Promise.withResolvers<null>();
+		const on = await pressed("https://pi.example.test/", RETURN, () => out.promise);
+		await paste(on, `${RETURN}?code=c&state=s`);
+		await waitFor(() => assert.equal(answers(on).length, 1));
+		await on.user.click(document.querySelector<HTMLButtonElement>("[data-providers-submit]")!);
+		assert.equal(answers(on).length, 1, "one answer while it is out");
+		out.resolve(null);
+	});
+
+	// Page audit round 2 (auth-small-1 P2): leaving between Sign in and the start's answer left the attempt running.
+	it("cancels the attempt a press started when the form left before the start answered", async () => {
+		const attempt = standInValue<Attempt | null>(null);
+		const started = Promise.withResolvers<void>();
+		const answer = Promise.withResolvers<AttemptId>();
+		const opened = await pageStandIns(
+			{
+				builtIns: ["things"],
+				serve: [
+					{
+						serve: (host, calls) =>
+							host.serve(
+								CredentialSignIn,
+								(_params, _principal, _admitted, self) => ({
+									flows: constant(FLOWS),
+									attempt: attempt.watch(self),
+									start: async (args) => {
+										calls.record({ contract: CredentialSignIn.name, params: {}, method: "start", args });
+										started.resolve();
+										return answer.promise;
+									},
+									answer: async () => null,
+									cancel: async (args) => {
+										calls.record({ contract: CredentialSignIn.name, params: {}, method: "cancel", args });
+										return null;
+									},
+								}),
+								{ admit: () => constant(allow({})) },
+							),
+					},
+				],
+			},
+			context,
+		);
+		page = opened;
+		window.open = () => null;
+		opened.render(<SignInFormView flow={FLOW} name="Anthropic" onDone={() => {}} />);
+		await opened.user.click(await opened.screen.findByRole("button", { name: "Sign in" }));
+		await started.promise;
+		opened.render(null); // Back: the form goes before the start answered
+		attempt.set(waitingOn(RETURN));
+		answer.resolve(ATTEMPT);
+		await waitFor(() =>
+			assert.deepEqual(
+				opened.log.calls.flatMap(({ method, args }) => (method === "cancel" ? [args] : [])),
+				[{ attempt: ATTEMPT }],
+			),
+		);
+	});
+
+	// Page audit round 2 (auth-small-1 P1): a hold that failed drew "Signing in…" for good.
+	it("says why when the person's sign-ins can't be held, and claims no sign-in", async () => {
+		const opened = await pageStandIns(
+			{
+				builtIns: ["things"],
+				serve: [
+					{
+						serve: (host) =>
+							host.serve(
+								CredentialSignIn,
+								() => {
+									throw new Error("auth: the sign-ins are broken");
+								},
+								{ admit: () => constant(allow({})) },
+							),
+					},
+				],
+				allowWarnings: "the stand-in's sign-ins fail on purpose",
+			},
+			context,
+		);
+		page = opened;
+		opened.render(<SignInFormView flow={FLOW} name="Anthropic" onDone={() => {}} />);
+		await waitFor(() => assert.ok(document.querySelector("[data-error-line]") !== null, "the failure's line"));
+		assert.ok(opened.screen.queryByText("Signing in…") === null, "no claim to sign in");
+	});
+});

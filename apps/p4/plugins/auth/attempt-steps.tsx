@@ -52,6 +52,7 @@ export function AttemptSteps({
 	providerName,
 	repeatable,
 	unreachable,
+	pending,
 	onAnswer,
 	onRetry,
 }: {
@@ -60,6 +61,8 @@ export function AttemptSteps({
 	readonly providerName: string;
 	readonly repeatable: boolean;
 	readonly unreachable: string | undefined;
+	/** Whether a call of the form's is out: the question takes no second answer meanwhile. */
+	readonly pending: boolean;
 	readonly onAnswer: (prompt: PromptId, value: string) => void;
 	readonly onRetry: (again: Failure["retry"]) => void;
 }) {
@@ -95,6 +98,7 @@ export function AttemptSteps({
 						key={asking.prompt}
 						n={next}
 						onAnswer={onAnswer}
+						pending={pending}
 						prompt={asking}
 						providerName={providerName}
 						unreachable={unreachable}
@@ -314,12 +318,14 @@ function PromptRows({
 	n,
 	providerName,
 	unreachable,
+	pending,
 	onAnswer,
 }: {
 	readonly prompt: Prompt;
 	readonly n: number;
 	readonly providerName: string;
 	readonly unreachable: string | undefined;
+	readonly pending: boolean;
 	readonly onAnswer: (prompt: PromptId, value: string) => void;
 }) {
 	const { t } = useMessages(messages);
@@ -335,7 +341,7 @@ function PromptRows({
 						data={{ "data-providers-option": option }}
 						key={option}
 						label={said.option(label)}
-						onChoose={() => onAnswer(prompt.prompt, option)}
+						onChoose={pending ? undefined : () => onAnswer(prompt.prompt, option)}
 						value={description}
 					/>
 				))}
@@ -349,6 +355,7 @@ function PromptRows({
 			<PromptField
 				message={question}
 				onAnswer={onAnswer}
+				pending={pending}
 				placeholder={placeholderOf(prompt.message, prompt.placeholder)}
 				prompt={prompt}
 				submit={stranded ? t("signIn") : undefined}
@@ -360,18 +367,21 @@ function PromptRows({
 /**
  * Text, a secret (masked, with Show) or a pasted code as one block: `message` as a muted line, the field across the
  * width (`placeholder` in it), then its button, `submit` or Continue (across the width on a phone); Enter answers too.
+ * While an answer is out (`pending`) it takes no second one.
  */
 export function PromptField({
 	prompt,
 	message,
 	placeholder,
 	submit,
+	pending,
 	onAnswer,
 }: {
 	readonly prompt: Exclude<Prompt, { readonly type: "select" }>;
 	readonly message: string;
 	readonly placeholder: string | undefined;
 	readonly submit?: string;
+	readonly pending: boolean;
 	readonly onAnswer: (prompt: PromptId, value: string) => void;
 }) {
 	const { t } = useMessages(messages);
@@ -387,7 +397,7 @@ export function PromptField({
 			className={styles.promptBody}
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (ready) onAnswer(prompt.prompt, value);
+				if (ready && !pending) onAnswer(prompt.prompt, value);
 			}}
 		>
 			<Text className={styles.promptMessage}>{message}</Text>
@@ -417,7 +427,7 @@ export function PromptField({
 			<Button
 				className={narrow ? styles.wide : undefined}
 				data-providers-submit
-				disabled={!ready}
+				disabled={!ready || pending}
 				hierarchy="secondary"
 				type="submit"
 			>
