@@ -10,7 +10,7 @@ import type { Contract, KindName, MessageData, TableItem, ThingId, ViewId, Works
 import { type Hold, type Target, useRegistry } from "@earendil-works/p4/v1/web";
 import { useCallback, useMemo } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
-import { useLocate } from "./lists-page.ts";
+import { type NotReady, useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
 import { locateOf } from "./path-rows.ts";
 import {
@@ -56,12 +56,12 @@ export type Shown =
 	| { readonly kind: "group"; readonly entry: GroupEntry };
 
 /**
- * Which view a target opens in: loading, denied (not present there; a thing the reader isn't let in on), a view, the
- * Settings face, or none (a person or group no view is registered for).
+ * Which view a target opens in: in a hold's words while it can't tell (loading; unavailable: not present there, a thing
+ * the reader isn't let in on; failed, its words), a view, the Settings face, or none (a person or group no view is
+ * registered for).
  */
 export type ViewPick =
-	| { readonly kind: "loading" }
-	| { readonly kind: "denied" }
+	| NotReady
 	| { readonly kind: "view"; readonly shown: Shown }
 	| { readonly kind: "settings" }
 	| { readonly kind: "none" };
@@ -85,10 +85,11 @@ export function useViewOrder(target: Target | undefined, options: ViewAsked): Vi
 function pickOf(facts: Facts, where: Where): ViewPick {
 	switch (facts.kind) {
 		case "loading":
-		case "denied":
+		case "unavailable":
+		case "failed":
 			return facts;
 		case "bare":
-			return facts.manages ? SETTINGS : DENIED;
+			return facts.manages ? SETTINGS : UNAVAILABLE;
 		case "workspace": {
 			const ordered = orderWorkspace(facts.facts, where);
 			return ordered.kind === "view"
@@ -114,7 +115,7 @@ function pickOf(facts: Facts, where: Where): ViewPick {
  * The view choices of `target` in `where` (Opens with's list): the views it offers, each once (a workspace: its kind's own, the all-workspace
  * views offered on its kind, those offered on every kind; a thing: its kind's, its interface's; a person or group:
  * theirs), then Settings for a workspace or a thing (a bare row's only choice, for one who manages it there: Move,
- * Hide or Share); `undefined` while loading or denied. One list per facts and place.
+ * Hide or Share); `undefined` while loading, unavailable or failed. One list per facts and place.
  */
 export function useViewChoices(target: Target | undefined, where: Where): readonly ViewChoice[] | undefined {
 	const facts = useFacts(target, undefined);
@@ -125,7 +126,8 @@ export function useViewChoices(target: Target | undefined, where: Where): readon
 function choicesOf(facts: Facts, where: Where): readonly ViewChoice[] | undefined {
 	switch (facts.kind) {
 		case "loading":
-		case "denied":
+		case "unavailable":
+		case "failed":
 			return undefined;
 		case "bare":
 			return facts.manages ? [SETTINGS] : undefined;
@@ -141,9 +143,8 @@ function choicesOf(facts: Facts, where: Where): readonly ViewChoice[] | undefine
 
 /** What the order picks from, gathered for a target. */
 type Facts =
-	| { readonly kind: "loading" }
-	| { readonly kind: "denied" }
-	/** A thing's bare row (not let in): its Settings face for one who manages it there (Move, Hide, Share), else denied. */
+	| NotReady
+	/** A thing's bare row (not let in): its Settings face for one who manages it there (Move, Hide, Share), else unavailable. */
 	| { readonly kind: "bare"; readonly manages: boolean }
 	| { readonly kind: "workspace"; readonly facts: WorkspaceFacts }
 	| { readonly kind: "thing"; readonly facts: ThingFacts }
@@ -164,7 +165,7 @@ const INFO = ["info"] as const;
 /** What it reads of a bare row's workspace: nothing, its hold's ticks alone. */
 const TICKS_ONLY = [] as const;
 
-const DENIED = { kind: "denied" } as const;
+const UNAVAILABLE = { kind: "unavailable", why: undefined } as const;
 
 const SETTINGS = { kind: "settings" } as const;
 
@@ -182,6 +183,8 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 	const ownHold = useWorkspace(owner?.kind === "workspace" ? owner.workspace : undefined, INFO);
 	const bareHold = useWorkspace(bare ? owner.workspace : undefined, TICKS_ONLY);
 	const held = (owner?.kind === "workspace" ? ownHold : bareHold).kind;
+	// The own workspace's hold, where it can't be had: what the order answers for it, word for word.
+	const refused = ownHold.kind === "unavailable" || ownHold.kind === "failed" ? ownHold : undefined;
 	const info = ownHold.kind === "ready" ? ownHold.held.data.info : undefined;
 	const workspacePages = useRegistry(WorkspacePages);
 	const wide = useRegistry(WorkspaceViews);
@@ -191,8 +194,16 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 	const groups = useRegistry(GroupViews);
 	const kind = owner?.kind;
 	return useMemo(
-		() => factsOf(kind, asked, located, held, info, { workspacePages, wide, thingPages, shared, persons, groups }),
-		[kind, asked, located, held, info, workspacePages, wide, thingPages, shared, persons, groups],
+		() =>
+			factsOf(kind, asked, located, held, refused, info, {
+				workspacePages,
+				wide,
+				thingPages,
+				shared,
+				persons,
+				groups,
+			}),
+		[kind, asked, located, held, refused, info, workspacePages, wide, thingPages, shared, persons, groups],
 	);
 }
 
@@ -212,6 +223,7 @@ function factsOf(
 	asked: string | undefined,
 	located: ReturnType<typeof useLocate>,
 	held: Hold<typeof Workspace>["kind"],
+	refused: NotReady | undefined,
 	info: WorkspaceInfo | undefined,
 	{ workspacePages, wide, thingPages, shared, persons, groups }: OrderRegistries,
 ): Facts {
@@ -219,7 +231,7 @@ function factsOf(
 		case undefined:
 			return LOADING;
 		case "workspace": {
-			if (held === "unavailable" || held === "failed") return DENIED;
+			if (refused !== undefined) return refused;
 			if (info === undefined || workspacePages === undefined || wide === undefined) return LOADING;
 			const own = ownViews(workspacePages.get(info.kind)?.value.views ?? [], wide.byId);
 			return {
@@ -237,7 +249,7 @@ function factsOf(
 		case "thing": {
 			if (located.kind !== "ready") return located;
 			const row = locatedThing(located);
-			if (row === undefined) return DENIED;
+			if (row === undefined) return UNAVAILABLE;
 			if (!row.letIn) {
 				if (held === "loading") return LOADING;
 				// A bare row is only a manager's (Move, Hide or Share on it there: the management listing).

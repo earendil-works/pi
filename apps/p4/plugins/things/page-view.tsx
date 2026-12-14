@@ -15,6 +15,7 @@
 import { Settings, useHostedRoute } from "@earendil-works/p4/v1/web";
 import { PageCurrent, type PageShown, usePageStep } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
+import { ErrorLine } from "./error-line.tsx";
 import { HostedShown } from "./hosted-view.tsx";
 import { NotAvailable, NoView } from "./not-available.tsx";
 
@@ -39,8 +40,10 @@ function Drawn({ page, current }: { readonly page: PageShown; readonly current: 
 		case "unknown":
 		case "nothing":
 			return null;
-		case "denied":
+		case "unavailable":
 			return <NotAvailable />;
+		case "failed":
+			return <ErrorLine text={page.error} />;
 		case "app":
 			return <App current={current} page={page} />;
 		case "target":

@@ -95,8 +95,10 @@ export const NOT_ASKED = {
 	under: "" as WorkspaceId,
 } as const;
 
-/** The thing row `answer` locates (`undefined`: denied, or a person, a group or the workspace itself). */
-export function locatedThing(answer: LocateAnswer | { readonly kind: "loading" }): ManagedRow | undefined {
+/** The thing row `answer` locates (`undefined`: not located, or a person, a group or the workspace itself). */
+export function locatedThing(
+	answer: LocateAnswer | { readonly kind: "loading" | "unavailable" | "failed" },
+): ManagedRow | undefined {
 	if (answer.kind !== "ready") return undefined;
 	return answer.placement === "here" || answer.placement === "above" || answer.placement === "hidden"
 		? answer.row

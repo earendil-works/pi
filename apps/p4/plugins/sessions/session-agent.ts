@@ -6,7 +6,7 @@
 
 import { idOf, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { type Held, type Hold, type Read, useErrorText, useThing, useThings } from "@earendil-works/p4/v1/web";
+import { type Held, type Hold, type Read, useThing, useThings } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { AgentKind } from "./contract.ts";
 
@@ -35,18 +35,13 @@ export function useSessionAgent<const R extends Read<AgentContract>>(
 	// Only the session's own: a row from above is no session's agent thing.
 	const own = nearest?.from === null ? idOf(AgentKind, nearest) : undefined;
 	const hold = useThing(AgentKind, session, own, read);
-	const errorText = useErrorText();
-	const failed = useMemo(
-		() => (listed.kind === "failed" ? ({ kind: "failed", error: errorText(listed.error) } as const) : undefined),
-		[listed, errorText],
-	);
 	switch (listed.kind) {
 		case "loading":
 			return hold;
-		case "denied":
+		case "unavailable":
 			return NO_AGENT;
 		case "failed":
-			return failed!;
+			return listed;
 		case "ready":
 			return own === undefined ? NO_AGENT : hold;
 	}

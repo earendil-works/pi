@@ -430,7 +430,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "a denied arrival shows Not available at its own address (in a browser)",
 		file: "src/things/page-view.ts",
-		find: 'return rows.kind === "denied" ? shown(DENIED) : WAIT;',
+		find: 'return rows.kind === "unavailable" || rows.kind === "failed" ? shown(rows) : WAIT;',
 		replace: "return WAIT;",
 		tests: ["test/app-links.test.ts"],
 		fails: "[data-things-not-available]",
@@ -648,9 +648,9 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "a whole list answers one object per value it tells (ERNDL-1732, in a browser)",
 		file: "src/things/lists-page.ts",
-		find: "\t\t\treturn wholeOf(\n",
+		find: "\treturn wholeOf((hold.held.data",
 		replace:
-			'\t\t\treturn ((list: { readonly rows: readonly unknown[] }) => ({ kind: "ready", rows: list.rows }))(\n',
+			'\treturn ((list: { readonly rows: readonly unknown[] }) => ({ kind: "ready", rows: list.rows }))((hold.held.data',
 		tests: [IDENTITY],
 		fails: "the hooks keep their identity while nothing changed",
 	},
@@ -1646,8 +1646,8 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "a denied arrival binds no app (in a browser)",
 		file: "src/things/page-view.ts",
-		find: '(page.kind === "denied" && last.kind === "app" && drawsAt(last, route));',
-		replace: '(page.kind === "denied" && last.kind === "app");',
+		find: '(page.kind === "unavailable" && last.kind === "app" && drawsAt(last, route));',
+		replace: '(page.kind === "unavailable" && last.kind === "app");',
 		tests: ["test/drawn-page.test.ts"],
 		fails: "no app bound while Not available shows",
 	},
@@ -1795,7 +1795,7 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "a make form is never blank: an overridden thing it can't read from the start gives the kind's first values",
 		file: "src/things/overridden-start.ts",
-		find: 'else if (start === undefined && source === "denied") setStart(first);',
+		find: 'else if (start === undefined && source === "unavailable") setStart(first);',
 		replace: "",
 		tests: ["plugins/tools/test/web.test.ts", "plugins/sessions/test/defaults-form.test.ts"],
 	},
@@ -6285,7 +6285,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1476: a path Locate rejects lets go of the address's own objects (in a browser)",
 		file: "src/things/page-view.ts",
-		find: 'const rejected = rows.kind === "denied" || (route.kind === "target" && rows.kind === "ready" && !real);',
+		find: 'const rejected =\n\t\trows.kind === "unavailable" ||\n\t\trows.kind === "failed" ||\n\t\t(route.kind === "target" && rows.kind === "ready" && !real);',
 		replace: "const rejected = false;",
 		tests: ["plugins/things/test/page-view.test.ts"],
 	},

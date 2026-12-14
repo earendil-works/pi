@@ -54,11 +54,11 @@ export function RadiusSetupCard() {
 const INFO = ["info"] as const;
 
 /** The card saying why a read it needs failed (`error`). */
-function Failed({ error }: { readonly error: unknown }) {
+function Failed({ error }: { readonly error: string }) {
 	const { t } = useMessages(messages);
 	return (
 		<StepCard step="failed" title={t("setupTitle")}>
-			<ErrorLine failure={error} />
+			<ErrorLine text={error} />
 		</StepCard>
 	);
 }
@@ -68,7 +68,7 @@ function InPi({ pi }: { readonly pi: WorkspaceId }) {
 	const listed = useThings(pi, { kind: RadiusAccount });
 	switch (listed.kind) {
 		case "loading":
-		case "denied":
+		case "unavailable":
 			return null;
 		case "failed":
 			return <Failed error={listed.error} />;

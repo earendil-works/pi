@@ -3971,9 +3971,10 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   `self.cache` tables, read synchronously), its rows told whole once and then as row diffs. One list object per question
   and caller, shared by every component and screen asking it: no screen id, no window, no `more`. Each list hook holds
   one list object of `/v1` (`ThingsList`, `ManagedThingsList`, `ShareList`, `PickerList`; their params
-  the filters as names, `""` for none) and answers a `WholeHold`: `{ kind: "loading" } | { kind: "denied" } | { kind:
-  "failed", error } | { kind: "ready", rows }` (`failed`: the host refused the hold itself, its params refused; the page
-  goes on). Filters take a kind or interface token (`{ kind: ModelProviderV2 }`); the hook sends the name. The page
+  the filters as names, `""` for none) and answers a `WholeHold`, in a hold's words: `{ kind: "loading" } | { kind:
+  "unavailable", why } | { kind: "failed", error } | { kind: "ready", rows }` (`unavailable`: not present there, for the
+  pickers no Share there; `failed`: the host refused the hold itself, its params refused, `error` in the reader's words;
+  the page goes on). Filters take a kind or interface token (`{ kind: ModelProviderV2 }`); the hook sends the name. The page
   sorts a whole list for display and filters it by words itself, with `compareNames` (the folded name, the row's own key
   breaking ties) and `matchesWords` (each folded word of the query starts a word of the name) from `/v1`, the same
   folding the server's searches use.
@@ -4084,8 +4085,9 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   whole path, and paging through lists to find where it sits is unbounded. Rule: `useLocate({ workspace, thing?,
   person?, group?, under? })` (at most one of `thing`, `person`, `group`) is a keyed, live read as the caller, never a
   list scan and never a worker start. It answers `{ kind: "ready", placement, path, row }` (`LocateAnswer`, tagged by
-  `placement`) or one identical `{ kind: "denied" }` for every case no list would show (not present, not let in on it
-  and no bare row for them, hidden from a non-holder, gone, not under `under`), so it is no existence oracle:
+  `placement`), or in a hold's words `{ kind: "unavailable" }` (`Locate`'s one identical denial) for every case no list
+  would show (not present, not let in on it and no bare row for them, hidden from a non-holder, gone, not under
+  `under`), so it is no existence oracle, and `{ kind: "failed", error }` where its hold itself failed:
   - `path`: the path rows of every workspace from Pi down to `workspace`, `PathRow` `{ workspace, kind, name, present
     }`, `present: false` for an inert ancestor (one the caller isn't present in), named all the same (workspace names on
     a reader's own paths, section 8); the caller is present at least at `workspace`, but for a thing they are let in on
@@ -4647,7 +4649,7 @@ by `PluginPath`, the folder path).
 | `PickerShell { trigger, title, align?, data?, children }` | the one frame of a picker a trigger opens (Where, the folder picker, where a session runs): a popover from the trigger on a wide viewport, a sheet titled `title` on a phone (its own history entry), the same choices (`children(close)`) in both; each opening starts afresh |
 | `ThingTitle { workspace, thing }`, `WorkspaceTitle { workspace }` | a thing's or a place's name in a host's header that titles its Settings face (`titled: "host"`): plain text in the header's type; pressed, where the reader may rename, a text field in place (Enter or leaving it saves, Escape cancels, a refusal under it), as the face's own title; at most `NAME_MAX` (200) characters, the wire's bound |
 | `TitleRow { lead?, mark?, name, title?, line?, actions?, gear?, end?, level, data? }` | the one title row of a screen in its content (a placed session frame's header, the chrome's row over a page no app draws): `lead` (first in the row), the title block (`mark`, the name or `title` in its place, "· Settings" muted after it while its Settings show, `line` beside it on a desktop, giving way before the title so the row stays one line, and under it on a phone), `actions`, the gear (`TitleGear`: pressed while its Settings show; pressed and inert where Settings are all there is), `end`; the title truncates first, every button keeps its size |
-| `ErrorLine { text?, failure? }` | the one failure line, under the control whose act failed: a refused call's words (`text`, as `useAction` gives it) or a list's failure (`failure`, through `useErrorText`), whole, wrapping, in the negative colour, announced as an alert; nothing for neither |
+| `ErrorLine { text? }` | the one failure line, under the control whose act failed: its words (`text`: a refused call's, as `useAction` gives them, or a hold's or a list's `error`, already in the reader's language), whole, wrapping, in the negative colour, announced as an alert; nothing without words |
 | `NotAvailable {}` | the neutral "Not available" state with its lock, naming nothing of the target (section 21, "Fewer ticks") |
 
 Every component that opens a sheet or dialog (`AddThing`, `Invite`, `ManageDialog`, confirms) opens it through

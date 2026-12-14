@@ -1,7 +1,7 @@
 // Where a thing opened in a session's area is seen from (`thing-place.ts`) on page stand-ins: from its own place
 // (`ThingPlace`) where the reader's `Locate` there gives a usable row; else from the session where a usable row lets
 // them in there (asked only then), a thing coming down from a place where they have no role (a guest of the session);
-// denied where neither does. A row hidden in the session is no usable one: what a Hide holder would get were it
+// unavailable where neither does. A row hidden in the session is no usable one: what a Hide holder would get were it
 // shown. The owner's case, hidden in the session and read at its home, needs the World: `session-things.test.ts`.
 
 import assert from "node:assert/strict";
@@ -131,11 +131,11 @@ describe("where a thing in a session's area is seen from", () => {
 	});
 
 	it("denies a thing neither the session nor its place lets the reader in on", async () => {
-		assert.equal(await placed(secret, new Map()), "denied");
+		assert.equal(await placed(secret, new Map()), "unavailable");
 	});
 
 	it("denies a thing hidden in the session whose place denies the reader, or names a place they aren't let in at", async () => {
-		assert.equal(await placed(shelved, new Map()), "denied", "its place denies");
-		assert.equal(await placed(shelved, new Map([[shelved, p3]])), "denied", "no usable row at its place");
+		assert.equal(await placed(shelved, new Map()), "unavailable", "its place denies");
+		assert.equal(await placed(shelved, new Map([[shelved, p3]])), "unavailable", "no usable row at its place");
 	});
 });

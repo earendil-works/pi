@@ -195,8 +195,7 @@ function Face({
 			)}
 			{/* The things' listing or the kinds' data refused: their words where the list would be. */}
 			<ErrorLine
-				failure={managed.kind === "failed" ? managed.error : undefined}
-				text={kindsView.kind === "failed" ? kindsView.error : undefined}
+				text={managed.kind === "failed" ? managed.error : kindsView.kind === "failed" ? kindsView.error : undefined}
 			/>
 			{pi && owner ? <ThisPi pi={workspace} /> : null}
 			{face.share ? <ShareRows workspace={workspace} /> : null}

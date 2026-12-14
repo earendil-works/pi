@@ -18,7 +18,7 @@ import {
 import { type Hold, type Read, useHeld, useRegistry } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo } from "react";
 import { answerCache } from "../api/v1/web/answer-cache.ts";
-import { LOADING, UNAVAILABLE } from "../api/v1/web/held.ts";
+import { LOADING } from "../api/v1/web/held.ts";
 import { type Advertised, advertisedKinds, INTERFACE_MISMATCH, INTERFACE_VERSION, pageBinding } from "./binding.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { IdOf } from "./kind.ts";
@@ -61,7 +61,7 @@ export function useThingAs<I extends ThingInterface, const R extends Read<I["con
 	useEffect(() => {
 		if (choice?.kind === "refused" && page !== undefined) reportOnce(page.value, Interface, choice.error);
 	}, [choice, page, Interface]);
-	if (located.kind === "denied") return UNAVAILABLE;
+	if (located.kind === "unavailable" || located.kind === "failed") return located;
 	if (choice?.kind === "refused") return refusedOf(choice.error, errorText);
 	if (choice === undefined) return LOADING;
 	// The bound version implements `Interface` exactly (its identity): its members are the interface's, by name.

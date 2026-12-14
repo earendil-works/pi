@@ -7,16 +7,15 @@
 import type { GroupId, PathRow, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Target } from "@earendil-works/p4/v1/web";
 import { answerCache } from "../api/v1/web/answer-cache.ts";
-import { useLocate } from "./lists-page.ts";
+import { type NotReady, useLocate } from "./lists-page.ts";
 import type { LocateAnswer } from "./locate.ts";
 
 /**
- * A target's path rows: loading, denied (no list would show it to this reader), or the rows from Pi down to its
- * workspace with `end`, the thing's, person's or group's own name (none for a workspace).
+ * A target's path rows, in a hold's words: loading, unavailable (no list would show it to this reader), failed, or the
+ * rows from Pi down to its workspace with `end`, the thing's, person's or group's own name (none for a workspace).
  */
 export type PathRows =
-	| { readonly kind: "loading" }
-	| { readonly kind: "denied" }
+	| NotReady
 	| { readonly kind: "ready"; readonly rows: readonly PathRow[]; readonly end: string | undefined };
 
 /** The path rows of `target` (none: nothing held, loading). */

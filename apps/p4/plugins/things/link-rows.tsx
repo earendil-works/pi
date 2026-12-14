@@ -69,7 +69,7 @@ export function LinkRows({
 		return (
 			<>
 				<RowHeading>{t("openLinks")}</RowHeading>
-				<ErrorLine failure={links.error} />
+				<ErrorLine text={links.error} />
 			</>
 		);
 	if (shown === undefined || shown.length === 0) return null;

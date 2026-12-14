@@ -39,7 +39,7 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
 					<SettingsIcon />
 				</IconButton>
 			</Stack>
-			{notebooks.kind === "denied" || notebooks.kind === "failed" ? (
+			{notebooks.kind === "unavailable" || notebooks.kind === "failed" ? (
 				<Text>{t("denied")}</Text>
 			) : notebooks.kind === "loading" ? (
 				<Text>{t("loading")}</Text>

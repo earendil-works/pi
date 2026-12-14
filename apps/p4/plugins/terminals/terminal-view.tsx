@@ -6,7 +6,7 @@
 
 import { Text } from "@earendil-works/elanor-react";
 import type { ConnectionState } from "@earendil-works/p4/v1";
-import { ErrorLine, type PlainAccess, useMessages } from "@earendil-works/p4/v1/web";
+import { ErrorLine, type PlainAccess, useErrorText, useMessages } from "@earendil-works/p4/v1/web";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { TerminalId } from "./contract.ts";
 import { KeyRow, NONE, useTouchScreen } from "./key-row.tsx";
@@ -31,6 +31,7 @@ export type TerminalViewProps = {
 /** One terminal, live (see the file's head). */
 export const TerminalView = memo(function TerminalView({ terminals, terminal, run, onState }: TerminalViewProps) {
 	const { t } = useMessages(messages);
+	const errorText = useErrorText();
 	const touch = useTouchScreen();
 	const area = useRef<HTMLDivElement>(null);
 	const content = useRef<HTMLDivElement>(null);
@@ -109,7 +110,7 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 					spellCheck={false}
 				/>
 			</div>
-			<ErrorLine failure={failure?.error} />
+			<ErrorLine text={failure === undefined ? undefined : errorText(failure.error)} />
 			{pasteNote === undefined ? null : (
 				<Text className={styles.line} data-terminal-paste-note="" role="status">
 					{pasteNote}

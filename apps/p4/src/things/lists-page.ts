@@ -2,8 +2,8 @@
 // registered Selection (one generic hook, `SelectionList`), `useLocate`, and `useTargetNames` (workspaces and things by
 // id, a chunk of ids per object). A workspace's children are its hold's
 // (`useWorkspace(id).ref.children`). Each holds its object through `useHeld` (the page's one reference per params) and
-// answers loading, failed (the hold itself refused), denied (not present there; for the pickers, no Share there), or
-// ready with its rows: a whole list (`WholeHold`: things, the management listing, people, the people and groups
+// answers in the hold's words: loading, unavailable (not present there; for the pickers, no Share there), failed (the
+// hold itself refused, its words), or ready with its rows: a whole list (`WholeHold`: things, the management listing, people, the people and groups
 // picker) with every row, one object for every component and screen asking it; a
 // paged one (`PagedHold`: the agents picker's read-now pages; a Selection and the archive list, one object per screen,
 // `useScreenId` or the `screen` a page-wide caller names) with the rows loaded so far, whether more follow and `more`
@@ -14,12 +14,12 @@
 import {
 	BACKGROUND_CONTEXT,
 	type Context,
+	type Contract,
 	type GroupId,
 	type KindName,
 	type ParamsOf,
 	type PersonId,
 	type Reference,
-	reportError,
 	type SelectionRowKey,
 	type ThingId,
 	type WorkspaceId,
@@ -61,15 +61,18 @@ import { Locate, type LocateAnswer, NOT_ASKED } from "./locate.ts";
 import type { Selection, SelectionRow } from "./selection-spec.ts";
 import { type ChunkState, type Chunks, NO_CHUNKS, nextChunks, releasedChunks } from "./target-chunks.ts";
 import { TargetNames, type TargetThing, type TargetWorkspace } from "./target-names.ts";
+import { useErrorText } from "./texts.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
-/** A whole list as a hook answers it: loading, denied, failed (the host refused the hold), or ready with every row. */
-export type WholeHold<R> =
-	| { readonly kind: "loading" }
-	| { readonly kind: "denied" }
-	/** The host refused to hold the list (its params refused): `error` says why; the page goes on. */
-	| { readonly kind: "failed"; readonly error: unknown }
-	| { readonly kind: "ready"; readonly rows: readonly R[] };
+/**
+ * A whole list as a hook answers it, in a hold's words: loading, unavailable (`why`, the host's words where it gave
+ * some), failed (`error`, in the reader's words: the host refused the hold, its params refused), or ready with every
+ * row.
+ */
+export type WholeHold<R> = NotReady | { readonly kind: "ready"; readonly rows: readonly R[] };
+
+/** What a list or a lookup answers before it is ready: a hold's own non-ready states, word for word. */
+export type NotReady = Exclude<Hold<Contract>, { readonly kind: "ready" }>;
 
 /**
  * A paged list as a hook answers it: a whole list's states, but ready with its rows so far, whether more follow, and
@@ -232,8 +235,8 @@ export function useSelection<K extends SelectionRowKey>(
 
 /**
  * Where one target sits, by id (`Locate`): `thing`, `person` or `group` (at most one) as seen from `workspace`, or the
- * workspace itself; under `under` when it is given. Loading, or the answer: one `denied` for every case no list would
- * show. No target: nothing held, loading (for a component that locates only some of what it shows).
+ * workspace itself; under `under` when it is given. In a hold's words: loading, unavailable (one answer, naming nothing,
+ * for every case no list would show), failed (the hold refused, its words), or where it sits. No target: nothing held, loading (for a component that locates only some of what it shows).
  */
 export function useLocate(
 	target:
@@ -245,7 +248,7 @@ export function useLocate(
 				readonly under?: WorkspaceId;
 		  }
 		| undefined,
-): { readonly kind: "loading" } | LocateAnswer {
+): NotReady | Extract<LocateAnswer, { readonly kind: "ready" }> {
 	const params =
 		target === undefined
 			? undefined
@@ -257,16 +260,10 @@ export function useLocate(
 					under: target.under ?? NOT_ASKED.under,
 				};
 	const hold = useHeld(Locate, params, LOCATED);
-	switch (hold.kind) {
-		case "loading":
-			return LOADING;
-		// A refusal of the hold (reported) is no answer either: as denied.
-		case "unavailable":
-		case "failed":
-			return DENIED;
-		case "ready":
-			return hold.held.data.located;
-	}
+	if (hold.kind !== "ready") return hold;
+	const { located } = hold.held.data;
+	// `Locate`'s one denial for every case no list would show: unavailable, naming nothing.
+	return located.kind === "denied" ? UNAVAILABLE : located;
 }
 
 /**
@@ -455,7 +452,7 @@ export function useView({ screen }: ListScreen): string {
 
 const LOADING = { kind: "loading" } as const;
 
-const DENIED = { kind: "denied" } as const;
+const UNAVAILABLE = { kind: "unavailable", why: undefined } as const;
 
 /** Every list object's hold reads its rows: the first answer carries them (one round trip, not hold then follow). */
 const LIST = ["list"] as const;
@@ -479,19 +476,9 @@ type WholeContract =
 function useWhole<R, C extends WholeContract = WholeContract>(Type: C, params: ParamsOf<C>): WholeHold<R> {
 	// Every whole list object has its `list` (`lists.ts`), which TypeScript can't see of the union's generic member.
 	const hold = useHeld(Type, params, LIST as unknown as Read<C>);
-	switch (hold.kind) {
-		case "loading":
-			return LOADING;
-		case "unavailable":
-			return DENIED;
-		case "failed":
-			return failedOf(hold);
-		case "ready":
-			// Each caller names `Type`'s own row as `R` (`lists.ts`); the union of the list objects can't carry which.
-			return wholeOf(
-				(hold.held.data as { readonly list: { readonly rows: readonly unknown[] } }).list,
-			) as WholeHold<R>;
-	}
+	if (hold.kind !== "ready") return hold;
+	// Each caller names `Type`'s own row as `R` (`lists.ts`); the union of the list objects can't carry which.
+	return wholeOf((hold.held.data as { readonly list: { readonly rows: readonly unknown[] } }).list) as WholeHold<R>;
 }
 
 /** A list object's read set, as code over any list object takes it. */
@@ -505,9 +492,12 @@ const wholeOf = answerCache(
 	}),
 );
 
-/** A refusal (a hold's, a `more`'s) as a list answers it: one answer per refusal. */
+/** A refused call (a `more`, an agents page) as a list answers it, in the reader's words: one answer per refusal and language. */
 const failedOf = answerCache(
-	(refusal: { readonly error: unknown }) => ({ kind: "failed", error: refusal.error }) as const,
+	(refusal: { readonly error: unknown }, errorText: (error: unknown) => string): NotReady => ({
+		kind: "failed",
+		error: errorText(refusal.error),
+	}),
 );
 
 /** A paged list's value as its hold's `list` member tells it. */
@@ -529,15 +519,15 @@ function usePagedHold<R>(
 	const list = held?.data.list as PagedValue | undefined;
 	const empty = list !== undefined && list.rows.length === 0 && list.moreAfter;
 	const [refused, setRefused] = useState<{ readonly list: PagedValue; readonly error: unknown } | undefined>();
+	const errorText = useErrorText();
 	useEffect(() => {
 		if (more === undefined || list === undefined || !empty) return;
 		// Never cancelled: a page asked is the list's next whatever the page does meanwhile; its value is told.
 		more(BACKGROUND_CONTEXT).catch((error: unknown) => setRefused({ list, error }));
 	}, [more, list, empty]);
-	if (hold.kind === "failed") return failedOf(hold);
-	if (hold.kind === "unavailable") return DENIED;
+	if (hold.kind !== "ready") return hold;
 	if (more === undefined || list === undefined) return LOADING;
-	if (refused?.list === list) return failedOf(refused);
+	if (refused?.list === list) return failedOf(refused, errorText);
 	if (empty) return LOADING;
 	// Each caller names `Type`'s own row as `R` (`lists.ts`); the union of the list objects can't carry which.
 	return pagedOf(list, more) as PagedHold<R>;
@@ -555,14 +545,18 @@ const pagedOf = answerCache(
 
 /**
  * The agents' pages read so far for one query, by the picker reference whose `agents` read them: their rows (each key
- * once) and where the next page reads on.
+ * once) and where the next page reads on; or the refusal of that query's first page.
  */
-type AgentPages = {
-	readonly agents: AgentsOf;
-	readonly query: string;
-	readonly rows: readonly PickerRow[];
-	readonly next: AgentsAfter | null;
-};
+type AgentPages =
+	| {
+			readonly kind: "pages";
+			readonly agents: AgentsOf;
+			readonly query: string;
+			readonly rows: readonly PickerRow[];
+			readonly next: AgentsAfter | null;
+	  }
+	/** The query's first page refused: the picker answers `failed` until a query's first page is in. */
+	| { readonly kind: "refused"; readonly agents: AgentsOf; readonly query: string; readonly error: unknown };
 
 /** The picker's `agents`, as a hold's `plain` has it. */
 type AgentsOf = Reference<typeof AgentsPicker>["agents"];
@@ -582,16 +576,18 @@ function useAgentPages(hold: Hold<typeof AgentsPicker>, query: string): PagedHol
 		const abort = new AbortController();
 		agents({ query }, withAbortSignal(abort.signal, BACKGROUND_CONTEXT)).then(
 			(page) => {
-				if (!abort.signal.aborted) setPages({ agents, query, rows: page.rows, next: page.next });
+				if (!abort.signal.aborted) setPages({ kind: "pages", agents, query, rows: page.rows, next: page.next });
 			},
 			(error: unknown) => {
-				if (!abort.signal.aborted) reportError("things: the agents' page failed", error, BACKGROUND_CONTEXT);
+				if (!abort.signal.aborted) setPages({ kind: "refused", agents, query, error });
 			},
 		);
 		return () => abort.abort();
 	}, [agents, current, query]);
+	const errorText = useErrorText();
 	const ready = useMemo((): PagedHold<PickerRow> | undefined => {
 		if (agents === undefined || pages?.agents !== agents) return undefined;
+		if (pages.kind === "refused") return failedOf(pages, errorText);
 		return {
 			kind: "ready",
 			rows: pages.rows,
@@ -605,9 +601,8 @@ function useAgentPages(hold: Hold<typeof AgentsPicker>, query: string): PagedHol
 				return null;
 			},
 		};
-	}, [agents, pages]);
-	if (hold.kind === "failed") return failedOf(hold);
-	if (hold.kind === "unavailable") return DENIED;
+	}, [agents, pages, errorText]);
+	if (hold.kind !== "ready") return hold;
 	return ready ?? LOADING;
 }
 

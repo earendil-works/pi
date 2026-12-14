@@ -371,7 +371,7 @@ describe("page stand-ins: lists", () => {
 			);
 		}
 		page.render(<Located />);
-		await page.screen.findByText("Root > webshop > Deploy fix; above denied");
+		await page.screen.findByText("Root > webshop > Deploy fix; above unavailable");
 		assert.deepEqual(page.errors, []);
 	});
 });

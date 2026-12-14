@@ -19,8 +19,8 @@ import {
 	useMessages,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
-import { memo, type ReactNode, useMemo, useState } from "react";
 import { useAgentsPicker, usePicker } from "@earendil-works/p4/v1/web/kit";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { useDebounced } from "./debounced.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
@@ -161,7 +161,7 @@ function Rows({
 }) {
 	const { t } = useMessages(page);
 	const action = useAction();
-	if (hold.kind === "failed") return <ErrorLine failure={hold.error} />;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind !== "ready") return null;
 	if (hold.rows.length === 0) return <RowNote data={{ "data-things-picker-none": "" }}>{t("noneFoundHere")}</RowNote>;
 	return (

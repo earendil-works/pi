@@ -21,8 +21,11 @@ export type ReadOf<K extends AnyKind> = Access<K["contract"], "read" & TickName<
 export type OverriddenStart<T> = {
 	/** The form's start: the first value read, or the kind's first values; `undefined` while it loads. */
 	readonly start: T | undefined;
-	/** How the hold of the thing stands now (a page test reads it): loading, ready, or denied. */
-	readonly source: "loading" | "ready" | "denied";
+	/**
+	 * How the hold of the thing stands now (a page test reads it): loading, ready, or unavailable (no Read, gone, or its
+	 * hold failed: the form starts from the kind's first values).
+	 */
+	readonly source: "loading" | "ready" | "unavailable";
 };
 
 /**
@@ -43,8 +46,8 @@ export function useOverriddenStart<K extends AnyKind, T>(
 	const can = hold.kind === "ready" ? (hold.held.can as Partial<Record<"read", ReadOf<K>>>) : undefined;
 	const value = useValue(can?.read);
 	const [start, setStart] = useState<T>();
-	const source = hold.kind === "unavailable" || hold.kind === "failed" ? "denied" : hold.kind;
+	const source = hold.kind === "failed" ? "unavailable" : hold.kind;
 	if (start === undefined && value !== undefined) setStart(value);
-	else if (start === undefined && source === "denied") setStart(first);
+	else if (start === undefined && source === "unavailable") setStart(first);
 	return useMemo(() => ({ start, source }), [start, source]);
 }

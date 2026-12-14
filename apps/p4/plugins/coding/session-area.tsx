@@ -13,6 +13,7 @@ import type { SessionId, ThingId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import {
 	ChatBubbleIcon,
+	ErrorLine,
 	HostedView,
 	NotAvailable,
 	type OnPiece,
@@ -144,13 +145,17 @@ function ThingName({
 	const place = useThingPlace(session, thing);
 	const rows = usePathRows(place.kind === "ready" ? { kind: "thing", workspace: place.workspace, thing } : undefined);
 	const name =
-		place.kind === "denied"
+		place.kind === "unavailable"
 			? t("notAvailable")
-			: rows.kind === "ready"
-				? (rows.end ?? rows.rows.at(-1)?.name)
-				: rows.kind === "denied"
-					? t("notAvailable")
-					: undefined;
+			: place.kind === "failed"
+				? place.error
+				: rows.kind === "ready"
+					? (rows.end ?? rows.rows.at(-1)?.name)
+					: rows.kind === "unavailable"
+						? t("notAvailable")
+						: rows.kind === "failed"
+							? rows.error
+							: undefined;
 	useEffect(() => onName(pane, name), [pane, name, onName]);
 	useEffect(() => () => onName(pane, undefined), [pane, onName]);
 	return null;
@@ -211,7 +216,8 @@ function ThingContent({
 }) {
 	const place = useThingPlace(session, thing);
 	if (place.kind === "loading") return <Skeleton data-coding-view-loading="" />;
-	if (place.kind === "denied") return <NotAvailable />;
+	if (place.kind === "unavailable") return <NotAvailable />;
+	if (place.kind === "failed") return <ErrorLine text={place.error} />;
 	return <PlacedThing onPiece={onPiece} piece={piece} target={{ kind: "thing", workspace: place.workspace, thing }} />;
 }
 

@@ -44,8 +44,8 @@ import {
 	useNames,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { useMemo, useState } from "react";
 import { useDialog } from "@earendil-works/p4/v1/web/kit";
+import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { Invite } from "./invite-dialog.tsx";
 import { LinkRows } from "./link-rows.tsx";
@@ -273,7 +273,7 @@ function MemberSheet({
 	const action = useAction();
 	const person = joined.row.person;
 	const located = useLocate({ workspace, person });
-	const opens = located.kind !== "denied";
+	const opens = located.kind !== "unavailable" && located.kind !== "failed";
 	// Nothing to offer: one line says where their page opens, in place of an empty list.
 	const note =
 		onRemove !== undefined

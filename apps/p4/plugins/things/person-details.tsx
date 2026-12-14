@@ -26,6 +26,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useAllPeople } from "@earendil-works/p4/v1/web/kit";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { createContext, memo, type ReactNode, useContext, useMemo } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
@@ -159,7 +160,7 @@ function Managed({ id, groups }: { readonly id: PersonId; readonly groups: React
 	return (
 		<>
 			{/* Their row or their sign-ins refused: why, where the roles and acts would be. */}
-			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			<ErrorLine text={signIns.kind === "failed" ? signIns.error : undefined} />
 			{row === undefined ? null : (
 				<div data-things-person-manage={id}>

@@ -16,7 +16,6 @@ import {
 	HereRows,
 	RowList,
 	SheetFrame,
-	useErrorText,
 	useLinks,
 	useManagedThings,
 	useMessages,
@@ -37,7 +36,7 @@ import { messages } from "./messages.ts";
  */
 export type SessionThingRows =
 	| { readonly kind: "ready"; readonly rows: readonly ManagedRow[] }
-	| { readonly kind: "failed"; readonly error: unknown };
+	| { readonly kind: "failed"; readonly error: string };
 
 /** What lives in a session: its management listing's things from there, none from above. */
 const HERE = { from: "here" } as const;
@@ -51,7 +50,7 @@ export function useSessionThings(session: SessionId): SessionThingRows {
 	return useMemo(() => {
 		switch (managed.kind) {
 			case "loading":
-			case "denied":
+			case "unavailable":
 				return NONE;
 			case "failed":
 				return managed;
@@ -66,7 +65,6 @@ export function useSessionThings(session: SessionId): SessionThingRows {
  */
 export function SessionThings({ session, things }: { readonly session: SessionId; readonly things: SessionThingRows }) {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
 	// A session's id is its workspace's.
 	const workspace = session as string as WorkspaceId;
 	const narrow = useNarrowViewport();
@@ -97,7 +95,7 @@ export function SessionThings({ session, things }: { readonly session: SessionId
 				</RowList>
 			</ViewHostProvider>
 		) : (
-			<ErrorLine text={`${t("thingsFailed")} ${errorText(things.error)}`} />
+			<ErrorLine text={`${t("thingsFailed")} ${things.error}`} />
 		);
 	const inSheet = narrow || sheet.isOpen(SHEET);
 	const trigger = (

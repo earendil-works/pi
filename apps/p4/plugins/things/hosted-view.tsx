@@ -12,6 +12,7 @@ import type { OnPiece, Target } from "@earendil-works/p4/v1/web";
 // Through `/v1/web`, not by path: the page's one context, which the top bar's slot reads.
 import { useHostedRoute, useViewOrder } from "@earendil-works/p4/v1/web";
 import { type HostedViewProps, InHostedView, type Shown, targetKey } from "@earendil-works/p4/v1/web/kit";
+import { ErrorLine } from "./error-line.tsx";
 import { NotAvailable, NoView } from "./not-available.tsx";
 
 /** A registered view of `target`, hosted with its piece (see the file's head), marked as hosted. */
@@ -29,13 +30,17 @@ function Hosted({ target, view, piece, onPiece }: HostedViewProps) {
 	if (asked.kind === "view" && asked.shown.entry.id === view) {
 		return <HostedShown target={target} shown={asked.shown} piece={piece} onPiece={onPiece} />;
 	}
-	return <Picked pick={asked.kind === "view" ? "denied" : asked.kind} />;
-}
-
-/** What shows when no view of the asked id is offered: nothing while loading, else the neutral states. */
-function Picked({ pick }: { readonly pick: "loading" | "denied" | "settings" | "none" }) {
-	if (pick === "loading") return null;
-	return pick === "none" ? <NoView /> : <NotAvailable />;
+	// No view of the asked id offered: nothing while loading, the failure's words, else the neutral states.
+	switch (asked.kind) {
+		case "loading":
+			return null;
+		case "failed":
+			return <ErrorLine text={asked.error} />;
+		case "none":
+			return <NoView />;
+		default:
+			return <NotAvailable />;
+	}
 }
 
 /** The view `shown` of `target`, with its route over `piece`. */

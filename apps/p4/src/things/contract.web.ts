@@ -413,12 +413,12 @@ export const PersonDetails = thingsWeb.component<{ readonly person: PersonId }>(
 export const PersonName = thingsWeb.component<{ readonly person: PersonId }>("person-name");
 
 /**
- * The one failure line of the page, under the control whose act failed: what a refused call says (`text`, as
- * `useAction` gives it, the server's words in the reader's language) or what a refused list's failure says
- * (`failure`, rendered with `useErrorText`); its words whole, wrapping where its place is narrow, in the negative
- * colour, announced as an alert, marked for the tests (`data-error-line`); nothing while there is neither.
+ * The one failure line of the page, under the control whose act failed: its `text`, what a refused call says (as
+ * `useAction` gives it) or a hold's or a list's failure (its `error`), the words in the reader's language; whole,
+ * wrapping where its place is narrow, in the negative colour, announced as an alert, marked for the tests
+ * (`data-error-line`); nothing without words.
  */
-export const ErrorLine = thingsWeb.component<{ readonly text?: string; readonly failure?: unknown }>("error-line");
+export const ErrorLine = thingsWeb.component<{ readonly text?: string }>("error-line");
 
 /**
  * "Not available": what a host shows for a target or view this reader may not open, or that is gone (target §21,

@@ -334,7 +334,7 @@ describe("the page's view host and the page's readers", { skip: BROWSER_SKIP }, 
 				await page.browser.wait(`document.documentElement.dataset.pageReader === "app"`);
 				await opening(page, secret);
 				await page.browser.wait(NOT_AVAILABLE);
-				await page.browser.wait(`document.documentElement.dataset.pageReader === "denied"`);
+				await page.browser.wait(`document.documentElement.dataset.pageReader === "unavailable"`);
 				await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 				await page.browser.wait(`document.documentElement.dataset.pageReader === "app"`);
 				await page.browser.evaluate(`window.dispatchEvent(new Event("page-reader.hide"))`);

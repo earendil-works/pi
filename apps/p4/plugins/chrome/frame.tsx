@@ -27,9 +27,9 @@ import {
 	usePageView,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
+import { PageHolds, type PageShown, useDrawnPage, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { ThingTitleScope, useThingTitleScope } from "@earendil-works/p4/v1/web/things";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { PageHolds, type PageShown, useDrawnPage, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { AppSwitcherPart } from "./app-switcher.tsx";
 import { ChromeChoice } from "./contract.web.ts";
 import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
@@ -177,7 +177,8 @@ function shownView(page: PageShown): string | undefined {
 		case "me":
 		case "unknown":
 		case "loading":
-		case "denied":
+		case "unavailable":
+		case "failed":
 		case "nothing":
 			return undefined;
 	}

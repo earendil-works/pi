@@ -42,7 +42,6 @@ import {
 	useNarrowViewport,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
 	type Move,
 	type MoveDialogProps,
@@ -51,6 +50,7 @@ import {
 	useDialog,
 	useMove,
 } from "@earendil-works/p4/v1/web/kit";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import own from "./move-dialog.module.css";

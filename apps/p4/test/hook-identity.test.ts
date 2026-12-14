@@ -162,7 +162,7 @@ describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 			w,
 			`/w/${w.team}`,
 			{ w: w.secret, t: bell, b },
-			{ useWorkspace: "unavailable", useThings: "denied", useThing: "unavailable", useMe: "person" },
+			{ useWorkspace: "unavailable", useThings: "unavailable", useThing: "unavailable", useMe: "person" },
 		);
 		assertSame(counts);
 	});

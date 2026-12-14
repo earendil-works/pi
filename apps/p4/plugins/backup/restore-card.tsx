@@ -65,7 +65,7 @@ export function RestoreCard() {
 }
 
 /** The card saying why a read it needs failed (`error`). */
-function Failed({ error }: { readonly error: unknown }) {
+function Failed({ error }: { readonly error: string }) {
 	const { t } = useMessages(messages);
 	return (
 		<Card data-backup-restore="">
@@ -73,7 +73,7 @@ function Failed({ error }: { readonly error: unknown }) {
 				<Heading level={2} size={4}>
 					{t("restoreTitle")}
 				</Heading>
-				<ErrorLine failure={error} />
+				<ErrorLine text={error} />
 			</Stack>
 		</Card>
 	);
@@ -92,7 +92,7 @@ function RestoreIn({ pi }: { readonly pi: WorkspaceId }) {
 	const listed = useThings(pi, { kind: BackupKind });
 	switch (listed.kind) {
 		case "loading":
-		case "denied":
+		case "unavailable":
 			return null;
 		case "failed":
 			return <Failed error={listed.error} />;

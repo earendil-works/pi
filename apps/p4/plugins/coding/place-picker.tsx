@@ -152,8 +152,8 @@ function PlaceList({
 	const iconOf = useKindIcon();
 	const [query, setQuery] = useState("");
 	if (places.kind === "loading") return null;
-	if (places.kind === "denied") return <NotAvailable />;
-	if (places.kind === "failed") return <ErrorLine failure={places.error} />;
+	if (places.kind === "unavailable") return <NotAvailable />;
+	if (places.kind === "failed") return <ErrorLine text={places.error} />;
 	const shown = places.rows.filter((place) => matchesWords(place.text, query));
 	return (
 		<Stack gap="small">

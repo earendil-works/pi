@@ -108,9 +108,9 @@ describe("what the page still draws", () => {
 	});
 
 	it("keeps an app page while the address it was drawn at turns unreadable in place, not at another address", () => {
-		const unreadable: PageShown = { kind: "denied" };
+		const unreadable: PageShown = { kind: "unavailable", why: undefined };
 		assert.equal(drawnPage(unreadable, last, routeOf(lab), apps), last);
-		assert.equal(drawnPage(unreadable, last, ELSEWHERE, apps), unreadable, "another address: denied");
+		assert.equal(drawnPage(unreadable, last, ELSEWHERE, apps), unreadable, "another address: unavailable");
 		const arrival: Route = {
 			kind: "at",
 			target: { kind: "workspace", workspace: ids.workspace("lab") },

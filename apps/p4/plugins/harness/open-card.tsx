@@ -14,9 +14,10 @@
 // a thing coming down to it).
 
 import { Button, ButtonLink, FileCard } from "@earendil-works/elanor-react";
-import type { JsonValue, KindName, LocateAnswer, ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { JsonValue, KindName, ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ThingPlace } from "@earendil-works/p4/v1";
 import {
+	ErrorLine,
 	locatedThing,
 	useHeld,
 	useKindIcon,
@@ -81,8 +82,10 @@ function Located({
 	switch (seen.kind) {
 		case "loading":
 			return null;
-		case "denied":
+		case "unavailable":
 			return <NotAvailable />;
+		case "failed":
+			return <ErrorLine text={seen.error} />;
 		case "ready":
 			return (
 				<Line
@@ -96,12 +99,13 @@ function Located({
 }
 
 /** The answer of a `Locate` (`useLocate`'s). */
-type Located = { readonly kind: "loading" } | LocateAnswer;
+type Located = ReturnType<typeof useLocate>;
 
-/** Where the reader sees the thing from, and its row there. */
+/** Where the reader sees the thing from, and its row there; or why not (unavailable, or its `Locate` failed). */
 type Seen =
 	| { readonly kind: "loading" }
-	| { readonly kind: "denied" }
+	| { readonly kind: "unavailable" }
+	| { readonly kind: "failed"; readonly error: string }
 	| { readonly kind: "ready"; readonly workspace: WorkspaceId; readonly row: ManagedRow };
 
 /**
@@ -122,13 +126,14 @@ function seenFrom(
 		if (usable(homeRow)) return { kind: "ready", workspace: home, row: homeRow };
 	}
 	if (fromSession.kind === "loading") return LOADING;
+	if (fromSession.kind === "failed") return fromSession;
 	const sessionRow = locatedThing(fromSession);
-	return usable(sessionRow) ? { kind: "ready", workspace: session, row: sessionRow } : DENIED;
+	return usable(sessionRow) ? { kind: "ready", workspace: session, row: sessionRow } : UNAVAILABLE;
 }
 
 const LOADING: Seen = { kind: "loading" };
 
-const DENIED: Seen = { kind: "denied" };
+const UNAVAILABLE: Seen = { kind: "unavailable" };
 
 /**
  * Whether `row` lets the reader open the thing where it was located: they are let in on it there and it isn't hidden

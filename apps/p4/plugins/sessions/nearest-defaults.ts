@@ -5,7 +5,7 @@
 // the coding app's project screen finds its folder.
 
 import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
-import { useErrorText, useThing, useThings } from "@earendil-works/p4/v1/web";
+import { useThing, useThings } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { type SessionDefaults, SessionDefaultsKind } from "./contract.ts";
 
@@ -35,7 +35,6 @@ export function useNearestDefaults(workspace: WorkspaceId): NearestDefaults {
 		row === undefined ? undefined : idOf(SessionDefaultsKind, row),
 		DEFAULTS,
 	);
-	const errorText = useErrorText();
 	const defaults = hold.kind === "ready" ? hold.held.data.defaults : undefined;
 	const waiting = hold.kind === "ready" ? undefined : hold;
 	// The list's state but ready: a ready list's change of other rows changes no answer.
@@ -44,11 +43,11 @@ export function useNearestDefaults(workspace: WorkspaceId): NearestDefaults {
 		switch (listing?.kind) {
 			case "loading":
 				return LOADING;
-			// The place's list refused: none the reader may read.
-			case "denied":
+			// The place's list unavailable: none the reader may read.
+			case "unavailable":
 				return NONE;
 			case "failed":
-				return { kind: "failed", error: errorText(listing.error) };
+				return listing;
 		}
 		if (row === undefined) return NONE;
 		if (waiting === undefined) return { kind: "ready", defaults };
@@ -61,5 +60,5 @@ export function useNearestDefaults(workspace: WorkspaceId): NearestDefaults {
 			case "unavailable":
 				return NONE;
 		}
-	}, [listing, row, waiting, defaults, errorText]);
+	}, [listing, row, waiting, defaults]);
 }

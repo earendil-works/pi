@@ -30,7 +30,6 @@ import {
 	UnarchiveIcon,
 	useAction,
 	useArchived,
-	useErrorText,
 	useMessages,
 	useNames,
 	useNarrowViewport,
@@ -87,8 +86,8 @@ function ArchivedRows({ root }: { readonly root: WorkspaceId }) {
 	const action = useAction();
 	const archived = useArchived(root, APP_SCREEN);
 	if (archived.kind === "loading") return null;
-	if (archived.kind === "denied") return <Text className={styles.quiet}>{t("notAvailable")}</Text>;
-	if (archived.kind === "failed") return <ErrorLine failure={archived.error} />;
+	if (archived.kind === "unavailable") return <Text className={styles.quiet}>{t("notAvailable")}</Text>;
+	if (archived.kind === "failed") return <ErrorLine text={archived.error} />;
 	if (archived.rows.length === 0) return <Text className={styles.quiet}>{t("nothingArchived")}</Text>;
 	return (
 		<SideNavigation.Root data-coding-archived={root}>
@@ -354,7 +353,6 @@ function Below({
  */
 function ThingRows({ things, model }: { readonly things: LevelThings; readonly model: RailModel }) {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
 	if (things.kind === "loading")
 		return (
 			<SideNavigation.Item>
@@ -364,7 +362,7 @@ function ThingRows({ things, model }: { readonly things: LevelThings; readonly m
 	if (things.kind === "failed")
 		return (
 			<SideNavigation.Item>
-				<ErrorLine text={`${t("thingsFailed")} ${errorText(things.error)}`} />
+				<ErrorLine text={`${t("thingsFailed")} ${things.error}`} />
 			</SideNavigation.Item>
 		);
 	return (

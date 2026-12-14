@@ -86,7 +86,8 @@ function defaultOf(target: Target, pick: ViewPick): Destination | typeof LOADING
 			return { kind: "view", view: pick.shown.entry.id };
 		case "settings":
 			return target.kind === "workspace" || target.kind === "thing" ? SETTINGS : undefined;
-		case "denied":
+		case "unavailable":
+		case "failed":
 		case "none":
 			return undefined;
 	}

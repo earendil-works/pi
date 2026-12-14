@@ -69,7 +69,7 @@ function AllPeopleSheet({ onClose }: { readonly onClose: () => void }) {
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allPeople")}>
 			<RowNote>{t("allPeopleLine")}</RowNote>
-			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			<ErrorLine text={signIns.kind === "failed" ? signIns.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noPeopleYet")}</RowNote> : null}
 			<RowList data={{ "data-things-all-people": "" }}>
@@ -242,7 +242,7 @@ function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly on
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allGroups")}>
 			<RowNote>{t("allGroupsLine")}</RowNote>
-			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noGroupsYet")}</RowNote> : null}
 			<RowList data={{ "data-things-all-groups": "" }}>
 				{rows?.map((row) => (
@@ -292,7 +292,7 @@ function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allLinks")}>
 			<RowNote>{t("allLinksLine")}</RowNote>
-			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noLinksYet")}</RowNote> : null}
 			{places.map(({ place, workspace, links }) => (
 				<div data-things-all-links-place={workspace} key={workspace}>

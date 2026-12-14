@@ -14,8 +14,8 @@ export type SessionWhere =
 	| { readonly kind: "loading" }
 	| { readonly kind: "somewhere"; readonly location: Location }
 	| { readonly kind: "nowhere" }
-	/** `failure`: the list's or the hold's, said by `ErrorLine`'s `failure`. */
-	| { readonly kind: "failed"; readonly failure: unknown };
+	/** `error`: the list's or the hold's words. */
+	| { readonly kind: "failed"; readonly error: string };
 
 /** Not known yet. */
 const LOADING: SessionWhere = { kind: "loading" };
@@ -34,7 +34,8 @@ export function useSessionWhere(session: SessionId): SessionWhere {
 	const machine: MachineId | undefined = location?.machine;
 	const folder = location?.folder;
 	// The answer, by what it says (a new location object at each of the agent's changes says the same place).
-	const failed: unknown = agents.kind === "failed" ? agents.error : agent.kind === "failed" ? agent.error : undefined;
+	const failed: string | undefined =
+		agents.kind === "failed" ? agents.error : agent.kind === "failed" ? agent.error : undefined;
 	const kind: SessionWhere["kind"] =
 		failed !== undefined
 			? "failed"
@@ -54,7 +55,7 @@ export function useSessionWhere(session: SessionId): SessionWhere {
 			case "nowhere":
 				return NOWHERE;
 			case "failed":
-				return { kind, failure: failed };
+				return { kind, error: failed! };
 			case "somewhere":
 				return { kind, location: { machine: machine!, folder: folder! } };
 		}

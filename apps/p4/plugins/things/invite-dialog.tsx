@@ -33,6 +33,7 @@ import {
 	RowNote,
 	SheetFrame,
 	useAction,
+	useErrorText,
 	useKindIcon,
 	useManagedThings,
 	useMessages,
@@ -243,7 +244,7 @@ function TargetRow({
 			{chosen !== undefined && row === undefined && rows !== undefined ? (
 				<RowNote data={{ "data-things-invite-target-gone": chosen }}>{t("inviteTargetAgain")}</RowNote>
 			) : null}
-			<ErrorLine failure={targets.kind === "failed" ? targets.error : undefined} />
+			<ErrorLine text={targets.kind === "failed" ? targets.error : undefined} />
 			{sheet.isOpen(TO) ? (
 				<PickSheet
 					choices={[
@@ -355,7 +356,7 @@ function GroupRow({
 						: (groups.find((each) => each.group === group.group)?.name ?? group.name)
 				}
 			/>
-			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			{sheet.isOpen(GROUP) ? (
 				<PickSheet
 					choices={[
@@ -417,7 +418,7 @@ function useTargets(workspace: WorkspaceId): Targets {
 /** The things a link may name (see `useTargets`): loading, the list's refusal, or its rows. */
 type Targets =
 	| { readonly kind: "loading" }
-	| { readonly kind: "failed"; readonly error: unknown }
+	| { readonly kind: "failed"; readonly error: string }
 	| { readonly kind: "ready"; readonly rows: readonly ThingListRow[] };
 
 const LOADING_TARGETS: Targets = { kind: "loading" };
@@ -461,6 +462,7 @@ function Preview({
 }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
+	const errorText = useErrorText();
 	const names = useNames();
 	const kinds = useKindsData(["kinds"])?.kinds;
 	const listed = useThings(workspace);
@@ -477,8 +479,8 @@ function Preview({
 		<>
 			<RowHeading>{t("previewTitle")}</RowHeading>
 			<div className={styles.summary} data-things-invite-preview="">
-				{previewed.kind === "failed" ? <ErrorLine failure={previewed.error} /> : null}
-				{listed.kind === "failed" ? <ErrorLine failure={listed.error} /> : null}
+				{previewed.kind === "failed" ? <ErrorLine text={errorText(previewed.error)} /> : null}
+				{listed.kind === "failed" ? <ErrorLine text={listed.error} /> : null}
 				{lines !== undefined && lines.length === 0 ? <p>{t("previewNothing")}</p> : null}
 				{lines === undefined
 					? null

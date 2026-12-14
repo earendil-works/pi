@@ -177,7 +177,7 @@ export const ShareRows = memo(function ShareRows({
 					</RowList>
 				)}
 			</div>
-			<ErrorLine failure={people.kind === "failed" ? people.error : undefined} />
+			<ErrorLine text={people.kind === "failed" ? people.error : undefined} />
 			{share === undefined ? null : <LinkRows share={share} thing={thing} workspace={workspace} />}
 			{share !== undefined && open === "add" ? (
 				<AddPeople

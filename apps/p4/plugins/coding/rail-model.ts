@@ -316,7 +316,7 @@ export type LevelThings =
 			readonly aboveCount: number;
 			readonly hidden: readonly ThingRow[];
 	  }
-	| { readonly kind: "failed"; readonly error: unknown };
+	| { readonly kind: "failed"; readonly error: string };
 
 /** A thing's row. */
 export type ThingRow = Extract<RailRow, { readonly kind: "thing" }>;
@@ -516,8 +516,8 @@ function thingsOf(
 	const kept = levelThings.get(listed);
 	if (kept !== undefined && kept.grouping === grouping && kept.thingName === thingName && kept.path === path)
 		return kept.things;
-	// Denied: the level went away for the reader; its rows go with it.
-	const rows = listed.kind === "denied" ? [] : [...listed.rows].sort(compareNames);
+	// Unavailable: the level went away for the reader; its rows go with it.
+	const rows = listed.kind === "unavailable" ? [] : [...listed.rows].sort(compareNames);
 	const rowOf = (row: ManagedRow): ThingRow => {
 		const known = thingRows.get(row);
 		if (known !== undefined && known.thingName === thingName && known.row.path === path) return known.row;

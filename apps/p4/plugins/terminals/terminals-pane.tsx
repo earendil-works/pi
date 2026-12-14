@@ -138,7 +138,7 @@ const Pane = memo(function Pane({
 					{/* An address (an earlier tool card's link) naming a terminal no longer listed: said, not stood in for. */}
 					<ErrorLine text={route.value !== undefined && named === undefined ? t("noTerminal") : undefined} />
 					{/* Where the session works can't be looked up: no New, and why. */}
-					<ErrorLine failure={where.kind === "failed" ? where.failure : undefined} />
+					<ErrorLine text={where.kind === "failed" ? where.error : undefined} />
 					<div className={styles.body} ref={body}>
 						{shown === undefined ? (
 							<EmptyPane controls={controls} />

@@ -188,7 +188,11 @@ describe("the page hooks' identity on page stand-ins", () => {
 	});
 
 	it("keep their identity with their holds denied", async () => {
-		await identityOn(secret, { useWorkspace: "unavailable", useThings: "denied", useThing: "unavailable" });
+		await identityOn(secret, {
+			useWorkspace: "unavailable",
+			useThings: "unavailable",
+			useThing: "unavailable",
+		});
 		assertSame(await quietRound(page!));
 	});
 

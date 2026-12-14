@@ -2,23 +2,27 @@
 // its id alone (`useSessionSide().open(thing)`, `~thing/<thing>`), and shows it where it lives when the reader's
 // `Locate` there gives a usable row (let in, not hidden); only where that refuses, from the session where a usable row
 // lets them in (a guest of the session has no role where a thing from above lives); followed live (a move takes the
-// view along; a move where the reader isn't let in denies it). The `open` card places its Open by the same rule
+// view along; a move where the reader isn't let in makes it unavailable); answered in a hold's words. The `open` card places its Open by the same rule
 // (`plugins/harness/open-card.tsx`).
 
-import type { LocateAnswer, ManagedRow, SessionId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { ManagedRow, SessionId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ThingPlace } from "@earendil-works/p4/v1";
 import { locatedThing, useHeld, useLocate } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 
-/** Where `thing` is seen from for the reader: loading, denied (gone, archived, not let in: one answer), or a workspace. */
+/**
+ * Where `thing` is seen from for the reader: loading, unavailable (gone, archived, not let in: one answer), failed (the
+ * session's `Locate` failed: its words), or a workspace.
+ */
 export type Placed =
 	| { readonly kind: "loading" }
-	| { readonly kind: "denied" }
+	| { readonly kind: "unavailable" }
+	| { readonly kind: "failed"; readonly error: string }
 	| { readonly kind: "ready"; readonly workspace: WorkspaceId };
 
 const LOADING: Placed = { kind: "loading" };
 
-const DENIED: Placed = { kind: "denied" };
+const UNAVAILABLE: Placed = { kind: "unavailable" };
 
 /** What the place's hold reads. */
 const WORKSPACE = ["workspace"] as const;
@@ -48,7 +52,7 @@ export function useThingPlace(session: SessionId, thing: ThingId): Placed {
 }
 
 /** The answer of a `Locate` (`useLocate`'s). */
-type Located = { readonly kind: "loading" } | LocateAnswer;
+type Located = ReturnType<typeof useLocate>;
 
 /**
  * Where the reader sees the thing from, in order: its home's usable row (`placeLoading` until its place is held;
@@ -67,7 +71,8 @@ function seenFrom(
 		if (usable(locatedThing(fromHome))) return { kind: "ready", workspace: home };
 	}
 	if (fromSession.kind === "loading") return LOADING;
-	return usable(locatedThing(fromSession)) ? { kind: "ready", workspace: session } : DENIED;
+	if (fromSession.kind === "failed") return fromSession;
+	return usable(locatedThing(fromSession)) ? { kind: "ready", workspace: session } : UNAVAILABLE;
 }
 
 /**
