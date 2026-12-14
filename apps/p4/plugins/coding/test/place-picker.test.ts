@@ -1,7 +1,8 @@
 // The start screen's Where (`place-picker.tsx`) in a browser, at both widths: its picker frame (a popover on a desktop,
 // a sheet on a phone) opens with its search focused on a desktop only (a phone's keyboard would rise), and closes by
 // Escape on a desktop, by Back on a phone, the page left on its entry. Its list, search, pick and history moves on page
-// stand-ins: `place-picker.test.tsx` (ERNDL-1768, ERNDL-1738). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// stand-ins: `place-picker.stand-ins.test.tsx` (ERNDL-1768, ERNDL-1738). Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

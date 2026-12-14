@@ -7,9 +7,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
-	allow,
 	ChordError,
-	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	Locate,
@@ -45,7 +43,7 @@ function Probe() {
 	return <p data-probe="">{`${t("said")} ${answer.kind === "failed" ? answer.error : answer.kind}`}</p>;
 }
 
-/** A page in German whose picker answers its first page with `agents`. */
+/** A page in German whose picker (the stand-ins') answers its first page with `agents`. */
 function open(agents: () => Promise<AgentsPage>): Promise<PageStandIns> {
 	return pageStandIns(
 		{
@@ -53,11 +51,7 @@ function open(agents: () => Promise<AgentsPage>): Promise<PageStandIns> {
 			language: "de",
 			facets: [{ name: "p4-lists-page-probe", facet }],
 			allowWarnings: "a refused first page is reported",
-			serve: [
-				{
-					serve: (host) => host.serve(AgentsPicker, () => ({ agents }), { admit: () => constant(allow({})) }),
-				},
-			],
+			answers: (call) => (call.contract === AgentsPicker.name && call.method === "agents" ? agents() : undefined),
 		},
 		context,
 	);

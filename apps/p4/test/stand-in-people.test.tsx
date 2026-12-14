@@ -1,16 +1,17 @@
 // Page stand-ins' people lists (`src/api/v1/testing/page/people-objects.ts`, ERNDL-1738), each from the seed and live
-// through its setter: a place's parties and a thing's (`usePeople`, `setPeople`), denied to a person not present; a
-// place's invite links for a Share holder (`useInviteLinks`, `setInvites`), denied without Share; the archive paged by
-// 50 with `more` recorded (`useArchived`, `setArchived`), for a person inert there too; the places the person has a role
-// in under a place, with their nearest rung and path, filtered by kinds and by what they make (`useRolePlaces`); the
-// pickers (`usePicker`: people and groups, or groups for an invite; `useAgentsPicker` answered by the case); the owners'
-// lists (`useAllPeople`, `useAllGroups` with each group's place and count, `useAllInviteLinks` with each link's place),
-// denied to anyone else; a person (`usePerson`: info and groups, Rename for themself) and a group (`Group`: info,
-// members, the seed's ticks). The Pi's people and groups change live (`setPiPeople`, `setGroups`) in every list showing
-// them; a person the Pi's people don't have is no `Person`, the signed-in one neither, and their own row is who `Me`
-// says they are (a seed naming them otherwise than `as` refused). Share's lists and the pickers take a place's id as
-// given (`PI_WORKSPACE` refused, as the things layer's admissions look it up), the archive and `RolePlaces` resolve it;
-// a thing's parties are seen from a place on its path only (ERNDL-1738 review, Opus and Astra).
+// through its setter: a place's parties and a thing's (`usePeople`, `setPeople`), unavailable to a person not present;
+// a place's invite links for a Share holder (`useInviteLinks`, `setInvites`), unavailable without Share; the archive
+// paged by 50 with `more` recorded (`useArchived`, `setArchived`), for a person inert there too; the places the person
+// has a role in under a place, with their nearest rung and path, filtered by kinds and by what they make
+// (`useRolePlaces`); the pickers (`usePicker`: people and groups, or groups for an invite; `useAgentsPicker` answered
+// by the case); the owners' lists (`useAllPeople`, `useAllGroups` with each group's place and count,
+// `useAllInviteLinks` with each link's place), unavailable to anyone else; a person (`usePerson`: info and groups,
+// Rename for themself) and a group (`Group`: info, members, the seed's ticks). The Pi's people and groups change live
+// (`setPiPeople`, `setGroups`) in every list showing them; a person the Pi's people don't have is no `Person`, the
+// signed-in one neither, and their own row is who `Me` says they are (a seed naming them otherwise than `as` refused).
+// Share's lists and the pickers take a place's id as given (`PI_WORKSPACE` refused, as the things layer's admissions
+// look it up), the archive and `RolePlaces` resolve it; a thing's parties are seen from a place on its path only
+// (ERNDL-1738 review, Opus and Astra).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -37,19 +38,15 @@ import {
 	type StandInGroup,
 	type StandInPlace,
 } from "@earendil-works/p4/v1/testing/page";
+import { useArchived, useHeld, usePeople, usePerson, useRolePlaces } from "@earendil-works/p4/v1/web";
 import {
 	useAgentsPicker,
 	useAllGroups,
 	useAllInviteLinks,
 	useAllPeople,
-	useArchived,
-	useHeld,
 	useInviteLinks,
-	usePeople,
-	usePerson,
 	usePicker,
-	useRolePlaces,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { useMe } from "../src/things/people-page.ts";
 
@@ -205,7 +202,7 @@ describe("page stand-ins: the people lists", () => {
 		page.behavior.setPeople(plan, []);
 		await shows("Anna,Leo | none");
 		page.render(<People workspace={secret} />);
-		await shows("denied | none");
+		await shows("unavailable | none");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -219,7 +216,7 @@ describe("page stand-ins: the people lists", () => {
 		page.behavior.setInvites(team, [link("i1", "for Leo"), link("i2", "for Kim")]);
 		await shows("for Leo,for Kim");
 		page.behavior.setTicks(team, []);
-		await shows("denied");
+		await shows("unavailable");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -329,7 +326,7 @@ describe("page stand-ins: the people lists", () => {
 		await page.close(context);
 		page = await opened(false);
 		page.render(<Pi />);
-		await shows("denied | denied | denied");
+		await shows("unavailable | unavailable | unavailable");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -389,11 +386,11 @@ describe("page stand-ins: the Pi's people and groups, live", () => {
 			return <p data-shown="">{`${name} | ${person} | ${shown(everyone, (row) => row.name)}`}</p>;
 		}
 		page.render(<Who />);
-		await shows("Anna | unavailable | denied");
+		await shows("Anna | unavailable | unavailable");
 		page.behavior.setPiPeople([piPerson(anna, "Anna", true), piPerson(leo, "Leo")]);
 		await shows("Anna (owner) | Anna rename | Anna,Leo");
 		page.behavior.setPiPeople([piPerson(anna, "Ann"), piPerson(leo, "Leo")]);
-		await shows("Ann | Ann rename | denied");
+		await shows("Ann | Ann rename | unavailable");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -452,7 +449,7 @@ describe("page stand-ins: the Pi's people and groups, live", () => {
 			return <p data-shown="">{`${literal.join(",")} | ${resolved.join(",")}`}</p>;
 		}
 		page.render(<AtPi />);
-		await shows("denied,denied,denied,denied | ready,ready");
+		await shows("unavailable,unavailable,unavailable,unavailable | ready,ready");
 		assert.deepEqual(page.errors, []);
 	});
 
