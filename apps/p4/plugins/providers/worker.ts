@@ -1,11 +1,19 @@
 // The providers plugin on a session's worker (target §6, §7).
 // The interface has one part over every held model provider whatever its kind, a provider only for one held with Use;
 // pi-ai's built-in provider is loaded at the first request.
+// Prompt cache warming (`cache-warming.ts`) is the part's Durable hook; a conversation being warmed keeps the worker
+// alive.
 
 import { contribute, defineFacet, type Provider } from "@earendil-works/p4/v1";
-import { loadProvider } from "@earendil-works/p4/v1/worker";
-import { SessionSettings, thingHarness } from "@earendil-works/p4/v1/worker/harness";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV2, type ProviderTypeId } from "./contract.ts";
+import { loadProvider, WorkerBusy } from "@earendil-works/p4/v1/worker";
+import {
+	type InterfaceHeld,
+	SessionHarness,
+	SessionSettings,
+	thingHarness,
+} from "@earendil-works/p4/v1/worker/harness";
+import { CacheWarming } from "./cache-warming.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV4, type ProviderTypeId } from "./contract.ts";
 import { ModelProviderCode, type ModelProviderRequests } from "./contract.worker.ts";
 import { BUILT_IN_PROVIDERS, providerTypeOf } from "./kinds.ts";
 import { modelMentionWorker } from "./model-expansion.ts";
@@ -29,19 +37,35 @@ export default defineFacet((host, self) => {
 		const code = object.registry(ModelProviderCode);
 		// The models chosen: the harness's registry, which the sessions plugin contributes.
 		const settings = object.registry(SessionSettings);
+		const harness = object.registry(SessionHarness);
+		const warmed = object.writable(0);
+		object.contribute(WorkerBusy, warmed);
+		/** The model providers given last with Use. */
+		let usable: readonly InterfaceHeld<typeof ModelProviderV4>[] = [];
+		const warming = new CacheWarming({
+			warm: (provider) => usable.find(({ thing }) => thing === provider)?.ref.promptCache.value.warm === true,
+			harness: () => (harness.value?.closing === false ? harness.value.durable : undefined),
+			busy: (delta) => warmed.set(warmed.value + delta),
+		});
+		object.open(
+			async () => warming,
+			() => warming.close(),
+		);
 		const inUse = new ModelsInUse(
 			() => settings.value,
 			(kind) => code.value.get(kind)?.value,
+			(stream, request) => warming.sent(stream, request),
 		);
 		object.on(settings, () => inUse.sync());
 		// One tool object for every give: an unchanged give installs nothing again.
 		const tools = [modelsTool(inUse)];
-		thingHarness(object, ModelProviderV2, (things, objects) => {
-			const usable = things.filter((held) => held.granted.has("use") && code.value.has(held.kind));
+		thingHarness(object, ModelProviderV4, (things, objects) => {
+			usable = things.filter((held) => held.granted.has("use") && code.value.has(held.kind));
 			inUse.keep(usable);
 			return {
 				description: "The models this session's agents may use, with each one's provider and id.",
 				tools,
+				hooks: warming.hooks,
 				providers: usable.map((held) => inUse.provider(held)),
 				again: (refresh) => inUse.listen(refresh),
 				effect: async (_h, context) => inUse.attach(objects, context),

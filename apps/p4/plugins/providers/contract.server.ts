@@ -25,6 +25,7 @@ export { piAiFlow } from "./credential-flows.ts";
 export { listOffers } from "./list-offers.ts";
 export { modelDefinition, modelInfo } from "./model-definitions.ts";
 export { ModelRows, modelRows } from "./model-rows.ts";
+export { setPromptCache } from "./prompt-cache.ts";
 export { authorizeStored, CredentialChange, settleStored } from "./stored-credential.ts";
 
 /**

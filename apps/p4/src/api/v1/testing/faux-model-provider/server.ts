@@ -15,9 +15,9 @@ import {
 	ThingId,
 	type Tx,
 } from "@earendil-works/p4/v1";
-import type { ModelsRefreshedAt } from "@earendil-works/p4/v1/providers";
+import { DEFAULT_PROMPT_CACHE, type ModelsRefreshedAt, PromptCache } from "@earendil-works/p4/v1/providers";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { ModelDefinitions, ModelRows, modelRows } from "@earendil-works/p4/v1/server/providers";
+import { ModelDefinitions, ModelRows, modelRows, setPromptCache } from "@earendil-works/p4/v1/server/providers";
 import { FAUX_MODELS, FAUX_PROVIDER, FauxModelProvider, fauxPlugin, SCRIPT_ENV } from "./contract.ts";
 
 /** Each test model provider's script. */
@@ -36,6 +36,13 @@ const ScriptStore = fauxPlugin.local("store", {
 		get: method(obj({ thing: ThingId }), arr(str())),
 		remove: method(obj({ thing: ThingId })),
 	},
+});
+
+/** Each test model provider's prompt cache settings. */
+const PromptCacheValue = fauxPlugin.thingValue(FauxModelProvider, "prompt-cache", {
+	version: 1,
+	schema: PromptCache,
+	empty: DEFAULT_PROMPT_CACHE,
 });
 
 /** The kind's models as rows, for its `models` list (every thing's the same two). */
@@ -70,8 +77,10 @@ export default defineFacet((host, self) => {
 		};
 	});
 	thingServer(host, FauxModelProvider, {
+		values: [PromptCacheValue],
 		implement: ({ thing, self: object }) => {
 			const store = object.get(ScriptStore, {});
+			const promptCache = PromptCacheValue.at(object, thing);
 			return {
 				info: constant({
 					providerType: FAUX_PROVIDER,
@@ -94,6 +103,8 @@ export default defineFacet((host, self) => {
 				refreshModels: async () => {
 					throw invalid("args", "pi.test-model-provider: nothing to refresh");
 				},
+				promptCache: promptCache.value,
+				setPromptCache: (change, ctx) => setPromptCache(promptCache, change, ctx),
 			};
 		},
 		making: async ({ thing, input }, ctx) => {

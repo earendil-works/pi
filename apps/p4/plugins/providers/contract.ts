@@ -219,6 +219,44 @@ export const ModelProviderV3 = evolveInterface(ModelProviderV2, (e) =>
 		.changeTick("manage", { gives: ["read", "signInAgain", "refreshModels"] }),
 );
 
+/**
+ * How long a prompt cache entry lives: `short` (5 minutes) or `long` (1 hour), on the models that offer both tiers
+ * (pi-ai's `promptCache`: Anthropic's Claude models, also through GitHub Copilot and Radius).
+ */
+export const CacheRetention = oneOf("short", "long");
+
+/**
+ * A model provider's prompt cache settings: how long its requests ask their cache entries to live (`retention`), and
+ * whether a session's worker keeps a conversation's entry warm (`warm`: before it expires, it sends the conversation's
+ * last request again with a one-token cap, while pi-ai's policy says that pays off, for at most an hour after the
+ * request, half an hour once the run settled). A request that asks for no caching itself (a compaction's) keeps that.
+ */
+export const PromptCache = obj({ retention: CacheRetention, warm: bool() });
+
+/** A model provider's prompt cache settings (see `PromptCache`). */
+export type PromptCache = Static<typeof PromptCache>;
+
+/** A model provider's prompt cache settings until someone changes them: pi's own defaults. */
+export const DEFAULT_PROMPT_CACHE: PromptCache = { retention: "short", warm: true };
+
+/** A change of a model provider's prompt cache settings: the fields given, the others kept. */
+export const PromptCacheChange = obj({ retention: opt(CacheRetention), warm: opt(bool()) });
+
+/** A change of a model provider's prompt cache settings (see `PromptCacheChange`). */
+export type PromptCacheChange = Static<typeof PromptCacheChange>;
+
+/**
+ * The model provider interface, version 4: its prompt cache settings (`promptCache`, plain: everyone let in sees them,
+ * the agents' requests follow them) and `setPromptCache` under Manage (changes the fields given; answers the settings
+ * as committed). Version 3's holders get neither.
+ */
+export const ModelProviderV4 = evolveInterface(ModelProviderV3, (e) =>
+	e
+		.addState("promptCache", PromptCache)
+		.addMethod("setPromptCache", PromptCacheChange, PromptCache)
+		.changeTick("manage", { gives: ["read", "signInAgain", "refreshModels", "setPromptCache"] }),
+);
+
 /** A model provider's id: a thing of any kind implementing `pi.providers.model-provider`. */
 export type ProviderId = IdOf<typeof ModelProviderV2>;
 export const ProviderId = str<ProviderId>();
@@ -235,7 +273,8 @@ const ModelProviderInputV3 = obj({ attempt: opt(AttemptId), source: opt(lit("rad
  * `info`. Version 3 adds the Radius plugin's link (a source and a make input); version 4 drops it (the Radius
  * plugin's models are its own kind's; version 3's holders are refused, an older page reloads); version 5
  * implements `ModelProviderV2` (its models a list of their own: a holder of an older version sees none until it
- * reloads); version 6 implements `ModelProviderV3` (`modelsRefreshedAt`, `refreshModels`).
+ * reloads); version 6 implements `ModelProviderV3` (`modelsRefreshedAt`, `refreshModels`); version 7 implements
+ * `ModelProviderV4` (`promptCache`, `setPromptCache`).
  */
 function builtInModelProvider(providerType: string) {
 	return providersPlugin
@@ -252,7 +291,8 @@ function builtInModelProvider(providerType: string) {
 		.evolve((e) => e.state("source", LoginSourceInfoV3), { input: ModelProviderInputV3 })
 		.evolve((e) => e.state("source", LoginSourceInfo), { input: ModelProviderInput })
 		.evolve((e) => e, { implements: ModelProviderV2 })
-		.evolve((e) => e, { implements: ModelProviderV3 });
+		.evolve((e) => e, { implements: ModelProviderV3 })
+		.evolve((e) => e, { implements: ModelProviderV4 });
 }
 
 /** One kind per pi-ai built-in provider, in `BUILT_IN_PROVIDERS`' order (pinned to pi-ai by a test). */

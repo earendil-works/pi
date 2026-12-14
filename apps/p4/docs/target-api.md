@@ -196,7 +196,7 @@ The contracts' names now (each described in its section):
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
-| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelCatalog`, `ModelProviderInput`, `ModelProviderV1`, `ModelProviderV2`, `ModelProviderV3`, `ModelsRefreshedAt`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod` | `authorizeStored`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `settleStored`, `StoredCredential` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRow`, `ModelsRowProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
+| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelCatalog`, `ModelProviderInput`, `ModelProviderV1`, `ModelProviderV2`, `ModelProviderV3`, `ModelProviderV4`, `ModelsRefreshedAt`, `PromptCache`, `PromptCacheChange`, `CacheRetention`, `DEFAULT_PROMPT_CACHE`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod` | `authorizeStored`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `setPromptCache`, `settleStored`, `StoredCredential` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRow`, `ModelsRowProps`, `PromptCacheSettings`, `PromptCacheSettingsProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
 | radius | `AccountState`, `Enrollment`, `InPi`, `ListedMachine`, `Listing`, `MachineFacts`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusMachineRow`, `RadiusModels`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusSetup` |
 | secrets | `FileVaultKind`, `messages`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `secretError`, `Secrets`, `VaultBackend`, `VaultBackends`, `withSecret` |  |  |
 | shell-env |  | `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
@@ -1633,7 +1633,7 @@ if (box.status.value === "ready" && box.granted.has("work")) { /* the caller's a
   owner installed: each works on its own copy.
 - **Its contract has a test kit** where third parties implement it: a case set in `/v1/testing` that an implementing
   kind's test calls with a setup, the cases every implementation must pass (`machineConnectorCases` for a machine
-  kind's connector, `modelProviderCases` for `ModelProviderV3`, `vaultBackendCases` for a vault's key custody, `VaultV1`).
+  kind's connector, `modelProviderCases` for `ModelProviderV4`, `vaultBackendCases` for a vault's key custody, `VaultV1`).
 
 ### A kind implements one interface: merged
 
@@ -1978,7 +1978,7 @@ an extension mechanism in the MVP. Vault kind and backend registration are not p
 preserve the single-vault and migration guarantees of [ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521), rather
 than becoming eligible merely by implementing the interface.
 
-**The model provider interface** (`pi.providers.model-provider`, `ModelProviderV3`, `/v1/providers`): `info` plain
+**The model provider interface** (`pi.providers.model-provider`, `ModelProviderV4`, `/v1/providers`): `info` plain
 (`ModelProviderInfo { providerType, providerName, method: "api_key" | "oauth", status: "signedIn" | "signInAgain",
 catalog }`: `providerType` pi-ai's provider id, a `ProviderTypeId`; `catalog`, a `ModelCatalog`: `{ kind: "listed" }`, or
 `{ kind: "failed", message, details }` while its models can't be listed (its provider's module won't load, say: its
@@ -1998,7 +1998,7 @@ watch failed twice, until that plugin's object starts again, a reload or the ser
 finished sign-in (section 15). Version 3 added a link to the Pi's Radius sign-in (`{ kind: "radius" }`, a make input
 `{ source: "radius" }`); version 4 drops it again (version 3's holders are refused, a page from before reloads): the
 Radius plugin's models are a kind of its own, `pi.radius.models` (section 15), and the providers plugin knows no
-Radius; version 5 implements `ModelProviderV2`, version 6 `ModelProviderV3`. **Version 2 of the interface** took the models out of `info` into their
+Radius; version 5 implements `ModelProviderV2`, version 6 `ModelProviderV3`, version 7 `ModelProviderV4`. **Version 2 of the interface** took the models out of `info` into their
 own list (`evolveInterface(ModelProviderV1, (e) => e.state("info", ModelProviderInfo).addState("models",
 listOf(ModelInfo)), …)`): a kind born on version 1 keeps `implements: ModelProviderV1` in its first declaration and
 moves on with `evolve(…, { implements: ModelProviderV2 })`; the step's mapping can't give version 1's `info.models` from
@@ -2008,7 +2008,19 @@ reloads. **Version 3 of the interface** (`ModelProviderV3`) adds `modelsRefreshe
 }`, shown "Not yet"; `{ kind: "refreshed", at }`), and `refreshModels({})` under Manage (a refresh now, whatever the last
 one's time; refused for models without a live catalog, and with its words when the refresh fails): version 2's holders
 get neither. The built-in kinds implement it (version 6), as `pi.radius.models` (version 3) and the test kind
-`pi.test-model-provider.faux` (version 2) do, both `none`. A built-in kind's live catalog is its pi-ai provider's
+`pi.test-model-provider.faux` (version 2) do, both `none`. **Version 4 of the interface** (`ModelProviderV4`) adds the
+prompt cache settings, `promptCache`, plain (`PromptCache { retention: "short" | "long", warm }`, pi's defaults
+`DEFAULT_PROMPT_CACHE` `{ retention: "short", warm: true }` until changed), and `setPromptCache({ retention?, warm? })`
+under Manage (the fields given, the others kept; answers the settings committed): version 3's holders get neither.
+`retention` is the lifetime the agents' requests ask their prompt cache entries for, on models with prompt cache tiers
+(pi-ai's `promptCache`: 5 minutes `short`, 1 hour `long`; Anthropic's, also through GitHub Copilot and Radius); a
+request that asks for its own (a compaction's `none`) keeps it. `warm` has a session's worker keep a conversation's
+entry warm (below). The built-in kinds keep the settings on their store's row (version 7), `pi.radius.models` (version
+4) and the test kind (version 3) as a thing value; `setPromptCache(value, change, ctx)` (`/v1/server/providers`)
+applies a change to a kind's thing value. The Settings part of a built-in kind whose models have tiers
+(`BuiltInProvider.promptCache`: anthropic, github-copilot, radius) and Radius's show them (`PromptCacheSettings {
+promptCache, set }`, `/v1/web/providers`: "Cache retention 5 minutes ›" and the "Keep cache warm" switch, changed at
+once with Manage). A built-in kind's live catalog is its pi-ai provider's
 (`ProviderCatalog { providerType }`, the providers plugin's own, `plugins/providers/provider-catalog.ts`, shared by
 every account of the provider): pi-ai's shipped models with pi.dev's catalog of the provider over them
 (`/api/models/providers/<id>` at `ServerRuntime.modelCatalogOrigin`, `?types=` and pi-ai's `?pi-version=`), used only
@@ -2038,7 +2050,15 @@ code, registered under the thing's id (two model providers of one pi-ai provider
 `provider` names the thing), holding only the models in use, each fetched as its definition (`SessionModels.definition`,
 section 14) and given to the provider before the harness configures a conversation with it; the
 `pi__providers__model_provider` namespace's `models` tool; and `ready` (the session's models complete and the models in
-use defined).
+use defined). The part holds the interface at version 4: each request asks for its thing's `promptCache.retention`, and
+prompt cache warming (`plugins/providers/cache-warming.ts`, its policy pi-ai's) is the part's
+Durable `afterResponse` hook: for a provider whose `promptCache.warm` is on, a conversation's last request is sent again
+with a one-token cap before its entry expires (at 90% of its lifetime), through `Models` (the thing's `authorize` at
+that moment), while no request of the conversation is in flight, its model and the start of its context are the
+request's, its run is under way or it is a top-level conversation's, at most an hour after the request (half an hour
+once its run settled), and pi-ai's `evaluateCacheWarming` says it pays off; its spend is added to the conversation's
+usage, and an armed run keeps the worker alive (`WorkerBusy`). Nothing of it is durable: a reload or the worker's stop
+ends every run; the next response starts warming again.
 
 **A kind's own credential and models.** A kind keeping its own pi-ai credential refreshes it as the built-in kinds do:
 `authorizeStored(stored, pi, row, ctx)` (`/v1/server/providers`; `pi` the pi-ai provider) gives one request's auth from
@@ -4509,7 +4529,7 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   The owner's commands are `radius-status`, `radius-login` (the same pi-ai OAuth flow by device code, held with
   `CredentialSignIns.hold`) and `radius-logout`. Signing in on the page or signing out ends a pending command sign-in.
 - **Add Radius models to Pi** (`models`, `setModels`, on by default) keeps one thing of Radius's models in Pi
-  (`RadiusModels`, `pi.radius.models`, a kind of the plugin's implementing `ModelProviderV3`, version 3: version 1 implemented `ModelProviderV1`, version 2 `ModelProviderV2`; its models have no live catalog, `modelsRefreshedAt` `none` and `refreshModels` refused; no make),
+  (`RadiusModels`, `pi.radius.models`, a kind of the plugin's implementing `ModelProviderV4`, version 4: version 1 implemented `ModelProviderV1`, version 2 `ModelProviderV2`, version 3 `ModelProviderV3`; its models have no live catalog, `modelsRefreshedAt` `none` and `refreshModels` refused; its prompt cache settings a thing value; no make),
   named "Radius", made by the plugin in Global at sign-in with the key `models`. It owns no secret: `models` lists pi-ai's
   Radius models (`providerType` `radius`, OAuth) while the Pi is signed in, none otherwise (`info.catalog` failed while
   pi-ai's Radius provider can't be read, tried again at the sign-in's next change); Use's `authorize` gives the

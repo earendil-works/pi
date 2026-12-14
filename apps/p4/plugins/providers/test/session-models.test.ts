@@ -33,7 +33,13 @@ import { thingServer } from "@earendil-works/p4/v1/server";
 import { ids, refused, testModelProvider, within } from "@earendil-works/p4/v1/testing";
 import { FauxModelProvider, fauxServer } from "../../../test/faux-model-provider.ts";
 import { collected } from "../../../test/until.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelInfo, ModelProviderV2, SessionModels } from "../contract.ts";
+import {
+	BUILT_IN_MODEL_PROVIDERS,
+	DEFAULT_PROMPT_CACHE,
+	ModelInfo,
+	ModelProviderV2,
+	SessionModels,
+} from "../contract.ts";
 import { ModelRows, modelRows } from "../model-rows.ts";
 import { SessionModelSet } from "../own.server.ts";
 import { ModelProviderModels, NOT_OFFERED } from "../own.ts";
@@ -374,6 +380,10 @@ const changingProvider = defineFacet((host) => {
 			modelsRefreshedAt: constant({ kind: "none" as const }),
 			refreshModels: async () => {
 				throw invalid("args", "nothing to refresh");
+			},
+			promptCache: constant(DEFAULT_PROMPT_CACHE),
+			setPromptCache: async () => {
+				throw invalid("args", "its prompt cache settings are fixed");
 			},
 		}),
 	});

@@ -12,7 +12,7 @@ import {
 	type ModelProviderType,
 	ModelProviderTypes,
 } from "./contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV3, type ProviderTypeId } from "./contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV4, type ProviderTypeId } from "./contract.ts";
 import { labelsOf, piAiFlow } from "./credential-flows.ts";
 import { serveEnvFollow } from "./env-follow.ts";
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, providerTypeOf } from "./kinds.ts";
@@ -25,7 +25,7 @@ import { firstByKey } from "./registries.ts";
 import { serveSessionModels } from "./session-models.ts";
 
 export default defineFacet((host, self) => {
-	thingInterface(host, ModelProviderV3);
+	thingInterface(host, ModelProviderV4);
 	host.serve(ModelProviderTypes, { compose: firstByKey((type: ModelProviderType) => type.providerType) });
 	host.serve(ModelDefinitions, { compose: firstByKey((source: ModelDefinitionSource) => source.kind) });
 	serveModelProviderStore(host);

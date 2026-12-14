@@ -43,6 +43,13 @@ export const messages = providersPlugin.messages({
 		refreshModels: "Refresh",
 		refreshFailed: "Couldn't refresh the models. Try again later.",
 		noCatalog: "This provider's models aren't refreshed here.",
+		// The prompt cache settings.
+		promptCache: "Prompt cache",
+		cacheRetention: "Cache retention",
+		retentionShort: "5 minutes",
+		retentionLong: "1 hour",
+		keepWarm: "Keep cache warm",
+		keepWarmHint: "Refreshes a conversation's cache before it expires, while that costs less than writing it again.",
 		// The model picker.
 		model: "Model",
 		/** A model's name as its skeleton's size while the models load; never shown. */

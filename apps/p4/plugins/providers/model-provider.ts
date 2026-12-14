@@ -13,7 +13,7 @@ import {
 import { type FlowName, flowOf } from "@earendil-works/p4/v1/auth";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import type { ModelProviderType } from "./contract.server.ts";
-import type { LoginSourceInfo, ModelCatalog, ModelProviderInfo } from "./contract.ts";
+import { DEFAULT_PROMPT_CACHE, type LoginSourceInfo, type ModelCatalog, type ModelProviderInfo } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
 	ModelProviderAccount,
@@ -51,7 +51,10 @@ export function serveBuiltInKind(
 				),
 				// Its provider's catalog's, shared by every account of the provider.
 				modelsRefreshedAt: providerCatalog.refreshedAt,
+				// A thing whose row is gone has the defaults left.
+				promptCache: self.derive([row], ([{ rows }]) => rows[0]?.promptCache ?? DEFAULT_PROMPT_CACHE),
 				refreshModels: (_args, ctx) => providerCatalog.refresh({}, ctx),
+				setPromptCache: (change, ctx) => store.setPromptCache({ provider, change }, ctx),
 				authorize: (_args, ctx) => store.authorize({ provider }, ctx),
 				signInAgain: async ({ attempt }, ctx) => {
 					// A person's own sign-in comes with no source: its credential is used as stored from now on.

@@ -1,7 +1,9 @@
 // The probe's server facet: its model provider kind served (signed in, its one model as a list over `ProbeModelRows`;
-// no data of its own) and its model's definition (`ModelDefinitions`).
+// no data of its own; no live catalog, pi's prompt cache settings, fixed) and its model's definition
+// (`ModelDefinitions`).
 
 import { constant, defineFacet, invalid } from "@earendil-works/p4/v1";
+import { DEFAULT_PROMPT_CACHE, type ModelsRefreshedAt } from "@earendil-works/p4/v1/providers";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { ModelDefinitions, ModelRows, modelRows } from "@earendil-works/p4/v1/server/providers";
 import { PROBE_MODEL, PROBE_PROVIDER, ProbeProvider } from "./contract.ts";
@@ -41,6 +43,14 @@ export default defineFacet((host, self) => {
 			authorize: async () => ({ auth: { apiKey: "probe" } }),
 			signInAgain: async () => {
 				throw invalid("args", "transcript probe: nothing to sign in to");
+			},
+			modelsRefreshedAt: constant<ModelsRefreshedAt>({ kind: "none" }),
+			refreshModels: async () => {
+				throw invalid("args", "transcript probe: nothing to refresh");
+			},
+			promptCache: constant(DEFAULT_PROMPT_CACHE),
+			setPromptCache: async () => {
+				throw invalid("args", "transcript probe: its prompt cache settings are fixed");
 			},
 		}),
 	});

@@ -6,7 +6,7 @@
 // own) and logged by the variable's name only, the same key or another variable's changing nothing, a stored key that
 // can't be read (a restored Pi's) replaced by a new secret, a sign-in again with a typed key ending the following; and
 // rows version 1 wrote read as stored; version 3's rows that were no login (linked providers, the Radius plugin's
-// credential) dropped.
+// credential) dropped, the logins kept with pi's prompt cache settings.
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, rename } from "node:fs/promises";
@@ -41,7 +41,7 @@ import { RecordWrites, THINGS_STORE } from "../../../test/things/faults.ts";
 import { world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
 import { fileVaultKeyPath, gateKeyRead } from "../../../test/vault-key.ts";
-import { ModelProviderV2, ProviderId, ProviderTypeId } from "../contract.ts";
+import { DEFAULT_PROMPT_CACHE, ModelProviderV2, ProviderId, ProviderTypeId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
 import { RowsV1, RowsV3 } from "../model-provider-store.ts";
 import { ModelProviderStore } from "../own.server.ts";
@@ -284,6 +284,7 @@ describe("refreshing", () => {
 				status: "signedIn",
 				models: ["fresh"],
 				source: { kind: "stored" },
+				promptCache: DEFAULT_PROMPT_CACHE,
 			});
 			assert.ok(logged.every((line) => !line.includes(EXPIRED.refresh) && !line.includes(WINNER)));
 			const worker = await workerWorld(s.host, workspace, context);
@@ -1133,6 +1134,8 @@ describe("an old store", () => {
 				status: "signedIn",
 				models: null,
 				source: { kind: "stored" },
+				// Version 4's rows have pi's defaults.
+				promptCache: DEFAULT_PROMPT_CACHE,
 			});
 			assert.equal(storedProvider(opened.w, login)?.token, "t", "a login keeps its credential");
 			assert.equal(await one(linked), undefined, "a linked provider's row goes");

@@ -36,6 +36,7 @@ import {
 	BUILT_IN_MODEL_PROVIDERS,
 	type ModelId,
 	ModelProviderV2,
+	type ModelProviderV4,
 	type ProviderId,
 	SessionModels,
 } from "../contract.ts";
@@ -57,7 +58,7 @@ afterEach(() => s.close());
 /** What one case gets: the session's id, the held model provider, two of its models, and the case's own parts. */
 type Case = {
 	readonly session: SessionId;
-	readonly held: InterfaceHeld<typeof ModelProviderV2>;
+	readonly held: InterfaceHeld<typeof ModelProviderV4>;
 	readonly models: readonly ModelId[];
 	readonly ctx: Ctx<P4Principal>;
 };
@@ -73,7 +74,7 @@ async function withSession<T>(fn: (c: Case) => Promise<T>): Promise<T> {
 	return s.host.root(
 		async (ctx) => {
 			const ref = await ctx.get(Anthropic.contract, { workspace: session, thing });
-			const held: InterfaceHeld<typeof ModelProviderV2> = {
+			const held: InterfaceHeld<typeof ModelProviderV4> = {
 				thing,
 				workspace: session,
 				depth: 0,
@@ -149,6 +150,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => settings,
 				() => code.entry,
+				() => {},
 			);
 			let refreshes = 0;
 			inUse.listen(() => refreshes++);
@@ -172,6 +174,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => choosing(held.thing, models[0]!),
 				() => code.entry,
+				() => {},
 			);
 			const { context: give, cancel } = withCancel(context);
 			inUse.attach(objectsOf(session), onTestHost(give));
@@ -200,6 +203,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => choosing(held.thing, models[0]!),
 				() => code.entry,
+				() => {},
 			);
 			const { context: give, cancel } = withCancel(context);
 			inUse.attach(objectsOf(session), onTestHost(give));
@@ -236,6 +240,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => settings,
 				() => recordingCode().entry,
+				() => {},
 			);
 			const { context: give, cancel } = withCancel(context);
 			inUse.attach(objectsOf(session), onTestHost(give));
@@ -259,6 +264,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => choosing(held.thing, models[0]!),
 				() => recordingCode().entry,
+				() => {},
 			);
 			let refreshes = 0;
 			// The harness gives the part again at a refresh, and the new give's `again` listens anew.
@@ -281,6 +287,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => choosing(held.thing, own.model("no-such-model")),
 				() => recordingCode().entry,
+				() => {},
 			);
 			const { context: give, cancel } = withCancel(context);
 			inUse.attach(objectsOf(session), onTestHost(give));
@@ -295,6 +302,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => choosing(held.thing, models[0]!),
 				() => recordingCode().entry,
+				() => {},
 			);
 			// Never attached: `SessionModels` never arrives.
 			const { context: bound, cancel } = withCancel(context);
@@ -369,6 +377,7 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 			main: conversationKey(ROOT_CONVERSATION_ID),
 		}),
 		() => undefined,
+		() => {},
 	);
 	const effect = withCancel(context);
 	inUse.attach(objects, holding(effect.context));

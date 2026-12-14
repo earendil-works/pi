@@ -49,6 +49,7 @@ import {
 	ModelProviderV1,
 	ModelProviderV2,
 	ModelProviderV3,
+	ModelProviderV4,
 	type ProviderId,
 } from "../contract.ts";
 import { labelsOf, piAiFlow, type SignInLabels } from "../credential-flows.ts";
@@ -81,7 +82,8 @@ export function testProviderKind(name: string) {
 		})
 		.evolve((e) => e.state("source", LoginSourceInfo), { input: ModelProviderInput })
 		.evolve((e) => e, { implements: ModelProviderV2 })
-		.evolve((e) => e, { implements: ModelProviderV3 });
+		.evolve((e) => e, { implements: ModelProviderV3 })
+		.evolve((e) => e, { implements: ModelProviderV4 });
 }
 
 /** A person's principal. */

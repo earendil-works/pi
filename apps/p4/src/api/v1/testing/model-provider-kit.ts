@@ -13,7 +13,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
-import type { ModelProviderV3, ProviderId } from "@earendil-works/p4/v1/providers";
+import { DEFAULT_PROMPT_CACHE, type ModelProviderV4, type ProviderId } from "@earendil-works/p4/v1/providers";
 import { ModelRows } from "@earendil-works/p4/v1/server/providers";
 import { within } from "./waits.ts";
 
@@ -23,7 +23,7 @@ type Person = Extract<P4Principal, { kind: "person" }>;
 /** A provider under test: the host it lives on, where, its kind's contract, and who holds it. */
 export type ModelProviderUnderTest = {
 	readonly host: Pick<Host<P4Principal>, "root">;
-	/** Its kind, implementing `ModelProviderV3`: the cases hold the provider through its contract. */
+	/** Its kind, implementing `ModelProviderV4`: the cases hold the provider through its contract. */
 	readonly Kind: { readonly contract: Contract };
 	readonly workspace: WorkspaceId;
 	readonly provider: ProviderId;
@@ -37,7 +37,7 @@ export type ModelProviderUnderTest = {
 	readonly agent: Extract<P4Principal, { kind: "worker" }>;
 };
 
-/** Defines the cases of `ModelProviderV3`'s contract for what `setup` makes, fresh for each case, under `name`. */
+/** Defines the cases of `ModelProviderV4`'s contract for what `setup` makes, fresh for each case, under `name`. */
 export function modelProviderCases(name: string, setup: (t: TestContext) => Promise<ModelProviderUnderTest>): void {
 	describe(`${name}: ModelProviderV2's contract`, () => {
 		it("shows everyone let in its info (its pi-ai provider, signed in, its models listed) and every model once, by name", async (t) => {
@@ -118,20 +118,48 @@ export function modelProviderCases(name: string, setup: (t: TestContext) => Prom
 			});
 		});
 	});
+
+	describe(`${name}: ModelProviderV4's contract`, () => {
+		it("shows everyone let in its prompt cache settings, pi's defaults until changed", async (t) => {
+			const under = await setup(t);
+			for (const principal of [under.maker, under.reader, under.agent]) {
+				const read = await holding(under, principal, async (ref) => ref.promptCache.value);
+				assert.deepEqual(read, DEFAULT_PROMPT_CACHE);
+			}
+		});
+
+		it("gives setPromptCache to Manage only, which changes the fields given and keeps the others", async (t) => {
+			const under = await setup(t);
+			for (const principal of [under.reader, under.agent]) {
+				await holding(under, principal, async (ref) => assert.equal(ref.setPromptCache, undefined));
+			}
+			await holding(under, under.maker, async (ref) => {
+				assert.deepEqual(await ref.setPromptCache!({ retention: "long" }, context), {
+					retention: "long",
+					warm: true,
+				});
+				assert.deepEqual(await ref.setPromptCache!({ warm: false }, context), { retention: "long", warm: false });
+			});
+			const read = await holding(under, under.reader, async (ref) =>
+				until(ref.promptCache, ({ warm }) => !warm, within("the settings changed", context)),
+			);
+			assert.deepEqual(read, { retention: "long", warm: false });
+		});
+	});
 }
 
 /** Runs `fn` with `under`'s provider held by `principal`, through its kind's contract. */
 function holding<T>(
 	under: ModelProviderUnderTest,
 	principal: P4Principal,
-	fn: (ref: InterfaceRef<typeof ModelProviderV3>) => Promise<T>,
+	fn: (ref: InterfaceRef<typeof ModelProviderV4>) => Promise<T>,
 ): Promise<T> {
 	const { host, Kind, workspace, provider } = under;
 	return host.root(
 		async (ctx) => {
 			const ref = await ctx.get(Kind.contract, { workspace, thing: provider }, { readyTimeout: 2000 });
-			// A kind implementing ModelProviderV3 serves its members (its `implements`, checked at its registration).
-			return fn(ref as unknown as InterfaceRef<typeof ModelProviderV3>);
+			// A kind implementing ModelProviderV4 serves its members (its `implements`, checked at its registration).
+			return fn(ref as unknown as InterfaceRef<typeof ModelProviderV4>);
 		},
 		context,
 		{ principal },

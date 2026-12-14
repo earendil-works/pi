@@ -35,6 +35,7 @@ describe("the models tool", () => {
 		const inUse = new ModelsInUse(
 			() => null,
 			() => undefined,
+			() => {},
 		);
 		const tool = modelsTool(inUse);
 		assert.equal(tool.name, "pi__providers__model_provider__models");

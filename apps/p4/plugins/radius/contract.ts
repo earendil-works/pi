@@ -25,7 +25,13 @@ import {
 } from "@earendil-works/p4/v1";
 import { AttemptId } from "@earendil-works/p4/v1/auth";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
-import { ModelProviderV1, ModelProviderV2, ModelProviderV3, ProviderId } from "@earendil-works/p4/v1/providers";
+import {
+	ModelProviderV1,
+	ModelProviderV2,
+	ModelProviderV3,
+	ModelProviderV4,
+	ProviderId,
+} from "@earendil-works/p4/v1/providers";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
 
@@ -455,7 +461,8 @@ export const RadiusMachineId = str<RadiusMachineId>();
  * Radius's models while the Pi is signed in, none otherwise; Use's `authorize` gives the Pi's sign-in's fresh bearer;
  * `signInAgain` is refused: the Pi signs in under Global → Radius. It can be moved and shared as any model provider.
  * Version 2 implements `ModelProviderV2` (the models a list of their own). Version 3 implements `ModelProviderV3`:
- * its models have no live catalog here (`modelsRefreshedAt` `none`), so `refreshModels` is refused.
+ * its models have no live catalog here (`modelsRefreshedAt` `none`), so `refreshModels` is refused. Version 4
+ * implements `ModelProviderV4`: its prompt cache settings, kept as a thing value (Radius serves Anthropic's models).
  */
 export const RadiusModels = radiusPlugin
 	.thing("models", {
@@ -465,4 +472,5 @@ export const RadiusModels = radiusPlugin
 		input: obj({}),
 	})
 	.evolve((e) => e, { implements: ModelProviderV2 })
-	.evolve((e) => e, { implements: ModelProviderV3 });
+	.evolve((e) => e, { implements: ModelProviderV3 })
+	.evolve((e) => e, { implements: ModelProviderV4 });

@@ -30,6 +30,8 @@ import {
 	ModelId,
 	ModelInfo,
 	ModelsRefreshedAt,
+	PromptCache,
+	PromptCacheChange,
 	ProviderId,
 	ProviderRows,
 	ProviderTypeId,
@@ -45,8 +47,8 @@ export const STORED: LoginSource = { kind: "stored" };
 
 /**
  * A model provider as its many holders read it: its thing, its pi-ai provider, how it signed in, whether its last
- * refresh worked, the ids of its account's models (`null`: all of its provider's), and where its credential comes from.
- * Never the credential.
+ * refresh worked, the ids of its account's models (`null`: all of its provider's), where its credential comes from,
+ * and its prompt cache settings. Never the credential.
  */
 export const ModelProviderRow = obj({
 	provider: ProviderId,
@@ -55,6 +57,7 @@ export const ModelProviderRow = obj({
 	status: oneOf("signedIn", "signInAgain"),
 	models: union([arr(ModelId), nul()]),
 	source: LoginSource,
+	promptCache: PromptCache,
 });
 
 /** A model provider as its many holders read it (see `ModelProviderRow`). */
@@ -82,7 +85,7 @@ export type ProviderSignIn = Static<typeof ProviderSignInInput>;
  * and only here. Server code of this plugin only: it checks no caller (the things layer admits them).
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
-	version: 9,
+	version: 10,
 	params: {},
 	members: {
 		/** The variables whose changes are not picked up now (`setNotFollowed`), in memory only. */
@@ -96,6 +99,8 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		create: method(ProviderSignInInput),
 		/** Selects a finished sign-in of the same provider type, replacing the old secret and its source. */
 		replace: method(ProviderSignInInput),
+		/** Changes model provider `provider`'s prompt cache settings (the fields given); answers them as committed. */
+		setPromptCache: method(obj({ provider: ProviderId, change: PromptCacheChange }), PromptCache),
 		/** Removes a model provider's row. Safe to repeat. */
 		remove: method(obj({ provider: ProviderId })),
 		/** One request's auth for model provider `provider`, refreshed here when it expired (one refresh at a time). */

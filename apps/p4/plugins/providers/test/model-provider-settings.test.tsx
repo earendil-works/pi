@@ -1,7 +1,8 @@
 // A model provider's Settings face: its own sign-in, its models' count following its models list, why they can't be
 // listed while so, and a Sign in again whose finished attempt `signInAgain` refuses says why inside its sheet, which
 // stays open; when its models were refreshed and Refresh, with Manage, for a provider with a live catalog (none for one
-// without), a refused Refresh saying why.
+// without), a refused Refresh saying why; its prompt cache settings, changed at once with Manage, unchangeable
+// without, and none for a provider whose models have no prompt cache tiers.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,7 +19,14 @@ import {
 import { componentOf, ThingPart } from "@earendil-works/p4/v1/web";
 import { SignInForm, type SignInFormProps } from "@earendil-works/p4/v1/web/auth";
 import { waitFor } from "@testing-library/dom";
-import { builtInKindOf, type ModelInfo, type ModelProviderInfo, type ModelsRefreshedAt } from "../contract.ts";
+import {
+	builtInKindOf,
+	DEFAULT_PROMPT_CACHE,
+	type ModelInfo,
+	type ModelProviderInfo,
+	type ModelsRefreshedAt,
+	type PromptCache,
+} from "../contract.ts";
 import { messages } from "../messages.ts";
 import { ModelRows } from "../model-rows.ts";
 import { own } from "./own-ids.ts";
@@ -93,6 +101,8 @@ describe("a Radius model provider", () => {
 						authorize: (args, ctx) => answer("authorize", args, ctx),
 						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
 						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
+						promptCache: constant(DEFAULT_PROMPT_CACHE),
+						setPromptCache: (args, ctx) => answer("setPromptCache", args, ctx),
 					})),
 				],
 			},
@@ -201,6 +211,8 @@ describe("a login following an environment variable", () => {
 						authorize: (args, ctx) => answer("authorize", args, ctx),
 						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
 						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
+						promptCache: constant(DEFAULT_PROMPT_CACHE),
+						setPromptCache: (args, ctx) => answer("setPromptCache", args, ctx),
 					})),
 				],
 			},
@@ -272,6 +284,8 @@ describe("a provider with a live catalog", () => {
 						authorize: (args, ctx) => answer("authorize", args, ctx),
 						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
 						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
+						promptCache: constant(DEFAULT_PROMPT_CACHE),
+						setPromptCache: (args, ctx) => answer("setPromptCache", args, ctx),
 					})),
 				],
 				answers: ({ method }) => {
@@ -330,6 +344,116 @@ describe("a provider with a live catalog", () => {
 				"Couldn't refresh the models. Try again later.",
 			),
 		);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("a provider's prompt cache settings", () => {
+	let page: PageStandIns;
+	/** Its settings, as the server holds them: a change answered applies it. */
+	const promptCache = standInValue<PromptCache>(DEFAULT_PROMPT_CACHE);
+	const models = standInRows("cached-models", ModelRows, []);
+
+	/** The page with `kind`'s provider `thing`, its reader granted `ticks`. */
+	async function opened(
+		kind: NonNullable<ReturnType<typeof builtInKindOf>>,
+		ticks: readonly string[],
+	): Promise<PageStandIns> {
+		return pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: Pi.name,
+					name: "Root",
+					things: [{ thing: ids.thing("cached", kind), kind: kind.name, name: "Cached", ticks }],
+				},
+				builtIns: ["things", "mentions", "transcript", "preferences", "providers"],
+				components: [componentOf(SignInForm, FinishedSignIn)],
+				serve: [
+					models,
+					standIn(kind, ({ self, answer }) => ({
+						info: constant({
+							providerType: own.providerType("anthropic"),
+							providerName: "Anthropic",
+							method: "api_key",
+							status: "signedIn",
+							catalog: { kind: "listed" },
+						}),
+						models: models.list(self, "models").value,
+						source: constant({ kind: "stored" as const }),
+						modelsRefreshedAt: constant({ kind: "none" as const }),
+						promptCache: promptCache.watch(self),
+						authorize: (args, ctx) => answer("authorize", args, ctx),
+						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
+						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
+						setPromptCache: (args, ctx) => answer("setPromptCache", args, ctx),
+					})),
+				],
+				answers: ({ method, args }) => {
+					if (method !== "setPromptCache") return undefined;
+					const change = args as Partial<PromptCache>;
+					promptCache.set({ ...promptCache.value, ...change });
+					return promptCache.value;
+				},
+			},
+			context,
+		);
+	}
+
+	beforeEach(() => promptCache.set(DEFAULT_PROMPT_CACHE));
+
+	afterEach(() => page.close(context));
+
+	const Anthropic = builtInKindOf("anthropic")!;
+	/** The retention row's words now. */
+	const retention = () => document.querySelector("[data-providers-cache-retention]")?.textContent ?? "";
+	/** The switch's state now. */
+	const warm = () => document.querySelector("[data-providers-keep-warm]")?.getAttribute("aria-checked");
+
+	it("changes the retention and turns warming off at once, with Manage", async () => {
+		page = await opened(Anthropic, ["manage", "read"]);
+		page.render(<ThingPart part="Settings" thing={ids.thing("cached", Anthropic)} workspace={pi} />);
+		await waitFor(() => assert.match(retention(), /Cache retention\s*5 minutes/));
+		await page.user.click(document.querySelector<HTMLElement>("[data-providers-cache-retention]")!);
+		await page.user.click(await page.screen.findByText("1 hour"));
+		await waitFor(() => assert.match(retention(), /1 hour/));
+		assert.equal(warm(), "true");
+		await page.user.click(document.querySelector<HTMLElement>("[data-providers-keep-warm]")!);
+		await waitFor(() => assert.equal(warm(), "false"));
+		assert.deepEqual(
+			page.log.calls.map(({ method, args }) => [method, args]),
+			[
+				["setPromptCache", { retention: "long" }],
+				["setPromptCache", { warm: false }],
+			],
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("shows them unchangeable without Manage", async () => {
+		promptCache.set({ retention: "long", warm: false });
+		page = await opened(Anthropic, ["read"]);
+		page.render(<ThingPart part="Settings" thing={ids.thing("cached", Anthropic)} workspace={pi} />);
+		await waitFor(() => assert.match(retention(), /Cache retention\s*1 hour/));
+		assert.equal(warm(), "false");
+		assert.ok(
+			document.querySelector("[data-providers-keep-warm]")?.hasAttribute("data-disabled"),
+			"the switch read only",
+		);
+		assert.notEqual(
+			document.querySelector("[data-providers-cache-retention]")?.tagName,
+			"BUTTON",
+			"the retention a value",
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("shows none for a provider whose models have no prompt cache tiers", async () => {
+		const OpenAI = builtInKindOf("openai")!;
+		page = await opened(OpenAI, ["manage", "read"]);
+		page.render(<ThingPart part="Settings" thing={ids.thing("cached", OpenAI)} workspace={pi} />);
+		await waitFor(() => assert.ok(document.querySelector("[data-providers-settings]") !== null));
+		assert.equal(page.screen.queryByText("Prompt cache"), null);
 		assert.deepEqual(page.errors, []);
 	});
 });

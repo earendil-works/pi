@@ -17,11 +17,13 @@ import {
 	unknown,
 } from "@earendil-works/p4/v1";
 import {
+	DEFAULT_PROMPT_CACHE,
 	ModelCatalog,
 	ModelId,
 	type ModelInfo,
 	type ModelProviderInfo,
 	type ModelsRefreshedAt,
+	PromptCache,
 } from "@earendil-works/p4/v1/providers";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import {
@@ -30,6 +32,7 @@ import {
 	modelDefinition,
 	modelInfo,
 	modelRows,
+	setPromptCache,
 } from "@earendil-works/p4/v1/server/providers";
 import { RadiusAccountSignIn } from "./account-sign-in.ts";
 import { type AccountState, RadiusModels } from "./contract.ts";
@@ -72,6 +75,13 @@ const NO_MODELS: ModelInfo[] = [];
 const LISTED: ModelCatalog = { kind: "listed" };
 /** Radius's models have no live catalog here: nothing refreshed, nothing to refresh. */
 const NO_REFRESH = constant<ModelsRefreshedAt>({ kind: "none" });
+
+/** The provider's prompt cache settings: pi's defaults until its Manage changes them. */
+const PromptCacheValue = radiusPlugin.thingValue(RadiusModels, "prompt-cache", {
+	version: 1,
+	schema: PromptCache,
+	empty: DEFAULT_PROMPT_CACHE,
+});
 
 /** The provider's name as people know it. */
 const PROVIDER_NAME = "Radius";
@@ -130,9 +140,11 @@ export function serveRadiusModels(host: FacetHost<P4Principal>): void {
 		};
 	});
 	thingServer(host, RadiusModels, {
-		implement: ({ self }) => {
+		values: [PromptCacheValue],
+		implement: ({ thing, self }) => {
 			const login = self.get(RadiusAccountSignIn, {});
 			const offered = self.get(RadiusModelsOffered, {});
+			const promptCache = PromptCacheValue.at(self, thing);
 			return {
 				info: self.derive(
 					[login.account, offered.catalog],
@@ -163,6 +175,8 @@ export function serveRadiusModels(host: FacetHost<P4Principal>): void {
 						message: messages.message("modelsNoRefresh"),
 					});
 				},
+				promptCache: promptCache.value,
+				setPromptCache: (change, ctx) => setPromptCache(promptCache, change, ctx),
 			};
 		},
 		/** The switch hears of a deletion (by hand: it turns off). */

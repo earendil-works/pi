@@ -17,7 +17,7 @@ import {
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { within } from "@earendil-works/p4/v1/testing";
 import { FauxModelProvider } from "../../../test/faux-model-provider.ts";
-import type { ModelCatalog, ModelInfo } from "../contract.ts";
+import { DEFAULT_PROMPT_CACHE, type ModelCatalog, type ModelInfo } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { ModelRows, modelRows } from "../model-rows.ts";
 import { own } from "./own-ids.ts";
@@ -122,6 +122,10 @@ export function drivenProvider(mode: DrivenMode): DrivenProvider {
 				modelsRefreshedAt: constant({ kind: "none" as const }),
 				refreshModels: async () => {
 					throw invalid("args", "the driven provider: nothing to refresh");
+				},
+				promptCache: constant(DEFAULT_PROMPT_CACHE),
+				setPromptCache: async () => {
+					throw invalid("args", "the driven provider: its prompt cache settings are fixed");
 				},
 			}),
 		});

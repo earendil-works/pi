@@ -43,9 +43,10 @@ import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { type CredentialRow, ModelProviderTypes } from "./contract.server.ts";
-import { type LoginSource, ModelId, ProviderId, ProviderTypeId, SignInMethod } from "./contract.ts";
+import { type LoginSource, ModelId, type PromptCache, ProviderId, ProviderTypeId, SignInMethod } from "./contract.ts";
 import { DeviceId, ModelProviderStore, type ProviderSignIn, STORED } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
+import { changedPromptCache } from "./prompt-cache.ts";
 import { catalogModelsOf } from "./provider-catalog.ts";
 import {
 	authorizeStored,
@@ -102,11 +103,19 @@ export const RowsV3 = evolveTable(RowsV2, (t) =>
  * and the Radius plugin's credential, whose token is cleared here) are left without a token, which no login has: the
  * store deletes them as it opens (the Radius plugin keeps its credential itself, signed in again once).
  */
-const Rows = evolveTable(RowsV3, (t) =>
+const RowsV4 = evolveTable(RowsV3, (t) =>
 	t
 		.update({ where: (row) => gt(row.signIn, ""), set: { token: "" } })
 		.drop("linked")
 		.drop("signIn"),
+);
+
+/**
+ * Version 5: its prompt cache settings (`PromptCache`): `longCache` for the long retention, `warmCache` whether a
+ * session's worker keeps the cache warm; version 4's rows have the defaults (`DEFAULT_PROMPT_CACHE`).
+ */
+const Rows = evolveTable(RowsV4, (t) =>
+	t.add("longCache", bool({ default: false })).add("warmCache", bool({ default: true })),
 );
 
 /** This Pi's device id (`device`), one row (`slot` `"pi"`), made by the first sign-in that needs it. */
@@ -132,7 +141,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			self.open(
 				async (ctx) => {
 					// Every secret of a provider but its own goes (one a sign-in cancelled meanwhile put too); a row without
-					// a token is one of version 3's that was no login (see `Rows`), its secrets not the store's.
+					// a token is one of version 3's that was no login (see `RowsV4`), its secrets not the store's.
 					const noLogins: ProviderId[] = [];
 					for await (const { provider, token } of rows.rows(query(Rows), ctx)) {
 						if (token === "") noLogins.push(provider);
@@ -302,16 +311,26 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				rows: self.queries(
 					rows,
 					{
-						map: ({ provider, providerType, method, failedAt, models, variable }) => ({
+						map: ({ provider, providerType, method, failedAt, models, variable, longCache, warmCache }) => ({
 							provider,
 							providerType,
 							method,
 							status: failedAt > 0 ? ("signInAgain" as const) : ("signedIn" as const),
 							models,
 							source: variable === "" ? STORED : { kind: "env" as const, variable },
+							promptCache: promptCacheOf(longCache, warmCache),
 						}),
 						// The Secrets token is never read for the many holders of a model provider.
-						reads: ["provider", "providerType", "method", "failedAt", "models", "variable"],
+						reads: [
+							"provider",
+							"providerType",
+							"method",
+							"failedAt",
+							"models",
+							"variable",
+							"longCache",
+							"warmCache",
+						],
 					},
 					{
 						// The key.
@@ -327,6 +346,14 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				),
 				create: (signIn, ctx) => selectSignIn("create", signIn, ctx),
 				replace: (signIn, ctx) => selectSignIn("replace", signIn, ctx),
+				setPromptCache: ({ provider, change }, ctx) =>
+					self.tx(async (tx) => {
+						const row = await tx.get(rows, { provider });
+						if (row === undefined) throw invalid("args", `providers: no model provider ${provider}`);
+						const changed = changedPromptCache(promptCacheOf(row.longCache, row.warmCache), change);
+						tx.update(rows, { provider }, { longCache: changed.retention === "long", warmCache: changed.warm });
+						return changed;
+					}, ctx),
 				remove: ({ provider }, ctx) =>
 					self.tx(async (tx) => {
 						tx.delete(rows, { provider });
@@ -392,6 +419,11 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 		},
 		{ untraced: true },
 	);
+}
+
+/** A row's prompt cache settings, from its columns. */
+function promptCacheOf(longCache: boolean, warmCache: boolean): PromptCache {
+	return { retention: longCache ? "long" : "short", warm: warmCache };
 }
 
 /** The column of `source`: its variable, `""` for a credential used as stored (also absent: a sign-in's own). */

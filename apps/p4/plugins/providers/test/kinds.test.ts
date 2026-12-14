@@ -1,6 +1,6 @@
 // The built-in provider list (`kinds.ts`): pi-ai's built-in providers, ids, names and sign-in labels, both ways, so
 // the page, the worker and the server declare the kinds and list their flows without loading pi-ai's providers; and the
-// providers whose OAuth shows a device code only.
+// providers whose OAuth shows a device code only, and those with models that have prompt cache tiers.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -12,7 +12,7 @@ describe("the built-in provider list", () => {
 	it("is pi-ai's built-in providers, ids, names and sign-in labels, in its order, both ways", () => {
 		const listed: readonly BuiltInProvider[] = BUILT_IN_PROVIDERS;
 		assert.deepEqual(
-			listed.map(({ deviceCode: _, ...provider }) => provider),
+			listed.map(({ deviceCode: _, promptCache: __, ...provider }) => provider),
 			builtinProviders().map((provider) => ({
 				providerType: provider.id,
 				name: provider.name,
@@ -27,6 +27,16 @@ describe("the built-in provider list", () => {
 		assert.deepEqual(
 			listed.filter(({ deviceCode }) => deviceCode === true).map(({ providerType }) => providerType),
 			["github-copilot", "kimi-coding", "meta", "xai"],
+		);
+	});
+
+	it("names the providers with models that have prompt cache tiers: their Settings part shows the prompt cache rows", () => {
+		const listed: readonly BuiltInProvider[] = BUILT_IN_PROVIDERS;
+		assert.deepEqual(
+			listed.filter(({ promptCache }) => promptCache === true).map(({ providerType }) => providerType),
+			builtinProviders()
+				.filter((provider) => provider.getModels().some((model) => model.promptCache !== undefined))
+				.map((provider) => provider.id),
 		);
 	});
 });

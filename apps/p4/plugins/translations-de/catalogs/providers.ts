@@ -37,6 +37,13 @@ export const catalog = {
 		refreshModels: "Aktualisieren",
 		refreshFailed: "Die Modelle konnten nicht aktualisiert werden. Versuche es später noch einmal.",
 		noCatalog: "Die Modelle dieses Anbieters werden hier nicht aktualisiert.",
+		promptCache: "Prompt-Cache",
+		cacheRetention: "Cache-Dauer",
+		retentionShort: "5 Minuten",
+		retentionLong: "1 Stunde",
+		keepWarm: "Cache warm halten",
+		keepWarmHint:
+			"Frischt den Cache einer Unterhaltung auf, bevor er abläuft, solange das weniger kostet, als ihn neu zu schreiben.",
 		model: "Modell",
 		modelSkeleton: "Modellname",
 		chooseModel: "Modell auswählen",

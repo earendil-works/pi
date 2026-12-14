@@ -18,12 +18,13 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
-import { type ComponentType, useMemo, useState } from "react";
+import { type ComponentType, type ReactNode, useMemo, useState } from "react";
 import type { ModelInfo } from "./contract.ts";
 import type { ModelsRowProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
 import type { BuiltInModelProvider } from "./own.ts";
+import { PromptCacheSettingsView } from "./prompt-cache-settings.tsx";
 import { modelSearch } from "./search.ts";
 
 /** From how many models on the list offers a search field. */
@@ -41,6 +42,9 @@ const MODELS_SHEET = "models";
  */
 export const SETTINGS_READ = ["info", "models", "modelsRefreshedAt"] as const;
 
+/** A provider whose models have prompt cache tiers: its Settings part also shows its prompt cache settings. */
+export const CACHED_SETTINGS_READ = [...SETTINGS_READ, "promptCache"] as const;
+
 /** The status line shows its sign-in status and where its sign-in comes from. */
 export const STATUS_READ = ["info", "source"] as const;
 
@@ -50,6 +54,22 @@ export function modelProviderSettings(
 ): ComponentType<ThingSettingsProps<BuiltInModelProvider, typeof SETTINGS_READ>> {
 	return function Settings({ held, readOnly }) {
 		return <ModelProviderSettings flow={flow} held={held} readOnly={readOnly} />;
+	};
+}
+
+/** The Settings part of a kind whose models have prompt cache tiers (flow `flow`): also its prompt cache settings. */
+export function cachedProviderSettings(
+	flow: FlowName,
+): ComponentType<ThingSettingsProps<BuiltInModelProvider, typeof CACHED_SETTINGS_READ>> {
+	return function Settings({ held, readOnly }) {
+		return (
+			<ModelProviderSettings flow={flow} held={held} readOnly={readOnly}>
+				<PromptCacheSettingsView
+					promptCache={held.data.promptCache}
+					set={readOnly ? undefined : held.can.manage?.setPromptCache}
+				/>
+			</ModelProviderSettings>
+		);
 	};
 }
 
@@ -88,10 +108,13 @@ function ModelProviderSettings({
 	flow,
 	held,
 	readOnly,
+	children,
 }: {
 	readonly flow: FlowName;
 	readonly held: ThingSettingsProps<BuiltInModelProvider, typeof SETTINGS_READ>["held"];
 	readonly readOnly: boolean;
+	/** What it shows under its rows (a provider's prompt cache settings). */
+	readonly children?: ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	const { info, models, modelsRefreshedAt: refreshed } = held.data;
@@ -144,6 +167,7 @@ function ModelProviderSettings({
 				)}
 			</RowList>
 			{info.catalog.kind === "failed" ? <ErrorLine text={text(info.catalog.message)} /> : null}
+			{children}
 			{again !== undefined && sheet.isOpen(SIGN_IN_SHEET) ? (
 				<SheetFrame onClose={sheet.close} title={t("signInAgain")}>
 					<SignInForm

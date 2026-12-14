@@ -26,14 +26,14 @@ import {
 } from "@earendil-works/p4/v1";
 import { hold } from "@earendil-works/p4/v1/worker";
 import type { InterfaceHeld, SessionObjects, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
-import { type ModelId, type ModelInfo, type ModelProviderV2, type ProviderId, SessionModels } from "./contract.ts";
+import { type ModelId, type ModelInfo, type ModelProviderV4, type ProviderId, SessionModels } from "./contract.ts";
 import type { ModelProviderRequests } from "./contract.worker.ts";
-import { heldProvider } from "./held-provider.ts";
+import { heldProvider, type ProviderSource } from "./held-provider.ts";
 import { ModelProviderModels, NOT_OFFERED } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** A model provider held as the interface. */
-type Held = InterfaceHeld<typeof ModelProviderV2>;
+type Held = InterfaceHeld<typeof ModelProviderV4>;
 
 /** No models (a provider none of whose models is held). */
 const NONE: readonly Model<Api>[] = Object.freeze([]);
@@ -70,6 +70,7 @@ type ProviderState = {
 export class ModelsInUse {
 	readonly #settings: () => SessionSettings | undefined | null;
 	readonly #code: (kind: KindName) => ModelProviderRequests | undefined;
+	readonly #sent: ProviderSource["sent"];
 	/** `SessionModels`, held by the part's effect (`undefined`: none now). */
 	#held: Attached | undefined;
 	/** The models the settings named during the worker's life, by provider. */
@@ -84,13 +85,18 @@ export class ModelsInUse {
 	readonly #listeners = new Set<() => void>();
 	readonly #waiters = new Set<() => void>();
 
-	/** Models in use as `settings` name them, with each kind's request code from `code`. */
+	/**
+	 * Models in use as `settings` name them, with each kind's request code from `code`; each request a provider sends
+	 * through `streamSimple` told to `sent`.
+	 */
 	constructor(
 		settings: () => SessionSettings | undefined | null,
 		code: (kind: KindName) => ModelProviderRequests | undefined,
+		sent: ProviderSource["sent"],
 	) {
 		this.#settings = settings;
 		this.#code = code;
+		this.#sent = sent;
 	}
 
 	/**
@@ -151,7 +157,11 @@ export class ModelsInUse {
 	provider(held: Held): Provider {
 		const known = this.#providers.get(held.thing);
 		if (known?.ref === held.ref) return known.provider;
-		const provider = heldProvider(held, { models: (thing) => this.models(thing), code: (kind) => this.#load(kind) });
+		const provider = heldProvider(held, {
+			models: (thing) => this.models(thing),
+			code: (kind) => this.#load(kind),
+			sent: this.#sent,
+		});
 		this.#providers.set(held.thing, { ref: held.ref, provider });
 		return provider;
 	}

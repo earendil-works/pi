@@ -2,12 +2,21 @@
 // so other plugins' tests get a session with models without a sign-in.
 
 import { arr, editor, type JsonObject, obj, opt, plugin, str } from "@earendil-works/p4/v1";
-import { type ModelId, ModelProviderV2, ModelProviderV3, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
+import {
+	type ModelId,
+	ModelProviderV2,
+	ModelProviderV3,
+	ModelProviderV4,
+	type ProviderTypeId,
+} from "@earendil-works/p4/v1/providers";
 
 /** The maker of the test model provider's names (its plugin name, target §2 "Names"). */
 export const fauxPlugin = plugin("pi.test-model-provider");
 
-/** The test model provider kind; version 2 implements `ModelProviderV3` (no live catalog: no Refresh). */
+/**
+ * The test model provider kind; version 2 implements `ModelProviderV3` (no live catalog: no Refresh), version 3
+ * `ModelProviderV4` (its prompt cache settings a thing value).
+ */
 export const FauxModelProvider = fauxPlugin
 	.thing("faux", {
 		implements: ModelProviderV2,
@@ -16,7 +25,8 @@ export const FauxModelProvider = fauxPlugin
 		ticks: {},
 		input: obj({ script: opt(arr(str({ max: 10_000 }))) }),
 	})
-	.evolve((e) => e, { implements: ModelProviderV3 });
+	.evolve((e) => e, { implements: ModelProviderV3 })
+	.evolve((e) => e, { implements: ModelProviderV4 });
 
 /** The pi-ai provider id of its models (made here, the test kind's own). */
 export const FAUX_PROVIDER = "faux" as ProviderTypeId;

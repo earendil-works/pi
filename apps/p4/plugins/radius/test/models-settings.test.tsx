@@ -1,12 +1,17 @@
 // Radius's models in Pi on their Settings face (`models-settings.tsx`, page stand-ins): signed in through Global →
 // Radius, their models, and "Open Global → Radius" instead of a sign-in of their own, even with Manage on the provider;
-// the row only for a reader let in on the Radius thing; why its models can't be listed while so; and the status while
-// Global → Radius needs a sign-in.
+// the row only for a reader let in on the Radius thing; why its models can't be listed while so; the status while
+// Global → Radius needs a sign-in; and its prompt cache settings, changed with Manage.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { constant, BACKGROUND_CONTEXT as context, Pi } from "@earendil-works/p4/v1";
-import type { ModelInfo, ModelProviderInfo, ProviderTypeId } from "@earendil-works/p4/v1/providers";
+import {
+	DEFAULT_PROMPT_CACHE,
+	type ModelInfo,
+	type ModelProviderInfo,
+	type ProviderTypeId,
+} from "@earendil-works/p4/v1/providers";
 import { ModelRows } from "@earendil-works/p4/v1/server/providers";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
@@ -87,8 +92,12 @@ describe("Radius's models' Settings face", () => {
 						authorize: (args, ctx) => answer("authorize", args, ctx),
 						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
 						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
+						promptCache: constant(DEFAULT_PROMPT_CACHE),
+						setPromptCache: (args, ctx) => answer("setPromptCache", args, ctx),
 					})),
 				],
+				answers: ({ method }) =>
+					method === "setPromptCache" ? { ...DEFAULT_PROMPT_CACHE, warm: false } : undefined,
 			},
 			context,
 		);
@@ -137,6 +146,19 @@ describe("Radius's models' Settings face", () => {
 		info.set({ ...SIGNED_IN, status: "signInAgain" });
 		rows.set([]);
 		await page.screen.findByText("Global → Radius needs a sign-in");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("shows its prompt cache settings, changed with Manage", async () => {
+		page.render(<Provider />);
+		await page.screen.findByText("Prompt cache");
+		await page.user.click(await page.screen.findByRole("switch", { name: /Keep cache warm/ }));
+		await waitFor(() =>
+			assert.deepEqual(
+				page.log.calls.map(({ method, args }) => [method, args]),
+				[["setPromptCache", { warm: false }]],
+			),
+		);
 		assert.deepEqual(page.errors, []);
 	});
 });
