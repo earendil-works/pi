@@ -34,6 +34,7 @@ export const catalog = {
 			`In diesem Terminal läuft ${program}. Wird das Terminal beendet, endet auch das Programm.`,
 		killUnknown: "In diesem Terminal läuft ein Programm. Wird das Terminal beendet, endet auch das Programm.",
 		killAct: "Beenden",
+		killRefused: "Der Rechner hat das Programm nicht beendet; es läuft vielleicht noch. Versuch es noch einmal.",
 		exited: (code: number) => `Mit Code ${code} beendet`,
 		exitedUnknown: "Beendet",
 		startAgain: "Hier neu starten",

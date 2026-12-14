@@ -38,13 +38,16 @@ export class Viewer implements ViewerSink {
 		this.#terminal = terminal;
 	}
 
-	/** Starts: the screen, then live output (or the end, for an ended program); stops when the socket closes. */
+	/**
+	 * Starts: the screen, then live output (or the end, for an ended program: once its screen came back from the machine
+	 * after a restart, the replay resyncing it); stops when the socket closes.
+	 */
 	start(): void {
 		this.#socket.on("message", (data, binary) => this.#receive(toBytes(data), binary));
 		this.#socket.once("close", () => this.stop());
 		this.resync();
 		const { run } = this.#terminal.row;
-		if (run.kind === "ended") {
+		if (run.kind === "ended" && !this.#terminal.replayPending) {
 			this.end(run.exitCode);
 			return;
 		}
@@ -80,6 +83,8 @@ export class Viewer implements ViewerSink {
 	}
 
 	end(exitCode: number | null): void {
+		// Output skipped while behind would be lost for good: the final screen whole first.
+		if (this.#behind) this.resync();
 		this.stop();
 		this.#send({ type: "ended", exitCode });
 		this.#socket.close(CLOSE_ENDED, "ended");

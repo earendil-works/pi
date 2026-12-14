@@ -27,7 +27,7 @@ import type { ViewRoute } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useMemo, useState } from "react";
 import type { TerminalId } from "../contract.ts";
-import { TerminalRow, Terminals } from "../own.ts";
+import { type Closed, TerminalRow, TerminalScreenOrder, Terminals } from "../own.ts";
 import { TerminalsPane } from "../terminals-pane.tsx";
 
 const pi = ids.workspace("pi");
@@ -63,6 +63,9 @@ function untilAborted(ctx: Context): Promise<never> {
 /** Each `open` asked: its arguments and how the test answers it. */
 let opens: { readonly args: unknown; answer(terminal: TerminalId): void }[] = [];
 
+/** Each `close` asked: its terminal and how the test answers it. */
+let closes: { readonly terminal: TerminalId; answer(closed: Closed): void }[] = [];
+
 /** Each terminal the pane's route went to or replaced with, in order. */
 let moves: (TerminalId | undefined)[] = [];
 
@@ -90,9 +93,11 @@ function Routed({ start }: { readonly start: TerminalId | undefined }) {
 describe("the Terminals pane's actions", () => {
 	let page: PageStandIns;
 	const rows = standInRows("terminals", TerminalOrder, []);
+	const screens = standInRows("screens", TerminalScreenOrder, []);
 
 	beforeEach(async () => {
 		opens = [];
+		closes = [];
 		moves = [];
 		const served: StandIn = {
 			serve: (host) =>
@@ -100,13 +105,16 @@ describe("the Terminals pane's actions", () => {
 					Terminals,
 					(_params, _principal, _admitted, self) => ({
 						terminals: rows.list(self, "terminals").value as never,
-						screens: constant([]) as never,
+						screens: screens.list(self, "screens").value as never,
 						open: (args) =>
 							new Promise((answer) => {
 								opens.push({ args, answer: (terminal) => answer({ terminal }) });
 							}),
 						attach: (_args, ctx) => untilAborted(ctx),
-						close: (_args, ctx) => untilAborted(ctx),
+						close: ({ terminal }) =>
+							new Promise((answer) => {
+								closes.push({ terminal, answer });
+							}),
 						rename: (_args, ctx) => untilAborted(ctx),
 					}),
 					{ admit: () => constant(allow({})) },
@@ -130,6 +138,7 @@ describe("the Terminals pane's actions", () => {
 				builtIns: ["things"],
 				serve: [
 					rows,
+					screens,
 					served,
 					standIn(AgentKind, ({ answer }) => ({
 						conversations: constant({ rows: [] }) as never,
@@ -195,6 +204,33 @@ describe("the Terminals pane's actions", () => {
 		await waitFor(() => assert.equal(opens.length, 2));
 		opens[1]!.answer(t3);
 		await waitFor(() => assert.deepEqual(moves, [t2, t3]));
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Page audit (round 2): a route naming a closed terminal (an earlier tool card's "Open terminal 2") showed another.
+	it("says a terminal is no longer there instead of showing another as it", async () => {
+		rows.set([row(t1, 1)]);
+		page.render(<Routed start={t3} />);
+		await page.screen.findByText("This terminal no longer exists.");
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Page audit (round 2): Kill on A, a switch to B while it asked, and A's late busy answer opened A's question over B.
+	it("asks about a busy terminal only while the person stayed where they killed it from", async () => {
+		rows.set([row(t1, 1), row(t2, 2)]);
+		page.render(<Routed start={t1} />);
+		const kill = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>(`[data-terminals-kill="${t1}"]`);
+			assert.ok(found !== null);
+			return found;
+		});
+		await page.user.click(kill);
+		await waitFor(() => assert.equal(closes.length, 1));
+		await page.user.click(document.querySelector<HTMLElement>(`[data-terminals-item="${t2}"]`)!);
+		await waitFor(() => assert.deepEqual(moves, [t2]));
+		closes[0]!.answer({ kind: "busy", program: "vim" });
+		await new Promise((turn) => setTimeout(turn, 50));
+		assert.ok(document.querySelector("[data-terminals-busy]") === null, "no question");
 		assert.deepEqual(page.errors, []);
 	});
 });

@@ -6,8 +6,8 @@
 // machine offline) is tried again, continuing where the output stopped, backing off while the machine can't be
 // reached. It follows each session holding terminals: archived or removed (the server gets nothing there any more,
 // confirmed by `Things.archivedOf`), the session's programs are killed and its rows deleted. Its own objects reach it
-// through the plugin's registry `RunningTerminals`, with each session's screens (title, size, reachability) as they
-// change.
+// through the plugin's registry `RunningTerminals`; each session's screens (title, reachability, last output) are
+// watched on the host itself (`watchScreens`), every held terminal's until its row goes, an ended one's title kept.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -27,6 +27,7 @@ import {
 	reportError,
 	type SessionId,
 	until,
+	untilAborted,
 	uuidv7,
 	type Writable,
 	withAbortSignal,
@@ -62,16 +63,10 @@ export type Opening = {
 	readonly scheme: "light" | "dark";
 };
 
-/** The host as the plugin's objects reach it: live with each session's screens, or restarting (a reload). */
-export type RunningTerminals =
-	| {
-			readonly kind: "live";
-			readonly host: TerminalHost;
-			readonly screens: ReadonlyMap<SessionId, TerminalScreen[]>;
-	  }
-	| { readonly kind: "restarting" };
+/** The host as the plugin's objects reach it: live, or restarting (a reload). */
+export type RunningTerminals = { readonly kind: "live"; readonly host: TerminalHost } | { readonly kind: "restarting" };
 
-/** The host's one contribution: a new value at each change of a session's screens. */
+/** The host's one contribution: a new value once it is live (a session's screens are watched on the host itself). */
 export const RunningTerminalsRegistry = terminalsPlugin.registry<RunningTerminals, RunningTerminals>("running", {
 	version: 1,
 });
@@ -95,7 +90,8 @@ export function serveHost(host: FacetHost<P4Principal>): void {
 			// Its end stops the host at once: its holds and the writable end with the attempt, before the native's close.
 			ctx.abortSignal?.addEventListener("abort", () => terminals.stop(), { once: true });
 			await terminals.start(ctx);
-			await new Promise((resolve) => ctx.abortSignal?.addEventListener("abort", resolve, { once: true }));
+			// Until the attempt ends (also one that ended while the host started: its abort is already in).
+			await untilAborted(ctx);
 		});
 		self.open(
 			async () => terminals,
@@ -155,7 +151,8 @@ export class TerminalHost {
 	readonly #through = new Map<TerminalId, KeptTerminals>();
 	/** The agents' keyed calls running now, by session and key: a rerun meanwhile waits for the first. */
 	readonly #calls = new Map<SessionId, Map<string, Promise<CallResult>>>();
-	#screens: ReadonlyMap<SessionId, TerminalScreen[]> = new Map();
+	/** Who watches each session's screens (`watchScreens`). */
+	readonly #screenWatchers = new Map<SessionId, Set<() => void>>();
 	#ghostty: Promise<Ghostty> | undefined;
 	#scope: string | undefined;
 	#ctx: Ctx | undefined;
@@ -191,7 +188,7 @@ export class TerminalHost {
 		for (const row of rows) {
 			if (ghostty !== undefined) this.#background("reattaching", this.#reattach(this.#hold(row, ghostty), "fresh"));
 		}
-		this.#publish();
+		this.published.set({ kind: "live", host: this });
 	}
 
 	/**
@@ -229,6 +226,31 @@ export class TerminalHost {
 		return running?.row.session === session ? running : undefined;
 	}
 
+	/**
+	 * Session `session`'s screens as `Terminals.screens` lists them: every terminal a row holds, an ended one with the
+	 * title it had last, by terminal id.
+	 */
+	screensOf(session: SessionId): TerminalScreen[] {
+		return this.ofSession(session)
+			.map((running) => running.screen())
+			.sort((a, b) => (a.terminal < b.terminal ? -1 : a.terminal > b.terminal ? 1 : 0));
+	}
+
+	/** Calls `changed` at each change of session `session`'s screens until the answer is called. */
+	watchScreens(session: SessionId, changed: () => void): () => void {
+		let watchers = this.#screenWatchers.get(session);
+		if (watchers === undefined) {
+			watchers = new Set();
+			this.#screenWatchers.set(session, watchers);
+		}
+		const own = watchers;
+		own.add(changed);
+		return () => {
+			own.delete(changed);
+			if (own.size === 0 && this.#screenWatchers.get(session) === own) this.#screenWatchers.delete(session);
+		};
+	}
+
 	/** Session `session`'s terminals, oldest first. */
 	ofSession(session: SessionId): readonly RunningTerminal[] {
 		const ids = this.#sessions.get(session)?.terminals;
@@ -254,7 +276,7 @@ export class TerminalHost {
 		const row = await this.#store.insert({ session, terminal, name, location, opener }, ctx);
 		ctx.abortSignal?.throwIfAborted();
 		const running = this.#hold(row, ghostty, { cols, rows });
-		this.#publish();
+		this.#tell(session);
 		let remote: RemoteTerminal | undefined;
 		try {
 			const early = new Early(running);
@@ -290,12 +312,18 @@ export class TerminalHost {
 	}
 
 	/**
-	 * Closes `running`: its program killed (as far as its machine can be reached now), its row removed; under the
-	 * host's own context, as `open`.
+	 * Closes `running` (a person's Kill, an agent's close): its program killed first, then its row removed; under the
+	 * host's own context, as `open`. A kill the machine refuses or can't be reached for refuses the close: the program
+	 * may still run, so the terminal and its row stay for another try. A program already gone (`ENOENT`) is closed. One
+	 * not started yet (no kept id: its open still under way) is let go first, and its open kills it on arrival.
 	 */
 	async close(running: RunningTerminal): Promise<void> {
 		const ctx = this.#own();
-		await this.#dispose(running, ctx);
+		if (running.row.kept === "") await this.#dispose(running, ctx);
+		else {
+			await this.#killFor(running.row, this.#through.get(running.row.terminal), ctx);
+			this.#let(running);
+		}
 		const { session, terminal } = running.row;
 		await this.#store.remove({ session, terminal }, ctx);
 	}
@@ -397,7 +425,7 @@ export class TerminalHost {
 			followed.watch.abort();
 			this.#sessions.delete(session);
 		}
-		this.#publish();
+		this.#tell(session);
 	}
 
 	/**
@@ -422,8 +450,21 @@ export class TerminalHost {
 		if (running.row.kept !== "") await this.#kill(running.row, through, ctx);
 	}
 
-	/** Try the last attachment's connection first: an archived session no longer reaches its machine. */
+	/** Kills `row`'s program as best it can (an archive's cleanup): a failure is reported, never thrown. */
 	async #kill(row: StoredTerminal, through: KeptTerminals | undefined, ctx: Ctx): Promise<void> {
+		try {
+			await this.#killFor(row, through, ctx);
+		} catch (error) {
+			reportError(`terminals: killing ${row.terminal}`, error, ctx);
+		}
+	}
+
+	/**
+	 * Kills `row`'s program, trying the last attachment's connection first (an archived session no longer reaches its
+	 * machine); resolves once the machine closed it or said it is gone (`ENOENT`), else refuses: the machine can't be
+	 * reached (`unreachable`'s words), keeps no terminals, or refused the close.
+	 */
+	async #killFor(row: StoredTerminal, through: KeptTerminals | undefined, ctx: Ctx): Promise<void> {
 		const { kept } = row;
 		if (through !== undefined) {
 			try {
@@ -434,11 +475,11 @@ export class TerminalHost {
 				// The keeper may have replaced this connection since the last attachment.
 			}
 		}
+		const terminals = await this.#keptTerminals(row.session, row.location, ctx);
 		try {
-			const terminals = await this.#keptTerminals(row.session, row.location, ctx);
 			await terminals.close(this.#scopeOf(), kept);
 		} catch (error) {
-			if (codeOf(error) !== "ENOENT") reportError(`terminals: killing ${row.terminal}`, error, ctx);
+			if (codeOf(error) !== "ENOENT") throw killRefused(row.location.machine, error);
 		}
 	}
 
@@ -459,6 +500,7 @@ export class TerminalHost {
 			if (running.closed) return;
 			if (kept === undefined) {
 				if (!running.ended) await this.#ended(running, null);
+				else running.settle();
 				return;
 			}
 			const from = kind === "fresh" ? 0 : running.next;
@@ -482,6 +524,7 @@ export class TerminalHost {
 			if (running.closed || this.#stopped) return;
 			if (codeOf(error) === "ENOENT") {
 				if (!running.ended) await this.#ended(running, null);
+				else running.settle();
 				return;
 			}
 			this.#retry(running, kind);
@@ -615,24 +658,13 @@ export class TerminalHost {
 	}
 
 	#changed(running: RunningTerminal): void {
-		if (this.#terminals.get(running.row.terminal) === running) this.#publish(running.row.session);
+		if (this.#terminals.get(running.row.terminal) === running) this.#tell(running.row.session);
 	}
 
-	/** Publishes the screens of `session` (every session's when none is named). */
-	#publish(session?: SessionId): void {
+	/** Tells the watchers of `session`'s screens that they changed. */
+	#tell(session: SessionId): void {
 		if (this.#stopped) return;
-		const screens = new Map(this.#screens);
-		const sessions = session === undefined ? [...this.#sessions.keys()] : [session];
-		if (session === undefined) screens.clear();
-		for (const each of sessions) {
-			const shown = this.ofSession(each)
-				.filter((running) => !running.ended)
-				.map((running) => running.screen());
-			if (shown.length === 0) screens.delete(each);
-			else screens.set(each, shown);
-		}
-		this.#screens = screens;
-		this.published.set({ kind: "live", host: this, screens });
+		for (const changed of this.#screenWatchers.get(session) ?? []) changed();
 	}
 
 	/** The host's own context, for work its caller can't cut. */
@@ -646,8 +678,15 @@ export class TerminalHost {
 		return this.#scope as string;
 	}
 
+	/** libghostty-vt, loaded once; a load that failed is tried again by the next caller. */
 	#vtModule(): Promise<Ghostty> {
-		this.#ghostty ??= loadGhostty();
+		if (this.#ghostty === undefined) {
+			const loading = loadGhostty();
+			loading.catch(() => {
+				if (this.#ghostty === loading) this.#ghostty = undefined;
+			});
+			this.#ghostty = loading;
+		}
 		return this.#ghostty;
 	}
 }
@@ -703,7 +742,7 @@ function refusalOf(error: unknown): unknown {
 }
 
 /** The refusal of a machine that can't be reached (`error`: why its connect failed). */
-function unreachable(machine: MachineId, error: unknown) {
+export function unreachable(machine: MachineId, error: unknown) {
 	const why = error instanceof Error ? `: ${error.message}` : "";
 	return invalid("args", `terminals: machine ${machine} can't be reached${why}`, {
 		message: messages.message("unreachable"),
@@ -720,7 +759,7 @@ function interrupted() {
 }
 
 /** The refusal of a machine without kept terminals (no pi-env daemon, or one too old). */
-function noKeptTerminals(machine: MachineId) {
+export function noKeptTerminals(machine: MachineId) {
 	return invalid("args", `terminals: machine ${machine} can't keep terminals (no pi-env daemon)`, {
 		message: messages.message("noKeptTerminals"),
 	});
@@ -731,5 +770,18 @@ function noKeptTerminalsOf(error: unknown) {
 	const why = error instanceof Error ? error.message : "";
 	return invalid("args", `terminals: the machine's pi-env daemon can't keep terminals: ${why}`, {
 		message: messages.message("noKeptTerminals"),
+	});
+}
+
+/**
+ * The refusal of a kill the machine refused (`error`: its answer, not `ENOENT`): the program may still run, so whoever
+ * asked keeps the terminal and may try again.
+ */
+export function killRefused(machine: MachineId, error: unknown) {
+	const why = error instanceof Error ? `: ${error.message}` : "";
+	return new ChordError({
+		code: "unavailable",
+		message: `terminals: machine ${machine} did not end the program${why}`,
+		details: { message: messages.message("killRefused") },
 	});
 }

@@ -69,6 +69,12 @@ async function attach(
 		socket.close(CLOSE_FORBIDDEN, "forbidden");
 		return;
 	}
+	// Closed while the rule was read (its headless terminal freed), or the socket gone: nothing to show.
+	if (terminal.closed || socket.readyState !== socket.OPEN) {
+		machines.release();
+		socket.close(CLOSE_GONE, "gone");
+		return;
+	}
 	const lost = new AbortController();
 	abortWhenLost(machines, "machines", lost, ctx);
 	void until(machines.machines, (rows) => !usable(rows, terminal), ctx).then(

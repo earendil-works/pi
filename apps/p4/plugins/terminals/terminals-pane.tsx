@@ -1,5 +1,6 @@
 // The Terminals pane, a side entry of a session view (`SessionParts`, opening under the transcript): the shown terminal
-// fills it, live (`terminal-view.tsx`), its piece naming it, else the newest running one. On a desktop the session's
+// fills it, live (`terminal-view.tsx`), its piece naming it, else the newest running one (a piece naming a terminal no
+// longer listed says so above it). On a desktop the session's
 // terminals are a narrow list on the pane's right edge (`terminal-list.tsx`: New at its top, each row with its status
 // and ×), on a phone a switcher at its top (`terminal-switcher.tsx`); across the pane's foot a status line says where
 // the shown terminal runs and how it is (`terminal-footer.tsx`), with Start again here once it ended. A new terminal opens sized to the pane, in
@@ -80,7 +81,7 @@ function SessionTerminals({
 			// The screens go to the parts that show them, past the pane: a screen update renders this holder (a switch)
 			// and those parts' readers, in one commit.
 			return (
-				<PaneScreensProvider rows={hold.held.data.terminals.rows} screens={hold.held.data.screens}>
+				<PaneScreensProvider screens={hold.held.data.screens.rows}>
 					<Pane
 						action={action}
 						route={route}
@@ -112,7 +113,8 @@ const Pane = memo(function Pane({
 	const machines = useMachines(session);
 	const narrow = useNarrowViewport();
 	const body = useRef<HTMLDivElement>(null);
-	const shown = shownOf(rows, route.value);
+	const named = route.value === undefined ? undefined : rows.find((row) => row.terminal === route.value);
+	const shown = named ?? shownOf(rows);
 	const { controls, error, busy, answered } = usePaneControls({
 		session,
 		terminals,
@@ -124,12 +126,16 @@ const Pane = memo(function Pane({
 	});
 	const connection = useViewConnection();
 	const listed = shown === undefined ? undefined : { controls, rows, shown };
+	// The terminal a Kill found busy, as the list has it now: the question goes with it.
+	const asked = busy === undefined ? undefined : rows.find((row) => row.terminal === busy.terminal);
 	return (
 		<section className={styles.pane} data-narrow={narrow ? "" : undefined} data-terminals-pane="">
 			{narrow && listed !== undefined ? <Switcher {...listed} /> : null}
 			<div className={styles.work}>
 				<div className={styles.main}>
 					<ErrorLine text={error} />
+					{/* An address (an earlier tool card's link) naming a terminal no longer listed: said, not stood in for. */}
+					<ErrorLine text={route.value !== undefined && named === undefined ? t("noTerminal") : undefined} />
 					{/* Where the session works can't be looked up: no New, and why. */}
 					<ErrorLine failure={where.kind === "failed" ? where.failure : undefined} />
 					<div className={styles.body} ref={body}>
@@ -149,23 +155,21 @@ const Pane = memo(function Pane({
 				{!narrow && listed !== undefined ? <TerminalList {...listed} /> : null}
 			</div>
 			{shown === undefined ? null : <TerminalFooter connection={connection} controls={controls} row={shown} />}
-			{busy === undefined ? null : (
+			{busy === undefined || asked === undefined ? null : (
 				<ConfirmSheet
 					act={t("killAct")}
-					data={{ "data-terminals-busy": busy.row.terminal }}
+					data={{ "data-terminals-busy": asked.terminal }}
 					onClose={answered}
-					onConfirm={(ctx) => terminals.close({ terminal: busy.row.terminal, force: true }, ctx)}
+					onConfirm={(ctx) => terminals.close({ terminal: asked.terminal, force: true }, ctx)}
 					text={busy.program === "" ? t("killUnknown") : t("killText", busy.program)}
-					title={t("killTitle", busy.row.number)}
+					title={t("killTitle", asked.number)}
 				/>
 			)}
 		</section>
 	);
 });
 
-/** The terminal the pane shows: the one `wanted` names while it is listed, else the newest running, else the newest. */
-function shownOf(rows: readonly TerminalRow[], wanted: TerminalId | undefined): TerminalRow | undefined {
-	return (
-		rows.find((row) => row.terminal === wanted) ?? rows.findLast((row) => row.run.kind === "running") ?? rows.at(-1)
-	);
+/** The terminal the pane shows when the route names none listed: the newest running, else the newest. */
+function shownOf(rows: readonly TerminalRow[]): TerminalRow | undefined {
+	return rows.findLast((row) => row.run.kind === "running") ?? rows.at(-1);
 }

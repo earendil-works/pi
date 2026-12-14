@@ -44,6 +44,8 @@ export const messages = terminalsPlugin.messages({
 		killText: (program: string) => `${program} is running in this terminal. Killing the terminal ends it.`,
 		killUnknown: "A program is running in this terminal. Killing the terminal ends it.",
 		killAct: "Kill",
+		/** A kill the machine didn't carry out: the program may still run. */
+		killRefused: "The machine didn't end the program; it may still run. Try again.",
 		/** The footer's state of an ended terminal. */
 		exited: (code: number) => `Exited with code ${code}`,
 		exitedUnknown: "Exited",

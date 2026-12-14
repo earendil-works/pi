@@ -45,19 +45,19 @@ function useFolderWords(workspace: WorkspaceId, place: TerminalPlace | undefined
 
 /** Folder `folder` in words below `home` (none known: from its root); `undefined` (a machine's home) is `~`. */
 export function folderWords(folder: FolderPath | undefined, home: FolderPath | undefined): PlaceWords {
-	if (folder === undefined) return { text: HOME, full: HOME };
+	if (folder === undefined) return { text: HOME_WORDS, full: HOME_WORDS };
 	const below = belowHome(folder, home);
 	return { text: lastSegments(below), full: below };
 }
 
 /** How a home folder reads. */
-const HOME = "~";
+export const HOME_WORDS = "~";
 
 /** `folder` as `~` or `~/…` when it is `home` or below it, else as it is. */
 function belowHome(folder: FolderPath, home: FolderPath | undefined): string {
 	if (home === undefined) return folder;
-	if (folder === home) return HOME;
-	return folder.startsWith(`${home}/`) ? `${HOME}${folder.slice(home.length)}` : folder;
+	if (folder === home) return HOME_WORDS;
+	return folder.startsWith(`${home}/`) ? `${HOME_WORDS}${folder.slice(home.length)}` : folder;
 }
 
 /** The segments of a deep folder its words keep: its last ones. */
@@ -69,7 +69,7 @@ function lastSegments(folder: string): string {
 	// One more: the root's empty segment, or `~`.
 	if (segments.length <= KEPT_SEGMENTS + 1) return folder;
 	const kept = segments.slice(-KEPT_SEGMENTS).join("/");
-	return segments[0] === HOME ? `${HOME}/…/${kept}` : `…/${kept}`;
+	return segments[0] === HOME_WORDS ? `${HOME_WORDS}/…/${kept}` : `…/${kept}`;
 }
 
 /**

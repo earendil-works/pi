@@ -1,9 +1,12 @@
 // `Terminals { session }` on the server: a session's terminals for a person or an agent present in it (one derive
-// over what the session gives the caller, `givesTo`, as `Machines` admits). The list is the store's (`self.list`), the
-// screens the host's as they change. Each call naming a terminal checks the machine rule on its machine in the session
-// for the caller (`checkMachine`: Use for a person), read anew; opening checks it on the machine it opens on (a place
-// the page names, at the machine's home folder unless it names one, or where the conversation works). `attach` answers
-// the attach socket's address signed in once for the calling sign-in (`SignIns.urlToken`).
+// over what the session gives the caller, `givesTo`, as `Machines` admits). The list is the store's (`self.list`); the
+// screens a list over a private ordered source per session (`ScreenRows`), attached only while a list reads it: it
+// watches the live host's screens of the session (every held terminal's, an ended one's kept until its row goes) and
+// tells each change as the splices of the rows that changed; a host replaced (a reload) gives its screens whole. Each
+// call naming a terminal checks the machine rule on its machine in the session for the caller (`checkMachine`: Use for
+// a person), read anew; opening checks it on the machine it opens on (the place the page names, at the machine's home
+// folder unless it names one). `attach` answers the attach socket's address signed in once for the calling sign-in
+// (`SignIns.urlToken`).
 
 import {
 	type Admission,
@@ -13,28 +16,80 @@ import {
 	type Ctx,
 	deny,
 	type FacetHost,
+	type FollowObserver,
 	forbidden,
-	invalid,
 	type P4Principal,
 	type Reference,
-	type SessionId,
+	SessionId,
+	sortedSplices,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import type { Location } from "@earendil-works/p4/v1/harness";
 import { callerOfPrincipal, givesTo, Things } from "@earendil-works/p4/v1/server";
 import { checkMachine, machineAnswer } from "@earendil-works/p4/v1/server/environments";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import type { TerminalId } from "./contract.ts";
-import { liveHost, RunningTerminalsRegistry } from "./host.ts";
-import { locationOf, sessionLocations } from "./locations.ts";
+import { liveHost, type RunningTerminals, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
 import { messages } from "./messages.ts";
-import { attachPath, type Closed, type TerminalScreen, Terminals } from "./own.ts";
+import { attachPath, type Closed, type TerminalScreen, TerminalScreenOrder, Terminals } from "./own.ts";
+import { terminalsPlugin } from "./plugin.ts";
 import type { RunningTerminal } from "./running.ts";
 import { noTerminal, TerminalsStore } from "./store.ts";
 
-/** Serves `Terminals` on `host`: for a person or an agent present in the session. */
+/** A session's screens as the host keeps them, the source `Terminals.screens` lists (see the file's head). */
+const ScreenRows = terminalsPlugin.local("screen-rows", {
+	version: 1,
+	params: { session: SessionId },
+	members: { rows: TerminalScreenOrder },
+});
+
+/** A change of the screens as the source tells it. */
+type Told = Parameters<FollowObserver<TerminalScreen[]>["advance"]>[0];
+
+/** Serves `Terminals` and its screens' source on `host`: for a person or an agent present in the session. */
 export function serveTerminals(host: FacetHost<P4Principal>): void {
+	host.serve(ScreenRows, ({ session }, self) => {
+		const running = self.registry(RunningTerminalsRegistry);
+		return {
+			rows: self.ordered(async (observer: FollowObserver<TerminalScreen[]>, ctx) => {
+				const watch = await running.watch(ctx);
+				let shown: TerminalScreen[] = [];
+				let host: TerminalHost | undefined;
+				let unwatch = () => {};
+				const tell = (next: TerminalScreen[], ops: Extract<Told, { readonly kind: "value" }>["ops"]) => {
+					shown = next;
+					if (ops.length > 0) observer.advance({ kind: "value", value: next, ops, retired: false }, ctx);
+				};
+				const changed = () => {
+					if (host === undefined) return;
+					const next = host.screensOf(session);
+					tell(next, sortedSplices(shown, next, TerminalScreenOrder));
+				};
+				// A live host's screens, watched; another host (a reload) gives its own whole.
+				const follow = (value: RunningTerminals, first: boolean) => {
+					if (value.kind !== "live" || value.host === host) return;
+					unwatch();
+					host = value.host;
+					unwatch = host.watchScreens(session, changed);
+					const next = host.screensOf(session);
+					if (first) shown = next;
+					else tell(next, [["r", next]]);
+				};
+				follow(watch.value, true);
+				watch.start(async (call, context) => {
+					if (call.kind === "failed") return observer.advance(call, context);
+					follow(call.value, false);
+				});
+				return {
+					value: shown,
+					detach: () => {
+						unwatch();
+						void watch.stop();
+					},
+				};
+			}),
+		};
+	});
 	host.serve(
 		Terminals,
 		({ session }, principal, _admitted, self) => {
@@ -52,24 +107,15 @@ export function serveTerminals(host: FacetHost<P4Principal>): void {
 			};
 			return {
 				terminals: self.list("terminals", [[store.terminals.ofSession, { session }]]).value,
-				screens: self.derive([running], ([value]) =>
-					value.kind === "live" ? (value.screens.get(session) ?? NO_SCREENS) : NO_SCREENS,
-				),
-				open: async ({ at, conversation, name, size, scheme }, ctx) => {
+				screens: self.list("screens", self.get(ScreenRows, { session }).rows).value,
+				open: async ({ at, name, size, scheme }, ctx) => {
 					const host = liveHost(running.value);
-					let location: Location | null;
-					if (at === undefined) {
-						location = locationOf(await sessionLocations(session, ctx), conversation);
-						if (location === null) throw nowhere(session);
-						await checkUse(things, session, location.machine, caller, ctx);
-					} else {
-						// The rule before the machine is reached for its home: no one learns of a machine they may not use.
-						await checkUse(things, session, at.machine, caller, ctx);
-						location = {
-							machine: at.machine,
-							folder: at.folder ?? (await host.homeOf(session, at.machine, ctx)),
-						};
-					}
+					// The rule before the machine is reached for its home: no one learns of a machine they may not use.
+					await checkUse(things, session, at.machine, caller, ctx);
+					const location = {
+						machine: at.machine,
+						folder: at.folder ?? (await host.homeOf(session, at.machine, ctx)),
+					};
 					const opened = await host.open({
 						session,
 						location,
@@ -109,9 +155,6 @@ export function serveTerminals(host: FacetHost<P4Principal>): void {
 /** A close done: one value. */
 const CLOSED: Closed = { kind: "closed" };
 
-/** No screens: one value, so an unchanged one sends nothing. */
-const NO_SCREENS: TerminalScreen[] = [];
-
 /** Refuses `caller` machine `machine` in `session` unless the machine rule lets them use it, read now. */
 export async function checkUse(
 	things: Reference<typeof Things>,
@@ -121,11 +164,6 @@ export async function checkUse(
 	ctx: Ctx,
 ): Promise<void> {
 	checkMachine(machine, caller, await machineAnswer(things, session, machine, caller, ctx));
-}
-
-/** The refusal of a conversation that works nowhere: no machine to open a terminal on. */
-function nowhere(session: SessionId) {
-	return invalid("args", `terminals: session ${session} works nowhere`, { message: messages.message("nowhere") });
 }
 
 /** The refusal of an attach by a caller not signed in as a person (a socket carries no bearer token). */

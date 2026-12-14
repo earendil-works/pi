@@ -1,13 +1,13 @@
 // The session's terminal screens as the Terminals pane's parts read them, each part only what it shows. The screens
-// come as one value (`Terminals.screens`: every running terminal's, new at each change of any), which the pane's
-// holder reads (its hold's first answer carries it) and gives the parts by context (`PaneScreensProvider`), beside
-// the titles seen and the pane's memory of what the person saw: React carries a context's new value to its readers in
-// the holder's own render, past the pane, which doesn't render on it, so a screen update is one commit. Each reader is
-// a small component that picks its answer (`useTitles`, `useUnseen`, `useReachable`: the same object while it is
-// unchanged) and hands it to the memo part that draws it, which renders only when its answer changed. Render writes
-// nothing shared: the titles seen are the holder's state (by listed terminal, kept once seen, so an ended terminal keeps
-// the name it had; a terminal no longer listed forgotten), derived in render from the last committed ones, and what the
-// person saw (`unseen.ts`) is written once a commit is in, at the time sampled once for that update.
+// come as one list (`Terminals.screens`: every held terminal's, an ended one's with the title it had last, until its
+// row goes), which the pane's holder reads (its hold's first answer carries it) and gives the parts by context
+// (`PaneScreensProvider`), beside the titles and the pane's memory of what the person saw: React carries a context's
+// new value to its readers in the holder's own render, past the pane, which doesn't render on it, so a screen update is
+// one commit. Each reader is a small component that picks its answer (`useTitles`, `useUnseen`, `useReachable`: the
+// same object while it is unchanged) and hands it to the memo part that draws it, which renders only when its answer
+// changed. Render writes nothing shared: the titles are the screens' (one map while they are the same, kept as the
+// holder's state), and what the person saw (`unseen.ts`) is written once a commit is in, at the time sampled once for
+// that update.
 
 import { createContext, createElement, type ReactNode, useContext, useLayoutEffect, useMemo, useState } from "react";
 import type { TerminalId } from "./contract.ts";
@@ -20,22 +20,15 @@ const NO_TERMINALS: ReadonlySet<TerminalId> = new Set();
 /** No title seen. */
 const NO_TITLES: ReadonlyMap<TerminalId, string> = new Map();
 
-/**
- * The titles of the terminals `rows` lists: `screens`' (an empty one is none), else the one `before` kept; `before`
- * itself when that changes nothing.
- */
+/** The titles `screens` set (an empty one is none), by terminal: `before` itself when they are the same. */
 function titlesOf(
 	before: ReadonlyMap<TerminalId, string>,
 	screens: readonly TerminalScreen[],
-	rows: readonly TerminalRow[],
 ): ReadonlyMap<TerminalId, string> {
-	const shown = new Map<TerminalId, string>();
-	for (const { terminal, title } of screens) if (title !== "") shown.set(terminal, title);
 	const titles = new Map<TerminalId, string>();
 	let changed = false;
-	for (const { terminal } of rows) {
-		const title = shown.get(terminal) ?? before.get(terminal);
-		if (title === undefined) continue;
+	for (const { terminal, title } of screens) {
+		if (title === "") continue;
 		titles.set(terminal, title);
 		if (before.get(terminal) !== title) changed = true;
 	}
@@ -63,23 +56,21 @@ type PaneScreens = {
 const PaneScreensContext = createContext<PaneScreens>({ screens: [], titles: NO_TITLES, looked: new Map() });
 
 /**
- * Gives the parts below `screens` (its hold's read value) with the titles of the terminals `rows` lists, and the pane's
- * memory of what the person saw, one for the holder's life.
+ * Gives the parts below `screens` (its hold's read rows) with their titles, and the pane's memory of what the person
+ * saw, one for the holder's life.
  */
 export function PaneScreensProvider({
 	screens,
-	rows,
 	children,
 }: {
 	readonly screens: readonly TerminalScreen[];
-	readonly rows: readonly TerminalRow[];
 	readonly children: ReactNode;
 }) {
 	const [looked] = useState(newLooked);
-	// The titles of the last render that changed them; a render that changes them again keeps its own (React's state
-	// set in render: an abandoned render's is dropped).
+	// The titles of the last render that changed them, so a screen update that changes no title keeps the map (React's
+	// state set in render: an abandoned render's is dropped).
 	const [kept, setKept] = useState(NO_TITLES);
-	const titles = useMemo(() => titlesOf(kept, screens, rows), [kept, screens, rows]);
+	const titles = useMemo(() => titlesOf(kept, screens), [kept, screens]);
 	if (titles !== kept) setKept(titles);
 	const value = useMemo(() => ({ screens, titles, looked }), [screens, titles, looked]);
 	return createElement(PaneScreensContext.Provider, { value }, children);
@@ -90,7 +81,7 @@ function newLooked(): Map<TerminalId, Looked> {
 	return new Map();
 }
 
-/** Each listed terminal's title: its screen's, else the last one seen (see `PaneScreensProvider`). */
+/** Each held terminal's title, by terminal (an ended one's last; none: no title set). */
 export function useTitles(): ReadonlyMap<TerminalId, string> {
 	return useContext(PaneScreensContext).titles;
 }

@@ -8,7 +8,7 @@ import { Button, EmptyState, Menu, Text } from "@earendil-works/elanor-react";
 import { AddIcon, useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { messages } from "./messages.ts";
-import { MachineItems, useHereWords } from "./new-terminal.tsx";
+import { MachineItems, openHere, useHereWords } from "./new-terminal.tsx";
 import styles from "./pane.module.css";
 import { otherMachines, type PaneControls } from "./pane-controls.ts";
 
@@ -44,7 +44,7 @@ export function EmptyPane({ controls }: { readonly controls: PaneControls }) {
 							disabled={controls.where.kind === "loading"}
 							hierarchy="primary"
 							iconStart={<AddIcon />}
-							onClick={() => controls.open({ kind: "session" })}
+							onClick={() => openHere(controls)}
 							pending={controls.pending}
 						>
 							{t("newTerminal")}
@@ -55,6 +55,7 @@ export function EmptyPane({ controls }: { readonly controls: PaneControls }) {
 							<Menu.Trigger
 								render={
 									<Button
+										{...PANE_OPENS}
 										className={styles.wide}
 										data-narrow={narrow ? "" : undefined}
 										data-terminals-elsewhere=""
