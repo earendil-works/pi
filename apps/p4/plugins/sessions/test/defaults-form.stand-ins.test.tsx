@@ -119,7 +119,9 @@ it("takes a second model picked while the first one's write is out: both go, in 
 					setFields: (args) =>
 						new Promise((resolve) => {
 							picked.push(String(args.model?.model ?? "none"));
-							answers.push(() => resolve({ ...FIRST_DEFAULTS, ...args }));
+							answers.push(() =>
+								resolve({ ...FIRST_DEFAULTS, ...(args.model === undefined ? {} : { model: args.model }) }),
+							);
 						}),
 				})),
 			],

@@ -345,9 +345,9 @@ function slowTargetType(slow: Promise<void>, started: () => void) {
 							started();
 							await slow;
 						}
-						return opened;
+						// Opened with the settings asked: they are what a choice stores.
+						return { ...opened, settings };
 					},
-					complete: async (settings) => settings,
 					samePlace: (a, b) => (a as { path: string }).path === (b as { path: string }).path,
 				}),
 			),
@@ -495,9 +495,9 @@ describe("where backups go", () => {
 								started.resolve();
 								await slow.promise;
 							}
-							return opened;
+							// Opened with the settings asked: they are what a choice stores.
+							return { ...opened, settings };
 						},
-						complete: async (settings) => settings,
 						// The later pick's transaction compares places: it is cancelled right there, before its commit.
 						samePlace: (a, b) => {
 							if ((b as { path: string }).path === "b") cancel.abort();
