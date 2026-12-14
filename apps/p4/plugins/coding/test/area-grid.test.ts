@@ -192,11 +192,23 @@ describe("an edit while a view is hidden", () => {
 		// The terms entry's plugin is away: the layout shows the transcript and Plan only, and hands edits of them.
 		const shown = arranged(grid, { kind: "activate", pane: plan });
 		const moved = arranged(shown, { kind: "move", pane: TRANSCRIPT, paneGroup: side, before: plan });
-		const resized = arranged(grid, { kind: "resize", direction: "row", before: transcript, after: side, share: 0.3 });
+		const resized = arranged(grid, { kind: "resize", direction: "row", first: transcript, second: side, share: 0.3 });
 		for (const each of [shown, moved, resized]) assert.ok(panesOf(each.tree).includes(terms), "terms kept");
 		assert.equal(groupOf(shown.tree, terms)?.paneGroup, side, "in its group");
 		assert.equal(groupOf(shown.tree, plan)?.active, plan);
 		assert.deepEqual(groupOf(moved.tree, plan)?.tabs, [TRANSCRIPT, plan, terms]);
+	});
+
+	// Astra, ERNDL-1790 round 1: a view alone in its group split off to another group's edge left its old group, and the
+	// new one took the old id, so the last group stayed the one that held it before and the next view went elsewhere.
+	it("makes the group a lone view split into the last group, so the next view joins it", () => {
+		const files = part("pi.files.pane");
+		const terms = part("pi.terminals.pane");
+		const second = openView(openView(FRESH_AREA, files, FOCUSED), terms, BELOW);
+		const into = groupOfView(second, files)!;
+		const dragged = arranged(second, { kind: "split", pane: paneOfView(terms), paneGroup: into, edge: "right" });
+		const next = openView(dragged, part("notes"), FOCUSED);
+		assert.equal(groupOfView(next, part("notes")), groupOfView(next, terms), "the next view joins the split-off one");
 	});
 
 	it("answers the area itself for an edit that no longer fits", () => {

@@ -4551,7 +4551,7 @@ by `PluginPath`, the folder path).
 | `AppTiles` | the chrome's app switcher's apps of the page the chrome's frame draws (`ShownPage`: while the next address loads, the page still drawn) as a grid of tiles, in its order, each a link to where its entry goes, but for the app drawing the page (the switcher already leaves out, at home, the app home resolves to; a launcher's: the home app, section 21, "Home"; `AppCannotShow`'s ways on) |
 | `PersonInitial { name }` | a person drawn small: the first character of `name`, upper-cased, in a soft circle (the chrome's: `Account` at an app's rail foot, who else is in a session); decorative (hidden from assistive technology): whoever places it names the people |
 | `AppCannotShow { target, app }` | what an app renders in its main area for a place it can't show (section 21, "An app that can't show a place"): "<App> can't show <place>.", **Open with its default** (the target's own view by the order, a replace) and the other apps as `AppTiles` |
-| `PaneLayout` (`Components` token `pi.layout.panes`) | the pane grid every view uses: splits and tab groups on a wide viewport, chips on a phone; nests (section 21). The host hands its whole tree and its panes (`Pane`: `pane`, `title`, `icon?`, `closable`, `unseen?`, `header?`, `content`), the grid hides what it isn't given, and every change comes back as an edit by ids (`onChange(edit: PaneEdit)`) the host applies to its whole tree with `applyPaneEdit`. A press on a control inside a pane (a link, a button, an element with a control's role: `button`, `link`, `treeitem`, `tab`, `menuitem`, `option`, `checkbox`, `switch`, `radio`) is that control's act alone, its pane not focused first, so an open's step is the only one and Back returns to what was shown; a press elsewhere in the pane (its text, a field) focuses it. An open made by something else (a plain element with a click handler) keeps the press's focus: its replace comes first, and Back from what it opened skips the view shown before |
+| `PaneLayout` (`Components` token `pi.layout.panes`) | the pane grid every view uses: splits and tab groups on a wide viewport, chips on a phone; nests (section 21). The host hands its whole tree and its panes (`Pane`: `pane`, `title`, `icon?`, `closable`, `unseen?`, `header?`, `content`), the grid hides what it isn't given, and every change comes back as an edit by ids (`onChange(edit: PaneEdit)`) the host applies to its whole tree with `applyPaneEdit`. A press on a control inside a pane (a link, a button, a select, a summary, a button-like or check input, an element with a control's role: `button`, `link`, `treeitem`, `tab`, `menuitem`, `option`, `checkbox`, `switch`, `radio`) is that control's act alone, its pane not focused first, so an open's step is the only one and Back returns to what was shown; a press elsewhere in the pane (its text, a field) focuses it. An open made by something else (a plain element with a click handler) keeps the press's focus: its replace comes first, and Back from what it opened skips the view shown before |
 | `HostedView { target, view, piece, onPiece }` | shows a registered view as a hosted part: hands it its piece of the address and receives each change (section 21); a view not offered to this reader shows "Not available", naming nothing; it never applies an app (apps draw the page's main area only). It renders the view inside `InHostedView`, so `useHostedView()` answers `true` there (`false` in the page's top view); a replacement of `HostedView` does the same |
 | `PageView { page, current? }` | the page host: draws the page it's given; a frame gives it what still draws, `useDrawnPage(usePageView())` (the chrome's frame calls them once, so it knows the view's `area` before it renders), with `current: false` while that is a page only still drawn (its piece's replaces then leave the address alone, and it draws the page inside `<PageCurrent current>`, so each hosted route below asks its correction again once it turns current; a replacement of `PageView` does the same, its pieces' changes mapped to the address by `usePageStep(page, current)`, which pushes and replaces only while `current`; section 21, "While the next address loads") |
 | `TitleBarItem { slot, children }`, `TitleBarTitle { title, subtitle?, icon? }`, `TitleBarSlotName` | what a screen puts into the window's one title bar, which the chrome draws at both widths (section 21, "The chrome"): an item renders where it is declared (it keeps its context) and shows in the slot it asks for, named after where it shows, as a session part's (`SessionParts`): `"leading"` (before the title: an app's own controls, a phone's ☰) or `"trailing"` (at the end, before the window's controls); the chrome decides where a slot shows, the app which items it gives at which width; the author orders controls inside one item, items of one slot follow their mount order; the title (a heading, the icon before it, the subtitle beside it, under it on a phone) is the latest mounted's. Only the page's top view fills the bar: inside a hosted view (`useHostedView()`) items and titles render nothing; with no bar (a whole-page view, the chrome hidden) neither |
@@ -5480,14 +5480,14 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     piece in the stored area. A part the registry doesn't have falls back to the transcript in place; a stored view
     of an entry whose plugin went stays stored, not shown, and shows again when its plugin is back. `~side` or
     `~thing` on a focus that isn't a session falls back to the main area in place.
-  - **History:** on a desktop focusing a view (its tab, a toggle, an open with the focus, an entry's `go`) is
-    a step, a press inside a view a replace (the focus moved in place; where the entry below shows the area so focused
-    already the page goes back to it), a press on a control inside a view (a link, a button, a file's row: a card
-    that opens a thing, a file) that control's act alone, an open's step the only one, so Back returns to what was shown; an entry's `replace`
-    and closing a view (its ×, its menu, its toggle) replace (the focus to its neighbour, else the transcript); the
-    agent's open, drags, splits and resizes move no history. On a phone, from the
-    transcript to a view or back is a step, from one view to another a replace (an entry's `go` too), so Back from any
-    view lands on Chat; × on the shown chip replaces with Chat.
+  - **History:** on a desktop focusing a view (its tab, a toggle, an open with the focus, an entry's `go`) is a step, a
+    press inside a view a replace (the focus moved in place; where the entry below shows the area so focused already the
+    page goes back to it), a press on a control inside a view (a link, a button, a file's row: a card that opens a
+    thing, a file) that control's act alone, an open's step the only one, so Back returns to what was shown; an entry's
+    `replace` and closing a view (its ×, its menu, its toggle) replace (the focus to its neighbour, else the
+    transcript); the agent's open, drags, splits and resizes move no history. On a phone, from the transcript to a view
+    or back is a step, from one view to another a replace (an entry's `go` too), so Back from any view lands on Chat; ×
+    on the shown chip replaces with Chat.
   - **Stored per person, device, session and conversation** (the coding plugin's stored page slot `pi.coding.area`,
     its part `<session>` for the main conversation's and `<session>:<conversation>` for a subagent's): the tree, each
     view with its last piece, the pane that last took a view, the unseen views; going to a subagent and back shows each
@@ -6452,21 +6452,22 @@ swipe to it) or by a press inside it with the primary button (a middle or right 
 its body (a grid nested in it included); the grid tells its host
 which (`onFocus(pane, { by: "tab" | "press" })`): a tab is a history step (the host pushes its address), a press moves
 the focus in place (the host replaces it), and a press in the focused pane tells nothing. A press on a control inside a
-pane (a link, a button, an element with a control's role: `button`, `link`, `treeitem`, `tab`, `menuitem`, `option`,
-`checkbox`, `switch`, `radio`) tells nothing: it is that control's act alone, so an open's step is the only one,
-whenever the open lands (also after a read), and Back returns to what was shown; a press on a control that opens
-nothing leaves the focus where it was. An open made by a plain element with a click handler keeps the press's focus,
-its replace first, so Back from what it opened skips the view shown before: an open control is a link or a button. A
-press in a grid nested in a pane focuses from the inside out: the inner grid tells
-its host first, then the outer one, so the outer host replaces once, with the piece the inner pane has then; a nested
-grid's tabs and dividers are its own (a nested tab's click focuses through its host's step, a nested drag or resize
-moves nothing). A pane has a
-header row (`Pane.header`) and may be new to the person (`Pane.unseen`: a dot on its tab or chip); tabs close by ×,
-middle click, a tab's context menu or the band's ⋯ (the tab in use: Close, and with more tabs Close others, to the
-right, all); an overflowing band shows "+n"; a host may accept drops from outside (`onExternalDrop`, a typed payload: a
-tree's nodes through `startPaneDrag`). On a phone a swipe acts on the innermost grid under the finger only. A group
-shows its active pane only (another tab mounts when chosen); a pane whose group moves in the tree (the other side of its
-split closed, a split made around it) stays mounted, its view's state kept.
+pane (a link, a button, a select, a summary, a button-like or check input, an element with a control's role: `button`,
+`link`, `treeitem`, `tab`, `menuitem`, `option`, `checkbox`, `switch`, `radio`; a text field is no control) tells
+nothing: it is that control's act alone, so an open's step is the only one, whenever the open lands (also after a read),
+and Back returns to what was shown; a press on a control that opens nothing leaves the focus where it was. An open made
+by a plain element with a click handler keeps the press's focus, its replace first, so Back from what it opened skips
+the view shown before: an open control is a link or a button. A press in a grid nested in a pane focuses from the inside
+out: the inner grid tells its host first, then the outer one, so the outer host replaces once, with the piece the inner
+pane has then; a nested grid's tabs and dividers are its own (a nested tab's click focuses through its host's step, a
+nested drag or resize moves nothing). A pane has a header row (`Pane.header`) and may be new to the person
+(`Pane.unseen`: a dot on its tab or chip); tabs close by ×, middle click, a tab's context menu or the band's ⋯ (the tab
+in use: Close, and with more tabs Close others, to the right, all); an overflowing band shows "+n"; a host may accept
+drops from outside (`onExternalDrop`, a typed payload: a tree's nodes through `startPaneDrag`; a grid whose tree has no
+tab at all draws its one empty group, so the first tab may come by such a drop). A drag moves the arrangement only: its
+release makes no tab press, also back on its own tab. On a phone a swipe acts on the innermost grid under the finger
+only. A group shows its active pane only (another tab mounts when chosen); a pane whose group moves in the tree (the
+other side of its split closed, a split made around it) stays mounted, its view's state kept.
 
 **Edits by ids.** The host hands the grid its whole tree, also where it doesn't give a pane the tree names (a view
 whose plugin is away): the grid draws no tab or chip for such a pane, a group none of whose panes it is given takes no
@@ -6478,17 +6479,23 @@ type PaneEdit =
   | { kind: "activate"; pane: PaneId }                                          // a tab, a chip, a swipe, "+n"
   | { kind: "move"; pane: PaneId; paneGroup: PaneGroupId; before: PaneId | null } // into a band before a tab
   | { kind: "split"; pane: PaneId; paneGroup: PaneGroupId; edge: PaneEdge }      // onto a group's body near an edge
-  | { kind: "resize"; direction: "row" | "column"; before: PaneGroupId; after: PaneGroupId; share: number };
+  | { kind: "resize"; direction: "row" | "column"; first: PaneGroupId; second: PaneGroupId; share: number };
+
+// A grid in a stored page slot of the host's own, or in React state: both setters take an updater.
+const [tree, setTree] = usePageSlot(Grids, key); // or useState(paneTree(panes))
 onChange={(edit) => setTree((now) => applyPaneEdit(now, edit))}
+// A host that writes its grid from elsewhere too (the coding area's opens) applies the edit to its own latest value.
 ```
 
 The host applies it to its tree as it is then (`applyPaneEdit`), so an edit made while panes are hidden keeps them, and
 one made while the tree changed (the agent opening a view during a drag) keeps what changed. A move names the tab it
 lands before (one that left the group by then: last); a resize names its split by a group on each side and moves only
-the room of those two children (`share`, the before side's part), a hidden child between them keeping its share. An
-edit whose pane or group is gone, or whose groups no longer sit on two sides of a split of its direction, leaves the
-tree as it is. A drag shows its move live and hands its edit once, at release; a drag under way when the grid unmounts
-hands nothing. A close is no edit: `onClose(panes)`, as above.
+the room of those two children (`share`, the first side's part), a hidden child between them keeping its share. A group
+made after the edit never answers to its ids: every group a change makes gets a fresh id, never one a group had before.
+An edit whose pane or group is gone, or whose groups no longer sit on two sides of a split of its direction, leaves the
+tree as it is (`applyPaneEdit` answers the tree itself, so a host writes nothing). A drag shows its move live and hands
+its edit once, at release; a drag under way when the grid unmounts hands nothing. A close is no edit: `onClose(panes)`,
+as above.
 
 A grid's layout is the person's, per device and host: a session's area per session (dropped when the session is met
 archived or gone). Each host keeps its grids in a stored page slot of its own (section 18, page slots), a part per grid,

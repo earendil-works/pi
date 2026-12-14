@@ -67,8 +67,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1790: a file tree's row (a treeitem) is a control: a press on it focuses no pane",
 		file: `${L}/pane-splits.tsx`,
-		find: '[role="link"], [role="treeitem"], ',
-		replace: '[role="link"], ',
+		find: "\t'[role=\"treeitem\"]',\n",
+		replace: "",
 		tests: [`${L}/test/pane-focus.test.tsx`],
 		fails: "a press on a control focuses nothing",
 	},
@@ -103,6 +103,32 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const shown = split.children.map((_, index) => index);",
 		tests: [`${L}/test/pane-focus.test.tsx`],
 		fails: "no group of no given pane",
+	},
+	{
+		rule: "ERNDL-1790: a group the host gives no pane of gives its room to the shown ones",
+		file: `${L}/pane-splits.tsx`,
+		find: "style={{ flexGrow: split.sizes[index]! / room }}",
+		replace: "style={{ flexGrow: split.sizes[index] }}",
+		tests: ["plugins/coding/test/session-area.test.ts"],
+		fails: "Chat fills the area",
+	},
+	{
+		rule: "ERNDL-1790: a tab drag's release makes no tab press, also back on its own tab",
+		file: `${L}/pane-splits.tsx`,
+		find: "if (dragged) swallowClick(tab);",
+		replace: "",
+		tests: ["plugins/coding/test/session-area.test.ts"],
+		fails: "a drag back onto its own tab moves no history",
+	},
+	{
+		rule: "ERNDL-1790: a new group never gets a gone group's id",
+		file: `${L}/tree.ts`,
+		find: "const added = freshGroup([pane]);",
+		// The id the tree made before: one past the largest `g<n>` in the tree, which a gone group's could be.
+		replace:
+			'const added: PaneGroup = { kind: "group", paneGroup: `g${Math.max(0, ...groupsOf(tree).map((each) => Number(/^g(\\d+)$/.exec(each.paneGroup)?.[1] ?? 0))) + 1}` as PaneGroupId, tabs: [pane], active: pane };',
+		tests: [`${L}/test/tree.test.ts`, "plugins/coding/test/area-grid.test.ts"],
+		fails: "a new id for the new group",
 	},
 ];
 

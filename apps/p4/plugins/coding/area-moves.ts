@@ -45,8 +45,8 @@ import type { SidePart } from "./session-parts.ts";
 /** What the frame draws the area from, and how it moves. */
 export type AreaMoves = {
 	/**
-	 * The area as shown: the stored one with the focused view in it, its whole tree (the layout hides the views of entries
-	 * the registry lacks, which keep their place).
+	 * The area as shown: the stored one with the focused view in it, its whole tree (the layout hides the views of
+	 * entries the registry lacks, which keep their place).
 	 */
 	readonly grid: AreaGrid;
 	/** The focused view's pane: the address's (the transcript when it names none). */

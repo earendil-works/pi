@@ -500,7 +500,7 @@ function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
 			<PaneLayout
 				panes={panes}
 				tree={tree}
-				onChange={(edit) => setTree(applyPaneEdit(tree, edit))}
+				onChange={(edit) => setTree((now) => applyPaneEdit(now, edit))}
 				focused={focused}
 				// A tab is a step, a press inside a pane moves the focus in place.
 				onFocus={(pane, { by }) => (by === "tab" ? route.go(pane) : route.replace(pane))}
@@ -628,8 +628,12 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 			<PaneLayout
 				panes={panes}
 				tree={grid.tree}
+				// Edits and closes apply to the grid as the last write left it (`kept`): this host writes it from its tabs'
+				// pieces too.
 				onChange={(edit) => {
-					kept.current = { ...kept.current, tree: applyPaneEdit(kept.current.tree, edit) };
+					const tree = applyPaneEdit(kept.current.tree, edit);
+					if (tree === kept.current.tree) return;
+					kept.current = { ...kept.current, tree };
 					setGrid(kept.current);
 				}}
 				onExternalDrop={(_at, drop) => route.go({ workspace: drop.key, view: testAppPlugin.view("items") }, [])}
@@ -642,11 +646,13 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 					else route.replace({ workspace: key, view: tab.view }, tab.piece);
 				}}
 				onClose={(closed) => {
-					const next = closePanes(grid.tree, closed, focusedKey === undefined ? undefined : tabPane(focusedKey));
+					const now = kept.current;
+					const next = closePanes(now.tree, closed, focusedKey === undefined ? undefined : tabPane(focusedKey));
 					const tabs = Object.fromEntries(
-						Object.entries(grid.tabs).filter(([key]) => !closed.includes(tabPane(key))),
+						Object.entries(now.tabs).filter(([key]) => !closed.includes(tabPane(key))),
 					);
-					setGrid({ tree: next.tree, tabs });
+					kept.current = { tree: next.tree, tabs };
+					setGrid(kept.current);
 					const tab = next.focus === undefined ? undefined : tabs[next.focus];
 					if (next.focus !== focusedKey)
 						route.replace(

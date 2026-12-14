@@ -1,11 +1,11 @@
 // What the pane layout hands its host (`PaneLayoutProps.onChange`, `PaneEdit`), on page stand-ins with the layout's
-// real page facet: edits by ids, which the host applies to its whole tree (`applyPaneEdit`), the tree holding a pane the
-// host doesn't list (`h`, hidden: its plugin away). A tab shown (desktop) and a chip pressed (phone) keep the hidden
-// pane, and so does a divider stepped from the keyboard (the contexts report's C3). A divider dragged while the host
-// adds a pane hands, at release, an edit the host applies to its tree as it is then, so the new pane stays (C4). A tab
-// dropped on a band lands before the drawn tab under the pointer, a hidden tab before them in the group counting for
-// nothing (page audit round 2: the drop's index counted drawn tabs against the stored group). A drag under way when
-// the layout unmounts hands nothing at release.
+// real page facet: edits by ids, which the host applies to its whole tree (`applyPaneEdit`), the tree holding a pane
+// the host doesn't list (`h`, hidden: its plugin away). A tab shown (desktop) and a chip pressed (phone) keep the
+// hidden pane, and so does a divider stepped from the keyboard (the contexts report's C3). A divider dragged while the
+// host adds a pane hands, at release, an edit the host applies to its tree as it is then, so the new pane stays (C4). A
+// tab dropped on a band lands before the drawn tab under the pointer, a hidden tab before them in the group counting
+// for nothing (page audit round 2: the drop's index counted drawn tabs against the stored group). A drag under way when
+// the layout unmounts hands nothing at release. A tree with no tab at all is drawn as its one empty group.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -21,6 +21,7 @@ import {
 	PaneLayout,
 	type PaneNode,
 	panesOf,
+	paneTree,
 	parsePaneTree,
 } from "@earendil-works/p4/v1/web/layout";
 import { waitFor } from "@testing-library/dom";
@@ -171,6 +172,25 @@ describe("the layout's edits", () => {
 			"the drop lands before the drawn tab under the pointer",
 		);
 		assert.deepEqual(panesOf(seen.tree), ["p1", "h", "p2", "p3"]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Opus, ERNDL-1790 round 1: a tree with no tab at all drew nothing, so a host starting empty took no outside drop.
+	it("draws a tree with no tab at all as its one empty group", async () => {
+		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		page.render(
+			<PaneLayout
+				focused={undefined}
+				onChange={() => undefined}
+				onClose={() => undefined}
+				onExternalDrop={() => undefined}
+				onFocus={() => undefined}
+				panes={[]}
+				tree={paneTree([])}
+			/>,
+		);
+		await drawn("[data-pane-group] [data-pane-body]");
+		assert.equal(document.querySelectorAll("[data-pane-group]").length, 1, "one empty group");
 		assert.deepEqual(page.errors, []);
 	});
 

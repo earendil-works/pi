@@ -39,6 +39,9 @@ const [TRANSCRIPT, NOTES, CANVAS, FILES, P1] = ["transcript", "notes", "canvas",
 const [A, B, C, D, E, F, G, H] = ["a", "b", "c", "d", "e", "f", "g", "h"].map(pane);
 const [G1, G2, G3] = ["g1", "g2", "g3"].map(group);
 
+/** A group id made after a host's first tree (`freshGroupId`). */
+const FRESH = /^g-[0-9a-f]{16}$/;
+
 /** A row of two groups: `g1` with the transcript, `g2` with notes and canvas (canvas active). */
 const TWO: PaneNode = {
 	kind: "split",
@@ -53,12 +56,14 @@ const TWO: PaneNode = {
 describe("opening", () => {
 	it("splits a new group off to the right of the anchor's when there is no other group", () => {
 		const tree = openPane(paneTree([TRANSCRIPT]), NOTES, TRANSCRIPT);
+		const added = groupOf(tree, NOTES)!.paneGroup;
+		assert.match(added, FRESH, "a fresh group id");
 		assert.deepEqual(tree, {
 			kind: "split",
 			direction: "row",
 			children: [
 				{ kind: "group", paneGroup: G1, tabs: [TRANSCRIPT], active: TRANSCRIPT },
-				{ kind: "group", paneGroup: G2, tabs: [NOTES], active: NOTES },
+				{ kind: "group", paneGroup: added, tabs: [NOTES], active: NOTES },
 			],
 			sizes: [0.5, 0.5],
 		});
@@ -144,12 +149,14 @@ describe("splitting", () => {
 
 	it("collapses the pane's old group when it leaves it empty", () => {
 		const tree = splitPane(TWO, TRANSCRIPT, G2, "bottom");
+		const added = groupOf(tree, TRANSCRIPT)!.paneGroup;
+		assert.match(added, FRESH, "a fresh group id");
 		assert.deepEqual(tree, {
 			kind: "split",
 			direction: "column",
 			children: [
 				{ kind: "group", paneGroup: G2, tabs: [NOTES, CANVAS], active: CANVAS },
-				{ kind: "group", paneGroup: G3, tabs: [TRANSCRIPT], active: TRANSCRIPT },
+				{ kind: "group", paneGroup: added, tabs: [TRANSCRIPT], active: TRANSCRIPT },
 			],
 			sizes: [0.5, 0.5],
 		});
@@ -168,8 +175,10 @@ describe("closing", () => {
 		assert.deepEqual(tree, { kind: "group", paneGroup: G1, tabs: [TRANSCRIPT], active: TRANSCRIPT });
 	});
 
-	it("keeps one empty group when the last pane closes", () => {
-		assert.deepEqual(closePane(paneTree([A]), A), { kind: "group", paneGroup: G1, tabs: [], active: null });
+	it("keeps one empty group when the last pane closes, under a fresh id", () => {
+		const tree = closePane(paneTree([A]), A);
+		assert.deepEqual(tree.kind === "group" ? [tree.tabs, tree.active] : [], [[], null]);
+		assert.match(tree.kind === "group" ? tree.paneGroup : "", FRESH, "not g1 again");
 	});
 });
 
@@ -181,12 +190,12 @@ function resized(tree: PaneNode, path: readonly number[], index: number, delta: 
 	let split = tree;
 	for (const at of path) split = (split as PaneSplit).children[at]!;
 	if (split.kind !== "split") return tree;
-	const first = (node: PaneNode) => groupsOf(node)[0]!.paneGroup;
+	const firstGroup = (node: PaneNode) => groupsOf(node)[0]!.paneGroup;
 	return applyPaneEdit(tree, {
 		kind: "resize",
 		direction: split.direction,
-		before: first(split.children[index]!),
-		after: first(split.children[index + 1]!),
+		first: firstGroup(split.children[index]!),
+		second: firstGroup(split.children[index + 1]!),
 		share: pairShare(split.sizes[index]!, split.sizes[index + 1]!, delta),
 	});
 }
@@ -210,7 +219,8 @@ describe("resizing", () => {
 	it("keeps a tiny share beside a large one in a split of 56, so the resized tree reads back", () => {
 		const panes = Array.from({ length: 56 }, (_, i) => pane(`p${i}`));
 		let tree: PaneNode = splitPane(paneTree(panes), P1, G1, "right");
-		for (const pane of panes.slice(2)) tree = splitPane(tree, pane, G2, "right");
+		const second = groupOf(tree, P1)!.paneGroup;
+		for (const pane of panes.slice(2)) tree = splitPane(tree, pane, second, "right");
 		if (tree.kind !== "split") assert.fail("a split");
 		assert.ok(tree.sizes[1]! < 1e-15, "one side tiny");
 		assert.ok(parsePaneTree(tree));
@@ -304,14 +314,14 @@ describe("applyPaneEdit", () => {
 
 	it("resizes the two shown neighbours around a hidden one, which keeps its share", () => {
 		// Drawn: a and c (b hidden); the divider between them moves c's room to a.
-		const edit: PaneEdit = { kind: "resize", direction: "row", before: G1, after: G3, share: 0.5 };
+		const edit: PaneEdit = { kind: "resize", direction: "row", first: G1, second: G3, share: 0.5 };
 		const tree = applyPaneEdit(THREE, edit);
 		assert.deepEqual(tree.kind === "split" ? tree.sizes : [], [0.375, 0.25, 0.375]);
 	});
 
 	// The contexts report's C4: a resize made from the tree at the drag's start replaced a pane added meanwhile.
 	it("applies a resize to the tree as it is at release: a group added between the two since keeps its share", () => {
-		const edit: PaneEdit = { kind: "resize", direction: "row", before: G1, after: G3, share: 0.6 };
+		const edit: PaneEdit = { kind: "resize", direction: "row", first: G1, second: G3, share: 0.6 };
 		const added = splitPane(THREE, D, G1, "right");
 		const tree = applyPaneEdit(added, edit);
 		assert.deepEqual(panesOf(tree), [A, D, B, C]);
@@ -321,10 +331,26 @@ describe("applyPaneEdit", () => {
 	});
 
 	it("leaves the tree when a resize no longer fits: a group gone, the groups in another order or direction", () => {
-		const edit: PaneEdit = { kind: "resize", direction: "row", before: G1, after: G3, share: 0.6 };
-		assert.equal(applyPaneEdit(THREE, { ...edit, after: group("g9") }), THREE);
-		assert.equal(applyPaneEdit(THREE, { ...edit, before: G3, after: G1 }), THREE);
+		const edit: PaneEdit = { kind: "resize", direction: "row", first: G1, second: G3, share: 0.6 };
+		assert.equal(applyPaneEdit(THREE, { ...edit, second: group("g9") }), THREE);
+		assert.equal(applyPaneEdit(THREE, { ...edit, first: G3, second: G1 }), THREE);
 		assert.equal(applyPaneEdit(THREE, { ...edit, direction: "column" }), THREE);
+	});
+
+	// Astra, ERNDL-1790 round 1: a split made after a group closed took the gone group's id again, so a resize begun
+	// before the close resized the new split.
+	it("never gives a new group a gone group's id: a resize begun before a close and a new split fits nothing", () => {
+		const start = openPane(paneTree([A]), B, A);
+		const edit: PaneEdit = {
+			kind: "resize",
+			direction: "row",
+			first: groupOf(start, A)!.paneGroup,
+			second: groupOf(start, B)!.paneGroup,
+			share: 0.7,
+		};
+		const changed = openPane(closePanes(start, [B], A).tree, C, A);
+		assert.notEqual(groupOf(changed, C)?.paneGroup, edit.second, "a new id for the new group");
+		assert.equal(applyPaneEdit(changed, edit), changed, "the stale resize fits nothing");
 	});
 
 	it("leaves the tree when a move or split no longer fits: its pane or group gone, a lone tab split onto itself", () => {

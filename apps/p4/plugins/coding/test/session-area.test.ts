@@ -1,24 +1,26 @@
-// A session's area in the coding app on a desktop (`area-moves.ts`, `session-area.tsx`; target §20 "The session
-// frame", §21 "Back, reload, links"), from the side entries and cards of `test/plugins/coding-side` and notes made in
-// Deploy fix, with the exact history moves of each step: the transcript alone at first (one pane under its one tab); a
-// header toggle opens its entry split off to the transcript's right at 60/40, pressed while open (a push), the entry's
-// `go` pushes and its `replace` replaces, its × closes in place (the transcript whole again) and Back reopens it; a thing
+// A session's area in the coding app on a desktop (`area-moves.ts`, `session-area.tsx`; target §20 "The session frame",
+// §21 "Back, reload, links"), from the side entries and cards of `test/plugins/coding-side` and notes made in Deploy
+// fix, with the exact history moves of each step: the transcript alone at first (one pane under its one tab); a header
+// toggle opens its entry split off to the transcript's right at 60/40, pressed while open (a push), the entry's `go`
+// pushes and its `replace` replaces, its × closes in place (the transcript whole again) and Back reopens it; a thing
 // opens with the focus (`~thing/<thing>`, a push) shown where it lives, a second as a tab in that pane, a drag of it to
 // the pane's edge splits it off and the next open goes where it landed; a press on a card in the transcript while a
-// thing is focused is that card's open alone (the card a button: one push, no focus of the transcript before
-// it), so Back returns to the thing, and a press in the transcript that opens nothing focuses it in place (a replace);
-// a view's open pressed while a press's move waits behind a traversal is that open alone too, Back returning where the
-// press left the page, and so is a sheet opened from a thing's Settings face (a kind with no view of its own); a press
+// thing is focused is that card's open alone (the card a button: one push, no focus of the transcript before it), so
+// Back returns to the thing, and a press in the transcript that opens nothing focuses it in place (a replace); a view's
+// open pressed while a press's move waits behind a traversal is that open alone too, Back returning where the press
+// left the page, and so is a sheet opened from a thing's Settings face (a kind with no view of its own); a press
 // waiting behind a traversal composes with the view's replace after it (also across a render in between), and a press
-// whose move Back dropped or the browser refused never keeps the next press of that view from moving; a press folding onto a deep link's entry below keeps the document; the
-// agent's open (no focus; its card pressed from the keyboard, as the agent's own open comes with no press) moves no
-// history and keeps the address, its tab active in a pane not focused, inactive with its dot in the focused one until
-// shown; closing the last view gives the transcript the whole area; a reload keeps the layout and the focused view; a
-// session met archived drops its stored area; a part the registry doesn't have and `~thing` where no session is focused
-// fall back in place. Shots at 1300 px. Placed by another app (`SessionFrame`, `test/plugins/coding-frame-probe`), at both
-// widths, two frames side by side each open, move and close their own views, the address and the history untouched,
-// each header in its frame, not in the window's title bar.
-// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// whose move Back dropped or the browser refused never keeps the next press of that view from moving; a press folding
+// onto a deep link's entry below keeps the document; the agent's open (no focus; its card pressed from the keyboard, as
+// the agent's own open comes with no press) moves no history and keeps the address, its tab active in a pane not
+// focused, inactive with its dot in the focused one until shown; closing the last view gives the transcript the whole
+// area; a reload keeps the layout and the focused view; a session met archived drops its stored area; a part the
+// registry doesn't have and `~thing` where no session is focused fall back in place; an entry whose plugin went keeps
+// its place across a resize of the views shown, which take its room whole; a tab dragged away and released back on
+// itself moves no history. Shots at 1300 px. Placed by another app (`SessionFrame`, `test/plugins/coding-frame-probe`),
+// at both widths, two frames side by side each open, move and close their own views, the address and the history
+// untouched, each header in its frame, not in the window's title bar. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";
@@ -216,7 +218,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			for (const thing of [plan, notes]) await writeCall(w, "thing_open", thing);
 			await page.browser.wait(`document.querySelectorAll("[data-thing-show]").length === 2`);
 			// The agent's open, which comes with its call, never with a press: each card's show is pressed from the
-			// keyboard (no pointer press in the transcript, which would focus it).
+			// keyboard, as the agent's own open comes with no pointer at all.
 			const show = async (thing: string) => {
 				await page.browser.evaluate(`document.querySelector("[data-thing-show='${thing}']").focus()`);
 				await page.browser.enter();
@@ -266,7 +268,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			await at(page, address(deployFix));
 			await page.browser.wait(`document.querySelector("[data-coding-area]").dataset.codingArea === "${TRANSCRIPT}"`);
 			const seen = (await historyMoves(page)).length;
-			// Notes' go, marked as an open: its push waits behind the traversal, with no focus replace ahead of it.
+			// Notes' go, a button: its push waits behind the traversal, with no focus replace ahead of it.
 			await page.browser.click("[data-side-go]");
 			await page.browser.evaluate("window.releaseTraversals()");
 			await page.browser.evaluate(TRAVERSALS_SETTLED);
@@ -540,6 +542,69 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(
 				`document.querySelector("[data-coding-area] [data-pane-tab='${sidePane(GONE)}']") !== null`,
 			);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, ERNDL-1790 round 1: a hidden group kept its rectangle (the shown cells' grow factors summed under 1), so
+	// Chat took 585 of 976 px with the rest blank.
+	it("gives an entry's room to the views shown once its plugin went", async () => {
+		const { w, deployFix, file } = await goneWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await page.browser.click(`[data-coding-side-toggle='${GONE}']`);
+			await at(page, address(deployFix, ["~side", GONE]));
+			await page.browser.wait(`document.querySelector("[data-side-entry='gone']") !== null`);
+			await rm(file);
+			await page.server.apply(context);
+			await at(page, address(deployFix));
+			await gone(page, `[data-coding-area] [data-pane-tab='${sidePane(GONE)}']`);
+			await settledArea(page);
+			const layout = await page.browser.box("[data-coding-area] [data-pane-layout]");
+			const chat = await page.browser.box("[data-coding-area] [data-pane-group]");
+			assert.ok(Math.abs(layout.width - chat.width) < 1, `Chat fills the area: ${chat.width} of ${layout.width}`);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, ERNDL-1790 round 1: a tab dragged away and back to itself made, on release, a click on it, a tab press: the
+	// drag moved the history.
+	it("moves no history for a tab dragged away and released back on itself", async () => {
+		const { w, deployFix } = await areaWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await page.browser.click(`[data-coding-side-toggle='${NOTES}']`);
+			await at(page, address(deployFix, ["~side", NOTES]));
+			await page.browser.click(`[data-pane-tab="${TRANSCRIPT}"] [role="tab"]`);
+			await at(page, address(deployFix));
+			await settledArea(page);
+			const seen = (await historyMoves(page)).length;
+			const box = await page.browser.box(`[data-pane-tab="${sidePane(NOTES)}"] [role="tab"]`);
+			const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+			const mouse = (type: string, dx: number) =>
+				page.browser.call("Input.dispatchMouseEvent", {
+					type,
+					button: "left",
+					buttons: type === "mouseReleased" ? 0 : 1,
+					clickCount: 1,
+					x: x + dx,
+					y,
+				});
+			await mouse("mousePressed", 0);
+			await mouse("mouseMoved", -170);
+			await page.browser.wait(`document.querySelector("[data-pane-ghost]") !== null`);
+			await mouse("mouseMoved", 0);
+			await mouse("mouseReleased", 0);
+			await page.browser.wait(`document.querySelector("[data-pane-ghost]") === null`);
+			await settledArea(page);
+			await moved(page, seen, [], "a drag back onto its own tab moves no history");
+			// A later click of its own on the tab still shows it (the swallowed click was the drag's alone).
+			await page.browser.click(`[data-pane-tab="${sidePane(NOTES)}"] [role="tab"]`);
+			await at(page, address(deployFix, ["~side", NOTES]));
 			noErrors(w);
 		} finally {
 			await w.close();

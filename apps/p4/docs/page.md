@@ -456,7 +456,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - Panes: `PaneLayout` (splits and tabs on a desktop, chips on a phone), a host's grid in a stored page slot of its own
   (`parsePaneTree` reads it back). Hand the layout your whole tree and the panes you have (it hides the rest, never
   filter the tree) and apply each edit it hands to your tree as it is then: `onChange={(edit) => setTree((now) =>
-  applyPaneEdit(now, edit))}` (target §21, "The pane grid").
+  applyPaneEdit(now, edit))}` (`usePageSlot`'s setter takes an updater, as React state's); a host writing its grid from
+  elsewhere too applies the edit to its own latest value (`plugins/coding/area-moves.ts`) (target §21, "The pane grid").
 
 ## Installable and offline
 
@@ -525,12 +526,12 @@ const sheet = useSheet();
   its link row staying for a host that gives `null`.
 - Steps: opening or focusing a tab, switching view or app, the first sheet, a link or `open` to a target (its arrival
   address replaced in place by the full one: one step, Back one step). Replaced: closing a tab or pane,
-  `links.replace`, a press inside a pane focusing it (`PaneLayout`'s `onFocus` with `by: "press"`: the host
-  replaces). A press on a control inside a pane (a link, a button, an element with a control's role) focuses nothing:
-  it is that control's act alone, so an open's step is the only one and Back returns to what was shown. A control that
-  opens something (another view, a file, a conversation, a sheet) is therefore a link or a button, never a plain
-  element with a click handler, whose press focuses its pane first (a replace), so Back skips the view shown before. No step:
-  a navigation to the address shown (the entry renewed in place, a new screen; an open sheet closes instead). A
+  `links.replace`, a press inside a pane focusing it (`PaneLayout`'s `onFocus` with `by: "press"`: the host replaces). A
+  press on a control inside a pane (a link, a button, an element with a control's role) focuses nothing: it is that
+  control's act alone, so an open's step is the only one and Back returns to what was shown. A control that opens
+  something (another view, a file, a conversation, a sheet) is therefore a link or a button, never a plain element with
+  a click handler, whose press focuses its pane first (a replace), so Back skips the view shown before. No step: a
+  navigation to the address shown (the entry renewed in place, a new screen; an open sheet closes instead). A
   replace that would repeat the entry below goes back to it (a press focusing a pane, a view closed), so Back always
   moves. The limit: the entry it replaced stays ahead, so one later Forward lands on the screen already shown (no two
   entries in a row show one screen, but for that one). A place gone while shown is replaced by the nearest place

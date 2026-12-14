@@ -3,9 +3,10 @@
 // header focuses it by press (the host moves the focus in place), a press on another pane's tab by tab (a step, and no
 // press before it: the band is the tabs' own), and a press in the focused pane calls nothing. A press on a control in
 // another pane (a button, a link, a file tree's row: `role="treeitem"`) calls nothing: it is that control's act alone;
-// one on its text or in a field there focuses by press; a middle or right press calls nothing. The history moves a host makes of them:
-// `pane-layout.test.ts`, in a browser. A group the host gives no `Pane` of is not drawn, one whose active pane it gives
-// none for shows its first given tab; a press in a nested layout that draws nothing focuses the pane it is in only.
+// one on its text or in a field there focuses by press; a middle or right press calls nothing. The history moves a host
+// makes of them: `pane-layout.test.ts`, in a browser. A group the host gives no `Pane` of is not drawn, one whose
+// active pane it gives none for shows its first given tab; a press in a nested layout that draws nothing focuses the
+// pane it is in only.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -40,8 +41,8 @@ const TWO = sideBySide("p2");
 
 /**
  * A host of the two panes, p1 focused at first, p1 with a header, p2 with a button (`data-button`), a link
- * (`data-link`), a file tree's row (`data-row`, a `treeitem`) and a field (`data-field`); each focus change recorded in
- * `calls`.
+ * (`data-link`), a file tree's row (`data-row`, a `treeitem`), a field (`data-field`), a select and a checkbox; each
+ * focus change recorded in `calls`.
  */
 function Host({ calls }: { readonly calls: [PaneId, PaneFocus["by"]][] }) {
 	const [tree, setTree] = useState<PaneNode>(TWO);
@@ -66,6 +67,10 @@ function Host({ calls }: { readonly calls: [PaneId, PaneFocus["by"]][] }) {
 							row
 						</div>
 						<input data-field="" />
+						<select data-select="">
+							<option>one</option>
+						</select>
+						<input data-check="" type="checkbox" />
 					</>
 				)}
 			</div>
@@ -118,6 +123,8 @@ describe("a pane's focus by press and by tab", () => {
 		["a button", "[data-button]"],
 		["a link", "[data-link]"],
 		["a file tree's row", "[data-row]"],
+		["a select", "[data-select]"],
+		["a checkbox", "[data-check]"],
 	] as const)
 		it(`focuses nothing by a press on ${what} in another pane: it is that control's act alone`, async () => {
 			page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);

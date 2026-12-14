@@ -22,7 +22,7 @@ export type TabBarProps = {
 	readonly group: PaneGroup;
 	readonly panes: ReadonlyMap<PaneId, Pane>;
 	/** The tab in use as drawn: the group's active one where the host lists it, else its first listed tab. */
-	readonly active: PaneId | undefined;
+	readonly inUse: PaneId | undefined;
 	/** Whether the layout's focused pane is in this group: only then the tab in use reads at full strength. */
 	readonly focused: boolean;
 	/** Where a tab dragged over this band would drop (before that tab; `null`: after the last), shown as a mark. */
@@ -33,7 +33,7 @@ export type TabBarProps = {
 };
 
 /** A group's band (see the file's head). */
-export function TabBar({ group, panes, active: inUse, focused, insertBefore, onShow, onClose, onDrag }: TabBarProps) {
+export function TabBar({ group, panes, inUse, focused, insertBefore, onShow, onClose, onDrag }: TabBarProps) {
 	const { t } = useMessages(messages);
 	const scroller = useRef<HTMLDivElement>(null);
 	// The tabs drawn: the group's whose panes the host supplies (one array while both stay: the band renders on every

@@ -172,6 +172,27 @@ export function followDrag(
 }
 
 /**
+ * Swallows the click a pointer's release makes on `source` (a tab a drag began on, its click its press's show): the
+ * next pointer click (`detail` above 0: a keyboard's activation has 0) on it or inside it, and none after the next
+ * pointer press, which begins a click of its own.
+ */
+export function swallowClick(source: Element): void {
+	const done = () => {
+		window.removeEventListener("click", click, true);
+		window.removeEventListener("pointerdown", done, true);
+	};
+	const click = (event: MouseEvent) => {
+		// The event's target is the DOM's (a trust boundary for its type).
+		if (event.detail === 0 || !(event.target instanceof Node) || !source.contains(event.target)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		done();
+	};
+	window.addEventListener("click", click, true);
+	window.addEventListener("pointerdown", done, true);
+}
+
+/**
  * Starts dragging `drop` (titled `title`) from outside any layout: the layout under the pointer previews it where its
  * host takes outside drops, and takes it on release, at a group's edge or middle (a tab bar counts as the middle).
  */
