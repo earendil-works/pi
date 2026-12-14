@@ -1,7 +1,8 @@
 // A machine's folders as page stand-ins serve them (`FolderListing`, the contract the Files pane and the pickers list
 // folders through): each folder's rows answered by the test (`answer`: its entries, held back, or a failure), counted
 // per read, served as the server serves them: one source per folder and listing kind, read once while a list reads it,
-// `more` a wider window (no read), `refresh` a new read, a failed read the status's value (its rows kept).
+// `more` a wider window (no read), `refresh` a new read, a failed read the status's value (its rows kept), in the
+// words the test gives.
 
 import {
 	allow,
@@ -22,6 +23,7 @@ import {
 	FolderEntryOrder,
 	FolderListing,
 	FolderRead,
+	type ReadFailure,
 } from "@earendil-works/p4/v1/files";
 import type { StandIn } from "@earendil-works/p4/v1/testing/page";
 
@@ -40,11 +42,21 @@ export function entry(folder: string, name: string, kind: FileEntry["kind"]): Fi
 	return { name, path: `${folder === "/" ? "" : folder}/${name}`, kind, size: 1, modified: 1 as EpochMs };
 }
 
+/** A failed read's value: its error's message as the details (a plugin's test gives its own words: `failure`). */
+const detailsOf = (error: unknown): ReadFailure => ({
+	kind: "failed",
+	details: error instanceof Error ? error.message : String(error),
+});
+
 /**
- * Folders whose entries `answer(path)` gives at each read (a rejection: the read failed, with its message as the
- * failure's details), each read recorded in `asked` as `entries <path>`.
+ * Folders whose entries `answer(path)` gives at each read (a rejection: the read failed, its value `failure(error)`,
+ * by default the error's message as the details), each read recorded in `asked` as `entries <path>`.
  */
-export function servedFolders(answer: (path: string) => Promise<readonly FileEntry[]>, asked: string[]): StandIn {
+export function servedFolders(
+	answer: (path: string) => Promise<readonly FileEntry[]>,
+	asked: string[],
+	failure: (error: unknown) => ReadFailure = detailsOf,
+): StandIn {
 	return {
 		serve: (host) => {
 			host.serve(TestFolderRows, ({ path, folders }, self) => {
@@ -58,7 +70,7 @@ export function servedFolders(answer: (path: string) => Promise<readonly FileEnt
 						status.set({ kind: "read", count: next.length });
 						return next;
 					} catch (error) {
-						status.set({ kind: "failed", details: error instanceof Error ? error.message : String(error) });
+						status.set(failure(error));
 						return undefined;
 					}
 				};

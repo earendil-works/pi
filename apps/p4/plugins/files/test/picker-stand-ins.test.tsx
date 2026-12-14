@@ -2,7 +2,7 @@
 // held back where a case needs an order; its folders through `folder-stand-in.ts`): a new place never shows under its
 // crumbs the rows of the place before; only the latest pick of a link acts; home is read once on a home open; a change
 // of language keeps the rows More added, and More reads the folder no more (page audit round 2, M1). Over
-// a machine's tree (`test/files-stand-in.ts`; the browser's `picker.test.ts`, ERNDL-1768): the folder picker lists only
+// a machine's tree (`files-stand-in.ts`; the browser's `picker.test.ts`, ERNDL-1768): the folder picker lists only
 // folders and picks the folder shown; a folder that can't be listed says why, and Retry lists it once it can be; a
 // filter narrows the folders loaded; folders a page at a time (More), and no More past the folders; the file
 // picker lists folders, then files and links, and picks a file by a tap; a start is resolved first (a link, a trailing
@@ -18,10 +18,10 @@ import { Files } from "@earendil-works/p4/v1/files";
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { FakeFiles } from "../../../test/files-stand-in.ts";
 import { entry, servedFolders } from "../../../test/folder-stand-in.ts";
 import { type FileEntry, FILES_PAGE as PAGE } from "../contract.ts";
 import { FilePickerSheet, FolderPickerSheet } from "../picker.tsx";
+import { FakeFiles, FILES_WORDS } from "./files-stand-in.ts";
 
 const pi = ids.workspace("pi");
 const machine = "m1" as MachineId;
@@ -216,6 +216,7 @@ describe("the pickers over a machine's tree", () => {
 				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 				serve: [files],
 				builtIns: ["things"],
+				facets: [FILES_WORDS],
 				viewport,
 			},
 			context,

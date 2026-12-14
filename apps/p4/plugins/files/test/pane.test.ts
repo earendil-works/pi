@@ -1,22 +1,23 @@
 // The Files pane and the File pane in the coding app's session frame (`files-pane.tsx`, `file-pane.tsx`,
-// `file-view.tsx`, the viewers, `spot.ts`, `start.tsx`, `file-preview.tsx`; the world
-// `files-world.ts`): the Files pane's header toggle opens it at the session's location (the File pane has none); on a
-// desktop a folder expands in place in the tree (no step); a file opens in the File pane (a push), a pane of its own
-// under the Files pane, the file the tree's current row; the next file opens where the first one is; a spot naming a
-// file shows its folder; a picture shows as its image, drawn under the page's CSP; a sound plays in its element under
-// the CSP, and one its element can't play says so; a PDF shows in the browser's viewer under the CSP, and says it can't
-// where the browser has none; an HTML file shows as its page, its styles drawn and its script not run, its source a
-// tab; a folder in the File pane opens in the Files pane; the crumbs go up a step; the pieces are `<machine>/<path…>`,
-// so a reload lands on the file and Back returns (a file opened from the tree is that open's step alone, also while
-// another file is shown and when a link's lookup answers late); a press in the tree that opens nothing (a folder
-// folded) focuses the Files pane in place; a refused path says so; without a location it starts at This device's
-// home, or says no machine is there; a write tool card's result after the turn's answer, under the results' heading
-// ("Wrote 2 files"): its file's chip (the answer's, `PathChip`) opens the file beside the conversation (on a phone as a
-// view of its own), Back returning, and a picture it wrote shows in place (a text file doesn't); on a phone the file is
-// a view of its own. Uploads: a file picked or dropped on the tree's free space lands in its folder, a name already
-// there (a dangling link too) asked first; Cancel during the name's check or the upload's address lands nothing. The
-// tree's More, a drop on a folder's row and Retry are `files-tree.test.ts`'s; "Upload here…" on a phone
-// `files-rows.test.ts`'s. Screenshots go to `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// `file-view.tsx`, the viewers, `spot.ts`, `file-preview.tsx`; the world `files-world.ts`), what only a browser has:
+// the Files pane's header toggle opens it at the session's location (the File pane has none); on a desktop a folder
+// expands in place in the tree (no step); a file opens in the File pane (a push), a pane of its own under the Files
+// pane, the file the tree's current row; the next file opens where the first one is; a picture shows as its image,
+// drawn under the page's CSP; a sound plays in its element under the CSP, and one its element can't play says so; a PDF
+// shows in the browser's viewer under the CSP, and says it can't where the browser has none; an HTML file shows as its
+// page, its styles drawn and its script not run, its source a tab; the crumbs go up a step; the pieces are
+// `<machine>/<path…>`, so a reload lands on the file and Back returns (a file opened from the tree is that open's step
+// alone, also while another file is shown and when a link's lookup answers late); a press in the tree that opens
+// nothing (a folder folded) focuses the Files pane in place; a write tool card's result after the turn's answer, under
+// the results' heading ("Wrote 2 files"): its file's chip (the answer's, `PathChip`) opens the file beside the
+// conversation (on a phone as a view of its own), Back returning, and a picture it wrote shows in place (a text file
+// doesn't); on a phone the file is a view of its own. Uploads: a file picked or dropped on the tree's free space lands
+// in its folder, a name already there (a dangling link too) asked first; Cancel during the name's check or the
+// upload's address lands nothing. On page stand-ins (`pane-stand-ins.test.tsx`, ERNDL-1768): a spot naming a file shows
+// its folder, a folder in the File pane opens in the Files pane, a refused path says so, and without a location the
+// pane starts at This device's home or says no machine is there; the tree's More too. A drop on a folder's row and
+// Retry are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to `SHOTS`.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -301,26 +302,6 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("shows a spot naming a file as its folder, the file the tree's current row", async () => {
-		const w = await filesWorld(DESKTOP);
-		try {
-			const { page } = w;
-			await page.open(address(w.path, piece(w, join(w.dir, "src", "app.ts"))));
-			await showing(w, join(w.dir, "src", "app.ts"));
-			await page.browser.wait(
-				`document.querySelector('[data-files-entry="app.ts"]')?.getAttribute("aria-current") === "page"`,
-			);
-			assert.equal(
-				await page.browser.evaluate<boolean>(`document.querySelector("[data-files-file]") === null`),
-				true,
-				"no file under the tree",
-			);
-			noErrors(w);
-		} finally {
-			await w.close();
-		}
-	});
-
 	it("shows a picture as its image, drawn under the page's CSP", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {
@@ -428,33 +409,6 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("opens a folder's spot in the Files pane from the File pane", async () => {
-		const w = await filesWorld(DESKTOP);
-		try {
-			const { page } = w;
-			await page.open(address(w.path, piece(w, join(w.dir, "src"), FILE)));
-			await page.browser.click("[data-files-show-folder]");
-			await at(page, address(w.path, piece(w, join(w.dir, "src"))));
-			await showing(w, join(w.dir, "src"));
-			noErrors(w);
-		} finally {
-			await w.close();
-		}
-	});
-
-	it("says why a path is refused", async () => {
-		const w = await filesWorld(DESKTOP);
-		try {
-			await w.page.open(address(w.path, piece(w, join(w.dir, "missing"))));
-			await w.page.browser.wait(
-				`document.querySelector("[data-files-failed]")?.textContent === "This file or folder is not here."`,
-			);
-			assert.deepEqual(w.page.browser.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
-
 	it("opens a written file beside the conversation from its chip after the answer, under the results' heading", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {
@@ -498,33 +452,6 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.settled('[data-files-place="inline"]');
 			await page.browser.screenshot(join(SHOTS, "files-tool-card-picture.png"));
 			noErrors(w);
-		} finally {
-			await w.close();
-		}
-	});
-});
-
-describe("the Files pane's start without a location", { skip: BROWSER_SKIP }, () => {
-	it("is This device's home folder", async () => {
-		const w = await filesWorld(DESKTOP, "nowhere");
-		try {
-			await w.page.open(address(w.path, ["~side", PANE]));
-			// The machine's home as its host gives it: the server's `home` (a folder in the test's own root).
-			await showing(w, await realpath(w.page.server.home));
-			noErrors(w);
-		} finally {
-			await w.close();
-		}
-	});
-
-	it("says so when the reader sees no This device", async () => {
-		const w = await filesWorld(DESKTOP, "hidden");
-		try {
-			await w.page.open(address(w.path, ["~side", PANE]));
-			await w.page.browser.wait(
-				`document.querySelector("[data-files-refused]")?.textContent === "No machine is available to you here."`,
-			);
-			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
 		}

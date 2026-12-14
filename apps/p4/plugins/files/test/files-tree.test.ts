@@ -1,40 +1,17 @@
 // The Files pane's tree on a desktop (`files-tree.tsx`, `folders.ts`, `uploads.ts`) in a browser on the real server: a
-// folder's next page read at its More row; a file dropped on a folder's row lands in that folder, its card under the
-// folder (which opens) until it landed; a failed upload says why and Retry sends it again. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// file dropped on a folder's row lands in that folder, its card under the folder (which opens) until it landed; a
+// failed upload says why and Retry sends it again. A folder's next page at its More row is `pane-stand-ins.test.tsx`'s
+// (ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, SHOTS } from "@earendil-works/p4/v1/testing";
 import { address } from "../../../test/coding-area.ts";
-import { FILES_PAGE } from "../contract.ts";
-import { drop, entries, filesWorld, holdCall, lists, noErrors, piece, showing } from "./files-world.ts";
+import { drop, filesWorld, holdCall, lists, noErrors, piece, showing } from "./files-world.ts";
 
 describe("the Files pane's tree", { skip: BROWSER_SKIP }, () => {
-	it("reads a folder's next page at its More row", async () => {
-		const w = await filesWorld(DESKTOP);
-		try {
-			const { page } = w;
-			const many = join(w.dir, "many");
-			await mkdir(many);
-			const names = Array.from({ length: FILES_PAGE + 1 }, (_, at) => `f${String(at).padStart(3, "0")}.txt`);
-			for (const name of names) await writeFile(join(many, name), "");
-			await page.open(address(w.path, piece(w, w.dir)));
-			await showing(w, w.dir);
-			await page.browser.click(`[data-files-entry="many"]`);
-			await lists(w, names[FILES_PAGE - 1]!);
-			assert.equal(await entries(w), FILES_PAGE, "the first page");
-			await page.browser.click(`[data-files-more=${JSON.stringify(many)}]`);
-			await lists(w, names[FILES_PAGE]!);
-			assert.equal(await entries(w), FILES_PAGE + 1, "the next page appended");
-			noErrors(w);
-		} finally {
-			await w.close();
-		}
-	});
-
 	it("land a file dropped on a folder's row in that folder, its card under the folder until it landed", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {

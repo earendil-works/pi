@@ -187,12 +187,6 @@ export async function holdCall(w: FilesWorld, text: string, nth: number): Promis
 	})()`);
 }
 
-/** How many `f…` entries (the case's many files) the tree shows. */
-export const entries = (w: FilesWorld) =>
-	w.page.browser.evaluate<number>(
-		`[...document.querySelectorAll("[data-files-entry]")].filter((row) => row.dataset.filesEntry.startsWith("f")).length`,
-	);
-
 /** Waits until the folder lists `name`. */
 export const lists = (w: FilesWorld, name: string) =>
 	w.page.browser.wait(`document.querySelector(${JSON.stringify(`[data-files-entry="${name}"]`)}) !== null`);

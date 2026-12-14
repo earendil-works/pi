@@ -25,6 +25,9 @@ const UPLOAD = [`${F}/test/upload.test.ts`];
 const TRANSFER = [`${F}/test/transfer.test.ts`];
 // The pickers' rules on page stand-ins (ERNDL-1768: `picker-stand-ins.test.tsx`; their phone sheet in a browser).
 const PICKER = [`${F}/test/picker-stand-ins.test.tsx`];
+// The Files pane's rules on page stand-ins (ERNDL-1768: `pane-stand-ins.test.tsx`; what only a browser has stays in
+// `pane.test.ts` and `files-tree.test.ts`).
+const PANE_STAND_INS = [`${F}/test/pane-stand-ins.test.tsx`];
 const SEARCH = [`${F}/test/search.test.ts`];
 const EXPANSION = [`${F}/test/file-expansion.test.ts`];
 const MENTION = [`${F}/test/file-mention.test.ts`];
@@ -218,7 +221,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${F}/start.tsx`,
 		find: "return machine === undefined ? NONE :",
 		replace: "return machine === undefined ? LOADING :",
-		tests: PANE,
+		tests: PANE_STAND_INS,
 		fails: "No machine is available to you here.",
 	},
 	{
@@ -390,8 +393,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${F}/files-tree.tsx`,
 		find: "if (!pending) void action.run((ctx) => calls.more({}, ctx));",
 		replace: "void calls;",
-		tests: TREE,
-		fails: "f200.txt",
+		tests: PANE_STAND_INS,
+		fails: "the next page listed after More",
 	},
 	{
 		rule: "ERNDL-1598: a folder expanded in the tree is read",
