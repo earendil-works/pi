@@ -2106,6 +2106,105 @@ describe("reports: once while a failure lasts, again once it worked in between",
 		assert.equal(reports("tools broke now"), 2);
 	});
 
+	it("reports an install refusal again after its part threw, recovered and installed (Astra r2)", () => {
+		const parts = agentParts();
+		const a = () => ({ tasks: [task("test.shared")] });
+		const clashing = () => ({ tasks: [task("test.shared")] });
+		const working = () => ({});
+		for (const b of [clashing, fails("part broke now"), working, clashing]) {
+			parts.apply(holdingOf({}), tablesOf(partsOf({ a, b }), NO_INTERFACES));
+			assert.equal(names().includes("b"), b === working);
+		}
+		assert.equal(reports("session s1: b") - reports("part broke now"), 2);
+	});
+
+	it("reports a kind's name taken again once the kind was installed in between", () => {
+		const parts = agentParts();
+		const p = defineExtension({ name: "b" });
+		const working = () => ({});
+		const step = (b: KindPart, plugins: Plugins) => {
+			parts.plugins(plugins);
+			parts.apply(holdingOf({}), tablesOf(partsOf({ b }), NO_INTERFACES));
+		};
+		// The name is p's: b waits. p goes: b gets in. b's part throws (it leaves the registry), p takes the name back,
+		// and b, working again, waits again.
+		step(working, pluginsOf(p));
+		step(working, pluginsOf());
+		assert.ok(names().includes("b"));
+		step(fails("part broke now"), pluginsOf());
+		step(fails("part broke now"), pluginsOf(p));
+		step(working, pluginsOf(p));
+		assert.equal(reports("session s1: b") - reports("part broke now"), 2);
+	});
+
+	it("reports a refused tool name of an always-installed extension again when a cached good one came in between (Astra r2)", () => {
+		const good = defineExtension({ name: "p", tools: [directTool("valid")] });
+		const parts = agentParts({}, pluginsOf(good));
+		const bad = () => defineExtension({ name: "p", tools: [directTool("bad-x")] });
+		for (const p of [bad(), good, bad()]) parts.plugins(pluginsOf(p));
+		assert.equal(reports("bad-x "), 2);
+	});
+
+	it("reports a cached always-installed extension's refused tool name again when it comes back (Astra r2)", () => {
+		const p = defineExtension({ name: "p", tools: [directTool("bad-x")] });
+		const parts = agentParts({}, pluginsOf(p));
+		parts.plugins(pluginsOf());
+		parts.plugins(pluginsOf(p));
+		assert.equal(reports("bad-x "), 2);
+	});
+
+	it("reports a cached kind's refused verb again when the same holding is applied after a withdrawal (Astra r2)", () => {
+		const parts = agentParts();
+		const entry: KindToolsEntry = {
+			kind: ids.kind("test.board"),
+			description: "Boards.",
+			tools: () => [tool("Read")],
+		};
+		const holding = holdingOf({});
+		const tables = tablesWith({ tools: kindToolsOf(entry) });
+		parts.apply(holding, tables);
+		parts.withdraw();
+		parts.apply(holding, tables);
+		assert.equal(reports("Read "), 2);
+	});
+
+	it("reports a part's refused tool name again after a reload without the part, the kind's tools staying (Astra r2)", () => {
+		const parts = agentParts();
+		const tools = kindToolsOf({ kind: ids.kind("test.board"), description: "Boards.", tools: () => [tool("read")] });
+		const broken = () => ({ tools: [directTool("bad-x")] });
+		for (const table of [partsOf({ "test.board": broken }), partsOf({}), partsOf({ "test.board": broken })])
+			parts.apply(holdingOf({}), tablesWith({ parts: table, tools }));
+		assert.equal(reports("bad-x "), 2);
+	});
+
+	it("reports a kind's refused verb again after a reload with the part alone (Astra r2)", () => {
+		const parts = agentParts();
+		const entry = (): KindToolsEntry => ({
+			kind: ids.kind("test.board"),
+			description: "Boards.",
+			tools: () => [tool("Read")],
+		});
+		const table = partsOf({ "test.board": () => ({}) });
+		for (const tools of [kindToolsOf(entry()), kindToolsOf(), kindToolsOf(entry())])
+			parts.apply(holdingOf({}), tablesWith({ parts: table, tools }));
+		assert.equal(reports("Read "), 2);
+	});
+
+	it("reports a cached kind's tools' failure again when the same holding is applied after a withdrawal", () => {
+		const parts = agentParts();
+		const entry: KindToolsEntry = {
+			kind: ids.kind("test.board"),
+			description: "Boards.",
+			tools: fails("tools broke now"),
+		};
+		const holding = holdingOf({});
+		const tables = tablesWith({ tools: kindToolsOf(entry) });
+		parts.apply(holding, tables);
+		parts.withdraw();
+		parts.apply(holding, tables);
+		assert.equal(reports("tools broke now"), 2);
+	});
+
 	it("reports an install Durable refused, and a tool withheld, again once installed whole in between", () => {
 		const parts = agentParts();
 		const shared = task("test.shared");

@@ -5,23 +5,14 @@
 // its entries along, and a list given again keeps only its entries refused then.
 
 import { BACKGROUND_CONTEXT, reportError, type SessionId } from "@earendil-works/p4/v1";
+import type { InstallWhy } from "./installs.ts";
 
 /**
  * A call into a slot's code, or a check of what it gives, that can fail: its part, its kind's tools' declaration, its
  * effect, `ready`, `env`, the namespace its code-mode tools need, the stop of what its part follows; and the install of
  * its extension (Durable refused it, another source owns its name, it went in without tools another extension owns).
  */
-export type Why =
-	| "part"
-	| "kind tools"
-	| "effect"
-	| "ready"
-	| "env"
-	| "namespace"
-	| "stop"
-	| "install"
-	| "name"
-	| "withheld";
+export type Why = "part" | "kind tools" | "effect" | "ready" | "env" | "namespace" | "stop" | InstallWhy;
 
 /**
  * A list a slot gives whose entries are checked one by one, by name: its own tools (a part's, an always-installed

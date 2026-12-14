@@ -240,11 +240,11 @@ export class Installs {
 		entry.installed = true;
 		entry.refused = undefined;
 		this.#ownTools(entry, new Set(tools?.map(({ name }) => name)), withheld);
-		// What waited was reported (refused or its name another's): installed now, it worked.
-		if (this.#waiting.delete(entry)) {
-			this.#reports.worked(entry.source, entry.name, "install");
-			this.#reports.worked(entry.source, entry.name, "name");
-		}
+		this.#waiting.delete(entry);
+		// Installed: whatever refused this source's extension of that name before (this entry waiting, or an earlier one
+		// that left while it waited) is over.
+		this.#reports.worked(entry.source, entry.name, "install");
+		this.#reports.worked(entry.source, entry.name, "name");
 		return true;
 	}
 }
