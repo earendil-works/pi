@@ -336,8 +336,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1438: a start is resolved before it is shown and picked",
 		file: `${F}/picker.tsx`,
-		find: 'if (resolved.kind === "directory") onGo(resolved.path);',
-		replace: 'if (resolved.kind === "directory") onGo(path);',
+		find: 'else if (resolved.value.kind === "directory") onGo(resolved.value.path);',
+		replace: 'else if (resolved.value.kind === "directory") onGo(path);',
 		tests: PICKER,
 		fails: "the folder shown is resolved",
 	},
@@ -418,8 +418,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: an upload's bytes go through sendFile",
 		file: `${F}/uploads.ts`,
-		find: "await sendFile(",
-		replace: "await Promise.resolve(",
+		find: "\t\t\t\tsendFile(\n",
+		replace: "\t\t\t\t((..._: unknown[]) => Promise.resolve(LANDED))(\n",
 		tests: PANE,
 		fails: "picked.txt",
 	},

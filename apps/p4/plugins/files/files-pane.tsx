@@ -19,7 +19,6 @@
 
 import { Text } from "@earendil-works/elanor-react";
 import {
-	BACKGROUND_CONTEXT,
 	parentPath,
 	pathBelow,
 	type SessionId,
@@ -188,6 +187,7 @@ function Browser({
 }) {
 	const narrow = useNarrowViewport();
 	const uploads = useUploads(files);
+	const { run } = useAction();
 	const [expanded, setExpanded] = useState<readonly string[]>([]);
 	// The folder shown (on a desktop the tree's root, kept while a file in it is shown): where a pick without a folder
 	// named goes.
@@ -235,18 +235,13 @@ function Browser({
 			// A link leads where it resolves; one that doesn't (dangling, refused) opens, and the File pane says why.
 			const lookup = new AbortController();
 			latest.current = lookup;
-			files.info({ path: entry.path }, withAbortSignal(lookup.signal, BACKGROUND_CONTEXT)).then(
-				(resolved) => {
-					if (lookup.signal.aborted) return;
-					if (resolved.kind === "directory") go(resolved.path);
-					else openFile(resolved.path);
-				},
-				() => {
-					if (!lookup.signal.aborted) openFile(entry.path);
-				},
-			);
+			void run((ctx) => files.info({ path: entry.path }, withAbortSignal(lookup.signal, ctx))).then((resolved) => {
+				if (lookup.signal.aborted) return;
+				if (resolved.kind === "done" && resolved.value.kind === "directory") go(resolved.value.path);
+				else openFile(resolved.kind === "done" ? resolved.value.path : entry.path);
+			});
 		},
-		[files, go, openFile],
+		[files, go, openFile, run],
 	);
 	return (
 		<>

@@ -5,18 +5,18 @@
 // name of it, never the stored one), which a send expands for the agent as any file mention (an image as an image
 // block). Outside a session, with nowhere to start, or for a reader without Use on that machine, nothing attaches.
 
-import { BACKGROUND_CONTEXT, type FacetSelf, type SessionId, withAbortSignal } from "@earendil-works/p4/v1";
+import { type FacetSelf, type SessionId, withAbortSignal } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { mentionPart } from "@earendil-works/p4/v1/mentions";
-import { useErrorText, useMessages } from "@earendil-works/p4/v1/web";
+import { type Action, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { type Attach, type AttacherProps, composerPart } from "@earendil-works/p4/v1/web/transcript";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { FileMention } from "./file-mention.ts";
 import { type FilesAccess, NO_READ, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import { filesPlugin } from "./plugin.ts";
-import { putFile, SendFailed } from "./send.ts";
+import { LANDED, putFile } from "./send.ts";
 import { ConversationStart, type FilesStart } from "./start.tsx";
 
 /** Registers the composer's `attach` part: files from the browser upload to the session's uploads folder. */
@@ -59,47 +59,57 @@ function StartedAttacher(props: {
 	const machine = start.kind === "at" ? start.machine : undefined;
 	const hold = useMachineFiles(session, machine, NO_READ);
 	const files = hold.kind === "ready" ? hold.held.plain : undefined;
+	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
+	// The run of the language now, for an upload started later: one `Attach` while the machine's files stay.
+	const run = useRef(action.run);
+	useLayoutEffect(() => {
+		run.current = action.run;
+	});
 	const why = useWhy();
 	const attach = useMemo(
-		() => (files === undefined || machine === undefined ? undefined : uploads(files, machine, why)),
+		() => (files === undefined || machine === undefined ? undefined : uploads(files, machine, run, why)),
 		[files, machine, why],
 	);
 	useEffect(() => report(attach), [attach, report]);
 	return null;
 }
 
-/** Why an upload failed, in the reader's words; one function for the component's life, reading the latest texts. */
-function useWhy(): (error: unknown) => string {
+/** Why the route answered `status` instead of landing, in the reader's words; one function for the component's life. */
+function useWhy(): (status: number) => string {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
-	const latest = useRef({ t, errorText });
+	const latest = useRef(t);
 	useLayoutEffect(() => {
-		latest.current = { t, errorText };
+		latest.current = t;
 	});
 	return useMemo(
-		() => (error: unknown) => {
-			const { t, errorText } = latest.current;
-			if (!(error instanceof SendFailed)) return errorText(error);
-			if (error.status === 0) return t("attachLost");
-			return error.status === 403 ? t("attachRefused") : t("attachAnswered", error.status);
+		() => (status: number) => {
+			if (status === 0) return latest.current("attachLost");
+			return status === 403 ? latest.current("attachRefused") : latest.current("attachAnswered", status);
 		},
 		[],
 	);
 }
 
-/** Uploads into the uploads folder of `files`' workspace on `machine`; a failure said by `why`. */
-function uploads(files: FilesAccess, machine: MachineId, why: (error: unknown) => string): Attach {
+/**
+ * Uploads into the uploads folder of `files`' workspace on `machine`, the address asked through `run`'s latest (its
+ * refusal in the reader's words); a route that doesn't land the bytes said by `why`.
+ */
+function uploads(
+	files: FilesAccess,
+	machine: MachineId,
+	run: RefObject<Action["run"]>,
+	why: (status: number) => string,
+): Attach {
 	return {
 		upload: async (file, progress, signal) => {
-			try {
-				const { url, path } = await files.attach({ name: file.name }, withAbortSignal(signal, BACKGROUND_CONTEXT));
-				await putFile(url, file, progress, signal);
-				return { kind: "landed", mention: mentionPart(FileMention, { machine, path }, file.name) };
-			} catch (error) {
-				// An abort is the composer's own: the chip is gone.
-				if (signal.aborted) throw error;
-				return { kind: "failed", why: why(error) };
-			}
+			const attached = await run.current((ctx) => files.attach({ name: file.name }, withAbortSignal(signal, ctx)));
+			// An abort is the composer's own: the chip is gone.
+			signal.throwIfAborted();
+			if (attached.kind === "failed") return { kind: "failed", why: attached.error };
+			const { url, path } = attached.value;
+			const status = await putFile(url, file, progress, signal);
+			if (status !== LANDED) return { kind: "failed", why: why(status) };
+			return { kind: "landed", mention: mentionPart(FileMention, { machine, path }, file.name) };
 		},
 	};
 }

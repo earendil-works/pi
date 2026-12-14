@@ -24,14 +24,14 @@ import type { FacetSelf, SessionId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";
-import { DescriptionIcon, useMessages, useNames, useWorkspace } from "@earendil-works/p4/v1/web";
+import { DescriptionIcon, useAction, useMessages, useNames, useWorkspace } from "@earendil-works/p4/v1/web";
 import {
 	mentionType,
 	type PathReaderProps,
 	type SourceProps,
 	useMentionSearch,
 } from "@earendil-works/p4/v1/web/mentions";
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFailureText } from "./failure-text.ts";
 import { fileDragFile } from "./file-drag.ts";
 import { FileMention, type FileSubject } from "./file-mention.ts";
@@ -230,8 +230,17 @@ function MachineReader(
 	const files = hold.kind === "ready" ? hold.held.plain : undefined;
 	const read = hold.kind === "ready" ? hold.held.data.home : undefined;
 	const home = read?.kind === "found" ? read.home : undefined;
+	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
+	// The run of the language now, for a path asked later: one read while what it reads with stays.
+	const run = useRef(action.run);
+	useLayoutEffect(() => {
+		run.current = action.run;
+	});
 	useEffect(
-		() => report(files === undefined || home === undefined ? undefined : filePathRead(files, machine, folder, home)),
+		() =>
+			report(
+				files === undefined || home === undefined ? undefined : filePathRead(files, machine, folder, home, run),
+			),
 		[files, home, machine, folder, report],
 	);
 	return null;

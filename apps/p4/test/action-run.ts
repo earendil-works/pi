@@ -1,0 +1,14 @@
+// A component's `useAction` run outside React, for the tests of page code that takes one (a model, a socket, a path
+// read): the call's value, or its refusal's message as the words, in the background context.
+
+import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/p4/v1";
+import type { Result } from "@earendil-works/p4/v1/web";
+
+/** Runs `call` as `useAction`'s `run` does, its refusal's words the error's message; never throws or rejects. */
+export async function actionRun<T>(call: (context: Context) => T | Promise<T>): Promise<Result<T>> {
+	try {
+		return { kind: "done", value: await call(BACKGROUND_CONTEXT) };
+	} catch (error) {
+		return { kind: "failed", error: error instanceof Error ? error.message : String(error) };
+	}
+}

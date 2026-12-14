@@ -20,13 +20,11 @@
 
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
 import {
-	BACKGROUND_CONTEXT,
 	fromHome,
 	isFullPath,
 	matchesWords,
 	type WorkspaceId,
 	withAbortSignal,
-	withCancel,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
@@ -39,7 +37,6 @@ import {
 	RowList,
 	SheetFrame,
 	useAction,
-	useErrorText,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -207,22 +204,18 @@ function StartView({
 	readonly onRetry: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
+	const { run } = useAction();
 	const [failed, setFailed] = useState<string>();
 	useEffect(() => {
-		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-		files.info({ path }, context).then(
-			(resolved) => {
-				if (context.abortSignal?.aborted) return;
-				if (resolved.kind === "directory") onGo(resolved.path);
-				else setFailed(t("notFolder"));
-			},
-			(error: unknown) => {
-				if (!context.abortSignal?.aborted) setFailed(errorText(error));
-			},
-		);
-		return cancel;
-	}, [files, path, onGo, t, errorText]);
+		const ended = new AbortController();
+		void run((ctx) => files.info({ path }, withAbortSignal(ended.signal, ctx))).then((resolved) => {
+			if (ended.signal.aborted) return;
+			if (resolved.kind === "failed") setFailed(resolved.error);
+			else if (resolved.value.kind === "directory") onGo(resolved.value.path);
+			else setFailed(t("notFolder"));
+		});
+		return () => ended.abort();
+	}, [files, path, onGo, t, run]);
 	if (failed === undefined) return <Loading pick={pick} />;
 	return (
 		<PickerStack at="" pick={pick}>
@@ -273,7 +266,7 @@ function FolderView({
 	readonly onGo: (folder: string) => void;
 	readonly onPick: (path: string) => void;
 }) {
-	const errorText = useErrorText();
+	const { run } = useAction();
 	const paths = useMemo(() => [folder], [folder]);
 	const [shown] = useListings(workspace, machine, paths, pick === "folder");
 	// The latest link's lookup and its failure.
@@ -291,18 +284,14 @@ function FolderView({
 			// A link: where it leads decides (a folder opens, a file is picked by the file picker).
 			const lookup = new AbortController();
 			latest.current = lookup;
-			files.info({ path: row.path }, withAbortSignal(lookup.signal, BACKGROUND_CONTEXT)).then(
-				(target) => {
-					if (lookup.signal.aborted) return;
-					if (target.kind === "directory") onGo(target.path);
-					else if (pick === "file") onPick(target.path);
-				},
-				(error: unknown) => {
-					if (!lookup.signal.aborted) setLookupFailed(errorText(error));
-				},
-			);
+			void run((ctx) => files.info({ path: row.path }, withAbortSignal(lookup.signal, ctx))).then((target) => {
+				if (lookup.signal.aborted) return;
+				if (target.kind === "failed") setLookupFailed(target.error);
+				else if (target.value.kind === "directory") onGo(target.value.path);
+				else if (pick === "file") onPick(target.value.path);
+			});
 		},
-		[files, pick, onPick, onGo, errorText],
+		[files, pick, onPick, onGo, run],
 	);
 	return (
 		<PickerStack at={shown?.view.kind === "listed" ? folder : ""} pick={pick}>
