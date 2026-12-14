@@ -10,12 +10,17 @@ import { BROWSER_SKIP, type Browser, DESKTOP, owner, PHONE } from "@earendil-wor
 import { Theme } from "@earendil-works/p4/v1/web/chrome";
 import { recordFrames } from "../../../test/page-tools.ts";
 import { eventually } from "../../../test/until.ts";
-import { REMEMBERED_THEME } from "../../chrome/remembered-theme.ts";
 import type { Appearance } from "../spec/schemas.ts";
 import { VERSION } from "../spec/wire.ts";
 import { AppPage, areas, change, expected, READY, show } from "./app-page.ts";
 import { AREAS, ShellPage } from "./shell-page.ts";
 import { BUILDS, type TestPi, testPi } from "./test-pi.ts";
+
+/**
+ * The chrome's `localStorage` key for the theme a page starts with (its `remembered-theme.ts`, `pi.chrome`'s id
+ * `remembered-theme`), written as the page writes it: a test reaches another plugin only through its contracts.
+ */
+const REMEMBERED_THEME = "pi.chrome.remembered-theme";
 
 describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 	let pi: TestPi;
