@@ -27,6 +27,7 @@ import type { ToolExecutionApi } from "@earendil-works/p4/v1/worker";
 import { defineTool, type HarnessTool, type HeldThing } from "@earendil-works/p4/v1/worker/harness";
 import { Forward, ForwardName, MachineForwards, Port, type PortsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { portsPlugin } from "./plugin.ts";
 import { CLOSE_TOOL, LIST_TOOL, OPEN_TOOL } from "./tool-names.ts";
 import { forwardsText, forwardText } from "./tool-text.ts";
 
@@ -154,7 +155,7 @@ async function settled(held: Held, context: Context): Promise<void> {
 }
 
 /** The memo keeping a write's answer for the call's reruns. */
-const ANSWER = "pi.ports.answer";
+const ANSWER = portsPlugin.id("answer");
 
 /** `write`'s answer, kept for the call: a rerun after a restart answers the first run's without writing again. */
 async function once<T extends JsonValue>(api: ToolExecutionApi, context: Context, write: () => Promise<T>): Promise<T> {
