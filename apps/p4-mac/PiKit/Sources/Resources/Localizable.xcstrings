@@ -172,6 +172,10 @@
     "Another app is at %@. It was left as it is.": {
       "comment": "Says in the alert why Pi couldn't be moved to Applications: another app (not a copy of this one) has its name there; %@ is its path, as /Applications/Pi.app",
       "extractionState": "manual"
+    },
+    "This Mac": {
+      "comment": "The source of the Pis on this Mac: the title of their section in the menus of Pis",
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

@@ -473,7 +473,7 @@ extension OnScreen {
 			// A Pi that is starting is no Pi to the window, and left to `p4 start`, which waits here until told.
 			pi.answerStarting(true)
 			runtime.touch(runtime.hold)
-			let localPi = runtime.localPi(.directory(pi.dataDirectory))
+			let localPi = runtime.localPi(pi.dataDirectory)
 			try await running(pi, localPi: localPi) { model, _ in
 				try await until("waiting for the Pi") { model.state == .waitingForPi }
 				localPi.startAsked()
@@ -499,7 +499,7 @@ extension OnScreen {
 			defer { runtime.done() }
 			// The Pi stays "starting" after the start ended: the window asks, finds none, and waits again.
 			pi.answerStarting(true)
-			let localPi = runtime.localPi(.directory(pi.dataDirectory))
+			let localPi = runtime.localPi(pi.dataDirectory)
 			try await running(pi, localPi: localPi) { model, _ in
 				try await until("waiting for the Pi") { model.state == .waitingForPi }
 				localPi.startAsked()

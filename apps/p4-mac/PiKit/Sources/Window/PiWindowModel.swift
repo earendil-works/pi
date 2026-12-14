@@ -108,26 +108,10 @@ final class PiWindowModel {
 		if let localFollower { localPi?.unfollow(localFollower) }
 	}
 
-	/// The Pi the app shows: the one in the data directory the user default `PiDataDirectory` names (as `p4 --dir`),
-	/// else the default Pi.
-	static var choice: PiChoice {
-		guard let path = UserDefaults.standard.string(forKey: "PiDataDirectory") else { return .defaultPi }
-		return .directory(URL(filePath: (path as NSString).expandingTildeInPath, directoryHint: .isDirectory))
-	}
-
-	/// The data directory of the Pi the app shows (`choice`): the default Pi's is
-	/// `~/Library/Application Support/Pi/Pis/default`.
-	static var dataDirectory: URL {
-		switch choice {
-		case .directory(let directory): directory
-		case .defaultPi: Pi.pisFolder(home: URL.homeDirectory).appending(path: "default", directoryHint: .isDirectory)
-		}
-	}
-
-	/// The model of a window showing the Pi in `dataDirectory` (the one the app shows by default), which `localPi`
-	/// starts (none: nothing starts it); a link to another site goes to `open` (the person's browser).
+	/// The model of a window showing the Pi in `dataDirectory`, which `localPi` starts (none: nothing starts it); a
+	/// link to another site goes to `open` (the person's browser).
 	init(
-		dataDirectory: URL = PiWindowModel.dataDirectory, localPi: LocalPi? = nil,
+		dataDirectory: URL, localPi: LocalPi? = nil,
 		open: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
 	) {
 		// Resolved once, for the channel and the store alike: a link moved meanwhile cannot sign another Pi in here.

@@ -1,8 +1,9 @@
 // The launch's steps (PiAppDelegate.swift), with the move's alerts, relaunch and quit answered by the test, an updater
-// of a bundle of the test's own and a Pi with no payload in a folder of the test's: from a writable volume the updater
-// starts, then the Pi, nothing offered, and with no updater only the Pi; from a read-only one the person is asked
-// first, and Not Now, a move that fails and a relaunch that fails start the Pi but never the updater; a move that
-// relaunches quits, starting neither.
+// of a bundle of the test's own, a Pi with no payload in a folder of the test's and a directory of a stand-in source:
+// from a writable volume the updater starts, then the Pi, nothing offered, and with no updater only the Pi; from a
+// read-only one the person is asked first, and Not Now, a move that fails and a relaunch that fails start the Pi but
+// never the updater; the directory loads once the Pi's start was asked; a move that relaunches quits, starting
+// nothing and loading nothing.
 
 import Foundation
 import Testing
@@ -78,20 +79,28 @@ import Testing
 					return applications
 				})
 			let localPi = LocalPi(
-				choice: .directory(folder), dataDirectory: folder, payload: nil,
-				root: folder.appending(path: "copies", directoryHint: .isDirectory))
+				dataDirectory: folder, payload: nil,
+				copies: RuntimeCopies(root: folder.appending(path: "copies", directoryHint: .isDirectory)))
+			let source = StandInSource()
+			let directory = PiDirectory(sources: [source])
 			let follower = localPi.follow { _ in
 				guard !happened.contains(where: { $0.hasPrefix("Pi started") }) else { return }
 				let started = updater.map { $0.canCheckForUpdates ? "updater started" : "updater not started" }
 				happened.append("Pi started, \(started ?? "no updater")")
 			}
 			defer { localPi.unfollow(follower) }
-			let delegate = PiAppDelegate(localPi: localPi, appMove: move, updater: updater)
+			let delegate = PiAppDelegate(localPi: localPi, directory: directory, appMove: move, updater: updater)
 			delegate.launch(app, readOnly: launch.readOnly)
 			try await until("the launch's steps ended") {
 				happened.last.map { $0.hasPrefix("Pi") || $0 == "quit" } == true
 			}
 			#expect(happened == launch.happens)
+			if launch == .moved {
+				#expect(directory.machine.phase == .waiting, "nothing loads")
+			} else {
+				#expect(directory.machine.phase != .waiting, "the directory loads")
+				try await until("the first refresh ended") { source.ended >= 1 }
+			}
 			#expect((updater?.canCheckForUpdates ?? false) == (launch == .writable), "the updater started")
 		}
 	}

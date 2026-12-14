@@ -60,7 +60,7 @@ public struct PiWindow: View {
 			let model =
 				self.model
 				?? PiWindowModel(
-					dataDirectory: dataDirectory ?? PiWindowModel.dataDirectory,
+					dataDirectory: dataDirectory ?? Pi.pisFolder(home: .homeDirectory).appending(path: Pi.defaultName),
 					localPi: dataDirectory == nil ? localPi : nil)
 			self.model = model
 			await model.run()

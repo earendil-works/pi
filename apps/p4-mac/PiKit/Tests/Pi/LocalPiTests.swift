@@ -1,15 +1,13 @@
 // The start's model (LocalPi.swift) with a payload the test makes, whose Node is a stand-in script: it records how it
 // is run and acts as `node --version` and as `p4 start` (holding, failing or succeeding as the test says). A running Pi
-// is used as it is, nothing copied or run; with none, the copy's Node runs once, then `p4 start` with the copy's p4:
-// the default Pi without `--dir`, a chosen data directory with it as given, in the login environment the model is
-// given, from the home folder, its standard output (an owner link) never read; the copy's Node, never the payload's; a
-// Pi that is only starting is left to `p4 start`; a `p4 start` that cannot be spawned fails as not spawned; a failed
+// is used as it is, nothing copied or run; with none, the copy's Node runs once, then `p4 start` with the copy's p4,
+// the default Pi (no `--dir`, no `--pi`), in the login environment the model is given with the app's home folder as
+// `HOME`, from the home folder, its standard output (an owner link) never read; the copy's Node, never the payload's;
+// a Pi that is only starting is left to `p4 start`; a `p4 start` that cannot be spawned fails as not spawned; a failed
 // start keeps p4's last line and the log it names, and Try Again starts anew; a start past its deadline is ended and
 // fails; an ask while a start runs is that start; a payload that differs from its manifest starts nothing; a bundle
 // without a payload starts nothing; followers are told each change in the order they began.
 
-import CryptoKit
-import Darwin
 import Foundation
 import Testing
 
@@ -39,7 +37,7 @@ import Testing
 			status: #"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1}"#,
 			command: nil)
 		defer { held.close() }
-		let pi = fixture.localPi(.directory(held.directory))
+		let pi = fixture.localPi(held.directory)
 		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .attached)
@@ -59,16 +57,15 @@ import Testing
 		#expect(fixture.runs == expected, "the copy's Node, never the payload's")
 	}
 
-	@Test func aChosenDataDirectoryIsStartedWithDir() async throws {
+	@Test func p4StartRunsWithTheAppsHomeFolderAsHome() async throws {
+		// The app finds the default Pi under its home folder (`CFFIXED_USER_HOME` moves it), p4 under `HOME`.
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
-		let chosen = fixture.folder.appending(path: "chosen pi", directoryHint: .isDirectory)
-		let pi = fixture.localPi(.directory(chosen))
+		let pi = fixture.localPi(environment: ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login", "HOME": "/elsewhere"])
 		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .started)
-		let expected = try runs(fixture, starting: " --dir \(chosen.path(percentEncoded: false))")
-		#expect(fixture.runs == expected)
+		#expect(fixture.homes == [P4CommandTests.home], "the app's home, not the login shell's HOME")
 	}
 
 	@Test func aPiThatIsOnlyStartingIsLeftToP4Start() async throws {
@@ -76,7 +73,7 @@ import Testing
 		defer { fixture.done() }
 		let held = try HeldSocket(status: #"{"kind":"starting","pid":4242,"workers":[]}"#, command: nil)
 		defer { held.close() }
-		let pi = fixture.localPi(.directory(held.directory))
+		let pi = fixture.localPi(held.directory)
 		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .started)
@@ -183,91 +180,5 @@ import Testing
 				"first checking", "second checking", "first unavailable", "second unavailable", "second checking",
 				"second unavailable",
 			])
-	}
-}
-
-/// A payload with a stand-in Node, a root for its copies and a data directory with no Pi, in a temporary folder removed
-/// by `done`.
-struct StandInRuntime {
-	let folder: URL
-	var payload: URL { folder.appending(path: "payload", directoryHint: .isDirectory) }
-	var root: URL { folder.appending(path: "copies", directoryHint: .isDirectory) }
-	var data: URL { folder.appending(path: "pi", directoryHint: .isDirectory) }
-	/// What the stand-in Node recorded, one line per run.
-	var record: URL { folder.appending(path: "record") }
-	/// While it exists, the stand-in `p4 start` waits.
-	var hold: URL { folder.appending(path: "hold") }
-	/// While it exists, the stand-in `p4 start` fails.
-	var fail: URL { folder.appending(path: "fail") }
-
-	/// The p4 command's path in a payload.
-	static let p4 = "p4/node_modules/@earendil-works/p4/dist/p4.js"
-
-	init(differing: Bool = false) throws {
-		folder = URL(filePath: "/tmp", directoryHint: .isDirectory)
-			.appending(path: "local-pi-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
-		let node = """
-			#!/bin/sh
-			exec 3>&1
-			if [ "$1" = --version ]; then echo "$0 --version" >> '\(record.path)'; echo v26.13.1; exit 0; fi
-			line="$0 $*"
-			printf '%s|cwd=%s|mark=%s|out=%s\\n' "$line" "$(pwd)" "$PI_TEST_MARK" "$(/usr/bin/stat -f %HT /dev/fd/3)" \\
-				>> '\(record.path)'
-			while [ -e '\(hold.path)' ]; do /bin/sleep 0.02; done
-			if [ -e '\(fail.path)' ]; then
-				echo "p4: the server did not start: it exited; see /tmp/p4 test/logs/server.log" >&2
-				exit 1
-			fi
-			echo "p4 on x, port 1. Open http://127.0.0.1:1/_p4/sign-in/owner/#secret"
-			"""
-		let files = [
-			"build.json": #"{ "commit": "abc123", "committedAt": "2026-12-01T15:04:05Z", "node": "v26.13.1" }"#,
-			"node/bin/node": node,
-			Self.p4: "the command",
-		]
-		var manifest = ""
-		for path in files.keys.sorted() {
-			let data = Data(files[path]!.utf8)
-			let url = payload.appending(path: path)
-			try FileManager.default.createDirectory(
-				at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-			try data.write(to: url)
-			let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-			manifest += "\(hash) \(differing && path == "build.json" ? data.count + 1 : data.count) \(path)\n"
-		}
-		try #require(chmod(payload.appending(path: "node/bin/node").path(percentEncoded: false), 0o755) == 0)
-		try Data(manifest.utf8).write(to: payload.appending(path: "MANIFEST"))
-	}
-
-	/// The start of the Pi `choice` names (this fixture's data directory without one), with `payload`, `p4 start` in
-	/// `environment` as the login shell's.
-	@MainActor func localPi(
-		_ choice: PiChoice = .defaultPi, payload: Bool = true, startDeadline: Duration = LocalPi.defaultStartDeadline,
-		environment: [String: String] = ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login"]
-	) -> LocalPi {
-		let data = if case .directory(let directory) = choice { directory } else { self.data }
-		return LocalPi(
-			choice: choice, dataDirectory: data, payload: payload ? self.payload : nil, root: root,
-			startDeadline: startDeadline,
-			environment: { environment })
-	}
-
-	/// The stand-in Node's runs, one line each.
-	var runs: [String] {
-		((try? String(contentsOf: record, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
-	}
-
-	/// The copies in the root, the lock aside.
-	var copies: [String] {
-		((try? FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false))) ?? [])
-			.filter { $0 != ".lock" }
-	}
-
-	func touch(_ file: URL) {
-		FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: nil)
-	}
-
-	func done() {
-		try? FileManager.default.removeItem(at: folder)
 	}
 }
