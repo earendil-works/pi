@@ -1,15 +1,11 @@
-// The base's files: which Pi a command line names, where it keeps its files by kind (config, data, state, cache) on
-// each platform, its kept port (`pi.json`), and private files and stores. Every directory of a Pi and its stores are
-// made private at every open (directories 0700, files 0600): the data directory holds the sign-ins and the sockets
-// (`local-socket.ts`), the config directory plugin code the server runs, the state directory the server's log, the
-// cache directory code Node runs. How a directory is kept the owner's is each system's own (`DirRules`): owner and
-// modes on POSIX (`POSIX_DIRS`), the profile's access list on Windows (`WINDOWS_DIRS`).
+// The base's files: which Pi a command line names, where it keeps its files by kind, private files and stores.
+// Every directory of a Pi and its stores are made private at every open (directories 0700, files 0600): the data
+// directory holds the sign-ins and the sockets, the config directory plugin code the server runs, the state directory
+// the server's log, the cache directory code Node runs.
 //
-// Where each kind goes is the platform's convention, stated once for every Pi tool in pi-env's `docs/paths.md`, whose
-// `piFoldersOn` gives the family folders a Pi's go in, and pinned by its fixture `docs/platform-paths.json`
-// (`test/files.test.ts`): Apple's folders on macOS, the XDG base directories on Linux and every other POSIX system,
-// `%APPDATA%` and `%LOCALAPPDATA%` on Windows. On macOS no variable is read: an app started from Finder does not see a
-// shell's variables, and the command and the Mac app must find one Pi in one place.
+// Where each kind goes is the platform's convention, stated once for every Pi tool in pi-env's `docs/paths.md`. On
+// macOS no variable is read: an app started from Finder does not see a shell's variables, and the command and the Mac
+// app must find one Pi in one place.
 
 import { randomBytes } from "node:crypto";
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises";

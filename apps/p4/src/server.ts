@@ -1,11 +1,7 @@
-// The p4 server's bootstrap: everything that must exist before plugins can load, and nothing else. The data
-// directory's socket (`server.sock`, `local-socket.ts`) is taken first: it is the server's lock, and it answers the
-// command (what the server is, with its workers' pids, and the plugins' `ServerCommands`). Then the store, the host,
-// Chord's HTTP and plugins components, the route to session workers, the base's registries and the runner it uses (the
-// one runner with the plugins' wraps composed over it). A failed store (`storage_failed`) ends the server: the host
-// closed itself, so it closes and exits non-zero for the supervisor to start it again. The close releases the socket
-// last, after the store's close. The base's facet and the route's admission are exported for the test topology
-// (`test/topology.ts`).
+// The p4 server's bootstrap: everything that must exist before plugins can load, and nothing else.
+// `server.sock` is taken first: it is the server's lock; the close releases it last, after the store's close. A failed
+// store (`storage_failed`) ends the server: the host closed itself, so it exits non-zero for the supervisor to start it
+// again. The base's facet and the route's admission are exported for the test topology (`test/topology.ts`).
 
 import { mkdir, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { createRequire } from "node:module";

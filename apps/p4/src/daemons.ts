@@ -1,14 +1,10 @@
-// pi-env's daemons as p4 finds them (`piEnvDaemons`, through `/v1/server` and `/v1/worker`): a directory laid out as
-// pi-env's `bin/` (`pi-env-<platform>-<arch>/pi-env`, `pi-env.exe` on Windows). `P4_PI_ENV_DAEMONS` (the gates, a
-// developer) names one, and when it is set it is the only place: checked first (set but naming no directory throws,
-// empty too), and neither a checkout's build nor the installed package answers then. Without it, this machine's daemon
-// is a checkout's cargo build (`npm run build:daemon` in `packages/env`, found beside pi-env's sources: a release's
-// package has none), so a developer's change to the daemon runs, else the installed pi-env package's own `bin/`, which a
-// release carries with every supported system's daemon (pi-env's code is bundled into p4's, so its own
-// `packagedDaemon` would look in p4's folder). Another system's daemon (`for`, an SSH host's after its system is
-// detected) comes from the same places, but a checkout's build, which is this machine's only. A daemon is a regular
-// file, reached through valid links. Resolved at each call: a facet's setup calls it (a registry is no setup's to
-// read), so the environments plugin can refuse the start under `P4_LOCAL_PI_ENV=1` with no daemon.
+// pi-env's daemons as p4 finds them (`piEnvDaemons`): a directory laid out as pi-env's `bin/`.
+// `P4_PI_ENV_DAEMONS` (the gates, a developer), when set, is the only place; set but naming no directory throws, empty
+// too. Without it, this machine's daemon is a checkout's cargo build, so a developer's change to the daemon runs, else
+// the installed pi-env package's own `bin/` (pi-env's code is bundled into p4's, so its own `packagedDaemon` would look
+// in p4's folder). Another system's daemon never comes from a checkout's build, which is this machine's only.
+// Resolved at each call: a facet's setup calls it (a registry is no setup's to read), so the environments plugin can
+// refuse the start under `P4_LOCAL_PI_ENV=1` with no daemon.
 
 import { realpathSync, type Stats, statSync } from "node:fs";
 import { dirname, join } from "node:path";

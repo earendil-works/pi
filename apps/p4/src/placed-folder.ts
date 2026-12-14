@@ -1,8 +1,6 @@
-// The one minting point of a placed folder (`FolderPath`): a path as a person, an agent or a program typed it, placed by
-// the machine it is on through that machine's environment (`ExecutionEnv.canonicalPath`: its realpath, links resolved,
-// the on-disk case and long names on Windows, the on-disk Unicode form on macOS), a folder there, joined as its system
-// joins one. Every path p4 stores or compares goes through it first, so two spellings of one folder never meet and
-// equality is `===`; a path is never `.normalize()`d here or anywhere: the machine's spelling is the only one.
+// The one minting point of a placed folder (`FolderPath`): a typed path placed by its machine's environment.
+// Every path p4 stores or compares goes through it first, so two spellings of one folder never meet and equality is
+// `===`; a path is never `.normalize()`d here or anywhere: the machine's spelling is the only one.
 
 import type { Context } from "@earendil-works/chord/context";
 import { type ExecutionEnv, FileError, type Result } from "@earendil-works/pi-durable/env";

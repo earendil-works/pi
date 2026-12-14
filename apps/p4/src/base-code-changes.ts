@@ -1,16 +1,13 @@
-// What a restart would change of the base code (target §2): Chord names the base files whose bytes differ from what a
-// running base read; a file whose code is the same (only comments, whitespace or types changed) changes nothing a
-// restart would load, so p4 leaves it out of "restart needed" (the marks, an apply's `restartNeeded`, `changedBase`).
-// A file's code is its bytes as esbuild builds them for its loader with whitespace minified and comments dropped
-// (`codeOf`; module syntax kept verbatim: an `import` that turns into `import type` is a code change), through Chord's
-// counted `esbuildBuild` (its stdin): the process's one esbuild service stops only while no counted build runs, so it
-// is never stopped under a hash (a direct call left one pending for good when the idle stop landed on it). Each record
-// a base adds (`record`) is hashed so from the bytes it read: the file is read again and its code hashed when the bytes
-// are still the ones the record names; a file edited since (or gone, or a page base that never built) has no code to
-// compare and stays changed until a restart. The comparison (`changed`) never waits for a record: a named file whose
-// records aren't all hashed yet counts as changed (the marks compare again once they are, `onRecorded`). It reads each
-// named file now; the code of the bytes last seen at a path is kept, so a list that names the same unchanged bytes
-// again builds nothing. Nothing under `node_modules` is base code (Chord never names it).
+// What a restart would change of the base code (target §2): a changed base file whose code is the same (only comments,
+// whitespace or types changed) changes nothing a restart would load, so it is left out of "restart needed".
+// A file's code is its esbuild build with whitespace minified and comments dropped, module syntax kept verbatim (an
+// `import` that turns into `import type` is a code change), through Chord's counted `esbuildBuild`: the process's one
+// esbuild service stops only while no counted build runs, so it is never stopped under a hash.
+//
+// A record is hashed from the bytes it read: a file edited since (or gone, or a page base that never built) has no code
+// to compare and stays changed until a restart. The comparison never waits for a record: a file whose records aren't
+// all hashed yet counts as changed (the marks compare again once they are). The code of the bytes last seen at a path
+// is kept, so naming the same unchanged bytes again builds nothing.
 
 import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";

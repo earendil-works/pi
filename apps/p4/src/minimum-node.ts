@@ -1,5 +1,5 @@
-// The oldest Node p4 runs on, checked before anything else: `src/bin.ts` imports this module first, so a
-// Node too old for p4 (or for a flag its workers start with) gets one clear line and exit 1, not a failure deep in a
+// The oldest Node p4 runs on, checked first (`src/bin.ts` imports this module before anything else).
+// A Node too old for p4 (or for a flag its workers start with) gets one clear line and exit 1, not a failure deep in a
 // module. A session worker never starts alone: only a server forks it, with the server's Node.
 
 /** The oldest Node p4 runs on: `engines.node` in its `package.json`. */

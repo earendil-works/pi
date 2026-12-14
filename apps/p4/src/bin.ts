@@ -1,7 +1,6 @@
-// The `p4` command (its usage below). It asks the server and its supervisor over their sockets in the data directory
-// (`local-socket.ts`): one that answers runs, and says what it is; one that holds its socket but does not answer is
-// hung, never taken for gone. Where a Pi keeps its files: `files.ts`. `restore` starts a new Pi and restores it
-// through the backup plugin's commands, as a new Pi's first start does from its page.
+// The `p4` command (its usage below), asking the server and its supervisor over their sockets in the data directory.
+// One that holds its socket but does not answer is hung, never taken for gone. `restore` starts a new Pi and restores
+// it through the backup plugin's commands, as a new Pi's first start does from its page.
 
 // First: a Node too old for p4 ends here, before any other module runs.
 import "./minimum-node.ts";
