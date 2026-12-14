@@ -1531,7 +1531,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the guard reports node:path where a page or worker facet loads it",
 		file: "scripts/check-machine-paths.ts",
-		find: "for (const file of facets) checkPathImport(sourceOf(file)!, file);",
+		find: "for (const file of reach.facets) checkPathImport(sourceOf(file)!, file);",
 		replace: "",
 		tests: ["test/check-machine-paths.test.ts"],
 		fails: "the guard's findings",
@@ -1632,6 +1632,39 @@ const MUTATIONS: readonly Mutation[] = [
 			'for (const { file, where } of sources) if (!file.endsWith(".tsx")) checkFile(sourceOf(file)!, file, where);',
 		tests: ["test/check-machine-paths.test.ts"],
 		fails: "nested TSX read whole",
+	},
+	{
+		rule: "the guard reads a qualified FolderPath (`p4.FolderPath`)",
+		file: "scripts/check-machine-paths.ts",
+		find: "return isQualifiedName(name) ? name.right.text : name.text;",
+		replace: 'return isQualifiedName(name) ? "" : name.text;',
+		tests: ["test/check-machine-paths.test.ts"],
+		fails: "qualified names read",
+	},
+	{
+		rule: "the guard reads a namespace's `str` (`p4.str<…>`)",
+		file: "scripts/check-machine-paths.ts",
+		find: 'nameOf(node.expression) === "str"',
+		replace: 'isIdentifier(node.expression) && node.expression.text === "str"',
+		tests: ["test/check-machine-paths.test.ts"],
+		fails: "qualified names read",
+	},
+	{
+		rule: "the guard reads a private field's name (`this.#folder`)",
+		file: "scripts/check-machine-paths.ts",
+		find: "if (isPropertyAccessExpression(expression)) return expression.name.text;",
+		replace:
+			"if (isPropertyAccessExpression(expression) && isIdentifier(expression.name)) return expression.name.text;",
+		tests: ["test/check-machine-paths.test.ts"],
+		fails: "qualified names read",
+	},
+	{
+		rule: "the guard follows a facet's import outside the folders checked",
+		file: "scripts/check-machine-paths.ts",
+		find: "if (existsSync(file)) missing.push(file);",
+		replace: "",
+		tests: ["test/check-machine-paths.test.ts"],
+		fails: "the shared file read",
 	},
 ];
 
