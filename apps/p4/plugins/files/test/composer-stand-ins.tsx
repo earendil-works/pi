@@ -1,5 +1,5 @@
 // The composer with the `file` mention type on page stand-ins, for the files plugin's composer cases
-// (`file-mention-web.test.tsx`, `path-completion.test.tsx`): the mentions world (`test/mentions-stand-ins.ts`: Anna in
+// (`file-mention-web.stand-ins.test.tsx`, `path-completion.stand-ins.test.tsx`): the mentions world (`test/mentions-stand-ins.ts`: Anna in
 // the session "Deploy fix" in Team) with the files plugin's page facet, This device at Pi (`m1`), the session's agent
 // thing working at a folder of the case's tree (its main conversation `1`), and the case's machine (`FakeFiles`). The
 // composer is the session's, writing in its main conversation, or the start screen's (a place's, with the location a

@@ -36,9 +36,9 @@ const MENTION_PAGE = [`${F}/test/file-mention-web.test.ts`];
 const OPEN = [`${F}/test/file-open.test.ts`];
 const COMPLETE = [`${F}/test/complete.test.ts`];
 const PATHS = [`${F}/test/path-completion.test.ts`];
-// The path completion's rules on page stand-ins (ERNDL-1768: `path-completion.test.tsx`; the list's keys, a real
+// The path completion's rules on page stand-ins (ERNDL-1768: `path-completion.stand-ins.test.tsx`; the list's keys, a real
 // press and a step's entries per width stay in `path-completion.test.ts`).
-const PATHS_STAND_INS = [`${F}/test/path-completion.test.tsx`];
+const PATHS_STAND_INS = [`${F}/test/path-completion.stand-ins.test.tsx`];
 const SOURCE = [`${F}/test/file-source.test.ts`];
 const VIEWERS = [`${F}/test/viewer-pick.test.ts`];
 

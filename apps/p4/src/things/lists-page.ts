@@ -1,14 +1,15 @@
 // The things layer's lists on the page (target §14, §18): one hook per list object of `lists.ts`, `useSelection` for a
 // registered Selection (one generic hook, `SelectionList`), `useLocate`, and `useTargetNames` (workspaces and things by
-// id, a chunk of ids per object). A workspace's children are its hold's (`useWorkspace(id).ref.children`). Each holds
-// its object through `useHeld` (the page's one reference per params) and answers in the hold's words: loading,
-// unavailable (not present there; for the pickers, no Share there), failed (the hold itself refused, its words), or
-// ready with its rows: a whole list (`WholeHold`: things, the management listing, people, the people and groups picker)
-// with every row, one object for every component and screen asking it; a paged one (`PagedHold`: the agents picker's
-// read-now pages; a Selection and the archive list, one object per screen, `useScreenId` or the `screen` a page-wide
-// caller names) with the rows loaded so far, whether more follow and `more` (a window told with no row while more
-// follow asks its next page itself). The page sorts and filters whole lists itself (`compareNames`, `matchesWords`).
-// Filters take tokens and the hook sends their names. Hooks only, in the base's page code (`/v1/web`).
+// id, a chunk of ids per object). A workspace's children are its hold's (`useWorkspace(id, ["children"])`, ready
+// `held.data.children`). Each holds its object through `useHeld` (the page's one reference per params) and answers in
+// the hold's words: loading, unavailable (not present there; for the pickers, no Share there), failed (the hold itself
+// refused, its words), or ready with its rows: a whole list (`WholeHold`: things, the management listing, people, the
+// people and groups picker) with every row, one object for every component and screen asking it; a paged one
+// (`PagedHold`: the agents picker's read-now pages; a Selection and the archive list, one object per screen,
+// `useScreenId` or the `screen` a page-wide caller names) with the rows loaded so far, whether more follow and `more`
+// (a window told with no row while more follow asks its next page itself). The page sorts and filters whole lists
+// itself (`compareNames`, `matchesWords`). Filters take tokens and the hook sends their names. Hooks only, in the
+// base's page code (`/v1/web`).
 
 import {
 	BACKGROUND_CONTEXT,
@@ -36,6 +37,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
 import { answerCache } from "../api/v1/web/answer-cache.ts";
+import { LOADING, UNAVAILABLE } from "../api/v1/web/held.ts";
 import { NO_KIND } from "./contract.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { AnyKind } from "./kind.ts";
@@ -452,10 +454,6 @@ export function useView({ screen }: ListScreen): string {
 	return screen ?? entry;
 }
 
-const LOADING = { kind: "loading" } as const;
-
-const UNAVAILABLE = { kind: "unavailable", why: undefined } as const;
-
 /** Every list object's hold reads its rows: the first answer carries them (one round trip, not hold then follow). */
 const LIST = ["list"] as const;
 
@@ -587,9 +585,9 @@ function useAgentPages(hold: Hold<typeof AgentsPicker>, query: string): PagedHol
 		return () => abort.abort();
 	}, [agents, connected, query]);
 	const errorText = useErrorText();
+	// The ready answer by its pages alone: a change of language makes a refusal's words anew, never the rows' answer.
 	const ready = useMemo((): PagedHold<PickerRow> | undefined => {
-		if (agents === undefined || pages?.agents !== agents) return undefined;
-		if (pages.kind === "refused") return failedOf(pages, errorText);
+		if (agents === undefined || pages?.agents !== agents || pages.kind === "refused") return undefined;
 		return {
 			kind: "ready",
 			rows: pages.rows,
@@ -603,8 +601,9 @@ function useAgentPages(hold: Hold<typeof AgentsPicker>, query: string): PagedHol
 				return null;
 			},
 		};
-	}, [agents, pages, errorText]);
+	}, [agents, pages]);
 	if (hold.kind !== "ready") return hold;
+	if (pages?.kind === "refused" && pages.agents === agents) return failedOf(pages, errorText);
 	return ready ?? LOADING;
 }
 

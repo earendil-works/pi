@@ -30,10 +30,12 @@ import {
 	NotAvailable,
 	type Read,
 	type RouteShape,
+	type Target,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement, type ReactNode } from "react";
-import { useNamedHeld } from "../api/v1/web/held.ts";
+import { NO_READ } from "../api/v1/web/access.ts";
+import { UNAVAILABLE, useNamedHeld } from "../api/v1/web/held.ts";
 import { collect, collectedByKey } from "./collect.ts";
 import { type NotReady, useLocate } from "./lists-page.ts";
 import { thingsPlugin } from "./plugin.ts";
@@ -94,9 +96,14 @@ export type ViewOf<V, P> = {
 
 /**
  * A workspace's view (see `ViewOf`), reading `R` of the workspace (`read`: its hold follows the followed ones from its
- * first answer, `held.data` has their values; none, `held.data` is empty).
+ * first answer, `held.data` has their values; none, `held.data` is empty). `R` comes from `read` alone, never from the
+ * component, and `read` is required where `R` names members: a view reading a member it doesn't name is refused.
  */
-export type WorkspaceViewOf<R extends Read<typeof Workspace>, P> = ViewOf<WorkspaceViewProps<R, P>, P> & {
+export type WorkspaceViewOf<R extends Read<typeof Workspace>, P> = ViewOf<WorkspaceViewProps<NoInfer<R>, P>, P> &
+	(R extends readonly [] ? { readonly read?: R } : { readonly read: R });
+
+/** A workspace's view as the registration holds it, its read rule checked where it was registered. */
+type HeldWorkspaceView<R extends Read<typeof Workspace>, P> = ViewOf<WorkspaceViewProps<R, P>, P> & {
 	readonly read?: R;
 };
 
@@ -137,10 +144,12 @@ export type HostedGroupProps = {
 
 /**
  * A workspace view as hosts keep it, holding the workspace itself; `kinds`, the workspace kinds an all-workspace view is
- * offered on (`undefined`: every one; a workspace kind's own view has none).
+ * offered on (`undefined`: every one; a workspace kind's own view has none); `read`, what it reads of the workspace (the
+ * page host holds an address's asked view's with its first hold).
  */
 export type WorkspaceEntry = HostedEntry<HostedWorkspaceProps> & {
 	readonly kinds: readonly KindName[] | undefined;
+	readonly read: Read<typeof Workspace>;
 };
 
 /** A person view as hosts keep it, locating the person itself. */
@@ -186,9 +195,11 @@ export function workspaceView<const R extends Read<typeof Workspace> = readonly 
 	self: FacetSelf,
 	view: WorkspaceView<R, P>,
 ): void {
+	// `WorkspaceView`'s read rule (`read` required where `R` names members) is checked here; TypeScript can't resolve
+	// it for a generic `R`, so the entry takes the view as the same object without it.
 	collect(self, WorkspaceViews, [
 		workspaceEntry(
-			view,
+			view as HeldWorkspaceView<R, P>,
 			view.kinds?.map(({ name }) => name),
 		),
 	]);
@@ -209,16 +220,13 @@ export function groupView<P = undefined>(self: FacetSelf, view: ViewOf<GroupView
  * member read and never used is reported as the view's.
  */
 export function workspaceEntry<R extends Read<typeof Workspace>, P>(
-	view: WorkspaceViewOf<R, P>,
+	view: HeldWorkspaceView<R, P>,
 	kinds: readonly KindName[] | undefined,
 ): WorkspaceEntry {
 	// No read set: the view's `held.data` is empty, as its type (the default `readonly []`) says.
 	const read = view.read ?? (NO_READ as Read<typeof Workspace> as R);
-	return { ...entryOf(view, holdingWorkspace(view.component, read, `the workspace view ${view.id}`)), kinds };
+	return { ...entryOf(view, holdingWorkspace(view.component, read, `the workspace view ${view.id}`)), kinds, read };
 }
-
-/** A read set naming nothing. */
-const NO_READ = [] as const;
 
 /** `view` as hosts keep it, drawn by `component`: its route's type erased, its defaults filled (`main`, nesting allowed). */
 export function entryOf<V>(
@@ -253,8 +261,7 @@ function holdingWorkspace<R extends Read<typeof Workspace>, P>(
 /** `View`, getting the person where `Locate` places them among the place's people; anywhere else, Not available. */
 function locatingPerson<P>(View: ComponentType<PersonViewProps<P>>): ComponentType<HostedPersonProps> {
 	return function LocatedPersonView({ workspace, person, route }: HostedPersonProps) {
-		const located = useLocate({ kind: "person", workspace, person });
-		const shown = located.kind !== "ready" ? located : located.placement === "people" ? located : UNAVAILABLE;
+		const shown = useLocatedAt<LocatedPerson>({ kind: "person", workspace, person }, PERSON_PLACES);
 		// The host parses the piece with this view's own shape, so the route only ever holds values of `P`.
 		return drawn(shown, (ready) =>
 			createElement(View, { workspace, person, located: ready, route: route as ViewRoute<P> }),
@@ -265,13 +272,7 @@ function locatingPerson<P>(View: ComponentType<PersonViewProps<P>>): ComponentTy
 /** `View`, getting the group where `Locate` places it (among the place's people, or at its home); else, Not available. */
 function locatingGroup<P>(View: ComponentType<GroupViewProps<P>>): ComponentType<HostedGroupProps> {
 	return function LocatedGroupView({ workspace, group, route }: HostedGroupProps) {
-		const located = useLocate({ kind: "group", workspace, group });
-		const shown =
-			located.kind !== "ready"
-				? located
-				: located.placement === "people" || located.placement === "group"
-					? located
-					: UNAVAILABLE;
+		const shown = useLocatedAt<LocatedGroup>({ kind: "group", workspace, group }, GROUP_PLACES);
 		// The host parses the piece with this view's own shape, so the route only ever holds values of `P`.
 		return drawn(shown, (ready) =>
 			createElement(View, { workspace, group, located: ready, route: route as ViewRoute<P> }),
@@ -279,8 +280,22 @@ function locatingGroup<P>(View: ComponentType<GroupViewProps<P>>): ComponentType
 	};
 }
 
-/** Unavailable with no words: a target placed where its view can't show it. */
-const UNAVAILABLE = { kind: "unavailable", why: undefined } as const;
+/** Where a person's view shows them: among the place's people. */
+const PERSON_PLACES: readonly LocatedPerson["placement"][] = ["people"];
+
+/** Where a group's view shows it: among the place's people, or at its home. */
+const GROUP_PLACES: readonly LocatedGroup["placement"][] = ["people", "group"];
+
+/** `target`'s `Locate` answer where it places it at one of `placements`; placed anywhere else, unavailable. */
+function useLocatedAt<L extends LocatedPerson | LocatedGroup>(
+	target: Target,
+	placements: readonly L["placement"][],
+): NotReady | L {
+	const located = useLocate(target);
+	if (located.kind !== "ready") return located;
+	// A ready answer whose placement is one of `L`'s is an `L`: the narrowing TypeScript can't make over a list.
+	return placements.includes(located.placement as L["placement"]) ? (located as L) : UNAVAILABLE;
+}
 
 /**
  * What a host draws for `answer`, a hold's or a lookup's: nothing while it loads, "Not available" when unavailable, the

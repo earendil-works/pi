@@ -1,19 +1,25 @@
 // `HostedView` without a view id (`hosted-view.tsx`), on page stand-ins: it draws what the view order picks in a tab, the
 // target's view; the generic Settings face for a thing whose order ends there (a kind with no view of its own); "Not
-// available" for a target the reader isn't present at; with a view id asked that isn't offered, "Not available" as
-// before. Run with `node --import @earendil-works/p4/v1/testing/page`.
+// available" for a target the reader isn't present at; nothing while the order loads; a failed hold's words, for a
+// workspace and a bare row's workspace alike; the Settings face keyed by its target; with a view id asked that isn't
+// offered, "Not available" as before. Run with `node --import @earendil-works/p4/v1/testing/page`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, plugin } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, plugin, type ThingId, Workspace } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { HostedView, type Target, workspaceView } from "@earendil-works/p4/v1/web";
+import { componentOf, HostedView, Settings, type Target, useLocate, workspaceView } from "@earendil-works/p4/v1/web";
+import type { ComponentEntry } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
+import { type ComponentProps, useState } from "react";
 
 const pi = ids.workspace("pi");
 const team = ids.workspace("team");
 const plain = ids.thing("plain");
+const other = ids.thing("other");
+/** A thing the reader isn't let in on: a bare row, which a manager there opens in its Settings face. */
+const bare = ids.thing("bare");
 
 const probe = plugin("p4-hosted-probe");
 const probeMessages = probe.messages({ en: { view: "Probe" } });
@@ -28,10 +34,15 @@ const facet = defineFacet((_host, self) => {
 	workspaceView(self, { id: PROBE_VIEW, title: probeMessages.message("view"), component: ProbeView });
 });
 
-/** A page over Pi with `team` (a plain thing in it, of a kind with no view) and the probe's workspace view. */
-function open(): Promise<PageStandIns> {
+/**
+ * A page over Pi with `team` (plain things in it, of a kind with no view, one a bare row) and the probe's workspace
+ * view; `allowWarnings`, why the case lets the page warn; `components`, stand-ins of tokens.
+ */
+function open(allowWarnings?: string, components: readonly ComponentEntry[] = []): Promise<PageStandIns> {
 	return pageStandIns(
 		{
+			components,
+			...(allowWarnings === undefined ? {} : { allowWarnings }),
 			tree: {
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
@@ -41,7 +52,11 @@ function open(): Promise<PageStandIns> {
 						workspace: team,
 						kind: ids.kind("pi.things.workspace"),
 						name: "Team",
-						things: [{ thing: plain, kind: ids.kind("p4-hosted-probe.plain"), name: "Plain", ticks: ["read"] }],
+						things: [
+							{ thing: plain, kind: ids.kind("p4-hosted-probe.plain"), name: "Plain", ticks: ["read"] },
+							{ thing: other, kind: ids.kind("p4-hosted-probe.plain"), name: "Other", ticks: ["read"] },
+							{ thing: bare, kind: ids.kind("p4-hosted-probe.plain"), name: "Bare", ticks: [] },
+						],
 					},
 				],
 			},
@@ -82,4 +97,64 @@ describe("HostedView without a view id", () => {
 		assert.ok(document.querySelector("[data-things-settings]") === null);
 		assert.deepEqual(page.errors, []);
 	});
+
+	it("draws nothing while the order loads", async () => {
+		page = await open();
+		page.frames.gate("");
+		page.render(<Hosted target={{ kind: "workspace", workspace: team }} />);
+		await waitFor(() => assert.ok(page!.frames.held().length > 0, "the page asked"));
+		assert.ok(document.querySelector("[data-probe-view],[data-things-not-available],[data-error-line]") === null);
+		page.frames.release();
+		await waitFor(() => assert.ok(document.querySelector("[data-probe-view]") !== null));
+	});
+
+	// Astra, milestone 2: a failed hold was drawn as "Not available", also for a bare row's workspace.
+	for (const target of [
+		{ kind: "workspace", workspace: team },
+		{ kind: "thing", workspace: team, thing: bare },
+	] as const) {
+		it(`draws a failed hold's words for a ${target.kind === "workspace" ? "workspace" : "bare thing"}`, async () => {
+			page = await open("a hold the test breaks is reported");
+			failHolds(page, Workspace.name);
+			page.render(<Hosted target={target} />);
+			await waitFor(() => assert.ok(document.querySelector("[data-error-line]") !== null));
+			assert.match(document.querySelector("[data-error-line]")?.textContent ?? "", /test hold down/);
+			assert.ok(document.querySelector("[data-things-not-available]") === null);
+		});
+	}
+
+	// Astra, milestone 2: a replaced Settings face kept one thing's state for the next.
+	it("keys the Settings face it falls back to by its target", async () => {
+		page = await open(undefined, [componentOf(Settings, StatefulSettings, { replaces: true })]);
+		const thing = (each: ThingId) => ({ kind: "thing", workspace: team, thing: each }) as const;
+		// The next target held already, so its order answers at once: no loading between the two faces.
+		page.render(<Prehold target={thing(plain)} />);
+		await waitFor(() => assert.equal(document.querySelector("[data-stateful-settings]")?.textContent, plain));
+		page.render(<Prehold target={thing(other)} />);
+		await waitFor(() => assert.equal(document.querySelector("[data-stateful-settings]")?.textContent, other));
+		assert.deepEqual(page.errors, []);
+	});
 });
+
+/** `target` hosted beside a hold of the other thing's `Locate`, which keeps its order answered. */
+function Prehold({ target }: { readonly target: Target }) {
+	useLocate({ kind: "thing", workspace: team, thing: other });
+	return <Hosted target={target} />;
+}
+
+/** A Settings face keeping the target it first drew in its state. */
+function StatefulSettings({ target }: ComponentProps<typeof Settings>) {
+	const [first] = useState(target.kind === "thing" ? target.thing : target.workspace);
+	return <p data-stateful-settings="">{first}</p>;
+}
+
+/** Makes every hold of `contract` on `page`'s host throw ("test hold down"): the hold's failed answer. */
+function failHolds(page: PageStandIns, contract: string): void {
+	const hold = page.host.hold.bind(page.host);
+	Object.assign(page.host, {
+		hold: (...args: Parameters<typeof hold>) => {
+			if (args[0].name === contract) throw new Error("test hold down");
+			return hold(...args);
+		},
+	});
+}

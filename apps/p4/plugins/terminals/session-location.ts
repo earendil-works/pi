@@ -36,26 +36,23 @@ export function useSessionWhere(session: SessionId): SessionWhere {
 	// The answer, by what it says (a new location object at each of the agent's changes says the same place).
 	const failed: string | undefined =
 		agents.kind === "failed" ? agents.error : agent.kind === "failed" ? agent.error : undefined;
-	const kind: SessionWhere["kind"] =
-		failed !== undefined
-			? "failed"
-			: own === undefined
-				? agents.kind === "loading"
-					? "loading"
-					: "nowhere"
-				: agent.kind === "loading"
-					? "loading"
-					: location === null
-						? "nowhere"
-						: "somewhere";
+	const kind: Exclude<SessionWhere["kind"], "failed"> =
+		own === undefined
+			? agents.kind === "loading"
+				? "loading"
+				: "nowhere"
+			: agent.kind === "loading"
+				? "loading"
+				: location === null
+					? "nowhere"
+					: "somewhere";
 	return useMemo((): SessionWhere => {
+		if (failed !== undefined) return { kind: "failed", error: failed };
 		switch (kind) {
 			case "loading":
 				return LOADING;
 			case "nowhere":
 				return NOWHERE;
-			case "failed":
-				return { kind, error: failed! };
 			case "somewhere":
 				return { kind, location: { machine: machine!, folder: folder! } };
 		}

@@ -268,7 +268,7 @@ view at an address. What is faked is the server side and the browser:
 | the browser | jsdom, a window per page stand-in; a recorded history (`RecordedWindow`, a traversal's `popstate` after its entry change; `back("popstate")` tells Back by `popstate` alone, as WebKit tells a cross-origin frame) and `navigation` (its entries named as a browser names them: their addresses in full, an id each, `currententrychange` telling the entry left); the window's listening methods called bare (`addEventListener`); media queries from `viewport` (`PHONE`, `DESKTOP`) and `colorScheme`; `localStorage` seeded by `storage`; a size for the elements a test names (`sizes: [{ selector, height?, width? }]`: their `clientHeight` and `clientWidth`, so a virtual list's scroller draws its rows; size only, no layout: their content, their scroll and every other box stay jsdom's); no layout (`ResizeObserver` never calls back, an element's `scrollTo` moves nothing, a range's rects are empty, an element has no animations, an input event no target ranges: what Elanor's composer and Base UI call); no capture: an element's `setPointerCapture` is recorded as a browser records it (`hasPointerCapture` true for the one element holding that pointer until its release, another's capture, or the end of the dispatch of the pointer's `pointerup` or `pointercancel`, which every listener it reaches still sees, however its propagation went), but no event is redirected to it and no `gotpointercapture` or `lostpointercapture` fires (a capture's effect on where moves go is a browser case's); `AbortController` and `AbortSignal` stay Node's, and the DOM's `addEventListener` takes Node's signal (jsdom alone refuses it; a window's controller as the global would keep closed windows alive; a bridge per signal and window, ended when the window closes: `test/stand-in-window.test.tsx`); an asset imported by `?url` (a `.wasm`) is its `file:` URL, never fetched. A popup positioned by Floating UI reads its anchor as out of view (every rect is empty), so a list that takes keys only while its anchor shows (Elanor's composer suggestions: Escape, arrows, Enter and Tab) takes none: those keys are a browser case's |
 
 ```tsx
-// plugins/coding/test/rail-foot.test.tsx (excerpts)
+// plugins/coding/test/rail-foot.stand-ins.test.tsx (excerpts)
 function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): Promise<PageStandIns> {
 	return pageStandIns(
 		{
@@ -526,9 +526,9 @@ await browser.click("[data-pane-close]");
   (`giving`); a kind's agent tools `plugins/notes/test/worker.test.ts` (scripts through `testHarness`); end to end with
   an edit and an apply `plugins/notes/test/e2e.test.ts`.
 - A facet alone: `plugins/runner/test/worker.test.ts` (`testPlugin`, mocked timers).
-- Page stand-ins: `plugins/coding/test/rail-foot.test.tsx` (a built-in's real facets, history moves, a sheet),
-  `plugins/notes/test/notes-view.test.tsx` (a kind's stand-in, its list's rows, renders per row),
-  `plugins/sessions/test/session-mark.test.tsx` (a Selection and a level, a mark set live),
+- Page stand-ins: `plugins/coding/test/rail-foot.stand-ins.test.tsx` (a built-in's real facets, history moves, a sheet),
+  `plugins/notes/test/notes-view.stand-ins.test.tsx` (a kind's stand-in, its list's rows, renders per row),
+  `plugins/sessions/test/session-mark.stand-ins.test.tsx` (a Selection and a level, a mark set live),
   `docs/recipes/rc-counter/test/counter-view.test.tsx` (the page host drawing a kind's view at its address),
   `test/page-stand-ins.test.tsx` (every seed and setter).
 - Pages: a plugin's own view, `plugins/sessions/test/web.test.ts`;

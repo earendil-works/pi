@@ -64,10 +64,33 @@ export function useNamedHeld<C extends Contract, const R extends Read<C> = reado
 	params: ParamsOf<C> | undefined,
 	read: R,
 ): Hold<C, R> {
-	return (useNamedHeldEach(name, Type, params === undefined ? NO_PARAMS : [params], read)[0] ?? LOADING) as Hold<C, R>;
+	const who: Who = name === undefined ? SITE : { kind: "named", name };
+	return (useHeldOf(who, Type, params === undefined ? NO_PARAMS : [params], read)[0] ?? LOADING) as Hold<C, R>;
 }
 
 const NO_PARAMS: readonly never[] = [];
+
+/**
+ * `useHeld` for a base hold that only carries a follow set for the readers to come (the page host's hold of an
+ * address's target with what its asked view reads, before that view mounts): tracked by no one, as a page hold is
+ * (`read-tracker.ts`), since it reads members it never renders by design. Not exported from `/v1/web`.
+ */
+export function useCarriedHeld<C extends Contract, const R extends Read<C> = readonly []>(
+	Type: C,
+	params: ParamsOf<C> | undefined,
+	read: R,
+): void {
+	useHeldOf(CARRIER, Type, params === undefined ? NO_PARAMS : [params], read);
+}
+
+/**
+ * Whose hold a hook call is, for its read tracker: named by the base (a kind's view or Settings part by its
+ * registration), by the hook's call site, or no one's to track (a carrier of a follow set).
+ */
+type Who = { readonly kind: "named"; readonly name: string } | { readonly kind: "site" } | { readonly kind: "carrier" };
+
+const SITE: Who = { kind: "site" };
+const CARRIER: Who = { kind: "carrier" };
 
 /**
  * `useHeld` for a list of params that changes (one model provider's rows per provider a session lists): one hold per
@@ -79,15 +102,15 @@ export function useHeldEach<C extends Contract, const R extends Read<C> = readon
 	params: readonly ParamsOf<C>[],
 	read: R,
 ): readonly Hold<C, R>[] {
-	return useNamedHeldEach(undefined, Type, params, read);
+	return useHeldOf(SITE, Type, params, read);
 }
 
 /**
  * `useHeldEach`, its holds answered through the call's `ReadTracker` (a ready one's `held.data` records what is got),
- * named `name` (else by the call site) for the warning of a member read and never used.
+ * the warning of a member read and never used naming `who`; a carrier's, and any under a page hold, tracked by none.
  */
-function useNamedHeldEach<C extends Contract, const R extends Read<C> = readonly []>(
-	name: string | undefined,
+function useHeldOf<C extends Contract, const R extends Read<C> = readonly []>(
+	who: Who,
 	Type: C,
 	params: readonly ParamsOf<C>[],
 	read: R,
@@ -157,10 +180,10 @@ function useNamedHeldEach<C extends Contract, const R extends Read<C> = readonly
 	const answers = useSyncExternalStore(watch.subscribe, watch.snapshot, watch.snapshot) as readonly Hold<C, R>[];
 	// One tracker per hook call, made at its first tracked render (where its call site's stack is taken); none under a
 	// page hold.
-	const tracking = useContext(Tracking);
+	const tracking = useContext(Tracking) && who.kind !== "carrier";
 	const tracker = useRef<ReadTracker | undefined>(undefined);
 	if (tracking)
-		tracker.current ??= new ReadTracker(host, name === undefined ? siteHolder(Type.name) : namedHolder(name));
+		tracker.current ??= new ReadTracker(host, who.kind === "named" ? namedHolder(who.name) : siteHolder(Type.name));
 	const reads = tracking ? tracker.current : undefined;
 	useEffect(() => reads?.mount(), [reads]);
 	return reads === undefined ? answers : reads.wrap(answers);

@@ -5,7 +5,7 @@
 // line after it, a link's target, a `file://` address in the text) is a file's chip once the machine has the file, and
 // opens it in the File pane; a path naming nothing stays as written. A folder's chip, sent, opens the Files pane at the
 // folder (phone); on the start screen at Global, a workspace's chip adds the workspace, so its folder's files and the
-// models a new session there gets are listed too. On page stand-ins (`file-mention-web.test.tsx`, ERNDL-1768): one
+// models a new session there gets are listed too. On page stand-ins (`file-mention-web.stand-ins.test.tsx`, ERNDL-1768): one
 // search for a burst of typing, the desktop's picks and sends, `@` on the start screen, and a folder's chip adding its
 // folder as a scope.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -153,7 +153,7 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport }[] =
 const PHONE_LOOK = LOOKS[1]!;
 
 describe("a file mention", { skip: BROWSER_SKIP }, () => {
-	// The phone's run: the desktop's pick and send moved to page stand-ins (`file-mention-web.test.tsx`).
+	// The phone's run: the desktop's pick and send moved to page stand-ins (`file-mention-web.stand-ins.test.tsx`).
 	for (const look of [PHONE_LOOK])
 		it(`is picked from the folder's files, sent as a chip, and opens the file in the File pane (${look.name})`, async () => {
 			const w = await mentionWorld(look.viewport);
@@ -221,7 +221,7 @@ async function typeIn(w: MentionWorld, text: string): Promise<void> {
 }
 
 describe("a folder's chip", { skip: BROWSER_SKIP }, () => {
-	// The phone's run: the desktop's pick and send moved to page stand-ins (`file-mention-web.test.tsx`).
+	// The phone's run: the desktop's pick and send moved to page stand-ins (`file-mention-web.stand-ins.test.tsx`).
 	for (const look of [PHONE_LOOK])
 		it(`sent, opens the Files pane at the folder, not the File pane (${look.name})`, async () => {
 			const w = await mentionWorld(look.viewport);

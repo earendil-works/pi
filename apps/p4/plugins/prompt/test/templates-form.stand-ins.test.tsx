@@ -16,6 +16,7 @@ import { useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { TemplatesKind } from "../contract.ts";
 import { HOME_FOLDER } from "../listed-location.ts";
+import { SWITCHES } from "../switches-form.tsx";
 import { TemplatesSettings } from "../templates-form.tsx";
 import { type FoundTemplates, TemplateOrder, TemplatesList } from "../templates-list.ts";
 import { listsByFolder } from "./list-stand-ins.ts";
@@ -52,7 +53,7 @@ function foundAt(folder: string): FoundTemplates {
 
 /** Pi's templates' part as a place's Settings face draws it at `place` (read only below Pi). */
 function PartAt({ place }: { readonly place: WorkspaceId }) {
-	const hold = useThing(TemplatesKind, place, templates, []);
+	const hold = useThing(TemplatesKind, place, templates, SWITCHES);
 	return hold.kind === "ready" ? (
 		<TemplatesSettings
 			held={hold.held}

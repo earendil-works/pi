@@ -10,10 +10,12 @@
 // by `?app=` at home it roots its rail at Pi and hosts a thing's own view; a place opening with a view is drawn by that
 // view in the app's main area; a thing made in Settings opens its Settings face, Back returning; + New here starts a
 // session on the start screen there; the first-login ask while no model reaches a new session, gone live once one does.
+// Where a focused workspace's view order fails (its `Workspace` hold refused), the main area shows the failure's words
+// (Astra, milestone 2).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { constant, BACKGROUND_CONTEXT as context, Workspace } from "@earendil-works/p4/v1";
 import { ModelProviderV2, type ProviderId } from "@earendil-works/p4/v1/providers";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, targetPath } from "@earendil-works/p4/v1/testing";
@@ -87,7 +89,7 @@ describe("the coding app's address", () => {
 			{
 				tree: { ...TREE, ticks: "none" },
 				builtIns: ["chrome", "coding", "preferences", "things"],
-				address: homePath([], APP),
+				address: homePath([], CodingApp),
 				viewport: DESKTOP,
 				allowWarnings: "the chrome holds what this case doesn't look at",
 			},
@@ -161,6 +163,34 @@ for (const viewport of [DESKTOP, PHONE]) {
 		});
 	});
 }
+
+describe("the coding app's focus", () => {
+	// Astra, milestone 2: a failed pick drew "Not available".
+	it("shows the failure's words where its view order fails", async () => {
+		page = await pageStandIns(
+			{
+				tree: TREE,
+				builtIns: ["chrome", "coding", "preferences", "things"],
+				address: targetPath([pi, p3], { kind: "workspace", workspace: p3 }, APP),
+				viewport: DESKTOP,
+				allowWarnings: "a hold the test breaks is reported",
+			},
+			context,
+		);
+		const hold = page.host.hold.bind(page.host);
+		Object.assign(page.host, {
+			hold: (...args: Parameters<typeof hold>) => {
+				if (args[0].name === Workspace.name) throw new Error("test hold down");
+				return hold(...args);
+			},
+		});
+		page.render(<Page />);
+		await waitFor(() =>
+			assert.match(document.querySelector("[data-coding-hosted]")?.textContent ?? "", /test hold down/),
+		);
+		assert.ok(document.querySelector("[data-coding-hosted] [data-things-not-available]") === null);
+	});
+});
 
 describe("the coding app's main area on stand-ins", () => {
 	it("named by ?app= at home roots its rail at Pi, and hosts a thing's own view (desktop)", async () => {

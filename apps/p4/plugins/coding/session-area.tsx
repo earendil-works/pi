@@ -236,6 +236,7 @@ function PlacedThing({
 	const pick = useViewOrder(target, { where: "tab" });
 	if (pick.kind === "loading") return <Skeleton data-coding-view-loading="" />;
 	if (pick.kind === "settings") return <Settings manage={codingManage(target)} target={target} titled="host" />;
+	if (pick.kind === "failed") return <ErrorLine text={pick.error} />;
 	if (pick.kind !== "view") return <NotAvailable />;
 	return <HostedView onPiece={onPiece} piece={piece} target={target} view={pick.shown.entry.id} />;
 }

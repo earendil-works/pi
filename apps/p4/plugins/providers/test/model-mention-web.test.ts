@@ -7,7 +7,7 @@
 // thinking level matches by its label (`thinking <level>`), a bare query lists every one, in Durable's order among
 // equal matches. On a page, a desktop: `@` and a model's name lists the models the session's agents may use, a pick is
 // a chip the check finds readable, and the sent message shows it as a model mention; a thinking level likewise (a bare
-// `@` and the phone's pick: `model-mention-web.test.tsx`, ERNDL-1768). A model's chip opens its provider's Settings face at the composer's
+// `@` and the phone's pick: `model-mention-web.stand-ins.test.tsx`, ERNDL-1768). A model's chip opens its provider's Settings face at the composer's
 // place. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -191,7 +191,7 @@ describe("the thinking levels source", () => {
 });
 
 // One run, the desktop's, with the sent chips in the transcript: the bare `@` and the phone's pick and send are
-// `model-mention-web.test.tsx`'s (ERNDL-1768).
+// `model-mention-web.stand-ins.test.tsx`'s (ERNDL-1768).
 describe("model mentions on a page", { skip: BROWSER_SKIP }, () => {
 	for (const look of MENTION_LOOKS.filter((each) => !each.viewport.phone)) {
 		describe(`${look.name}, ${look.scheme}`, () => {

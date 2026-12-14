@@ -1,5 +1,5 @@
 // The composer with the prompt plugin's completions on page stand-ins, for its composer cases
-// (`template-completion.test.tsx`, `skill-mention-web.test.tsx`): the mentions world (`test/mentions-stand-ins.ts`:
+// (`template-completion.stand-ins.test.tsx`, `skill-mention-web.stand-ins.test.tsx`): the mentions world (`test/mentions-stand-ins.ts`:
 // Anna in the session "Deploy fix" in Team) with the prompt plugin's page facet, This device at Pi (`m1`) beside Pi's
 // prompt templates and skills, Team's Session defaults starting new sessions in `WORK`, the session's agent thing
 // working in `WORK` (its main conversation `1`). The composer is the session's, writing in its main conversation, or

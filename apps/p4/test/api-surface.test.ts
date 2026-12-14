@@ -449,6 +449,15 @@ describe("p4's public API", () => {
 		);
 	});
 
+	it("a page stand-in test sits beside no browser twin of its name: `x.stand-ins.test.tsx`, never `x.test.tsx` by `x.test.ts`", () => {
+		// TypeScript takes `x.test.ts` and `x.test.tsx` for one module and drops the second from the program, so a
+		// stand-in test beside its browser twin went unchecked.
+		const tests = [...sources("src"), ...sources("plugins"), ...sources("test"), ...sources("docs/recipes")];
+		const all = new Set(tests);
+		const twins = tests.filter((file) => file.endsWith(".test.tsx") && all.has(file.replace(/\.tsx$/, ".ts")));
+		assert.deepEqual(twins, [], `name these \`<name>.stand-ins.test.tsx\`: ${twins.join(", ")}`);
+	});
+
 	it("contract files are .ts", () => {
 		const plugins = readdirSync(join(APP, "plugins")).filter((name) =>
 			statSync(join(APP, "plugins", name)).isDirectory(),

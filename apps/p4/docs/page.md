@@ -197,6 +197,9 @@ linger 0.
   pick the view, then holds it: two waves. A row that knows its view opens it with
   `useLinks().open(target, { kind: "view", view })` (a thing's row sheet and `HereRows`' rows with `tap: "open"` do it
   through `useOpenThing`, `src/things/use-view-order.ts`).
+- **A workspace's address names its view to open in one wave, too.** With `?view=<id>` the page host's first hold of
+  the workspace reads what that view reads (its registered `read`), so its members come with the first answer; a view
+  the order picks only once the workspace's `info` is in (no `?view=`) follows its members then: two waves.
 - An app's persistent chrome (rail, header data) is held at the app's frame for its whole life, passed down by
   context; a drawer holding its own lists fetches again on an open after the linger let them go
   ([apps.md](apps.md)).

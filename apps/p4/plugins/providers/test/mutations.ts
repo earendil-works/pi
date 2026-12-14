@@ -348,14 +348,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${P}/model-picker.tsx`,
 		find: "listed: listedProviders(models, listing.listed)",
 		replace: "listed: listedProviders(models)",
-		tests: [`${P}/test/model-picker.test.tsx`],
+		tests: [`${P}/test/model-picker.stand-ins.test.tsx`],
 	},
 	{
 		rule: "a provider joining is left out while its hold loads: the rows shown stay, an open list stays open",
 		file: `${P}/contract.web.ts`,
 		find: "const shown = (complete && settled) || answered === of;",
 		replace: "const shown = complete && settled;",
-		tests: [`${P}/test/contract.web.test.tsx`, `${P}/test/model-picker.test.tsx`],
+		tests: [`${P}/test/contract.web.test.tsx`, `${P}/test/model-picker.stand-ins.test.tsx`],
 	},
 	{
 		rule: "a session's model rows are named as its list names them",

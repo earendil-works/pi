@@ -5,27 +5,27 @@
 // denied target, never rewritten. Its Settings face is the generic Settings view with no app, whatever app the path
 // picks (an arrival naming the app it came `from` reaches that app's Settings piece instead: `arrivalOf`); otherwise
 // the app `pickApp` picks (`?view=` meaning none, `?app=`, an app Opens with on the path) or, with none, the view the
-// order picks (`useViewOrder`). A workspace's address holds its `Workspace` (what the order reads) from the first
-// render, beside `Locate`; a thing's address that names a kind's view holds that view's object (with its follow set)
-// while `Locate` loads, rendering nothing, so its hold leaves with Locate's and the view the order confirms finds it
-// held; denied, Not available; another view, the address replaced. An address that doesn't name what draws it (no
-// `?app=` or `?view=`, one not valid for this reader, a stray piece on the Settings face) is replaced in place (no
-// history step) with the address it resolves to, and nothing shows until it has: every history entry and every copied
-// link names its screen. The Settings face (`/settings`) is the generic one, whatever the path's app. An arrival
-// address (`/at/…`, a target by its ids alone) is resolved by the same `Locate`, held with the target's ids: once its
-// rows are in, the rule of arrivals (`arrivalOf`) gives the full address's route, the page decides on it as on any
-// address, and the arrival address is replaced in place, once, with the full address it decided (a link's click is one
-// history step); denied, "Not available" shows at the arrival address. A correction is written only while the address
-// is still the one it was decided for, so a late answer never rewrites the entry Back or a move went to. What shows, on
-// every page (the chrome's own too), is what the page's view host moves from, bound by one owner (`PageHostBinding`,
-// the things layer's page hold). A target the page already showed at the address's path follows its live path when that
-// differs (it moved; `shown-targets.ts`, ERNDL-1343): the address is replaced with its new path, `?view=`, a registered
-// app's `?app=` and the piece kept (nobody moved the page). That holds for the open page and for a Back or Forward to
-// an entry from before the move. A target the page showed at the address's path that is gone for the reader (deleted,
-// archived, access lost: `Locate` denies it now) is left for the nearest place above it the reader still sees, in place
-// (no history step, so Back never returns to it): tried from its own workspace for a thing, person or group, the parent
-// for a workspace, up to Pi, the address's app kept; a cold link to it stays "Not available". Hooks only, in the base's
-// page code (`/v1/web`).
+// order picks (`useViewOrder`). A workspace's address holds its `Workspace` (what the order reads, and what an asked
+// view reads) from the first render, beside `Locate`; a thing's address that names a kind's view holds that view's
+// object (with its follow set) while `Locate` loads, rendering nothing, so its hold leaves with Locate's and the view
+// the order confirms finds it held; denied, Not available; another view, the address replaced. An address that doesn't
+// name what draws it (no `?app=` or `?view=`, one not valid for this reader, a stray piece on the Settings face) is
+// replaced in place (no history step) with the address it resolves to, and nothing shows until it has: every history
+// entry and every copied link names its screen. The Settings face (`/settings`) is the generic one, whatever the path's
+// app. An arrival address (`/at/…`, a target by its ids alone) is resolved by the same `Locate`, held with the target's
+// ids: once its rows are in, the rule of arrivals (`arrivalOf`) gives the full address's route, the page decides on it
+// as on any address, and the arrival address is replaced in place, once, with the full address it decided (a link's
+// click is one history step); denied, "Not available" shows at the arrival address. A correction is written only while
+// the address is still the one it was decided for, so a late answer never rewrites the entry Back or a move went to.
+// What shows, on every page (the chrome's own too), is what the page's view host moves from, bound by one owner
+// (`PageHostBinding`, the things layer's page hold). A target the page already showed at the address's path follows its
+// live path when that differs (it moved; `shown-targets.ts`, ERNDL-1343): the address is replaced with its new path,
+// `?view=`, a registered app's `?app=` and the piece kept (nobody moved the page). That holds for the open page and for
+// a Back or Forward to an entry from before the move. A target the page showed at the address's path that is gone for
+// the reader (deleted, archived, access lost: `Locate` denies it now) is left for the nearest place above it the reader
+// still sees, in place (no history step, so Back never returns to it): tried from its own workspace for a thing, person
+// or group, the parent for a workspace, up to Pi, the address's app kept; a cold link to it stays "Not available".
+// Hooks only, in the base's page code (`/v1/web`).
 
 import type { Contract, ParamsOf, PathRow, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -40,6 +40,7 @@ import {
 import { type Route, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
+import { LOADING, UNAVAILABLE, useCarriedHeld } from "../api/v1/web/held.ts";
 import { type Face, targetPath, useAddress } from "../api/v1/web/route.ts";
 import { type AppPick, appNamed, arrivalOf, pickApp, pickHomeApp } from "./app-order.ts";
 import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
@@ -47,7 +48,7 @@ import { DefaultApp } from "./default-app.ts";
 import { type NotReady, useLocate } from "./lists-page.ts";
 import { showedAt, wasShownAt } from "./shown-targets.ts";
 import { sameTarget } from "./target-key.ts";
-import { type Shown, useAskedThingHold, useViewOrder, type ViewPick } from "./use-view-order.ts";
+import { type Shown, useAskedThingHold, useAskedWorkspaceRead, useViewOrder, type ViewPick } from "./use-view-order.ts";
 import { useBindPageHost } from "./view-host.ts";
 import { Workspace } from "./workspace.ts";
 
@@ -269,9 +270,11 @@ function useDecided(): Decided {
 		located.kind === "failed" ||
 		(route.kind === "target" && located.kind === "ready" && !real);
 	// A workspace's own object, which the order reads (its kind, its Opens with) and every face of it shows: held from
-	// the first render, with the order's params, so the order finds it held; never where an app will draw it.
+	// the first render, with the order's params, so the order finds it held; never where an app will draw it. Where the
+	// address names its view, with what that view reads: its members come with the first answer.
 	const own = target?.kind === "workspace" && !rejected && !appDraws(route);
-	useHeld(Workspace, own ? { workspace: target.workspace } : undefined, NO_READ);
+	const askedRead = useAskedWorkspaceRead(target?.kind === "workspace" ? view : undefined);
+	useCarriedHeld(Workspace, own ? { workspace: target.workspace } : undefined, askedRead ?? NO_READ);
 	useHoldAskedView(rejected ? undefined : target, view, pick);
 	return useMemo(() => {
 		const decided = up ?? decide(route, located, real, follows, apps, app, pick);
@@ -337,15 +340,13 @@ function useHoldAskedView(target: Target | undefined, asked: string | undefined,
 	const params =
 		thing === undefined ? undefined : ({ workspace: thing.workspace, thing: thing.thing } as ParamsOf<Contract>);
 	// The view's read set is its registration's, of its own contract.
-	useHeld<Contract, readonly string[]>(early?.contract ?? Workspace, params, early?.read ?? NO_READ);
+	useCarriedHeld<Contract, readonly string[]>(early?.contract ?? Workspace, params, early?.read ?? NO_READ);
 }
 
 /** What `decided` shows: its page, or loading while the address is replaced or the page waits. */
 function shownOf(decided: Decided): PageShown {
 	return decided.kind === "shown" ? decided.shown : LOADING;
 }
-
-const LOADING = { kind: "loading" } as const;
 
 /** What the page reads of the install's default. */
 const APP = ["app"] as const;
@@ -364,8 +365,6 @@ type Decided =
 	| { readonly kind: "wait" };
 
 const WAIT = { kind: "wait" } as const;
-
-const UNAVAILABLE = { kind: "unavailable", why: undefined } as const;
 
 const SETTINGS = { kind: "settings" } as const;
 

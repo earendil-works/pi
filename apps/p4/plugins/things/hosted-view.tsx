@@ -1,12 +1,12 @@
 // `HostedView` (the token is `/v1/web`'s, `contract.web.ts`): a registered view of a target shown as a hosted part
 // (target §21): an app's pane, a session's pane. Without a view id it draws what the view order picks there
 // (`useViewOrder` with `where: "tab"`): the view, the generic Settings face (a workspace's or a thing's), or "Not
-// available"; with one (its host resolved it), the id is checked once more against what this reader is offered, so a
-// view not installed, not offered here or never nesting shows "Not available", naming nothing. A
-// hosted view never applies an app: apps draw the page's main area only. The view gets its route over the piece
-// (`useHostedRoute`). It renders inside the current `ViewHostProvider`, so a hosted part's `useLinks().open` reaches the
-// nearest host, and inside `InHostedView`, so what belongs to the page's top view alone (the top bar's slot) knows it
-// is not. Each view is keyed by its target: a host showing another target remounts the view, so a draft, a selection
+// available", or the failure's words; with one (its host resolved it), the id is checked once more against what this
+// reader is offered, so a view not installed, not offered here or never nesting shows "Not available", naming nothing.
+// A hosted view never applies an app: apps draw the page's main area only. The view gets its route over the piece
+// (`useHostedRoute`). It renders inside the current `ViewHostProvider`, so a hosted part's `useLinks().open` reaches
+// the nearest host, and inside `InHostedView`, so what belongs to the page's top view alone (the top bar's slot) knows
+// it is not. Each view is keyed by its target: a host showing another target remounts the view, so a draft, a selection
 // or an error of one target never shows for the next (the page's own view and every hosted pane alike).
 
 import type { OnPiece, Target } from "@earendil-works/p4/v1/web";
@@ -39,8 +39,9 @@ function Hosted({ target, view, piece, onPiece }: HostedViewProps) {
 		case "failed":
 			return <ErrorLine text={picked.error} />;
 		case "settings":
+			// Keyed by its target, as a view is: a replaced Settings face's state never shows for the next target.
 			return view === undefined && (target.kind === "workspace" || target.kind === "thing") ? (
-				<Settings target={target} />
+				<Settings key={targetKey(target)} target={target} />
 			) : (
 				<NotAvailable />
 			);

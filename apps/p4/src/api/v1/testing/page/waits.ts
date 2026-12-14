@@ -1,7 +1,7 @@
 // Testing Library's waits on page stand-ins (`waitFor`, `findBy…`, and every call of user-event's, which runs through
 // the same wrapper) named as `within` names a wait (`../waits.ts`): each is kept for the case whose body begins it
 // while it is pending, as its call site in the test file and that line's source (a wrapped call's next lines too), and
-// its callers there (`at plugins/notes/test/notes-view.test.tsx:110: await waitFor(() => …)`), so a case that times out
+// its callers there (`at plugins/notes/test/notes-view.stand-ins.test.tsx:110: await waitFor(() => …)`), so a case that times out
 // prints the waits it still waits for, the last where it stopped; a wait that answered or failed is forgotten. The
 // call site is read only then: the wait keeps its stack as text (a string holds no frame's objects). No deadline
 // (testing.md rule 3): the case's timeout is the guard. A wait that timed out goes on until the process ends (Testing

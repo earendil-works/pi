@@ -148,7 +148,7 @@ const APPLIES_ONLY_BELOW: readonly Mutation[] = [
 		file: "plugins/things/workspace-settings.tsx",
 		find: ': links.open({ kind: "thing", workspace, thing: row.thing }, SETTINGS);',
 		replace: ': row.letIn ? links.open({ kind: "thing", workspace, thing: row.thing }, SETTINGS) : setChosen(row);',
-		tests: ["plugins/things/test/workspace-settings.test.tsx"],
+		tests: ["plugins/things/test/workspace-settings.stand-ins.test.tsx"],
 		fails: "to the lamp's Settings face",
 	},
 	{
@@ -156,7 +156,7 @@ const APPLIES_ONLY_BELOW: readonly Mutation[] = [
 		file: "plugins/things/workspace-settings.tsx",
 		find: 'tap === "open" || row.letIn || Object.values(actionsOf(row)).includes(true)',
 		replace: 'tap === "open" || row.letIn || row.fixed === false || actionsOf(row).hide',
-		tests: ["plugins/things/test/workspace-settings.test.tsx"],
+		tests: ["plugins/things/test/workspace-settings.stand-ins.test.tsx"],
 		fails: "no Move, no Hide: no action, no ⋯",
 	},
 	{
@@ -502,8 +502,9 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1504 the page host: a thing's Settings face is drawn, not a blank page (in a browser)",
 		file: "plugins/things/page-view.tsx",
-		find: 'if (target.kind === "thing") return <Settings target={target} titled="host" />;',
-		replace: 'if (target.kind === "thing") return <div hidden><Settings target={target} titled="host" /></div>;',
+		find: 'if (target.kind === "thing") return <Settings key={targetKey(target)} target={target} titled="host" />;',
+		replace:
+			'if (target.kind === "thing") return <div hidden><Settings key={targetKey(target)} target={target} titled="host" /></div>;',
 		tests: ["plugins/things/test/page-view.test.ts"],
 	},
 	{
@@ -1597,7 +1598,7 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "src/things/hosted-route.ts",
 		find: "if (last?.piece === malformed && (last.current || !current)) return;",
 		replace: "if (last?.piece === malformed) return;",
-		tests: ["plugins/things/test/page-view.test.tsx"],
+		tests: ["plugins/things/test/page-view.stand-ins.test.tsx"],
 		fails: "the start, in place, once current",
 	},
 	{
@@ -1606,7 +1607,7 @@ const MAKING_4A: readonly Mutation[] = [
 		find: 'asked.current = { piece: malformed, current };\n\t\tlatest.current(malformed, "replace");',
 		replace:
 			'asked.current = { piece: malformed, current };\n\t\tlatest.current(malformed, "replace");\n\t\tif (last?.piece !== malformed && current) latest.current(malformed, "replace");',
-		tests: ["plugins/things/test/page-view.test.tsx"],
+		tests: ["plugins/things/test/page-view.stand-ins.test.tsx"],
 		fails: "one correction in the commit",
 	},
 	{
@@ -1614,7 +1615,7 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "src/things/hosted-route.ts",
 		find: "asked.current = { piece: malformed, current };",
 		replace: "asked.current = { piece: malformed, current: true };",
-		tests: ["plugins/things/test/page-view.test.tsx"],
+		tests: ["plugins/things/test/page-view.stand-ins.test.tsx"],
 		fails: "the start, in place, once current",
 	},
 	{
@@ -1622,7 +1623,7 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "plugins/things/page-view.tsx",
 		find: "[View, focus, path, root, route]);",
 		replace: "[View, focus, path, root, route, Math.random()]);",
-		tests: ["plugins/things/test/page-view.test.tsx"],
+		tests: ["plugins/things/test/page-view.stand-ins.test.tsx"],
 		fails: "the frame's renders draw the app not",
 	},
 	{
@@ -1630,7 +1631,7 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "src/things/apps.ts",
 		find: "createElement(DrawingApp.Provider, { value: id }, createElement(View, props))",
 		replace: "createElement(DrawingApp.Provider, { value: undefined }, createElement(View, props))",
-		tests: ["plugins/things/test/page-view.test.tsx"],
+		tests: ["plugins/things/test/page-view.stand-ins.test.tsx"],
 		fails: "every render read the app's own id",
 	},
 	{
@@ -1638,7 +1639,7 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "src/things/page-view.ts",
 		find: "else if (current) redirect(path);",
 		replace: "else redirect(path);",
-		tests: ["plugins/things/test/page-view.test.tsx"],
+		tests: ["plugins/things/test/page-view.stand-ins.test.tsx"],
 		fails: "no replace of the next address's entry",
 	},
 	{
@@ -6243,14 +6244,14 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1476: the page host holds the thing view an address names while Locate loads (in a browser)",
 		file: "src/things/page-view.ts",
-		find: "useHeld<Contract, readonly string[]>(early?.contract ?? Workspace, params, early?.read ?? NO_READ);",
+		find: "useCarriedHeld<Contract, readonly string[]>(early?.contract ?? Workspace, params, early?.read ?? NO_READ);",
 		replace: "",
 		tests: ["test/open-request-waves.test.ts"],
 	},
 	{
 		rule: "ERNDL-1476: a workspace's address holds its Workspace beside Locate (in a browser)",
 		file: "src/things/page-view.ts",
-		find: "useHeld(Workspace, own ? { workspace: target.workspace } : undefined, NO_READ);",
+		find: "useCarriedHeld(Workspace, own ? { workspace: target.workspace } : undefined, askedRead ?? NO_READ);",
 		replace: "",
 		tests: ["test/open-request-waves.test.ts"],
 	},
@@ -6325,6 +6326,30 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "}, [agents, query]);",
 		tests: ["plugins/things/test/lists-page.test.ts"],
 		fails: "a.rows.length === 50 && a.moreAfter === true",
+	},
+	{
+		rule: "an address's workspace view's read set goes with the workspace's first hold",
+		file: "src/things/page-view.ts",
+		find: "useCarriedHeld(Workspace, own ? { workspace: target.workspace } : undefined, askedRead ?? NO_READ);",
+		replace: "useCarriedHeld(Workspace, own ? { workspace: target.workspace } : undefined, NO_READ);",
+		tests: ["test/things/views.test.tsx"],
+		fails: "its children came with the hold",
+	},
+	{
+		rule: "a bare row's failed workspace hold is its words, not Not available",
+		file: "src/things/use-view-order.ts",
+		find: "if (!row.letIn) return bareRefused ?? BARE;",
+		replace:
+			'if (!row.letIn) return bareRefused?.kind === "loading" ? bareRefused : bareRefused === undefined ? BARE : UNAVAILABLE;',
+		tests: ["plugins/things/test/hosted-view.test.tsx"],
+		fails: "test hold down",
+	},
+	{
+		rule: "the Settings face HostedView falls back to is keyed by its target",
+		file: "plugins/things/hosted-view.tsx",
+		find: "<Settings key={targetKey(target)} target={target} />",
+		replace: "<Settings target={target} />",
+		tests: ["plugins/things/test/hosted-view.test.tsx"],
 	},
 	{
 		rule: "a make form overriding a thing starts from what its hold's first answer reads",

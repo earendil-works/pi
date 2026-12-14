@@ -312,7 +312,7 @@ describe("the skills a place's Settings list, at each place, on stand-ins", () =
 
 /** Pi's skills' part as a place's Settings face draws it at `place` (read only below Pi). */
 function PartAt({ place }: { readonly place: WorkspaceId }) {
-	const hold = useThing(SkillsKind, place, skills, []);
+	const hold = useThing(SkillsKind, place, skills, SWITCHES);
 	return hold.kind === "ready" ? (
 		<SkillsSettings held={hold.held} readOnly={readOnlyAt(place)} route={NO_ROUTE} thing={skills} workspace={place} />
 	) : null;

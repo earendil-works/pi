@@ -7,8 +7,8 @@
 // linger's cap; StrictMode's replayed mount takes each reference once (the store keeps its cap at the turn's end); an
 // unmount gives every take back at once (a drain right after it finds them), in the order readers left; a reader moved
 // under another host never shows the first host's reference; a refusal is attempted anew by a reader after an empty
-// commit. Each case ends with the
-// page's errors empty: an answer made anew per snapshot would loop React ("Maximum update depth exceeded").
+// commit. Each case ends with the page's errors empty: an answer made anew per snapshot would loop React ("Maximum
+// update depth exceeded").
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -504,7 +504,6 @@ describe("a reader moved under another host", () => {
 			context,
 		);
 
-	// Once a browser case on the base probe (`?probe=hosts`); a stand-in now, the page's `HostProvider` being Chord's.
 	it("never shows the first host's reference: each render reads its own host's", async () => {
 		const a = await named("A");
 		const b = await named("B");

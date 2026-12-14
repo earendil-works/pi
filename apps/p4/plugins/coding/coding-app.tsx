@@ -239,7 +239,7 @@ function HostedFocus({
 		return (
 			<div className={styles.screen} data-coding-hosted="">
 				{header}
-				<NotAvailable />
+				{pick.kind === "failed" ? <ErrorLine text={pick.error} /> : <NotAvailable />}
 			</div>
 		);
 	return (

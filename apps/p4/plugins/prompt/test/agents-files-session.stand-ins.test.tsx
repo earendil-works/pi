@@ -14,7 +14,7 @@ import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testin
 import { type PageStandIns, type StandInThing, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
 import { useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { AgentsFilesSettings } from "../agents-files-form.tsx";
+import { AgentsFilesSettings, FILE_SWITCHES } from "../agents-files-form.tsx";
 import { AgentsFilesList, FileOrder, type FoundFiles } from "../agents-files-list.ts";
 import { AgentsFilesKind } from "../contract.ts";
 import { HOME_FOLDER } from "../listed-location.ts";
@@ -32,7 +32,7 @@ const WORK_FILE = `${WORK}/AGENTS.md`;
 
 /** Pi's AGENTS.md files' part as a place's Settings face draws it at `place` (read only below Pi). */
 function PartAt({ place }: { readonly place: WorkspaceId }) {
-	const hold = useThing(AgentsFilesKind, place, files, []);
+	const hold = useThing(AgentsFilesKind, place, files, FILE_SWITCHES);
 	return hold.kind === "ready" ? (
 		<AgentsFilesSettings
 			held={hold.held}

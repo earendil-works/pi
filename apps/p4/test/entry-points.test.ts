@@ -414,7 +414,7 @@ describe("the entry points", () => {
 
 	it("`/v1/web`: Chord's React bindings, the icons, and p4's own names", () => {
 		// Chord's hooks over a raw reference stay out: page code holds through `useHeld` and reads its `Held`. Its host
-		// provider is the kit's (the page host renders under it), its store watcher the base's own.
+		// provider is Chord React's, which the base's page host renders under; its store watcher the base's own.
 		assert.deepEqual(missing(web, react), [
 			"HostProvider",
 			"useHold",

@@ -13,7 +13,7 @@
 // renders again only when its props change (the frame renders at every change of its own: its bar, a sheet).
 
 import { Settings, useHostedRoute } from "@earendil-works/p4/v1/web";
-import { PageCurrent, type PageShown, usePageStep } from "@earendil-works/p4/v1/web/kit";
+import { PageCurrent, type PageShown, targetKey, usePageStep } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { HostedShown } from "./hosted-view.tsx";
@@ -80,9 +80,10 @@ function Shown({
 		case "view":
 			return <HostedShown target={target} shown={content.shown} piece={content.piece} onPiece={onPiece} />;
 		case "settings":
-			// The chrome's title row names the target above it: a thing's face draws no head of its own.
-			if (target.kind === "thing") return <Settings target={target} titled="host" />;
-			return target.kind === "workspace" ? <Settings target={target} /> : null;
+			// The chrome's title row names the target above it: a thing's face draws no head of its own. Keyed by the
+			// target, as a view is: a replaced Settings face's state never shows for the next one.
+			if (target.kind === "thing") return <Settings key={targetKey(target)} target={target} titled="host" />;
+			return target.kind === "workspace" ? <Settings key={targetKey(target)} target={target} /> : null;
 		case "none":
 			return <NoView />;
 	}

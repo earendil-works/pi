@@ -47,6 +47,7 @@ import {
 	thingPage,
 	useThing,
 	useWorkspace,
+	type WorkspaceViewProps,
 	workspacePage,
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
@@ -292,7 +293,7 @@ describe("a kind's views: the page's registration is the one list", () => {
 		assert.equal("views" in Board.info, false);
 	});
 
-	it("a view's and a Settings part's `read`, and `useThing`'s and `useWorkspace`'s, take only the kind's state members, typed in `data`", () => {
+	it("a view's and a Settings part's `read`, a workspace view's, and `useThing`'s and `useWorkspace`'s, take only the kind's state members, typed in `data`", () => {
 		// Type tests: never run, only checked.
 		const _typed = (self: FacetSelf) => {
 			const parts = { title: title("notes"), icon: View };
@@ -322,6 +323,24 @@ describe("a kind's views: the page's registration is the one list", () => {
 			if (workspace.kind === "ready") void workspace.held.data.children.rows;
 			// @ts-expect-error no such member
 			useWorkspace(ids.workspace("w"), ["kids"]);
+			// A workspace view reads what its `read` names, never what its component would have (Astra, milestone 2).
+			const wide = { id: ids.view("test.wide"), title: title("wide") };
+			const Children = ({ held }: WorkspaceViewProps<readonly ["children"]>) => {
+				void held.data.children.rows;
+				return null;
+			};
+			workspaceView(self, { ...wide, component: Children, read: ["children"] });
+			workspacePage(self, TestArea, { ...parts, views: [{ ...wide, component: Children, read: ["children"] }] });
+			// @ts-expect-error a workspace view reading `children` registered without it
+			workspaceView(self, { ...wide, component: Children });
+			// @ts-expect-error not what the component reads
+			workspaceView(self, { ...wide, component: Children, read: ["info"] });
+			// @ts-expect-error `read` required where the read set names members, also given outright
+			workspaceView<readonly ["children"]>(self, { ...wide, component: Children });
+			// @ts-expect-error a workspace kind's own view reading `children` registered without it
+			workspacePage(self, TestArea, { ...parts, views: [{ ...wide, component: Children }] });
+			// @ts-expect-error not what the component reads
+			workspacePage(self, TestArea, { ...parts, views: [{ ...wide, component: Children, read: ["info"] }] });
 		};
 	});
 });
