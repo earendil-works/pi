@@ -1110,8 +1110,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1538: a launched p4 sees no XDG variable of the test process",
 		file: "test/support.ts",
-		find: "return withoutXdg({ ...process.env, HOME: home });",
-		replace: "return { ...process.env, HOME: home };",
+		find: "return withoutXdg({ ...Object.fromEntries(kept), HOME: home, USERPROFILE: home });",
+		replace: "return { ...Object.fromEntries(kept), HOME: home, USERPROFILE: home };",
 		tests: ["test/home-isolation.test.ts"],
 		fails: "nothing written into the XDG folders",
 	},
