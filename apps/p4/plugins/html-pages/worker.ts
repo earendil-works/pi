@@ -1,12 +1,9 @@
-// The HTML pages plugin on a session's worker: the page kind's tools for the session's agents, in its code-mode
-// namespace `pi__html_pages__page`, and a prompt section with what their pages hit. Pages are acting: `make` makes a
-// page in the session or at a place where the agents have a role, with its first version; `write` and `edit` write the
-// next version, whole or by exact replacements; `read` reads a version's HTML (Source, the agents' tick); `errors`
-// reads what the newest version hit in open pages. Each tool opens the page it acts on for its call (`getThingWith`, as
-// the agents) and checks its tick on it then. They are shaping too, for one thing: the section `html-pages` lists the
-// errors the newest versions of the pages the agents hold reported, each with its kind and who reported it, so the
-// agent reads them with the next request, without asking, until a new version clears them. Errors are untrusted text
-// (anyone who may read a page can report any), so the section shows each on one line, cut, escaped and labelled.
+// The HTML pages plugin on a session's worker: the page kind's tools for the agents and a prompt section with what
+// their pages hit. Each tool opens the page it acts on for its call, as the agents, and checks its tick then.
+//
+// The section lists the newest versions' errors until a new version clears them. Errors are untrusted text (anyone who
+// may read a page can report any), so each shows on one line, cut, escaped and labelled.
+//
 // Showing a page to a person is the things tools' `open`; removing one, their `remove`.
 
 import {

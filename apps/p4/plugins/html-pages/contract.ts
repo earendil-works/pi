@@ -1,11 +1,6 @@
-// The page kind (`pi.html-pages.page`): an HTML page the agent or a person writes (a chart, a report, a prototype, a
-// tool for one person), every version kept. A page lives in one workspace (its home); people and agents with Editor
-// there may make one (its maker is Admin of it). Read (at Viewer) sees its newest version and what it reported going
-// wrong, opens any version in a sandboxed frame (`frame`: a one-time address of the page route, served under a CSP of
-// its own with an origin of its own) and reports what an open page hit (`report`); Source (agents only, at Viewer)
-// reads a version's HTML; Write (at Participant) includes Read and writes the next version, whole or by exact
-// replacements. A page has no state shared between its viewers: what several people use at once is a plugin's kind
-// with a view of its own. Data only (`@earendil-works/p4/v1/html-pages`): every facet imports it.
+// The page kind (`pi.html-pages.page`, `@earendil-works/p4/v1/html-pages`): an HTML page, every version kept.
+// A page has no state shared between its viewers: what several people use at once is a plugin's kind with a view of
+// its own. Data only: every facet imports it.
 
 import {
 	arr,

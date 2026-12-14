@@ -1,8 +1,6 @@
-// The HTML pages store on the server (`HtmlPagesStore`): every page's versions, each written once and never changed,
-// and what its newest version reported going wrong, keyed by the page's thing id (the thing itself, its name and where
-// it lives are the things layer's), their named queries, and every write. A page's versions and errors live as long as
-// its thing: the kind's `deleted` clears them. Server code of this plugin only: it checks no caller (the things layer
-// admits them).
+// The HTML pages store on the server (`HtmlPagesStore`): each page's versions and newest errors, keyed by its thing id.
+// Versions are written once, never changed. They live as long as the thing (the kind's `deleted` clears them). It
+// checks no caller: the things layer admits them.
 
 import {
 	arr,

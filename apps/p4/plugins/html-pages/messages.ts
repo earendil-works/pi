@@ -1,5 +1,4 @@
-// The HTML pages plugin's texts people see: its ticks' labels, the add dialog's heading, the page view's and the tool
-// cards' texts, and the refusals a person can cause. Imported by the kind, the store and every facet that renders.
+// The HTML pages plugin's texts people see.
 
 import { htmlPagesPlugin } from "./plugin.ts";
 

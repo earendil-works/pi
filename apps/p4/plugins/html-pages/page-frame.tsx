@@ -1,8 +1,7 @@
-// A version of a page in its sandboxed frame, as the view (and the transcript's cards) draw it: the frame loads the
-// page route's one-time address (`frame`, asked again for each version shown; a refused address is its words in the
-// frame's place, never another version's frame), and the bridge's messages from that frame alone (`own.ts`,
-// `BridgeMessage`: untrusted, each field checked) say what the page hit, reported to the page (`report`, each text once
-// per frame, in batches, with its kind), and how tall its content is (for a card sized to its page).
+// A version of a page in its sandboxed frame, as the view and the transcript's cards draw it.
+// The one-time address is asked again for each version shown; a refused one shows its words, never another version's
+// frame. The bridge's messages are taken from that frame alone and are untrusted: each field is checked. Each reported
+// text goes once per frame, in batches.
 
 import { reportError } from "@earendil-works/p4/v1";
 import { type Access, ErrorLine, useAction, useMessages } from "@earendil-works/p4/v1/web";

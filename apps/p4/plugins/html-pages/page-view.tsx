@@ -1,6 +1,5 @@
-// The page kind's view: the version shown (the newest, or one the address names) in its sandboxed frame filling the
-// area, under a bar that steps to the version before and after it, back to the newest, and says how many errors the
-// newest version reported. The frame follows new versions while the newest is shown.
+// The page kind's view: a version in its sandboxed frame, under a bar that steps through the versions.
+// The frame follows new versions while the newest is shown.
 
 import { Button, IconButton, Text } from "@earendil-works/elanor-react";
 import {

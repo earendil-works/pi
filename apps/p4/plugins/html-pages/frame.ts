@@ -1,8 +1,7 @@
-// A version as the page route serves it into its frame: the stored HTML with one script in front, the bridge, under a
-// CSP of its own. The CSP sandboxes it (scripts and modals, no same origin: an origin of its own, so it reaches none of
-// the Pi's sign-in, storage or objects; no forms, popups or top navigation) and lets it load https resources (a chart
-// library from a CDN, a font). The bridge posts to the view what the page hit (its console's errors, uncaught errors
-// and rejections, CSP violations) and its content's height; it receives nothing.
+// A version as the page route serves it into its frame: the stored HTML after the bridge script, under its own CSP.
+// The sandbox gives it an origin of its own, so it reaches none of the Pi's sign-in, storage or objects; no forms,
+// popups or top navigation. It may load https resources (a chart library from a CDN, a font). The bridge only posts to
+// the view; it receives nothing.
 
 import { BRIDGE_CHANNEL } from "./own.ts";
 

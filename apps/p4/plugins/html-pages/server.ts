@@ -1,11 +1,9 @@
-// The HTML pages plugin on the server: the HTML pages' store (`store.ts`), the kind (`thingServer`), and the page
-// route (`GET /x/pi.html-pages/frame/<workspace>/<page>/<version>`, `framePath`) that serves a version into its
-// sandboxed frame. The things layer makes, links, admits and deletes pages; this file says what a page is for one
-// caller: its newest version, its newest version's errors, a version read whole, a frame's one-time address, and the
-// writes. A make's first version is written before the commit that makes the page (`making`); its versions go when the
-// thing goes (`deleted`). The route holds the page as the person its address signs in (admission applies: 403 without
-// Read) and answers the version's HTML with the bridge in front (`frame.ts`) under the page's own CSP, framed by the
-// Pi's page and the Radius shell around it (`request.framer`); the Pi's page may frame it (`frame-src 'self'`).
+// The HTML pages plugin on the server: the kind and the page route that serves a version into its sandboxed frame.
+// The things layer makes, links, admits and deletes pages. A make's first version is written before the commit that
+// makes the page (`making`); its versions go when the thing goes (`deleted`).
+//
+// The route holds the page as the person its address signs in, so admission applies (403 without Read). It serves the
+// HTML under the page's own CSP, framed by the Pi's page and the Radius shell around it (`request.framer`).
 import {
 	type Ctx,
 	checkValue,

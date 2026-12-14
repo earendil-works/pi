@@ -1,6 +1,4 @@
-// The HTML pages plugin's own names, which its facets share: not its public API (its contract files), so no other
-// plugin imports them. The page route's address, and the bridge's messages between a framed page and the view showing
-// it.
+// The HTML pages plugin's own names, which its facets share: not its public API, so no other plugin imports them.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { PageErrorKind, PageId } from "./contract.ts";

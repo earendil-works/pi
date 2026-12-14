@@ -1,5 +1,4 @@
-// The HTML pages plugin's web facet: the kind's page entry (its title and icon, its one view with its piece of the
-// address), its pages as mentions (`@` in a composer), the plugin's heading in the add dialog, and its texts.
+// The HTML pages plugin's web facet.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { CodeIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
