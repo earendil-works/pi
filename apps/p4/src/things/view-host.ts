@@ -9,8 +9,8 @@
 // there shows "Not available" at that address, a history entry Back leaves. `replace` is `open` in place of the
 // current entry (an app correcting an arriving address into its own form, which a push would leave as a wrong Back
 // step); under a provider, which keeps no history of the page's, it is the provider's `open`. The page's host is one per Chord host, bound to what the page still draws (`PageHostBinding`, a page hold),
-// which also tells the app drawing the page. Named apart from Chord React's `useHost`/`HostProvider`, which `/v1/web`
-// exports too and which mean a Chord host (where code runs). Browser only, in the base's page code (`/v1/web`): the one
+// which also tells the app drawing the page. Named apart from Chord React's `useHost` (`/v1/web`) and `HostProvider`
+// (`/v1/web/kit`), which mean a Chord host (where code runs). Browser only, in the base's page code (`/v1/web`): the one
 // copy the page's view and every part share.
 
 import type { PathRow, ViewId } from "@earendil-works/p4/v1";

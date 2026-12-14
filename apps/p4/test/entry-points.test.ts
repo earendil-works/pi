@@ -411,14 +411,22 @@ describe("the entry points", () => {
 	});
 
 	it("`/v1/web`: Chord's React bindings, the icons, and p4's own names", () => {
-		// Chord's hooks over a raw reference stay out: page code holds through `useHeld` and reads its `Held`.
-		assert.deepEqual(missing(web, react), ["useHold", "useLive", "usePageState", "useRefState"]);
+		// Chord's hooks over a raw reference stay out: page code holds through `useHeld` and reads its `Held`. Its host
+		// provider is the kit's (the page host renders under it), its store watcher the base's own.
+		assert.deepEqual(missing(web, react), [
+			"HostProvider",
+			"useHold",
+			"useLive",
+			"usePageState",
+			"useRefState",
+			"watchStore",
+		]);
 		// Chord's names target §2 promises by name: a reference's events while a component is mounted.
 		assert.equal(typeof web.useEvents, "function");
 		const names = own(web, react);
 		// The icons: components named `<Name>Icon` (a hook such as `useKindIcon` is not one).
 		const isIcon = (name: string) => name.endsWith("Icon") && !name.startsWith("use");
-		assert.equal(names.filter(isIcon).length, 74);
+		assert.equal(names.filter(isIcon).length, 65);
 		assert.deepEqual(
 			names.filter((name) => !isIcon(name)),
 			[
@@ -443,7 +451,6 @@ describe("the entry points", () => {
 				"MakeElsewhere",
 				"ManageDialog",
 				"MoveDialog",
-				"MoveOptions",
 				"NotAvailable",
 				"PageConnection",
 				"PageView",
@@ -470,7 +477,6 @@ describe("the entry points", () => {
 				"ValueRow",
 				"ViewHostProvider",
 				"WorkspaceTitle",
-				"appNamed",
 				"appView",
 				"codeLanguage",
 				"componentOf",
@@ -504,7 +510,6 @@ describe("the entry points", () => {
 				"useHeldEach",
 				"useHostedRoute",
 				"useKindGrouping",
-				"useKindHeading",
 				"useKindIcon",
 				"useLinkHref",
 				"useLinks",
@@ -551,6 +556,7 @@ describe("the entry points", () => {
 		assert.deepEqual(Object.keys(kit).sort(), [
 			"EVERY_MANAGE",
 			"FromLabel",
+			"HostProvider",
 			"InHostedView",
 			"InterfaceHeadings",
 			"KindMake",

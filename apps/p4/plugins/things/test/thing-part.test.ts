@@ -9,16 +9,23 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NotesKind, NotesView } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
-import type { ThingPartProps } from "@earendil-works/p4/v1/web";
+import type { ThingPart } from "@earendil-works/p4/v1/web";
+import type { ComponentProps } from "react";
 
 /** The lists probe (`ThingPart` and `KindMake` on its page). */
 const PLUGINS = ["test/plugins/lists-probe"];
 
 describe("ThingPart's part, typed", () => {
 	it("takes Settings, Status or any view id: a typo renders an empty part, as a wrong id does at runtime", () => {
-		const parts: ThingPartProps["part"][] = ["Settings", "Status", NotesView, ids.view("any.view"), "notes.other"];
+		const parts: ComponentProps<typeof ThingPart>["part"][] = [
+			"Settings",
+			"Status",
+			NotesView,
+			ids.view("any.view"),
+			"notes.other",
+		];
 		// @ts-expect-error a part is text
-		const wrong: ThingPartProps["part"] = 1;
+		const wrong: ComponentProps<typeof ThingPart>["part"] = 1;
 		assert.deepEqual([parts.length, wrong], [5, 1]);
 	});
 });

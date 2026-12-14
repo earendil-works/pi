@@ -8,7 +8,8 @@
 // control.
 
 import { Heading, IconButton } from "@earendil-works/elanor-react";
-import { SettingsIcon, type TitleRowProps, useMessages } from "@earendil-works/p4/v1/web";
+import { SettingsIcon, useMessages } from "@earendil-works/p4/v1/web";
+import type { TitleRowProps } from "@earendil-works/p4/v1/web/kit";
 import { page } from "./page-messages.ts";
 import styles from "./title-row.module.css";
 

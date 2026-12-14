@@ -18,15 +18,8 @@
 
 import { Button, Drawer, IconButton, Modal } from "@earendil-works/elanor-react";
 import { thingsMessages as messages, NAME_MAX, withAbortSignal } from "@earendil-works/p4/v1";
-import {
-	CloseIcon,
-	type ConfirmSheetProps,
-	type RowSheetProps,
-	useAction,
-	useMessages,
-	useNarrowViewport,
-} from "@earendil-works/p4/v1/web";
-import { useDialog } from "@earendil-works/p4/v1/web/kit";
+import { CloseIcon, useAction, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { type ConfirmSheetProps, type RowSheetProps, useDialog } from "@earendil-works/p4/v1/web/kit";
 import {
 	type ComponentType,
 	type KeyboardEvent,

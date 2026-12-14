@@ -7,7 +7,8 @@
 // press (a step's row) is inside, not outside: the popover stays.
 
 import { Popover } from "@earendil-works/elanor-react";
-import { type PickerShellProps, SheetFrame, useNarrowViewport, usePopup, useSheet } from "@earendil-works/p4/v1/web";
+import { SheetFrame, useNarrowViewport, usePopup, useSheet } from "@earendil-works/p4/v1/web";
+import type { PickerShellProps } from "@earendil-works/p4/v1/web/kit";
 import { cloneElement, useState } from "react";
 import styles from "./picker-shell.module.css";
 

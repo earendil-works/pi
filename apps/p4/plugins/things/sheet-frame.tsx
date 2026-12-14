@@ -6,7 +6,8 @@
 
 import { Drawer, IconButton, Modal, Stack } from "@earendil-works/elanor-react";
 import { thingsMessages as messages } from "@earendil-works/p4/v1";
-import { CloseIcon, type SheetFrameProps, useMessageText, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { CloseIcon, useMessageText, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import type { SheetFrameProps } from "@earendil-works/p4/v1/web/kit";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import styles from "./sheet-frame.module.css";
 

@@ -29,7 +29,6 @@ import {
 	ChevronRightIcon,
 	ChoiceList,
 	ChoiceRow,
-	type MoveDialogProps,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -46,6 +45,7 @@ import {
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
 	type Move,
+	type MoveDialogProps,
 	type MoveOffer,
 	type MoveRead as ReadMove,
 	useDialog,

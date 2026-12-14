@@ -28,7 +28,8 @@ import {
 import { Note, type NoteId, NotesKind } from "@earendil-works/p4/v1/notes";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInRows } from "@earendil-works/p4/v1/testing/page";
-import { type Hold, HostProvider, useHeld, useHeldEach, useThing } from "@earendil-works/p4/v1/web";
+import { type Hold, useHeld, useHeldEach, useThing } from "@earendil-works/p4/v1/web";
+import { HostProvider } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { memo, StrictMode, useEffect, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";

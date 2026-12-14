@@ -10,9 +10,8 @@ import { Project } from "@earendil-works/p4/v1/coding";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
-import type { RecommendedEntry } from "@earendil-works/p4/v1/web";
 import { recommendedAt } from "@earendil-works/p4/v1/web/kit";
-import { byPlace } from "../../src/things/recommended.ts";
+import { byPlace, type RecommendedEntry } from "../../src/things/recommended.ts";
 
 const CODING = ids.view("pi.coding.app");
 const OTHER = ids.view("acme.boards.app");

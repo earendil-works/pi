@@ -20,7 +20,6 @@ import {
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
-	type ListFrom,
 	type MakeProps,
 	navigate,
 	type PagedHold,
@@ -178,7 +177,7 @@ function Probe({
 }
 
 /** The filters the address sets. */
-function filters(query: URLSearchParams): { kind?: ListKind; from?: ListFrom } {
+function filters(query: URLSearchParams): { kind?: ListKind; from?: "here" | "above" } {
 	const from = query.get("from");
 	return {
 		kind: query.get("of") === "notes" ? NotesKind : undefined,

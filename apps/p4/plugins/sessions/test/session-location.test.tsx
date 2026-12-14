@@ -33,18 +33,9 @@ import {
 	standInRows,
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
-import {
-	ChoiceList,
-	type ChoiceListProps,
-	ChoiceRow,
-	type ChoiceRowProps,
-	componentOf,
-	ErrorLine,
-	PickerShell,
-	type PickerShellProps,
-	useHeld,
-} from "@earendil-works/p4/v1/web";
+import { ChoiceList, ChoiceRow, componentOf, ErrorLine, PickerShell, useHeld } from "@earendil-works/p4/v1/web";
 import { FolderPicker, type FolderPickerProps } from "@earendil-works/p4/v1/web/files";
+import type { ChoiceListProps, ChoiceRowProps, PickerShellProps } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { type ComponentType, useState } from "react";
 import { servedFolders } from "../../../test/folder-stand-in.ts";

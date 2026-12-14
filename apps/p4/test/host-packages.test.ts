@@ -122,7 +122,7 @@ describe("the page's host packages", () => {
 					"merged",
 					"Elanor's useRender renders the element given, with the props its mergeProps merged",
 				);
-				assert.equal(await browser.evaluate(`document.querySelectorAll("[data-icons] svg[data-icon]").length`), 19);
+				assert.equal(await browser.evaluate(`document.querySelectorAll("[data-icons] svg[data-icon]").length`), 18);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

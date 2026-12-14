@@ -29,7 +29,6 @@ import {
 import {
 	Components,
 	componentOf,
-	HostProvider,
 	navigate,
 	plugin,
 	redirect,
@@ -43,7 +42,7 @@ import {
 	type ViewHost,
 	ViewHostProvider,
 } from "@earendil-works/p4/v1/web";
-import { PageRoot, useRoute } from "@earendil-works/p4/v1/web/kit";
+import { HostProvider, PageRoot, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { startTransition, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Counter } from "./contract.ts";

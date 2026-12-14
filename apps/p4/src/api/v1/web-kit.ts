@@ -9,11 +9,17 @@
 import { defineRegistry } from "@earendil-works/chord";
 import type { ComponentType } from "react";
 
+// Chord's host provider: what the page host renders the page under (a test probe renders a part under another host).
+export { HostProvider } from "@earendil-works/chord/react";
+
 export {
 	type Added,
+	type ConfirmSheetProps,
 	FromLabel,
+	type HostedViewProps,
 	type ListKind,
 	type MakeElsewhereEntry,
+	type MoveDialogProps,
 	MovedNotice,
 	type MoveOffer,
 	type PageContent,
@@ -21,8 +27,12 @@ export {
 	PageHolds,
 	type PageShown,
 	PersonName,
+	type PickerShellProps,
 	PluginTitles,
+	type RowSheetProps,
+	type SheetFrameProps,
 	type Shown,
+	type TitleRowProps,
 	targetKey,
 	useDrawnPage,
 	useHostedView,
@@ -43,7 +53,22 @@ export {
 } from "../../things/lists-page.ts";
 export { usePlaceAt } from "../../things/names.ts";
 export { recommendedAt } from "../../things/recommended.ts";
-export type { More, PickOption, RowData } from "../../things/row-tokens.ts";
+export type {
+	ActionRowProps,
+	CheckRowProps,
+	ChoiceRowProps,
+	InputRowProps,
+	More,
+	PickOption,
+	PickRowProps,
+	RowData,
+	RowListProps,
+	RowNoteProps,
+	SearchFieldProps,
+	SwitchRowProps,
+	TextRowProps,
+	ValueRowProps,
+} from "../../things/row-tokens.ts";
 export {
 	EVERY_MANAGE,
 	headingOf,

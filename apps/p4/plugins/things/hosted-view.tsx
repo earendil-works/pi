@@ -10,8 +10,8 @@
 
 import type { OnPiece, Target } from "@earendil-works/p4/v1/web";
 // Through `/v1/web`, not by path: the page's one context, which the top bar's slot reads.
-import { type HostedViewProps, useHostedRoute, useViewOrder } from "@earendil-works/p4/v1/web";
-import { InHostedView, type Shown, targetKey } from "@earendil-works/p4/v1/web/kit";
+import { useHostedRoute, useViewOrder } from "@earendil-works/p4/v1/web";
+import { type HostedViewProps, InHostedView, type Shown, targetKey } from "@earendil-works/p4/v1/web/kit";
 import { NotAvailable, NoView } from "./not-available.tsx";
 
 /** A registered view of `target`, hosted with its piece (see the file's head), marked as hosted. */
