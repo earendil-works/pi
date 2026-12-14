@@ -513,32 +513,30 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.settled("[data-files-foot]");
 			await page.browser.screenshot(join(SHOTS, "files-text-numbered.png"));
 			const body = "[data-files-pane-file] [data-files-shown]";
+			const left = (selector: string) =>
+				page.browser.evaluate<number>(
+					`Math.round(document.querySelector(${JSON.stringify(`${body} ${selector}`)}).getBoundingClientRect().left)`,
+				);
 			assert.deepEqual(
 				await page.browser.evaluate<boolean[]>(`(() => {
 					const body = document.querySelector(${JSON.stringify(body)});
 					const text = body.querySelector("[data-files-text]");
-					return [body.scrollWidth > body.clientWidth, text.scrollWidth <= text.clientWidth];
+					const gutter = body.querySelector("[data-files-gutter]").getBoundingClientRect();
+					return [
+						body.scrollWidth > body.clientWidth,
+						text.scrollWidth <= text.clientWidth,
+						Math.abs(gutter.height - text.getBoundingClientRect().height) < 1,
+					];
 				})()`),
-				[true, true],
-				"the body scrolls sideways, not the text inside it",
+				[true, true, true],
+				"the body scrolls sideways, not the text inside it; the numbers as tall as the text",
 			);
-			const gutter = `(() => {
-				const line = document.querySelector(${JSON.stringify(`${body} [data-line="1"]`)});
-				const number = getComputedStyle(line, "::before").content;
-				return number + "@" + Math.round(document.querySelector(${JSON.stringify(body)}).getBoundingClientRect().left);
-			})()`;
-			assert.equal((await page.browser.evaluate<string>(gutter)).split("@")[0], '"1"', "the first line numbered");
-			const before = await page.browser.evaluate<number>(
-				`document.querySelector(${JSON.stringify(`${body} [data-line="1"]`)}).getBoundingClientRect().left`,
-			);
+			const gutter = await left("[data-files-gutter]");
+			const before = await left("[data-files-text]");
 			await page.browser.evaluate(`document.querySelector(${JSON.stringify(body)}).scrollLeft = 300`);
 			await page.browser.screenshot(join(SHOTS, "files-text-scrolled.png"));
-			assert.ok(
-				(await page.browser.evaluate<number>(
-					`document.querySelector(${JSON.stringify(`${body} [data-line="1"]`)}).getBoundingClientRect().left`,
-				)) < before,
-				"the text scrolled",
-			);
+			assert.ok((await left("[data-files-text]")) < before, "the text scrolled");
+			assert.equal(await left("[data-files-gutter]"), gutter, "the numbers stayed");
 			noErrors(w);
 		} finally {
 			await w.close();

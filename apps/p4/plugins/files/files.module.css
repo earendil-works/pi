@@ -103,27 +103,34 @@
 	white-space: pre;
 }
 
-/* A line: its number in a gutter that stays at the start as the text scrolls sideways, on the content's tone so the
- * text passes under it; the number is the stylesheet's, so a selection copies the text alone. */
-.line {
-	display: block;
-	min-block-size: 1lh;
-	padding-inline-end: var(--semantic-dimension-space-padding-x-large);
+/* A text beside its line numbers: the numbers in a gutter that stays at the start as the text scrolls sideways, on the
+ * content's tone so the text passes under it; both in the code typeface, never wrapping, so their lines line up. */
+.numbered {
+	display: flex;
+	min-inline-size: 0;
 }
 
-.line::before {
+.gutter {
 	position: sticky;
 	inset-inline-start: 0;
-	display: inline-block;
-	box-sizing: content-box;
-	inline-size: calc(var(--digits, 1) * 1ch);
-	/* The gap after the number is the gutter's own: the text scrolled under it stays clear of the number. */
-	padding-inline: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	flex: none;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium)
+		var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-small);
 	background: var(--semantic-color-background-canvas);
+	font: var(--semantic-typography-code-secondary);
 	color: var(--semantic-color-text-secondary);
 	text-align: end;
-	content: attr(data-line);
+	white-space: pre;
+	-webkit-user-select: none;
 	user-select: none;
+	z-index: 1;
+}
+
+.numbered .text {
+	flex: 1;
+	min-inline-size: 0;
+	padding-inline-end: var(--semantic-dimension-space-padding-x-large);
 }
 
 .faded {
@@ -248,9 +255,11 @@
 
 /* In the File pane the text scrolls with the pane's body, both ways: its sideways scrollbar at the pane's bottom, not
  * under the last line. */
-.sheet .text {
-	overflow-x: visible;
+.sheet .numbered {
 	inline-size: max-content;
 	min-inline-size: 100%;
-	box-sizing: border-box;
+}
+
+.sheet .numbered .text {
+	overflow-x: visible;
 }

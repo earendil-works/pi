@@ -180,12 +180,13 @@ describe("an answer's paths on stand-ins", () => {
 		});
 		const [app, abc] = await Promise.all([ready("src/app.ts"), ready("zqabc.txt")]);
 		assert.deepEqual(
-			[app, abc],
+			[app?.subject, abc?.subject],
 			[
 				{ machine: MACHINE, path: `${DIR}/src/app.ts` },
 				{ machine: MACHINE, path: `${DIR}/zqabc.txt` },
 			],
 			"both paths name their files",
 		);
+		assert.deepEqual([app?.label("src/app.ts"), abc?.label("zqabc.txt")], ["src/app.ts", "zqabc.txt"], "as written");
 	});
 });

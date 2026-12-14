@@ -690,10 +690,11 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the text viewer colors a file in the language its name says",
 		file: "plugins/files/text-viewer.tsx",
-		find: "<CodeText code={text} language={codeLanguage(file.name)} />",
-		replace: "<CodeText code={text} language={undefined} />",
+		find: "<NumberedText language={codeLanguage(file.name)} text={text} />",
+		replace: "<NumberedText language={undefined} text={text} />",
 		tests: ["plugins/files/test/text-viewer.test.tsx"],
-		fails: "the file's keywords in the keyword color",
+		// The case's wait on the keywords' color times out: its expression is what the runner prints.
+		fails: "span.style.color.includes(",
 	},
 	{
 		rule: "a link's chip is the file it leads to: one file, one key",
@@ -722,8 +723,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an answer names nothing for a file past what a mention carries",
 		file: `${F}/file-path.ts`,
-		find: "return checkValue(FileSubject, answered) === undefined ? answered : undefined;",
-		replace: "return answered;",
+		find: "if (checkValue(FileSubject, answered) !== undefined) return undefined;",
+		replace: "",
 		tests: [`${F}/test/file-path.test.ts`],
 		fails: "no invalid subject",
 	},

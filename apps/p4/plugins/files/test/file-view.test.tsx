@@ -127,14 +127,9 @@ describe("the file card", () => {
 		);
 		await page.user.click(document.querySelector<HTMLElement>('[data-files-viewer="pi.files.text"]')!);
 		await waitFor(() =>
-			assert.deepEqual(
-				[...document.querySelectorAll("[data-files-text] [data-line]")].map(
-					(line) => `${line.getAttribute("data-line")} ${line.textContent}`,
-				),
-				["1 # Notes", "2 ", "3 first *line*"],
-				"each line numbered",
-			),
+			assert.equal(document.querySelector("[data-files-text]")?.textContent, "# Notes\n\nfirst *line*"),
 		);
+		assert.equal(document.querySelector("[data-files-gutter]")?.textContent, "1\n2\n3", "a number a line");
 		assert.deepEqual(page.errors, []);
 	});
 

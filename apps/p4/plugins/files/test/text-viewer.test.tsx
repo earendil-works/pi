@@ -23,13 +23,6 @@ function file(name: string, text: string): ViewedFile {
 
 const SOURCE = "def a():\n    return 'b'\n";
 
-/** The lines `shown` draws, each its number and its text. */
-function lines(shown: Element): string[] {
-	return [...shown.querySelectorAll("[data-line]")].map(
-		(line) => `${line.getAttribute("data-line")} ${line.textContent}`,
-	);
-}
-
 describe("the text viewer", () => {
 	it("shows a file's text as it is, numbered by line, colored in the language its name says, plain for a name that names none", async () => {
 		const page = await pageStandIns({}, context);
@@ -62,10 +55,15 @@ describe("the text viewer", () => {
 					"the file's keywords in the keyword color",
 				);
 			});
-			assert.deepEqual(lines(py), ["1 def a():", "2     return 'b'", "3 "], "a line each, numbered");
+			assert.equal(py.textContent, SOURCE);
+			assert.equal(
+				document.querySelector('[data-case="py"] [data-files-gutter]')?.textContent,
+				"1\n2\n3",
+				"a number a line",
+			);
 			const license = document.querySelector('[data-case="license"] [data-files-text]');
 			assert.equal(license?.querySelector("span[style]") === null, true);
-			assert.deepEqual(license === null ? [] : lines(license), ["1 def a():", "2     return 'b'", "3 "]);
+			assert.equal(license?.textContent, SOURCE);
 			assert.deepEqual(statuses, [{ kind: "shown" }, { kind: "shown" }]);
 		} finally {
 			await page.close(context);
