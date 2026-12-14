@@ -50,7 +50,7 @@ the app says, live; unmounted, the app's choice is forgotten. While the page's f
 anyone (what draws it isn't known yet). The lab says `useChrome(editor && !viewAsChild)`: its child gets the robot
 alone, its parent the chrome and the switcher out.
 
-An install's default home app (`DefaultApp`) that is no longer registered (its plugin removed) is passed over: home
+An install's default home app (`DefaultApp`) that isn't registered (its plugin removed) is passed over: home
 draws the first listed app (`pickHomeApp`); nothing to migrate.
 
 An app id is made by `<plugin>Plugin.app(name)` (`pi.coding.app`); a
@@ -280,7 +280,7 @@ Settings face"); an install-wide setting of Pi's own is a `PiSettings` row in Th
 ### Built so the look can change
 
 The coding app's rail keeps every rule in a headless model and draws it with replaceable views, so a
-redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the data or a plugin's contribution:
+redesign changes views and CSS only, never the rules, the data or a plugin's contribution:
 - **Model:** `railModelOf(inputs)` (`coding/rail-model.ts`; its types in `/v1/web/coding`, the function the coding plugin's),
   pure functions of plain inputs (the composed registries, the frame's state: the things switch and which levels are
   open, the page's lookups, callbacks); the frame's hook (`coding/rail-data.tsx`, `useRailModel`) feeds it. What it
@@ -325,8 +325,8 @@ redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the da
   keeping it while closed, so its holds stay) and draws rows through `RailRowView` (so they open and have the menu).
 - **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, line?, actions? }` (the first in plugin order wins
   a kind).
-- **A menu item:** `CodingRailActions`, `{ id, title, order, icon?, appliesTo?, run }` on rows of any kind (50-89 sit between
-  the base items), or a kind's own in its `CodingRailRows` entry. `run(row, ctx, links)` calls, or moves through
+- **A menu item:** `CodingRailActions`, `{ id, title, order, icon?, appliesTo?, run }` on rows of any kind (50-89 sit
+  between the base items), or a kind's own in its `CodingRailRows` entry. `run(row, ctx, links)` calls, or moves through
   `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).
 - **The tree can't go** (Places is always drawn); a plugin wanting its own rail replaces `RailView` (`componentOf(...,
   { replaces: true })`).
@@ -391,8 +391,9 @@ itself is keyed by the one it shows: [page.md "Memo and keys"](page.md#memo-and-
 - Registration: `coding/web.tsx` (its own registries served by `compose` from
   `coding/registries.ts`, its own entries contributed like any plugin's).
 - `AppProps` dispatch: `coding/coding-app.tsx` (`CodingAppView`: the rail's root from `root`, the path or Pi's hold, its
-  links from its own id, `CodingApp`; `Frame`: keyed by root, its rail's model (`useRailModel`); `Main`: the focus, or its Settings face at `~settings`;
-  `HostedFocus`: the order's view hosted, its Settings face where the order ends there).
+  links from its own id, `CodingApp`; `Frame`: keyed by root, its rail's model (`useRailModel`); `Main`: the focus, or
+  its Settings face at `~settings`; `HostedFocus`: the order's view hosted, its Settings face where the order ends
+  there).
 - Route shapes: `coding/app-route.ts` (a tagged piece with a section id checked at the boundary, `parse` as trust
   boundary).
 - The frame: `coding/app-frame.tsx` (the drawer kept mounted); `coding/rail-data.tsx` (`useRailModel`: the frame's
@@ -405,7 +406,8 @@ itself is keyed by the one it shows: [page.md "Memo and keys"](page.md#memo-and-
   per open level holding what it draws; the root's Archive).
 - `coding/session-frame.tsx` (composer only with `send`; `SessionParts` picked by `session-parts.ts`); its area
   `coding/area-grid.ts` (the stored area and the placement rule), `coding/area-moves.ts` (the address and history),
-  `coding/session-area.tsx` and `coding/session-strip.tsx` (desktop grid, phone strip); `things/add-thing.tsx` (`AddThing`'s `added`: a late make opens nothing).
+  `coding/session-area.tsx` and `coding/session-strip.tsx` (desktop grid, phone strip); `things/add-thing.tsx`
+  (`AddThing`'s `added`: a late make opens nothing).
 - Settings screens: `things/workspace-settings.tsx` (a place's Settings face: Things by kind, only the
   effective `override`), `src/things/override-state.ts` (`overrideStateOf`, for an app's own screen),
   `coding/settings-header.tsx` (the path), `coding/settings-route.tsx` (where Close returns from `~settings`;

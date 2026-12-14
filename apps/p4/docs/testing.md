@@ -61,9 +61,9 @@ behind: they have no dependencies), and relative imports between them resolve as
 the chrome (a component test with its own page root) also has the server serve Chord's `LocaleChoice` with no pick:
 every page holds it from its start, and on a Pi only the chrome serves it.
 
-**The page base kept per test process** (ERNDL-1586): in a checkout, the page base the first `testServer` of a test
+**The page base kept per test process**: in a checkout, the page base the first `testServer` of a test
 process builds serves every later one (Chord's `BuildMemo`), so a page test's server forks no base child and builds no
-base after the file's first; plugin facets build per server, as before. The contract: a test process never edits the
+base after the file's first; plugin facets build per server. The contract: a test process never edits the
 checkout (a test edits a copy). The harness checks it at the process's exit: a kept base's input outside
 `node_modules` that changed or is gone fails the process, naming the files. So a developer's edit made during a run
 reaches the test processes started after it, and fails the test processes then running whose base read the file (at
@@ -375,13 +375,13 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
 
 ## UI tests
 
-- **The driver** (`Browser`, `src/api/v1/testing/browser.ts`): `wait(expression)`, `click(selector)` (waits until enabled,
-  visible and on top), `type(selector, text)` (inserts text, no key events), `settled`, `evaluate`, `back`/`history()`;
-  it keeps `console`, `errors`. `back` returns before the navigation lands: wait with `at`. A `wait` expression
-  that throws counts as "not yet". `wait` takes the expression's value as it is: a promise is truthy, so a check that
-  awaits reads `evaluate` once its state is reached, or polls it with `eventually`. Assert on the plain values
-  `evaluate` returns (text, counts, `=== null` computed in the page; "Footguns", "An element in a comparing
-  assertion").
+- **The driver** (`Browser`, `src/api/v1/testing/browser.ts`): `wait(expression)`, `click(selector)` (waits until
+  enabled, visible and on top), `type(selector, text)` (inserts text, no key events), `settled`, `evaluate`,
+  `back`/`history()`; it keeps `console`, `errors`. `back` returns before the navigation lands: wait with `at`. A
+  `wait` expression that throws counts as "not yet". `wait` takes the expression's value as it is: a promise is
+  truthy, so a check that awaits reads `evaluate` once its state is reached, or polls it with `eventually`.
+  Assert on the plain values `evaluate` returns (text, counts, `=== null` computed in the page; "Footguns", "An
+  element in a comparing assertion").
 - **The service worker is on** in every page test, as in production (`src/web/public/sw.js`, page.md "Installable and
   offline"): each page's browser context and origin are its own, so no test meets another's worker. It keeps the page
   and its code, never data; a page opened again while its server is down starts from it (`page.open` succeeds, the
@@ -390,7 +390,7 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   caches once then, no polling. Its context is off the record, so Chromium's installability check answers
   `in-incognito` and stops there (a normal profile answers none): assert the manifest and the icons yourself
   (`test/installable-page.test.ts`).
-- **One Chromium per test process** (ERNDL-1587): each `Browser` (an `openPage`'s too) is a page in a browser context
+- **One Chromium per test process**: each `Browser` (an `openPage`'s too) is a page in a browser context
   and window of its own in the process's Chromium, so cookies, storage, cache and permissions are the page's alone, and
   each page emulates focus. The Chromium starts at the first page, again once it died, and closes when the file's tests
   end (one still starting then is cancelled: its process stopped, its profile removed); a page asked for after that (a
@@ -407,9 +407,9 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   `page.server.errors` empty. `browser.errors` holds every `reportWarning` line too (`browser.warnings` alone, after
   `openPage({ …, allowWarnings: "<why>" })` or `browser.allowWarnings(why)`); `browser.leave()` takes the page to
   `about:blank`, so what its mounted components read and never used is reported before the last look (`paging` and
-  the hooks world's `closeChecked` do it). A test server's `errors` holds its failures only: an apply's note that it still waits
-  (every minute it goes on, as under load) is no failure and goes to `waiting`. `onEveryPage` runs a component on its probe without the chrome;
-  an app loops over `LOOKS` (`test/page-tools.ts`) with `openPage`.
+  the hooks world's `closeChecked` do it). A test server's `errors` holds its failures only: an apply's note that it
+  still waits (every minute it goes on, as under load) is no failure and goes to `waiting`. `onEveryPage` runs a
+  component on its probe without the chrome; an app loops over `LOOKS` (`test/page-tools.ts`) with `openPage`.
 - **Visibility, not existence.** `querySelector(...) !== null` passes on a page rendered hidden or blank, and
   `x?.closest(...) !== null` passes when `x` is missing. Wait for the element itself, then assert
   `checkVisibility({ visibilityProperty: true, opacityProperty: true })` (`click` and `settled` only hit-test).
@@ -429,7 +429,8 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   To prove nothing more moved, `evaluate(TRACK_TRAVERSALS)`, then `evaluate(TRAVERSALS_SETTLED)`
   (`test/held-traversals.ts`), never a count of frames.
 - **What the page sends:** after `recordFrames(page)`, `sentHolds` (id, contract, params) and `sentFrames` (holds,
-  releases, calls, follows; a `follow` after its hold is one more wave). `gateFrames`/`releaseFrames` keep a hold loading as long as the case needs.
+  releases, calls, follows; a `follow` after its hold is one more wave). `gateFrames`/`releaseFrames` keep a hold
+  loading as long as the case needs.
   `recordAttribute` catches every value an attribute takes, also before paint.
 - **The first wave:** bring the page to the step before the open (a workspace's `/settings`, its kind's row
   `[data-things-kind-group="<kind>"]`, the thing's ⋯ `[data-things-row-more="<id>"]`), `gateFrames(page, "")` to hold
@@ -440,8 +441,8 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
 - **An app from the switcher:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
   open `/me`; click `[data-switcher]`, then `[data-switcher-popup] [data-switcher-app="<app>"]` (π is
   `[data-switcher-pi]`); over a whole-page view with no bar, `[data-corner-button]`, then in `[data-corner-popup]`
-  (`[data-switcher-home]` there); assert what opened is visible (`plugins/chrome/test/switcher-view.test.ts`). An app not listed (`listed: false`) has no entry: open
-  its address.
+  (`[data-switcher-home]` there); assert what opened is visible (`plugins/chrome/test/switcher-view.test.ts`). An app
+  not listed (`listed: false`) has no entry: open its address.
 - **Switching sessions in one document:** a second `page.open` reloads and can't catch state kept across a switch.
   Go with `history.pushState({ p4entry: crypto.randomUUID() }, "", path)` in `evaluate`
   (`plugins/transcript/test/session-view.test.ts`), or `test/plugins/page-opener` (`useLinks().open`); entries at
@@ -541,8 +542,8 @@ await browser.click("[data-pane-close]");
   `docs/recipes/rc-counter/test/counter-view.test.tsx` (the page host drawing a kind's view at its address),
   `test/page-stand-ins.test.tsx` (every seed and setter).
 - Pages: a plugin's own view, `plugins/sessions/test/web.test.ts`;
-  `plugins/chrome/test/history-moves.test.ts` (exact history calls), `plugins/chrome/test/page-sheets.test.ts` (visibility
-  by hit test).
+  `plugins/chrome/test/history-moves.test.ts` (exact history calls), `plugins/chrome/test/page-sheets.test.ts`
+  (visibility by hit test).
 - A unit with a GC case: `plugins/transcript/test/conversation-model.test.ts`.
 - Helpers: `test/until.ts`, `test/mutate.ts` (`survivors`), `src/api/v1/testing/` (`/v1/testing`: `kindServer`,
   `thingsStore`, `pageWorld`), `test/page-tools.ts` (the frame recorder and gate, `onEveryPage`),

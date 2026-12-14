@@ -187,7 +187,8 @@ switch (hold.kind) {
   component is named by its registration (a kind's view or Settings part) or by the hook's call site: in a page
   stand-in the component's function and file; in the browser its minified name and its line and column in the
   combined plugins file, which carries no source map (the code around that column names the plugin and the component;
-  a base hook called from a plugin names the plugin's caller). Tests fail on it ([testing.md](testing.md)). A member a component uses in a branch it
+  a base hook called from a plugin names the plugin's caller). Tests fail on it ([testing.md](testing.md)). A member a
+  component uses in a branch it
   rarely takes still renders it at every change: hold it where that branch draws. A member looked up per element of
   another (a name per provider row) is got only once an element exists: take it where the result is built, before the
   loop, so an empty list counts it as used. A page hold (`pageHold`) is never
@@ -213,7 +214,8 @@ const agent = useSessionAgent(session, ["main"]); // the composer: its conversat
   changes), its values the shared ones as they are (`Object.is`), `can` and `plain` the shared snapshots. A memo may
   be keyed on `held`, and a `memo` child may take it; two components holding one object get two `held`s.
 - **`held.can.<tick>` is a snapshot per grant**, never the reference: its member handles and methods. A grant change
-  makes new snapshots and a new `held`, so a `memo` child given `held` or `held.can.write` renders again when Write goes.
+  makes new snapshots and a new `held`, so a `memo` child given `held` or `held.can.write` renders again when Write
+  goes.
   A method captured from a snapshot reaches the reference's binding at its call: the server refuses it once the tick is
   withdrawn.
 - **Page components never call `withTicks`:** what a tick allows is `held.can.<tick>`. `withTicks` (`/v1`) is for
@@ -523,8 +525,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - Styles: a CSS module beside the component, Elanor's tokens only (`var(--semantic-color-text-secondary)`,
   `var(--semantic-dimension-space-gap-small)`, `--semantic-font-family-ui`/`-prose`), never a fixed colour or size.
   Safe areas with a fallback: `var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))`.
-- **Selection is off by default** (`src/web/reset.css`); fields and code (`pre`, `code`, `samp`, but not inside a link or
-  a button) are selectable there. Content opts in in its own CSS module with both properties, as Safari (macOS and
+- **Selection is off by default** (`src/web/reset.css`); fields and code (`pre`, `code`, `samp`, but not inside a link
+  or a button) are selectable there. Content opts in in its own CSS module with both properties, as Safari (macOS and
   iOS) reads only the prefixed one. The cursor stays the page's arrow over content; only fields show the text cursor:
   ```css
   .body {
@@ -584,9 +586,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   view whose content arrives later than that after its last growth lands short of the position on Back. A whole-page
   view (`area: "page"`) gets the window from the titlebar area's top and no scroller: a view that needs to scroll makes
   its own pane, clear of the titlebar area and the corner button. The trade-off on iOS Safari, where both follow the
-  document's scrolling: on every page whose document scrolled before (all but a session's transcript, which scrolls in
-  its own scroller), the browser's toolbar no longer shrinks as the page scrolls, and a tap on the status bar no longer
-  scrolls to the top.
+  document's scrolling: as the document doesn't scroll, the browser's toolbar doesn't shrink as a page scrolls, and a
+  tap on the status bar doesn't scroll to the top (a session's transcript, which scrolls in its own scroller, is so
+  either way).
 - **Back keeps your own scrollers too** (`plugins/chrome/scrollers.ts`): every element inside the main area that scrolls
   (a pane's `overflow: auto`, an app's screen below its header, a list) keeps its position per history entry as the main
   area does, also over a reload, though the screen Back returns to is drawn anew. You do nothing for it: the chrome
@@ -640,22 +642,21 @@ The base does all of it; a plugin does nothing for it.
 | the CSP letting the page load the manifest and register the worker | `INSTALLABLE_CSP` (`manifest-src`, `worker-src`), the base's page facet |
 | the registration | `src/web/page.tsx` |
 
-The worker (`src/web/public/sw.js`) is p2's (`apps/p2/public/sw.js`), ported line by line: only p4's addresses, its
-version marker (the base bundle's file) and its cache names differ, plus one rule of p4's own for the stylesheets and
-fonts its page links outside the bundle. What it keeps, by request:
+The worker (`src/web/public/sw.js`) takes the base bundle's file as its version marker and has a rule for the
+stylesheets and fonts the page links outside the bundle. What it keeps, by request:
 
 | Request | Rule |
 | --- | --- |
 | a top-level navigation to an app address: `/`, `/me` (or `/me/`), `/-/…`, `/w/<id>/…`, an arrival address `/at/w/<id>…`, as `routeOf` reads them | the network; the kept page when it fails or has not answered in 3 s. Only an ok, basic HTML page naming its base bundle is kept, with the web surface's files it names: one page, the same at every address. A framed page (in the Radius shell's frame) is the network's |
 | `/_chord/web/…` but the base hash | the cache, then the network (kept in the kept page's version's cache): named by content, never stale. The newest two base versions are kept |
-| `/tokens.css`, `/fonts/…` (p4 only) | the network, the last copy kept in the shell cache (a failed write changes no answer); that copy when the network fails. The install keeps the stylesheets the page links (each settled on its own: a failed one, or a failed page file, ends no wait for the others), so one visit starts offline with its colours and layout; a font file is kept once a page loaded it through the worker, from the second load on |
+| `/tokens.css`, `/fonts/…` | the network, the last copy kept in the shell cache (a failed write changes no answer); that copy when the network fails. The install keeps the stylesheets the page links (each settled on its own: a failed one, or a failed page file, ends no wait for the others), so one visit starts offline with its colours and layout; a font file is kept once a page loaded it through the worker, from the second load on |
 | everything else: `/_p4/…`, a plugin's `/x/…`, `/_chord/web/base`, non-GET, other origins | the network, untouched |
 
 No data is kept: offline, the page starts from the worker, its holds wait, and the chrome's connection says offline.
 A plugin's web script and assets, and a lazy chunk of the base, are kept as the page loads them (content-named): a
 chunk the page never loaded online is not there offline. A changed worker reaches the
-browser with the next page (`/sw.js` is `no-cache`); a new base reaches it as always (the page's check of the base
-hash reloads it). Behind a proxy that asks for credentials, let the installable files through: Chrome fetches the
+browser with the next page (`/sw.js` is `no-cache`); a new base reaches it through the page's check of the base
+hash, which reloads it. Behind a proxy that asks for credentials, let the installable files through: Chrome fetches the
 manifest without them, and iOS fetches the touch icon on its own.
 
 ## Back and history

@@ -74,9 +74,10 @@ Commit small, by explicit paths (docs/process.md).
    apply's lines, and nothing else is hurt. Fix and apply again.
 3. **Restart for a base change.** The base is what the server's, the workers' and the page's bases read: `src/` (the
    `/v1*` entry points and the things layer among it) and Chord, never a plugin's file (a built-in's contract is
-   bundled into the plugins that import it) ([base.md](base.md), "Apply and restart"). An apply changes none of it and says `restart needed`,
-   naming the files; the Plugins page shows Restart needed. First check what a restart will run (`cd apps/p4 && npm
-   run check`, the base's tests the change touches: a type error or a throw at start is a Pi that doesn't come back).
+   bundled into the plugins that import it) ([base.md](base.md), "Apply and restart"). An apply changes none of it and
+   says `restart needed`, naming the files; the Plugins page shows Restart needed. First check what a restart will
+   run (`cd apps/p4 && npm run check`, the base's tests the change touches: a type error or a throw at start is a Pi
+   that doesn't come back).
    Then:
    - the owner's **Restart** on the Plugins page (shown only on a supervised server), or
    - the agent's tool `pi__control__plugins__restart({})` (Work on This device, as the apply), refused on a server no

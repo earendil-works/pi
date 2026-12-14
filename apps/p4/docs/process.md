@@ -59,7 +59,7 @@ test that fails only under load runs again alone once before it counts. **Never 
 
 ## Review
 
-The loop, for every change a person sees (Mario, 2026-12-10):
+The loop, for every change a person sees:
 
 1. **Build** small, in parallel where it splits; land on main with the checks and the tests of what changed.
 2. **Deploy** to the team's test Pi (data kept) right after it lands.
@@ -68,7 +68,7 @@ The loop, for every change a person sees (Mario, 2026-12-10):
 4. **Iterate** live the same way until it's right.
 5. **Then the review rounds**, for code in the base, `/v1*`, the things layer, the harness, Chord or Durable: two
    fresh agents read the whole change with the area's guide. **Opus**: fit with the design, clean and simple code
-   (the code rules, no needless parts). **Astra** (the latest GPT Astra on OpenAI Codex where it's available, now
+   (the code rules, no needless parts). **Astra** (the latest GPT Astra on OpenAI Codex where it's available, at present
    `openai-codex/gpt-6.3-astra`): correctness and robustness (concurrency, failures, cost). Bugs and
    design misfits are fixed in follow-up commits; a reviewer's reproduction becomes a test named after its rule.
    Plugins and UI get no separate review round; Mario's and Armin's code review on main catches the rest.

@@ -30,7 +30,8 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
 - **Names** ([target-api.md](target-api.md) §2 "Names"): `plugin.ts`'s `notesPlugin = plugin("pi.notes")` makes every
   name the plugin declares: `notesPlugin.thing("notes", …)` is `pi.notes.notes`, `notesPlugin.table("rows", …)`,
   `notesPlugin.messages(catalog)`, `notesPlugin.view("notes")`; and `notesPlugin.id(short)` every other name in a space
-  plugins share (a `contribute` object, a page slot (its web maker's `pageSlot`), a telemetry counter, an error code). The plugin name is plain,
+  plugins share (a `contribute` object, a page slot (its web maker's `pageSlot`), a telemetry counter, an error code).
+  The plugin name is plain,
   dot-separated kebab-case parts (`[a-z0-9]+(-[a-z0-9]+)*`), yours to make unique (`acme.polls`); a built-in's is
   `pi.<folder>`. A short name is kebab case too (no `_`, no `--`: names.md "Kebab case" says why). `/v1` exports no raw
   definer, and no registration checks whose name you declare: a clash shows as Chord's "served twice" or a registry's
@@ -91,13 +92,14 @@ acme-tools/                          apps/p4/plugins/      (the root is one repo
   `@earendil-works/p4/v1/<plugin>` (its `contract.ts`) and `/v1/<facet>/<plugin>` (`contract.server.ts`, `.worker.ts`,
   `.web.ts`: only that facet's part):
   the shared names from the one, the facet's from the other (`import { MachineV1 } from
-  "@earendil-works/p4/v1/environments"`, `import { checkMachine } from "@earendil-works/p4/v1/server/environments"`). Your own files; other files of your root by relative path (copies); your
+  "@earendil-works/p4/v1/environments"`, `import { checkMachine } from "@earendil-works/p4/v1/server/environments"`).
+  Your own files; other files of your root by relative path (copies); your
   npm dependencies (bundled). A web facet also gets the host packages (React, React DOM with `react-dom/client`,
   Elanor, Marked, Elanor's Markdown, Elanor's Base UI parts), never as dependencies; any other path of a host package
   (`@base-ui/react/menu`) is refused by the build (a second copy), a base change to ask for.
   No facet imports Chord directly or uses `import()`, but for one name: a server or worker facet reads a file it ships
   (a `.wasm`, which only a page's build makes an asset) through `pluginFile(path)` from `@earendil-works/chord/plugins`,
-  bound to its own folder by the facet's loader (`terminals/ghostty-wasm.ts`; awaiting Mario's yes). A path out of the
+  bound to its own folder by the facet's loader (`terminals/ghostty-wasm.ts`; not approved yet). A path out of the
   root is a build error.
 - **Another plugin's kind or contract comes through its contract files for the built-ins** (above: bundled as a
   tracked copy, the build reading `apps/p4/package.json`'s four `exports` patterns), and from another repository
@@ -336,14 +338,14 @@ set per place. To put a kind first in "+ New" at a place, contribute it to `Reco
 self.contribute(Recommended, [{ place: Project, app: CodingApp, kinds: [NotesKind] }]);   // web.tsx; no app: every app
 ```
 
-A kind whose input needs a form registers it (`thingPage`'s or `workspacePage`'s `make: { component }`): it gets `MakeProps` (whether
-a make is out, the thing it overrides for Override here) and draws only its rows, as its Settings part does; the add
-sheet draws the name (the title, renamed in place) and the one Make. At each change the form tells the sheet how it
-stands through `onState`, by `useMakeState(onState, state, deps)` (`/v1/web`: in the change's commit, so a Make
-pressed right after it sends what the form shows): ready with its input, missing something (the line shown over Make),
-or waiting on what it reads; each state may carry a `name` the form proposes from its fields (an SSH host's
-`user@host`), which the sheet shows until the person edits the name. A kind without a form is made at once, named by
-its kind's title:
+A kind whose input needs a form registers it (`thingPage`'s or `workspacePage`'s `make: { component }`): it gets
+`MakeProps` (whether a make is out, the thing it overrides for Override here) and draws only its rows, as its
+Settings part does; the add sheet draws the name (the title, renamed in place) and the one Make. At each change
+the form tells the sheet how it stands through `onState`, by `useMakeState(onState, state, deps)` (`/v1/web`: in
+the change's commit, so a Make pressed right after it sends what the form shows): ready with its input, missing
+something (the line shown over Make), or waiting on what it reads; each state may carry a `name` the form proposes
+from its fields (an SSH host's `user@host`), which the sheet shows until the person edits the name. A kind without a
+form is made at once, named by its kind's title:
 
 ```tsx
 function PosterMake({ onState }: MakeProps<{ title: string }>) {
@@ -374,8 +376,9 @@ const { start, source } = useOverriddenStart(CodingToolsKind, props.workspace, t
 ```
 
 Agents are offered only kinds that give agents a tick. Server code calls `makeThing(things, Kind, { workspace, name,
-input, by }, ctx)`, the page `useMakeIn()`, the agents `makeAsAgents` and `makeWorkspaceAsAgents` (`/v1/worker/harness`, harness.md). `by` is a
-`Source`; `callerOf(by)` makes it an author. The maker is Admin of what they made (a row the things layer writes).
+input, by }, ctx)`, the page `useMakeIn()`, the agents `makeAsAgents` and `makeWorkspaceAsAgents`
+(`/v1/worker/harness`, harness.md). `by` is a `Source`; `callerOf(by)` makes it an author. The maker is Admin of
+what they made (a row the things layer writes).
 
 **Workspace kinds** are data plus hooks, unversioned ([things.md](things.md)):
 
@@ -427,8 +430,8 @@ handler answers an `HttpResponse` (`json`, `bytes`, `error`). A plugin's routes 
 (`/x/pi.notes/export`), made by `<plugin>Plugin.route(path)`; the base's own stay under `/_p4/`. A route about a
 thing reads `request.query` as the trust boundary it is, holds the thing **as the person**
 (`ctx.get(Kind.contract, { workspace, thing })`: admission applies), answers 403 when the member is absent, and ends a
-body the moment the hold loses it (`abortWhenLost(ref, member, controller, ctx)`, `/v1/server`). Every way out releases what
-it opened, once.
+body the moment the hold loses it (`abortWhenLost(ref, member, controller, ctx)`, `/v1/server`). Every way out
+releases what it opened, once.
 
 ## 6. Versions and migrations
 
@@ -441,9 +444,10 @@ migration and a test that opens the old store; nothing is edited in place. How: 
 - One owner per datum, written only through it. No copies: a named query, a join or `exists`.
 - No hidden caps. A list is `self.list` with `more`; a set deciding access is read whole or fails closed. A list of
   stated small size (a workspace's things) is read whole: `self.list` without `first`.
-- Index and order columns are never optional (store "none" as 0; a `NULL` matches nothing: Chord `design.md` §10). Each named query names its index in a comment and
-  has a plan test ([testing.md](testing.md)). A list's whole order, the key Chord appends included, is its index's: one
-  index per order. With `inArray` on a column, order by that column first.
+- Index and order columns are never optional (store "none" as 0; a `NULL` matches nothing: Chord `design.md` §10).
+  Each named query names its index in a comment and has a plan test ([testing.md](testing.md)). A list's whole
+  order, the key Chord appends included, is its index's: one index per order. With `inArray` on a column,
+  order by that column first.
 - Changing some columns is `tx.update`, never `put`: readers of other columns skip.
 - Hot details (streamed tokens, progress) never reach a table a list reads. `self.count` only where an index bounds it.
 - In a transaction read before a bulk write: `tx.get` after `updateWhere` or `deleteWhere` on the table is refused
@@ -492,8 +496,8 @@ new one, as Chord compares by identity. Change things through methods; the accep
 may show a guess while a call runs ([page.md](page.md), "A thing that goes away, optimistic UI"). What Chord calls
 back alone is a property (an arrow function), never a method.
 
-**References go away.** A thing can go away between any two steps: deleted, moved away or hidden, access withdrawn, released, its
-host closed. Nothing prevents it, so:
+**References go away.** A thing can go away between any two steps: deleted, moved away or hidden, access withdrawn,
+released, its host closed. Nothing prevents it, so:
 - **sync reads keep the last state**: `ref.member.value`, `ref.granted`, `withTicks(ref, …)`, `at(key).value` answer
   what arrived last; a member that never had a value, or failed on its own, throws its error (every value is a
   network hop old anyway; a dead one just stops changing);
