@@ -1,6 +1,4 @@
-// The server-only API for storing and replacing secret bytes for things by opaque token (`Secrets`), and what a vault
-// kind's plugin implements: the key custody of a kind implementing `VaultV1` (`VaultBackend`, contributed to
-// `VaultBackends`; its stable errors through `secretError`; `vaultBackendCases` in `/v1/testing` checks one).
+// The server-only `Secrets` API (secret bytes for things, by opaque token) and the key custody vault kinds implement.
 
 import { bytes, type Context, method, obj, opt, type Reference, str, ThingId } from "@earendil-works/p4/v1";
 import { secretsPlugin } from "./plugin.ts";
