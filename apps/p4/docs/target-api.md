@@ -6153,7 +6153,7 @@ type ViewRoute<R> = {
 };
 type RouteShape<R> = {
   parse(segments: readonly string[]): { value: R; inner: readonly string[] } | undefined;   // [] is the start
-  format(value: R): readonly string[];
+  format(value: R): readonly string[];                      // never a segment "", "." or "..": the formatters throw
 };
 type OnPiece = (piece: readonly string[], how: "push" | "replace") => void;
 type WorkspaceViewProps<R> = { readonly workspace: string; readonly route: ViewRoute<R> };

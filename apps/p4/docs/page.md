@@ -544,7 +544,8 @@ const links = useLinks(); // one object while the drawing app, the link base and
   piece, a tab key: `~v.pi.transcript.session`): no name holds `/` or `~`. A segment read back is checked against its
   brand's schema (`checkValue(ViewId, segment)`) before it is taken as one.
 - **A view never writes the address.** Its host hands it its piece (after `-`) as `route: ViewRoute<R>`, parsed by
-  the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. A view hosting others passes `route.inner` on. A
+  the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. Its `format` writes no segment `""`, `.` or `..`
+  (no address carries one back: the address's formatters throw for it). A view hosting others passes `route.inner` on. A
   `PageView` replacement maps its page's piece changes with `usePageStep(page, current)`.
 
 ## Browser tests
