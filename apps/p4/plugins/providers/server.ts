@@ -1,11 +1,6 @@
-// The providers plugin on the server (target §7, §14, §15): the model provider interface's owner, one kind per pi-ai
-// built-in provider (`model-provider.ts`) over the model providers' store (`model-provider-store.ts`), the sign-in
-// flows it contributes to Auth (one per built-in kind, `credential-flows.ts`), the following of the environment
-// variables logins come from (`env-follow.ts`), each pi-ai provider's live catalog (`provider-catalog.ts`), each model
-// provider's account and models (`model-provider-account.ts`, `model-provider-models.ts`), and which model providers
-// reach a session's agent or a new session's agents (`session-models.ts`). pi-ai's providers are declared from the
-// built-in list and each loaded at its first use (a sign-in, a request's auth, an account read): the server holds only
-// the providers of its model providers.
+// The providers plugin on the server (target §7, §14, §15): the model provider interface's owner.
+// pi-ai's providers are declared from the built-in list and each loaded at its first use (a sign-in, a request's auth,
+// an account read): the server holds only the providers of its model providers.
 
 import { defineFacet, type Provider } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";

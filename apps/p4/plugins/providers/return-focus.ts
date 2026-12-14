@@ -1,7 +1,7 @@
-// Where the model picker's focus goes when one of its lists closes (`ModelPickerProps.returnFocus`; Ramiz's focus
-// back to the composer's text in p3's max-roam): with `returnFocus` given, a pick, Escape or a press on the trigger
-// sends the focus there instead of the trigger, and a pick is announced at the trigger, which a screen reader no longer
-// reads. Without it Base UI's default stays: the focus back on the trigger.
+// Where the model picker's focus goes when one of its lists closes (`ModelPickerProps.returnFocus`).
+// With it given, a pick, Escape or a press on the trigger sends the focus there instead of the trigger, so a pick is
+// announced at the trigger, which a screen reader no longer reads. Without it Base UI's default stays: the focus back
+// on the trigger.
 
 import {
 	announce,

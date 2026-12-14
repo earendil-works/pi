@@ -1,9 +1,6 @@
-// The providers plugin on a session's worker (target §6, §7): each built-in model provider kind registered
-// (`thingHarness(self, Kind)`) with its request code (`ModelProviderCode`, pi-ai's built-in provider loaded at the
-// first request), and the interface's one part over every held model provider whatever its kind: a provider per held
-// model provider with Use whose kind has request code (`held-provider.ts`), the models in use and their definitions
-// (`models-in-use.ts`), the interface's namespace with its models tool (`tools.ts`), and `ready`; and the mentions of
-// models and thinking levels (`model-expansion.ts`).
+// The providers plugin on a session's worker (target §6, §7).
+// The interface has one part over every held model provider whatever its kind, a provider only for one held with Use;
+// pi-ai's built-in provider is loaded at the first request.
 
 import { contribute, defineFacet, type Provider } from "@earendil-works/p4/v1";
 import { loadProvider } from "@earendil-works/p4/v1/worker";

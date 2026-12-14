@@ -1,12 +1,10 @@
-// A pi-ai credential stored in Secrets under a thing and selected by a row of its owner's store (a model provider's in
-// this plugin's store; any plugin's credential of its own), and one request's auth from it (`authorizeStored`),
-// refreshed when it expired. The owner gives one transactional step on its row (`CredentialRow.step`); the rules on it
-// live here: a change counts only while the row still selects the token it was made for (`settleStored`). A provider
-// may refuse its old refresh token after rotating it, so a refresh runs under the row's lease (`holder`: the server
-// host's incarnation), which serializes refreshes across the owner's reloads: a lease of a host that is gone holds
-// nothing; one of the host still running is waited for, never taken. A refresh writes the rotated credential at its
-// leased token before it releases the lease, through a reference that outlives the caller and the owner's object; its
-// metadata and the release count only while the row still selects that token. A credential that needed sign-in again is
+// A pi-ai credential in Secrets selected by its owner's store row, and one request's auth from it (`authorizeStored`).
+// A change counts only while the row still selects the token it was made for. A provider may refuse its old refresh
+// token after rotating it, so a refresh runs under the row's lease (the server host's incarnation), which serializes
+// refreshes across the owner's reloads: a lease of a host that is gone holds nothing; one of the host still running is
+// waited for, never taken. A refresh writes the rotated credential at its leased token before it releases the lease,
+// through a reference that outlives the caller and the owner's object; its metadata and the release count only while
+// the row still selects that token. A credential that needed sign-in again is
 // refused at once for a while (`cooling`): pi-ai reports a refresh refusal and a network failure alike. Only the server
 // resolves credentials; nothing a provider threw is logged but pi-ai's error codes.
 

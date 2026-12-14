@@ -1,8 +1,6 @@
-// A model provider's models as rows (`/v1/server/providers`): the order every kind lists its `models` in (`ModelRows`,
-// an ordered member a kind declares on a local object of its own) and that member's implementation over the kind's
-// models as they change (`modelRows`), each change told as the splices that make it, so an unchanged model keeps its
-// row and sends nothing. A kind gives its interface's list as `self.list("models", ref.rows).value` over it: Chord
-// reads an ordered member only through a reference, so the member lives on an object of the kind's plugin.
+// A model provider's models as rows (`ModelRows`, `/v1/server/providers`): the order every kind lists its `models` in.
+// Each change is told as the splices that make it, so an unchanged model keeps its row and sends nothing. Chord reads
+// an ordered member only through a reference, so the member lives on an object of the kind's plugin.
 
 import {
 	type OrderedRows,

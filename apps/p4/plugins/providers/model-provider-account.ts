@@ -1,13 +1,9 @@
-// One model provider's account on the server (`ModelProviderAccount { provider, providerType }`, p3's `LoginAccount`):
-// the chat models of its account, its provider's catalog (`ProviderCatalog`: pi-ai's shipped models with pi.dev's
-// newer catalog over them, live) cut to the ids its account has (its row; the cut is made from the live catalog when
-// a credential is written, and applies to the catalog as it is now), as rows (`rows`, which the thing's `models` list
-// reads, each change told as the splices that make it), whether they can be listed (`catalog`) and one model's
-// definition by id (`definition`, for `SessionModels.definition`: the built-in kinds' `ModelDefinitions` entry). The
+// One model provider's account on the server (`ModelProviderAccount`): its provider's catalog cut to its account's ids.
+// The cut is made from the live catalog when a credential is written, and applies to the catalog as it is now. The
 // object goes live with its catalog (no holder reads an account before it knows its models); a provider whose module
-// won't load is told as data (`catalog` failed, no rows), so a session's list never waits for it. A catalog's models
-// are shared by every account of its provider, each one's summary made once by the catalog and its plain definition
-// once here, at the first account that asks for it, so a model no account uses is never copied.
+// won't load is told as data, so a session's list never waits for it. A catalog's models are shared by every account
+// of its provider, each one's summary made once by the catalog and its plain definition once here, at the first account
+// that asks for it, so a model no account uses is never copied.
 
 import type { Api, Ctx, FacetHost, JsonValue, Model, P4Principal } from "@earendil-works/p4/v1";
 import type { ModelCatalog, ModelId, ModelInfo, ProviderId, ProviderTypeId } from "./contract.ts";

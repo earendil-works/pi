@@ -1,16 +1,11 @@
-// Which model providers reach agents, on the server (target §14): `SessionModels { workspace, agents }`, the ones some
-// agents in `workspace` may Use, the caller naming which: `own`, the session `workspace`'s own agents (`agent:S`), or
-// `new`, a new session's agents there (`NEW_AGENTS`). The caller knows which (a session's composer and worker its own,
-// a start screen or a make form a new one's), so the server reads no workspace's kind and each object holds exactly one
-// view of the agents' answers. Each is one computation for every holder (`SessionModelSet`, p3's `SessionHolding`): it
-// follows the agents' answers (`givesTo`, as the server: answers carry the closure of their ticks, so a Use another tick
-// gives counts), holds each listed model provider's `ModelProviderModels` as the server while it is listed, and
-// publishes the list nearest last, complete only once every listed provider's rows are in; while not, only providers
-// listed before stay listed, so a provider is never listed before its models, and what takes away applies at once.
-// Each row is named by its thing's name as the answers carry it ("Personal Radius"; its provider's name for a thing
-// with none), so two logins of one provider are told apart; `SessionModels.listed` gives the page those names, a list.
-// `SessionModels` gives the server and a session's own worker (of its `own` list) one model's definition and the merged
-// rows filtered by a search.
+// Which model providers reach agents, on the server (target §14): `SessionModels { workspace, agents }`.
+// The caller names the agents (`own`: the session's own, `new`: a new session's), so the server reads no workspace's
+// kind and each object holds exactly one view of the agents' answers, one computation for every holder. Answers carry
+// the closure of their ticks, so a Use another tick gives counts. The list is complete only once every listed
+// provider's rows are in; while not, only providers listed before stay listed, so a provider is never listed before its
+// models, and what takes away applies at once. Rows are named by their thing's name, so two logins of one provider are
+// told apart. One model's definition and the rows filtered by a search go to the server and a session's own worker (of
+// its `own` list).
 
 import {
 	type Admission,

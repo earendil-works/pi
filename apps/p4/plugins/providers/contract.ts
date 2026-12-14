@@ -1,9 +1,5 @@
-// The providers plugin's contract (`@earendil-works/p4/v1/providers`, target §7, §14): the model provider interface
-// (`pi.providers.model-provider`, `ModelProviderV3`, its earlier versions `ModelProviderV1` and `ModelProviderV2`)
-// with one kind per pi-ai built-in provider (`pi.providers.<id>`), a model's summary as pickers show it, and
-// `SessionModels`, which model providers some agents in a workspace may Use: a session's own agents, or a new
-// session's agents there. A finished sign-in's credential stays on the server; only its attempt id reaches a make. One
-// model provider's model rows are the plugin's own (`own.ts`).
+// The providers plugin's contract (`@earendil-works/p4/v1/providers`, target §7, §14): the model provider interface.
+// A finished sign-in's credential stays on the server; only its attempt id reaches a make.
 
 import {
 	arr,

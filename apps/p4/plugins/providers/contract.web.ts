@@ -1,12 +1,7 @@
-// The providers plugin's page contract (`@earendil-works/p4/v1/web/providers`, target §14, §18): the model picker's
-// token and a model provider's models row (`ModelsRow`, any kind's Settings part); their components are the web
-// facet's (`model-picker.tsx`, `model-provider-settings.tsx`), so a live apply changes them on every open page; the
-// hooks that feed the picker, and whether a model can answer (`modelOffer`) with what a host says above its field
-// when none can (`useModelNotice`). `useSessionModels(workspace, agents)` holds the provider list of some agents
-// in a workspace (a session's own, or a new session's there) and each listed provider's `ModelProviderModels` through
-// the page's held objects (one hold per provider for the page, shared across sessions and components), and answers the
-// rows in the list's order, each named as the list names it (`SessionModels.listed`: its thing's name), as a hold's
-// states (loading, not given, failed, ready), so a reader says a refusal or a failure instead of waiting for good.
+// The providers plugin's page contract (`@earendil-works/p4/v1/web/providers`, target §14, §18).
+// Its tokens' components are the web facet's, so a live apply changes them on every open page. `useSessionModels`
+// holds each provider's `ModelProviderModels` once for the page, shared across sessions and components, and answers a
+// hold's states, so a reader says a refusal or a failure instead of waiting for good.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";

@@ -1,18 +1,14 @@
-// Following the environment variables model providers' keys come from (`serveEnvFollow`): the providers plugin is a
-// follower of the shell environment plugin (`ShellVariableFollowers`) whose names are exactly the variables of its rows
-// that follow one, read whole and live from the store (`rows.following`): a login made from a variable is followed from
-// its commit on, whoever made it and whatever became of the request; the last login of a variable removed or signed in
-// again stops it. The shell environment plugin follows those names itself, and starts over with this follower when it
-// is replaced (a reload of this plugin: every value already read comes again) or when it starts anew itself.
+// Following the environment variables model providers' keys come from (`serveEnvFollow`).
+// Its names are exactly the variables its rows follow, read live from the store: a login made from a variable is
+// followed from its commit on, whoever made it and whatever became of the request; the last login of a variable
+// removed or signed in again stops it. The shell environment plugin starts over with this follower when it is replaced
+// (a reload of this plugin: every value already read comes again) or when it starts anew itself.
 //
-// A new value goes to every login following its variable (`keyChanged`, which replaces only a key that differs); so
-// does the last value read, again, whenever the rows following a variable gain one (a login made from a card that read
-// an older value takes the latest). A value that failed for some login (the vault failed) is tried again a few times
-// (`handKey`) while it is still the variable's latest of this following; a variable no longer followed forgets its
-// value and stops its tries, so following it again waits for a fresh read. A variable no longer set leaves their keys
-// as they are, said once in the log. Which variables are not followed now is the store's (`setNotFollowed`, for the
-// logins' `source`), as the shell environment plugin says. Values stay in this object's memory and the store, never
-// logged.
+// Whenever the rows following a variable gain one, the last value read goes to it again (a login made from a card that
+// read an older value takes the latest). A value that failed for some login (the vault failed) is tried again a few
+// times while it is still the variable's latest of this following; a variable no longer followed forgets its value and
+// stops its tries, so following it again waits for a fresh read. A variable no longer set leaves the logins' keys as
+// they are, said once in the log. Values stay in this object's memory and the store, never logged.
 
 import { type Context, contribute, type FacetHost, type P4Principal, reportError, sleep } from "@earendil-works/p4/v1";
 import { ShellVariableFollowers } from "@earendil-works/p4/v1/server/shell-env";

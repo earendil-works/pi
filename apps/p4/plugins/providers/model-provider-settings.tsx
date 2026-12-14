@@ -1,13 +1,6 @@
-// A model provider's Settings part (each built-in kind's, on its Settings face): its models, "Models 16 ›" opening the
-// list in a sheet (with a search field when the list is long), why they can't be listed while so (`info.catalog`); when
-// they were last refreshed from their live catalog ("Models last refreshed  Dec 14, 2026, 2:03 PM", or "Not yet"; no
-// row for models without one) and, with Manage, Refresh (a refresh now, its failure said under the list); and, with
-// Manage, Sign in again: the sign-in form in a sheet, its finished attempt handed to `signInAgain`; and its status line
-// under the name (`modelProviderStatus`: "Signed in · subscription", "Signed in · From environment variable
-// OPENAI_API_KEY", with "· changes aren't picked up until Pi restarts" while the server can't follow that variable, or
-// that it needs signing in again). Readers without Manage, and every reader where the part is shown read-only, see the
-// same without Refresh and Sign in again. "Models 16 ›" with its sheet is also any model provider kind's (`ModelsRow`,
-// `/v1/web/providers`).
+// A built-in model provider kind's Settings part: its models, their last refresh, its status, Refresh, Sign in again.
+// Refresh and Sign in again only with Manage, never where the part is shown read-only. "Models 16 ›" with its sheet
+// (`ModelsRow`) is also any model provider kind's (`/v1/web/providers`).
 
 import { Button, Search, Stack, Text } from "@earendil-works/elanor-react";
 import type { FlowName } from "@earendil-works/p4/v1/auth";

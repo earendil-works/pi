@@ -1,8 +1,6 @@
-// The models of a pi.dev catalog that p4 uses (`usableModels`): one check for both trust boundaries, pi.dev's answer
-// (`pi-dev-catalog.ts`) and the saved file (`catalog-cache.ts`). A model is used when it has an id, is of a type this
-// pi-ai reads, and, as a chat model, has the summary p4 reads up front (`ModelInfo`: its name, whether it reasons, its
-// context window, its cost); a later model of an id already seen is left out, so no id is listed twice. How many were
-// left out is logged, never which: the rest of the catalog stays usable.
+// The models of a pi.dev catalog that p4 uses (`usableModels`).
+// One check for both trust boundaries, pi.dev's answer and the saved file. How many models were left out is logged,
+// never which: the rest of the catalog stays usable.
 
 import { checkValue } from "@earendil-works/p4/v1";
 import type { AnyModel, ModelType } from "@earendil-works/p4/v1/server";

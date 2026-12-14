@@ -1,6 +1,4 @@
-// The providers plugin's web facet (target §5, §7): the add dialog's "Model provider" heading, each built-in kind's
-// Make and Settings parts over Auth's sign-in form, the model picker, the models row, and `@` mentions of models and
-// thinking levels.
+// The providers plugin's web facet (target §5, §7).
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";

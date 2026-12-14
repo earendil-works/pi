@@ -1,6 +1,4 @@
-// The providers plugin's texts people see (decision 65): the interface's ticks' labels, the add dialog's heading, the
-// Settings part's and the model picker's texts, the model mentions' groups and descriptions, and
-// the refusals a person can cause. Imported by the contract, the server's objects and every facet that renders.
+// The providers plugin's texts people see, the refusals a person can cause among them.
 
 import { formatTime } from "@earendil-works/p4/v1";
 import { providersPlugin } from "./plugin.ts";

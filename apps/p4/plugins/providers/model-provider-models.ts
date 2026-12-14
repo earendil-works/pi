@@ -1,15 +1,14 @@
-// One model provider's models on the server (`ModelProviderModels { provider }`, target §14): one object per model
-// provider thing, shared by every session and page that holds it. Its rows are the thing's own `models` list read as
-// the server through the interface (`thingAs(self, ModelProviderV2)`), so any kind implementing it lists its models the
-// same way; `models` is a list read whole over an ordered source (`ProviderModelRows`) that follows that list only
-// while it is read, each change told as the splices that make it, so an unchanged model keeps its row and sends
-// nothing; while the thing is removed or its place archived (its place, `ThingPlace`, denied to the server) it lists no
-// models, no failure, and lists them again once the thing is restored or remade under its id. It holds the thing twice,
-// on purpose: once for its `info` (the provider's name, for the object's life) and once for the rows (only while read),
-// so the list's demand stays apart from the object's; and the thing's place (`ThingPlace`) for the object's life,
-// because the server's hold of the thing itself isn't denied while its place is archived. Admitted to the server,
-// sessions' workers and any signed-in person: its rows carry no secret and name no workspace or thing (`providerName`
-// is the provider's name, never the thing's). Which model providers a session may use is `SessionModels`'.
+// One model provider's models on the server (`ModelProviderModels`, target §14), shared by every session and page.
+// Its rows are the thing's own `models` list read as the server through the interface, so any kind implementing it
+// lists its models the same way. The list is followed only while read, each change told as splices, so an unchanged
+// model sends nothing. While the thing is removed or its place archived it lists no models, no failure.
+//
+// It holds the thing twice, on purpose: once for its `info` (for the object's life) and once for the rows (only while
+// read), so the list's demand stays apart from the object's; and the thing's place (`ThingPlace`) for the object's
+// life, because the server's hold of the thing itself isn't denied while its place is archived.
+//
+// Admitted to the server, sessions' workers and any signed-in person: its rows carry no secret and name no workspace or
+// thing (`providerName` is the provider's name, never the thing's).
 
 import {
 	type Admission,

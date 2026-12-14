@@ -1,11 +1,9 @@
-// A held model provider's provider on a session's worker (`heldProvider`, p3's `loginProvider`): registered under the
-// model provider thing's id, so two model providers of one pi-ai provider are two providers and a `ModelChoice`
-// `{ provider, model }` is Durable's `ModelRef { provider, modelId }` by name. Its models are the definitions the
-// session's models in use fetched (`ModelsInUse`); each request is made by its kind's request code (loaded once, at
-// the first request), on the model as the provider holds it now with its provider id restored to pi-ai's and the
-// request's address kept (the auth's per-credential endpoint pi-ai laid over it), with the auth the thing's
-// `authorize` gives at that request (as the agent: Use taken back refuses the next request; the value lives in memory
-// for that request only). A model no longer held is refused, never sent.
+// A held model provider's provider on a session's worker (`heldProvider`).
+// Registered under the model provider thing's id, so two model providers of one pi-ai provider are two providers and a
+// `ModelChoice` `{ provider, model }` is Durable's `ModelRef { provider, modelId }` by name. Each request keeps its
+// address (the auth's per-credential endpoint pi-ai laid over it) and takes the auth the thing's `authorize` gives at
+// that request, as the agent: Use taken back refuses the next request, and the value lives in memory for that request
+// only. A model no longer held is refused, never sent.
 
 import {
 	type Api,

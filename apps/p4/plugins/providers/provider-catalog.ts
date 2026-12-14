@@ -1,21 +1,14 @@
-// One pi-ai provider's chat models on the server (`ProviderCatalog { providerType }`), shared by every account of it:
-// pi-ai's shipped models merged with pi.dev's catalog of the provider (`pi-dev-catalog.ts`), saved in the server's
-// cache directory (`catalog-cache.ts`). The object loads its provider and reads the saved catalog when it activates
-// (it goes live only then, so no holder reads the shipped models while a saved catalog would change them); a provider
-// whose module won't load is told as data (`models` failed, as `ModelCatalog`), its next registry entry tried again.
-// Only pi-ai's built-in providers have a pi.dev catalog, Radius none (its gateway lists its models); it is checked only
-// while the server fetches catalogs (`ServerRuntime.modelCatalogOrigin`; `null` in tests: the shipped models and the
-// saved file, nothing refreshed).
+// One pi-ai provider's chat models on the server (`ProviderCatalog`), shared by every account of it.
+// pi-ai's shipped models are merged with pi.dev's catalog, saved in the server's cache directory. The object goes live
+// only once it read the saved catalog, so no holder reads the shipped models while a saved catalog would change them;
+// a provider whose module won't load is told as data, its next registry entry tried again. Radius has no pi.dev
+// catalog (its gateway lists its models). Catalogs are checked only while the server fetches them
+// (`ServerRuntime.modelCatalogOrigin`; `null` in tests: the shipped models and the saved file, nothing refreshed).
 //
-// The checks (`PiDevCatalog`): one once the last refresh is older than four hours, then every four hours while the
-// object is held: nothing refreshes a provider nobody holds. pi.dev's answer (`CatalogFetch`) decides what changes:
-// a catalog or its absence (404) replaces the models at once and is saved; one confirmed (304) is saved with its new
-// time; the time shown (`refreshedAt`) moves only once the file holds the answer. A check that failed (pi.dev answered
-// an error or a non-empty list with no usable model, wasn't reached, or the file couldn't be written) keeps the file and
-// the time shown; the next check comes after a quarter of an hour while there is no catalog at all, else after the
-// usual four hours; a background failure is reported, nothing more. An empty list is a catalog with no models. A person's Refresh
-// (`refresh`, the kinds' `refreshModels`) checks at once, one check at a time with the schedule's, and fails with words
-// the page shows.
+// A check runs once the last refresh is older than four hours, then every four hours while the object is held: nothing
+// refreshes a provider nobody holds. The time shown (`refreshedAt`) moves only once the file holds the answer. A failed
+// check keeps the file and the time shown; the next comes after a quarter of an hour while there is no catalog at all,
+// else after the usual four hours. A person's Refresh checks at once, one check at a time with the schedule's.
 //
 // pi.dev's catalog is used only when it is newer than the shipped models (its `Last-Modified` after the built-in data's
 // generation, read from pi-ai's manifest alone): a catalog saved before an update that shipped newer data never

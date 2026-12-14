@@ -1,19 +1,17 @@
-// The model providers' server store keeps an opaque Secrets token and account metadata per model provider. Each
-// sign-in selects a new secret; the named query each holder reads leaves out its token. Only the server resolves
+// The model providers' store on the server: an opaque Secrets token and account metadata per model provider.
+// Each sign-in selects a new secret; the named query each holder reads leaves out its token. Only the server resolves
 // credentials.
 //
-// A login may follow an environment variable (its source, `LoginSource`; the login import makes such logins): its key
-// is pi-ai's API key like a typed one, and whoever follows the variable hands its new value (`keyChanged`), which
-// writes a new secret and selects it only while the row still selects the one it compared, so a sign-in again or a
-// newer value that won meanwhile keeps its own (never written over at the row's token: a store a reload replaced may
-// still be writing). A sign-in again sets the source anew: a typed key's ends the following. A stored key that can't be
-// read (a restored Pi's, sealed by the old machine's vault) counts as another: the login works again by itself. Keys
-// are compared here only, never logged or answered; the log names the variable alone. The variables whose changes are
-// not picked up now (the follower's watch failed) are kept in memory (`notFollowed`), for the logins' `source`: the
-// shell environment plugin's next start (a reload or the server's start) follows them again.
+// A login following an environment variable gets its new value through `keyChanged`, which writes a new secret and
+// selects it only while the row still selects the one it compared: a sign-in again or a newer value that won meanwhile
+// keeps its own (never written over at the row's token: a store a reload replaced may still be writing). A sign-in
+// again sets the source anew: a typed key's ends the following. A stored key that can't be read (a restored Pi's,
+// sealed by the old machine's vault) counts as another: the login works again by itself. Keys are compared here only,
+// never logged or answered; the log names the variable alone. The variables not followed now (`notFollowed`) are kept
+// in memory only: the shell environment plugin's next start follows them again.
 //
-// A request's auth refreshes the credential under its row's lease (`authorizeStored`, `stored-credential.ts`: a refresh
-// updates only the secret it leased, across reloads and past its caller), one request at a time per model provider.
+// A request's auth refreshes the credential under its row's lease (`stored-credential.ts`), one request at a time per
+// model provider.
 
 import {
 	arr,

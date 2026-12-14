@@ -1,14 +1,7 @@
-// pi.dev's model catalog of one pi-ai provider (`fetchPiDevCatalog`): the request (`/api/models/providers/<id>` at the
-// server's catalog origin, `ServerRuntime.modelCatalogOrigin`; the model types this pi-ai reads as `?types=`, its
-// version as `?pi-version=`, revalidated with the saved ETag), with a bounded retry, and what the answer was, as a
-// tagged result: a new catalog (`catalog`, its usable models only: `catalog-models.ts`), the saved one confirmed (304,
-// `unchanged`), none for this provider (404, 501: `absent`), an answer of no use (`failed`: an error status, a body
-// that is no list, or a list none of whose models is usable; an empty list is a catalog with no models), or pi.dev not
-// reached (`unreached`). Network trouble is a result, never thrown; only an abort throws.
-// The entries of `catalog`, `unchanged` and `absent` are what the cache saves (`ModelsStoreEntry`, pi-ai's). pi.dev
-// serves the newest catalog published for a minimum version at or below `pi-version` (the repository's
-// `scripts/model-catalog-protocol.ts`): the same protocol as the coding agent's
-// (`packages/coding-agent/src/core/remote-catalog-provider.ts`).
+// Fetching pi.dev's model catalog of one pi-ai provider (`fetchPiDevCatalog`), its answer as a tagged result.
+// Network trouble is a result, never thrown; only an abort throws. An empty list is a catalog with no models; a list
+// none of whose models is usable is a failure. pi.dev serves the newest catalog published for a minimum version at or
+// below `?pi-version=`: the coding agent's protocol (`scripts/model-catalog-protocol.ts`).
 
 import { type AnyModel, formatUserAgent, type ModelsStoreEntry, PI_AI_VERSION } from "@earendil-works/p4/v1/server";
 import { CATALOG_MODEL_TYPES, usableModels } from "./catalog-models.ts";

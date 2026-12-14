@@ -1,8 +1,7 @@
-// The saved pi.dev catalogs in the server's cache directory (`CatalogCache`, pi-ai's `ModelsStore`): one file per
-// provider, `<cacheDir>/models/<providerType>.json`, holding pi-ai's `ModelsStoreEntry` as pi.dev's answer gave it.
-// Written whole to a file beside it, then renamed over it, so a reader never sees half a file; the server is the only
-// writer (one `ProviderCatalog` per provider). A file that can't be read or isn't an entry counts as missing, a model in
-// it p4 can't use is left out (`catalog-models.ts`): the cache is what can be made again, by fetching.
+// The saved pi.dev catalogs in the server's cache directory (`CatalogCache`, pi-ai's `ModelsStore`), one per provider.
+// Written to a file beside it, then renamed over it, so a reader never sees half a file; the server is the only writer
+// (one `ProviderCatalog` per provider). A file that can't be read or isn't an entry counts as missing: the cache is
+// what can be made again, by fetching.
 
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";

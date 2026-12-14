@@ -1,6 +1,4 @@
-// pi-ai's model definitions as a model provider kind gives them: a model's summary as pickers show it (`modelInfo`) and
-// its definition as plain JSON (`modelDefinition`, what `ModelDefinitions` answers a session's worker), for the
-// built-in kinds and any other kind whose models are pi-ai's.
+// pi-ai's model definitions as a model provider kind gives them, a summary and plain JSON, for any kind using pi-ai's.
 
 import type { Api, JsonValue, Model } from "@earendil-works/p4/v1";
 import type { ModelId, ModelInfo } from "./contract.ts";
