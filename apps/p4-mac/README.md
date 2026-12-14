@@ -272,15 +272,16 @@ With the triggers paused, a signed build of one commit is two dispatches: the re
 have passed too:
 
 ```sh
-url=$(gh workflow run p4-mac-ci.yml --ref main)   # the new run's URL
-run=${url##*/}
-gh run watch "$run" --exit-status
-sha=$(gh run view "$run" --json headSha -q .headSha)
-gh workflow run p4-mac-release.yml --ref main -f sha="$sha" -f channel=test
+url=$(gh workflow run p4-mac-ci.yml --ref main) && run=${url##*/} && [ -n "$run" ] &&
+  gh run watch "$run" --exit-status &&
+  sha=$(gh run view "$run" --json headSha -q .headSha) && [ -n "$sha" ] &&
+  gh workflow run p4-mac-release.yml --ref main -f sha="$sha" -f channel=test
 ```
 
-`gh workflow run` prints the URL only when GitHub returns the run; without it, take the newest dispatched run:
-`gh run list -w p4-mac-ci.yml -e workflow_dispatch -L 1 --json databaseId -q '.[0].databaseId'`.
+Each step stops the chain when it fails or finds nothing: a release dispatched without `sha` would pick a commit on its
+own. `gh workflow run` prints the run's URL only when GitHub returns the run; if it prints none, find your run in the
+repository's Actions tab (or `gh run list -w p4-mac-ci.yml -e workflow_dispatch`), set `run` to its id, and continue
+from `gh run watch`.
 
 `channel=test` is no dry run: it signs, notarizes and publishes to the `test` channel; `channel=nightly` ships to the
 installed nightlies.
@@ -305,7 +306,7 @@ says that, file by file, and what changed since the last signed build (`scripts/
 job writes it for the unsigned app before uploading anything (`Pi-contents-build`), verify for the signed app
 (`Pi-contents`); both keep it 90 days and show it in the job's summary. Each is compared with the report of its own
 kind (signing alone adds the app's code seal and the payload's MANIFEST) from the newest successful run of
-`p4-mac-release.yml` on main created before this run (its `created_at`) whose report has not expired, of either channel
+`p4-mac-release.yml` on main created before this run whose report has not expired, of either channel
 (`scripts/previous-contents.sh`). Without such a run there is no diff.
 
 - `files.tsv`, `packages.tsv`, `native.tsv`, `report.json` and `summary.md`, as `scripts/contents.ts`'s header
