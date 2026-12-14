@@ -4137,7 +4137,7 @@ Pickers use actor projections, not raw rows:
     `ModelProviderModels` through `useHeld` (one hold per provider for the page, shared across sessions) and answer
     `ProviderRows[]` (`{ provider, name, providerName, models }`, `provider` the model provider's thing id, a
     `ProviderId`, a `ModelChoice`'s `provider`; `name` its name as people know it there, `SessionModels`' `names`, what
-    pickers and the `@` hints show, so two logins of one provider, "Radius models" and "Personal Radius", are told apart;
+    pickers and the `@` hints show, so two logins of one provider, "Radius" and "Personal Radius", are told apart;
     `providerName` its pi-ai provider's, "Radius") in the session's order, `undefined` while loading, not complete or denied (`useHeldEach`,
     `/v1/web`: the page's holds for a list of params that changes). `useModelNotice(models, choice)` answers what
     a host says above its field when no model can answer (no model offered there, or the choice no longer offered, and
@@ -4253,7 +4253,7 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   The owner's commands are `radius-status`, `radius-login` (the same pi-ai OAuth flow by device code, held with
   `CredentialSignIns.hold`) and `radius-logout`. Signing in on the page or signing out ends a pending command sign-in.
 - **Add Radius models to Pi** (`models`, `setModels`, on by default) keeps one linked `pi.providers.radius` model
-  provider named "Radius models", made by the plugin in Global at sign-in with key `pi.radius.models`. Its source
+  provider named "Radius", made by the plugin in Global at sign-in with key `pi.radius.models`. Its source
   is `{ kind: "radius" }`. It owns no secret and asks the global sign-in for request auth. Its Settings shows the
   link instead of Sign in again. It can be moved and shared as usual. While signed out it stays but offers no
   models or auth. Turning the switch off removes only this provider; deleting it by hand turns the switch off.

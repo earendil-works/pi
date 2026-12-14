@@ -49,7 +49,7 @@ export function serveProviderSync(host: FacetHost<P4Principal>): void {
 						workspace,
 						by,
 						key: MODELS_KEY,
-						name: "Radius models",
+						name: "Radius",
 						input: { source: "radius" },
 					},
 					ctx,

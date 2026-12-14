@@ -117,7 +117,7 @@ async function link() {
 			Radius,
 			{
 				workspace: s.pi,
-				name: "Radius models",
+				name: "Radius",
 				input: { source: "radius" },
 				by,
 				key,

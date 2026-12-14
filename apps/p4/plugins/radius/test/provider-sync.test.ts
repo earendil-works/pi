@@ -40,7 +40,7 @@ async function providers() {
 /** The linked provider as soon as the sign-in's pass made it. */
 async function waitForLink() {
 	const found = await eventually(providers, (rows) => rows.some((row) => row.thing === linked));
-	assert.deepEqual(found, [{ thing: linked, name: "Radius models" }], "one linked provider");
+	assert.deepEqual(found, [{ thing: linked, name: "Radius" }], "one linked provider");
 }
 
 /** An independent API-key sign-in ready to use on a Radius model provider. */
@@ -164,7 +164,7 @@ describe("the model provider linked to Global Radius", () => {
 			withTicks(pi, "make")!.makeThing(
 				{
 					kind: RadiusLogin.name,
-					name: "Radius models",
+					name: "Radius",
 					input: { attempt },
 				},
 				ctx,
@@ -172,7 +172,7 @@ describe("the model provider linked to Global Radius", () => {
 		);
 		await w.managing((account, ctx) => account.setModels({ on: false }, ctx));
 		await w.managing((account, ctx) => account.signOut({}, ctx));
-		assert.deepEqual(await providers(), [{ thing: made.thing, name: "Radius models" }]);
+		assert.deepEqual(await providers(), [{ thing: made.thing, name: "Radius" }]);
 		await w.t.host.root(async (ctx) => {
 			const ref = await ctx.get(RadiusLogin.contract, { workspace: w.pi, thing: made.thing });
 			assert.equal(ref.source.value.kind, "stored");

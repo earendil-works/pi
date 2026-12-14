@@ -1,7 +1,7 @@
 // The model picker's list (`model-picker.tsx`; Ramiz's model list in p3's max-roam): before anything is typed, the
 // models grouped by model provider, the one in use first, then those whose model was chosen last on this device, then
 // the rest nearest first; the models in a group by name. A group is headed by its provider's own name (its row's
-// `name`: "Personal Radius" and "Radius models" apart, though both are Radius); its words search by both names. While searching, one list ranked by how well each model
+// `name`: "Personal Radius" and "Radius" apart, though both are Radius); its words search by both names. While searching, one list ranked by how well each model
 // matches, among equal matches in the groups' order. The words and the match are `search.ts`'s, the server's
 // `SessionModels.list` rule, folded once per change of the rows. Plain TypeScript, so tests import it.
 

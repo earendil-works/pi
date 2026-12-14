@@ -4,7 +4,7 @@
 // a group named "Model"; in a toolbar (the composer's footer, Max's Composer spec), compact ghost triggers in the
 // toolbar's secondary text, laid out by the toolbar itself. The model's list is a search over the models grouped by
 // model provider (`model-list.ts`), a check at the end of the chosen one; a provider is named by its own name (its row's
-// `name`: "Personal Radius" and "Radius models" apart, though both are Radius), in the groups and the trigger alike. Both lists are popovers at every width; the
+// `name`: "Personal Radius" and "Radius" apart, though both are Radius), in the groups and the trigger alike. Both lists are popovers at every width; the
 // search takes the focus as the model's opens, except on a touch screen, where it would raise the keyboard. A model
 // picked keeps the level, a level keeps the model; picking the choice there is changes nothing. Without `onChange` the
 // choice is plain text; while `models` is `undefined`, both triggers with skeletons; a `value` no longer offered shows

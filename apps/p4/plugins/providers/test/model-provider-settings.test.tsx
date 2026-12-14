@@ -50,7 +50,7 @@ describe("a Radius model provider", () => {
 					name: "Root",
 					things: [
 						{ thing: account, kind: RadiusAccount.name, name: "Radius", ticks: ["manage"] },
-						{ thing: linked, kind: Radius.name, name: "Radius models", ticks: ["manage", "read"] },
+						{ thing: linked, kind: Radius.name, name: "Radius", ticks: ["manage", "read"] },
 						{ thing: standalone, kind: Radius.name, name: "Personal", ticks: ["manage", "read"] },
 					],
 				},
