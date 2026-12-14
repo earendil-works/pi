@@ -1,6 +1,6 @@
-// The owner's machines at Radius for owners' pages (`RadiusMachines`, `admitOwner`): list, enroll and remove, through
-// the plugin's own way to Radius's API (`RadiusApi`); an enrollment or a removal wakes the sync, which then lists the
-// machines at once (a removed machine's thing goes).
+// The owner's machines at Radius for owners' pages (`RadiusMachines`, `admitOwner`): the sync's listing, live, as a
+// list read whole and its state; enroll and remove, through the plugin's own way to Radius's API (`RadiusApi`); an
+// enrollment or a removal wakes the sync, which then lists the machines at once (a removed machine's thing goes).
 
 import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { admitOwner } from "@earendil-works/p4/v1/server";
@@ -16,7 +16,9 @@ export function serveMachines(host: FacetHost<P4Principal>): void {
 			const api = self.get(RadiusApi, {});
 			const sync = self.get(RadiusSync, {});
 			return {
-				list: (ctx) => api.list(ctx),
+				listing: sync.listing,
+				// Read whole: the owner's machines at Radius are few, and every one is shown.
+				machines: self.list("machines", sync.rows).value,
 				enroll: async (args, ctx) => {
 					const enrollment = await api.enroll(args, ctx);
 					await sync.wake({}, ctx);

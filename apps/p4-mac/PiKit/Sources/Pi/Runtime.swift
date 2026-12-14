@@ -11,12 +11,11 @@
 // 97 s from the app's mounted, compressed DMG on an M2, measured before the payload carried pi-env's daemons), and then
 // every file's hash is checked too: a copy file by file is no snapshot of a folder an update may replace meanwhile. It
 // is made in a staging folder, checked (every file the manifest lists, with its size, and nothing else) and renamed
-// into place, under a lock (`<root>/.lock`, `flock`; a removal takes it too), so two app instances make one copy, and a
-// folder under a key is always a complete copy: the rename is the copy's last step, and a removal renames a copy away
-// before it deletes it. What a crash leaves (a staging folder, half copied or half deleted) the next copy clears. The
-// check of a clone reads no file's bytes (6 s for the payload's 380 MiB before pi-env's daemons; about 420 MiB with
-// them): the bundle's signature covers them, and the clone shares them. The smoke test checks the hashes. The copy's
-// executables carry no quarantine (`unquarantine`, on Quarantine.swift).
+// into place, under a lock (`<root>/.lock`, `flock`), so two app instances make one copy, and a folder under a key is
+// always a complete copy: the rename is the copy's last step. What a crash leaves (a half copied staging folder) the
+// next copy clears. The check of a clone reads no file's bytes (6 s for the payload's 380 MiB before pi-env's daemons;
+// about 420 MiB with them): the bundle's signature covers them, and the clone shares them. The smoke test checks the
+// hashes. The copy's executables carry no quarantine (`unquarantine`, on Quarantine.swift).
 
 import CryptoKit
 import Darwin
@@ -73,8 +72,6 @@ enum RuntimeCopyError: Error, Equatable {
 	case unlisted(String)
 	/// The copy's `build.json` is not readable.
 	case noBuild
-	/// A key to remove is not 64 lowercase hex digits.
-	case notAKey(String)
 	/// The payload changed while it was copied (the app was replaced under it): the copy is dropped, and the next
 	/// call copies the payload as it is then.
 	case changed
@@ -127,23 +124,6 @@ func copyRuntime(manifest: Data, from payload: URL, into root: URL) throws -> Ru
 		}
 	}
 	return RuntimeCopy(key: key, directory: directory, build: try runtimeBuild(in: directory))
-}
-
-/// Removes the copy `key` from `root`, if there, under the lock: renamed away, which removes it (no folder under a
-/// key is ever half deleted), then deleted as far as it can be (what stays, the next copy clears).
-///
-/// A key that is not 64 lowercase hex digits is refused: never a path, as `../Backups` would remove another folder.
-func removeRuntimeCopy(_ key: String, from root: URL) throws {
-	guard key.count == 64, key.allSatisfy(\.isLowercaseHexDigit) else { throw RuntimeCopyError.notAKey(key) }
-	guard FileManager.default.fileExists(atPath: root.path(percentEncoded: false)) else { return }
-	try makeRoot(root)
-	let lock = try RuntimeLock(root)
-	defer { lock.release() }
-	let directory = root.appending(path: key, directoryHint: .isDirectory)
-	guard FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) else { return }
-	let away = stagingFolder(in: root)
-	try FileManager.default.moveItem(at: directory, to: away)
-	removeStagingFolder(away)
 }
 
 /// `root`, made when missing and kept out of Time Machine: about 420 MiB a copy (with pi-env's daemons, 2026-12-08),
@@ -290,7 +270,7 @@ private func unquarantine(_ paths: [String], in copy: URL) throws {
 	}
 }
 
-/// Removes the staging folders a crashed copy or removal left in `root`, as far as it can (`removeStagingFolder`).
+/// Removes the staging folders a crashed copy left in `root`, as far as it can (`removeStagingFolder`).
 private func removeStaging(in root: URL) {
 	guard let names = try? FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false)) else {
 		return

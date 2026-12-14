@@ -44,6 +44,8 @@ export const messages = terminalsPlugin.messages({
 		killText: (program: string) => `${program} is running in this terminal. Killing the terminal ends it.`,
 		killUnknown: "A program is running in this terminal. Killing the terminal ends it.",
 		killAct: "Kill",
+		/** A kill the machine didn't carry out: the program may still run. */
+		killRefused: "The machine didn't end the program; it may still run. Try again.",
 		/** The footer's state of an ended terminal. */
 		exited: (code: number) => `Exited with code ${code}`,
 		exitedUnknown: "Exited",
@@ -64,6 +66,8 @@ export const messages = terminalsPlugin.messages({
 		killKeptText: "Its program ends.",
 		killKeptSession: (session: string) => `Its program ends, and it leaves ${session}.`,
 		connecting: "Connecting…",
+		/** The footer, once the terminal can't be shown here (the view says why). */
+		cantShow: "Can't be shown here.",
 		unreachable: "The machine can't be reached now.",
 		/** The hidden field that takes the terminal's keys, named for screen readers. */
 		input: "Terminal input",

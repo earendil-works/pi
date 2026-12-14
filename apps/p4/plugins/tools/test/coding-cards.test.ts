@@ -6,9 +6,11 @@
 // history step (pushState) that Back closes, and Download saves it through a link; a command's step is one terminal
 // block: the command once, its output's last ten lines (as written: empty lines and trailing spaces kept) until "Show
 // all N lines", a timeout's reason under it in the negative colour, a spilled output's file in a quiet line, its word
-// and time at the end of its title's line; an edit's step shows its Changes as a diff (added and removed lines marked,
-// a closed preview drawing only the lines it shows), a write's its Content, neither the tool's sentence. Shots in
-// `SHOTS` (`coding-cards-<case>-<width>`). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// and time at the end of its title's line; every block's lines whole, a long one scrolling sideways inside it and
+// nothing else scrolling sideways; an edit's step shows its Changes as a diff (added and removed lines marked, their
+// fills as wide as the widest line, a closed preview drawing only the lines it shows), a write's its Content, each
+// colored in its file's language, neither the tool's sentence. Shots in `SHOTS` (`coding-cards-<case>-<width>`).
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -58,8 +60,8 @@ const VIEWER_SHOWN = `document.querySelector("[data-transcript-viewer]")?.checkV
 /** Whether the page shows Durable's diagnostics block anywhere. */
 const HARNESS_SHOWN = `document.body.innerText.includes("<harness>") || document.body.innerText.includes("[error]")`;
 
-/** Whether nothing in the steps view scrolls sideways. */
-const NO_SIDEWAYS = `![...document.querySelectorAll("[data-transcript-steps] *")].some((e) => e.scrollWidth > e.clientWidth + 1 && !["visible", "hidden", "clip"].includes(getComputedStyle(e).overflowX))`;
+/** Whether nothing in the steps view scrolls sideways but a code block's lines. */
+const NO_SIDEWAYS = `![...document.querySelectorAll("[data-transcript-steps] *")].some((e) => e.scrollWidth > e.clientWidth + 1 && !["visible", "hidden", "clip"].includes(getComputedStyle(e).overflowX) && e.closest("[data-code-snippet]") === null)`;
 
 for (const viewport of [PHONE, DESKTOP]) {
 	const width = viewport.phone ? 400 : 1300;
@@ -269,7 +271,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 				assert.equal(upload!.lines[0], "uploading dist/app.js\nuploading dist/app.css");
 				assert.equal(upload!.error, "Command timed out after 30 seconds");
 				assert.equal(upload!.toggle, null, "two lines: nothing to open");
-				assert.equal(await page.browser.evaluate(NO_SIDEWAYS), true, "nothing scrolls sideways");
+				assert.equal(await page.browser.evaluate(NO_SIDEWAYS), true, "nothing scrolls sideways but code");
 				await page.browser.settled("[data-transcript-steps]");
 				await page.browser.screenshot(join(SHOTS, `coding-cards-command-${width}.png`));
 				await page.browser.click(`${step(0)} [data-tools-code] > button[aria-expanded]`);
@@ -303,7 +305,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 			}
 		});
 
-		it("one line too long for the closed block opens with Show all", async () => {
+		it("one long line stays whole, scrolling sideways in its block: nothing to open", async () => {
 			const { w } = await areaWorld(viewport);
 			try {
 				const { page } = w;
@@ -311,15 +313,22 @@ for (const viewport of [PHONE, DESKTOP]) {
 				await write(w, [{ tool: "bash", args: { command: "cat bundle.min.js" }, result: line }], "Printed.");
 				await showSteps(page, 1);
 				await openStep(page, 0);
-				assert.equal((await shown(page, 0)).toggle, "Show all", "no count for one line");
-				assert.ok(
-					(
-						await page.browser.evaluate<string>(
-							`document.querySelector('${step(0)} [data-tools-code-lines]').textContent`,
-						)
-					).length < line.length,
-					"closed, it draws no more than it shows",
+				assert.equal((await shown(page, 0)).toggle, null, "one line: nothing to open");
+				assert.equal(
+					await page.browser.evaluate<string>(
+						`document.querySelector('${step(0)} [data-tools-code-lines]').textContent`,
+					),
+					line,
+					"the line whole",
 				);
+				assert.equal(
+					await page.browser.evaluate(
+						`[...document.querySelectorAll('${step(0)} [data-code-snippet] *')].some((e) => e.scrollWidth > e.clientWidth + 1 && !["visible", "hidden", "clip"].includes(getComputedStyle(e).overflowX))`,
+					),
+					true,
+					"it scrolls sideways in its block",
+				);
+				assert.equal(await page.browser.evaluate(NO_SIDEWAYS), true, "nothing else scrolls sideways");
 				noErrors(w);
 			} finally {
 				await w.close();
@@ -339,6 +348,16 @@ for (const viewport of [PHONE, DESKTOP]) {
 					`[...document.querySelectorAll('${step(0)} [data-diff]')].map((line) => line.dataset.diff)`,
 				);
 				assert.deepEqual(marked, ["same", "same", "same", "remove", "add", "same", "same"]);
+				// Every line's fill as wide as the widest line, also where the code scrolls sideways (a phone).
+				assert.equal(
+					await page.browser.evaluate(`(() => {
+						const lines = document.querySelector('${step(0)} [data-tools-code-lines]');
+						return [...lines.querySelectorAll("[data-diff]")].every((line) => line.offsetWidth === lines.offsetWidth)
+							&& lines.scrollWidth <= lines.offsetWidth;
+					})()`),
+					true,
+					"a diff's fills span its widest line",
+				);
 				assert.equal(edit!.lines[0], EDIT_DIFF);
 				assert.deepEqual(written!.labels, ["Content"]);
 				assert.match(written!.lines[0] ?? "", /^\/\/ The webshop's design tokens\./);
@@ -348,6 +367,14 @@ for (const viewport of [PHONE, DESKTOP]) {
 					),
 					false,
 				);
+				// Colored in the files' languages: JavaScript's `import` in the diff, TypeScript's `export` in the content.
+				for (const [index, word] of [
+					[0, "import"],
+					[1, "export"],
+				] as const)
+					await page.browser.wait(
+						`[...document.querySelectorAll('${step(index)} [data-tools-code-lines] span[style]')].some((span) => span.textContent === "${word}" && span.style.color.includes("keyword"))`,
+					);
 				await page.browser.settled("[data-transcript-steps]");
 				await page.browser.screenshot(join(SHOTS, `coding-cards-changes-${width}.png`));
 				noErrors(w);

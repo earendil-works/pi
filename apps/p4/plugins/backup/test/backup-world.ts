@@ -113,18 +113,23 @@ export async function asOwner<T>(
 	);
 }
 
-/** The sessions in state `state` as `principal` (the owner by default) reads them through `BackupsList`, in order. */
+/**
+ * The sessions in state `state` at the chosen target (none while none is chosen) as `principal` (the owner by default)
+ * reads them through `BackupsList`, in order.
+ */
 export async function listed(
 	world: BackupWorld,
 	state: StateKind,
 	principal: P4Principal = world.owner,
 ): Promise<SessionId[]> {
 	const backup = backupOf(await oneOf(world.t, BackupKind.name));
+	const chosen = await targetOf(world);
+	if (chosen === null) return [];
 	return world.t.root(
 		async (ctx) => {
 			const list = await ctx.get(
 				BackupsList,
-				{ workspace: world.pi, backup, screen: "test", state },
+				{ workspace: world.pi, backup, screen: "test", target: chosen.target, state },
 				{ readyTimeout: 500 },
 			);
 			// A `listOf` member has rows while followed (ERNDL-1242): read as a page showing it does.

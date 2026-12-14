@@ -1,7 +1,8 @@
 // The owner's restore card (`restore-card.tsx`, `RestoreCard`) on page stand-ins: two backups found under one machine's
 // name are told apart by when each last backed up and its sessions, in the order `backupsIn` gives (newest first), no
 // device id shown; one of today or yesterday says so with the time of day; a backup the target kept no time for says
-// so. The browser twin (`restore-card.test.ts`) shows the card on a fresh Pi's home, at both widths.
+// so; the backup thing's hold failing says why on the card instead of drawing nothing. The browser twin
+// (`restore-card.test.ts`) shows the card on a fresh Pi's home, at both widths.
 
 import assert from "node:assert/strict";
 import { it, type TestContext } from "node:test";
@@ -112,4 +113,32 @@ it("says a backup's last time is not known where the target kept none", async (t
 		buttons.map((button) => button.textContent),
 		["A Pi · last backup not known · 2 sessions"],
 	);
+});
+
+it("says why when the backup thing's hold fails, instead of drawing no card", async (t) => {
+	// Page audit round 2: a failed hold was drawn as no card, so the owner never learned a restore was offered.
+	const page = await pageStandIns(
+		{
+			// `ErrorLine`, the things plugin's.
+			builtIns: ["things"],
+			as: { person: ids.person("anna"), name: "Anna", owner: true },
+			tree: {
+				workspace: ids.workspace("pi"),
+				kind: ids.kind("pi.things.pi"),
+				name: "Pi",
+				things: [
+					{ thing: ids.thing("backup", BackupKind), kind: BackupKind.name, name: "Backup", ticks: ["manage"] },
+				],
+			},
+			serve: [
+				standIn(BackupKind, () => {
+					throw new Error("test: the backup is broken");
+				}),
+			],
+		},
+		context,
+	);
+	t.after(() => page.close(context));
+	page.render(<RestoreCard />);
+	await waitFor(() => assert.ok(document.querySelector("[data-backup-restore] [data-error-line]") !== null));
 });

@@ -324,7 +324,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a model requirement asks for the model, not only its provider",
 		file: `${P}/list-offers.ts`,
-		find: "const offered = rows.value.some((info) => info.model === model.model);",
+		find: "const offered = rows.value.rows.some((info) => info.model === model.model);",
 		replace: "const offered = true;",
 		tests: ["test/things/requires.test.ts"],
 	},
@@ -336,11 +336,25 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${P}/test/credential-sign-ins.test.ts`],
 	},
 	{
-		rule: "the page keeps only the current references' rows",
+		rule: "a model unchanged keeps its listed object: a change renders only its own row",
+		file: `${P}/model-picker.tsx`,
+		find: "listed: listedProviders(models, listing.listed)",
+		replace: "listed: listedProviders(models)",
+		tests: [`${P}/test/model-picker.test.tsx`],
+	},
+	{
+		rule: "a provider joining is left out while its hold loads: the rows shown stay, an open list stays open",
 		file: `${P}/contract.web.ts`,
-		find: "return new Map([...before].filter(([ref]) => current.has(ref)));",
-		replace: "return before;",
-		tests: [`${P}/test/contract.web.test.ts`],
+		find: "const shown = (complete && settled) || answered === of;",
+		replace: "const shown = complete && settled;",
+		tests: [`${P}/test/contract.web.test.tsx`, `${P}/test/model-picker.test.tsx`],
+	},
+	{
+		rule: "a session's model rows are named as its list names them",
+		file: `${P}/contract.web.ts`,
+		find: "name: names[provider] ?? providerName,",
+		replace: "name: providerName,",
+		tests: [`${P}/test/contract.web.test.tsx`],
 	},
 	{
 		rule: "the search folds as names are",

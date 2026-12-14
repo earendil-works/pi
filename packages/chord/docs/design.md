@@ -275,6 +275,7 @@ host). The workers component (§23) does this.
 | `revoke(r, context)` | revocation (section 4; slice 4b) |
 | `root(fn, context, { principal? })` | a call scope for code outside objects (a Durable hook, a CLI, an HTTP request): `fn` gets a handler's `ctx`, sealed when `fn` settles, `context` aborts or the host closes (slice 8 D3, section 8); an omitted `principal` acts as the host, an explicit `undefined` runs anonymous (slice 10) |
 | `registry(R, context, { readyTimeout? })` | registry `R`'s composed value for code outside objects once it is usable; while it has none it waits up to its `readyTimeout`, then rejects with the last error (slice 8, 7a, section 17); before `load` it rejects `not_ready` at once |
+| `usableRegistry(R)` | the same value synchronously, when it is usable now (what `registry` would resolve with at this moment: one predicate, a composition or a failure with a last good one), else `undefined`: before the publication (also before `load`), without a provider, before a first good `compose`, a version not served here, from `close` on. It waits for nothing, so a component's first render or a terminal's first draw has the value (`useRegistry`, `TuiScope.registry`, §23; ERNDL-1744) |
 
 **Options of `createHost`:** `address`, `principal`, `principalKey` (section 4; the same function on every host),
 `telemetry` (section 29), `onError`, `closeTimeout`, `readyTimeout`, `heartbeat: { ping?, close? }`, `callWindow` (the
@@ -1409,7 +1410,8 @@ location are dropped.
   means a value this reference received while live. Joining an object that is not live (loading, failed), it has
   seen no member; joining a live one, it has not seen the members failed or missing from the binding. Until a
   value arrives for such a member after the join (read or not, while its watches exist or not), the member shows no
-  last value (a watch on it rejects with its error, as on a fresh failed snapshot; holding and vanishing keep none);
+  last value (reads throw its error and a watch on it waits for that value, as on a fresh failed snapshot, section 11
+  "A source with nothing to start a watch at"; holding and vanishing keep none);
   from then on its own last-value rules apply, across later failures, rebinds and a private retry.
 - **References across a reload** (slice 7b §6): a reference is never ended by a code change. Its object restarted: it
   follows the old instance while that serves its version, then the new instance (above; a hold over a link gets a fresh `bound`, §22). Its version no longer accepted, or a member of it refused (`contract_mismatch`): it leaves the object and waits
@@ -1443,7 +1445,9 @@ location are dropped.
   end take last values of the members followed then; one with no value yet keeps nothing). It does not count for
   hydration, unless the hold declared it (`follow`, below): `host.get` resolves without it. `watch` on it follows it and
   resolves once its value arrived (`openWhenValued`: one run of the reads behind it on this host, one round trip over a
-  link), or rejects with its first failure, never letting go of it in between. Getting or losing its value by its
+  link), never letting go of it in between; a failure before that value is waited through (the member retries or heals
+  while followed), and the watch rejects only when the reference ends or its context aborts (ERNDL-1797, section 11 "A
+  source with nothing to start a watch at"). Getting or losing its value by its
   followers alone marks the derives over it (in a batch of their own). On this host the reference's follow is the
   provider member's follow (a derive's sources, a reader resumed), and its object counts it (section 11, "Object-level
   demand"). Over a link the consumer's `RemoteObject` counts, per followed member, the references following it; the set
@@ -1487,6 +1491,9 @@ location are dropped.
   `FollowedName<C>` types them where the contract is known, and a name that is no followed member throws
   `invalid/member`; an ended reference throws its end (it follows nothing any more). A page's held objects take one for
   the names a later holder adds to a reference held with a smaller set.
+- **Which members are followed** (ERNDL-1744): `followedNames(contract)` answers the followed state members of a
+  contract's current version (`listOf`, `whileFollowed`), as `memberNames` answers its members: for code that names
+  the members it reads and follows the followed ones among them (a page's hold, whose `read` names plain members too).
 - **Remote references of one host share a hold** (decision "References share one wire hold", owner, 2026-11-09 and
   2026-11-12): an eligible reference to a remote object this host holds for the same type, version, fingerprint,
   params, address (the one its placement computed) and caller (its principal's JSON as the wire carries it, and its
@@ -2887,8 +2894,9 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
 - **Availability is part of a source's state.** A source's start is a value, a failure (with its last good value) or
   `none`: no value because nothing follows it or it has not run yet (`valueless` asks for `none`, nothing is thrown to
   find out). Framed sources, derives and reference members keep what their watches have as none, a value or a failure
-  they were told: a first failure (none → failed) reaches every watch and subscriber waiting for a first outcome, a
-  failure after a value is told once, a failure after a failure is not; the next value is `[["r", value]]`. A derive
+  they were told: a first failure (none → failed) reaches every subscriber waiting for a first outcome (a watch waiting
+  to open wakes and goes on waiting: a failure with no last value is nothing to start at), a failure after a value is
+  told once, a failure after a failure is not; the next value is `[["r", value]]`. A derive
   over a source with no value is `none` itself (nothing reported); a reference member whose followed member gets or
   loses its value by its followers alone marks the derives over it.
 - **Readers pause.** A reader's source (a `self.liveQuery`, a `self.count`, a `self.list`, and in a version with
@@ -2931,11 +2939,45 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
   members tap the instance when it goes live, from the counter then (nothing emitted before is replayed). Waiting for
   that outcome observes the member (as a dependent) and follows nothing, so a getter cancelled meanwhile leaves the
   member with no follower.
-- **A source with no value yet.** `watch` on a source whose start is `none` (a paused reader, a derive over one, a
-  reference's or replica's followed member) follows it until its first value or failure, then opens the watch at that
-  value (`openWhenValued`; a first failure rejects, as for a source that never had a value). A UI binding
-  (`useWatch`) keeps its watch while its component is mounted (D5). Reading `.value` follows nothing: it throws
-  `not_ready`.
+- **A source with nothing to start a watch at** (ERNDL-1797; decisions.md "A watch waits through a first failure").
+  Problem: a list whose first run failed made `watch` reject, and a UI binding took the rejection for "no more changes":
+  it never showed the list's recovery or any change after it, and, when it was the list's only follower, the list
+  paused and never retried. A rejection cannot tell a failure the source recovers from from an end, so the wait is
+  `watch`'s. `watch` on a source whose start is `none` (a paused reader, a derive over one, a reference's or replica's
+  followed member) or a failure with no last good value (a first run that failed, a member failed or not granted
+  before the reference saw a value) follows it until a watch can start: a value, or a failure after one, then opens
+  there (`openWhenValued`). A failure before that is waited through, as a reference's first values are
+  (`firstValues`): the source recovers on its own while followed (a derive recomputes, a list's source attaches again
+  after its backoff, a later binding brings the member back), and the waiting follow is what keeps it followed.
+  - **What wakes it:** each frame of the source (a value, a failure), its end, and `Subscriber.recheck`. A failure
+    after a failure sends no call, so when its subscribers were told a failure with no last value and the batch gave
+    it one (a value and a failure in one batch, a derive read mid-batch, a re-bind to a member failed after a value),
+    or a reference member's move made it ended (a re-bind onto an ended re-exposed reference), the source tells its
+    subscribers to check again, and only the waiting one acts. The source's frame marker says which kind of failure
+    its subscribers were told, so a repeated failure, with a last value or without, walks no subscriber. Nothing
+    polls: each pass waits for one of these; one waiting subscriber per pending watch is removed when it resolves,
+    rejects or aborts.
+  - **What rejects it:** the context's abort, or the source's end, with the end's error (`Source.ended`, which each
+    source that can end answers from its own state: its owner, reference or attempt gone). A reference's member
+    rejects with its reference's end (`released` for a release while a watch waited), never the member's own failure
+    a read keeps; one that forwards directly to an ended reference's member (a re-exposure, chains too) rejects with
+    that reference's end at once, while one with a kept value still opens at it (section 7). A derive over an ended
+    source is no end: it stays live on what it computes. A watch asked for inside a commit or a compute throws
+    `invalid/reentrant` before it waits. A `self.follow` source watched before it attached throws its `not_ready` at
+    once: a use before the attachment is an activation-order error, not a failure to wait through.
+  - **What a UI shows meanwhile:** a UI binding (`useWatch`, `watchStore`, `TuiScope.watch`) keeps its watch while its
+    component is mounted (D5) and shows the member once it heals. While it waits its snapshot is `undefined`: only a
+    read of the member shows its failure (it throws it); `ref.state` is the object's state, `live` in these cases. A
+    failure that arrives during the wait is not pushed to it, since a watch starts at a value (`WatchHandle.value` is
+    `T`). Reading `.value` follows nothing: it throws `not_ready` or the failure.
+  - **Native sources reject:** a `NativeWatchable`'s `watch` (a writable, a registry value) with a failure and no last
+    value (a registry whose first `compose` threw) rejects with the failure (the owner's decision). A native has no
+    followed member behind it that a watch's follow would make run, and a registry's readers wait for a usable value
+    through `host.registry` (as `useRegistry` does) before they watch.
+  - **The direct keyed opens reject too:** `ref.member.watch(key, ctx)` and `ref.member.at(key).watch(ctx)` open the
+    key's source at once (`openWatch`) and reject when it has nothing to start at, as document handles do. A key is
+    loaded before it is watched, but an older reader's key is read through a version mapping, which can fail with no
+    last value; the same key re-exposed as a member is a member and waits.
 - **Activation computes the derives** whose sources have values; one over a followed member nobody follows yet
   (`none`) computes once that member has a value.
 
@@ -2965,8 +3007,11 @@ type NativeWatchCall<T> = { kind: "value"; value: T } | { kind: "failed"; error:
   derive whose compute throws, a replica member a hold lists as failed, a member a new binding lacks, a registry whose
   `compose` throws, slice 8) gives its watches one `{ kind: "failed", error }` call and keeps them open; its next good
   value arrives as `[["r", value]]` (folded with the failure for a busy listener). A failed derive recomputes on every
-  later change of its sources and on a re-bind (self-healing). A watch ends only when nothing can come back: its owner
-  ended (`ended`), `stop()` or a cancelled context, a throwing listener (`listener_error`), `storage_failed`. `self.on`
+  later change of its sources and on a re-bind (self-healing). Nor does a recoverable failure reject a JSON source's
+  `watch`: one asked for before the source's first value waits for it (section 11, "A source with nothing to start a
+  watch at", which also says why natives and the direct keyed opens reject). A watch ends only when nothing can come
+  back: its owner ended (`ended`), `stop()` or a cancelled context, a throwing listener (`listener_error`),
+  `storage_failed`. `self.on`
   handlers are not called for failures: a routine waits for the next good value (the failure is reported where it
   happens: the derive's owner reports `derive_failed { object, member?, error }` once per failure episode, the first
   failure after a value or after creation, not for a derive failing only because a source failed). `ref.state` stays
@@ -3389,6 +3434,7 @@ host.serve(Http, {                                             // the defining p
 });
 self.contribute(Http, { routes: { … }, wraps: [ … ] });
 const router = self.registry(Http);           // a declared dependency; read router.value at use (await host.registry(Http, ctx) outside objects)
+host.usableRegistry(Http)?.value;             // outside objects, synchronously: the value if usable now, else undefined
 ```
 
 - Each contributor (a facet or an object) contributes **at most one value per registry**; the table is an immutable,
@@ -3438,7 +3484,8 @@ const router = self.registry(Http);           // a declared dependency; read rou
   (composed; mapped by `accepts[old].value` for an older reader), otherwise it shows `failed { waiting }` naming the
   registry (`not_served`: `unavailable/undeclared`; `version`: a reader newer than the provider or without a mapping,
   `contract_mismatch`; `compose`: a first `compose` or the mapping threw; `loading` before the publication), woken at
-  every change of whether the value is usable; `host.registry` waits the same way up to its `readyTimeout`;
+  every change of whether the value is usable; `host.registry` waits the same way up to its `readyTimeout`, and
+  `host.usableRegistry` answers synchronously by the same predicate (the value while usable, else `undefined`);
   contributions never fail a registry (a failed one is left out and reported); a throwing `compose` keeps the last
   good composition (above); `retryOn` retries on value calls only; `host.root(fn, context, { principal? })` seals its
   context at settle, abort and `host.close`.
@@ -4477,9 +4524,12 @@ without polling).
   route resolves again, §3 above). The last holder's release alone keeps the stop: the route refuses the link, and
   the worker is gone when `stop` resolves. A stop of an address nobody holds suspends nothing (`RouteHandle.suspend`
   says so), marks no starting child (one that dies before its link is a failure a rollout recovers) and stops, at
-  its turn, the worker the start makes. A running worker's lost link (killed
-  after a 5 s grace) is a stop its holders start a new worker after (`worker_link_lost`); a second within a minute of
-  the last recovery fails the address (`worker lost its link`; decision "A lost worker link is recovered from").
+  its turn, the worker the start makes. A running worker's lost link (closed by
+  this side, the worker killed after a 5 s grace; or by the worker itself, which then exits 0 unasked: decision "A
+  running worker's own close of its link is a lost link"; any exit 0 of a running worker nobody asked for counts so,
+  a handled `SIGTERM` too) is a stop its holders start a new worker after (`worker_link_lost`); a second within a
+  minute of the last recovery fails the address (`worker lost its link`), also when nobody held it in between
+  (decision "A lost worker link is recovered from").
 - **A worker's exit** (decision "A worker's exit is published after its link's work ended", 2026-11-15): when a
   worker process exits, its link is closed first (what it sent and was not handled yet is dropped; the calls it made
   are aborted, so a transaction under a call's `ctx` not yet at its commit is refused), then the commits those calls
@@ -4679,8 +4729,10 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   choice), the system preference chooses between them; a page writes the active theme as CSS variables on `:root`
   (`--<role>`, its `web` extras), a terminal looks a role up (`terminalColor`: true colour or the nearest of 256).
   Plugins scope their CSS with CSS modules.
-- `chord/react`: `HostProvider`, `useHold`, `useWatch`, `useRegistry(R)` (`R` may be `undefined`: no value; a value read
-  for another registry or host is never shown after `R` or the host changes), `useRefState`,
+- `chord/react`: `HostProvider`, `useHold`, `useWatch`, `useRegistry(R)` (`R` may be `undefined`: no value; a value
+  usable when the component renders is there in its first render, read with `host.usableRegistry`, one commit;
+  otherwise it comes once usable, through `host.registry`; a value read for another registry or host is never shown
+  after `R` or the host changes), `useRefState`,
   `useEvents(member, listener)` (an event member subscribed while mounted, below "Channels"), and
   `usePageState(key, initial)`: `useState`'s pair kept by the page's host under a key, so a component remounted by a
   plugin reload (a new function) keeps it (§21, "UI on client hosts"). `useWatch` of an ended or denied reference's
@@ -4695,7 +4747,8 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   entry on `chord/tui`) in a sandbox (decision "The terminal's sandbox is a child process": a child process on pipes
   with an empty environment, `--permission` granting nothing and no SQLite; the builtin allowlist and a frozen
   substitute `process` inside; a bridge terminal; the trusted launcher outside, confirming copy, open and attach on its
-  own prompt); a component scope (`hold`, `watch`, `registry`, `on` (an event member's listener), released on dispose,
+  own prompt); a component scope (`hold`, `watch`, `registry` (a reader: a value usable now is read at once, so the
+  first draw has it), `on` (an event member's listener), released on dispose,
   one `changed` callback for the
   app's redraw; `pageState(key, initial)`, the host's page state shared with `usePageState`; `optimistic(read, reduce?)`,
   a reader showing optimistic actions while their calls are pending, with `add` and `pending`, React's `useOptimistic`,

@@ -1,9 +1,9 @@
 // What a Settings face shows by its kind and its host (`thing-settings.tsx`, `workspace-settings.tsx`,
 // `settings-up.tsx`; target §18 `Settings`, §20 "A place's Settings") in a browser, on the real store, for the owner:
 // a notebook (a view of its own) shows Share, Move and Delete but no Opens with (one view); a card (two views) offers
-// Opens with; a tag (no view) shows no Share; a host offering only Opens with and Inherit things (the coding app's
-// `manage`) leaves out a thing's Move and Delete with their heading, and a place's Move, Archive and Delete; Inherit
-// things sits between Here and the From groups; the way up: a thing's face to its place's Settings, a place's to its
+// Opens with; a tag (no view) shows no Share; a host offering only Opens with and Inherit things leaves out a thing's
+// Move and Delete (its Manage Rename alone), and a place's Move, Archive and Delete; Inherit
+// things follows the list; the way up: a thing's face to its place's Settings, a place's to its
 // parent's ("Global Settings"), none at Pi. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -33,33 +33,35 @@ describe("a Settings face by its kind and its host", { skip: BROWSER_SKIP }, () 
 			await w.probe("settings-thing", { t: tag });
 			await w.shows("[data-things-thing-settings]:not([data-drawing]) [data-things-delete]");
 			assert.ok(await w.gone("[data-things-share]"), "no view: configuration, shared through its place");
-			// Hosted by an app with its own Move and Delete: no Manage at all for a notebook (one view).
+			// Hosted by an app with its own Move and Delete: Manage holds Rename alone for a notebook (one view).
 			await w.probe("settings-thing-hosted", { t: plan });
 			await w.shows("[data-things-thing-settings]:not([data-drawing]) [data-things-share]");
-			for (const absent of ["[data-things-manage]", "[data-things-move-open]", "[data-things-delete]"])
+			await w.shows("[data-things-manage] [data-things-rename-start]");
+			for (const absent of ["[data-things-opens-with]", "[data-things-move-open]", "[data-things-delete]"])
 				assert.ok(await w.gone(absent), absent);
-			assert.doesNotMatch(await w.page.browser.text(FACE), /Manage/, "no heading over nothing");
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
 		}
 	});
 
-	it("a place's face hosted: Inherit things between Here and From, no Move, Archive or Delete", async () => {
+	it("a place's face hosted: Inherit things after New here, no Move, Archive or Delete", async () => {
 		const w = await pageWorld({ as: "owner", plugins: [THINGS_PROBE] });
 		try {
-			await w.thing("Pi notes", { kind: NotesKind.name, workspace: w.pi });
+			const notes = await w.thing("Pi notes", { kind: NotesKind.name, workspace: w.pi });
 			await w.probe("settings-hosted");
-			await w.shows(`${FACE} [data-things-from="${w.pi}"] [data-things-row]`);
-			await w.shows(`${FACE} [data-things-inherit] [data-things-shows-things]`);
-			const order = await w.page.browser.evaluate<boolean>(
-				`(() => {
-					const [here, inherit, from] = ["[data-things-here]", "[data-things-inherit]", "[data-things-from]"].map((s) => document.querySelector(s));
-					return Boolean(here.compareDocumentPosition(inherit) & Node.DOCUMENT_POSITION_FOLLOWING) &&
-						Boolean(inherit.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING);
-				})()`,
-			);
-			assert.equal(order, true, "Here, then Inherit things, then From Global");
+			const row = `[data-things-row="${notes}"]`;
+			const toggle = "[data-things-shows-things]";
+			await w.shows(`${FACE} [data-things-list] ${row} [data-things-from="${w.pi}"]`);
+			await w.shows(`${FACE} [data-things-inherit] ${toggle}`);
+			assert.match(await w.page.browser.text(FACE), /Things[\s\S]*Pi notes[\s\S]*New here\s*Inherit things/);
+			assert.equal(await w.page.browser.text("[data-things-inherit]"), "Inherit things");
+			await press(w, toggle);
+			await w.page.browser.wait(`document.querySelector('${row}') === null`);
+			assert.match(await w.page.browser.text("[data-things-inherit]"), /Off: nothing from Global/);
+			await press(w, toggle);
+			await w.shows(row);
+			assert.equal(await w.page.browser.text("[data-things-inherit]"), "Inherit things");
 			await w.shows(`${FACE} [data-things-manage] [data-things-opens-with]`);
 			for (const absent of ["[data-things-move-open]", "[data-things-archive]", "[data-things-delete-place]"])
 				assert.ok(await w.gone(absent), absent);
@@ -81,7 +83,8 @@ describe("a Settings face by its kind and its host", { skip: BROWSER_SKIP }, () 
 			await w.shows(up);
 			assert.equal(await w.page.browser.text(up), "Team Settings");
 			await press(w, up);
-			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/settings"`);
+			// A link to Team's Settings by its arrival address (the probe page draws no page host to resolve it).
+			await w.page.browser.wait(`location.pathname === "/at/w/${w.team}/settings"`);
 			await w.probe("settings");
 			const top = `[data-things-settings-up="${w.pi}"]`;
 			await w.shows(top);

@@ -154,6 +154,61 @@ describe("a link in a step", () => {
 	});
 });
 
+// Page audit round 2 (M6): the links were resolved only after the best were taken, so a link to a folder that ranks
+// first among equals once resolved was cut.
+describe("a link among equals", () => {
+	it("is resolved before the best are taken: a link to a folder goes before the files it ties", async () => {
+		for (let n = 1; n <= COMPLETE_MAX; n++) await writeFile(join(dir, `a${String(n).padStart(2, "0")}`), "");
+		await mkdir(join(dir, "target"));
+		const outside = await realpath(await mkdtemp(join(tmpdir(), "p4-files-complete-out-")));
+		try {
+			await symlink(outside, join(dir, "z"));
+			const found = await completeIn(host(new NodeExecutionEnv({ cwd: dir })), dir, "", context);
+			assert.equal(found.entries.length, COMPLETE_MAX);
+			assert.deepEqual(
+				found.entries.slice(0, 2),
+				[
+					{ name: "target", kind: "directory" },
+					{ name: "z", kind: "directory" },
+				],
+				"the folders first among equals, the linked one too",
+			);
+		} finally {
+			await rm(outside, { recursive: true, force: true });
+		}
+	});
+});
+
+// Page audit round 2 (M6): the deadline didn't cover opening the folder, so a machine slow to open it held the step.
+describe("a folder slow to open", () => {
+	it("is cut at the deadline, and a reader that opens later is closed", async () => {
+		let closed = false;
+		let open: () => void = () => {};
+		const slow = Object.assign(Object.create(new NodeExecutionEnv({ cwd: dir })) as ExecutionEnv, {
+			openDirReader: () =>
+				new Promise((resolve) => {
+					open = () =>
+						resolve({
+							ok: true as const,
+							value: {
+								next: async () => ({ ok: true as const, value: { entries: [], done: true } }),
+								close: async () => {
+									closed = true;
+								},
+							},
+						});
+				}),
+		});
+		const started = Date.now();
+		const cut = await completeIn(host(slow), dir, "", context);
+		assert.ok(Date.now() - started < COMPLETE_MS + 1_000, "ended at the deadline");
+		assert.deepEqual(cut, { entries: [], partial: true });
+		open();
+		await new Promise((turn) => setTimeout(turn, 20));
+		assert.equal(closed, true, "the late reader closed");
+	});
+});
+
 // Opus and Astra, ERNDL-710 path completion review: entries the reader skips itself (FIFOs) weren't bounded.
 describe("entries the machine skips", () => {
 	it(

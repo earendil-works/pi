@@ -25,8 +25,8 @@ async function switchTo(page: OpenedPage, app: string): Promise<void> {
 	await page.browser.click(`[data-switcher-popup] [data-switcher-app="${app}"]`);
 }
 
-/** Opens the workspace `id` through the app's opening probe (`openTarget`, naming no choice). */
-async function openTarget(page: OpenedPage, id: string): Promise<void> {
+/** Opens the workspace `id` through the app's opening probe (`useLinks().open`, naming no destination). */
+async function openById(page: OpenedPage, id: string): Promise<void> {
 	await page.browser.evaluate(`document.querySelector('[data-open-id]').value = ${JSON.stringify(id)}`);
 	await page.browser.click("[data-open-target]");
 }
@@ -57,12 +57,12 @@ describe("the switcher's view of a place in another app", { skip: BROWSER_SKIP }
 					await drawn(page, GLOBAL, C);
 					assert.equal(await index(page), start + 1);
 					// O has no Opens with of its own (A's above it doesn't count): the move stays in the app picked.
-					await openTarget(page, O);
+					await openById(page, O);
 					await at(page, pathTo([pi, A, O], `?app=${GLOBAL}`));
 					await drawn(page, GLOBAL, O);
 					assert.equal(await index(page), start + 2);
 					// N opens with the nested app: the move goes there.
-					await openTarget(page, N);
+					await openById(page, N);
 					await at(page, pathTo([pi, A, N], `?app=${NESTED}`));
 					await drawn(page, NESTED, N);
 					assert.equal(await index(page), start + 3);

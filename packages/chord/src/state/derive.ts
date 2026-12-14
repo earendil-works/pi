@@ -41,6 +41,12 @@ const NO_VALUE: unique symbol = Symbol("no value");
 const TOLD: unique symbol = Symbol("told");
 
 /**
+ * What its watches had: a failure they were told with no last good value (nothing a watch could start at), as `TOLD`;
+ * a last value the batch gave it is a start a watch waiting to open is told of (ERNDL-1797).
+ */
+const TOLD_NO_LAST: unique symbol = Symbol("told, no last value");
+
+/**
  * A derive: `compute` over its sources' values, recomputed on read when dirty, so each compute runs at most once per
  * batch and after its sources. A commit only marks it; the batch recomputes it only when something watched depends on
  * it.
@@ -55,7 +61,7 @@ export class Derive extends Source implements Dependent {
 	 * The value this derive's watches have, kept from its first marking in a batch to that batch's frame; `undefined`:
 	 * not listed in the batch.
 	 */
-	#framed: JsonValue | typeof NO_VALUE | typeof TOLD | undefined;
+	#framed: JsonValue | typeof NO_VALUE | typeof TOLD | typeof TOLD_NO_LAST | undefined;
 	/** Whether a source's document was retired in the current batch while this derive is watched (rule 21). */
 	#retired = false;
 	/** Reports a failure of its compute to its owner (`attach`); once per failure episode, which a value ends. */
@@ -75,6 +81,11 @@ export class Derive extends Source implements Dependent {
 		if (state.kind === "value") return state.value;
 		if (state.kind === "dirty") return this.#recompute();
 		throw state.error;
+	}
+
+	/** Whether its object ended (detached): reads throw the object's error, and its watches ended. */
+	override get ended(): boolean {
+		return this.#state.kind === "detached";
 	}
 
 	/**
@@ -162,7 +173,9 @@ export class Derive extends Source implements Dependent {
 		const state = this.#state;
 		if (state.kind === "dirty" || state.kind === "detached") return;
 		if (this.watched && this.#framed === undefined) {
-			this.#framed = state.kind === "value" ? state.value : state.kind === "failed" ? TOLD : NO_VALUE;
+			if (state.kind === "value") this.#framed = state.value;
+			else if (state.kind === "failed") this.#framed = this.#good === NO_VALUE ? TOLD_NO_LAST : TOLD;
+			else this.#framed = NO_VALUE;
 			this.batch.changed(this);
 		}
 		this.#state = DIRTY;
@@ -196,15 +209,23 @@ export class Derive extends Source implements Dependent {
 			after = this.value;
 		} catch (error) {
 			// A failure its watches were not told yet, also a first one of a derive that never had a value (its
-			// subscribers wait for its first outcome); none: nothing to tell.
-			if (before !== TOLD && this.#state.kind === "failed") this.failWatches(error, context);
+			// subscribers wait for its first outcome); none: nothing to tell. Told one with no last value, a last good
+			// value it gained in the batch (a value read mid-batch, then a failure) tells a watch waiting to open that it
+			// can (ERNDL-1797).
+			if (this.#state.kind !== "failed") return;
+			if (before === TOLD_NO_LAST) {
+				if (this.#good !== NO_VALUE) this.tellRecheck();
+			} else if (before !== TOLD) this.failWatches(error, context);
 			return;
 		}
 		this.#retired = false;
 		let ops: readonly Op[] = NO_OPS;
 		if (after !== before) {
 			this.batch.count("chord.derive.diffs");
-			ops = before === NO_VALUE || before === TOLD ? [["r", after]] : diffRevisions(before, after);
+			ops =
+				before === NO_VALUE || before === TOLD || before === TOLD_NO_LAST
+					? [["r", after]]
+					: diffRevisions(before, after);
 		}
 		if (ops.length > 0 || retired) this.publish(after, ops, retired, context);
 	}

@@ -174,6 +174,7 @@ const POWERSHELL_ARGS = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "B
 /**
  * Runs a PowerShell command, like `bash` but through PowerShell instead of the environment's shell: `pwsh` (PowerShell
  * 7), else Windows PowerShell, started directly with the command as an argument, so no other shell parses it.
+ * PowerShell 7 telemetry is off unless `prepare` set `POWERSHELL_TELEMETRY_OPTOUT`.
  */
 export function createPowerShellTool(options?: PowerShellToolOptions): ToolRegistration<typeof powershellSchema> {
 	const programs = options?.programs ?? ["pwsh", "powershell"];
@@ -188,7 +189,9 @@ export function createPowerShellTool(options?: PowerShellToolOptions): ToolRegis
 			const execution = await prepareExecution(args.command, options, api, context);
 			const script = `${UTF8_OUTPUT}\n${execution.command}`;
 			const commands = programs.map((program) => [program, ...POWERSHELL_ARGS, script]);
-			return runCommand(commands, execution, args.timeout, api, context);
+			// pwsh spends ~25 ms of every start on telemetry, and this starts one per command.
+			const env = { POWERSHELL_TELEMETRY_OPTOUT: "1", ...execution.env };
+			return runCommand(commands, { ...execution, env }, args.timeout, api, context);
 		},
 	});
 }

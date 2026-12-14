@@ -18,10 +18,12 @@ import {
 	type ArchivedRow,
 	allow,
 	CallerKey,
+	type Context,
 	constant,
 	deny,
 	type FacetHost,
 	type FollowAttachment,
+	type FollowObserver,
 	GroupId,
 	type JsonValue,
 	KindName,
@@ -46,7 +48,7 @@ import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import type { ArchivedSource } from "./archived-lists.ts";
 import { callerOfKey, callerOfPrincipal } from "./callers.ts";
-import { AccessHandles, attachToWorld, Gives, OnPath, ThingsStore } from "./contract.server.ts";
+import { type AccessHandle, AccessHandles, attachToWorld, Gives, OnPath, ThingsStore } from "./contract.server.ts";
 import type { ComputedSource } from "./list-rows.ts";
 import {
 	AgentsPicker,
@@ -71,6 +73,7 @@ import { messages } from "./messages.ts";
 import { admitOwner } from "./owner-access.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker } from "./presence-paths.ts";
+import { idsOfText, TARGET_NAMES_CHUNK, TargetNames, TargetThingOrder, TargetWorkspaceOrder } from "./target-names.ts";
 import { PlacedAnswer, ThingPlace } from "./thing-place.ts";
 
 /** How many rows a paged list's first page and each `more` take (target §14: a page of 50). */
@@ -137,7 +140,8 @@ const PiGroupRows = thingsPlugin.local("pi-group-rows", {
 
 /** Every person in the Pi, for one owner (`AllPeople`). */
 const PiPersonRows = thingsPlugin.local("pi-person-rows", {
-	version: 1,
+	// 2: a row's `machineOwner`.
+	version: 2,
 	params: { callerKey: CallerKey },
 	members: { rows: PiPersonRowOrder },
 });
@@ -149,10 +153,18 @@ const RolePlaceRows = thingsPlugin.local("role-place-rows", {
 	members: { rows: RolePlaceRowOrder },
 });
 
+/** The workspaces and things of one `TargetNames` chunk one caller may hold, by id (`TargetNames`). */
+const TargetNameRows = thingsPlugin.local("target-name-rows", {
+	version: 1,
+	params: { callerKey: CallerKey, workspaces: str(), things: str() },
+	members: { workspaces: TargetWorkspaceOrder, things: TargetThingOrder },
+});
+
 /** Serves the computed lists' sources and list objects, and `Locate`, on `host`. */
 export function serveLists(host: FacetHost<P4Principal>): void {
 	serveLocate(host);
 	servePlace(host);
+	serveTargetNames(host);
 	serveArchived(host);
 	serveRolePlaces(host);
 	host.serve(ThingRows, ({ workspace, callerKey: caller, kind, from }, self) => ({
@@ -198,6 +210,7 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 			return {
 				list: self.list("rows", self.get(PiPersonRows, { callerKey: callerKey(principal) }).rows).value,
 				removePerson: ({ person }, ctx) => store.removePerson({ person, caller }, ctx),
+				setOwner: ({ person, owner }, ctx) => store.setOwner({ person, owner, caller }, ctx),
 			};
 		},
 		{ admit: admitOwner },
@@ -391,6 +404,77 @@ function serveLocate(host: FacetHost<P4Principal>): void {
 		},
 	);
 }
+
+/**
+ * Serves `TargetNames` on `host` over its source object `TargetNameRows`: each side the World's view of its chunk's
+ * ids for the caller (`World.attachTargetNames`, `target-names-view.ts`), read whole; a side asking nothing attaches
+ * nothing. For a person or a session's agents; a chunk of more than `TARGET_NAMES_CHUNK` ids is refused.
+ */
+function serveTargetNames(host: FacetHost<P4Principal>): void {
+	host.serve(TargetNameRows, ({ callerKey: caller, workspaces, things }, self) => {
+		const handles = self.registry(AccessHandles);
+		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
+		self.retryOn(handles);
+		// The admission lets in persons and agents only.
+		const asker = callerOfKey(caller) as PathAsker;
+		// The ids the caller sent: each read by key, so an id of no workspace or thing has no row.
+		const workspaceIds = idsOfText(workspaces) as readonly WorkspaceId[];
+		const thingIds = idsOfText(things) as readonly ThingId[];
+		/** One side's rows: none attached for no ids, else the World's view through `attach`. */
+		const side = <T extends JsonValue>(
+			ids: readonly unknown[],
+			attach: (
+				handle: AccessHandle,
+				observer: FollowObserver<unknown>,
+				ctx: Context,
+			) => Promise<FollowAttachment<readonly T[]> | undefined>,
+		): OrderedRows<T> =>
+			self.ordered<T>((observer, ctx) =>
+				ids.length === 0
+					? NO_ROWS
+					: attachToWorld(
+							handles,
+							// Told arrays are never changed (each change tells a new one).
+							async (handle) => (await attach(handle, observer, ctx)) as FollowAttachment<T[]> | undefined,
+							ctx,
+						),
+			);
+		return {
+			workspaces: side(workspaceIds, (handle, observer, ctx) =>
+				handle.targetWorkspaces({ asker, ids: workspaceIds }, observer, ctx),
+			),
+			things: side(thingIds, (handle, observer, ctx) =>
+				handle.targetThings({ asker, ids: thingIds }, observer, ctx),
+			),
+		};
+	});
+	host.serve(
+		TargetNames,
+		({ workspaces, things }, principal, _admitted, self) => {
+			const source = self.get(TargetNameRows, { callerKey: callerKey(principal), workspaces, things });
+			return {
+				workspaces: self.list("workspaces", source.workspaces).value,
+				things: self.list("things", source.things).value,
+			};
+		},
+		{
+			admit: ({ workspaces, things }, principal) => {
+				if (principal.kind === "server") return constant(NOT_A_PARTY);
+				const chunk = (text: string) => idsOfText(text).length <= TARGET_NAMES_CHUNK;
+				return constant(chunk(workspaces) && chunk(things) ? PRESENT : TOO_MANY);
+			},
+		},
+	);
+}
+
+/** A side asking no id: no rows, nothing attached. */
+const NO_ROWS = Promise.resolve({ value: [], detach: () => {} });
+
+/** A `TargetNames` chunk of more ids than `TARGET_NAMES_CHUNK` (the page's hook never sends one). */
+const TOO_MANY: Admission<never> = deny(
+	`things: at most ${TARGET_NAMES_CHUNK} ids per chunk`,
+	messages.message("targetNamesTooMany"),
+);
 
 /** Where one thing lives for one caller (`ThingPlace`): the World's keyed answer, followed. */
 const Placed = thingsPlugin.local("placed", {

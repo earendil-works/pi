@@ -1,5 +1,5 @@
 // Apps (target §20, §21): an app draws the whole main area under the chrome for a path and a focus, its own way.
-// `appView(self, { app, title, Icon, View, route?, settings?, listed?, frame? })` registers one; every app is global:
+// `appView(self, { id, title, icon, component, route?, settingsPiece?, listed?, frame? })` registers one; every app is global:
 // it draws wherever the address names it (`?app=`) or a place on the path opens with it (its Opens with, holding
 // below), and at home as the install's default or the first app (`app-order.ts`); the page
 // host hands it `AppProps` (`page-view.tsx`). An app shows what it handles and says so for anything else
@@ -44,18 +44,17 @@ export type AppProps<R = undefined> = {
  * wherever the address or an Opens with already set names it, and is never home's first app).
  */
 export type AppView<R = undefined> = {
-	readonly app: ViewId;
+	readonly id: ViewId;
 	readonly title: MessageData;
-	readonly Icon: ComponentType;
-	readonly View: ComponentType<AppProps<R>>;
+	readonly icon: ComponentType;
+	readonly component: ComponentType<AppProps<R>>;
 	readonly route?: RouteShape<R>;
 	/**
 	 * The value of its piece that shows the focus's Settings face (a place's or a thing's) in the app. With it, a
-	 * Settings face opened while the app draws the page (`openTarget(target, { kind: "settings" })`) shows there, and a
-	 * `/settings` address of a target whose path picks the app is replaced by it in place; without it, the base's
-	 * Settings face shows with no app.
+	 * Settings face a link or a move made in the app asks (`useLinks()`'s `{ kind: "settings" }`) shows there; without
+	 * it, the base's Settings face shows with no app (as `/settings` always does).
 	 */
-	readonly settings?: R;
+	readonly settingsPiece?: R;
 	readonly listed?: boolean;
 	/**
 	 * How the page's frame (the title bar with the app switcher and the account) goes with the app: `"own"`, the app
@@ -69,13 +68,13 @@ export type AppView<R = undefined> = {
 
 /** An app as the page keeps it: its piece's type erased. */
 export type RegisteredApp = {
-	readonly app: ViewId;
+	readonly id: ViewId;
 	readonly title: MessageData;
-	readonly Icon: ComponentType;
-	readonly View: ComponentType<AppProps<unknown>>;
+	readonly icon: ComponentType;
+	readonly component: ComponentType<AppProps<unknown>>;
 	readonly route: RouteShape<unknown> | undefined;
-	/** Its piece showing the focus's Settings face (`AppView.settings` formatted), if it has one. */
-	readonly settings: readonly string[] | undefined;
+	/** Its piece showing the focus's Settings face (`AppView.settingsPiece` formatted), if it has one. */
+	readonly settingsPiece: readonly string[] | undefined;
 	readonly listed: boolean;
 	readonly frame: "own" | "app" | undefined;
 };
@@ -97,13 +96,13 @@ export const Apps = thingsPlugin.registry<readonly RegisteredApp[], RegisteredAp
 export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 	collect(self, Apps, [
 		{
-			app: app.app,
+			id: app.id,
 			title: app.title,
-			Icon: app.Icon,
+			icon: app.icon,
 			// The host parses the piece with this entry's own shape, so the app only ever gets values of `R`.
-			View: drawnBy(app.View as unknown as ComponentType<AppProps<unknown>>),
+			component: drawnBy(app.component as unknown as ComponentType<AppProps<unknown>>),
 			route: app.route as RouteShape<unknown> | undefined,
-			settings: app.settings === undefined ? undefined : app.route?.format(app.settings),
+			settingsPiece: app.settingsPiece === undefined ? undefined : app.route?.format(app.settingsPiece),
 			listed: app.listed ?? true,
 			frame: app.frame,
 		},
@@ -127,7 +126,7 @@ function drawnBy(View: ComponentType<AppProps<unknown>>): ComponentType<AppProps
 export function serveApps(host: FacetHost<P4Principal>): void {
 	host.serve(Apps, {
 		compose: (table, { report }) => {
-			const byId = collectedByKey(table, (entry) => entry.app, report);
+			const byId = collectedByKey(table, (entry) => entry.id, report);
 			return { byId, first: [...byId.values()].find(({ value }) => value.listed)?.value };
 		},
 	});

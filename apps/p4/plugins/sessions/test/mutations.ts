@@ -118,10 +118,31 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/worker.test.ts`],
 	},
 	{
+		rule: "a change before the reporter's attachment answered wins over the attachment's older view",
+		file: `${S}/reporter.ts`,
+		find: "if (!advanced) this.#record(seen, watched.value);",
+		replace: "this.#record(seen, watched.value);",
+		tests: [`${S}/test/reporter.test.ts`],
+	},
+	{
+		rule: "the reporter's pass runs after an observer's advance returned, never inside it",
+		file: `${S}/reporter.ts`,
+		find: "queueMicrotask(() => void this.#send());",
+		replace: "void this.#send();",
+		tests: [`${S}/test/reporter.test.ts`],
+	},
+	{
+		rule: "a conversation is reported once observed, never with a stand-in state",
+		file: `${S}/reporter.ts`,
+		find: "\t\t\tobserved: false,",
+		replace: "\t\t\tobserved: true,",
+		tests: [`${S}/test/reporter.test.ts`],
+	},
+	{
 		rule: "a report whose answer didn't arrive makes the next one whole",
 		file: `${S}/reporter.ts`,
-		find: "this.#whole = true;\n\t\t\t\t\treturn;",
-		replace: "return;",
+		find: "this.#whole = true;\n\t\t\t\t\tcontinue;",
+		replace: "continue;",
 		tests: [`${S}/test/worker.test.ts`],
 	},
 	{
@@ -334,8 +355,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the reporter reads nothing of a harness closing at the session's end",
 		file: `${S}/reporter.ts`,
-		find: "if (now === undefined || now.harness.closing) return;",
-		replace: "if (now === undefined) return;",
+		find: "if (harness === undefined || harness.closing) return;",
+		replace: "if (harness === undefined) return;",
 		tests: [`${S}/test/worker.test.ts`],
 	},
 	{
@@ -556,8 +577,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the first-login ask shows only while no model reaches a new session",
 		file: `${S}/first-login.tsx`,
-		find: "const reached = providers !== undefined && providers.length > 0;",
-		replace: "const reached = providers !== undefined && providers.length >= 0;",
+		find: "const reached = models !== undefined && models.providers.length > 0;",
+		replace: "const reached = models !== undefined && models.providers.length >= 0;",
 		tests: ["plugins/coding/test/coding-app.test.ts"],
 	},
 	{
@@ -570,8 +591,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "DefaultsMake keeps its first start from the nearest defaults while new nearest ones come",
 		file: `${S}/defaults-form.tsx`,
-		find: "return start === undefined ? null : <MakeForm {...props} value={start} />;",
-		replace: "return known ? <MakeForm {...props} value={defaults ?? NEW_DEFAULTS} /> : null;",
+		find: "if (start !== undefined) return <MakeForm {...props} value={start} />;",
+		replace:
+			'if (nearest.kind === "ready") return <MakeForm {...props} value={nearest.defaults ?? FIRST_DEFAULTS} />;',
 		tests: ["plugins/things/test/make-sheet.test.ts"],
 	},
 	{
@@ -614,9 +636,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: the Defaults Settings form saves only the fields changed, merged in the store's commit",
 		file: `${S}/defaults-form.tsx`,
-		find: "(changed) => action.run((ctx) => edit.setFields(changed, ctx))",
+		find: "(changed) => void action.run((ctx) => edit.setFields(changed, ctx))",
 		// The whole value as the page saw it, as a whole-value setter would write it.
-		replace: "(changed) => action.run((ctx) => edit.setFields({ ...value, ...changed }, ctx))",
+		replace: "(changed) => void action.run((ctx) => edit.setFields({ ...held.data.defaults, ...changed }, ctx))",
 		tests: [`${S}/test/web.test.ts`],
 	},
 	{
@@ -654,10 +676,17 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an older use arriving late evicts no newer recent folder",
 		file: `${S}/store.ts`,
-		find: "if (at <= oldest.usedAt) return;",
+		find: "if (at < oldest.usedAt || (at === oldest.usedAt && folder <= oldest.folder)) return;",
 		replace: "",
 		tests: STORE,
 		fails: "an older make arriving late evicts nothing",
+	},
+	{
+		rule: "a use in the oldest kept one's millisecond, ranked above it, is kept in its place",
+		file: `${S}/store.ts`,
+		find: "(at === oldest.usedAt && folder <= oldest.folder)",
+		replace: "at === oldest.usedAt",
+		tests: STORE,
 	},
 	{
 		rule: "the agent kind serves a holder of version 1 through accepts",
@@ -863,8 +892,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: the folder picker's words read the machine's home from Files",
 		file: `${S}/location-words.tsx`,
-		find: "return known !== undefined && known.of === files ? known.home : null;",
-		replace: "return null;",
+		find: 'return known === undefined ? ASKING : { kind: "known", home: known };',
+		replace: "return ASKING;",
 		tests: ["plugins/sessions/test/location-picker.test.ts"],
 		fails: "Home with the home's full path",
 	},

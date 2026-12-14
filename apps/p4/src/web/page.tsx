@@ -22,6 +22,7 @@ import type { ConnectionState, P4Principal } from "@earendil-works/p4/v1";
 import { HostProvider, PageRoot, useRegistry } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 import * as ReactDomClient from "react-dom/client";
+import { CodeTokenizerContext } from "../api/v1/web/code-colors.ts";
 import { startPageHistory } from "../api/v1/web/route.ts";
 import {
 	forgetSignIn,
@@ -33,7 +34,7 @@ import {
 	TOKEN_PROTOCOL,
 } from "../app.ts";
 import { thingsPageFacet } from "../things/page-registries.ts";
-import { markdownEngines } from "./engines.ts";
+import { pageEngines } from "./engines.ts";
 import { type ConnectionFeed, pageFacet } from "./page-facet.ts";
 import { SignedOut } from "./signed-out.tsx";
 import { TooOld } from "./too-old.tsx";
@@ -55,18 +56,21 @@ const CONNECTION: ConnectionFeed = {
 const root = ReactDomClient.createRoot(document.getElementById("root")!);
 
 // One provider shares the engine instances and their loaded libraries across plugins.
-const ENGINES = markdownEngines();
+const ENGINES = pageEngines();
 
 /**
  * Renders `page` into the page's root. The page's CSP (`style-src 'self'`) blocks the inline `<style>` Base UI renders
  * to hide native scrollbars, so it renders none: Elanor's own CSS carries those rules for its parts (only Elanor's
  * scroll area and dropdown use them). One provider here covers every plugin: the Base UI parts on the page are the page
- * bundle's (Elanor's and the host packages), one instance with one context; so are Elanor's Markdown and its engines.
+ * bundle's (Elanor's and the host packages), one instance with one context; so are Elanor's Markdown and its engines,
+ * and the code colors sharing their Shiki (`useCodeColors`).
  */
 function show(page: ReactNode): void {
 	root.render(
 		<Elanor.CSPProvider disableStyleElements>
-			<ElanorMarkdown.MarkdownEnginesProvider engines={ENGINES}>{page}</ElanorMarkdown.MarkdownEnginesProvider>
+			<ElanorMarkdown.MarkdownEnginesProvider engines={ENGINES.markdown}>
+				<CodeTokenizerContext value={ENGINES.code}>{page}</CodeTokenizerContext>
+			</ElanorMarkdown.MarkdownEnginesProvider>
 		</Elanor.CSPProvider>,
 	);
 }

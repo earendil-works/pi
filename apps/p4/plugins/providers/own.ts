@@ -1,7 +1,7 @@
 // The providers plugin's own names, which its facets share: not its public API (its contract files), so no other plugin
 // imports them.
 
-import { arr, obj, Server, str, whileFollowed } from "@earendil-works/p4/v1";
+import { listOf, obj, Server, str } from "@earendil-works/p4/v1";
 import { type BUILT_IN_MODEL_PROVIDERS, ModelInfo, ProviderId } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
 
@@ -10,15 +10,17 @@ export type BuiltInModelProvider = (typeof BUILT_IN_MODEL_PROVIDERS)[number];
 
 /**
  * One model provider's models (`provider`: its thing's id), one object for every session and page that holds it: its
- * provider's name and, computed and sent only while watched, its account's models, as its `info` gives them. For the
- * server, sessions' workers and any signed-in person: nothing in it is secret or names a workspace or a thing.
+ * provider's name and, followed only while watched, its account's models as a list (read whole, by name; an unchanged
+ * model keeps its row), as its `info` gives them. For the server, sessions' workers and any signed-in person: nothing in
+ * it is secret or names a workspace or a thing.
  */
 export const ModelProviderModels = providersPlugin.remote("model-provider-models", {
-	version: 1,
+	// 2: `models` a list (it was one value, sent whole at each change).
+	version: 2,
 	params: { provider: ProviderId },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { providerName: str(), models: whileFollowed(arr(ModelInfo)) },
+	state: { providerName: str(), models: listOf(ModelInfo) },
 });
 
 /**

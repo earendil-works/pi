@@ -166,8 +166,9 @@ export type HostCallback = "now" | "settings" | "registry" | "env" | "models" | 
  *   or replaced by one that cannot take over its state: older than the task (`task_too_old`), or newer without a
  *   `migrate` (`migration_failed`).
  * - `task_error`: the task's own `runtime.report()`, or a failure in running it.
- * - `extension_error`: a hook, a section, a wrapper, or a tool's invalid structured output; with the task that ran it,
- *   or, outside a task, the conversation whose agent was resolved.
+ * - `extension_error`: a hook, a section, a wrapper, a tool's invalid structured output, or a nested call's subject a
+ *   tool's `subject()` failed to give; with the task that ran it, or, outside a task, the conversation whose agent was
+ *   resolved.
  * - `host_error`: a host callback threw; with the task that called it, if one did.
  * - `listener_error`: a commit, close, watch, view, or document listener threw.
  */

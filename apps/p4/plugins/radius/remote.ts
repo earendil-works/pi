@@ -16,10 +16,12 @@ import {
 	type Context,
 	contribute,
 	type FacetHost,
+	mapShared,
 	method,
 	nul,
 	obj,
 	type P4Principal,
+	type Problem,
 	reportError,
 	str,
 	union,
@@ -27,13 +29,13 @@ import {
 	uuidv7,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import type { MachineForwards } from "@earendil-works/p4/v1/ports";
+import type { Forward, MachineForwards } from "@earendil-works/p4/v1/ports";
 import { Http, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { RadiusServerId, RemoteStatus } from "./contract.ts";
 import { deviceCarrier, forwardOf } from "./device-carrier.ts";
-import { DeviceForwardsStore, MAX_FORWARDS } from "./device-forwards.ts";
+import { DeviceForwardsStore, MAX_FORWARDS, type StoredForward } from "./device-forwards.ts";
 import { shellOf } from "./gateway.ts";
 import type { Principal } from "./identity.ts";
 import { messages } from "./messages.ts";
@@ -102,13 +104,15 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		serveRemoteSignIn(self, () => remote.value.registration ?? undefined);
 		// The access to connect with: the sign-in's while the switch is on, none otherwise; a new one is a new link.
 		const on = self.derive([remote], ([{ on }]) => on);
-		const forwards = self.derive(
-			[stored, on, access, origins],
-			([now, isOn, signedIn, named]): MachineForwards => ({
-				status: signedIn === undefined ? SIGNED_OUT : isOn ? READY : REMOTE_OFF,
-				forwards: now.map((row) => forwardOf(row, named)),
-			}),
-		);
+		// One mapper per origins value: a row that did not change keeps its forward's object, so the switch, a sign-in or
+		// another row's change re-sends no unchanged forward to the carrier's followers.
+		let mapper:
+			| { readonly named: RemoteOrigins; readonly map: (rows: readonly StoredForward[]) => Forward[] }
+			| undefined;
+		const forwards = self.derive([stored, on, access, origins], ([now, isOn, signedIn, named]): MachineForwards => {
+			if (mapper?.named !== named) mapper = { named, map: mapShared((row: StoredForward) => forwardOf(row, named)) };
+			return { status: signedIn === undefined ? SIGNED_OUT : isOn ? READY : REMOTE_OFF, forwards: mapper.map(now) };
+		});
 		const port = () => runtime.value.listening()?.port;
 		self.contribute(ForwardCarriers, [deviceCarrier({ forwards, store, port, origins: () => origins.value })]);
 		const wanted = self.writable<RadiusAccessValue | undefined>(undefined);
@@ -133,8 +137,10 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		};
 		/** Keeps the link of `current` until `context` aborts; a configuration that stops it is reported. */
 		const keep = async (current: RadiusAccessValue, context: Context) => {
+			// A status that says what the shown one says is not shown again: "offline, trying again" comes after every
+			// failed connect, each a new object with the same words.
 			const show = (now: RemoteStatus) => {
-				if (!context.abortSignal?.aborted) status.set(now);
+				if (!context.abortSignal?.aborted && !sameStatus(status.value, now)) status.set(now);
 			};
 			try {
 				await keepLink(
@@ -193,4 +199,28 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 	contribute(host, radiusPlugin.id("remote-holder"), (object) => {
 		object.get(RadiusRemote, {});
 	});
+}
+
+/** Whether two remote statuses say the same, field by field (a problem by its message and details). */
+function sameStatus(a: RemoteStatus, b: RemoteStatus): boolean {
+	switch (a.status) {
+		case "off":
+		case "connecting":
+			return b.status === a.status;
+		case "online":
+			return b.status === "online" && b.url === a.url;
+		case "offline":
+			return b.status === "offline" && sameProblem(a.problem, b.problem);
+	}
+}
+
+/** Whether two problems say the same: their message (namespace, key, params) and details. */
+function sameProblem(a: Problem, b: Problem): boolean {
+	return (
+		a.details === b.details &&
+		a.message.namespace === b.message.namespace &&
+		a.message.key === b.message.key &&
+		a.message.params.length === b.message.params.length &&
+		a.message.params.every((param, at) => Object.is(param, b.message.params[at]))
+	);
 }

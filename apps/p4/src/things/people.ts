@@ -3,7 +3,8 @@
 // source, and the invite links that bring people in (their writes are `invites.ts`'s). The tables, and the writes on
 // persons and groups the store runs inside its transactions (`PeopleWrites`); what goes with a source when it goes is
 // the cleanup's (`cleanup.ts`). The machine owner's person is made at the store's first start and marked
-// (`pi.things.owner`): the person the owner link signs in as.
+// (`pi.things.owner`): the person the owner link signs in as, who stays an owner. Owners give others the flag and take
+// it (`setOwner`), so several persons may have it.
 
 import {
 	and,
@@ -197,18 +198,31 @@ export class PeopleWrites {
 	}
 
 	/**
-	 * The owner's person, made once, at the store's first start, named after the machine's user `user` (capitalised;
-	 * "Owner" for an empty one; people rename it), marked as the machine's owner (the owner link signs in as them);
-	 * answers them when it made them now (their Admin row at Pi is written in the same transaction).
+	 * The machine's owner, the person the `owner` mark names: found, or made now at the store's first start, named after
+	 * the machine's user `user` (capitalised; "Owner" for an empty one; people rename it), with the owner flag, and
+	 * marked (the owner link signs in as them; their Admin row at Pi is the store's, written in the same transaction).
 	 */
-	async ensureOwner(tx: Tx, user: string): Promise<PersonId | undefined> {
-		const owners = await this.#owners(tx, 1);
-		if (owners.items.length > 0) return undefined;
+	async ensureOwner(tx: Tx, user: string): Promise<{ readonly kind: "found" | "made"; readonly person: PersonId }> {
+		const marked = await tx.get(this.#t.owner, { mark: "owner" });
+		if (marked !== undefined) return { kind: "found", person: marked.person };
 		const person = newPerson();
 		const name = user === "" ? "Owner" : `${user[0]!.toUpperCase()}${user.slice(1)}`;
 		tx.put(this.#t.persons, { person, name, owner: 1, madeBy: THINGS, madeByKey: sourceKey(THINGS) });
 		tx.put(this.#t.owner, { mark: "owner", person });
-		return person;
+		return { kind: "made", person };
+	}
+
+	/**
+	 * Gives person `person` the owner flag or takes it (`AllPeople.setOwner`, target §10); answers whether it changed
+	 * (their row at Pi goes with it: the store's).
+	 */
+	async setOwner(tx: Tx, { person, owner }: { person: PersonId; owner: boolean }): Promise<boolean> {
+		const row = await tx.get(this.#t.persons, { person });
+		const flag = owner ? 1 : 0;
+		// No person: the write's check refuses it in the commit step.
+		if (row === undefined || row.owner === flag) return false;
+		tx.update(this.#t.persons, { person }, { owner: flag });
+		return true;
 	}
 
 	/** Renames person `person` (target §10: their own rename, `Person.renamePerson`); refused for none. */
@@ -299,12 +313,6 @@ export class PeopleWrites {
 		return null;
 	}
 
-	/** The first `count` persons with the owner flag (index `by_owner`). */
-	#owners(tx: Tx, count: number) {
-		const owners = query(Persons).where((p) => eq(p.owner, 1));
-		return tx.page(this.#t.persons, owners, count);
-	}
-
 	/** Throws (`invalid`) unless person `person` exists. */
 	async #mustBePerson(tx: Tx, person: PersonId): Promise<void> {
 		if ((await tx.get(this.#t.persons, { person })) === undefined)
@@ -327,6 +335,23 @@ export function addToGroupRefusal(
 ): void {
 	if (c.groups.get({ group }) === undefined) throw invalid("args", `things: no group ${group}`);
 	if (c.persons.get({ person }) === undefined) throw invalid("args", `things: no person ${person}`);
+}
+
+/**
+ * Throws unless person `person` exists in `c`, and for taking the owner flag (`owner: false`), unless they are not the
+ * machine's owner `machineOwner` (`machineOwnerStays`): the owner link signs in as them, so they stay an owner, and
+ * since no owner is removed from the Pi there is always one (`AllPeople.setOwner`'s check, target §10).
+ */
+export function setOwnerRefusal(
+	c: Pick<Reads, "persons">,
+	{ person, owner }: { readonly person: PersonId; readonly owner: boolean },
+	machineOwner: PersonId,
+): void {
+	if (c.persons.get({ person }) === undefined) throw invalid("args", `things: no person ${person}`);
+	if (!owner && person === machineOwner)
+		throw invalid("args", `things: ${person} is the machine's owner`, {
+			message: messages.message("machineOwnerStays"),
+		});
 }
 
 /**

@@ -46,7 +46,7 @@ export type {
 	TickInfo,
 	TickName,
 } from "./contract.ts";
-export { memberNames } from "./contract.ts";
+export { followedNames, memberNames } from "./contract.ts";
 export { local, remote, type TickDeclaration, type TicksOf } from "./declare.ts";
 export { evolve } from "./evolve.ts";
 export { schemaFingerprint } from "./fingerprint.ts";

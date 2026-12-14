@@ -2,17 +2,22 @@
 // (`keepConnected`), each attempt with a fresh single-use address from `Terminals.attach`; a socket silent for three of
 // the server's pings is replaced (an idle terminal sends nothing else, so a dead connection would look open); the
 // output drawn is acknowledged in batches. Every close but a final one (the program ended, Use withdrawn, the terminal
-// gone) is followed by a new socket. Each socket starts over: the server sends a snapshot first, and the counts
-// of acknowledged bytes are the socket's own.
+// gone) is followed by a new socket. An address refused for good (no Use on the terminal's machine, the terminal gone,
+// no sign-in: `forbidden`, `gone`, `invalid`) ends the loop too, its refusal told (`onRefused`); a failure of the link,
+// or the host restarting across an apply or a server restart (`unavailable`), is tried again. Each attempt's call ends with it; an abandoned socket's late close changes nothing. Each socket starts
+// over: the server sends a snapshot first, and the counts of acknowledged bytes are the socket's own.
 
 import {
 	BACKGROUND_CONTEXT,
+	type ChordErrorCode,
 	type ConnectionState,
 	type Context,
+	isChordError,
 	keepConnected,
 	type LoopEnvironment,
 	type LoopLink,
 	type SocketEvents,
+	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import {
 	ACK_BATCH,
@@ -33,6 +38,8 @@ export type AttachEvents = {
 	/** A new socket opened: what the last one delivered and was not drawn is stale. */
 	readonly onOpened: () => void;
 	readonly onState: (state: ConnectionState) => void;
+	/** The address was refused for good: no socket is opened again. */
+	readonly onRefused: (error: unknown) => void;
 };
 
 /** A socket silent this long missed three of the server's pings: it is replaced. */
@@ -40,6 +47,12 @@ const SILENCE_MS = 3 * PING_MS;
 
 /** The closes after which no socket is opened again: the program ended, the person's Use withdrawn, the terminal gone. */
 const FINAL_CLOSES: ReadonlySet<number> = new Set([CLOSE_ENDED, CLOSE_FORBIDDEN, CLOSE_GONE]);
+
+/**
+ * The refusals of an address that no new attempt changes: Use withheld, the terminal gone, no sign-in. The host
+ * restarting (an apply, a server restart) refuses `unavailable`: tried again, as a failure of the link.
+ */
+const FINAL_REFUSALS: ReadonlySet<ChordErrorCode> = new Set(["forbidden", "gone", "invalid"]);
 
 /** One terminal's attach socket, connected from `start` until `stop`. */
 export class AttachSocket {
@@ -128,7 +141,7 @@ export class AttachSocket {
 			clearTimeout(silence);
 			silence = setTimeout(end, SILENCE_MS);
 		};
-		this.#attach(BACKGROUND_CONTEXT).then(
+		this.#attach(withAbortSignal(abort.signal, BACKGROUND_CONTEXT)).then(
 			({ url }) => {
 				if (abort.signal.aborted) return;
 				socket = new WebSocket(socketUrl(url, location));
@@ -140,9 +153,11 @@ export class AttachSocket {
 					this.#ackTimer = undefined;
 					this.#unacked = 0;
 					this.#socket = socket;
+					// What the last socket delivered goes first: the loop says connected at once, and the terminal shows
+					// connected only once this socket's snapshot is in.
+					this.#events.onOpened();
 					events.opened();
 					heard();
-					this.#events.onOpened();
 				};
 				socket.onmessage = (message) => {
 					if (abort.signal.aborted) return;
@@ -157,13 +172,22 @@ export class AttachSocket {
 					if (parsed.type !== "ping") this.#events.onMessage(parsed);
 				};
 				socket.onclose = (event) => {
+					// A socket this attempt left (replaced, silent, stopped) says nothing of the terminal now.
+					if (abort.signal.aborted) return;
 					if (FINAL_CLOSES.has(event.code)) this.#final = true;
 					end();
 				};
 			},
-			// No address (the link down, the terminal gone, access withdrawn): the loop tries again, or the pane ends
-			// this terminal's view once its list says so.
-			end,
+			(error: unknown) => {
+				if (abort.signal.aborted) return;
+				// Refused for good: said, and never tried again; else (the link down) the loop tries again, or the pane
+				// ends this terminal's view once its list says so.
+				if (isChordError(error) && FINAL_REFUSALS.has(error.code)) {
+					this.#final = true;
+					this.#events.onRefused(error);
+				}
+				end();
+			},
 		);
 		return {
 			onClose: (listener) => {

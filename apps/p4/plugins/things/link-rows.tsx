@@ -21,11 +21,12 @@ import {
 	RowNote,
 	RowSheet,
 	useInviteLinks,
+	useLinks,
 	useMessages,
-	useViewHost,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useState } from "react";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import styles from "./link-rows.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PersonRow } from "./person-row.tsx";
@@ -74,7 +75,13 @@ export function LinkRows({
 				))}
 			</RowList>
 			{open === undefined ? null : (
-				<LinkSheet link={link} onClose={() => setOpen(undefined)} share={share} workspace={workspace} />
+				<LinkSheet
+					gone={link === undefined}
+					link={link}
+					onClose={() => setOpen(undefined)}
+					share={share}
+					workspace={workspace}
+				/>
 			)}
 		</>
 	);
@@ -83,27 +90,34 @@ export function LinkRows({
 /** A link's name: the inviter's note, else the thing it points at, else "Invite link". */
 export function useLinkName(): (link: LinkRow) => string {
 	const { t } = useMessages(page);
-	return (link) => (link.note !== "" ? link.note : link.target !== null ? link.target.name : t("inviteLinkOpen"));
+	return useCallback(
+		(link: LinkRow) => (link.note !== "" ? link.note : link.target !== null ? link.target.name : t("inviteLinkOpen")),
+		[t],
+	);
 }
 
 /** A link's role, uses and expiry in a few words: "Participant · 1 of 1 · expires in 6 days". */
 export function useLinkLine(): (link: LinkRow) => string {
 	const { t } = useMessages(page);
-	// When it expires, from now: in hours within a day, "tomorrow", in days within a week, else its date.
-	const expiry = (at: number, now: number) => {
-		const hours = Math.ceil((at - now) / HOUR);
-		if (hours < 24) return t("linkExpiresHours", Math.max(1, hours));
-		const days = Math.round((at - now) / DAY);
-		if (days <= 1) return t("linkExpiresTomorrow");
-		if (days <= 7) return t("linkExpiresDays", days);
-		return t("linkExpiresOn", at);
-	};
-	return (link) =>
-		[
-			t(RUNG_WORD[link.role]),
-			link.uses === "unlimited" ? t("linkUnlimited") : t("linkUsed", link.used, link.uses),
-			expiry(link.expiresAt, Date.now()),
-		].join(" · ");
+	return useCallback(
+		(link: LinkRow) => {
+			// When it expires, from now: in hours within a day, "tomorrow", in days within a week, else its date.
+			const expiry = (at: number, now: number) => {
+				const hours = Math.ceil((at - now) / HOUR);
+				if (hours < 24) return t("linkExpiresHours", Math.max(1, hours));
+				const days = Math.round((at - now) / DAY);
+				if (days <= 1) return t("linkExpiresTomorrow");
+				if (days <= 7) return t("linkExpiresDays", days);
+				return t("linkExpiresOn", at);
+			};
+			return [
+				t(RUNG_WORD[link.role]),
+				link.uses === "unlimited" ? t("linkUnlimited") : t("linkUsed", link.used, link.uses),
+				expiry(link.expiresAt, Date.now()),
+			].join(" · ");
+		},
+		[t],
+	);
 }
 
 const HOUR = 60 * 60 * 1000;
@@ -115,7 +129,7 @@ export function LinkRowView({ link, onOpen }: { readonly link: LinkRow; readonly
 	const line = useLinkLine();
 	return (
 		<ValueRow
-			data={{ "data-things-link": link.invite }}
+			data={{ ...PANE_OPENS, "data-things-link": link.invite }}
 			Icon={LinkIcon}
 			label={
 				<span className={styles.lines}>
@@ -131,23 +145,26 @@ export function LinkRowView({ link, onOpen }: { readonly link: LinkRow; readonly
 }
 
 /**
- * A link's sheet over the live `link` (`undefined` once it is gone: revoked elsewhere, used up or expired; the sheet
- * closes), for Share holder `share` of `workspace`, where the link was made (see the file's head).
+ * A link's sheet over the live `link` (`undefined` while its list doesn't say: drawn as last seen), closing once it is
+ * `gone` (its ready list leaves it out: revoked elsewhere, used up or expired), for Share holder `share` of `workspace`,
+ * where the link was made (see the file's head).
  */
 export function LinkSheet({
 	link,
+	gone,
 	workspace,
 	share,
 	onClose,
 }: {
 	readonly link: LinkRow | undefined;
+	readonly gone: boolean;
 	readonly workspace: WorkspaceId;
 	readonly share: ShareTicks | undefined;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
 	const setter = useSetterText();
-	const host = useViewHost();
+	const links = useLinks();
 	const name = useLinkName();
 	const [revoking, setRevoking] = useState(false);
 	// The row's last value: the sheet closes itself once the link is gone, drawing it meanwhile.
@@ -166,7 +183,7 @@ export function LinkSheet({
 		>
 			{({ close }) => (
 				<>
-					<GoneCloses close={close} gone={link === undefined} />
+					<GoneCloses close={close} gone={gone} />
 					<RowList>
 						<ValueRow
 							label={t("linkPointsTo")}
@@ -196,9 +213,7 @@ export function LinkSheet({
 										data={{ "data-things-link-person": person }}
 										key={person}
 										name={named}
-										onChoose={
-											opens ? () => host.openTarget({ kind: "person", workspace, person }) : undefined
-										}
+										href={opens ? links.href({ kind: "person", workspace, person }) : undefined}
 										person={person}
 									/>
 								))}

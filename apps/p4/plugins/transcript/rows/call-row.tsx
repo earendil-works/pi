@@ -7,25 +7,23 @@
 import { Text } from "@earendil-works/elanor-react";
 import { useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
-import { callFailed, callLabel, callStatus, cardWords, shownOutput, toolCallOf } from "../cards.ts";
+import { callFailed, callLabel, cardWords, shownOutput, toolCallOf } from "../cards.ts";
 import { type CallStatus, type ToolCall, type ToolCard, ToolCards } from "../contract.web.ts";
 import { messages } from "../messages.ts";
 import type { CallRef } from "../rows.ts";
 import { CodeSection } from "../step-code.tsx";
-import { useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { useCallSlots, useCallStatus, useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
 
 /** `call`'s card. */
 export function CallRow({ call }: { readonly call: CallRef }) {
 	const { session } = useTranscript();
-	const slot = useLiveSlice(`slot:${call.toolCall}`);
-	const nested = useLiveSlice(`nested:${call.toolCall}`);
-	const busy = useLiveSlice("busy");
+	const [slot, nested] = useCallSlots(call);
+	const status = useCallStatus(call);
 	const cards = useRegistry(ToolCards);
 	// A call known only by its result has no arguments its tool's card could read: the generic card, until it loads.
 	const card = call.kind === "call" ? cards?.get(call.name)?.value.card : undefined;
-	const status = callStatus(call, slot, busy);
 	const tool = useMemo(() => toolCallOf(call, slot, nested, status, session), [call, slot, nested, status, session]);
 	return (
 		<div className={styles.card} data-transcript-call={call.name} data-status={status}>
@@ -54,7 +52,7 @@ function CardHead({ card, call }: { readonly card: ToolCard | undefined; readonl
 
 /** A contributed card's result (and detail). */
 function CardBody({ card, call }: { readonly card: ToolCard; readonly call: ToolCall }) {
-	const { Result, Detail } = card;
+	const { result: Result, detail: Detail } = card;
 	const placement = card.hasResult?.(call) ?? (Result === undefined ? false : "after");
 	return (
 		<>
@@ -67,10 +65,16 @@ function CardBody({ card, call }: { readonly card: ToolCard; readonly call: Tool
 /** The generic detail: the arguments, then the result (`CallResult`). */
 function GenericDetail({ call }: { readonly call: ToolCall }) {
 	const { t } = useMessages(messages);
-	const args = call.args.kind === "object" ? JSON.stringify(call.args.value, null, 2) : call.args.text;
+	// Written out once per arguments, not at every frame of a running call's output.
+	const value = call.args.kind === "object" ? call.args.value : undefined;
+	const text = call.args.kind === "object" ? undefined : call.args.text;
+	const args = useMemo(
+		() => (value === undefined ? { code: text ?? "" } : { code: JSON.stringify(value, null, 2), language: "json" }),
+		[value, text],
+	);
 	return (
 		<div className={styles.cardDetail}>
-			<CodeSection label={t("arguments")} code={{ code: args }} />
+			<CodeSection label={t("arguments")} code={args} />
 			<CallResult call={call} />
 		</div>
 	);

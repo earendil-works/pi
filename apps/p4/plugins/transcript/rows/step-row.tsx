@@ -4,25 +4,24 @@
 
 import { Ticker } from "@earendil-works/elanor-react";
 import { ChevronRightIcon, useRegistry } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useMemo } from "react";
 import { CallIcon, CallWords, Extra, useFailureWord } from "../call-words.tsx";
-import { callFailed, callStatus, cardCallOf, toolCallOf } from "../cards.ts";
+import { callFailed, cardCallOf, toolCallOf } from "../cards.ts";
 import { StepsPane, ToolCards, useSessionSide } from "../contract.web.ts";
 import type { CallRef } from "../rows.ts";
-import { useShownRun } from "../steps-shown.ts";
-import { useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { useRunShown } from "../steps-shown.ts";
+import { useCallSlots, useCallStatus, useTranscript } from "../transcript-context.ts";
 
 /** `call`'s line. */
 export function StepRow({ call }: { readonly call: CallRef }) {
 	const { session, conversation } = useTranscript();
 	const side = useSessionSide();
-	const slot = useLiveSlice(`slot:${call.toolCall}`);
-	const nested = useLiveSlice(`nested:${call.toolCall}`);
-	const busy = useLiveSlice("busy");
+	const [slot, nested] = useCallSlots(call);
+	const status = useCallStatus(call);
 	const cards = useRegistry(ToolCards);
 	// A call known only by its result has no arguments its tool's card could read: the generic words.
 	const card = call.kind === "call" ? cards?.get(call.name)?.value.card : undefined;
-	const status = callStatus(call, slot, busy);
 	const cardCall = useMemo(() => cardCallOf(call, status, session), [call, status, session]);
 	const running = status === "pending" || status === "running";
 	const failed = callFailed(status);
@@ -30,9 +29,8 @@ export function StepRow({ call }: { readonly call: CallRef }) {
 		status,
 		status === "error" ? card?.failure?.(toolCallOf(call, slot, nested, status, session)) : undefined,
 	);
-	const [showing] = useShownRun(session);
 	// The steps view names the run by the step pressed; it finds the run holding it.
-	const open = showing?.conversation === conversation && showing.run === call.toolCall;
+	const open = useRunShown(session, conversation, call.toolCall);
 	const press =
 		side === undefined
 			? undefined
@@ -45,7 +43,7 @@ export function StepRow({ call }: { readonly call: CallRef }) {
 				render={
 					press === undefined
 						? undefined
-						: (line) => <button {...line} type="button" aria-expanded={open} onClick={press} />
+						: (line) => <button {...line} {...PANE_OPENS} type="button" aria-expanded={open} onClick={press} />
 				}
 			>
 				<Ticker.Viewport>

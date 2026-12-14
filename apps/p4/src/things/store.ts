@@ -111,6 +111,7 @@ import {
 	PersonColumns,
 	Persons,
 	removableRefusal,
+	setOwnerRefusal,
 } from "./people.ts";
 import { servePersonsRemoved } from "./persons-removed.ts";
 import { readAll } from "./read-all.ts";
@@ -296,6 +297,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// live, so they read it set (`world!`); the handles other objects call may come before, so they ask
 		// (`world?.`).
 		let world: World | undefined;
+		// The machine's owner, the person the `owner` mark names (whom the owner link signs in as), read once by `open`.
+		// Kept, not read per use, only because the mark never changes: it is written once, at the first start, and nothing
+		// writes it again. It is no cache of the owner flag, which several persons may have and which changes: that is
+		// always read from the persons rows.
+		let machineOwner: PersonId | undefined;
 		// Opened before the store goes live (its caches loaded): Pi and the owner's person exist from the first start
 		// on, each made once (a start after the first writes nothing); the World works under the attempt's own context.
 		// Closed with the attempt: its watchers attach to the next attempt's World.
@@ -319,15 +325,17 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 								return found.rows;
 							}, ctx),
 						clock: SYSTEM_CLOCK,
+						machineOwner: () => machineOwner!,
 					},
 					ctx,
 				);
-				await self.tx(async (tx) => {
+				machineOwner = await self.tx(async (tx) => {
 					const pi = await tree.ensurePi(tx);
 					const owner = await people.ensureOwner(tx, runtime.value.machine.user);
 					// The owner made at the first start holds Pi as Admin (target §11): the row the owner flag writes.
-					if (owner === undefined) return null;
-					return roles.systemRow(tx, { kind: "owner", pi, person: { kind: "person", person: owner } });
+					if (owner.kind === "made")
+						await roles.systemRow(tx, { kind: "owner", pi, person: { kind: "person", person: owner.person } });
+					return owner.person;
 				}, ctx);
 				return world;
 			},
@@ -348,6 +356,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			view: async (source, observer) => world?.attachView(source, observer),
 			children: async (source, observer) => world?.attachChildren(source, observer),
 			rolePlaces: async (source, observer) => world?.attachRolePlaces(source, observer),
+			targetWorkspaces: async (source, observer) => world?.attachTargetWorkspaces(source, observer),
+			targetThings: async (source, observer) => world?.attachTargetThings(source, observer),
 			onPath: async (workspace, asker, observer) => world?.attachOnPath(workspace, asker, observer),
 			line: async (workspace, observer) => world?.attachLine(workspace, observer),
 			// Asked only once the handle is open: the World exists then.
@@ -722,6 +732,20 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					ctx,
 					guarded(caller, ownerCheck, (asks) => removableRefusal(asks.reads, { person })),
 				),
+			setOwner: ({ caller, person, owner }, ctx) =>
+				write(
+					async (tx) => {
+						if (!(await people.setOwner(tx, { person, owner }))) return null;
+						const pi = world!.pi;
+						const party = { kind: "person", person } as const;
+						// The row at Pi comes and goes with the flag (target §11: only the flag changes it).
+						return owner
+							? roles.systemRow(tx, { kind: "owner", pi, person: party })
+							: roles.remove(tx, pi, party);
+					},
+					ctx,
+					guarded(caller, ownerCheck, (asks) => setOwnerRefusal(asks.reads, { person, owner }, machineOwner!)),
+				),
 			makeGroup: (args, ctx) => write((tx) => people.makeGroup(tx, args), ctx),
 			makeWorkspaceGroup: ({ workspace, name, caller }, ctx) =>
 				write(
@@ -805,10 +829,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					),
 				),
 			machineOwner: async (_args, ctx) => {
-				const marked = (await t.owner.get({ mark: "owner" }, ctx))?.person;
-				const [owner] = marked === undefined ? [] : (await q.persons.one.page({ person: marked }, 1, ctx)).items;
-				if (owner === undefined) throw invalid("args", "things: the machine's owner is gone");
-				return { person: owner.person, name: owner.name };
+				// The machine's owner stays an owner, so is never removed: their row is there.
+				const [owner] = (await q.persons.one.page({ person: machineOwner! }, 1, ctx)).items;
+				return { person: owner!.person, name: owner!.name };
 			},
 			deleteEverythingFrom: ({ source }, ctx) =>
 				write((tx, changes) => cleanup.deleteEverythingFrom(tx, changes, source), ctx),

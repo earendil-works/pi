@@ -121,6 +121,8 @@ export type TestThings = {
 	readonly createPerson: StoreCall<"createPerson">;
 	/** Renames person `person`. */
 	readonly renamePerson: StoreCall<"renamePerson">;
+	/** Gives person `person` the owner flag with their Admin row at Pi, or takes both (`AllPeople.setOwner`'s write). */
+	readonly setOwner: StoreCall<"setOwner">;
 	/** Makes a group named `name` managed by `managedBy`; answers its id. */
 	readonly makeGroup: StoreCall<"makeGroup">;
 	/** Makes a group workspace `workspace` manages (no role row: give it one with `setRole`); answers its id. */
@@ -233,6 +235,7 @@ function testThings(store: Store, pi: WorkspaceId): TestThings {
 		setDefaultApp: (args, ctx) => store.setDefaultApp(args, ctx),
 		createPerson: (args, ctx) => store.createPerson(args, ctx),
 		renamePerson: (args, ctx) => store.renamePerson(args, ctx),
+		setOwner: (args, ctx) => store.setOwner(args, ctx),
 		makeGroup: (args, ctx) => store.makeGroup(args, ctx),
 		makeWorkspaceGroup: (args, ctx) => store.makeWorkspaceGroup(args, ctx),
 		renameGroup: (args, ctx) => store.renameGroup(args, ctx),

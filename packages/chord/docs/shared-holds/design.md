@@ -119,7 +119,7 @@ failure (a provider's `failed { broken }` too) before anything is told (teardown
 
 | Event | Shared |
 | --- | --- |
-| a reference with a held key | binds to the `RemoteObject`: live at once if it is live (values from its replicas), else loading or failed as it is. "Seen" means a value this binding received while it was live (amendment 2): joining an object that is not live (loading, failed) it has seen no member; joining a live one, the members failed or missing from the bound variant are not seen. Such a member is seen once a value arrives for it after the join, read or not (also while no source of the binding exists); until then it shows no last value: a watch on it rejects with its error, as on a fresh failed snapshot, and watch creation, `start`, holding, detaching and a vanishing keep none. From then on the binding's own last-value rules apply; its history survives rebinds and the retry transfer (§6) |
+| a reference with a held key | binds to the `RemoteObject`: live at once if it is live (values from its replicas), else loading or failed as it is. "Seen" means a value this binding received while it was live (amendment 2): joining an object that is not live (loading, failed) it has seen no member; joining a live one, the members failed or missing from the bound variant are not seen. Such a member is seen once a value arrives for it after the join, read or not (also while no source of the binding exists); until then it shows no last value: a read throws its error and a watch on it waits for a value (ERNDL-1797; it rejected with the error before), as on a fresh failed snapshot, and watch creation, `start`, holding, detaching and a vanishing keep none. From then on the binding's own last-value rules apply; its history survives rebinds and the retry transfer (§6) |
 | a join while the path's route failed to resolve and has no link | the join tells the path a request arrived (`path.requested()`); a route treats it as an attach: it resolves again unless suspended or resolving |
 | a reference releases, others remain | no `release`. Its watches and subscriptions end; its calls reject `released`: its queued calls leave the call window's queue unsent first, all of them, then a snapshot of its sent calls is aborted in reverse wire-send order, **newest first** (so a relay drops a later call still waiting in its upstream window before an earlier abort frees a slot for it); its call records and their abort listeners are gone before `Binding.end` aborts its controller (amendment 4) |
 | the last reference releases | `release` sent, entry removed |
@@ -246,8 +246,8 @@ Sharing and keys:
 Joining and releasing:
 - A join while loading, failed transient (`retryAt`), failed waiting, live (live in the same turn); a join to a failed
   broken object makes a new hold.
-- Seen members: a join to a live object with a failed member: its watch rejects with the error (no last value) until
-  a value arrives; a member missing from the current variant: likewise.
+- Seen members: a join to a live object with a failed member: no last value, a read throws the error and its watch
+  waits until a value arrives (ERNDL-1797); a member missing from the current variant: likewise.
 - Releasing one: no `release`; the other keeps receiving. The last: one `release`. A reference after it (also in the
   same turn): a new `hold`.
 - A getter timing out or aborted (before and after the first binding) releases only its own binding.

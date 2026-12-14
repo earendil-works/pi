@@ -7,16 +7,13 @@ import type { Party } from "@earendil-works/p4/v1";
 import { thingsMessages as messages } from "@earendil-works/p4/v1";
 import { GroupIcon, PersonIcon, SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { PersonInitial } from "@earendil-works/p4/v1/web/chrome";
-import { type ComponentType, createElement, useMemo } from "react";
+import { type ComponentType, createElement, useCallback, useMemo } from "react";
 
 /** The page's label of a party a row names with `label` (see the file's head). */
 export function usePartyLabel(): (party: Party, label: string) => string {
 	const named = useMessages(messages).t;
-	return (_party, label) => {
-		if (label !== "") return label;
-		// Only an agent the reader may not name has no label.
-		return named("anAgent");
-	};
+	// Only an agent the reader may not name has no label. One function while the language stays.
+	return useCallback((_party, label) => (label !== "" ? label : named("anAgent")), [named]);
 }
 
 /** A party's icon: a person's, a group's, an agent's. */

@@ -1,7 +1,7 @@
 // The providers plugin on the server (target §7, §14, §15): the model provider interface's owner, one kind per pi-ai
 // built-in provider (`model-provider.ts`) over the model providers' store (`model-provider-store.ts`), the sign-in
-// flows it contributes to Auth (one per built-in kind, `credential-flows.ts`), the logins
-// following an environment variable (`env-logins.ts`), each model provider's account and models
+// flows it contributes to Auth (one per built-in kind, `credential-flows.ts`), the following of the environment
+// variables logins come from (`env-follow.ts`), each model provider's account and models
 // (`model-provider-account.ts`, `model-provider-models.ts`), and which model providers reach a session's agent or a new
 // session's agents (`session-models.ts`). pi-ai's providers are declared from the built-in list and each loaded at its
 // first use (a sign-in, a request's auth, an account read): the server holds only the providers of its model providers.
@@ -18,12 +18,13 @@ import {
 } from "./contract.server.ts";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, type ProviderTypeId } from "./contract.ts";
 import { modelProviderFlow } from "./credential-flows.ts";
-import { serveEnvLogins } from "./env-logins.ts";
+import { serveEnvFollow } from "./env-follow.ts";
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, providerTypeOf } from "./kinds.ts";
 import { serveBuiltInKind } from "./model-provider.ts";
 import { accountDefinition, serveModelProviderAccount } from "./model-provider-account.ts";
 import { serveModelProviderModels } from "./model-provider-models.ts";
 import { serveModelProviderStore } from "./model-provider-store.ts";
+import { serveRadiusCredentials } from "./radius-credentials.ts";
 import { firstByKey } from "./registries.ts";
 import { serveSessionModels } from "./session-models.ts";
 
@@ -32,7 +33,8 @@ export default defineFacet((host, self) => {
 	host.serve(ModelProviderTypes, { compose: firstByKey((type: ModelProviderType) => type.providerType) });
 	host.serve(ModelDefinitions, { compose: firstByKey((source: ModelDefinitionSource) => source.kind) });
 	serveModelProviderStore(host);
-	serveEnvLogins(host);
+	serveEnvFollow(host);
+	serveRadiusCredentials(host);
 	serveModelProviderAccount(host);
 	serveModelProviderModels(host);
 	serveSessionModels(host);

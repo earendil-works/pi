@@ -6,11 +6,13 @@
 
 import { Text } from "@earendil-works/elanor-react";
 import type { RoleValue, ShareRow, ShareSetter, WorkspaceId } from "@earendil-works/p4/v1";
-import { thingsMessages as messages, Workspace } from "@earendil-works/p4/v1";
-import { useMessages, useMessageText, useNames, useThingHold, useWatch } from "@earendil-works/p4/v1/web";
+import { thingsMessages as messages } from "@earendil-works/p4/v1";
+import { useMessages, useMessageText, useNames } from "@earendil-works/p4/v1/web";
+import { useCallback } from "react";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { roleText } from "./share.ts";
+import { useWorkspaceInfo } from "./workspace-info.ts";
 
 /** The words of `row`'s Why? (see the file's head). */
 export function WhyLine({
@@ -49,8 +51,7 @@ export function WhyLine({
 function useWhere(from: WorkspaceId | null, onThing: boolean): string | undefined {
 	const { t } = useMessages(page);
 	const names = useNames();
-	const held = useThingHold(Workspace, from === null ? undefined : { workspace: from });
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const info = useWorkspaceInfo(from);
 	if (from === null) return onThing ? t("whereThing") : t("whereHere");
 	return info === undefined ? undefined : t("whereAt", names.place(info.kind, info.name));
 }
@@ -59,20 +60,23 @@ function useWhere(from: WorkspaceId | null, onThing: boolean): string | undefine
 export function useSetterText(): (by: ShareSetter) => string {
 	const { t } = useMessages(page);
 	const named = useMessages(messages).t;
-	return (by) => {
-		switch (by.kind) {
-			case "person":
-				return by.name;
-			case "agent":
-				return by.unnamed ? named("anAgent") : by.name;
-			case "system":
-				return t(SYSTEM_WORD[by.as]);
-			case "plugin":
-				return t("byPlugin", by.plugin);
-			case "removed":
-				return t("byRemoved");
-		}
-	};
+	return useCallback(
+		(by: ShareSetter) => {
+			switch (by.kind) {
+				case "person":
+					return by.name;
+				case "agent":
+					return by.unnamed ? named("anAgent") : by.name;
+				case "system":
+					return t(SYSTEM_WORD[by.as]);
+				case "plugin":
+					return t("byPlugin", by.plugin);
+				case "removed":
+					return t("byRemoved");
+			}
+		},
+		[t, named],
+	);
 }
 
 /** The words for each row the system writes. */

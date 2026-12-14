@@ -1005,6 +1005,8 @@ export class SessionManager {
 	private persist: boolean;
 	private flushed: boolean = false;
 	private fileEntries: FileEntry[] = [];
+	/** The last getSessionName() answer and the entries it covers, see getSessionName(). */
+	private sessionNameCache?: { entries: FileEntry[]; length: number; name: string | undefined };
 	private byId: Map<string, SessionEntry> = new Map();
 	private labelsById: Map<string, string> = new Map();
 	private labelTimestampsById: Map<string, string> = new Map();
@@ -1228,6 +1230,8 @@ export class SessionManager {
 			// Keep memory in line with the file: an entry that was not written must not become the
 			// parent of later entries, or the file would hold entries pointing to a missing parent.
 			this.fileEntries.pop();
+			// A later append at the same length would otherwise look covered by the cached session name.
+			this.sessionNameCache = undefined;
 			this.byId.delete(entry.id);
 			this.leafId = previousLeafId;
 			throw error;
@@ -1355,16 +1359,23 @@ export class SessionManager {
 
 	/** Get the current session name from the latest session_info entry, if any. */
 	getSessionName(): string | undefined {
-		// Walk entries in reverse to find the latest session_info entry.
-		// Empty names explicitly clear the session title. Reads fileEntries directly: the footer
-		// calls this on every frame, and getEntries() copies the whole session.
-		for (let i = this.fileEntries.length - 1; i >= 0; i--) {
-			const entry = this.fileEntries[i];
+		// The footer calls this on every frame, and a session without a name has no session_info entry to stop at, so a
+		// full walk ran over every entry. Entries change only by push, by pop after a failed write, or by replacing the
+		// array, so the answer is kept with the array and length it covers and only entries appended since are walked.
+		const entries = this.fileEntries;
+		const cached = this.sessionNameCache;
+		const from = cached?.entries === entries && cached.length <= entries.length ? cached.length : 0;
+		let name = from > 0 ? cached!.name : undefined;
+		// Walk in reverse: the latest session_info entry wins. Empty names explicitly clear the session title.
+		for (let i = entries.length - 1; i >= from; i--) {
+			const entry = entries[i];
 			if (entry.type === "session_info") {
-				return entry.name?.trim() || undefined;
+				name = entry.name?.trim() || undefined;
+				break;
 			}
 		}
-		return undefined;
+		this.sessionNameCache = { entries, length: entries.length, name };
+		return name;
 	}
 
 	/**

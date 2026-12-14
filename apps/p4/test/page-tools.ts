@@ -17,7 +17,7 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import type { Paged } from "../src/api/v1/testing/frames.ts";
-import { HELD_LINGER_CAP } from "../src/api/v1/web/held.ts";
+import { HELD_LINGER_CAP } from "../src/api/v1/web/held-store.ts";
 
 export {
 	gatedFrames,

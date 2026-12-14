@@ -571,6 +571,73 @@ describe("the owners' rows", () => {
 		assert.deepEqual(await listed(ann.principal, team, places), ["Ann (here) editor", "Olga (Pi) admin owner"]);
 	});
 
+	it("lists a person made an owner, marked, from Pi, in every people list live, and drops them taken off", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const kim = await person("Kim");
+		const places = { [pi]: "Pi", [team]: "Team" };
+		await store.renamePerson({ person: (await store.machineOwner({}, context)).person, name: "Olga" }, context);
+		await holding<{ name: string; from: string | null; role: string; owner: boolean }>(
+			ann.principal,
+			ShareList,
+			{ workspace: team, thing: "" },
+			async (held, ctx) => {
+				const shown = () =>
+					held
+						.rows()
+						.map(
+							({ name, from, role, owner }) =>
+								`${name} (${from === null ? "here" : places[from]}) ${role}${owner ? " owner" : ""}`,
+						);
+				await store.setOwner({ person: kim.id, owner: true }, context);
+				await until(held.ref.list, () => shown().includes("Kim (Pi) admin owner"), within("Kim an owner", ctx));
+				await store.setOwner({ person: kim.id, owner: false }, context);
+				await until(
+					held.ref.list,
+					() => !shown().some((row) => row.startsWith("Kim")),
+					within("Kim taken off", ctx),
+				);
+				assert.deepEqual(shown(), ["Ann (here) editor", "Olga (Pi) admin owner"]);
+			},
+		);
+	});
+
+	it("shows an owner by their Pi row whatever nearer Admin row they have: a maker's, a group's", async () => {
+		// Astra, ERNDL-1787 round 1: the share list credited ownership to the owner's nearer Admin row (Team's maker).
+		const ann = await person("Ann");
+		const team = await store.makeWorkspace(
+			{ kind: TestArea.name, workspace: pi, name: "Team", input: {}, by: { kind: "person", person: ann.id } },
+			context,
+		);
+		const deploy = await plain(team, "Deploy");
+		const bea = await person("Bea");
+		const admins = await store.makeGroup({ name: "Admins", managedBy: { kind: "people" } }, context);
+		await store.addToGroup({ group: admins, person: bea.id, source: BY }, context);
+		await role(deploy, { kind: "group", group: admins }, "admin");
+		const owner = await store.machineOwner({}, context);
+		const asOwner: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		type Row = { party: Party; from: string | null; by: unknown; owner: boolean };
+		const shown = async (workspace: WorkspaceId, who: PersonId) => {
+			let found: Row | undefined;
+			await holding<Row>(asOwner, ShareList, { workspace, thing: "" }, async (held) => {
+				found = held.rows().find((row) => row.party.kind === "person" && row.party.person === who);
+			});
+			return found === undefined ? undefined : [found.owner, found.from, found.by];
+		};
+		const BY_OWNER = { kind: "system", as: "owner" };
+		assert.deepEqual(await shown(team, ann.id), [false, null, { kind: "system", as: "maker" }]);
+		await store.setOwner({ person: ann.id, owner: true }, context);
+		await store.setOwner({ person: bea.id, owner: true }, context);
+		assert.deepEqual(await shown(team, ann.id), [true, pi, BY_OWNER], "Ann, Team's maker, an owner from Pi");
+		assert.deepEqual(await shown(deploy, bea.id), [true, pi, BY_OWNER], "Bea, Admin at Deploy by a group, from Pi");
+		await store.setOwner({ person: ann.id, owner: false }, context);
+		assert.deepEqual(
+			await shown(team, ann.id),
+			[false, null, { kind: "system", as: "maker" }],
+			"taken off: her maker row again",
+		);
+	});
+
 	it("reads no person beyond those with a row on the path (the owner by their Pi row)", async (t: TestContext) => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);

@@ -2445,6 +2445,8 @@ pi.registerTool({
 
 `ReadOperations.createReadStream` is optional. When it returns the file as an async iterable of chunks (a Node `Readable` works), `read` keeps only the lines it shows in memory, so large files can be read with `offset`/`limit`; without it, `read` loads the whole file through `readFile`.
 
+The file tools take a path as written first. When it names nothing, `read`, `edit`, `ls`, `grep` and `find` try the spellings a model commonly gets wrong (a plain space for U+202F in macOS screenshot names, U+00A0 or U+3000 for a plain space, decomposed accents, a curly apostrophe); `write` never does. With custom operations they learn that a path names nothing from `exists` answering `false` (`ls`, `find`), or from `access` (`read`, `edit`) or `isDirectory` (`grep`) rejecting with an error whose `code` is `ENOENT`; any other rejection (`ENOTDIR` included) ends the lookup and is reported for the spelling it happened on. Without custom operations the tools look locally by `lstat`, so a folder or a dangling link named as written wins too. The `test -r` above fails alike for a missing and an unreadable file, so its read tries no other spelling.
+
 The `create*ToolDefinition()` factories, such as `createReadToolDefinition()`, return complete tool definitions, including the built-in prompt snippet and guidelines, for the same purpose. Rendering does not need copying: a tool registered under a built-in name inherits the built-in renderer for each slot it leaves out (see [Overriding Built-in Tools](#overriding-built-in-tools)).
 
 **Operations interfaces:** `ReadOperations`, `WriteOperations`, `EditOperations`, `BashOperations`, `PowerShellOperations`, `LsOperations`, `GrepOperations`, `FindOperations`

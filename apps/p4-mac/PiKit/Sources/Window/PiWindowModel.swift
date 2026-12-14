@@ -477,7 +477,7 @@ final class PiWindowModel {
 		let before = state
 		var next = machine
 		let effects = next.take(event)
-		// Each new state in the system log (Logger+Pi.swift), its debug line public: what scripts/measure.swift times,
+		// Each new state in the system log (Logger+Pi.swift), its debug line public: what AppTests' LaunchTests times,
 		// and what whoever develops the app reads
 		// (`log stream --level info --predicate 'subsystem == "com.earendil.pi"'`).
 		if next.state != before { Logger.window.info("window: \(next.state.description, privacy: .public)") }

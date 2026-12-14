@@ -1,8 +1,8 @@
 // The `Person` object (`person-object.ts`; target §10): a person holds themself with the tick `rename`
-// (`renamePerson`), an owner holds anyone without it, everyone else (another member, a session's agent, the server) is
-// denied; a removed person denies every holder, live. Its info follows the person's row (a rename included); its
-// groups come whole, one row per source in the one row shape (an outside group too), each with its home (its managing
-// workspace, else Pi), and follow memberships live.
+// (`renamePerson`), an owner holds anyone without it (live as the flag is given or taken), everyone else (another
+// member, a session's agent, the server) is denied; a removed person denies every holder, live. Its info follows the
+// person's row (a rename included); its groups come whole, one row per source in the one row shape (an outside group
+// too), each with its home (its managing workspace, else Pi), and follow memberships live.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -89,6 +89,36 @@ describe("who holds a person", () => {
 				"notGiven",
 			);
 		}
+	});
+
+	it("admits a person made an owner, live, and denies their hold once the flag is taken", async () => {
+		const leo = await person("Leo");
+		const kim = await person("Kim");
+		await refused(
+			holding(kim, leo.person, async () => null),
+			"forbidden",
+		);
+		await store.setOwner({ person: kim.person, owner: true }, context);
+		await holding(kim, leo.person, async (ref, ctx) => {
+			assert.equal(ref.granted.has("rename"), false);
+			assert.equal(ref.info.value.name, "Leo");
+			await store.setOwner({ person: kim.person, owner: false }, context);
+			await until(
+				ref.state,
+				(state) => state.kind === "failed" && state.cause.kind === "denied",
+				within("the former owner's hold denied", ctx),
+			);
+		});
+	});
+
+	it("follows the person's own owner flag in their info", async () => {
+		const leo = await person("Leo");
+		await holding(leo, leo.person, async (ref, ctx) => {
+			await store.setOwner({ person: leo.person, owner: true }, context);
+			await until(ref.info, (info) => info.owner, within("made an owner", ctx));
+			await store.setOwner({ person: leo.person, owner: false }, context);
+			await until(ref.info, (info) => !info.owner, within("removed as owner", ctx));
+		});
 	});
 
 	it("denies every holder once the person is removed, live", async () => {

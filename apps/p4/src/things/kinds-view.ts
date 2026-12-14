@@ -55,6 +55,8 @@ export const KindView = obj({
 	override: bool(),
 	/** Whether a place holds at most one of it as declared (an `override` kind is one per place whatever this says). */
 	onePerPlace: bool(),
+	/** Whether its things only shape workspaces made below their place (none is made where workspaces aren't held). */
+	appliesBelow: bool(),
 	/**
 	 * The interface it implements (`""`: none, and for a kind whose implemented version its installed owner declares
 	 * otherwise: it isn't listed as implementing).
@@ -104,7 +106,7 @@ export const ThingKindsView = thingsPlugin.remote("kinds", {
  * registry change.
  */
 export function kindView(info: RegisteredKind, owners: OwnerHistories): KindView {
-	const { name, contract, make, override, onePerPlace } = info;
+	const { name, contract, make, override, onePerPlace, appliesBelow } = info;
 	// The registered kind's own lists (labels' params, gives) handed on, not copied: values handed to
 	// Chord are never changed (its rule); the schema's static type is mutable only because its builders write it.
 	return {
@@ -125,6 +127,7 @@ export function kindView(info: RegisteredKind, owners: OwnerHistories): KindView
 		roles: info.roles,
 		override,
 		onePerPlace,
+		appliesBelow,
 		implements: implementedName(info.interface, owners),
 		// The identities only: the handles stay on the server.
 		served: info.served.map(({ version, fingerprint, implements: face }) => ({

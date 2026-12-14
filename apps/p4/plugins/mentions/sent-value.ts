@@ -24,6 +24,7 @@ export function sentValue(entry: EntryRecord): readonly (string | MentionChip)[]
 		if (mention.at < from || text.slice(mention.at, mention.end) !== `@${mention.label}`) continue;
 		if (mention.at > from) value.push(text.slice(from, mention.at));
 		const { label, type, subject } = mention;
+		// The editor's id of the chip: a key within the draft, never sent nor a stored record's id.
 		value.push({ kind: "mention", id: crypto.randomUUID(), label, type, subject });
 		from = mention.end;
 	}

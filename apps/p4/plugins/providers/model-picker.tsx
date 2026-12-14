@@ -4,7 +4,7 @@
 // a group named "Model"; in a toolbar (the composer's footer, Max's Composer spec), compact ghost triggers in the
 // toolbar's secondary text, laid out by the toolbar itself. The model's list is a search over the models grouped by
 // model provider (`model-list.ts`), a check at the end of the chosen one; a provider is named by its own name (its row's
-// `name`: "Personal Radius" and "Radius models" apart, though both are Radius), in the groups and the trigger alike. Both lists are popovers at every width; the
+// `name`: "Personal Radius" and "Radius" apart, though both are Radius), in the groups and the trigger alike. Both lists are popovers at every width; the
 // search takes the focus as the model's opens, except on a touch screen, where it would raise the keyboard. A model
 // picked keeps the level, a level keeps the model; picking the choice there is changes nothing. Without `onChange` the
 // choice is plain text; while `models` is `undefined`, both triggers with skeletons; a `value` no longer offered shows
@@ -37,7 +37,7 @@ import {
 	ValueRow,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
-import { memo, type ReactNode, type Ref, useImperativeHandle, useMemo, useState } from "react";
+import { memo, type ReactNode, type Ref, useCallback, useImperativeHandle, useMemo, useState } from "react";
 import type { ProviderRows } from "./contract.ts";
 import { ModelProviderV1 } from "./contract.ts";
 import type { ModelPickerHandle, ModelPickerProps, ModelPickerVariant } from "./contract.web.ts";
@@ -480,8 +480,8 @@ type Shown = {
 /**
  * The model list's state: `root`, its root's props, which hand a pick to `picked` (Base UI's, also of the model
  * selected already); `shown`, what the list shows; `opened`, called as the list opens: it starts with an empty search,
- * the providers ordered by the device's latest picks. The rows' words are folded once per change of `models`; a
- * keystroke folds only the query.
+ * the providers ordered by the device's latest picks. The rows' words are folded once per change of `models`, an
+ * unchanged model keeping its listed object (so its memoized row doesn't render); a keystroke folds only the query.
  */
 function useModelList(
 	models: readonly ProviderRows[],
@@ -491,7 +491,11 @@ function useModelList(
 	const [query, setQuery] = useState("");
 	// Read from the device's storage when a list opens, not on every render.
 	const [recent, setRecent] = useState(recentProviders);
-	const listed = useMemo(() => listedProviders(models), [models]);
+	// Listed anew with each change of the rows, a model unchanged keeping its object: only its changed rows render.
+	const [listing, setListing] = useState(() => ({ models, listed: listedProviders(models) }));
+	// React renders again at once with the new listing, before anything of this render shows.
+	if (listing.models !== models) setListing({ models, listed: listedProviders(models, listing.listed) });
+	const { listed } = listing;
 	const current = value?.provider;
 	const groups = useMemo(() => groupedModels(listed, recent, current), [listed, recent, current]);
 	const all = useMemo(() => groups.flatMap((group) => group.models), [groups]);
@@ -519,10 +523,11 @@ function useModelList(
 			if (next !== null) picked(next);
 		},
 	};
-	const opened = () => {
+	// One function for the list's life: the picker's handle is built over it.
+	const opened = useCallback(() => {
 		setQuery("");
 		setRecent(recentProviders());
-	};
+	}, []);
 	return { root, shown: { groups, found, searching } satisfies Shown, opened };
 }
 

@@ -1,13 +1,15 @@
 // One step of the `@` path completion (`Files.complete`, ERNDL-710): a folder's entries best matching the start of a
-// name, as a shell completes one folder at a time. The folder is read once (`openDirReader`) within two bounds: at most
-// `COMPLETE_ENTRIES` entries returned, and one cancellable deadline (`COMPLETE_MS`), which also ends a read of entries
-// the machine skips itself (a FIFO, a socket: the reader returns none of them, so only time bounds them). Its names are
-// ranked on the composer's one scale (`rankLabel` of the prefix against each name; an empty prefix keeps every name). A
-// link is resolved before it is offered, the best ones only (`LINKS_MAX`): one leading nowhere is left out, one to a
-// folder is a folder (it can be gone into), any other a file. Dotted names (`dotted`) last unless the start typed is
-// dotted itself, then by rank, folders first only among equals (a folder the typed start barely matches never goes
-// before the file it names), the best `COMPLETE_MAX` answered. Never a walk: the person goes deeper by picking a
-// folder, one step each.
+// name, as a shell completes one folder at a time. The folder is opened and read once (`openDirReader`) within two
+// bounds: at most `COMPLETE_ENTRIES` entries returned, and one cancellable deadline (`COMPLETE_MS`) from the open on,
+// which also ends a read of entries the machine skips itself (a FIFO, a socket: the reader returns none of them, so
+// only time bounds them); a reader opened after the deadline is closed. Its names are ranked on the composer's one
+// scale (`rankLabel` of the prefix against each name; an empty prefix keeps every name). A link is resolved before the
+// best are taken, the best ones only (`LINKS_MAX`, under the caller's context, outside the read's deadline: the read is
+// what a large folder makes slow), so a link to a folder ranks as the folder it is: one leading nowhere is left out,
+// one to a folder is a folder (it can be gone into), any other a file. Dotted names (`dotted`) last unless the start
+// typed is dotted itself, then by rank, folders first only among equals (a folder the typed start barely matches
+// never goes before the file it names), the best `COMPLETE_MAX` answered. Never a walk: the person goes deeper by
+// picking a folder, one step each.
 
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withCancel } from "@earendil-works/p4/v1";
 import { rankLabel } from "@earendil-works/p4/v1/mentions";
@@ -84,7 +86,22 @@ async function rankedIn(
 	bound: Context,
 	caller: Context,
 ): Promise<{ readonly ranked: Ranked[]; readonly partial: boolean }> {
-	const reader = must(await at.env.openDirReader(folder, caller));
+	const opening = at.env.openDirReader(folder, bound);
+	let opened: Awaited<typeof opening>;
+	try {
+		opened = await awaitWithContext(opening, bound);
+	} catch (error) {
+		caller.abortSignal?.throwIfAborted();
+		if (bound.abortSignal?.aborted !== true) throw error;
+		// Past the deadline before the machine opened it: a reader that opens later is closed at once.
+		void opening.then((late) => (late.ok ? late.value.close(BACKGROUND_CONTEXT) : undefined));
+		return { ranked: [], partial: true };
+	}
+	if (!opened.ok && bound.abortSignal?.aborted === true) {
+		caller.abortSignal?.throwIfAborted();
+		return { ranked: [], partial: true };
+	}
+	const reader = must(opened);
 	const ranked: Ranked[] = [];
 	const last = !dotted(prefix);
 	let read = 0;
@@ -121,9 +138,9 @@ async function rankedIn(
 
 /**
  * The best `COMPLETE_MAX` of `ranked` (best first) as offered, dotted ones last, then by rank (folders first among
- * equals): a link resolved
- * (at most `LINKS_MAX` of them; one past that is left out, never offered unresolved) and left out when it leads
- * nowhere, a folder when it leads to one.
+ * equals): a link resolved before the best are taken (at most `LINKS_MAX` of them; one past that is left out, never
+ * offered unresolved), left out when it leads nowhere, a folder when it leads to one. Every entry that ties the last
+ * one taken is weighed too: a link resolved to a folder goes before the files it ties.
  */
 async function offered(
 	at: MachineHost,
@@ -138,7 +155,9 @@ async function offered(
 	}[] = [];
 	let links = 0;
 	for (const entry of ranked) {
-		if (chosen.length >= COMPLETE_MAX) break;
+		// Full, and this one ranks below the last taken (`ranked` is in that order): nothing after it can go in.
+		const cut = chosen[COMPLETE_MAX - 1];
+		if (cut !== undefined && (entry.last !== cut.last || entry.score !== cut.score)) break;
 		if (entry.kind !== "symlink") {
 			chosen.push({ ...entry, kind: entry.kind === "directory" ? "directory" : "file" });
 			continue;
@@ -155,7 +174,7 @@ async function offered(
 			(a.kind === b.kind ? 0 : a.kind === "directory" ? -1 : 1) ||
 			(a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
 	);
-	return chosen.map(({ name, kind }) => ({ name, kind }));
+	return chosen.slice(0, COMPLETE_MAX).map(({ name, kind }) => ({ name, kind }));
 }
 
 /** What link `path` leads to: a folder, a file, or `undefined` (nowhere). */

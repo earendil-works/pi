@@ -41,7 +41,6 @@ import {
 	type SelectionRow,
 	Translations,
 	type WorkspaceId,
-	withTicks,
 } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import * as testingPage from "@earendil-works/p4/v1/testing/page";
@@ -77,7 +76,7 @@ import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { waitFor } from "@testing-library/dom";
 import { memo } from "react";
 import { turn } from "../src/api/v1/testing/page/recorded-window.ts";
-import { heldStoreOf } from "../src/api/v1/web/held.ts";
+import { heldStoreOf } from "../src/api/v1/web/held-store.ts";
 import { BellKind, Flag, messages, PARTIAL, Places } from "./plugins/hooks-probe/contract.ts";
 import { collected } from "./until.ts";
 
@@ -109,12 +108,11 @@ const TREE: StandInPlace = {
 
 /** A place's level: its children by name with their attention, the person's ticks there as `data-ticks`. */
 function Level({ workspace }: { readonly workspace: WorkspaceId }) {
-	const held = useWorkspace(workspace, { follow: ["children"] });
-	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined);
+	const held = useWorkspace(workspace, CHILDREN);
 	if (held.kind !== "ready") return <p>{held.kind}</p>;
 	return (
-		<div data-ticks={[...held.ref.granted].sort().join(" ")}>
-			{children?.rows.map((row) => (
+		<div data-ticks={grantedOf(held.held).join(" ")}>
+			{held.held.data.children.rows.map((row) => (
 				<p key={row.workspace}>
 					{row.name}: {row.presence.kind === "present" ? row.presence.attention : "inert"}
 					{row.presence.kind === "present" && row.presence.marks.seen === true ? " (seen)" : ""}
@@ -122,6 +120,20 @@ function Level({ workspace }: { readonly workspace: WorkspaceId }) {
 			))}
 		</div>
 	);
+}
+
+/** What the level reads: the level below. */
+const CHILDREN = ["children"] as const;
+
+/** The names a snapshot's grant gives, sorted: each granted tick and the members its snapshot adds to the plain ones. */
+function grantedOf(held: { readonly can: object; readonly plain: object }): readonly string[] {
+	const plain = new Set(Object.keys(held.plain));
+	const names = new Set<string>();
+	for (const [tick, access] of Object.entries(held.can)) {
+		names.add(tick);
+		for (const member of Object.keys(access as object)) if (!plain.has(member)) names.add(member);
+	}
+	return [...names].sort();
 }
 
 /** The ticks the level's hold is granted, once drawn. */
@@ -168,7 +180,7 @@ describe("page stand-ins: a place's level", () => {
 			),
 		);
 		page.behavior.setTicks(webshop, "none");
-		await page.screen.findByText("denied");
+		await page.screen.findByText("unavailable");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -301,19 +313,21 @@ describe("page stand-ins: calls", () => {
 			context,
 		);
 		function Acts() {
-			const marks = useHeld(MyMarks, {});
+			const marks = useHeld(MyMarks, {}, NO_READ);
 			const [flag, setFlag] = usePreference(Flag);
-			const held = useWorkspace(webshop);
+			const held = useWorkspace(webshop, NO_READ);
 			const action = useAction();
-			if (marks === undefined || held.kind !== "ready") return null;
-			const { ref } = held;
+			if (marks.kind !== "ready" || held.kind !== "ready") return null;
+			const { can } = held.held;
 			return (
 				<>
 					<p>flag {String(flag)}</p>
 					<button
 						type="button"
 						onClick={() =>
-							action.run((ctx) => marks.set({ workspace: webshop, row: s1, mark: "seen", value: true }, ctx))
+							action.run((ctx) =>
+								marks.held.plain.set({ workspace: webshop, row: s1, mark: "seen", value: true }, ctx),
+							)
 						}
 					>
 						Mark
@@ -321,16 +335,10 @@ describe("page stand-ins: calls", () => {
 					<button type="button" onClick={() => action.run((ctx) => setFlag(true, ctx))}>
 						Flag
 					</button>
-					<button
-						type="button"
-						onClick={() => action.run((ctx) => withTicks(ref, "rename")!.setName({ name: "shop" }, ctx))}
-					>
+					<button type="button" onClick={() => action.run((ctx) => can.rename!.setName({ name: "shop" }, ctx))}>
 						Rename
 					</button>
-					<button
-						type="button"
-						onClick={() => action.run((ctx) => withTicks(ref, "move")!.removeThing({ thing: bell }, ctx))}
-					>
+					<button type="button" onClick={() => action.run((ctx) => can.move!.removeThing({ thing: bell }, ctx))}>
 						Remove
 					</button>
 					<p>{action.error ?? "no error"}</p>
@@ -473,12 +481,12 @@ describe("page stand-ins: components, kinds, languages", () => {
 			context,
 		);
 		function Bell() {
-			const held = useThing(BellKind, webshop, bell);
-			const rings = useWatch(held.kind === "ready" ? withTicks(held.ref, "hear")?.rings : undefined);
+			const held = useThing(BellKind, webshop, bell, NAME);
+			const rings = useWatch(held.kind === "ready" ? held.held.can.hear?.rings : undefined);
 			if (held.kind !== "ready") return <p>{held.kind}</p>;
 			return (
 				<p>
-					{held.ref.name.value} rings {rings}, {withTicks(held.ref, "pull") === undefined ? "no pull" : "pull"}
+					{held.held.data.name} rings {rings}, {held.held.can.pull === undefined ? "no pull" : "pull"}
 				</p>
 			);
 		}
@@ -489,7 +497,7 @@ describe("page stand-ins: components, kinds, languages", () => {
 		page.behavior.rename(bell, "Big bell");
 		await page.screen.findByText("Big bell rings 3, no pull");
 		page.behavior.setTicks(bell, []);
-		await page.screen.findByText("denied");
+		await page.screen.findByText("unavailable");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -538,7 +546,8 @@ describe("page stand-ins: seeds and setters", () => {
 			context,
 		);
 		function Seeded() {
-			const app = useWatch(useHeld(DefaultApp, {})?.app);
+			const held = useHeld(DefaultApp, {}, APP);
+			const app = held.kind === "ready" ? held.held.data.app : undefined;
 			const [flag] = usePreference(Flag);
 			return (
 				<p>
@@ -574,14 +583,14 @@ describe("page stand-ins: seeds and setters", () => {
 			context,
 		);
 		function Line() {
-			const held = useWorkspace(webshop);
-			const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-			const makes = useWatch(held.kind === "ready" ? held.ref.makes : undefined);
-			if (held.kind !== "ready" || info?.present !== true || makes === undefined) return null;
+			const held = useWorkspace(webshop, INFO_MAKES);
+			if (held.kind !== "ready") return null;
+			const { info, makes } = held.held.data;
+			if (info.present !== true) return null;
 			return (
 				<p>
 					{info.opensWith?.kind} {String(info.private)} {String(info.showsThings)} {makes.join()}{" "}
-					{held.ref.granted.has("makeThing") ? "make" : "no make"}
+					{held.held.can.make === undefined ? "no make" : "make"}
 				</p>
 			);
 		}
@@ -644,7 +653,7 @@ describe("page stand-ins: a thing's grant", () => {
 	it("a thing losing its ticks leaves the things list, is bare in the management listing, and comes back", async () => {
 		page = await pageStandIns({ tree: TREE, serve: [BELL] }, context);
 		function Bell() {
-			const held = useThing(BellKind, webshop, bell);
+			const held = useThing(BellKind, webshop, bell, NO_READ);
 			const list = useThings(webshop, { from: "here" });
 			const managed = useManagedThings(webshop, { from: "here" });
 			if (list.kind !== "ready" || managed.kind !== "ready") return null;
@@ -658,7 +667,7 @@ describe("page stand-ins: a thing's grant", () => {
 		page.render(<Bell />);
 		await page.screen.findByText("ready 1 true 2");
 		page.behavior.setTicks(bell, []);
-		await page.screen.findByText("denied 0 false 0");
+		await page.screen.findByText("unavailable 0 false 0");
 		page.behavior.setTicks(bell, ["hear"]);
 		await page.screen.findByText("ready 1 true 1");
 		assert.deepEqual(page.errors, []);
@@ -672,14 +681,14 @@ describe("page stand-ins: a thing's grant", () => {
 			context,
 		);
 		function Bell() {
-			return <p>{useThing(BellKind, webshop, bell).kind}</p>;
+			return <p>{useThing(BellKind, webshop, bell, NO_READ).kind}</p>;
 		}
 		page.render(<Bell />);
-		await page.screen.findByText("denied");
+		await page.screen.findByText("unavailable");
 		page.behavior.setThings(webshop, at(BellKind.name));
 		await page.screen.findByText("ready");
 		page.behavior.setThings(webshop, at(doorbell));
-		await page.screen.findByText("denied");
+		await page.screen.findByText("unavailable");
 	});
 });
 
@@ -871,9 +880,9 @@ describe("page stand-ins: the calls' log", () => {
 		page = await pageStandIns({ tree: TREE, serve: [BELL] }, context);
 		const rings: string[] = [];
 		function Bell() {
-			const held = useThing(BellKind, webshop, bell);
+			const held = useThing(BellKind, webshop, bell, NO_READ);
 			if (held.kind !== "ready") return null;
-			const pull = withTicks(held.ref, "pull");
+			const pull = held.held.can.pull;
 			return pull === undefined ? null : (
 				<button
 					type="button"
@@ -913,8 +922,8 @@ describe("page stand-ins: the calls' log", () => {
 		);
 		const outcome: string[] = [];
 		function Bell() {
-			const held = useThing(BellKind, webshop, bell);
-			const pull = held.kind === "ready" ? withTicks(held.ref, "pull") : undefined;
+			const held = useThing(BellKind, webshop, bell, NO_READ);
+			const pull = held.kind === "ready" ? held.held.can.pull : undefined;
 			return pull === undefined ? null : (
 				<button type="button" onClick={() => void pull.ring({}, context).catch(() => outcome.push("refused"))}>
 					Ring
@@ -1045,7 +1054,7 @@ describe("page stand-ins: closing", () => {
 	it("releases every reference the page held at once: none lingers", async () => {
 		const page = await pageStandIns({ tree: TREE }, context);
 		function Probe() {
-			return <span>{useWorkspace(pi).kind}</span>;
+			return <span>{useWorkspace(pi, NO_READ).kind}</span>;
 		}
 		page.render(<Probe />);
 		await page.screen.findByText("ready");
@@ -1055,11 +1064,11 @@ describe("page stand-ins: closing", () => {
 
 	it("leaves the closed page, its hosts, window and document collectable once another page started", async () => {
 		function Probe() {
-			const held = useWorkspace(pi, { follow: ["children"] });
+			const held = useWorkspace(pi, CHILDREN);
 			const narrow = useNarrowViewport();
 			return (
 				<p>
-					{held.kind} {String(narrow)}
+					{held.kind} {String(narrow)} {held.kind === "ready" ? held.held.data.children.rows.length : ""}
 				</p>
 			);
 		}
@@ -1161,6 +1170,24 @@ describe("page stand-ins: closing", () => {
 
 describe("`/v1/testing/page`", () => {
 	it("exports the page stand-ins and the test's own stand-ins", () => {
-		assert.deepEqual(Object.keys(testingPage).sort(), ["pageStandIns", "standIn", "standInRows", "standInValue"]);
+		assert.deepEqual(Object.keys(testingPage).sort(), [
+			"insertText",
+			"pageStandIns",
+			"standIn",
+			"standInRows",
+			"standInValue",
+		]);
 	});
 });
+
+/** A hold reading no member. */
+const NO_READ = [] as const;
+
+/** A hold reading the thing's name. */
+const NAME = ["name"] as const;
+
+/** What the install's default is read for. */
+const APP = ["app"] as const;
+
+/** What a place's line reads. */
+const INFO_MAKES = ["info", "makes"] as const;

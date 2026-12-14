@@ -2,14 +2,14 @@
 // each platform, its kept port (`pi.json`), and private files and stores. Every directory of a Pi and its stores are
 // made private at every open (directories 0700, files 0600): the data directory holds the sign-ins and the sockets
 // (`local-socket.ts`), the config directory plugin code the server runs, the state directory the server's log, the
-// cache directory code Node runs. The modes protect on POSIX only.
+// cache directory code Node runs. How a directory is kept the owner's is each system's own (`DirRules`): owner and
+// modes on POSIX (`POSIX_DIRS`), the profile's access list on Windows (`WINDOWS_DIRS`).
 //
 // Where each kind goes is the platform's convention, stated once for every Pi tool in pi-env's `docs/paths.md`, whose
 // `piFoldersOn` gives the family folders a Pi's go in, and pinned by its fixture `docs/platform-paths.json`
 // (`test/files.test.ts`): Apple's folders on macOS, the XDG base directories on Linux and every other POSIX system,
-// `%APPDATA%` and `%LOCALAPPDATA%` on Windows (computed for the fixture; `p4` refuses Windows). On macOS no variable is
-// read: an app started from Finder does not see a shell's variables, and the command and the Mac app must find one Pi
-// in one place.
+// `%APPDATA%` and `%LOCALAPPDATA%` on Windows. On macOS no variable is read: an app started from Finder does not see a
+// shell's variables, and the command and the Mac app must find one Pi in one place.
 
 import { randomBytes } from "node:crypto";
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat } from "node:fs/promises";
@@ -155,27 +155,92 @@ function configFile(configDir: string): string {
 }
 
 /**
- * The real paths of the Pi's directories `dirs`, each made private (0700) and made when missing, and refused as
- * `openDataDir` refuses a data directory; only the data directory holds sockets, so only its path length is checked.
- * The config directory and its plugin root hold code the server runs, the cache directory code Node runs: a mode made
- * private now would not vet what others may already have put there, so a config others may write to is refused
- * (`openCodeDir`) and p4's own entries of such a cache are removed (`openCacheDir`).
+ * How a Pi's directories are made the owner's alone on this system, chosen once (`POSIX_DIRS`, `WINDOWS_DIRS`): the
+ * three ways a command opens or checks them go through it, and nothing else in this file asks which system it is.
  */
-export async function openPiDirs(dirs: PiDirs): Promise<PiDirs> {
-	return {
-		config: await openCodeDir(dirs.config),
-		data: await openDataDir(dirs.data),
-		state: await openPrivateDir(dirs.state),
-		cache: await openCacheDir(dirs.cache),
-	};
+type DirRules = {
+	/** The real paths of the Pi's directories `dirs`, made when missing, made and checked the owner's. */
+	readonly open: (dirs: PiDirs) => Promise<PiDirs>;
+	/** The real path of the data directory `path`, made when missing, made and checked the owner's. */
+	readonly openData: (path: string) => Promise<string>;
+	/** Throws unless the existing data directory `dataDir` (a real path) may be asked: the owner's, private. */
+	readonly checkData: (dataDir: string) => Promise<void>;
+};
+
+/**
+ * The real paths of the Pi's directories `dirs`, made when missing, and refused as `openDataDir` refuses a data
+ * directory, by this system's rules (`POSIX_DIRS`, `WINDOWS_DIRS`).
+ */
+export function openPiDirs(dirs: PiDirs): Promise<PiDirs> {
+	return dirRules().open(dirs);
 }
 
 /**
- * The real path of the data directory `path`, made private (0700) and made when missing; refused when it is the home
- * directory, a file system's root, another user's, in a parent directory other users may change (`checkParent`: the
- * immediate parent only), or too long a path for its sockets, also through a short link (`checkSocketPaths`).
+ * The real path of the data directory `path`, made when missing; refused when it is the home directory, a file
+ * system's root, or not the owner's alone by this system's rules (`POSIX_DIRS`, `WINDOWS_DIRS`).
  */
-export async function openDataDir(path: string): Promise<string> {
+export function openDataDir(path: string): Promise<string> {
+	return dirRules().openData(path);
+}
+
+/**
+ * The real path of the existing data directory `path`, or `undefined` when there is none, for a command that asks its
+ * channels (`stop`, `status`): refused as `openDataDir` refuses, and when it is not private, since then others could
+ * have made the channels that would answer.
+ */
+export async function existingDataDir(path: string): Promise<string | undefined> {
+	const dataDir = await realpath(path).catch((error: NodeJS.ErrnoException) => {
+		if (error.code === "ENOENT") return undefined;
+		throw error;
+	});
+	if (dataDir === undefined) return undefined;
+	await dirRules().checkData(dataDir);
+	return dataDir;
+}
+
+/** This system's rules for a Pi's directories. */
+function dirRules(): DirRules {
+	return process.platform === "win32" ? WINDOWS_DIRS : POSIX_DIRS;
+}
+
+/** Throws when the real path `dir` is the home directory or a file system's root: a Pi's directory is p4's own. */
+async function checkOwnPlace(dir: string): Promise<void> {
+	const home = await realpath(homedir());
+	if (dir === home || dir === parse(dir).root) {
+		throw new Error(`p4: the directory ${dir} must be a directory of p4's own`);
+	}
+}
+
+/**
+ * POSIX: an owner and modes. Every open makes each directory 0700 and refuses another user's, one in a parent other
+ * users may change (`checkParent`), and a data directory too long a path for its sockets, also through a short link
+ * (`checkSocketPaths`). The config directory and its plugin root hold code the server runs, the cache directory code
+ * Node runs: a mode made private now would not vet what others may already have put there, so a config others may write
+ * to is refused (`openCodeDir`) and p4's own entries of such a cache are removed (`openCacheDir`). An existing data
+ * directory that is not 0700 is refused.
+ */
+const POSIX_DIRS: DirRules = {
+	open: async (dirs) => ({
+		config: await openCodeDir(dirs.config),
+		data: await openPosixDataDir(dirs.data),
+		state: await openPrivateDir(dirs.state),
+		cache: await openCacheDir(dirs.cache),
+	}),
+	openData: (path) => openPosixDataDir(path),
+	checkData: async (dataDir) => {
+		const { mode } = await checkOwnDir(dataDir);
+		await checkSocketPaths(dataDir);
+		if ((mode & 0o077) !== 0) {
+			const shown = (mode & 0o777).toString(8);
+			throw new Error(
+				`p4: the data directory ${dataDir} is not private (mode ${shown}; p4 makes it 0700 at every start)`,
+			);
+		}
+	},
+};
+
+/** `openDataDir` on POSIX: opened as `openPrivateDir` opens a directory, its socket paths checked. */
+async function openPosixDataDir(path: string): Promise<string> {
 	const dataDir = await openPrivateDir(path);
 	await checkSocketPaths(dataDir);
 	return dataDir;
@@ -257,38 +322,12 @@ async function ownDir(path: string): Promise<{ readonly dir: string; readonly mo
 }
 
 /**
- * The real path of the existing data directory `path`, or `undefined` when there is none, for a command that asks its
- * sockets (`stop`, `status`): refused as `openDataDir` refuses, and when it is not private, since then others could
- * have made the sockets that would answer.
- */
-export async function existingDataDir(path: string): Promise<string | undefined> {
-	const dataDir = await realpath(path).catch((error: NodeJS.ErrnoException) => {
-		if (error.code === "ENOENT") return undefined;
-		throw error;
-	});
-	if (dataDir === undefined) return undefined;
-	const { mode } = await checkOwnDir(dataDir);
-	await checkSocketPaths(dataDir);
-	if ((mode & 0o077) !== 0) {
-		const shown = (mode & 0o777).toString(8);
-		throw new Error(
-			`p4: the data directory ${dataDir} is not private (mode ${shown}; p4 makes it 0700 at every start)`,
-		);
-	}
-	return dataDir;
-}
-
-/**
- * Throws unless the real path `dir` can be a directory of a Pi's (see `openDataDir`, less the socket check); its
- * stats.
+ * Throws unless the real path `dir` can be a directory of a Pi's on POSIX: p4's own place (`checkOwnPlace`), this
+ * user's, in a parent others may not change (`checkParent`); its mode.
  */
 async function checkOwnDir(dir: string): Promise<{ readonly mode: number }> {
-	const home = await realpath(homedir());
-	if (dir === home || dir === parse(dir).root) {
-		throw new Error(`p4: the directory ${dir} must be a directory of p4's own`);
-	}
+	await checkOwnPlace(dir);
 	const { uid, mode } = await stat(dir);
-	// POSIX: `p4` refuses Windows (`bin.ts`).
 	const own = process.getuid!();
 	if (uid !== own) throw new Error(`p4: the directory ${dir} belongs to another user (uid ${uid})`);
 	await checkParent(dir, own);
@@ -307,6 +346,63 @@ async function checkParent(dir: string, own: number): Promise<void> {
 	const othersWrite = (mode & 0o002) !== 0 && (mode & 0o1000) === 0;
 	if ((uid === own || uid === 0) && !othersWrite) return;
 	throw new Error(`p4: the directory ${dir} is in ${parent}, which other users may change; choose another`);
+}
+
+/**
+ * Windows: no owner or mode Node can read or set (`stat` answers 0o666 for every file, `chmod` only flips read-only),
+ * so a Pi's directories are the owner's through the profile's access list, which keeps everything under `%USERPROFILE%`
+ * to the user, SYSTEM and Administrators, as p4's default directories are (`%APPDATA%`, `%LOCALAPPDATA%`). Each is
+ * made when missing and refused as p4's own place (`checkOwnPlace`); a data directory outside the profile is warned
+ * about, not refused (`warnOutsideProfile`): the owner may have restricted it. The channels need no path check: a
+ * pipe's name is a hash (`local-pipe.ts`).
+ */
+const WINDOWS_DIRS: DirRules = {
+	open: async (dirs) => ({
+		config: await madeOwnDir(dirs.config),
+		data: await openWindowsDataDir(dirs.data),
+		state: await madeOwnDir(dirs.state),
+		cache: await madeOwnDir(dirs.cache),
+	}),
+	openData: (path) => openWindowsDataDir(path),
+	checkData: async (dataDir) => {
+		await checkOwnPlace(dataDir);
+		await warnOutsideProfile(dataDir);
+	},
+};
+
+/** `openDataDir` on Windows: made as `madeOwnDir` makes a directory, warned about outside the profile. */
+async function openWindowsDataDir(path: string): Promise<string> {
+	const dataDir = await madeOwnDir(path);
+	await warnOutsideProfile(dataDir);
+	return dataDir;
+}
+
+/** The real path of the Pi's directory `path`, made when missing; refused as `checkOwnPlace` says. */
+async function madeOwnDir(path: string): Promise<string> {
+	await mkdir(path, { recursive: true });
+	const dir = await realpath(path);
+	await checkOwnPlace(dir);
+	return dir;
+}
+
+/**
+ * Warns when the data directory `dataDir` is outside the user's profile (`%USERPROFILE%`, Node's `homedir()`): Windows
+ * may let other users read a directory elsewhere, the keys that prove its channels' holders included (`local-pipe.ts`),
+ * and the folders beside it, the built-in key vault's key folder among them (the secrets plugin's `file-vault.ts`).
+ */
+async function warnOutsideProfile(dataDir: string): Promise<void> {
+	const profile = await realpath(homedir());
+	if (insideFolder(dataDir, profile)) return;
+	console.error(
+		`p4: the data directory ${dataDir} is outside your profile (${profile}); Windows may let other users read it, the keys that prove this Pi's server and the key of its saved values beside it included; keep it in your profile, or restrict it yourself (icacls)`,
+	);
+}
+
+/** Whether the Windows path `path` is inside the folder `folder` (not the folder itself), whatever the letters' case. */
+export function insideFolder(path: string, folder: string): boolean {
+	// `win32.relative` compares case-insensitively, as Windows names files.
+	const relative = win32.relative(folder, path);
+	return relative !== "" && !relative.startsWith("..") && !win32.isAbsolute(relative);
 }
 
 /** Makes `dir` (and missing parents) with mode 0700, and sets 0700 on it when it existed. */

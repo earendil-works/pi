@@ -52,6 +52,11 @@ export type StandInRadius = {
 	open(): number;
 	/** Answers the next listing with `body` instead (wire input a test breaks). */
 	breakListing(body: unknown): void;
+	/**
+	 * Holds the next listing's answer (made when it is asked) until the function answered is called: a listing still
+	 * out while the Pi signs in again.
+	 */
+	holdListing(): () => void;
 	/** Whether every listing fails (500, its body echoing the request's Authorization, as a careless gateway might). */
 	listingDown: boolean;
 	/** Whether Radius refuses the bearer (401 for every request and channel), as for a bearer it revoked. */
@@ -72,6 +77,7 @@ export async function startRadius(): Promise<StandInRadius> {
 	const enrollments: unknown[] = [];
 	const children = new Set<ChildProcessWithoutNullStreams>();
 	let broken: { body: unknown } | undefined;
+	let held: PromiseWithResolvers<void> | undefined;
 	let open = 0;
 	let listings = 0;
 	let gateway = "";
@@ -100,7 +106,7 @@ export async function startRadius(): Promise<StandInRadius> {
 				broken = undefined;
 				return answer(response, 200, instead);
 			}
-			return answer(response, 200, {
+			const listed = {
 				servers: machines.map((machine) => ({
 					serverId: machine.serverId,
 					kind: "env",
@@ -109,7 +115,12 @@ export async function startRadius(): Promise<StandInRadius> {
 					status: machine.status,
 					lastSeenAt: "2026-12-01T10:00:00Z",
 				})),
-			});
+			};
+			const hold = held;
+			held = undefined;
+			if (hold === undefined) return answer(response, 200, listed);
+			void hold.promise.then(() => answer(response, 200, listed));
+			return;
 		}
 		if (request.method === "POST" && url.pathname === "/v1/pi/servers/enrollments") {
 			enrollments.push(JSON.parse(body));
@@ -197,6 +208,11 @@ export async function startRadius(): Promise<StandInRadius> {
 		open: () => open,
 		breakListing: (body) => {
 			broken = { body };
+		},
+		holdListing: () => {
+			const hold = Promise.withResolvers<void>();
+			held = hold;
+			return () => hold.resolve();
 		},
 		listingDown: false,
 		refusing: false,

@@ -5,8 +5,9 @@
 // `ThingPart` of thing `t=` with `part=`, read-only with `readOnly=`; `make`: `KindMake` of `kind=`), on the workspace
 // `w=`, with the filters the test sets in its params (`of=notes`, `from=above`, `purpose=...`, `query=...`), its answer
 // as JSON (and a button for a paged list's `more`); the screen's id (`useScreenId`); buttons that navigate away,
-// replace the address in place, and go to a new entry showing the archive list again (page-wide with
-// `screen=pi.page`), each keeping `w=`. Test code: plain elements.
+// replace the address in place, go to a new entry showing the archive list again (page-wide with
+// `screen=pi.page`), and go to a new entry with the query `requery=` names (the probe staying mounted), each keeping
+// `w=`. Test code: plain elements.
 
 import {
 	defineFacet,
@@ -42,7 +43,6 @@ import {
 	useScreenId,
 	useSelection,
 	useThings,
-	useWatch,
 	useWorkspace,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
@@ -61,9 +61,9 @@ export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, ListsProbe);
 	thingPage(self, Poster, {
 		title: { namespace: listsProbePlugin.name, key: "poster", params: [] },
-		Icon: SettingsIcon,
+		icon: SettingsIcon,
 		views: [],
-		Make: PosterMake,
+		make: { component: PosterMake },
 	});
 });
 
@@ -114,6 +114,17 @@ function ListsProbe() {
 				}
 			>
 				next
+			</button>
+			<button
+				type="button"
+				data-requery
+				onClick={() =>
+					navigate(
+						`/w/${w}?${new URLSearchParams({ ...Object.fromEntries(query), query: query.get("requery") ?? "" })}`,
+					)
+				}
+			>
+				requery
 			</button>
 			<Probe probe={query.get("probe") ?? ""} query={query} w={w} />
 		</main>
@@ -192,17 +203,15 @@ function Managed({ query, w }: ProbeProps) {
 
 /** The workspace's hold: its state, its `info` and its `children` (watched: the level expanded). */
 function Children({ w }: { readonly w: WorkspaceId }) {
-	const held = useWorkspace(w, { follow: ["children"] });
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
-	const children = useWatch(ref?.children);
-	const makes = ref?.makes === undefined ? "none" : "given";
-	return (
-		<p data-answer>
-			{JSON.stringify(held.kind === "ready" ? { kind: "ready", info, makes, children: children?.rows } : held)}
-		</p>
-	);
+	const held = useWorkspace(w, CHILDREN);
+	if (held.kind !== "ready") return <p data-answer>{JSON.stringify(held)}</p>;
+	const { info, children } = held.held.data;
+	const makes = held.held.can.present?.makes === undefined ? "none" : "given";
+	return <p data-answer>{JSON.stringify({ kind: "ready", info, makes, children: children.rows })}</p>;
 }
+
+/** What the children probe reads: the level expanded. */
+const CHILDREN = ["info", "children"] as const;
 
 function Archived({ query, w }: ProbeProps) {
 	return <ShownPaged hold={useArchived(w, { screen: query.get("screen") ?? undefined })} />;

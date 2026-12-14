@@ -18,12 +18,22 @@ import type {
 	ThingId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { plugin } from "@earendil-works/p4/v1/web";
+import { type Links, plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import { codingPlugin } from "./plugin.ts";
 import type { RailModel } from "./rail-model.ts";
 
-export type { RailModel } from "./rail-model.ts";
+export type {
+	HeldLevel,
+	LevelFacts,
+	LevelModel,
+	LevelSource,
+	LevelThings,
+	MenuLevels,
+	RailMenus,
+	RailModel,
+	RowMenu,
+} from "./rail-model.ts";
 
 /**
  * What a rail row is: a workspace (a level row or a session), or, in the things view, a thing listed at a level
@@ -53,10 +63,10 @@ export type RailRow =
 	  };
 
 /**
- * A group of the rail, in order: the tree of places, Active, a plugin's own. `Section` draws it from the rail's model
- * (a plugin's section draws rows with `RailRowView`, so they open and have the row menu); `Hold`, when given, is
- * rendered by the app's frame for the app's whole life, outside the rail (which a phone's drawer unmounts), so what the
- * section holds through `useHeld` stays held while the drawer is closed and reopens with nothing sent.
+ * A group of the rail, in order: the tree of places, Active, a plugin's own. `section` draws it from the rail's model
+ * (a plugin's section draws rows with `RailRowView`, so they open and have the row menu) and holds what it draws: the
+ * rail stays mounted for the app's whole life (a phone's drawer keeps it while closed), so what a section holds stays
+ * held and its drawer reopens with nothing sent.
  */
 export type CodingRailSection = {
 	/** Its id: `<plugin>.<name>` (`pi.coding.active`, `pi.coding.places`, `acme.pins.pinned`). */
@@ -66,9 +76,7 @@ export type CodingRailSection = {
 	/** Its slot: Active 10, Places 50; ties in plugin order. */
 	readonly order: number;
 	/** Draws the section; `root` is the place the rail is drawn from (an Opens with's place, else Pi). */
-	readonly Section: ComponentType<{ readonly root: WorkspaceId; readonly model: RailModel }>;
-	/** What the section holds for the app's life (see the type's head). */
-	readonly Hold?: ComponentType<{ readonly root: WorkspaceId }>;
+	readonly section: ComponentType<{ readonly root: WorkspaceId; readonly model: RailModel }>;
 };
 
 /**
@@ -86,19 +94,23 @@ export type RailAction = {
 	readonly title: MessageData;
 	readonly order: number;
 	/** Its icon in the menu; left out: none (its row keeps the icon column). */
-	readonly Icon?: ComponentType;
+	readonly icon?: ComponentType;
 	/** Left out: every row. */
 	readonly appliesTo?: (row: RailRow) => boolean;
-	readonly run: (row: RailRow, ctx: Context) => Promise<void>;
+	/**
+	 * Runs the item on `row`: a call (a refusal it throws shows above the menu's items), or a move through `links` (the
+	 * rail's own `useLinks().open`, from the component the menu is drawn in).
+	 */
+	readonly run: (row: RailRow, ctx: Context, links: Pick<Links, "open">) => Promise<void>;
 };
 
 /** How rows of one kind (a workspace kind, or a thing kind in the things view) look and what their menu adds. */
 export type CodingRailRow = {
 	readonly kind: KindName;
 	/** Its icon; left out: the kind's own (`workspacePage` / `thingPage`). */
-	readonly Icon?: ComponentType<{ readonly row: RailRow }>;
+	readonly icon?: ComponentType<{ readonly row: RailRow }>;
 	/** The row's end: a count, a status, a time. */
-	readonly Line?: ComponentType<{ readonly row: RailRow }>;
+	readonly line?: ComponentType<{ readonly row: RailRow }>;
 	/** Menu items for rows of this kind. */
 	readonly actions?: readonly RailAction[];
 };
@@ -126,7 +138,7 @@ export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly
 /** What `StartComposer` takes: the place its Where starts at, and what follows the send that made a session. */
 export type StartComposerProps = {
 	readonly place: WorkspaceId;
-	/** Called with the session its first message made, once sent; left out, the session opens (`openTarget`). */
+	/** Called with the session its first message made, once sent; left out, the session opens (`useLinks().open`). */
 	readonly onStarted?: ((session: SessionId) => void) | undefined;
 };
 

@@ -7,13 +7,15 @@
 // make form overrides gives Read at its lowest rung (Viewer), so a reader let in on the thing reads it. Shared by every
 // make form that overrides (coding tools, session defaults, AGENTS.md files).
 
-import { type ThingId, type TickName, type WithTicks, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import type { ThingId, TickName, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Access } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
+import { NO_READ } from "../api/v1/web/access.ts";
 import type { AnyKind, IdOf } from "./kind.ts";
 import { useThing } from "./thing-page.ts";
 
-/** Kind `K`'s reference with what Read gives: what a form reads the overridden thing's value from. */
-export type ReadOf<K extends AnyKind> = WithTicks<K["contract"], readonly ["read"]>;
+/** What Read gives of kind `K`: what a form reads the overridden thing's value from. */
+export type ReadOf<K extends AnyKind> = Access<K["contract"], "read" & TickName<K["contract"]>>;
 
 /** A make form's start from the thing it overrides (see the file's head). */
 export type OverriddenStart<T> = {
@@ -36,13 +38,13 @@ export function useOverriddenStart<K extends AnyKind, T>(
 	first: T,
 ): OverriddenStart<T> {
 	// `overrides` comes from the sheet's offer of this kind, a thing of `Kind`.
-	const held = useThing(Kind, workspace, thing as IdOf<K>);
+	const hold = useThing(Kind, workspace, thing as IdOf<K>, NO_READ);
 	// Every kind a make form overrides has a Read tick; TypeScript can't see `"read"` among a generic kind's ticks.
-	const read = held.kind === "ready" ? withTicks(held.ref, "read" as TickName<K["contract"]>) : undefined;
-	const value = useValue(read as ReadOf<K> | undefined);
+	const can = hold.kind === "ready" ? (hold.held.can as Partial<Record<"read", ReadOf<K>>>) : undefined;
+	const value = useValue(can?.read);
 	const [start, setStart] = useState<T>();
+	const source = hold.kind === "unavailable" || hold.kind === "failed" ? "denied" : hold.kind;
 	if (start === undefined && value !== undefined) setStart(value);
-	else if (start === undefined && held.kind === "denied") setStart(first);
-	const source = held.kind;
+	else if (start === undefined && source === "denied") setStart(first);
 	return useMemo(() => ({ start, source }), [start, source]);
 }

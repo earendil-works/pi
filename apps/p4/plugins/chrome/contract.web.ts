@@ -18,6 +18,7 @@ import { type ReactNode, useContext, useLayoutEffect } from "react";
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
 export { Theme } from "./preferences.ts";
+export { rememberedTheme } from "./remembered-theme.ts";
 
 /** The plugin's names on the page: its component tokens. */
 const chromeWeb = plugin("pi.chrome");

@@ -49,7 +49,9 @@ describe("a page hook's next answer", { skip: BROWSER_SKIP }, () => {
 		await w.probe("fresh", { w: w.team, t: bell });
 		await w.shows(`[data-fresh][data-rows-memo~="${bell}"]`);
 		const before = Number(await w.value<string>(`document.querySelector("[data-fresh]").dataset.thingsAnswers`));
-		const made = await w.bell();
+		// A Participant on it: Pull lets her in, so its row stays (a Viewer has no tick on a bell and isn't let in: its
+		// row showed only until her Viewer row on it landed).
+		const made = await w.bell({ role: "participant" });
 		await w.shows(`[data-fresh][data-rows-memo~="${made}"]`);
 		const after = Number(await w.value<string>(`document.querySelector("[data-fresh]").dataset.thingsAnswers`));
 		assert.ok(after > before, "a row added gives useThings a new answer");

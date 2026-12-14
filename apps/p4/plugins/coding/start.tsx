@@ -7,22 +7,13 @@
 
 import type { KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import {
-	Settings,
-	useMessages,
-	useNames,
-	useNarrowViewport,
-	useWatch,
-	useWorkspace,
-	WorkspaceTitle,
-} from "@earendil-works/p4/v1/web";
+import { useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import { ChromeMenu, PluginsPage, TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 import { createContext, useContext, useMemo } from "react";
 import styles from "./coding.module.css";
 import { StartComposer } from "./contract.web.ts";
 import { MainHeader } from "./main-header.tsx";
 import { messages } from "./messages.ts";
-import { CODING_MANAGE, SettingsRoute } from "./settings-route.tsx";
 
 /** Opens the start screen with its Where preset to a place: "new session" anywhere in the app. */
 export const StartOpener = createContext<(place: WorkspaceId) => void>(() => {});
@@ -55,42 +46,10 @@ export function PluginsScreen() {
 	const { t } = useMessages(messages);
 	return (
 		<div className={styles.screen} data-coding-plugins="">
-			<MainHeader data={{ "data-coding-plugins-header": "" }} gear="none" mark={null} name={t("plugins")} />
+			<MainHeader data={{ "data-coding-plugins-header": "" }} mark={null} name={t("plugins")} />
 			<div className={styles.hosted}>
 				<PluginsPage titled="host" />
 			</div>
 		</div>
-	);
-}
-
-/**
- * A place's Settings face in the main area, under the place's header, which names it (its gear shown pressed: this is
- * where it leads).
- */
-export function PlaceSettings({ workspace }: { readonly workspace: WorkspaceId }) {
-	return (
-		<div className={styles.screen} data-coding-place-settings={workspace}>
-			<PlaceHeader workspace={workspace} />
-			<div className={styles.hosted} data-coding-hosted-settings="">
-				<Settings manage={CODING_MANAGE} target={{ kind: "workspace", workspace }} titled="host" />
-			</div>
-		</div>
-	);
-}
-
-/** A place's header row (`MainHeader`): its name (renamed in place while its Settings show) and its gear. */
-export function PlaceHeader({ workspace }: { readonly workspace: WorkspaceId }) {
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	const settings = useContext(SettingsRoute).shown;
-	const names = useNames();
-	return (
-		<MainHeader
-			data={{ "data-coding-place-header": workspace }}
-			gear="toggle"
-			mark={null}
-			name={info === undefined ? undefined : names.place(info.kind, info.name)}
-			title={settings ? <WorkspaceTitle workspace={workspace} /> : undefined}
-		/>
 	);
 }

@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type KindName, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
@@ -46,8 +46,18 @@ type FilesWorld = {
 	readonly thing: AgentsFilesId;
 	readonly global: string;
 	readonly work: string;
+	/** The case's folders: the working folder's and the home's. */
+	readonly roots: readonly string[];
 	close(): Promise<void>;
 };
+
+/**
+ * The paths a files row lists in the case's folders. The walk from `/` also finds a file in a folder above them, outside
+ * the case (`~/AGENTS.md` when the temporary folder or This device's home is under the home).
+ */
+function ownPaths(w: FilesWorld, text: string): readonly string[] {
+	return text.split("\n").filter((path) => w.roots.some((root) => path.startsWith(`${root}${sep}`)));
+}
 
 /** `HOME` before the world, put back at its close. */
 let homeBefore: string | undefined;
@@ -109,6 +119,7 @@ async function filesWorld(viewport: Viewport): Promise<FilesWorld> {
 		thing,
 		global,
 		work,
+		roots: [folder, home],
 		close: async () => {
 			try {
 				await page.close(context);
@@ -127,12 +138,7 @@ async function openFromSettings(w: FilesWorld, depth: number): Promise<void> {
 	await w.page.open(address(w.path.slice(0, depth + 1), ["~settings"]));
 	const row = `[data-things-row="${w.thing}"]`;
 	await press({ page: w.page }, row);
-	// A row opens the thing, or its sheet first, whose Open does.
-	await w.page.browser.wait(
-		`document.querySelector("[data-agents-files-note]") !== null || document.querySelector("[data-things-row-open]") !== null`,
-	);
-	if (await w.page.browser.evaluate<boolean>(`document.querySelector("[data-agents-files-note]") === null`))
-		await press({ page: w.page }, `[data-things-row-open="${w.thing}"]`);
+	// A row opens the thing's Settings face.
 	await w.page.browser.wait(`document.querySelector("[data-agents-files-note]") !== null`);
 }
 
@@ -214,7 +220,7 @@ describe("the AGENTS.md files a place's Settings list", { skip: BROWSER_SKIP }, 
 				const workFile = join(w.work, "AGENTS.md");
 				await lists(w, workFile);
 				const row = await filesRow(w);
-				const paths = row.text.split("\n");
+				const paths = ownPaths(w, row.text);
 				assert.equal(paths[0], w.global, "the global file first");
 				assert.equal(paths.at(-1), workFile, "the working folder's file last");
 				assert.equal(await heading(w), "This session's agent gets:", "the session's heading");
@@ -239,7 +245,7 @@ describe("the AGENTS.md files a place's Settings list", { skip: BROWSER_SKIP }, 
 				await files.set({ thing: w.thing, switches: { workingFolder: false } }, context);
 				await openFromSettings(w, 2);
 				await lists(w, w.global);
-				const paths = (await filesRow(w)).text.split("\n");
+				const paths = ownPaths(w, (await filesRow(w)).text);
 				assert.ok(!paths.includes(join(w.work, "AGENTS.md")), "the working folder's file gone with its switch");
 				noErrors(w);
 			} finally {
@@ -298,7 +304,7 @@ describe("the AGENTS.md files a place's Settings list", { skip: BROWSER_SKIP }, 
 				await openFromSettings(w, 1);
 				const workFile = join(w.work, "AGENTS.md");
 				await lists(w, workFile);
-				assert.deepEqual((await filesRow(w)).text.split("\n"), [w.global, workFile], "the files");
+				assert.deepEqual(ownPaths(w, (await filesRow(w)).text), [w.global, workFile], "the files");
 				assert.equal(await heading(w), "New sessions here get:", "the new sessions' heading");
 				noErrors(w);
 			} finally {
@@ -311,7 +317,7 @@ describe("the AGENTS.md files a place's Settings list", { skip: BROWSER_SKIP }, 
 			try {
 				await openFromSettings(w, 0);
 				await lists(w, w.global);
-				assert.deepEqual((await filesRow(w)).text.split("\n"), [w.global], "the global file only");
+				assert.deepEqual(ownPaths(w, (await filesRow(w)).text), [w.global], "the global file only");
 				noErrors(w);
 			} finally {
 				await w.close();

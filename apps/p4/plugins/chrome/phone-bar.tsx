@@ -9,9 +9,9 @@
 // so no empty sheet or stranded entry stays.
 
 import { IconButton } from "@earendil-works/elanor-react";
+import type { PluginsStatus } from "@earendil-works/p4/v1/control";
 import { AppsIcon, PersonIcon, useMe, useMessages, useSheet } from "@earendil-works/p4/v1/web";
 import { useEffect, useRef } from "react";
-import type { ChipState } from "./chip-state.ts";
 import { ConnectionStatus } from "./connection.tsx";
 import { messages } from "./messages.ts";
 import { AccountSheet, ViewSheet } from "./page-sheets.tsx";
@@ -23,7 +23,7 @@ import styles from "./top-bar.module.css";
  * `onSlot` takes the View sheet's "This tab", `shown` names the view the page shows (none while it shows none).
  */
 export function PhoneBarActions(props: {
-	readonly chip: ChipState;
+	readonly chip: PluginsStatus;
 	readonly slot: boolean;
 	readonly onSlot: (element: HTMLElement | null) => void;
 	/** What the page shows, as one text to compare: a view's id, or `app:` and an app's id (not a view id itself). */

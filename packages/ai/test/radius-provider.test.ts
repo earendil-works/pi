@@ -161,6 +161,38 @@ describe("Radius provider catalogs", () => {
 		expect(models.getAllModels("radius")).toEqual([]);
 	});
 
+	it("restores nothing offline from a credential without its gateway; the first online refresh stores the catalog with it", async () => {
+		const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+			new Response(JSON.stringify(radiusConfig()), {
+				status: 200,
+				headers: { "content-type": "application/json" },
+			}),
+		);
+		// A credential from before the ModelsStore: no gateway recorded, its catalog cached in `gatewayConfig`.
+		const credentials = new InMemoryCredentialStore();
+		await credentials.modify("radius", async () => ({
+			type: "oauth",
+			access: "legacy-access",
+			refresh: "legacy-refresh",
+			expires: Date.now() + 60 * 60_000,
+			gatewayConfig: radiusConfig(),
+		}));
+		const store = new InMemoryModelsStore();
+		const models = createModels({ credentials, modelsStore: store });
+		models.setProvider(radiusProvider({ gateway: "https://radius.example" }));
+
+		await models.refresh({ providers: ["radius"], allowNetwork: false });
+		expect(models.getAllModels("radius")).toEqual([]);
+		expect(await store.read("radius")).toBeUndefined();
+
+		const result = await models.refresh({ providers: ["radius"] });
+		expect(result.errors).toEqual(new Map());
+		expect(models.getModels("radius").map((model) => model.id)).toEqual(["balanced", "organization-only"]);
+		expect((await store.read("radius"))?.source).toBe("https://radius.example");
+		expect(fetchMock).toHaveBeenCalledOnce();
+		expect(String(fetchMock.mock.calls[0]?.[0])).toBe("https://radius.example/v1/config");
+	});
+
 	it("exposes no models when the organization disabled all of them", async () => {
 		vi.spyOn(globalThis, "fetch").mockResolvedValue(
 			new Response(JSON.stringify({ baseUrl: "https://radius.example/v1", models: [] }), {

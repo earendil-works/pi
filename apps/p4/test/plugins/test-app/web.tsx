@@ -13,7 +13,8 @@
 // printing its `AppProps` and hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes;
 // a title bar item and title of its own, shown only while it is the page's top view) for a workspace focus: the
 // app's tab, then the items' focused pane, in one address; each with an opening probe
-// (`openTarget` of an id typed in, naming no choice or the view `p4-test-app.wide`, and `useOpenWorkspace`). The
+// (`useLinks().open` of an id typed in, naming no destination, the view `p4-test-app.wide`, the target's defaults or
+// its Settings face; `useLinks().replace` naming none). The
 // child's own view (with the opening probe too); the all-workspace views `p4-test-app.wide`, `p4-test-app.tabs` (a host
 // of tabs by target: the focused tab's piece from the address, the others' from the stored grid), `p4-test-app.solo`
 // (never nests), `p4-test-app.sheets` (two nested sheets and a pick that finishes them, `useSheet`),
@@ -33,9 +34,8 @@ import {
 	type RouteShape,
 	Settings,
 	type Target,
-	useOpenWorkspace,
+	useLinks,
 	useSheet,
-	useViewHost,
 	type WorkspaceViewProps,
 	workspacePage,
 	workspaceView,
@@ -61,7 +61,7 @@ import {
 	startPaneDrag,
 	useStoredGrid,
 } from "@earendil-works/p4/v1/web/layout";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import {
 	TestApp,
 	TestAppApp,
@@ -103,67 +103,67 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	// An app no switcher, tile or Opens with lists, registered first: home's first app is the first listed one.
 	appView(self, {
-		app: testAppPlugin.app("unlisted"),
+		id: testAppPlugin.app("unlisted"),
 		title: title("unlisted"),
-		Icon: FolderIcon,
-		View: UnlistedApp,
+		icon: FolderIcon,
+		component: UnlistedApp,
 		route: ONE,
 		listed: false,
 	});
 	// The global app: home's first app by plugin name.
 	appView(self, {
-		app: testAppPlugin.app("global"),
+		id: testAppPlugin.app("global"),
 		title: title("global"),
-		Icon: FolderIcon,
-		View: GlobalApp,
+		icon: FolderIcon,
+		component: GlobalApp,
 		route: ONE,
 	});
-	appView(self, { app: TestAppApp, title: title("app"), Icon: FolderIcon, View: KindApp, route: ONE });
+	appView(self, { id: TestAppApp, title: title("app"), icon: FolderIcon, component: KindApp, route: ONE });
 	// The nested app shows a Settings face in its own piece (`settings`), so an open of one stays in it.
 	appView(self, {
-		app: TestNestedApp,
+		id: TestNestedApp,
 		title: title("nested"),
-		Icon: FolderIcon,
-		View: NestedApp,
+		icon: FolderIcon,
+		component: NestedApp,
 		route: ONE,
-		settings: "settings",
+		settingsPiece: "settings",
 	});
 	// It decides on the chrome by its piece; not listed, so no switcher or tile of another test shows it.
 	appView(self, {
-		app: TestKioskApp,
+		id: TestKioskApp,
 		title: title("kiosk"),
-		Icon: FolderIcon,
-		View: KioskApp,
+		icon: FolderIcon,
+		component: KioskApp,
 		route: ONE,
 		listed: false,
 		frame: "app",
 	});
 	// It places the chrome's items in the title bar itself at both widths.
 	appView(self, {
-		app: TestOwnApp,
+		id: TestOwnApp,
 		title: title("own"),
-		Icon: FolderIcon,
-		View: OwnBar,
+		icon: FolderIcon,
+		component: OwnBar,
 		route: ONE,
 		listed: false,
 		frame: "own",
 	});
-	workspacePage(self, TestApp, { title: title("app"), Icon: FolderIcon });
-	workspacePage(self, TestNested, { title: title("nested"), Icon: FolderIcon });
+	workspacePage(self, TestApp, { title: title("app"), icon: FolderIcon });
+	workspacePage(self, TestNested, { title: title("nested"), icon: FolderIcon });
 	workspacePage(self, TestChild, {
 		title: title("child"),
-		Icon: FolderIcon,
-		views: [{ view: testAppPlugin.view("child"), title: title("child"), View: ChildOwn }],
+		icon: FolderIcon,
+		views: [{ id: testAppPlugin.view("child"), title: title("child"), component: ChildOwn }],
 	});
-	workspacePage(self, TestOther, { title: title("other"), Icon: FolderIcon });
-	workspaceView(self, { view: testAppPlugin.view("wide"), title: title("wide"), View: Wide });
-	workspaceView(self, { view: testAppPlugin.view("items"), title: title("items"), View: Items, route: ONE });
-	workspaceView(self, { view: testAppPlugin.view("tabs"), title: title("tabs"), View: Tabs, route: TAB });
-	workspaceView(self, { view: testAppPlugin.view("solo"), title: title("solo"), View: Wide, nests: false });
-	workspaceView(self, { view: testAppPlugin.view("sheets"), title: title("sheets"), View: Sheets, route: ONE });
-	workspaceView(self, { view: testAppPlugin.view("whole"), title: title("whole"), View: Whole, area: "page" });
-	workspaceView(self, { view: testAppPlugin.view("throws"), title: title("throws"), View: Throws });
-	workspaceView(self, { view: testAppPlugin.view("kids"), title: title("kids"), View: Kids, kinds: [TestChild] });
+	workspacePage(self, TestOther, { title: title("other"), icon: FolderIcon });
+	workspaceView(self, { id: testAppPlugin.view("wide"), title: title("wide"), component: Wide });
+	workspaceView(self, { id: testAppPlugin.view("items"), title: title("items"), component: Items, route: ONE });
+	workspaceView(self, { id: testAppPlugin.view("tabs"), title: title("tabs"), component: Tabs, route: TAB });
+	workspaceView(self, { id: testAppPlugin.view("solo"), title: title("solo"), component: Wide, nests: false });
+	workspaceView(self, { id: testAppPlugin.view("sheets"), title: title("sheets"), component: Sheets, route: ONE });
+	workspaceView(self, { id: testAppPlugin.view("whole"), title: title("whole"), component: Whole, area: "page" });
+	workspaceView(self, { id: testAppPlugin.view("throws"), title: title("throws"), component: Throws });
+	workspaceView(self, { id: testAppPlugin.view("kids"), title: title("kids"), component: Kids, kinds: [TestChild] });
 });
 
 /** One optional segment of an id's characters: a focused pane, a selected item. */
@@ -321,13 +321,13 @@ function SheetProbe() {
 }
 
 /**
- * The opening probe: the workspace id typed in (`data-open-id`) opened through the view host (`data-open-target`), left
- * for (`data-go-to`, `useOpenWorkspace`), or opened in its Settings face (`data-open-settings`), or that of the person
- * typed in beside it (`data-open-person`) as seen there.
+ * The opening probe: the workspace id typed in (`data-open-id`) opened through the view host (`useLinks().open`) naming
+ * no destination (`data-open-target`), the same in place of the current entry (`data-replace-target`), the view
+ * `p4-test-app.wide` (`data-open-view`), its defaults (`data-go-to`), or its Settings face (`data-open-settings`), or
+ * that of the person typed in beside it (`data-open-person`) as seen there.
  */
 function OpenProbe() {
-	const host = useViewHost();
-	const goTo = useOpenWorkspace();
+	const links = useLinks();
 	// The id typed in the page: made here, as the address's are.
 	const typed = (button: HTMLElement) =>
 		(button.parentElement!.querySelector("[data-open-id]") as HTMLInputElement).value as WorkspaceId;
@@ -337,15 +337,22 @@ function OpenProbe() {
 			<button
 				data-open-target=""
 				type="button"
-				onClick={(event) => host.openTarget({ kind: "workspace", workspace: typed(event.currentTarget) })}
+				onClick={(event) => links.open({ kind: "workspace", workspace: typed(event.currentTarget) })}
 			>
 				open
+			</button>
+			<button
+				data-replace-target=""
+				type="button"
+				onClick={(event) => links.replace({ kind: "workspace", workspace: typed(event.currentTarget) })}
+			>
+				replace
 			</button>
 			<button
 				data-open-view=""
 				type="button"
 				onClick={(event) =>
-					host.openTarget(
+					links.open(
 						{ kind: "workspace", workspace: typed(event.currentTarget) },
 						{ kind: "view", view: testAppPlugin.view("wide") },
 					)
@@ -353,7 +360,13 @@ function OpenProbe() {
 			>
 				open wide
 			</button>
-			<button data-go-to="" type="button" onClick={(event) => goTo(typed(event.currentTarget))}>
+			<button
+				data-go-to=""
+				type="button"
+				onClick={(event) =>
+					links.open({ kind: "workspace", workspace: typed(event.currentTarget) }, { kind: "default" })
+				}
+			>
 				go to
 			</button>
 			<input data-open-person="" />
@@ -365,10 +378,9 @@ function OpenProbe() {
 					const person = (
 						event.currentTarget.parentElement!.querySelector("[data-open-person]") as HTMLInputElement
 					).value as PersonId;
-					host.openTarget(
-						person === "" ? { kind: "workspace", workspace } : { kind: "person", workspace, person },
-						{ kind: "settings" },
-					);
+					links.open(person === "" ? { kind: "workspace", workspace } : { kind: "person", workspace, person }, {
+						kind: "settings",
+					});
 				}}
 			>
 				settings
@@ -465,7 +477,7 @@ function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
 	const panes = ITEMS.map((pane) => ({
 		pane,
 		title: pane,
-		Icon: pane === "p1" ? FolderIcon : undefined,
+		icon: pane === "p1" ? FolderIcon : undefined,
 		closable: true,
 		render: () => <p data-item={pane} />,
 	}));
@@ -485,7 +497,8 @@ function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
 				tree={tree}
 				onChange={setTree}
 				focused={focused}
-				onFocus={(pane) => route.go(pane)}
+				// A tab is a step, a press inside a pane moves the focus in place.
+				onFocus={(pane, { by }) => (by === "tab" ? route.go(pane) : route.replace(pane))}
 				onClose={(closed) => {
 					const next = closePanes(tree, closed, focused);
 					setTree(next.tree);
@@ -533,6 +546,10 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 		parse: parseTabs,
 		initial: { tree: paneTree([]), tabs: {} },
 	});
+	// The grid as the last write left it, ahead of the render that reads it: a press in a nested pane writes its tab's
+	// piece, then focuses the tab, in one event.
+	const kept = useRef(grid);
+	kept.current = grid;
 	const focus = route.value;
 	// A tab's view and piece; the focused one also shown in its group.
 	const withTab = (key: string, view: string, piece: readonly string[], shown: boolean): TabsGrid => {
@@ -551,12 +568,14 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 	const panes = Object.entries(grid.tabs).map(([key, tab]) => {
 		const here = key === focusedKey;
 		const piece = here ? route.inner : tab.piece;
-		const onPiece: OnPiece = (next, how) =>
-			here || how === "push"
-				? how === "push"
-					? route.go({ workspace: key, view: tab.view }, next)
-					: route.replace({ workspace: key, view: tab.view }, next)
-				: setGrid(withTab(key, tab.view, next, false));
+		const onPiece: OnPiece = (next, how) => {
+			if (how === "push") route.go({ workspace: key, view: tab.view }, next);
+			else if (here) route.replace({ workspace: key, view: tab.view }, next);
+			else {
+				kept.current = withTab(key, tab.view, next, false);
+				setGrid(kept.current);
+			}
+		};
 		return {
 			pane: tabPane(key),
 			title: key,
@@ -604,9 +623,12 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 				onChange={(tree) => setGrid({ ...grid, tree })}
 				onExternalDrop={(_at, drop) => route.go({ workspace: drop.key, view: testAppPlugin.view("items") }, [])}
 				focused={focusedKey === undefined ? undefined : tabPane(focusedKey)}
-				onFocus={(key) => {
-					const tab = grid.tabs[key];
-					if (tab !== undefined) route.go({ workspace: key, view: tab.view }, tab.piece);
+				onFocus={(key, { by }) => {
+					const tab = kept.current.tabs[key];
+					if (tab === undefined) return;
+					// A tab is a step, a press inside a pane moves the focus in place.
+					if (by === "tab") route.go({ workspace: key, view: tab.view }, tab.piece);
+					else route.replace({ workspace: key, view: tab.view }, tab.piece);
 				}}
 				onClose={(closed) => {
 					const next = closePanes(grid.tree, closed, focusedKey === undefined ? undefined : tabPane(focusedKey));

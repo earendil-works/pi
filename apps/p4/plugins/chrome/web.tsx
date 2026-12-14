@@ -48,7 +48,7 @@ import { TitleBarItemPart, TitleBarTitlePart } from "./title-bar-items.tsx";
 import { TopBarSlotPart } from "./top-bar-slot.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: chromePlugin.name, title: messages.message("plugin"), Icon: MenuIcon });
+	pluginTitle(self, { plugin: chromePlugin.name, title: messages.message("plugin"), icon: MenuIcon });
 	self.contribute(PageRoot, Frame);
 	self.contribute(Components, [
 		componentOf(TitleBarItem, TitleBarItemPart),
@@ -62,14 +62,14 @@ export default defineFacet((_host, self) => {
 		componentOf(PluginsPage, PluginsPagePart),
 	]);
 	self.contribute(Translations, messages.translations);
-	self.contribute(PiSettings, { key: "plugins", order: 10, Row: PluginsSettingRow });
+	self.contribute(PiSettings, { key: "plugins", order: 10, component: PluginsSettingRow });
 	pageHold(self, MeHold);
 	pageHold(self, PiHold);
 	pageHold(self, OwnerPluginsHold);
 	pageHold(self, AppearanceHold);
 	pageHold(self, TextSizeHold);
-	preferenceView(self, { preference: Theme, title: messages.message("theme"), View: ThemePicker });
-	preferenceView(self, { preference: Language, title: messages.message("language"), View: LanguagePicker });
+	preferenceView(self, { preference: Theme, title: messages.message("theme"), component: ThemePicker });
+	preferenceView(self, { preference: Language, title: messages.message("language"), component: LanguagePicker });
 });
 
 /** Who the person is, held for the page's life (the account menu, the owner's chip, every `useMe`). */
@@ -80,6 +80,9 @@ function MeHold() {
 
 /** Pi, held for the page's life (an app drawn at home, with no path, reads it there). */
 function PiHold() {
-	useWorkspace(PI_WORKSPACE);
+	useWorkspace(PI_WORKSPACE, NO_READ);
 	return null;
 }
+
+/** A hold reading no member. */
+const NO_READ = [] as const;

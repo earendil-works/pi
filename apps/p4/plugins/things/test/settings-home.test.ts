@@ -1,9 +1,10 @@
 // "Edit where it lives ›" on a thing from above's Settings face (`thing-settings.tsx`, target §18 `Settings`) in a
 // browser on the real store, at the desktop's and the phone's widths: shown where the reader may see the thing at its
-// place, it opens the thing's Settings face there in one push, and Back returns to the face it left; a reader who may
-// not see the thing's place (an Editor of Team only: Pi is inert to her) isn't offered it. In an app (the coding app
-// keeps the face in its own piece): `plugins/coding/test/back-stack.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// place, it opens the thing's Settings face there in one push, and Back returns to the face it left (the probe page has
+// no page decision: the open pushes the arrival address, which a page with the chrome replaces with the full one); a
+// reader who may not see the thing's place (an Editor of Team only: Pi is inert to her) isn't offered it. In an app
+// (the coding app keeps the face in its own piece): `plugins/coding/test/back-stack.test.ts`. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -35,7 +36,7 @@ for (const [form, viewport] of [
 				const moves = (await historyMoves(w.page)).length;
 				const index = (await w.page.browser.history()).index;
 				await press(w, LINK);
-				await at(w.page, `/w/${w.pi}/t/${up}/settings`);
+				await at(w.page, `/at/w/${w.pi}/t/${up}/settings`);
 				assert.deepEqual((await historyMoves(w.page)).slice(moves), ["pushState"], "one step");
 				assert.equal((await w.page.browser.history()).index, index + 1);
 				await w.page.browser.back();

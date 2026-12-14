@@ -16,6 +16,7 @@ import {
 	type Known,
 	type KnownLabels,
 	knownLabels,
+	mentionsAfter,
 	mentionsOf,
 	pathOf,
 	runsOf,
@@ -75,6 +76,35 @@ describe("the mentions known by label", () => {
 		assert.equal(found.length, 1);
 		assert.ok(sameMentions(found, mentionsOf(items)));
 		assert.ok(!sameMentions(found, [fileMention("deploy.md", "/w/deploy.md")]));
+	});
+
+	it("extend the last ones when the items grew at their end, else are read again", () => {
+		const input = (path: string) =>
+			({
+				kind: "entry",
+				entry: { kind: INPUT_ENTRY, data: { author: { kind: "pi" }, mentions: [fileMention(path, `/w/${path}`)] } },
+			}) as unknown as TranscriptItem;
+		const first = [input("a.md")];
+		const known = mentionsOf(first);
+		const grown = [...first, input("b.md")];
+		const extended = mentionsAfter(grown, first, known);
+		assert.equal(extended[0], known[0], "the first ones kept");
+		assert.ok(sameMentions(extended, mentionsOf(grown)));
+		const above = [input("z.md"), ...first];
+		assert.ok(sameMentions(mentionsAfter(above, first, known), mentionsOf(above)), "a page above: read again");
+	});
+
+	// Page audit round 2 (transcript-a C2): every commit copied every mention known, also one adding none.
+	it("are the last ones themselves when the items grew by entries without mentions", () => {
+		const first = [
+			{
+				kind: "entry",
+				entry: { kind: INPUT_ENTRY, data: { author: { kind: "pi" }, mentions: [fileMention("a.md", "/w/a.md")] } },
+			},
+		] as unknown as TranscriptItem[];
+		const known = mentionsOf(first);
+		const grown = [...first, { kind: "entry", entry: { kind: "pi.assistant" } }] as unknown as TranscriptItem[];
+		assert.equal(mentionsAfter(grown, first, known), known);
 	});
 });
 

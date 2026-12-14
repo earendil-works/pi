@@ -1,9 +1,10 @@
 // The sessions plugin's tools for a session's agents (target §6, §9, §20). Session defaults (`pi__sessions__defaults`)
-// are an acting override kind: `make` makes an Override here at a place (Admin there for agents), starting from the
-// defaults in effect there with the given fields replacing them; `read` and `edit` act on one by id, opened for the
-// call (`getThingWith`), Edit an agent's only at Admin; `edit` changes only the fields given, in the store's commit
-// (`setFields`), so a script's edits at once all hold. Nothing is held for them. The session kind's own tools
-// (`pi__sessions__session`: make, read, edit; where the agents work is `edit`'s `location`) are `session-tools.ts`'s.
+// are an acting override kind: `make` makes an Override here at a place (Admin there for agents), never in a session
+// (they shape only sessions made below their place: `appliesBelow`), starting from the defaults in effect there with
+// the given fields replacing them; `read` and `edit` act on one by id, opened for the call (`getThingWith`), Edit an
+// agent's only at Admin; `edit` changes only the fields given, in the store's commit (`setFields`), so a script's edits
+// at once all hold. Nothing is held for them. The session kind's own tools (`pi__sessions__session`: make, read, edit;
+// where the agents work is `edit`'s `location`) are `session-tools.ts`'s.
 
 import {
 	agentTool,
@@ -59,15 +60,18 @@ export function sessionTools(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** `make`: an Override here of the session defaults at a place, from the ones in effect there. */
+/**
+ * `make`: an Override here of the session defaults at a place, from the ones in effect there. `workspace` is required:
+ * other make tools default to the session, where none is made (nothing is made below a session).
+ */
 function makeDefaults(here: SessionObjects["here"]) {
 	return defineTool({
 		name: "make",
 		description:
-			`Makes session defaults in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one ` +
-			"lives there, edit it), starting from those in effect there; the fields you give replace theirs. Answers " +
-			`\`{ defaults }\`. ${MAKER_NOTE}`,
-		parameters: obj({ workspace: opt(WorkspaceId), name: opt(str({ min: 1, max: 200 })), ...DefaultsFields }),
+			`Makes session defaults in a place (${WORKSPACE_FROM}): they shape the sessions made below it, so never in a ` +
+			"session; one place holds one: if one lives there, edit it. Starts from those in effect there; the fields " +
+			`you give replace theirs. Answers \`{ defaults }\`. ${MAKER_NOTE}`,
+		parameters: obj({ workspace: WorkspaceId, name: opt(str({ min: 1, max: 200 })), ...DefaultsFields }),
 		structuredOutputSchema: obj({ defaults: SessionDefaultsId }),
 		execute: async ({ workspace, name = "Defaults", ...given }, _api, context) => {
 			const defaults = await chord(async (ctx) => {

@@ -4,7 +4,7 @@
 // backup on, picks a folder of This device in the folder picker (Browse… and Use), the pick saved at once; a folder
 // that does not open (gone between the listing and the pick) is refused with why, nothing chosen; the counts by state
 // show, a state folds open its sessions, each by its name; Clear chooses nowhere. Read only (seen from a place below
-// Pi), the same rows with nothing to change. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Pi), the same rows with nothing to change (no sessions' states while no place is chosen). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, rm } from "node:fs/promises";
@@ -168,9 +168,9 @@ describe("the backup thing's Settings part read only", { skip: BROWSER_SKIP }, (
 					true,
 					"the switch read only",
 				);
-				for (const absent of [PICKER, "[data-backup-radius]", "[data-backup-clear]"])
+				// No place chosen: no sessions' states to show (a state is a place's).
+				for (const absent of [PICKER, "[data-backup-radius]", "[data-backup-clear]", "[data-backup-state]"])
 					assert.equal(await w.gone(absent), true, absent);
-				await w.shows('[data-backup-state="synced"]');
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

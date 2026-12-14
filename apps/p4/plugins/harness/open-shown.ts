@@ -8,7 +8,6 @@ import {
 	type PersonId,
 	type ThingId,
 	Workspace,
-	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { ArrivedCall, SessionSide } from "@earendil-works/p4/v1/web/transcript";
 
@@ -16,12 +15,12 @@ import type { ArrivedCall, SessionSide } from "@earendil-works/p4/v1/web/transcr
 export const OPEN_TOOL = agentTool(Workspace.name, "open");
 
 /**
- * An `open` call's details: the thing, the workspace it lives in (where the agents found it), and the person it was
- * shown to with the name their message carried. Written by the worker before its result, so a live slot has them.
+ * An `open` call's details: the thing, and the person it was shown to with the name their message carried. Written by
+ * the worker before its result, so a live slot has them. Where the thing lives is the reader's to find (the card
+ * locates it from the session they read it in): where the agents found it may be a place the reader can't open.
  */
 export type OpenDetails = {
 	readonly thing: ThingId;
-	readonly workspace: WorkspaceId;
 	readonly to: { readonly person: PersonId; readonly name: string };
 };
 

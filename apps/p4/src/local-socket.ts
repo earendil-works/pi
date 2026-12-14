@@ -3,7 +3,8 @@
 //
 // The trust boundary is the OS user: the directory is 0700 (`files.ts`), so only the owner's user can make a socket
 // file in it or connect to one; whoever answers is a process of the owner's, and every process of that user may ask.
-// No token travels. POSIX only: p4 refuses to run on Windows (ERNDL-1059).
+// No token travels. On Windows a channel is a named pipe instead, its holder proving itself before a client asks
+// (`local-pipe.ts`); the rest of this header is the socket files' of POSIX.
 //
 // Taking a socket file (D8): the taker listens on a temporary name in the same directory, then, under a short guard
 // (Chord's `processLock`), renames it into place unless a live holder answers at the path: two takers of a killed
@@ -37,6 +38,7 @@ import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { processLock } from "@earendil-works/chord/workers/child";
 import type { EpochMs } from "./api/v1/shared/ids.ts";
+import { dropKey, isNonce, isProof, listenPipe, newKey, newNonce, pipeOf, proofOf, readKey } from "./local-pipe.ts";
 
 /** A held socket: `release` closes it and removes its file (the process's exit does too). */
 export type HeldSocket = { release(): Promise<void> };
@@ -88,28 +90,32 @@ export type SupervisorAnswer =
 	| { readonly kind: "stopping" }
 	| { readonly kind: "invalid" };
 
-/** What asking a holder gave: no holder, a holder that did not answer in time (hung), or its answer. */
+/**
+ * What asking a holder gave: no holder, a holder that did not answer in time (hung), on Windows a holder that could not
+ * prove it is this Pi's (another process holds the pipe's name: `local-pipe.ts`), or its answer.
+ */
 export type Reply<A> =
 	| { readonly kind: "none" }
 	| { readonly kind: "silent" }
+	| { readonly kind: "unproven" }
 	| { readonly kind: "answered"; readonly answer: A };
 
-/** A reply that is no answer: no holder, or a hung one. */
+/** A reply that is no answer: no holder, a hung one, or one that could not prove it is this Pi's. */
 export type NoAnswer = Exclude<Reply<never>, { readonly kind: "answered" }>;
 
 /**
- * Takes the socket at `path` and answers each request with `answer`; `held` when a live process holds it. Rejects when
- * `context` aborts, and when the take's guard stays held for `GUARD_MS`.
+ * Takes the socket at `path` (on Windows its pipe) and answers each request with `answer`; `held` when a live process
+ * holds it (on Windows: any process). Rejects when `context` aborts, and when the take's guard stays held for
+ * `GUARD_MS`.
  */
 export async function takeSocket(path: string, context: Context, answer?: Answer): Promise<Taken> {
-	// Connections stay open until answered: a holder that answers nothing keeps them until its release.
+	return process.platform === "win32" ? takePipe(path, answer) : takeSocketFile(path, context, answer);
+}
+
+/** `takeSocket` on POSIX: the socket file, renamed into place under the guard (the header). */
+async function takeSocketFile(path: string, context: Context, answer: Answer | undefined): Promise<Taken> {
 	const open = new Set<Socket>();
-	const server = createServer((socket) => {
-		open.add(socket);
-		socket.on("error", () => {});
-		socket.once("close", () => open.delete(socket));
-		if (answer !== undefined) answerOn(socket, answer);
-	});
+	const server = holderOf(open, answer === undefined ? undefined : (socket) => answerOn(socket, answer));
 	const own = await placed(server, open, path, context);
 	if (own === undefined) return { kind: "held" };
 	const removeOwn = (): void => {
@@ -120,17 +126,65 @@ export async function takeSocket(path: string, context: Context, answer?: Answer
 			// Gone already.
 		}
 	};
+	return { kind: "taken", socket: heldBy(server, open, removeOwn) };
+}
+
+/**
+ * `takeSocket` on Windows: the channel's pipe, whose name is its lock, and the key written once it listens
+ * (`local-pipe.ts`). A client that connects before the key is written gets its proof once it is.
+ */
+async function takePipe(path: string, answer: Answer | undefined): Promise<Taken> {
+	const open = new Set<Socket>();
+	const keyed = Promise.withResolvers<string>();
+	// A connection waiting on a write that failed is ended, its rejection handled there.
+	keyed.promise.catch(() => {});
+	const server = holderOf(
+		open,
+		answer === undefined ? undefined : (socket) => provenOn(socket, keyed.promise, answer),
+	);
+	if (!(await listenPipe(server, path))) return { kind: "held" };
+	let key: string;
+	try {
+		key = await newKey(path);
+	} catch (error) {
+		keyed.reject(error);
+		await closed(server, open);
+		throw error;
+	}
+	keyed.resolve(key);
+	return { kind: "taken", socket: heldBy(server, open, () => dropKey(path, key)) };
+}
+
+/**
+ * A holder's server: each connection kept in `open` until it closes (a holder that answers nothing keeps it until its
+ * release) and handed to `serve`, if any.
+ */
+function holderOf(open: Set<Socket>, serve: ((socket: Socket) => void) | undefined): Server {
+	return createServer((socket) => {
+		open.add(socket);
+		socket.on("error", () => {});
+		socket.once("close", () => open.delete(socket));
+		serve?.(socket);
+	});
+}
+
+/**
+ * The held socket of `server`: its release, once, runs `removeOwn` and closes `server` and its connections; the process's
+ * exit runs `removeOwn` too (synchronous, as exit hooks are).
+ */
+function heldBy(server: Server, open: ReadonlySet<Socket>, removeOwn: () => void): HeldSocket {
 	process.once("exit", removeOwn);
 	let released: Promise<void> | undefined;
-	const release = (): Promise<void> => {
-		released ??= (async () => {
-			process.removeListener("exit", removeOwn);
-			removeOwn();
-			await closed(server, open);
-		})();
-		return released;
+	return {
+		release: () => {
+			released ??= (async () => {
+				process.removeListener("exit", removeOwn);
+				removeOwn();
+				await closed(server, open);
+			})();
+			return released;
+		},
 	};
-	return { kind: "taken", socket: { release } };
 }
 
 /** How long a take waits for its guard, which is held only for a look and a rename. */
@@ -163,12 +217,18 @@ export function supervisorSocket(dataDir: string): string {
 	return join(dataDir, "supervisor.sock");
 }
 
+/** The name a person reads for the channel at socket path `path`: the path, on Windows its pipe's name. */
+export function channelName(path: string): string {
+	return process.platform === "win32" ? pipeOf(path) : path;
+}
+
 /** The longest socket path this system binds, in bytes: 108 on Linux and Android (measured), 103 elsewhere. */
 export const MAX_SOCKET_PATH_BYTES = process.platform === "linux" || process.platform === "android" ? 108 : 103;
 
 /**
  * Throws unless the sockets of the data directory `dataDir` can be bound: their paths fit this system's, or they fit
- * through the short link this system has (`linkFolder`).
+ * through the short link this system has (`linkFolder`). POSIX only (`POSIX_DIRS` in `files.ts`): a pipe's name on
+ * Windows is a hash of fixed length.
  */
 export async function checkSocketPaths(dataDir: string): Promise<void> {
 	// The longest of a Pi's socket names, a take's temporary names (13 bytes) included.
@@ -275,10 +335,76 @@ function darwinUserTemp(): Promise<string> {
 
 /**
  * Sends `request` to the holder at `path` and reads its answer, within `ms` from now (at least 1 ms): `none` when
- * nobody holds it (also a holder that went away before it answered), `silent` when it did not answer in time.
+ * nobody holds it (also a holder that went away before it answered), `silent` when it did not answer in time; on
+ * Windows `unproven` when the holder could not prove it is this Pi's (`local-pipe.ts`).
  */
-export async function exchange(path: string, request: unknown, ms = ASK_MS): Promise<Reply<unknown>> {
-	const address = await socketAddress(path);
+export function exchange(path: string, request: unknown, ms = ASK_MS): Promise<Reply<unknown>> {
+	return process.platform === "win32" ? exchangePipe(path, request, ms) : exchangeSocketFile(path, request, ms);
+}
+
+/** `exchange` on POSIX: the request, then the answer, on the socket file (through its short link when too long). */
+async function exchangeSocketFile(path: string, request: unknown, ms: number): Promise<Reply<unknown>> {
+	return conversation(await socketAddress(path), JSON.stringify(request), (line) => answered(line, path), ms);
+}
+
+/**
+ * `exchange` on Windows (`local-pipe.ts`): `provenExchange`, and once more when its holder could not prove itself, both
+ * within `ms`: a key read just before a restart wrote a new one, or before the holder wrote its first, is read again.
+ */
+async function exchangePipe(path: string, request: unknown, ms: number): Promise<Reply<unknown>> {
+	const deadline = Date.now() + ms;
+	const reply = await provenExchange(path, request, ms);
+	return reply.kind === "unproven" ? provenExchange(path, request, deadline - Date.now()) : reply;
+}
+
+/**
+ * One connection to the channel's pipe: the client's nonce, the holder's proof for it under the key the data directory
+ * holds, and only then the request and its answer.
+ */
+async function provenExchange(path: string, request: unknown, ms: number): Promise<Reply<unknown>> {
+	const key = await readKey(path);
+	const nonce = newNonce();
+	let proven = false;
+	return conversation(
+		pipeOf(path),
+		nonce,
+		(line) => {
+			if (proven) return answered(line, path);
+			if (key === undefined || !isProof(line, key, nonce)) return { kind: "reply", reply: { kind: "unproven" } };
+			proven = true;
+			return { kind: "send", line: JSON.stringify(request) };
+		},
+		ms,
+	);
+}
+
+/** What a client does with a holder's line: send the next line, or end with its reply. */
+type Turn =
+	| { readonly kind: "send"; readonly line: string }
+	| { readonly kind: "reply"; readonly reply: Reply<unknown> };
+
+/** The holder's answer line `line` as the reply it ends with; one that is no JSON rejects, naming `path`. */
+function answered(line: string, path: string): Turn {
+	// A trust boundary: the answer of a process of the owner's (the socket's directory is private; a pipe's holder proved
+	// itself).
+	try {
+		return { kind: "reply", reply: { kind: "answered", answer: JSON.parse(line) } };
+	} catch {
+		throw new Error(`p4: ${path} answered no JSON`);
+	}
+}
+
+/**
+ * Connects to `address`, writes `opening` as a line, and hands each line the holder writes to `turn` until it ends with
+ * a reply, within `ms` from now (at least 1 ms): `none` when nobody holds it (also a holder that went away before it
+ * answered), `silent` when it did not end in time. A throw of `turn` rejects.
+ */
+function conversation(
+	address: string,
+	opening: string,
+	turn: (line: string) => Turn,
+	ms: number,
+): Promise<Reply<unknown>> {
 	return new Promise((resolve, reject) => {
 		const socket = connect(address);
 		// One deadline for the whole answer: a socket's own timeout restarts with every chunk.
@@ -292,17 +418,26 @@ export async function exchange(path: string, request: unknown, ms = ASK_MS): Pro
 		// Decoded across chunks: a character split between two reads stays whole.
 		socket.setEncoding("utf8");
 		let text = "";
-		socket.once("connect", () => socket.write(`${JSON.stringify(request)}\n`));
+		socket.once("connect", () => socket.write(`${opening}\n`));
 		socket.on("data", (chunk: string) => {
 			text += chunk;
-			const end = text.indexOf("\n");
-			if (end < 0) return;
-			socket.destroy();
-			// A trust boundary: the answer of a process of the owner's (the socket's directory is private).
-			try {
-				resolve({ kind: "answered", answer: JSON.parse(text.slice(0, end)) });
-			} catch {
-				reject(new Error(`p4: ${path} answered no JSON`));
+			for (let end = text.indexOf("\n"); end >= 0; end = text.indexOf("\n")) {
+				const line = text.slice(0, end);
+				text = text.slice(end + 1);
+				let next: Turn;
+				try {
+					next = turn(line);
+				} catch (error) {
+					socket.destroy();
+					reject(error);
+					return;
+				}
+				if (next.kind === "reply") {
+					socket.destroy();
+					resolve(next.reply);
+					return;
+				}
+				socket.write(`${next.line}\n`);
 			}
 		});
 		socket.once("error", (error: NodeJS.ErrnoException) => {
@@ -417,28 +552,72 @@ function closed(server: Server, open: ReadonlySet<Socket>): Promise<void> {
 	});
 }
 
-/** Reads one JSON line from `socket`, writes `answer`'s answer as one line, and ends it. */
-function answerOn(socket: Socket, answer: Answer): void {
-	socket.setEncoding("utf8");
-	let text = "";
-	socket.on("data", (chunk: string) => {
-		text += chunk;
-		const end = text.indexOf("\n");
-		if (end < 0) return;
-		socket.removeAllListeners("data");
-		// A trust boundary: a request of a process of the owner's; `answer` checks its shape.
-		let request: unknown;
-		try {
-			request = JSON.parse(text.slice(0, end));
-		} catch {
-			socket.end(`${JSON.stringify({ kind: "invalid" })}\n`);
+/**
+ * Reads one JSON line from `socket` (`text`: what was read of it already), writes `answer`'s answer as one line, and
+ * ends it.
+ */
+function answerOn(socket: Socket, answer: Answer, text = ""): void {
+	readLine(
+		socket,
+		(line) => {
+			// A trust boundary: a request of a process of the owner's; `answer` checks its shape.
+			let request: unknown;
+			try {
+				request = JSON.parse(line);
+			} catch {
+				socket.end(`${JSON.stringify({ kind: "invalid" })}\n`);
+				return;
+			}
+			answer(request).then(
+				(value) => socket.end(`${lineOf(value)}\n`),
+				(error: unknown) => socket.end(`${lineOf({ kind: "failed", error: String(error) })}\n`),
+			);
+		},
+		text,
+	);
+}
+
+/**
+ * Answers on a pipe (`local-pipe.ts`): the client's nonce first, the proof for it once `key` is written, then the
+ * request as `answerOn` answers it. A first line that is no nonce, or a key that was never written, ends the
+ * connection unanswered. The client writes its request only after the proof, so nothing comes while the key is awaited.
+ */
+function provenOn(socket: Socket, key: Promise<string>, answer: Answer): void {
+	readLine(socket, (nonce, rest) => {
+		if (!isNonce(nonce)) {
+			socket.destroy();
 			return;
 		}
-		answer(request).then(
-			(value) => socket.end(`${lineOf(value)}\n`),
-			(error: unknown) => socket.end(`${lineOf({ kind: "failed", error: String(error) })}\n`),
+		key.then(
+			(written) => {
+				socket.write(`${proofOf(written, nonce)}\n`);
+				answerOn(socket, answer, rest);
+			},
+			() => socket.destroy(),
 		);
 	});
+}
+
+/**
+ * Hands `then` the next line of `socket` (after `text`, read of it already) and what was read past it, then stops
+ * listening: the next reader takes over from there.
+ */
+function readLine(socket: Socket, then: (line: string, rest: string) => void, text = ""): void {
+	// Decoded across chunks: a character split between two reads stays whole.
+	socket.setEncoding("utf8");
+	let read = text;
+	const split = (): boolean => {
+		const end = read.indexOf("\n");
+		if (end < 0) return false;
+		socket.removeListener("data", onData);
+		then(read.slice(0, end), read.slice(end + 1));
+		return true;
+	};
+	const onData = (chunk: string): void => {
+		read += chunk;
+		split();
+	};
+	if (!split()) socket.on("data", onData);
 }
 
 /**

@@ -18,11 +18,12 @@
 // commit is checked first: for a caller over the wire, that `makes` still offers the kind there (their rung still
 // reaching its `make`); for every caller, that every part's registration is still that one (an uninstall, a reinstall
 // or a reload of its plugin refuses it; another plugin's reload doesn't), the tree's rules (the parent and every
-// workspace above it there, a leaf holds no workspaces, one `override` thing per workspace) and the workspace kind's
-// requirements (`requires.ts`). When a `making` throws or the commit is refused, every part whose `making` started has
-// its kind's `deleted` run as the lifecycle's `pi.things.retire` job (started under the store's own context, so a
-// cancelled call still clears what it prepared); a part whose `making` never started clears nothing, and no `made`
-// runs. A thing server code keeps with a key comes with its derived id instead of a new one (`keyed-make.ts`).
+// workspace above it there, a leaf holds no workspaces nor a thing of a kind that only shapes workspaces made below
+// (`appliesBelow`), one `override` thing per workspace) and the workspace kind's requirements (`requires.ts`). When a
+// `making` throws or the commit is refused, every part whose `making` started has its kind's `deleted` run as the
+// lifecycle's `pi.things.retire` job (started under the store's own context, so a cancelled call still clears what it
+// prepared); a part whose `making` never started clears nothing, and no `made` runs. A thing server code keeps with a
+// key comes with its derived id instead of a new one (`keyed-make.ts`).
 
 import {
 	type Ctx,
@@ -444,8 +445,9 @@ function offered(request: MakeRequest, caller: Caller): Permission {
 
 /** Why `made` may not be made now, read through the write's step (`tree.ts`'s refusals): its target's rules. */
 function refusalOf(store: MakeStore, reads: Reads, made: Made, target: MakeTarget): void {
-	if (target.kind === "thing") makeRefusal(reads, made, target.info);
-	else makeWorkspaceRefusal(reads, (kind) => store.workspaceKinds().get(kind)?.value, made);
+	const workspaceKind = (kind: KindName) => store.workspaceKinds().get(kind)?.value;
+	if (target.kind === "thing") makeRefusal(reads, workspaceKind, made, target.info);
+	else makeWorkspaceRefusal(reads, workspaceKind, made);
 }
 
 /** The tree's write of `made`: a workspace kind's line, or a thing kind's thing and link. */

@@ -80,13 +80,19 @@ for (const [form, viewport] of [
 				for (const absent of ["[data-things-delete]", "[data-things-move-open]", "[data-things-share]"])
 					assert.ok(await w.gone(absent), absent);
 				// The switch works: hidden here, and shown again. Pressed once the face is drawn and still (its parts come as
-				// they load, moving the rows).
+				// they load, moving the rows). Each press waits for the state it makes: a wait for the state before it would
+				// pass before the press lands.
 				await w.shows("[data-things-thing-settings]:not([data-drawing])");
-				await w.page.browser.settled(`[data-things-hide="${notes}"]`);
-				await w.page.browser.click(`[data-things-hide="${notes}"]`);
-				await w.page.browser.wait(
-					`document.querySelector(${JSON.stringify(`[data-things-hide="${notes}"]`)})?.getAttribute("aria-checked") === "false"`,
-				);
+				const hideSwitch = `[data-things-hide="${notes}"]`;
+				const checked = (value: "true" | "false") =>
+					`document.querySelector(${JSON.stringify(hideSwitch)})?.getAttribute("aria-checked") === "${value}"`;
+				await w.page.browser.wait(checked("false"));
+				await w.page.browser.settled(hideSwitch);
+				await w.page.browser.click(hideSwitch);
+				await w.page.browser.wait(checked("true"));
+				await w.page.browser.settled(`${hideSwitch}:not([disabled])`);
+				await w.page.browser.click(hideSwitch);
+				await w.page.browser.wait(checked("false"));
 				assert.equal(await marksNoAccess(w), false);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {

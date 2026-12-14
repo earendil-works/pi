@@ -48,6 +48,7 @@ function createRemoteReadOps(remote: string, remoteCwd: string, localCwd: string
 	const toRemote = (p: string) => p.replace(localCwd, remoteCwd);
 	return {
 		readFile: (p) => sshExec(remote, `cat ${JSON.stringify(toRemote(p))}`),
+		// `test -r` fails alike for a missing and an unreadable file (no ENOENT), so read and edit try no other spelling.
 		access: (p) => sshExec(remote, `test -r ${JSON.stringify(toRemote(p))}`).then(() => {}),
 		detectImageMimeType: async (p) => {
 			try {

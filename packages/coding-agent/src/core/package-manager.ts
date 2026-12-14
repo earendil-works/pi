@@ -1893,9 +1893,6 @@ export class DefaultPackageManager implements PackageManager {
 		return this.runCommandCapture("git", args, {
 			cwd: installedPath,
 			timeoutMs: NETWORK_TIMEOUT_MS,
-			env: {
-				GIT_TERMINAL_PROMPT: "0",
-			},
 		});
 	}
 
@@ -2916,24 +2913,26 @@ export class DefaultPackageManager implements PackageManager {
 		});
 	}
 
+	/**
+	 * Spawn a command whose output is read by pi. It cannot answer a prompt, so git and ssh must not
+	 * ask: ssh opens the terminal directly and would draw its passphrase prompt over the TUI (#8417).
+	 */
 	private spawnCaptureCommand(
 		command: string,
 		args: string[],
-		options?: { cwd?: string; env?: Record<string, string> },
+		options?: { cwd?: string },
 	): ChildProcessByStdio<null, Readable, Readable> {
-		const baseEnv = getEnv();
-		const env = options?.env ? { ...baseEnv, ...options.env } : baseEnv;
 		return spawnProcess(command, args, {
 			cwd: options?.cwd,
 			stdio: ["ignore", "pipe", "pipe"],
-			env,
+			env: getNonInteractiveGitEnv(getEnv()),
 		});
 	}
 
 	private runCommandCapture(
 		command: string,
 		args: string[],
-		options?: { cwd?: string; timeoutMs?: number; env?: Record<string, string> },
+		options?: { cwd?: string; timeoutMs?: number },
 	): Promise<string> {
 		return new Promise((resolvePromise, reject) => {
 			const child = this.spawnCaptureCommand(command, args, options);

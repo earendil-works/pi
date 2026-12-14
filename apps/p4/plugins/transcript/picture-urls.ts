@@ -4,7 +4,8 @@
 // pictures while it is drawn, also those it counts on its last cell (the viewer steps through them); the viewer holds
 // the gallery it shows while it is open, so a grid the list unmounts meanwhile takes no picture from it. A picture no
 // one holds is let go after the holds of the current task (a grid drawn again releases and holds in one commit): its
-// load cancelled, its URL released. `close` lets every picture go: the transcript leaves.
+// load cancelled, its URL released. A picture whose load failed stays failed until `retry` (the reader's Retry on its
+// cell) asks for it again. `close` lets every picture go: the transcript leaves.
 
 import { BACKGROUND_CONTEXT, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import type { ImageReference } from "@earendil-works/p4/v1/sessions";
@@ -62,14 +63,7 @@ export class PictureUrls {
 				entry.holds++;
 				continue;
 			}
-			const made: Entry = { state: LOADING, holds: 1, abort: new AbortController() };
-			this.#entries.set(image, made);
-			this.#load(image, made).catch((error: unknown) => {
-				if (made.abort.signal.aborted) return;
-				made.state = FAILED;
-				this.#changed();
-				reportError("transcript: an image's bytes", error, BACKGROUND_CONTEXT);
-			});
+			this.#start(image, 1);
 		}
 		let released = false;
 		return () => {
@@ -84,6 +78,14 @@ export class PictureUrls {
 		};
 	}
 
+	/** Asks for `image` again after its load failed (the reader's Retry), for those holding it. */
+	readonly retry = (image: ImageReference): void => {
+		const entry = this.#entries.get(image);
+		if (entry?.state.kind !== "failed") return;
+		this.#start(image, entry.holds);
+		this.#changed();
+	};
+
 	/** Holds `images` as the open viewer's gallery, letting the previous one go; none: the viewer closed. */
 	showing(images: readonly ImageReference[] | undefined): void {
 		const before = this.#gallery;
@@ -96,6 +98,18 @@ export class PictureUrls {
 		for (const entry of this.#entries.values()) drop(entry);
 		this.#entries.clear();
 		this.#listeners.clear();
+	}
+
+	/** Loads `image` into a new entry of `holds` holders. */
+	#start(image: ImageReference, holds: number): void {
+		const made: Entry = { state: LOADING, holds, abort: new AbortController() };
+		this.#entries.set(image, made);
+		this.#load(image, made).catch((error: unknown) => {
+			if (made.abort.signal.aborted) return;
+			made.state = FAILED;
+			this.#changed();
+			reportError("transcript: an image's bytes", error, BACKGROUND_CONTEXT);
+		});
 	}
 
 	async #load(image: ImageReference, entry: Entry): Promise<void> {

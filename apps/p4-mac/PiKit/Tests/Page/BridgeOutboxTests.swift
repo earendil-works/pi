@@ -121,6 +121,48 @@ import Testing
 		#expect(page.runs == ["hello 1", "hello \(hello)", "values 4", "pointer 3"])
 	}
 
+	@Test func `values changed while values wait to go out go with them, once, the latest`() async throws {
+		// A live resize changes the values each frame, faster than the page runs scripts: a queue of stale values
+		// would keep the page behind the window after it stopped.
+		let page = StandInPage()
+		page.holds = true
+		defer { page.release() }
+		let outbox = connected(to: page)
+		_ = outbox.sendHello()
+		for top in 1...20 { outbox.update(values(top: CGFloat(top))) }
+		#expect(outbox.sequence == 2, "one values waits, taking the changes after it")
+		try await until("the hello runs") { page.runs == ["hello 1"] }
+		outbox.update(values(top: 21))
+		page.finishRun()
+		try await until("the values run") { page.runs == ["hello 1", "values 2"] }
+		#expect(page.messages.last == .values(sequence: 2, values: values(top: 21)))
+		// Its run started: a change from now is the next values'.
+		outbox.update(values(top: 22))
+		page.finishRun()
+		try await until("the next values run") { page.runs == ["hello 1", "values 2", "values 3"] }
+		#expect(page.messages.last == .values(sequence: 3, values: values(top: 22)))
+	}
+
+	@Test func `a hello behind waiting values carries the latest values too`() async throws {
+		// The waiting values take the values as they run: a hello holding older ones would put them back after.
+		let page = StandInPage()
+		page.holds = true
+		defer { page.release() }
+		let outbox = connected(to: page)
+		_ = outbox.sendHello()
+		outbox.update(values(top: 1))
+		let hello = try #require(outbox.sendHello())
+		outbox.update(values(top: 2))
+		try await until("the first hello runs") { page.runs == ["hello 1"] }
+		page.holds = false
+		page.finishRun()
+		try await until("the hello runs") { page.runs == ["hello 1", "values 2", "hello \(hello)"] }
+		#expect(
+			page.messages.dropFirst() == [
+				.values(sequence: 2, values: values(top: 2)), .hello(sequence: hello, values: values(top: 2)),
+			])
+	}
+
 	@Test func `only the latest pointer goes out, once the one before was run`() async throws {
 		let page = StandInPage()
 		page.holds = true

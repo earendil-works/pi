@@ -1,12 +1,13 @@
 // One terminal of the pane, drawn live (`terminal-session.ts`): its screen with the hidden field, under it a note when
-// the clipboard can't be read, and on a touch screen
-// the key row. A tap or click focuses the field (and opens the on-screen keyboard) unless it selected text to copy.
-// Keyed by its terminal: another terminal is another session.
+// the clipboard can't be read (or, once it can't be shown at all, why: nothing could draw it, or its attach was
+// refused for good), and on a touch screen the key row. A tap or click focuses the field (and opens the on-screen keyboard) unless it selected text to copy.
+// Keyed by its terminal: another terminal is another session. A memo component: the pane's renders (a screen update
+// elsewhere, a refusal) leave it alone.
 
 import { Text } from "@earendil-works/elanor-react";
-import type { ConnectionState, Reference } from "@earendil-works/p4/v1";
-import { useMessages } from "@earendil-works/p4/v1/web";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { ConnectionState } from "@earendil-works/p4/v1";
+import { ErrorLine, type PlainAccess, useMessages } from "@earendil-works/p4/v1/web";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { TerminalId } from "./contract.ts";
 import { KeyRow, NONE, useTouchScreen } from "./key-row.tsx";
 import { messages } from "./messages.ts";
@@ -14,20 +15,21 @@ import type { TerminalRun, Terminals } from "./own.ts";
 import styles from "./terminal.module.css";
 import { TerminalSession } from "./terminal-session.ts";
 import type { StickyModifiers } from "./typed-change.ts";
+import type { ViewState } from "./view-connection.ts";
 
 /**
  * What a terminal view shows: the session's `Terminals`, the terminal and its program's run; `onState` hears how its
- * connection goes (the pane's footer says it).
+ * connection goes (the pane's footer says it), with the terminal it is of: one function for the pane.
  */
 export type TerminalViewProps = {
-	readonly terminals: Reference<typeof Terminals>;
+	readonly terminals: PlainAccess<typeof Terminals>;
 	readonly terminal: TerminalId;
 	readonly run: TerminalRun;
-	readonly onState: (state: ConnectionState) => void;
+	readonly onState: (terminal: TerminalId, state: ViewState) => void;
 };
 
 /** One terminal, live (see the file's head). */
-export function TerminalView({ terminals, terminal, run, onState }: TerminalViewProps) {
+export const TerminalView = memo(function TerminalView({ terminals, terminal, run, onState }: TerminalViewProps) {
 	const { t } = useMessages(messages);
 	const touch = useTouchScreen();
 	const area = useRef<HTMLDivElement>(null);
@@ -37,12 +39,11 @@ export function TerminalView({ terminals, terminal, run, onState }: TerminalView
 	const [state, setState] = useState<ConnectionState>("connecting");
 	const [modifiers, setModifiers] = useState<StickyModifiers>(NONE);
 	const [pasteNote, setPasteNote] = useState<string>();
-	// The session reads the key row's modifiers when a key comes, and takes them.
+	// Why it can't be shown, once it can't (a refusal's words, a load's failure).
+	const [failure, setFailure] = useState<{ readonly error: unknown }>();
+	// The session reads the key row's modifiers when a key comes, and takes them: written with each change of them (the
+	// key row's and the session's own), never in render.
 	const held = useRef(modifiers);
-	held.current = modifiers;
-	// The session reports to the latest `onState`; a new one starts no new session.
-	const report = useRef(onState);
-	report.current = onState;
 	useEffect(() => {
 		const started = new TerminalSession({
 			attach: (ctx) => terminals.attach({ terminal }, ctx),
@@ -59,7 +60,11 @@ export function TerminalView({ terminals, terminal, run, onState }: TerminalView
 			},
 			onState: (next) => {
 				setState(next);
-				report.current(next);
+				onState(terminal, next);
+			},
+			onFailed: (error) => {
+				setFailure({ error });
+				onState(terminal, "failed");
 			},
 		});
 		session.current = started;
@@ -68,7 +73,8 @@ export function TerminalView({ terminals, terminal, run, onState }: TerminalView
 			started.stop();
 			session.current = undefined;
 		};
-	}, [terminals, terminal]);
+		// `onState` is the pane's one reporter (`useViewConnection`'s `tell`): it starts no new session.
+	}, [terminals, terminal, onState]);
 	useFocusOnTap(area, field, session);
 	const paste = useCallback(() => {
 		navigator.clipboard.readText().then(
@@ -88,7 +94,7 @@ export function TerminalView({ terminals, terminal, run, onState }: TerminalView
 		<div
 			className={styles.terminal}
 			data-terminal={terminal}
-			data-terminal-state={run.kind === "ended" ? "ended" : state}
+			data-terminal-state={run.kind === "ended" ? "ended" : failure === undefined ? state : "failed"}
 		>
 			<div className={styles.screen} ref={area}>
 				<div className={styles.content} data-terminal-screen="" ref={content} />
@@ -103,6 +109,7 @@ export function TerminalView({ terminals, terminal, run, onState }: TerminalView
 					spellCheck={false}
 				/>
 			</div>
+			<ErrorLine failure={failure?.error} />
 			{pasteNote === undefined ? null : (
 				<Text className={styles.line} data-terminal-paste-note="" role="status">
 					{pasteNote}
@@ -121,7 +128,7 @@ export function TerminalView({ terminals, terminal, run, onState }: TerminalView
 			) : null}
 		</div>
 	);
-}
+});
 
 /**
  * A tap or click on the screen focuses the field, unless it selected text or put the field under a finger for its Paste

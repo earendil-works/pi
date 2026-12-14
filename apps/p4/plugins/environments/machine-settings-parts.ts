@@ -23,7 +23,7 @@ export type MachineSettingsPartProps = {
 /** One plugin's part of every machine's Settings: its name (`<plugin>.<short>`) and its component. */
 export type MachineSettingsPart = {
 	readonly part: string;
-	readonly Settings: ComponentType<MachineSettingsPartProps>;
+	readonly component: ComponentType<MachineSettingsPartProps>;
 };
 
 /** The parts added to every machine's Settings, in plugin order; each plugin contributes one. */
@@ -60,7 +60,7 @@ export function MachineSettingsExtras(props: MachineSettingsPartProps) {
 	return createElement(
 		Fragment,
 		null,
-		parts.map(({ part, Settings }) =>
+		parts.map(({ part, component: Settings }) =>
 			createElement("div", { "data-machine-settings-part": part, key: part }, createElement(Settings, props)),
 		),
 	);

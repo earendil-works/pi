@@ -3,7 +3,8 @@
 // `terminals-world.ts`): its header toggle opens it under the transcript (a step), empty at first, one New; New opens a
 // shell in the session's folder and shows it live (a step); typed text reaches the program and its echo shows; a
 // reload lands on the same terminal with its screen; a second terminal is a step, the list on the pane's edge shows both
-// and switches (a step), and Back returns to the one before; the list's border drags it wider, kept over a reload. × kills a terminal, asking first while a job runs in it.
+// and switches (a step, also pressed with the transcript focused: Back returns to the transcript), and Back returns to
+// the one before; the list's border drags it wider, kept over a reload. × kills a terminal, asking first while a job runs in it.
 // A hidden terminal that prints or ends marks its row until the person looks. After a server restart a new page shows
 // the same terminal and screen (an open page can't follow: the next server listens on another port); after an apply of
 // the plugin the open pane reconnects on a new attach socket to them. An ended terminal keeps its screen, its footer
@@ -101,6 +102,73 @@ describe("the Terminals pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.open(address(w.path, piece(first)));
 			await showing(w, first);
 			await page.browser.wait(`Math.abs(${listWidth} - ${before + 80}) <= 2`);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Page audit: the splitter's value was measured only when the list rendered, so a pane resized under a list clamped
+	// to half of it left the value stale. Round 2: its value is a share of the pane, its range the stylesheet's (it was
+	// pixels against an implied maximum of 100).
+	it("says the list's share of the pane on its splitter, in its range, also after the pane resized it", async () => {
+		const w = await terminalsWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await page.open(address(w.path));
+			await settledArea(page);
+			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await page.browser.wait(`document.querySelector("[data-terminals-empty]") !== null`);
+			await page.browser.click("[data-terminals-new]");
+			await shownLive(w);
+			const listWidth = `Math.round(document.querySelector("[data-terminals-list]").getBoundingClientRect().width)`;
+			const share = `Math.round(document.querySelector("[data-terminals-list]").getBoundingClientRect().width / document.querySelector("[data-terminals-list]").parentElement.getBoundingClientRect().width * 100)`;
+			const aria = (name: string) =>
+				`Number(document.querySelector("[data-terminals-splitter]").getAttribute("aria-value${name}"))`;
+			const valueNow = aria("now");
+			await page.browser.wait(`${valueNow} === ${share} && ${aria("max")} === 50 && ${aria("min")} > 0`);
+			// Dragged far wider than half the pane: the stylesheet clamps it there.
+			const splitter = await page.browser.box("[data-terminals-splitter]");
+			await page.browser.drag("[data-terminals-splitter]", splitter.x - 2000, splitter.y + splitter.height / 2);
+			await page.browser.wait(`${valueNow} === 50`);
+			const wide = await page.browser.evaluate<number>(listWidth);
+			await page.browser.call("Emulation.setDeviceMetricsOverride", {
+				width: 1000,
+				height: 900,
+				deviceScaleFactor: 1,
+				mobile: false,
+			});
+			await page.browser.wait(`${listWidth} < ${wide}`);
+			await page.browser.wait(`${valueNow} === ${share}`);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, ERNDL-1770 review round 2: the list's row, unmarked, focused the pane in place before its step, so Back from
+	// the terminal landed on the pane instead of the transcript.
+	it("shows a terminal from its row as that step alone, also from the transcript focused", async () => {
+		const w = await terminalsWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await page.open(address(w.path, piece()));
+			await page.browser.click("[data-terminals-new]");
+			const first = await shownLive(w);
+			await at(page, address(w.path, piece(first)));
+			await page.browser.click("[data-terminals-new]");
+			const second = await shownLive(w, first);
+			await at(page, address(w.path, piece(second)));
+			await settledArea(page);
+			await page.browser.click(`[data-pane-tab="transcript"] [role="tab"]`);
+			await at(page, address(w.path));
+			await settledArea(page);
+			const seen = (await historyMoves(page)).length;
+			await page.browser.click(`[data-terminals-item="${first}"]`);
+			await at(page, address(w.path, piece(first)));
+			await moved(page, seen, ["pushState"], "the row's step alone");
+			await page.browser.back();
+			await at(page, address(w.path));
 			noErrors(w);
 		} finally {
 			await w.close();

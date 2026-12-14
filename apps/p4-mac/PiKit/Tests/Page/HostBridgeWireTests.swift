@@ -106,7 +106,7 @@ struct HostBridgeWireTests {
 		values.regions = [SafeAreas.Region(id: "window-controls", rect: CGRect(x: 19, y: 19, width: 52, height: 14))]
 		let wire =
 			#"{"insets":{"top":52,"right":0,"bottom":0,"left":0},"#
-			+ #""titlebarArea":{"x":80,"y":0,"width":920,"height":52},"#
+			+ #""titlebarArea":{"x":80,"y":0,"width":920,"height":52},"titlebarAreaInsetRight":0,"#
 			+ #""regions":[{"id":"window-controls","x":19,"y":19,"width":52,"height":14}]}"#
 		let expected = try object(wire)
 		let hello = try object(HostMessage.hello(sequence: 3, values: values).json)

@@ -33,7 +33,7 @@ export default defineFacet((_host, self) => {
 		sidePart({
 			token: GONE,
 			title: { namespace: "pi.transcript", key: "sessionView", params: [] },
-			Icon: DescriptionIcon,
+			icon: DescriptionIcon,
 			component: () => <div data-side-entry="gone" />,
 		}),
 	]);

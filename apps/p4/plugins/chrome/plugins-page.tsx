@@ -14,23 +14,16 @@
 //   its folder (its root's path and its own), and what fails of it on each host that runs it (Chord's lines,
 //   `file:line:column: text`).
 // - Discovery's problems, and the last apply (its sheet: each step's hosts and their outcome) after the list.
-// Anyone but an owner sees nothing (the object admits only an owner, so nobody else holds it).
+// Anyone but an owner sees nothing (the object admits only an owner, so nobody else holds it); an owner's hold that
+// failed says why. Pi's "This Pi → Plugins" row is a link to it.
 
 import { Button, Heading, InlineCode, Stack, Text } from "@earendil-works/elanor-react";
-import type {
-	ApplyRecord,
-	HostFailures,
-	PluginMarks,
-	PluginPath,
-	PluginRow,
-	Reference,
-	RunningHost,
-} from "@earendil-works/p4/v1";
-import { type ControlPlugins, failingPlugins, type PluginState, pluginState } from "@earendil-works/p4/v1/control";
+import type { ApplyRecord, PluginMarks, PluginPath, RunningHost } from "@earendil-works/p4/v1";
+import type { ControlPlugins, FailingPlugin, ListedPlugin, PluginState } from "@earendil-works/p4/v1/control";
 import {
 	ConfirmSheet,
 	ErrorLine,
-	navigate,
+	type Held,
 	PluginTitles,
 	RowHeading,
 	RowList,
@@ -38,24 +31,36 @@ import {
 	ShapesIcon,
 	SheetFrame,
 	useAction,
+	useDialog,
+	useLinkHref,
 	useMessages,
 	useMessageText,
 	useRegistry,
 	useSheet,
-	useWatch,
 	ValueRow,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, useState } from "react";
+import { type ComponentType, useCallback, useState } from "react";
 import { messages } from "./messages.ts";
 import { PLUGINS_PAGE, useOwnerPlugins, usePluginsChip } from "./plugins-chip.tsx";
 import styles from "./plugins-page.module.css";
 
 /** The page (see the file's head); `titled: "host"`, without its icon and title (the host's header names it). */
 export function PluginsPage({ titled }: { readonly titled?: "host" }) {
-	const plugins = useOwnerPlugins();
-	return plugins === undefined ? null : <Plugins plugins={plugins} titled={titled} />;
+	const plugins = useOwnerPlugins(PLUGINS);
+	switch (plugins.kind) {
+		case "ready":
+			return <Plugins held={plugins.held} titled={titled} />;
+		case "failed":
+			return <ErrorLine text={plugins.error} />;
+		// Loading, or anyone but an owner (who holds nothing, so it stays loading), or the object refusing them.
+		default:
+			return null;
+	}
 }
+
+/** What the page reads of the owner's plugins. */
+const PLUGINS = ["plugins", "problems", "marks", "failing", "lastApply", "supervised"] as const;
 
 /**
  * Pi's "This Pi → Plugins" row (`PiSettings`, the owners' group of Pi's Settings face): its state in a few words when
@@ -63,6 +68,7 @@ export function PluginsPage({ titled }: { readonly titled?: "host" }) {
  */
 export function PluginsSettingRow() {
 	const { t } = useMessages(messages);
+	const href = useLinkHref();
 	const state = usePluginsChip();
 	const value =
 		state.kind === "none"
@@ -76,8 +82,8 @@ export function PluginsSettingRow() {
 		<ValueRow
 			data={{ "data-chrome-plugins-row": "" }}
 			Icon={ShapesIcon}
+			href={href(PLUGINS_PAGE)}
 			label={t("plugins")}
-			onChoose={() => navigate(PLUGINS_PAGE)}
 			value={value}
 		/>
 	);
@@ -85,7 +91,7 @@ export function PluginsSettingRow() {
 
 /** One plugin as the list shows it: its row, state, title and icon. */
 type Listed = {
-	readonly row: PluginRow;
+	readonly row: ListedPlugin;
 	readonly state: PluginState;
 	readonly title: string;
 	readonly Icon: ComponentType;
@@ -93,40 +99,35 @@ type Listed = {
 
 /** What the page shows of the held object (see the file's head). */
 function Plugins({
-	plugins,
+	held,
 	titled,
 }: {
-	readonly plugins: Reference<typeof ControlPlugins>;
+	readonly held: Held<typeof ControlPlugins, typeof PLUGINS>;
 	readonly titled: "host" | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const titles = useRegistry(PluginTitles);
-	const rows = useWatch(plugins.plugins);
-	const problems = useWatch(plugins.problems);
-	const marks = useWatch(plugins.marks);
-	const failures = useWatch(plugins.failures);
-	const lastApply = useWatch(plugins.lastApply);
-	const supervised = useWatch(plugins.supervised);
-	const action = useAction();
+	const { plugins, problems, marks, failing, lastApply, supervised } = held.data;
+	const action = useAction(held);
 	// Whether the restart's confirm is open.
 	const [asking, setAsking] = useState(false);
 	// The marks when a restart answered: "Restarting…" until the server back sends its own (a page whose base changed
 	// reloads instead).
 	const [restartedAt, setRestartedAt] = useState<PluginMarks | undefined>(undefined);
 	const sheet = useSheet();
-	// The plugin whose sheet is open.
+	// The plugin whose sheet is open: its sheet is its own `PluginDialog`'s, so a plugin gone from the list takes its
+	// sheet (and the sheet's history entry) with it.
 	const [shown, setShown] = useState<PluginPath | undefined>(undefined);
-	if (rows === undefined || marks === undefined || failures === undefined || lastApply === undefined) return null;
-	const failing = failingPlugins(failures);
-	const listed: Listed[] = rows
+	const closeShown = useCallback(() => setShown(undefined), []);
+	const listed: Listed[] = plugins.rows
 		.map((row) => {
 			const titled = titles?.get(`p4.${row.plugin}` as never) ?? titles?.get(row.plugin as never);
 			return {
 				row,
-				state: pluginState(row.plugin, marks, failing),
+				state: row.state,
 				title: titled === undefined ? inWords(row.plugin) : text(titled.title),
-				Icon: titled?.Icon ?? ShapesIcon,
+				Icon: titled?.icon ?? ShapesIcon,
 			};
 		})
 		.sort((a, b) => STATE_ORDER[a.state.kind] - STATE_ORDER[b.state.kind] || a.title.localeCompare(b.title));
@@ -168,7 +169,7 @@ function Plugins({
 					<Button
 						data-chrome-plugins-apply=""
 						disabled={action.pending}
-						onClick={() => action.run((ctx) => plugins.apply({}, ctx))}
+						onClick={() => action.run((ctx) => held.plain.apply({}, ctx))}
 					>
 						{action.pending ? t("applying") : t("applyChanges", changes)}
 					</Button>
@@ -203,7 +204,7 @@ function Plugins({
 					data={{ "data-chrome-plugins-restart-confirm": "" }}
 					onClose={() => setAsking(false)}
 					onConfirm={async (ctx) => {
-						await plugins.restart({}, ctx);
+						await held.plain.restart({}, ctx);
 						setRestartedAt(marks);
 					}}
 					text={t("restartWhat")}
@@ -217,18 +218,15 @@ function Plugins({
 						Icon={Icon}
 						key={row.plugin}
 						label={title}
-						onChoose={() => {
-							setShown(row.plugin);
-							sheet.open(PLUGIN);
-						}}
+						onChoose={() => setShown(row.plugin)}
 						value={state.kind === "loaded" ? undefined : <StateWord state={state} />}
 					/>
 				))}
 			</RowList>
-			{problems === undefined || problems.length === 0 ? null : (
+			{problems.rows.length === 0 ? null : (
 				<>
 					<RowHeading>{t("problems")}</RowHeading>
-					{problems.map((problem) => (
+					{problems.rows.map((problem) => (
 						<RowNote data={{ "data-chrome-plugins-problem": problem.path }} key={problem.path}>
 							<InlineCode>{problem.path}</InlineCode>: {problem.error}
 						</RowNote>
@@ -244,11 +242,9 @@ function Plugins({
 					/>
 				</RowList>
 			)}
-			{sheet.isOpen(PLUGIN) && open !== undefined ? (
-				<SheetFrame onClose={sheet.close} title={open.title}>
-					<PluginSheet failures={failures} listed={open} />
-				</SheetFrame>
-			) : null}
+			{open === undefined ? null : (
+				<PluginDialog failing={failing.rows} key={open.row.plugin} listed={open} onClose={closeShown} />
+			)}
 			{sheet.isOpen(RESTART) ? (
 				<SheetFrame onClose={sheet.close} title={t("restartNeeded")}>
 					<Stack gap="small">
@@ -266,8 +262,7 @@ function Plugins({
 	);
 }
 
-/** The page's sheets: one plugin's, Restart needed's files, the last apply. */
-const PLUGIN = "plugin";
+/** The page's own sheets: Restart needed's files, the last apply (a plugin's is its `PluginDialog`'s). */
 const RESTART = "restart";
 const LAST_APPLY = "last-apply";
 
@@ -311,15 +306,32 @@ function StateWord({ state }: { readonly state: PluginState }) {
 	);
 }
 
-/** A plugin's sheet: where it is, its state, what fails of it on each host, its facets. */
-function PluginSheet({ listed, failures }: { readonly listed: Listed; readonly failures: readonly HostFailures[] }) {
+/** A plugin's sheet while it is listed, open from its mount; `onClose` once it ended (closed, Back, the plugin gone). */
+function PluginDialog({
+	listed,
+	failing,
+	onClose,
+}: {
+	readonly listed: Listed;
+	readonly failing: readonly FailingPlugin[];
+	readonly onClose: () => void;
+}) {
+	const dialog = useDialog(onClose);
+	if (!dialog.open) return null;
+	return (
+		<SheetFrame onClose={dialog.sheet.close} title={listed.title}>
+			<PluginSheet failing={failing} listed={listed} />
+		</SheetFrame>
+	);
+}
+
+/** A plugin's sheet: where it is, its state, what fails of it on each host (of `failing`), its facets. */
+function PluginSheet({ listed, failing }: { readonly listed: Listed; readonly failing: readonly FailingPlugin[] }) {
 	const { t } = useMessages(messages);
 	const { row, state } = listed;
 	const hostName = (host: RunningHost) =>
 		host.kind === "server" ? t("hostServer") : host.kind === "web" ? t("hostPage") : t("hostSession");
-	const failed = failures.flatMap(({ host, failed }) =>
-		failed.filter((each) => each.plugin === row.plugin).map(({ lines }) => ({ host, lines })),
-	);
+	const failed = failing.filter((each) => each.plugin === row.plugin);
 	return (
 		<div data-chrome-plugin-sheet={row.plugin}>
 			<RowList>
@@ -333,19 +345,14 @@ function PluginSheet({ listed, failures }: { readonly listed: Listed; readonly f
 			<Text className={styles.root}>
 				<InlineCode>{`${row.root}/${row.plugin}`}</InlineCode>
 			</Text>
-			{failed.map(({ host, lines }) => (
-				<Stack gap="xSmall" key={hostKey(host)}>
+			{failed.map(({ host, hostKey, lines }) => (
+				<Stack gap="xSmall" key={hostKey}>
 					<RowHeading>{t("failsOn", hostName(host))}</RowHeading>
 					<Lines lines={lines} />
 				</Stack>
 			))}
 		</div>
 	);
-}
-
-/** A running host's key among its siblings. */
-function hostKey(host: RunningHost): string {
-	return host.kind === "session" ? `session:${host.session}` : host.kind;
 }
 
 /** Lines as given (Chord's failure lines, file names), each on its own, wrapping. */

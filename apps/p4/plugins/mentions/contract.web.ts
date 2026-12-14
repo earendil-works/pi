@@ -20,7 +20,7 @@ import {
 	unknown,
 } from "@earendil-works/p4/v1";
 import type { SentMention } from "@earendil-works/p4/v1/harness";
-import type { Face, Target } from "@earendil-works/p4/v1/web";
+import type { Destination, Target } from "@earendil-works/p4/v1/web";
 import type { SessionSide } from "@earendil-works/p4/v1/web/transcript";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { LABEL_MAX, type MentionScope, type MentionType, MentionTypeName, type MentionWhere } from "./contract.ts";
@@ -34,11 +34,11 @@ export { type ThingMentionPage, thingMention } from "./things-web.ts";
 export type MentionTypePage<R extends JsonValue> = {
 	/** Its group's heading in the suggestions ("Files"). */
 	readonly title: MessageData;
-	readonly Icon: ComponentType;
+	readonly icon: ComponentType;
 	/** What matches a query, rendered while one is typed; none: never suggested (a type only code inserts). */
-	readonly Source?: ComponentType<SourceProps<R>>;
+	readonly source?: ComponentType<SourceProps<R>>;
 	/** How a mention of it shows; none: the generic chip (its icon and label, its title as the tooltip). */
-	readonly Chip?: ComponentType<ChipProps<R>>;
+	readonly chip?: ComponentType<ChipProps<R>>;
 	/**
 	 * Where a click on a sent mention of `subject` (labelled `label`) goes; `where` is the chip's. None, or `undefined`
 	 * for a subject: the chip opens nothing.
@@ -57,7 +57,7 @@ export type MentionTypePage<R extends JsonValue> = {
 	 * changes; `undefined` while it can't read). None: the type takes no path. The first type in plugin order with one
 	 * reads every path.
 	 */
-	readonly PathReader?: ComponentType<PathReaderProps<R>>;
+	readonly pathReader?: ComponentType<PathReaderProps<R>>;
 };
 
 /** What a type's `PathReader` is rendered with: where the conversation shows, and where it reports its `read`. */
@@ -114,7 +114,7 @@ export type SourceItem<R extends JsonValue> = {
 	/** Beside it in the list: a path, a machine, a kind. */
 	readonly hint?: string;
 	/** Its icon in the list, else its type's. */
-	readonly Icon?: ComponentType;
+	readonly icon?: ComponentType;
 	/** `rankLabel`'s, or a server's on the same scale: the list orders a group by it, then by label. */
 	readonly score: number;
 	/**
@@ -174,12 +174,13 @@ export const MentionChip = obj({
 export type MentionChip = Static<typeof MentionChip>;
 
 /**
- * Where a click on a mention goes: a target, opened through `useViewHost().openTarget`; or an entry of the session's
- * area, opened by `show` with the area's `useSessionSide()` (`side.open(entry, value)`: the entry's typed token and its
- * value; where a session shows without an area, the chip opens nothing).
+ * Where a click on a mention goes: a target, going to `to` (left out: as a link to it goes; the chip is a link,
+ * `useLinks().href`); or an entry of the session's area, opened by `show` with the area's `useSessionSide()`
+ * (`side.open(entry, value)`: the entry's typed token and its value; where a session shows without an area, the chip
+ * opens nothing).
  */
 export type OpenAt =
-	| { readonly kind: "target"; readonly target: Target; readonly face?: Face }
+	| { readonly kind: "target"; readonly target: Target; readonly to?: Destination }
 	| { readonly kind: "side"; readonly show: (side: SessionSide) => void };
 
 /**

@@ -5,7 +5,8 @@
 // file's name, their descriptions (a failure's first line, a missing or refused file or a folder in their words as This
 // device and pi-env's daemon word them, never matched inside a path, else a read's lines, else the path); a write's
 // content in its language, an edit's changes (Durable's diff once done, else the replacements read as Durable's edit
-// reads its arguments, else the arguments), a failure's error; and each tool's summary.
+// reads its arguments, else the arguments), a failure's error; a settled script's write or edit named by its tool's
+// subject (none for one listed without), a read by its arguments; and each tool's summary.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -134,6 +135,12 @@ describe("read's card", () => {
 		assert.equal(readWords.running!(call("read", { path: "a.ts" }, "", "running")).verb.key, "cardReading");
 	});
 
+	it("has its output in the file's language by its name, none for a name that names none", () => {
+		assert.equal(readWords.outputLanguage!(call("read", { path: "src/build.mjs" })), "mjs");
+		assert.equal(readWords.outputLanguage!(call("read", { path: "Makefile" })), "make");
+		assert.equal(readWords.outputLanguage!(call("read", { path: "LICENSE" })), undefined);
+	});
+
 	it("describes it as an image, by the lines it read (1-based), else by its path, or a failure's first line", () => {
 		assert.equal(readWords.description!(call("read", { path: "src/a.ts" })), "src/a.ts");
 		const lines = (args: JsonObject) => {
@@ -206,13 +213,43 @@ describe("write's card", () => {
 		assert.equal(writeWords.summary!(1).message.key, "wroteFiles");
 	});
 
-	it("shows the content in the file's language, none for an unknown extension", () => {
+	it("names a settled script's write by its subject's path, over its arguments; one listed without a subject by its verb", () => {
+		const cut = { ...call("write", {}), args: { kind: "cut", text: '{"content":"a long te...' } } as const;
+		const scripted = { ...cut, subject: { path: "out/from-script.txt" } };
+		const label = writeWords.describe!(scripted).label;
+		assert.deepEqual([label.verb.key, label.object], ["cardWrote", "from-script.txt"], "named by its subject's path");
+		assert.equal(writeWords.description!(scripted), "out/from-script.txt");
+		// The script asked for one file, a hook made it write another: the subject is what it wrote.
+		const rewritten = { ...call("write", { path: "requested.txt", content: "x" }), subject: { path: "actual.txt" } };
+		assert.equal(writeWords.description!(rewritten), "actual.txt", "the subject over the request");
+		// A script stored before subjects existed: its list kept none, so no file is named, also with whole arguments.
+		assert.equal(writeWords.describe!({ ...cut, subject: null }).label.object, undefined);
+		assert.equal(
+			writeWords.description!({ ...call("write", { path: "a.ts" }), subject: null }),
+			undefined,
+			"listed without a subject: no file",
+		);
+		// A stored value: a subject path that isn't text names nothing.
+		assert.equal(writeWords.describe!({ ...cut, subject: { path: 3 } }).label.object, undefined);
+		// A call of the run (no subject at all) is named by its arguments.
+		assert.equal(writeWords.description!(call("write", { path: "a.ts" })), "a.ts");
+	});
+
+	it("names a script's read by its arguments: a read keeps no subject", () => {
+		const read = { ...call("read", { path: "src/a.ts" }), subject: null };
+		assert.equal(readWords.describe!(read).label.object, "a.ts", "a read by its arguments");
+	});
+
+	it("shows the content in the file's language by its name, none for a name that names none", () => {
 		assert.deepEqual(writtenContent(call("write", { path: "src/A.TSX", content: "x" })), {
 			code: "x",
-			language: "typescript",
+			language: "tsx",
 		});
-		assert.deepEqual(writtenContent(call("write", { path: "notes.txt", content: "x" })), { code: "x" });
-		assert.deepEqual(writtenContent(call("write", { path: ".env", content: "x" })), { code: "x" });
+		assert.deepEqual(writtenContent(call("write", { path: "deploy/Dockerfile", content: "x" })), {
+			code: "x",
+			language: "docker",
+		});
+		assert.deepEqual(writtenContent(call("write", { path: "LICENSE", content: "x" })), { code: "x" });
 	});
 
 	it("shows an error only when it failed: never the tool's sentence", () => {
@@ -238,18 +275,20 @@ describe("edit's card", () => {
 		assert.equal(editWords.summary!(2).message.key, "editedFiles");
 	});
 
-	it("shows its replacements as a diff, the single old and new text too", () => {
+	it("shows its replacements as a diff in the file's language, the single old and new text too", () => {
 		const edits = [
 			{ oldText: "a\nb", newText: "c" },
 			{ oldText: "d", newText: "e\nf" },
 		];
 		assert.deepEqual(editChanges(call("edit", { path: "a.ts", edits })), {
 			code: "@@\n-a\n-b\n+c\n@@\n-d\n+e\n+f",
-			language: "diff",
+			diff: "signed",
+			language: "ts",
 		});
-		assert.deepEqual(editChanges(call("edit", { path: "a.ts", oldText: "x", newText: "y" })), {
+		assert.deepEqual(editChanges(call("edit", { path: "a.py", oldText: "x", newText: "y" })), {
 			code: "@@\n-x\n+y",
-			language: "diff",
+			diff: "signed",
+			language: "py",
 		});
 	});
 
@@ -258,12 +297,12 @@ describe("edit's card", () => {
 		const replacement = { oldText: "gone", newText: "new" };
 		const shown = (args: JsonObject) =>
 			editChanges(failedCall("edit", { path: "a", ...args }, "", "tool_error", "x"));
-		assert.deepEqual(shown({ edits: replacement }), { code: "@@\n-gone\n+new", language: "diff" });
-		assert.deepEqual(shown({ edits: JSON.stringify([replacement]) }), { code: "@@\n-gone\n+new", language: "diff" });
-		assert.deepEqual(shown({ edits: JSON.stringify(replacement) }), { code: "@@\n-gone\n+new", language: "diff" });
+		assert.deepEqual(shown({ edits: replacement }), { code: "@@\n-gone\n+new", diff: "signed" });
+		assert.deepEqual(shown({ edits: JSON.stringify([replacement]) }), { code: "@@\n-gone\n+new", diff: "signed" });
+		assert.deepEqual(shown({ edits: JSON.stringify(replacement) }), { code: "@@\n-gone\n+new", diff: "signed" });
 		assert.deepEqual(shown({ edits: [replacement], oldText: "second", newText: "third" }), {
 			code: "@@\n-gone\n+new\n@@\n-second\n+third",
-			language: "diff",
+			diff: "signed",
 		});
 		// Arguments it can't read as replacements: as they are.
 		assert.deepEqual(shown({ edits: [{ oldText: 1 }] }), {
@@ -279,12 +318,16 @@ describe("edit's card", () => {
 			...call("edit", { path: "a.ts", edits }, "Successfully replaced 1 block(s) in a.ts."),
 			details: { diff, patch: "", firstChangedLine: 2 },
 		};
-		assert.deepEqual(editChanges(done), { code: diff, language: "diff" });
+		assert.deepEqual(editChanges(done), { code: diff, diff: "numbered", language: "ts" });
 		assert.equal(errorText(done), undefined);
 		const failed = failedCall("edit", { path: "a.ts", edits }, "", "tool_error", "Could not find the exact text");
-		assert.deepEqual(editChanges(failed), { code: "@@\n-a\n+b", language: "diff" });
+		assert.deepEqual(editChanges(failed), { code: "@@\n-a\n+b", diff: "signed", language: "ts" });
 		assert.equal(errorText(failed), "Could not find the exact text");
 		// Running: what it asked for.
-		assert.deepEqual(editChanges({ ...done, status: "running" }), { code: "@@\n-a\n+b", language: "diff" });
+		assert.deepEqual(editChanges({ ...done, status: "running" }), {
+			code: "@@\n-a\n+b",
+			diff: "signed",
+			language: "ts",
+		});
 	});
 });

@@ -4,14 +4,15 @@ import { type Static, Type } from "typebox";
 import { splitBom } from "../../utils/text.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
 import {
+	accessErrorText,
 	applyEditsToNormalizedContent,
 	applyReplacementsToOriginal,
 	type Edit,
 	generateEditDiff,
 	normalizeToLF,
 } from "./edit-diff.ts";
-import { withFileMutationQueue } from "./file-mutation-queue.ts";
-import { resolveToCwd } from "./path-utils.ts";
+import { withFileMutationQueues } from "./file-mutation-queue.ts";
+import { findFile, readCandidates } from "./path-utils.ts";
 import { type EditRenderState, editRenderers } from "./renderers/edit.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 
@@ -80,7 +81,10 @@ export interface EditOperations {
 	readFile: (absolutePath: string) => Promise<Buffer>;
 	/** Write content to a file */
 	writeFile: (absolutePath: string, content: string) => Promise<void>;
-	/** Check if file is readable and writable (throw if not) */
+	/**
+	 * Check if file is readable and writable (throw if not). Reject with an error whose `code` is `ENOENT` for a path
+	 * that names nothing: only then does the tool try the path's other spellings (Unicode spaces, macOS screenshot names).
+	 */
 	access: (absolutePath: string) => Promise<void>;
 }
 
@@ -153,64 +157,71 @@ export function createEditToolDefinition(
 		prepareArguments: prepareEditArguments,
 		async execute(_toolCallId, input: EditToolInput, signal?: AbortSignal, _onUpdate?, ctx?: ExtensionContext) {
 			const { path, edits } = validateEditInput(input);
-			const absolutePath = resolveToCwd(path, ctx?.cwd || cwd);
+			const candidates = readCandidates(path, ctx?.cwd || cwd);
 
-			return withFileMutationQueue(absolutePath, async () => {
-				// Do not reject from an abort event listener here: that would release the
-				// mutation queue while an in-flight filesystem operation may still finish.
-				// Checking signal.aborted after each await observes the same aborts while
-				// keeping the queue locked until the current operation has settled.
-				const throwIfAborted = (): void => {
-					if (signal?.aborted) throw new Error("Operation aborted");
-				};
+			// Queued on every place the path may name, in request order: the lookup runs inside, so an edit and a
+			// later write of one file never swap, and other files' mutations don't wait for it.
+			return withFileMutationQueues(
+				candidates.map((candidate) => candidate.absolutePath),
+				async () => {
+					// Do not reject from an abort event listener here: that would release the
+					// mutation queue while an in-flight filesystem operation may still finish.
+					// Checking signal.aborted after each await observes the same aborts while
+					// keeping the queue locked until the current operation has settled.
+					const throwIfAborted = (): void => {
+						if (signal?.aborted) throw new Error("Operation aborted");
+					};
 
-				throwIfAborted();
-
-				// Check if file exists.
-				try {
-					await ops.access(absolutePath);
-				} catch (error: unknown) {
 					throwIfAborted();
-					const errorMessage =
-						error instanceof Error && "code" in error ? `Error code: ${error.code}` : String(error);
-					throw new Error(`Could not edit file: ${path}. ${errorMessage}.`);
-				}
-				throwIfAborted();
 
-				// Read the file.
-				const buffer = await ops.readFile(absolutePath);
-				const rawContent = buffer.toString("utf-8");
-				throwIfAborted();
+					// Find the file and check it exists and is writable. Messages and the patch name the spelling found.
+					const lookup = await findFile(
+						candidates,
+						(candidate) => ops.access(candidate),
+						options?.operations ? "custom" : "local",
+						signal,
+					);
+					throwIfAborted();
+					const { spelling: shown, absolutePath } = lookup.candidate;
+					if (lookup.kind === "failed")
+						throw new Error(`Could not edit file: ${shown}. ${accessErrorText(lookup.error)}.`);
 
-				// Strip BOM before matching. The model will not include an invisible BOM in oldText.
-				const { bom, text: content } = splitBom(rawContent);
-				const normalizedContent = normalizeToLF(content);
-				const { baseContent, newContent, replacements } = applyEditsToNormalizedContent(
-					normalizedContent,
-					edits,
-					path,
-				);
-				// Diff before writing, so diff computation cannot fail after the write.
-				const editDiff = generateEditDiff(path, baseContent, newContent, replacements);
-				throwIfAborted();
+					// Read the file.
+					const buffer = await ops.readFile(absolutePath);
+					const rawContent = buffer.toString("utf-8");
+					throwIfAborted();
 
-				// Splice into the original text, so untouched lines keep their line endings. Without any CR
-				// the original is the normalized text, and the normalized result is already final.
-				const finalContent =
-					bom + (content === normalizedContent ? newContent : applyReplacementsToOriginal(content, replacements));
-				await ops.writeFile(absolutePath, finalContent);
-				throwIfAborted();
+					// Strip BOM before matching. The model will not include an invisible BOM in oldText.
+					const { bom, text: content } = splitBom(rawContent);
+					const normalizedContent = normalizeToLF(content);
+					const { baseContent, newContent, replacements } = applyEditsToNormalizedContent(
+						normalizedContent,
+						edits,
+						shown,
+					);
+					// Diff before writing, so diff computation cannot fail after the write.
+					const editDiff = generateEditDiff(shown, baseContent, newContent, replacements);
+					throwIfAborted();
 
-				return {
-					content: [
-						{
-							type: "text",
-							text: `Successfully replaced ${edits.length} block(s) in ${path}.`,
-						},
-					],
-					details: editDiff,
-				};
-			});
+					// Splice into the original text, so untouched lines keep their line endings. Without any CR
+					// the original is the normalized text, and the normalized result is already final.
+					const finalContent =
+						bom +
+						(content === normalizedContent ? newContent : applyReplacementsToOriginal(content, replacements));
+					await ops.writeFile(absolutePath, finalContent);
+					throwIfAborted();
+
+					return {
+						content: [
+							{
+								type: "text",
+								text: `Successfully replaced ${edits.length} block(s) in ${shown}.`,
+							},
+						],
+						details: editDiff,
+					};
+				},
+			);
 		},
 		...editRenderers,
 	};

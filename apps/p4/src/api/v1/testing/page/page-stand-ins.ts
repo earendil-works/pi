@@ -12,6 +12,7 @@
 // them all, the last first, so nothing of a page (a lingering hold's timer, a traversal, a media listener, a host)
 // outlives it.
 
+import { inspect } from "node:util";
 import {
 	createHost,
 	followActiveLanguage,
@@ -19,7 +20,7 @@ import {
 	memoryLinkPair,
 	translationsFacet,
 } from "@earendil-works/chord";
-import { type MarkdownEngines, MarkdownEnginesProvider } from "@earendil-works/elanor-markdown/react";
+import { MarkdownEnginesProvider } from "@earendil-works/elanor-markdown/react";
 import {
 	type Context,
 	defineFacet,
@@ -43,16 +44,20 @@ import { createRoot, type Root } from "react-dom/client";
 import { callerKey, SERVER } from "../../../../app.ts";
 import { thingsPageFacet } from "../../../../things/page-registries.ts";
 import { Pi } from "../../../../things/workspace.ts";
-import { markdownEngines } from "../../../../web/engines.ts";
+import { type PageEngines, pageEngines } from "../../../../web/engines.ts";
 import { pageFacet } from "../../../../web/page-facet.ts";
 import { WEB_MODULES } from "../../../../web/web-modules.ts";
-import { heldStoreOf } from "../../web/held.ts";
+import { CodeTokenizerContext } from "../../web/code-colors.ts";
+import { heldStoreOf } from "../../web/held-store.ts";
 import type { HistoryWindow } from "../../web/page-history.ts";
 import { startHistoryOf } from "../../web/route.ts";
 import { DESKTOP, type Viewport } from "../browser.ts";
 import { builtFacet, builtInPlugin } from "../plugin-facet.ts";
 import { ids } from "../test-ids.ts";
+import { begin, currentCase } from "../waits.ts";
+import { WARNING_LINE } from "../warning-line.ts";
 import { type StandInAnswers, type StandInCall, StandInCalls } from "./calls.ts";
+import { recordedLink, type StandInFrames } from "./frames.ts";
 import { StandInMedia } from "./media.ts";
 import {
 	type StandInFacts,
@@ -105,6 +110,12 @@ export type PageStandInsOptions = {
 	readonly language?: string;
 	/** What `localStorage` holds when the page starts (a stored grid's record). */
 	readonly storage?: Readonly<Record<string, string>>;
+	/**
+	 * Why this test lets the page warn (`reportWarning`): with it, warnings are kept in `warnings` only; without it each
+	 * one is an error too, and `close` throws naming them, one written as the page closes included (a member read and
+	 * never used, reported as its component unmounts).
+	 */
+	readonly allowWarnings?: string;
 };
 
 /** The setters that change what the page's server shows, live (`StandInModel`'s), and the device's. */
@@ -133,7 +144,10 @@ export type PageStandIns = {
 	/** The page's host (what `HostProvider` gives its components) and the stand-in server's. */
 	readonly host: Host<P4Principal>;
 	readonly server: Host<P4Principal>;
-	/** Renders `node` as the page's content: under the page's host, its Markdown engines and its page holds. */
+	/**
+	 * Renders `node` as the page's content: under the page's host, its Markdown engines and the code colors' Shiki (one
+	 * Shiki, as the page's), and its page holds.
+	 */
 	render(node: ReactNode): void;
 	/** Testing Library's queries over the page's document. */
 	readonly screen: BoundFunctions<typeof queries>;
@@ -145,10 +159,20 @@ export type PageStandIns = {
 	 * person's `back` and `forward` are not the page's) and the calls it made, each as it was made.
 	 */
 	readonly log: { readonly moves: readonly Move[]; readonly calls: readonly StandInCall[] };
+	/**
+	 * What the page sent its server, frame by frame, as a socket carries it (holds, releases, calls, follows; from its
+	 * start on), and a gate holding frames back until the test lets them go (`frames.ts`).
+	 */
+	readonly frames: StandInFrames;
 	/** The page's history now: its entries' addresses, the current one's place among them. */
 	readonly history: { readonly index: number; readonly url: string; urls(): readonly string[] };
-	/** The hosts' errors, React's, every `console.error` and the language's reports, in order. */
+	/**
+	 * The hosts' errors, React's, every `console.error`, the language's reports and (unless `allowWarnings`) every
+	 * warning, in order.
+	 */
 	readonly errors: readonly unknown[];
+	/** Every line `reportWarning` wrote, in order. */
+	readonly warnings: readonly string[];
 	/**
 	 * The renders of the components named `name` (a function's name; a `memo`'s, its inner function's) since the last
 	 * read: each render's key (`null` without one), in the order React rendered them.
@@ -177,8 +201,15 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 	const closers: Closer[] = [];
 	try {
 		const errors: unknown[] = [];
+		const warnings: string[] = [];
+		// A case that times out prints its page's errors with the waits it began (`../waits.ts`): its teardown's own
+		// check of them is not reported once the case failed (a first render that threw leaves nothing else to read). Noted
+		// for each case that uses the page: the one it starts in, and each case that renders on it (a page opened in a
+		// `beforeEach` belongs to no case until then).
+		const reportErrors = errorsReporter(errors);
+		reportErrors();
 		const renders: Renders = new Map();
-		closers.push(recording(errors, renders));
+		closers.push(recording(errors, warnings, options.allowWarnings, renders));
 		MEDIA.set({ viewport: options.viewport ?? DESKTOP, colorScheme: options.colorScheme ?? "light" });
 		closers.push(() => MEDIA.end());
 		const { dom, recorded } = pageWindow(options.address ?? "/", closers);
@@ -190,7 +221,7 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 			options.defaultApp ?? null,
 		);
 		const calls = new StandInCalls(options.answers ?? NO_ANSWERS);
-		const { server, host } = await hosts(
+		const { server, host, frames } = await hosts(
 			options,
 			{ model, person: personOf(options), calls },
 			errors,
@@ -212,17 +243,22 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 			heldStoreOf(host).drain();
 		});
 		// One set of engines for the page's life, as the page's entry makes it.
-		const engines = markdownEngines();
+		const engines = pageEngines();
 		return {
 			host,
 			server,
-			render: (node) => root.render(page(host, engines, node)),
+			render: (node) => {
+				reportErrors();
+				root.render(page(host, engines, node));
+			},
 			screen: getQueriesForElement(dom.window.document.body),
 			user: userEvent.setup({ document: dom.window.document }),
 			behavior: behaviorOf(model, language),
 			log: { moves: recorded.moves, calls: calls.log },
+			frames,
 			history: historyOf(recorded),
 			errors,
+			warnings,
 			rendered: (name) => {
 				const keys = renders.get(name) ?? [];
 				renders.delete(name);
@@ -296,7 +332,7 @@ async function hosts(
 	errors: unknown[],
 	closers: Closer[],
 	context: Context,
-): Promise<{ readonly server: Host<P4Principal>; readonly host: Host<P4Principal> }> {
+): Promise<{ readonly server: Host<P4Principal>; readonly host: Host<P4Principal>; readonly frames: StandInFrames }> {
 	const onError = (error: HostError) => void errors.push(error);
 	const server = createHost<P4Principal>({ address: Server(), principal: SERVER, principalKey: callerKey, onError });
 	closers.push((ctx) => server.close(ctx));
@@ -309,7 +345,9 @@ async function hosts(
 	throwFailed(await server.load([{ name: standInsPlugin.name, facet: served }], context));
 	const [toServer, fromPage] = memoryLinkPair();
 	server.accept(fromPage, { principal: { kind: "person", person: person.person, name: person.name } }, context);
-	host.connect(toServer, { principal: SERVER }, context);
+	// The page's end records and gates what the page sends (`frames.ts`).
+	const { link, frames } = recordedLink(toServer);
+	host.connect(link, { principal: SERVER }, context);
 	const builtIns = await Promise.all(
 		(options.builtIns ?? []).map((name) => builtFacet(builtInPlugin(name), "web", WEB_MODULES, context)),
 	);
@@ -327,7 +365,7 @@ async function hosts(
 			context,
 		),
 	);
-	return { server, host };
+	return { server, host, frames };
 }
 
 /** The page's React root in `dom`'s body, its errors (uncaught, caught by a boundary, recovered) pushed to `errors`. */
@@ -360,12 +398,19 @@ const CONNECTED = { now: () => "connected" as const, follow: () => {} };
 /** No answer for any call: every method the page calls but the person's own data's is refused. */
 const NO_ANSWERS: StandInAnswers = () => undefined;
 
-/** `node` as the page's content: under `host`, its Markdown `engines` and the page's holds (the chrome's frame's). */
-function page(host: Host<P4Principal>, engines: MarkdownEngines, node: ReactNode): ReactNode {
+/**
+ * `node` as the page's content: under `host`, its `engines` (Markdown's, the code colors') and the page's holds (the
+ * chrome's frame's).
+ */
+function page(host: Host<P4Principal>, engines: PageEngines, node: ReactNode): ReactNode {
 	return createElement(
 		HostProvider<P4Principal>,
 		{ host },
-		createElement(MarkdownEnginesProvider, { engines }, createElement(Holds), node),
+		createElement(
+			MarkdownEnginesProvider,
+			{ engines: engines.markdown },
+			createElement(CodeTokenizerContext, { value: engines.code }, createElement(Holds), node),
+		),
 	);
 }
 
@@ -375,7 +420,7 @@ function Holds(): ReactNode {
 	return createElement(
 		Fragment,
 		null,
-		holds.map(({ key, Hold }) => createElement(Hold, { key })),
+		holds.map(({ key, component }) => createElement(component, { key })),
 	);
 }
 
@@ -398,19 +443,38 @@ function behaviorOf(model: StandInModel, language: { setDevice(preferred: readon
 }
 
 /**
- * Records into `errors` every `console.error` (still printed) and into `renders` React's renders (`renders.ts`); answers
- * how to stop.
+ * Records into `errors` every `console.error`, into `warnings` every line `reportWarning` writes (each an error too
+ * unless `allowed` says why not; all still printed), and into `renders` React's renders (`renders.ts`); answers how to
+ * stop, which throws naming the warnings not allowed (one written as the page closes too: a component unmounting
+ * reports a member it read and never used a microtask after the unmount, after a test's last look at `errors`).
  */
-function recording(errors: unknown[], renders: Renders): () => void {
-	const original = console.error;
+function recording(
+	errors: unknown[],
+	warnings: string[],
+	allowed: string | undefined,
+	renders: Renders,
+): (context: Context) => Promise<void> {
+	const original = { error: console.error, warn: console.warn };
 	console.error = (...args: unknown[]) => {
 		errors.push(args.length === 1 ? args[0] : args);
-		original(...args);
+		original.error(...args);
+	};
+	console.warn = (...args: unknown[]) => {
+		const [line] = args;
+		if (typeof line === "string" && WARNING_LINE.test(line)) {
+			warnings.push(line);
+			if (allowed === undefined) errors.push(line);
+		}
+		original.warn(...args);
 	};
 	const stopCounting = listen(renders);
-	return () => {
+	return async () => {
+		// The unmount's checks run a microtask after it (closers before this one unmounted the page).
+		await Promise.resolve();
 		stopCounting();
-		console.error = original;
+		console.error = original.error;
+		console.warn = original.warn;
+		if (allowed === undefined && warnings.length > 0) throw new Error(`the page warned:\n${warnings.join("\n")}`);
 	};
 }
 
@@ -425,6 +489,50 @@ async function closeAll(closers: Closer[], context: Context): Promise<void> {
 		}
 	}
 	if (failed.length > 0) throw new AggregateError(failed, "pageStandIns: the page's close failed");
+}
+
+/**
+ * Notes `errors` for the case running when it is called (once per case): a case that times out prints them, read then
+ * (`errorsSoFar`). Made here, not in `pageStandIns`, so the case's waits keep the errors alone, never the page (a
+ * closure keeps its scope).
+ */
+function errorsReporter(errors: readonly unknown[]): () => void {
+	const noted = new WeakSet<object>();
+	return () => {
+		const now = currentCase();
+		if (now === undefined || noted.has(now)) return;
+		noted.add(now);
+		begin(errorsSoFar(errors));
+	};
+}
+
+/** What a case that timed out prints of the page's `errors`: how many, each its first line. */
+function errorsSoFar(errors: readonly unknown[]): () => string {
+	return () => {
+		if (errors.length === 0) return "pageStandIns: the page reported no error";
+		const lines = errors.map((error) => `    ${firstLine(error)}`);
+		return `pageStandIns: the page reported ${errors.length === 1 ? "an error" : `${errors.length} errors`}:\n${lines.join("\n")}`;
+	};
+}
+
+/**
+ * One reported error's first line, at most 200 characters: an error's name and message, a text as it is, anything else
+ * (a `console.error`'s arguments, a DOM node among them) inspected one level deep, never serialized whole (a React
+ * node's fiber is circular and large).
+ */
+function firstLine(error: unknown): string {
+	const text =
+		error instanceof Error
+			? `${error.name}: ${error.message}`
+			: typeof error === "string"
+				? error
+				: inspect(error, {
+						depth: 0,
+						breakLength: Number.POSITIVE_INFINITY,
+						customInspect: false,
+						maxStringLength: 200,
+					});
+	return (text.split("\n")[0] ?? "").slice(0, 200);
 }
 
 /** Throws naming the plugins `report` says failed to load. */

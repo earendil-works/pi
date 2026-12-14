@@ -6,10 +6,18 @@
 // earlier component between the two is a known residual race: whoever can change the machine's files meanwhile has a
 // shell on it already.
 
-import { type Context, invalid, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	invalid,
+	isChordError,
+	type MessageData,
+	type Reference,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { FileError, Result, Things } from "@earendil-works/p4/v1/server";
 import { type MachineHost, type MachineKeep, reachMachine } from "@earendil-works/p4/v1/server/environments";
+import type { ReadFailure } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /**
@@ -62,6 +70,16 @@ export function joined(folder: string, name: string): string {
 export function must<T>(result: Result<T, FileError>): T {
 	if (result.ok) return result.value;
 	throw refusalOf(result.error);
+}
+
+/** `error`, a followed read's failure, as its value: its message where Files' refusals carry one, and its text. */
+export function failureOf(error: unknown): ReadFailure {
+	// Files' refusals (here and the machine rule's) carry `{ message }` as their details.
+	const message = isChordError(error)
+		? (error.details as { readonly message?: MessageData } | undefined)?.message
+		: undefined;
+	const details = error instanceof Error ? error.message : String(error);
+	return message === undefined ? { kind: "failed", details } : { kind: "failed", message, details };
 }
 
 /** The refusal of a machine that can't be reached (`error`: why its connect failed). */

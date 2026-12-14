@@ -1,10 +1,11 @@
 // The native filesystem implementation of the built-in `pi.secrets.file` kind: key generation, storage,
-// validation and retrieval. Secret values and ciphertext never enter the file vault. This implementation relies on
-// POSIX filesystem protections; Windows needs equivalent ACL or native key protection.
+// validation and retrieval. Secret values and ciphertext never enter the file vault. The key file is protected by the
+// system's own file protection, by one set of rules per system: on POSIX an owner and modes it checks
+// (`POSIX_KEY_FILES`); on Windows the profile's access list, which Node can neither read nor set (`WINDOWS_KEY_FILES`).
 
 import { createHash, randomFillSync } from "node:crypto";
 import { constants, type Stats } from "node:fs";
-import { chmod, lstat, mkdtemp, open, rename, rm } from "node:fs/promises";
+import { chmod, type FileHandle, lstat, mkdtemp, open, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { Context, ThingId } from "@earendil-works/p4/v1";
 import { FileVaultKind } from "./contract.ts";
@@ -48,7 +49,7 @@ export async function provisionFileVaultKey(dataDir: string, vault: ThingId): Pr
 		await createKey(path);
 		const { fingerprint, value } = await readKey(path);
 		value.fill(0);
-		await syncDirectory(dirname(dataDir));
+		await keyFileRules().syncDirectory(dirname(dataDir));
 		return fingerprint;
 	} catch (error) {
 		throw sanitizeVaultError(error);
@@ -67,18 +68,12 @@ const KEY_FILE_HEADER = Buffer.from([0x50, 0x34, 0x53, 0x4b, 1]); // P4SK, versi
 const KEY_FILE_BYTES = KEY_FILE_HEADER.length + SECRET_KEY_BYTES;
 
 async function readKey(path: string) {
-	const directory = await openVaultPath(dirname(path), constants.O_DIRECTORY);
-	if (directory === undefined) throw secretError("key-missing");
+	// The extra byte detects growth between stat and read without allocating for an untrusted file size.
 	const keyFile = Buffer.alloc(KEY_FILE_BYTES + 1);
 	try {
-		try {
-			const directoryInfo = await directory.stat();
-			if (directoryInfo.uid !== process.getuid?.() || (directoryInfo.mode & 0o7777) !== 0o700) {
-				throw secretError("access-denied");
-			}
-			await readKeyFile(path, directoryInfo, keyFile);
-		} finally {
-			await directory.close();
+		const bytesRead = await keyFileRules().read(path, keyFile);
+		if (bytesRead !== KEY_FILE_BYTES || !keyFile.subarray(0, KEY_FILE_HEADER.length).equals(KEY_FILE_HEADER)) {
+			throw secretError("access-denied");
 		}
 		const keyBytes = keyFile.subarray(KEY_FILE_HEADER.length, KEY_FILE_BYTES);
 		return {
@@ -90,7 +85,56 @@ async function readKey(path: string) {
 	}
 }
 
-async function readKeyFile(path: string, openedDirectory: Stats, keyFile: Buffer): Promise<void> {
+/**
+ * How a key file is read and its directory made durable on this system, chosen once per call (`POSIX_KEY_FILES`,
+ * `WINDOWS_KEY_FILES`): nothing else in this file asks which system it is.
+ */
+type KeyFileRules = {
+	/**
+	 * Reads the key file `path` into `keyFile` and answers how many bytes it read; refuses with `key-missing` when it or
+	 * its directory is absent, with `access-denied` when either is not as the file vault made it.
+	 */
+	readonly read: (path: string, keyFile: Buffer) => Promise<number>;
+	/** Makes the entries of the directory `path` durable. */
+	readonly syncDirectory: (path: string) => Promise<void>;
+};
+
+/** This system's rules for a key file. */
+function keyFileRules(): KeyFileRules {
+	return process.platform === "win32" ? WINDOWS_KEY_FILES : POSIX_KEY_FILES;
+}
+
+/**
+ * POSIX: the key's directory is this user's with mode 0700 and its file this user's with mode 0600 or 0400, both
+ * opened without following a link, the directory checked again after the file is opened.
+ */
+const POSIX_KEY_FILES: KeyFileRules = {
+	read: readPosixKeyFile,
+	syncDirectory: async (path) => {
+		const directory = await open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+		try {
+			await directory.sync();
+		} finally {
+			await directory.close();
+		}
+	},
+};
+
+async function readPosixKeyFile(path: string, keyFile: Buffer): Promise<number> {
+	const directory = await openVaultPath(dirname(path), constants.O_DIRECTORY);
+	if (directory === undefined) throw secretError("key-missing");
+	try {
+		const directoryInfo = await directory.stat();
+		if (directoryInfo.uid !== process.getuid?.() || (directoryInfo.mode & 0o7777) !== 0o700) {
+			throw secretError("access-denied");
+		}
+		return await readPosixKeyFileIn(path, directoryInfo, keyFile);
+	} finally {
+		await directory.close();
+	}
+}
+
+async function readPosixKeyFileIn(path: string, openedDirectory: Stats, keyFile: Buffer): Promise<number> {
 	// O_NONBLOCK lets the type check reject a FIFO without waiting for a writer.
 	const file = await openVaultPath(path, constants.O_NONBLOCK);
 	if (file === undefined) throw secretError("key-missing");
@@ -116,41 +160,86 @@ async function readKeyFile(path: string, openedDirectory: Stats, keyFile: Buffer
 		) {
 			throw secretError("access-denied");
 		}
-		// The extra byte detects growth between stat and read without allocating for an untrusted file size.
-		let totalBytesRead = 0;
-		while (totalBytesRead < keyFile.length) {
-			const { bytesRead } = await file.read(
-				keyFile,
-				totalBytesRead,
-				keyFile.length - totalBytesRead,
-				totalBytesRead,
-			);
-			if (bytesRead === 0) break;
-			totalBytesRead += bytesRead;
-		}
-		if (totalBytesRead !== KEY_FILE_BYTES || !keyFile.subarray(0, KEY_FILE_HEADER.length).equals(KEY_FILE_HEADER)) {
-			throw secretError("access-denied");
-		}
+		return await readAll(file, keyFile);
 	} finally {
 		await file.close();
 	}
 }
 
 async function openVaultPath(path: string, flags: number) {
-	return open(path, constants.O_RDONLY | constants.O_NOFOLLOW | flags).catch((error: unknown) => {
-		switch (fsCode(error)) {
-			case "ENOENT":
-				return undefined;
-			case "ELOOP":
-			case "ENOTDIR":
-			case "EACCES":
-			case "EPERM":
-			case "ENXIO":
-				throw secretError("access-denied");
-			default:
-				throw error;
+	return open(path, constants.O_RDONLY | constants.O_NOFOLLOW | flags).catch(openRefusal);
+}
+
+/**
+ * Windows: no owner or mode Node can read or set (`stat` answers fixed modes, `chmod` only flips read-only), and no
+ * `O_NOFOLLOW`. The key is the owner's through the access list of the folder it is made in, as the Pi's directories
+ * are (`WINDOWS_DIRS` in `src/files.ts`: under the profile, the user's, SYSTEM's and the Administrators'); a data
+ * directory outside the profile is warned about there, its key folder beside it included. What is checked is what
+ * the file vault made: a real directory and a real file of the key's size, neither a link nor a junction, the same
+ * ones before and after the file is opened.
+ */
+const WINDOWS_KEY_FILES: KeyFileRules = {
+	read: readWindowsKeyFile,
+	// Windows has no fsync of a directory (Node's fails there); a rename's entry is the file system's journal's.
+	syncDirectory: async () => {},
+};
+
+async function readWindowsKeyFile(path: string, keyFile: Buffer): Promise<number> {
+	const directory = await realEntry(dirname(path), (info) => info.isDirectory());
+	const linked = await realEntry(path, (info) => info.isFile() && info.size === KEY_FILE_BYTES);
+	const file = await open(path, "r").catch(openRefusal);
+	if (file === undefined) throw secretError("key-missing");
+	try {
+		// Node has no open that refuses a link: the opened file and its directory must be the ones checked above.
+		const opened = await file.stat();
+		const current = await realEntry(dirname(path), (info) => info.isDirectory());
+		if (
+			opened.dev !== linked.dev ||
+			opened.ino !== linked.ino ||
+			current.dev !== directory.dev ||
+			current.ino !== directory.ino
+		) {
+			throw secretError("access-denied");
 		}
-	});
+		return await readAll(file, keyFile);
+	} finally {
+		await file.close();
+	}
+}
+
+/** The entry `path` itself (a link or junction is not followed): `key-missing` when absent, refused unless `fits`. */
+async function realEntry(path: string, fits: (info: Stats) => boolean): Promise<Stats> {
+	const info = await vaultPathInfo(path);
+	if (info === undefined) throw secretError("key-missing");
+	if (!fits(info)) throw secretError("access-denied");
+	return info;
+}
+
+/** Reads `file` into `buffer` until it is full or the file ends; answers the bytes read. */
+async function readAll(file: FileHandle, buffer: Buffer): Promise<number> {
+	let totalBytesRead = 0;
+	while (totalBytesRead < buffer.length) {
+		const { bytesRead } = await file.read(buffer, totalBytesRead, buffer.length - totalBytesRead, totalBytesRead);
+		if (bytesRead === 0) break;
+		totalBytesRead += bytesRead;
+	}
+	return totalBytesRead;
+}
+
+/** An open's failure: `undefined` for an absent entry, `access-denied` for one the file vault did not make. */
+function openRefusal(error: unknown): undefined {
+	switch (fsCode(error)) {
+		case "ENOENT":
+			return undefined;
+		case "ELOOP":
+		case "ENOTDIR":
+		case "EACCES":
+		case "EPERM":
+		case "ENXIO":
+			throw secretError("access-denied");
+		default:
+			throw error;
+	}
 }
 
 async function createKey(path: string): Promise<void> {
@@ -160,20 +249,12 @@ async function createKey(path: string): Promise<void> {
 	try {
 		await chmod(staged, 0o700);
 		await writeKeyFile(join(staged, KEY_FILE_NAME));
-		await syncDirectory(staged);
-		// POSIX rename cannot replace a nonempty key directory. Do not replace any preexisting path; the caller
-		// validates the path that won a concurrent provisioning race.
+		await keyFileRules().syncDirectory(staged);
+		// A rename cannot replace a nonempty key directory (POSIX: EEXIST or ENOTEMPTY, Windows: EPERM). Do not
+		// replace any preexisting path; the caller validates the path that won a concurrent provisioning race.
 		if ((await vaultPathInfo(directory)) !== undefined) return;
-		await rename(staged, directory).catch((error: unknown) => {
-			switch (fsCode(error)) {
-				case "EEXIST":
-				case "ENOTEMPTY":
-				case "ENOTDIR":
-				case "EISDIR":
-					return;
-				default:
-					throw error;
-			}
+		await rename(staged, directory).catch(async (error: unknown) => {
+			if ((await vaultPathInfo(directory)) === undefined) throw error;
 		});
 	} finally {
 		await rm(staged, { recursive: true, force: true }).catch(() => {});
@@ -193,15 +274,6 @@ async function writeKeyFile(path: string): Promise<void> {
 	} finally {
 		keyFile.fill(0);
 		await file.close();
-	}
-}
-
-async function syncDirectory(path: string): Promise<void> {
-	const directory = await open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
-	try {
-		await directory.sync();
-	} finally {
-		await directory.close();
 	}
 }
 

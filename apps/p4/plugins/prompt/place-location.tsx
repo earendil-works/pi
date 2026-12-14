@@ -38,21 +38,26 @@ export type PlaceLocation =
 
 const READING: PlaceLocation = { kind: "reading" };
 
+const DENIED: PlaceLocation = { kind: "denied" };
+
 /** Where `session`'s `conversation` (its main one when `undefined`) works now: its run's place, else its chosen one. */
 export function useConversationHere(session: SessionId, conversation: ConversationKey | undefined): PlaceLocation {
 	const location = useConversationLocation(session, conversation);
-	if (location === undefined) return READING;
-	const at = location.running ?? location.chosen;
+	if (location.kind === "loading") return READING;
+	// A's hold refused or failed: nothing of it the reader may look at (`PlaceLocation` has no failure to show).
+	if (location.kind !== "ready") return DENIED;
+	const at = location.running === undefined ? location.chosen : location.running;
 	return at === null ? { kind: "nowhere" } : { kind: "at", machine: at.machine, folder: at.folder };
 }
 
 /** Where a new session at `workspace` starts: the nearest Session defaults' location, else This device's home. */
 export function useNewSessionHere(workspace: WorkspaceId): PlaceLocation {
-	const { defaults, known } = useNearestDefaults(workspace);
+	const nearest = useNearestDefaults(workspace);
 	// Held beside the defaults, not after them: one wave either way.
 	const home = useHomeHere(workspace);
-	if (!known) return READING;
-	const at = defaults?.location ?? null;
+	if (nearest.kind === "loading") return READING;
+	// Defaults that failed say no location: This device's home, as when there are none.
+	const at = (nearest.kind === "ready" ? nearest.defaults?.location : undefined) ?? null;
 	return at === null ? home : { kind: "at", machine: at.machine, folder: at.folder };
 }
 

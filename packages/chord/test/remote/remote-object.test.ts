@@ -55,6 +55,7 @@ import {
 	Notes,
 	PlacedNotes,
 	partValue,
+	pendingWatch,
 	RawPeer,
 	rawParent,
 	rawProvider,
@@ -1320,16 +1321,31 @@ function setX(peer: RawPeer, hold: number, x: number | undefined, grant: "wide" 
 	});
 }
 
-/** What a watch opened now on `member` gives: its value (the last good one when failed), or the rejection. */
-async function opened(member: Watchable<unknown>): Promise<{ opened?: unknown; rejected?: string }> {
-	try {
-		const watch = await member.watch(context);
-		const value = watch.value;
-		await watch.stop();
-		return { opened: value };
-	} catch (error) {
-		return { rejected: (error as Error).message };
+/** What `opened` found: a value, a rejection, or a wait with the failure a read throws meanwhile. */
+type Opened = { readonly opened?: unknown; readonly rejected?: string; readonly waiting?: string };
+
+/**
+ * What a watch asked for now on `member` gives once delivered: its value (the last good one when failed), its
+ * rejection, or, waiting (a member failed with no value to open at, ERNDL-1797), the failure a read of it throws; the
+ * waiting watch is then cancelled.
+ */
+async function opened(member: Watchable<unknown>): Promise<Opened> {
+	const watch = pendingWatch(member);
+	await delivered();
+	const result = watch.result();
+	if (result !== "pending") {
+		await watch.done;
+		// Values are JSON: an error is the rejection.
+		return result instanceof Error ? { rejected: result.message } : { opened: result };
 	}
+	let read = "";
+	try {
+		void member.value;
+	} catch (error) {
+		read = (error as Error).message;
+	}
+	await watch.cancel();
+	return { waiting: read };
 }
 
 describe('references sharing one wire hold (decision "References share one wire hold")', () => {
@@ -1716,7 +1732,7 @@ describe('references sharing one wire hold (decision "References share one wire 
 	});
 
 	describe("seen members", () => {
-		it("a join to a live object with a failed member: its watch rejects with the error, no last value, until a value arrives", async () => {
+		it("a join to a live object with a failed member: no last value, its watch waits until a value arrives", async () => {
 			const { client, peer } = await rawProvider();
 			const a = client.hold(Panel, {}, context) as unknown as Reference<typeof Panel>;
 			const { hold } = await peer.next("hold");
@@ -1725,9 +1741,14 @@ describe('references sharing one wire hold (decision "References share one wire 
 			setX(peer, hold, undefined);
 			await delivered();
 			const b = client.hold(Panel, {}, context) as unknown as Reference<typeof Panel>;
-			expect([await opened(a.x), await opened(b.x)]).toEqual([{ opened: 7 }, { rejected: "x threw" }]);
+			expect([await opened(a.x), await opened(b.x)]).toEqual([{ opened: 7 }, { waiting: "x threw" }]);
+			// A watch asked for meanwhile opens at the first value that arrives (ERNDL-1797).
+			const waiting = b.x.watch(context);
 			setX(peer, hold, 8);
 			await delivered();
+			const watch = await waiting;
+			expect(watch.value).toBe(8);
+			await watch.stop();
 			expect(await opened(b.x)).toEqual({ opened: 8 });
 		});
 
@@ -1756,7 +1777,7 @@ describe('references sharing one wire hold (decision "References share one wire 
 			expect((await opened(by)).opened).toBe(5);
 		});
 
-		it("a join while loading sees nothing of before: the reconnect's snapshot with x failed rejects its watch; the old one starts at 7", async () => {
+		it("a join while loading sees nothing of before: the reconnect's snapshot with x failed has its watch wait; the old one starts at 7", async () => {
 			const { client, peer } = await rawProvider();
 			const a = client.hold(Panel, {}, context) as unknown as Reference<typeof Panel>;
 			bindPanel(peer, (await peer.next("hold")).hold, "wide", { x: 7, y: 1 });
@@ -1768,7 +1789,7 @@ describe('references sharing one wire hold (decision "References share one wire 
 			const next = await rawParent(client);
 			bindPanel(next, (await next.next("hold")).hold, "wide", { y: 2 });
 			await waitLive(b);
-			expect([await opened(a.x), await opened(b.x)]).toEqual([{ opened: 7 }, { rejected: "member threw" }]);
+			expect([await opened(a.x), await opened(b.x)]).toEqual([{ opened: 7 }, { waiting: "member threw" }]);
 		});
 
 		it("failed, then good, then failed again before the joiner's first read: the joiner keeps that value as its own", async () => {
@@ -1816,7 +1837,7 @@ describe('references sharing one wire hold (decision "References share one wire 
 			bindPanel(peer, own, "wide", { y: 2 });
 			await waitLive(b);
 			// x: still unseen (failed at the join, no value since); y: its own.
-			expect(await opened(b.x)).toEqual({ rejected: "member threw" });
+			expect(await opened(b.x)).toEqual({ waiting: "member threw" });
 			setX(peer, own, 3);
 			setX(peer, own, undefined);
 			await delivered();
@@ -2425,7 +2446,7 @@ describe('references sharing one wire hold (decision "References share one wire 
 			const sibling = b.poke!("B1", context);
 			const refs = await (async () => {
 				const a = client.hold(Panel, {}, context) as unknown as Reference<typeof Panel>;
-				expect(await opened(a.x)).toEqual({ rejected: "x threw" });
+				expect(await opened(a.x)).toEqual({ waiting: "x threw" });
 				const queued = [rejection(a.poke!("A1", context)), rejection(a.poke!("A2", context))];
 				const refs = [new WeakRef(a), new WeakRef(resolveWatchable(a.x)!)];
 				a.release();
@@ -2770,8 +2791,8 @@ describe("a followed member's replica (ERNDL-1242)", () => {
 			expect((await again).value).toEqual(["third"]);
 		});
 
-		it("drops the first follow's fresh failure: the later watch is not rejected", async () => {
-			const { peer, hold, again } = await refollowed();
+		it("drops the first follow's fresh failure: the member still has no outcome, and the later watch opens", async () => {
+			const { peer, hold, again, feed: f } = await refollowed();
 			const error = wireError(new ChordError({ code: "unavailable", message: "old failure" }));
 			peer.send({
 				kind: "state",
@@ -2780,6 +2801,9 @@ describe("a followed member's replica (ERNDL-1242)", () => {
 				],
 			});
 			await delivered();
+			// Dropped (Astra, ERNDL-1797 review round 1: the waiting watch no longer rejects on a failure, so only the
+			// read tells that the stale failure was not taken).
+			expect(() => f.items.value).toThrow(expect.objectContaining({ code: "not_ready" }));
 			peer.send(items(hold, [["r", ["third"]]], 3));
 			expect((await again).value).toEqual(["third"]);
 		});
@@ -2825,12 +2849,13 @@ describe("a followed member's replica (ERNDL-1242)", () => {
 			expect(failures(errors)).toEqual([]);
 		});
 
-		it("a loading while the first watch waits, then a bound that has the member failed: the watch rejects", async () => {
+		it("a loading while the first watch waits, then a bound that has the member failed: the watch waits through the failure and opens at the next value", async () => {
 			const { peer, hold, feed: f } = await feed();
-			const waiting = f.items.watch(context).then(
-				() => "opened",
-				(error: ChordError) => error.message,
-			);
+			let opened = false;
+			const waiting = f.items.watch(context).then((watch) => {
+				opened = true;
+				return watch;
+			});
 			await peer.next("follow");
 			peer.send({ kind: "loading", hold });
 			await delivered();
@@ -2847,11 +2872,15 @@ describe("a followed member's replica (ERNDL-1242)", () => {
 					},
 				],
 			});
-			expect(await waiting).toBe("items failed");
+			await delivered();
+			expect(opened).toBe(false);
+			expect(() => f.items.value).toThrow("items failed");
+			peer.send(items(hold, [["r", ["six"]]]));
+			expect((await waiting).value).toEqual(["six"]);
 		});
 	});
 
-	it("keeps no last value of a failed member once nothing follows it: its next watch rejects with the failure", async () => {
+	it("keeps no last value of a failed member once nothing follows it: its next watch waits for the next value", async () => {
 		const { peer, hold, feed: f } = await feed();
 		const watching = f.items.watch(context);
 		await peer.next("follow");
@@ -2868,12 +2897,19 @@ describe("a followed member's replica (ERNDL-1242)", () => {
 		await delivered();
 		await watch.stop();
 		await peer.next("follow");
-		// ...until nothing follows it: followed again, it has no last value to open a watch at.
-		const again = f.items.watch(context).then(
-			() => "opened",
-			(failure: ChordError) => failure.message,
-		);
-		expect(await again).toBe("items failed");
+		// ...until nothing follows it: followed again, it has no last value to open a watch at, and waits for one.
+		let opened = false;
+		const again = f.items.watch(context).then((next) => {
+			opened = true;
+			return next;
+		});
+		const { n } = await peer.next("follow");
+		await delivered();
+		expect(opened).toBe(false);
+		expect(() => f.items.value).toThrow("items failed");
+		// Its object live again: the bound brings the member's value, and the watch opens at it.
+		peer.send(boundWith(hold, ["b"], n));
+		expect((await again).value).toEqual(["b"]);
 	});
 
 	it("a released reference that watched drops its follows: the other reference's hold sends follow []", async () => {

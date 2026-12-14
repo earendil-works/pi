@@ -5,6 +5,7 @@
 
 import { Message } from "@earendil-works/elanor-react";
 import { SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import type { SenderLineProps } from "./contract.web.ts";
 import { useOpenConversation } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -52,7 +53,9 @@ function SubagentSender({ sender }: { readonly sender: Extract<SenderLineProps["
 				name
 			) : (
 				<button
-					aria-label={t("openSubagent", sender.name)}
+					{...PANE_OPENS}
+					// The name with its outcome ("reviewer · failed"): a label of the name alone would hide it.
+					aria-label={t("openSubagent", words)}
 					className={styles.senderOpen}
 					data-transcript-sender-open={sender.conversation}
 					onClick={() => open(sender.conversation)}

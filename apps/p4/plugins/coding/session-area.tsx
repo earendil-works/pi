@@ -30,7 +30,7 @@ import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import type { SidePart } from "./session-parts.ts";
 import { SessionStrip } from "./session-strip.tsx";
-import { CODING_MANAGE } from "./settings-route.tsx";
+import { codingManage } from "./settings-route.tsx";
 import { useThingPlace } from "./thing-place.ts";
 
 /**
@@ -38,7 +38,7 @@ import { useThingPlace } from "./thing-place.ts";
  * from `moves`, the registry's side `entries`, `transcript` the transcript with its composer, and `stripEnd` what the
  * phone's strip ends with (Things · N).
  */
-export function SessionArea({
+export const SessionArea = memo(function SessionArea({
 	session,
 	conversation,
 	moves,
@@ -58,7 +58,7 @@ export function SessionArea({
 	const { grid, focused, act } = moves;
 	const names = useNames();
 	const panes: Pane[] = [
-		{ pane: TRANSCRIPT, title: t("chat"), Icon: ChatBubbleIcon, closable: false, render: () => transcript },
+		{ pane: TRANSCRIPT, title: t("chat"), icon: ChatBubbleIcon, closable: false, render: () => transcript },
 		...viewEntries(grid).flatMap(([pane, view]): Pane[] => {
 			const entry = view.kind === "part" ? entries.find((each) => each.part === view.part) : undefined;
 			if (view.kind === "part" && entry === undefined) return [];
@@ -66,7 +66,7 @@ export function SessionArea({
 				{
 					pane,
 					title: entry === undefined ? (names.of.get(pane) ?? t("loading")) : text(entry.title),
-					Icon: entry?.Icon,
+					icon: entry?.icon,
 					closable: true,
 					unseen: grid.unseen.includes(pane),
 					render: () => (
@@ -87,7 +87,9 @@ export function SessionArea({
 	return (
 		<div className={styles.area} data-coding-area={focused}>
 			{viewEntries(grid).map(([pane, view]) =>
-				view.kind === "thing" ? <ThingName key={pane} onName={names.set} pane={pane} thing={view.thing} /> : null,
+				view.kind === "thing" ? (
+					<ThingName key={pane} onName={names.set} pane={pane} session={session} thing={view.thing} />
+				) : null,
 			)}
 			{moves.narrow ? (
 				<SessionStrip act={act} end={stripEnd} focused={focused} panes={panes} tree={grid.tree} />
@@ -103,7 +105,7 @@ export function SessionArea({
 			)}
 		</div>
 	);
-}
+});
 
 /** The things' names as their `ThingName`s report them; a view's entry goes with the view. */
 function useNames(): {
@@ -128,15 +130,17 @@ function useNames(): {
 /** A thing view's name, reported to `onName`: the thing's own (its path rows' last), "Not available" when denied. */
 function ThingName({
 	pane,
+	session,
 	thing,
 	onName,
 }: {
 	readonly pane: PaneId;
+	readonly session: SessionId;
 	readonly thing: ThingId;
 	readonly onName: (pane: PaneId, name: string | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
-	const place = useThingPlace(thing);
+	const place = useThingPlace(session, thing);
 	const rows = usePathRows(place.kind === "ready" ? { kind: "thing", workspace: place.workspace, thing } : undefined);
 	const name =
 		place.kind === "denied"
@@ -187,22 +191,24 @@ export const ViewContent = memo(function ViewContent({
 	if (thing === undefined) return null;
 	return (
 		<div className={styles.areaView} data-coding-view={pane}>
-			<ThingContent onPiece={onPiece} piece={piece} thing={thing} />
+			<ThingContent onPiece={onPiece} piece={piece} session={session} thing={thing} />
 		</div>
 	);
 });
 
-/** A thing where it lives, or "Not available" (naming nothing) while the reader may not see it. */
+/** A thing seen from the session or its place, or "Not available" (naming nothing) while the reader may not see it. */
 function ThingContent({
+	session,
 	thing,
 	piece,
 	onPiece,
 }: {
+	readonly session: SessionId;
 	readonly thing: ThingId;
 	readonly piece: readonly string[];
 	readonly onPiece: OnPiece;
 }) {
-	const place = useThingPlace(thing);
+	const place = useThingPlace(session, thing);
 	if (place.kind === "loading") return <Skeleton data-coding-view-loading="" />;
 	if (place.kind === "denied") return <NotAvailable />;
 	return <PlacedThing onPiece={onPiece} piece={piece} target={{ kind: "thing", workspace: place.workspace, thing }} />;
@@ -220,7 +226,7 @@ function PlacedThing({
 }) {
 	const pick = useViewOrder(target, { where: "tab" });
 	if (pick.kind === "loading") return <Skeleton data-coding-view-loading="" />;
-	if (pick.kind === "settings") return <Settings manage={CODING_MANAGE} target={target} titled="host" />;
+	if (pick.kind === "settings") return <Settings manage={codingManage(target)} target={target} titled="host" />;
 	if (pick.kind !== "view") return <NotAvailable />;
-	return <HostedView onPiece={onPiece} piece={piece} target={target} view={pick.shown.entry.view} />;
+	return <HostedView onPiece={onPiece} piece={piece} target={target} view={pick.shown.entry.id} />;
 }

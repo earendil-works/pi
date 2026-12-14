@@ -1,14 +1,16 @@
 /*
- * The rows' own looks beyond Elanor's parts: the top edge and a gap (one height), a run's line around Elanor's Ticker
- * (its words' parts, as Elanor's agent-activity example sets them), an answer's prose and its foot (Ramiz's 4d05188c9,
- * max-roam's `chat.module.css`; in its run's line's place when alone), a thought as a row of its own, a standalone
- * tool call's card (its line, its detail). Elanor's tokens only.
+ * The rows' own looks beyond Elanor's parts: the top edge and a gap (one height, a failed load's words and Retry too),
+ * a run's line around Elanor's Ticker (its words' parts, as Elanor's agent-activity example sets them), an answer's
+ * prose and its foot (Ramiz's 4d05188c9, max-roam's `chat.module.css`; in its run's line's place when alone), a thought
+ * as a row of its own, a standalone tool call's card (its line, its detail), what calls made for the reader under
+ * their heading. Elanor's tokens only.
  */
 
 .edge {
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-small);
 	block-size: 32px;
 	margin: 0;
 	color: var(--semantic-color-text-secondary);
@@ -260,4 +262,11 @@
 	align-items: flex-start;
 	gap: var(--semantic-dimension-space-gap-small);
 	max-inline-size: min(100%, 32rem);
+}
+
+/* The results' heading: quiet, as the answer's foot and a step's extras are. */
+.resultsHeading {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
 }

@@ -124,16 +124,6 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* A tool card's path. */
-.link {
-	align-self: flex-start;
-	overflow-wrap: anywhere;
-}
-
-.linkText {
-	overflow-wrap: anywhere;
-}
-
 /* The device's file picker: opened by "Upload here…", never shown itself. */
 .picker {
 	display: none;

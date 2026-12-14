@@ -1,7 +1,7 @@
 // The model picker's list (`model-picker.tsx`; Ramiz's model list in p3's max-roam): before anything is typed, the
 // models grouped by model provider, the one in use first, then those whose model was chosen last on this device, then
 // the rest nearest first; the models in a group by name. A group is headed by its provider's own name (its row's
-// `name`: "Personal Radius" and "Radius models" apart, though both are Radius); its words search by both names. While searching, one list ranked by how well each model
+// `name`: "Personal Radius" and "Radius" apart, though both are Radius); its words search by both names. While searching, one list ranked by how well each model
 // matches, among equal matches in the groups' order. The words and the match are `search.ts`'s, the server's
 // `SessionModels.list` rule, folded once per change of the rows. Plain TypeScript, so tests import it.
 
@@ -11,12 +11,13 @@ import { matches, providerWords, searchWords, startsOne } from "./search.ts";
 
 /**
  * A model the picker lists: its model provider (the thing), the provider's name as people know it (`providerLabel`, its
- * row's `name`), the model, its name's and id's words
- * as `searchWords` folds them, and `key`, its place among the models of one `listedProviders` (its React key: two
- * providers may offer one model id).
+ * row's `name`), the model, its name's and id's words as `searchWords` folds them, and `key`, the provider and the
+ * model's id (its React key: two providers may offer one model id). One object for as long as the model's row (the
+ * list keeps an unchanged model's) and its provider's name stay (`listedProviders`' `before`), so a memoized row renders
+ * only for its own change.
  */
 export type ListedModel = {
-	readonly key: number;
+	readonly key: string;
 	readonly provider: ProviderId;
 	readonly providerLabel: string;
 	readonly info: ModelInfo;
@@ -38,29 +39,43 @@ export type ModelGroup = {
 /**
  * The providers of `rows` (nearest last, as the hooks answer them) as the picker lists them, in the rows' order: each
  * model's and provider's words folded once per change of the rows, never per keystroke; a provider offering no model
- * left out.
+ * left out. A model listed in `before` (the listing of the rows before) with the same provider name and the same row
+ * (the provider's list keeps an unchanged model's row) keeps its object there.
  */
-export function listedProviders(rows: readonly ProviderRows[]): readonly ModelGroup[] {
+export function listedProviders(
+	rows: readonly ProviderRows[],
+	before: readonly ModelGroup[] = NO_GROUPS,
+): readonly ModelGroup[] {
+	const kept = new Map<string, ListedModel>();
+	for (const group of before) for (const listed of group.models) kept.set(listed.key, listed);
 	const groups: ModelGroup[] = [];
-	let key = 0;
 	for (const row of rows) {
 		if (row.models.length === 0) continue;
 		const { provider, name: providerLabel } = row;
 		const models = row.models
 			.slice()
 			.sort(byName)
-			.map((info) => ({
-				key: key++,
-				provider,
-				providerLabel,
-				info,
-				nameWords: searchWords(info.name),
-				idWords: searchWords(info.model),
-			}));
+			.map((info): ListedModel => {
+				// A provider id holds no line break: the key names one provider's one model.
+				const key = `${provider}\n${info.model}`;
+				const last = kept.get(key);
+				if (last !== undefined && last.providerLabel === providerLabel && last.info === info) return last;
+				return {
+					key,
+					provider,
+					providerLabel,
+					info,
+					nameWords: searchWords(info.name),
+					idWords: searchWords(info.model),
+				};
+			});
 		groups.push({ provider, providerLabel, providerWords: providerWords(row), models });
 	}
 	return groups;
 }
+
+/** No listing before: every model listed anew. */
+const NO_GROUPS: readonly ModelGroup[] = [];
 
 /** By name, the model's id breaking ties. */
 function byName(a: ModelInfo, b: ModelInfo): number {

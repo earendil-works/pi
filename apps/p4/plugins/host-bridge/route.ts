@@ -9,12 +9,16 @@ import { codePointsEnd } from "./spec/wire.ts";
 /** Follows the page's route, telling `report` the key, title and entry of each new one at once; `stop` ends it. */
 export class PageRoute {
 	readonly #report: (key: string, title: string, entry: RouteEntry) => void;
-	/** The key reported last: a change that keeps it in its entry (a `replaceState` of the same address) is none. */
-	#last: string | undefined;
+	/**
+	 * The key reported last and the history entry it was in (the Navigation API's entry key, which a `replaceState`
+	 * keeps): a change that keeps both (a state written in place) is none; a traversal to another entry at the same
+	 * address (Back off a sheet) is one.
+	 */
+	#last: { readonly key: string; readonly entry: string | undefined } | undefined;
 	// The Navigation API's entry change sees every move of p4's history owner, so the base needs no hook of its own.
 	readonly #changed = (event: NavigationCurrentEntryChangeEvent): void =>
 		this.#tell(event.navigationType === "push" ? "push" : "replace");
-	// WebKit fires only `popstate` when a cross-origin frame goes Back; where both fire, the second finds the key told.
+	// WebKit fires only `popstate` when a cross-origin frame goes Back; where both fire, the second finds the entry told.
 	readonly #popped = (): void => this.#tell("replace");
 	/**
 	 * The Navigation API, where the browser has it (feature detection: p4's page needs it, but the shared stand-in runs
@@ -40,18 +44,24 @@ export class PageRoute {
 
 	/**
 	 * Shows the route `key` (the host's `navigate`, its shape already checked) without a reload, in a new history entry
-	 * (`push`) or in place of the current one (`replace`); where the page is already, it reports its route again
-	 * instead; whether `key` is a route of the page's own (else nothing happens).
+	 * (`push`) or in place of the current one (`replace`), spelled as the page's address spells it (`/me?` is `/me`, an
+	 * `é` is `%C3%A9`); where the page is already, it reports its route again instead; whether `key` is a route of the
+	 * page's own, also as spelled so (else nothing happens).
 	 */
 	go(key: string, entry: RouteEntry): boolean {
+		// The key as sent first: what the URL parser would read as another origin's (`//evil.example`) never gets to it.
 		if (!isRouteKey(key)) return false;
+		const url = new URL(key, location.origin);
+		const address = url.pathname + url.search;
+		// The route the page will report: one it would refuse to report (longer once encoded) is no move to make.
+		if (!isRouteKey(address)) return false;
 		// Nothing moves, so no entry change would report it: the host waits for a `route` to settle the move it asked for.
-		if (key === current()) {
+		if (address === current()) {
 			this.again();
 			return true;
 		}
-		if (entry === "push") navigate(key);
-		else redirect(key);
+		if (entry === "push") navigate(address);
+		else redirect(address);
 		return true;
 	}
 
@@ -63,10 +73,12 @@ export class PageRoute {
 
 	#tell(entry: RouteEntry): void {
 		const key = current();
+		const at = this.#navigation?.currentEntry?.key;
 		// A route of the page's own never fails the rule; an address longer than a key may be is not reported. A push
-		// of the same address is a new entry all the same.
-		if ((key === this.#last && entry === "replace") || !isRouteKey(key)) return;
-		this.#last = key;
+		// of the same address is a new entry all the same; where both events fire, the second finds this entry told.
+		const told = this.#last?.key === key && this.#last.entry === at;
+		if ((told && entry === "replace") || !isRouteKey(key)) return;
+		this.#last = { key, entry: at };
 		// p4's page sets no title of its own: the document's at the entry change is the one that goes with it.
 		const title = document.title;
 		this.#report(key, title.slice(0, codePointsEnd(title, TITLE_MAX)), entry);

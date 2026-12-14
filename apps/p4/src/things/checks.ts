@@ -185,13 +185,13 @@ export function moveCheck(
 }
 
 /**
- * `caller` an owner now (a person with the owner flag, read at the write's turn): what removing a person asks (target
- * §10). Refused with `ownersOnly`.
+ * `caller` an owner now (a person with the owner flag, read at the write's turn): what removing a person and giving or
+ * taking the owner flag ask (target §10). Refused with `ownersOnly`.
  */
 export function ownerCheck(caller: Caller): Permission {
 	return {
 		allowed: (asks) => caller.kind === "person" && asks.reads.persons.get({ person: caller.person })?.owner === 1,
-		refusal: () => forbidden("things: only an owner removes people", { message: messages.message("ownersOnly") }),
+		refusal: () => forbidden("things: only an owner may do this", { message: messages.message("ownersOnly") }),
 	};
 }
 

@@ -1,12 +1,13 @@
 // Roles in the World (ERNDL-1503 step 2; target §11, §14): a caller's role at a place is memoized where kept, and a
 // role row at P walks again only the holders of its party at and below P, each told only when its rung changed (the
-// cost counted: `WORLD_ROLE_WALKS`); Private stops rows from above but an Admin's; a row for a session's agents
-// outside their session makes the session Private in the same commit (the setup agent's case); a session's agents
-// hold a workspace's things list by their own rung, as a person does; a None row on a thing takes its party out from
-// every side, through a place below too (an Admin row from above still passes it); a quiet place (nothing from above shown) hides
-// every thing from above, override kinds' too, and a hidden override thing may be shown again, the nearest shown one in
-// effect (things-decisions 228). Who wins' own table: `role-at.test.ts`; rule (c): `thing-rung.test.ts`; the share list
-// and the management listing: `list-objects.test.ts`; inert paths: `presence-paths.test.ts`.
+// cost counted: `WORLD_ROLE_WALKS`); Private stops rows from above but an Admin's (an owner's at Pi too, live as the
+// owner flag and its row come and go); a row for a session's agents outside their session makes the session Private in
+// the same commit (the setup agent's case); a session's agents hold a workspace's things list by their own rung, as a
+// person does; a None row on a thing takes its party out from every side, through a place below too (an Admin row from
+// above still passes it); a quiet place (nothing from above shown) hides every thing from above, override kinds' too,
+// and a hidden override thing may be shown again, the nearest shown one in effect (things-decisions 228). Who wins' own
+// table: `role-at.test.ts`; rule (c): `thing-rung.test.ts`; the share list and the management listing:
+// `list-objects.test.ts`; inert paths: `presence-paths.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -24,6 +25,7 @@ import {
 	type ThingListRow,
 	ThingsList,
 	until,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids, within } from "@earendil-works/p4/v1/testing";
@@ -277,6 +279,28 @@ describe("through the store", () => {
 			{ principal },
 		);
 	}
+
+	it("lets a person made an owner through every Private place, live, and not once the flag is taken", async () => {
+		await open();
+		const secret = await plain(pi, "Secret");
+		await store.setPrivate({ workspace: secret, private: true }, context);
+		const kim = await store.createPerson({ name: "Kim", madeBy: BY }, context);
+		await store.setOwner({ person: kim, owner: true }, context);
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(Workspace, { workspace: secret }, { readyTimeout: 500 });
+				assert.equal(ref.info.value.present, true, "an owner's Admin row at Pi passes Private");
+				await store.setOwner({ person: kim, owner: false }, context);
+				await until(
+					ref.state,
+					(state) => state.kind === "failed" && state.cause.kind === "denied",
+					within("the Private place denied", ctx),
+				);
+			},
+			context,
+			{ principal: { kind: "person", person: kim, name: "Kim" } },
+		);
+	});
 
 	it("makes a session Private in the commit that gives its agents a row outside it (the setup agent)", async () => {
 		await open();

@@ -15,16 +15,16 @@ import {
 	obj,
 	oneOf,
 	opt,
+	ordered,
 	Server,
 	SessionId,
 	type Static,
 	str,
 	union,
 	WorkspaceId,
-	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";
-import { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
+import { Location } from "@earendil-works/p4/v1/harness";
 import { TerminalId } from "./contract.ts";
 import { terminalsPlugin } from "./plugin.ts";
 
@@ -65,22 +65,24 @@ export const TerminalRow = obj({
 export type TerminalRow = Static<typeof TerminalRow>;
 
 /**
- * A running terminal's screen as it changes (never stored): the title its program set (`""`: none), its size, whether
- * the machine can be reached (`reachable: false` while the server reattaches after a restart or a lost connection), and
- * when its program last printed (`outputAt`, at most once a second; `NO_TIME` before any live output: replayed output
- * from before a restart is none), so a page can mark terminals with output the person hasn't seen.
+ * A held terminal's screen as it changes (never stored): the title its program set (`""`: none; an ended one keeps its
+ * last), whether the machine can be reached (`reachable: false` while the server reattaches after a restart or a lost
+ * connection, and once ended), and when its program last printed (`outputAt`, at most once a second; `NO_TIME` before
+ * any live output: replayed output from before a restart is none), so a page can mark terminals with output the person
+ * hasn't seen. Its size is the attach socket's.
  */
 export const TerminalScreen = obj({
 	terminal: TerminalId,
 	title: str(),
-	cols: int({ min: 1 }),
-	rows: int({ min: 1 }),
 	reachable: bool(),
 	outputAt: EpochMs,
 });
 
-/** A running terminal's screen (see `TerminalScreen`). */
+/** A held terminal's screen (see `TerminalScreen`). */
 export type TerminalScreen = Static<typeof TerminalScreen>;
+
+/** The screens' order, as the host keeps them: by terminal id. */
+export const TerminalScreenOrder = ordered(TerminalScreen, { key: ["terminal"] });
 
 /**
  * Where a person opens a terminal elsewhere than a conversation works: a machine, and a folder on it (the machine's
@@ -105,30 +107,30 @@ export type Closed = Static<typeof Closed>;
 
 /**
  * A session's terminals for a person or an agent present in the session (the page's pane). `terminals` lists them,
- * oldest first; `screens` the running ones' screens while followed. Opening, attaching, closing and renaming check the
- * machine rule on the terminal's machine in the session for the caller (`checkMachine`): Use for a person.
+ * oldest first; `screens` every held terminal's screen (an ended one's until its row goes), each changed row told on
+ * its own. Opening, attaching, closing and renaming check the machine rule on the terminal's machine in the session for
+ * the caller (`checkMachine`): Use for a person. Version 2: `screens` a Chord list of every held terminal; `open` takes
+ * its place (`at`), never the server's choice.
  */
 export const Terminals = terminalsPlugin.remote("terminals", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
 	admission: obj({}),
 	state: {
 		terminals: listOf(TerminalRow),
-		screens: whileFollowed(arr(TerminalScreen)),
+		screens: listOf(TerminalScreen),
 	},
 	methods: {
 		/**
-		 * A new terminal, a login shell at `at` (a machine and folder the session may use: "New terminal on…", "Start
-		 * again here"), else where `conversation` works (its own location, else the session's; the main conversation
-		 * when left out), at `size` until a viewer resizes it; `scheme` (dark when left out) tells programs
-		 * that read only their environment (`COLORFGBG`) whether the page is light or dark.
+		 * A new terminal, a login shell at `at` (a machine and folder the session may use: where the pane says New opens,
+		 * "New terminal on…", "Start again here"), at `size` until a viewer resizes it; `scheme` (dark when left out)
+		 * tells programs that read only their environment (`COLORFGBG`) whether the page is light or dark.
 		 */
 		open: method(
 			obj({
-				at: opt(TerminalPlace),
-				conversation: opt(ConversationKey),
+				at: TerminalPlace,
 				name: opt(TerminalName),
 				size: TerminalSize,
 				scheme: opt(ColorScheme),
@@ -292,12 +294,12 @@ export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
 export const KeptId = str({ min: 1, max: 200 });
 
 /**
- * Whose a kept terminal is: a session's, while a row of this Pi holds it (`live`: the session is a workspace now;
- * `name`: the session's name as the caller may see it, `""` when not), or nobody's (`lost`: no row holds it: its
+ * Whose a kept terminal is: a session's, while a row of this Pi holds it (`live`: the session is a workspace now; its
+ * name is the reader's to look up, `useTargetNames`, as they may see it), or nobody's (`lost`: no row holds it: its
  * session was archived or removed while the machine was away, or its row was lost).
  */
 export const KeptOwnerRow = union([
-	obj({ kind: lit("session"), session: SessionId, name: str(), live: bool() }),
+	obj({ kind: lit("session"), session: SessionId, live: bool() }),
 	obj({ kind: lit("lost") }),
 ]);
 
@@ -322,19 +324,24 @@ export const MachineTerminalRow = obj({
 /** A kept terminal as a machine's Settings lists it (see `MachineTerminalRow`). */
 export type MachineTerminalRow = Static<typeof MachineTerminalRow>;
 
+/** The kept terminals' order: oldest first, by id on a tie. */
+export const MachineTerminalOrder = ordered(MachineTerminalRow, { key: ["kept"], order: ["startedAt", "kept"] });
+
 /**
  * This Pi's kept terminals on one machine, as a person reaches it from `workspace` (its Settings): for a person with
  * Use on the machine there (the machine rule, live), so terminals that outlived their session (`lost`) can be found and
- * ended. `terminals` is the machine's own list, read anew while followed, oldest first; `kill` ends one (a session's
- * terminal as its close does: its row removed too).
+ * ended. `terminals` is the machine's own list, whole, oldest first, read anew while it is followed (a failed read
+ * fails it with the machine's words, never shows an empty list); `kill` ends one (a session's terminal as its close
+ * does: its row removed too), refused while the program may still run. Version 2: the list a Chord list, the owners'
+ * names the reader's own.
  */
 export const MachineTerminals = terminalsPlugin.remote("machine-terminals", {
-	version: 1,
+	version: 2,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
 	admission: obj({}),
-	state: { terminals: whileFollowed(arr(MachineTerminalRow)) },
+	state: { terminals: listOf(MachineTerminalRow) },
 	methods: {
 		/**
 		 * Kills kept terminal `kept` at once, also while a job runs in it (the page asks first; one already gone is no

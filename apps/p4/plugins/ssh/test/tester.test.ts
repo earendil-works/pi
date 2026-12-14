@@ -9,7 +9,7 @@
 // `password.e2e.test.ts` (it needs a real account's password).
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
@@ -96,7 +96,8 @@ function test(
 
 /** What still runs with the tests' folder's run folders (`<dir>/t-…`) on its command line. */
 function leftRunning(): string {
-	return execFileSync("sh", ["-c", `pgrep -f "${dir}/t-" || true`], { encoding: "utf8" }).trim();
+	// pgrep itself, not through a shell: the shell's own command line holds the pattern, so it would always be found.
+	return spawnSync("pgrep", ["-f", `${dir}/t-`], { encoding: "utf8" }).stdout.trim();
 }
 
 /**

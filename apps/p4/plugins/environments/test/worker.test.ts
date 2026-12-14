@@ -144,7 +144,7 @@ async function giving<T>(
 		async (ctx) => {
 			const held: InterfaceHeld<typeof MachineV1>[] = [];
 			for (const { thing, Kind, granted } of holdings) {
-				const ref = await ctx.get(Kind.contract, { workspace: s1, thing }, { readyTimeout: 500 });
+				const ref = await ctx.get(Kind.contract, { workspace: s1, thing });
 				held.push({
 					// Held as the machine interface: one of its things.
 					thing: ids.thing(thing, MachineV1),

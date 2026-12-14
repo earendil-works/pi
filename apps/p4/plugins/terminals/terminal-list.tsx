@@ -3,46 +3,61 @@
 // icon row at its top (`new-terminal.tsx`), then each terminal as a quiet row of Elanor's tree (one level, compact,
 // the shown one selected): its icon and name, a small marker while it has news (`terminal-mark.tsx`), an ended one
 // muted with a stop mark, and its × on hover and on the selected row (kill; the busy confirm is the pane's; an ended
-// one is removed). A row is a step to its terminal.
+// one is removed). A row is a step to its terminal. `TerminalList` reads the titles and the markers of the screens
+// (`pane-screens.ts`), rendering at each screen update; the list itself (`ListView`) and its rows are memo
+// components: an update renders only the row whose name or marker it changed.
 
 import { FileTree } from "@earendil-works/elanor-react";
 import { CloseIcon, useMessages } from "@earendil-works/p4/v1/web";
-import { type CSSProperties, useMemo, useRef } from "react";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
+import { type CSSProperties, memo, useMemo, useRef } from "react";
 import type { TerminalId } from "./contract.ts";
 import { useListWidth } from "./list-width.ts";
 import { messages } from "./messages.ts";
 import { NewButton } from "./new-terminal.tsx";
-import type { TerminalRow, TerminalScreen } from "./own.ts";
+import type { TerminalRow } from "./own.ts";
 import styles from "./pane.module.css";
 import { PaneButton } from "./pane-button.tsx";
 import type { PaneControls } from "./pane-controls.ts";
+import { useTitles, useUnseen } from "./pane-screens.ts";
 import { TerminalMarkIcon, UnseenMarker, useTerminalNames } from "./terminal-mark.tsx";
 
-/** What the pane's terminal lists show: the session's terminals, their screens, the shown one, the ones unseen. */
+/** What the pane's terminal lists show: the session's terminals and the shown one. */
 export type TerminalListProps = {
 	readonly controls: PaneControls;
 	readonly rows: readonly TerminalRow[];
-	readonly screens: readonly TerminalScreen[] | undefined;
 	readonly shown: TerminalRow;
+};
+
+/** What a list draws besides its props: each terminal's name and the terminals with news. */
+export type ListAnswers = {
+	readonly names: ReadonlyMap<TerminalId, string>;
 	readonly unseen: ReadonlySet<TerminalId>;
 };
 
+/** The list (see the file's head): its answers read from the screens, drawn by the memo `ListView`. */
+export function TerminalList(props: TerminalListProps) {
+	const names = useTerminalNames(props.rows, useTitles());
+	const unseen = useUnseen(props.rows, props.shown.terminal);
+	return <ListView {...props} names={names} unseen={unseen} />;
+}
+
 /** The list and its splitter (see the file's head). */
-export function TerminalList({ controls, rows, screens, shown, unseen }: TerminalListProps) {
+const ListView = memo(function ListView({ controls, rows, shown, names, unseen }: TerminalListProps & ListAnswers) {
 	const { t } = useMessages(messages);
 	const list = useRef<HTMLElement>(null);
 	const width = useListWidth(list);
-	const names = useTerminalNames(rows, screens);
-	// The tree's items, the same array while the rows are (Elanor's tree asks for a stable one).
-	const items = useMemo(() => rows.map((row) => ({ id: row.terminal, name: String(row.number) })), [rows]);
+	// The tree's items, each carrying its row, the same array while the rows are (Elanor's tree asks for a stable one).
+	const items = useMemo(() => rows.map((row) => ({ id: row.terminal, name: String(row.number), row })), [rows]);
 	return (
 		<>
 			{/* biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA pattern for a splitter; <hr> takes no focus. */}
 			<div
 				aria-label={t("resizeList")}
 				aria-orientation="vertical"
-				aria-valuemin={0}
-				aria-valuenow={width.measured}
+				aria-valuemax={width.measured.max}
+				aria-valuemin={width.measured.min}
+				aria-valuenow={width.measured.now}
 				className={styles.splitter}
 				data-terminals-splitter=""
 				onKeyDown={width.onKeyDown}
@@ -62,26 +77,22 @@ export function TerminalList({ controls, rows, screens, shown, unseen }: Termina
 					<NewButton controls={controls} />
 				</div>
 				<FileTree.Root aria-label={t("terminals")} className={styles.rows} currentId={shown.terminal} items={items}>
-					{({ node }) => {
-						// The tree's nodes are the rows' own, by id.
-						const row = rows.find((each) => each.terminal === node.id)!;
-						return (
-							<TerminalListRow
-								controls={controls}
-								name={names.get(row.terminal)!}
-								row={row}
-								unseen={unseen.has(row.terminal)}
-							/>
-						);
-					}}
+					{({ node: { row } }) => (
+						<TerminalListRow
+							controls={controls}
+							name={names.get(row.terminal)!}
+							row={row}
+							unseen={unseen.has(row.terminal)}
+						/>
+					)}
 				</FileTree.Root>
 			</nav>
 		</>
 	);
-}
+});
 
 /** One terminal's row: its icon, its name, its marker, its ×. */
-function TerminalListRow({
+const TerminalListRow = memo(function TerminalListRow({
 	controls,
 	row,
 	name,
@@ -95,6 +106,7 @@ function TerminalListRow({
 	const { t } = useMessages(messages);
 	return (
 		<FileTree.Item
+			{...PANE_OPENS}
 			className={styles.row}
 			data-terminals-ended={row.run.kind === "ended" ? "" : undefined}
 			data-terminals-item={row.terminal}
@@ -126,4 +138,4 @@ function TerminalListRow({
 			</span>
 		</FileTree.Item>
 	);
-}
+});

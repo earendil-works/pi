@@ -1,8 +1,11 @@
 // The coding frame keeps the main area mounted across desktop and phone layouts. The desktop sidebar collapses in
-// place; the phone drawer is a sheet, so Back closes it before leaving the screen. The app places the chrome's items
-// itself (`frame: "own"`): on a desktop the chrome's switcher, its statuses and the collapse control lead the window's
-// title bar, the same whether the sidebar is expanded or collapsed; on a phone ☰ leads the bar, the switcher is at the
-// drawer's head and the statuses at the end of each screen's items (`MainHeader`). The person is at the rail's foot.
+// place; the phone drawer is a sheet, so Back closes it before leaving the screen. The rail stays mounted at both
+// widths: collapsed, the sidebar only hides it; closed, the drawer keeps it (`keepMounted`, hidden and inert), so what
+// the rail holds, its folds and its scroll position wait for its return and reopening sends nothing. The app places the
+// chrome's items itself (`frame: "own"`): on a desktop the chrome's switcher, its statuses and the collapse control
+// lead the window's title bar, the same whether the sidebar is expanded or collapsed; on a phone ☰ leads the bar, the
+// switcher is at the drawer's head and the statuses at the end of each screen's items (`MainHeader`). The person is at
+// the rail's foot.
 
 import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
 import { MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
@@ -30,7 +33,7 @@ export function AppFrame({
 }: {
 	readonly rail: ReactNode;
 	/** The rail's foot, whole or compact (the collapsed sidebar's). */
-	readonly foot: (variant: ChromeVariant) => ReactNode;
+	readonly foot: (variant: ChromeVariant, closeDrawer?: () => void) => ReactNode;
 	readonly children: ReactNode;
 }) {
 	const narrow = useNarrowViewport();
@@ -80,14 +83,20 @@ export function AppFrame({
 			<main className={styles.main} data-narrow={narrow ? "" : undefined} ref={swipe.main}>
 				{children}
 			</main>
-			{narrow && (drawerOpen || swipe.swiping) ? (
-				<Drawer.Root onOpenChange={(open) => (open ? undefined : sheet.close())} open swipeDirection="left">
-					<Drawer.Portal>
+			{narrow ? (
+				<Drawer.Root
+					onOpenChange={(open) => (open ? undefined : sheet.close())}
+					open={opening}
+					swipeDirection="left"
+				>
+					<Drawer.Portal keepMounted>
 						<Drawer.Backdrop ref={swipe.backdrop} />
 						<Drawer.Viewport>
 							<Drawer.Popup
 								className={styles.drawer}
-								data-coding-drawer=""
+								// The drawer while open; kept, hidden while closed (`data-coding-drawer-kept` either way).
+								data-coding-drawer={opening ? "" : undefined}
+								data-coding-drawer-kept=""
 								// Opened by a swipe, the focus stays where it was (the swipe dropped the keyboard's): a
 								// focus moved after a touch with no click would draw the popup's focus halo.
 								initialFocus={swipe.swiping ? false : undefined}
@@ -98,7 +107,7 @@ export function AppFrame({
 									<AppSwitcher />
 								</div>
 								<div className={styles.railScroll}>{rail}</div>
-								{foot("default")}
+								{foot("default", sheet.close)}
 							</Drawer.Popup>
 						</Drawer.Viewport>
 					</Drawer.Portal>

@@ -76,5 +76,15 @@ export const catalog = {
 		notNewPi: "Dieses Pi ist nicht neu: Eine Wiederherstellung würde seine Daten ersetzen.",
 		noBackupThere: (device: string) => `Hier liegt keine Sicherung von ${device}.`,
 		restoring: "Eine Wiederherstellung läuft bereits.",
+		uploadFailed: "Das Hochladen ist fehlgeschlagen.",
+		stoppedDiverged:
+			"Ein anderes Pi hat diese Sitzung zuerst fortgesetzt: Der Verlauf der Sicherung ist nicht der dieser Sitzung.",
+		stoppedBehind: "Dieser Sitzung fehlen Änderungen, die ihre Sicherung schon enthält.",
+		stoppedRefused: "Das Sicherungsziel hat ein Hochladen abgelehnt.",
+		invalidTarget: "Das Sicherungsziel ist nicht nutzbar, bis du es änderst.",
+		catchUpFailed:
+			"Diese Sitzung konnte 7 Tage lang nicht gesichert werden. Wenn du sie öffnest, wird es erneut versucht.",
+		notSupervised:
+			"Nach der Wiederherstellung würde nichts dieses Pi neu starten: Es läuft im Vordergrund (p4 server). Starte es mit p4 start und stelle dann wieder her.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -5310,3 +5310,94 @@ Refines "A call that committed answers through a change of its admission" above,
   cannot see whether the call committed upstream. A host's revocation of a principal ends its objects
   `forbidden/revoked` as before (not an admission change). (Design §6 "A call that committed answers", "What a denial
   keeps", the watch table; §22.)
+
+## A running worker's own close of its link is a lost link (ERNDL-1786, 2026-12-13; the owner approved it)
+
+Refines "A lost worker link is recovered from" above.
+
+- **Problem:** that decision names the child closing its own link a lost link, but only a child that then lived on
+  past the grace counted as one. A child whose heartbeat closes its parent link (the server stalled past `close`, as
+  under memory pressure) gets the channel's `disconnect`, `workerMain` shuts down and exits 0: the component read that
+  exit as a crash (`worker exited (code 0)`) and failed the address until `retry` or a rollout. p4's runner, built the
+  same way, left a session unopenable on its live server that way.
+- **Rule:** a `running` child's exit with code 0 that no stop asked for is a lost link (`worker_link_lost`, recovered
+  from once a minute), whether or not its link's close was told before its exit: a server that stalled handles both
+  at once, in either order. The rule cannot tell why a child exited 0, so it also takes the other exits 0 nobody here
+  asked for: a `SIGTERM` or `SIGINT` someone sent the child (`workerMain` handles them and exits 0) and the app's own
+  `process.exit(0)`; each is recovered from the same way, once a minute. A non-zero exit, or an exit by a signal the
+  child did not handle, stays a crash; a child exiting before `ready` stays a failed start.
+- **The minute holds across holders** (Astra, code review round 1): the address's record, which keeps its last
+  recovery, went with its last holder, so a new hold within the minute recovered again. The record now stays for the
+  minute after a recovery (one unreferenced timer per recovered address), then goes as before.
+- **How:** `#exited` records the lost link's cause before it reads what the child's events recorded; `#recovers` keeps
+  the address for the minute (`node/workers/workers.ts`). Design §23 "Workers".
+
+## A watch waits through a first failure (ERNDL-1797, 2026-12-13; the owner approved it, and kept natives' first-failure rejection)
+
+Replaces the rule of "Followed members" (ERNDL-1242) that a watch on a source with no value rejects with its first
+failure, and the shared-hold join's "a watch on it rejects with its error".
+
+- **Problem:** a watch can only start at a value, so `watch()` on a source failed before its first value (a list whose
+  first run failed, a member failed or not granted at a join) rejected. A UI binding took the rejection for "no more
+  changes" (`watchStore`: `() => {}`): it was told neither the list's recovery nor any change after it, and a list it
+  alone followed paused when the rejected watch let go and never retried. In p4 a held list stayed "failed" after it
+  healed, or "loading" until something unrelated rendered. The binding cannot fix it alone: a rejection does not say
+  whether the source ended or will recover, and asking again rejects again at once (a hot loop, or polling).
+- **Rule:** `watch()` on a JSON source with nothing to start at (start `none`, or a failure with no last good value)
+  follows it until a watch can start (a value, or a failure after one) and opens there; a failure before that is
+  waited through, as a reference's first values already were (`firstValues`). It rejects only when the source ends (its
+  end's error) or the context aborts.
+- **How:** `openWhenValued` keeps one waiting subscriber, a follower (so a followed list stays followed and its backoff
+  runs). It wakes on each frame of the source, on its end, and on `Subscriber.recheck`; after each wake it opens if
+  the source is `startable`, else waits again: nothing polls. Both callers (`Source.watch`, `Binding.watch`) ask
+  `startable` instead of `valueless`; `Source.watch` checks for reentrancy before it waits (a watch inside a commit or
+  a compute throws `invalid/reentrant`, as before). `watchStore`, `useWatch` and `TuiScope.watch` are unchanged. No
+  cost on the commit path.
+  - **Ends:** a source that ended before the call never tells a new subscriber, and its start looks like a live
+    failure (its value throws the end's error), so each source that can end says so from its own state (`Source.ended`:
+    a reference's source, a derive or framed source detached, a replica or a running list ended, a follow over, a
+    document whose object ended); an ended source opens at once (throwing), with no waiter registered. A reference's
+    member rejects with its reference's end, `released` for a release while a watch waited, not the member's failure
+    a read keeps (Astra, code review round 1). One forwarding directly to an ended reference's member (a re-exposure,
+    chains too) is ended too, with that reference's end; a kept value still opens. A reference's end lets go of the
+    follow of each subscriber it drops, as `Source.endWatches` does.
+  - **A failure gaining a last value** (Astra, round 1): a failure after a failure sends no call (its subscribers were
+    told one), also when the second has a last good value (a value and a failure in one batch, a derive read
+    mid-batch, a re-bind to a member failed after a value). A waiting watch would then wait while a new one opened at
+    once. Framed sources, derives and reference members tell their subscribers `recheck` in exactly that case: their
+    frame marker keeps apart a failure told with no last value (`TOLD_NO_LAST`) and one told with a last value
+    (`TOLD`), so only a failure that gained a last value in the batch calls it, and a repeated failure, with or
+    without a last value, walks no subscriber (Astra, round 2: 50 open watches across 20 repeated failures were
+    walked 1,000 times when the check was "has a last value"). Only the waiting subscriber takes it, so open watches,
+    holds over a link and routines get no second failure. No second registry of waiters, no new field per source.
+  - **A move onto an ended chain** (Astra, round 2): a reference's member re-bound (a facade reloaded) onto a member
+    that forwards to a reference ended before the move tells the waiting subscriber nothing (it was passed along after
+    the end), so the move's frame tells `recheck` when it makes the member ended too; the waiter finds it ended and
+    rejects with that end. No failure call, no end of other subscribers; a derive between them is still no end.
+  - **`self.follow` before its attachment** (Astra, round 1): a watch asked for then throws its `not_ready` at once, as
+    before: a use before the attachment is an activation-order error (an opener awaiting it would wait for its own
+    activation), not a first failure.
+- **Not covered:**
+  - A failure arriving while a watch waits is not pushed to it (a watch starts at a value: `WatchHandle.value` is `T`;
+    a watch that starts with no value would change every consumer); only a read of the member shows it, `ref.state`
+    being the object's state.
+  - **Native sources keep their first-failure rejection, as the owner decided:** a `NativeWatchable`'s `watch` with a
+    failure and no last value (a registry whose first `compose` threw) rejects. A native has no followed member behind
+    it that a watch's follow would make run, and a registry's readers wait for a usable value through `host.registry`
+    before they watch.
+  - The direct keyed opens (`ref.member.watch(key, ctx)`, `ref.member.at(key).watch(ctx)`) and document handles call
+    `openWatch` and reject with nothing to start at. A key is loaded before it is watched, but an older reader's key
+    is read through a version mapping that can fail with no last value (Astra, round 1); the same key re-exposed as a
+    member waits. Aligning the keyed API would be a decision of its own.
+  - A live derive over a dependency that ended before it ever had a value fails with no last value but is not ended
+    itself: a new watch on it waits until its context aborts. A derive computes on what its sources give and stays
+    live (section 7); inferring an end through it would end a member its object still serves.
+  - `on` routines keep their own first-value wait (`routines.ts`), not `watch`: a routine waits for a value, while a
+    watch also opens at a failure with a last good value, which a routine must not call with, and a source's end ends
+    a routine quietly where a watch rejects. A source that ended before a routine started tells its subscriber
+    nothing, so the routine waits until its owner's context aborts, as before this change.
+- **Rejected:** a retry in `watchStore` (it cannot tell an ended source from a failed one: a hot loop on an ended
+  source, or polling); a watch that opens with no value (an API change for every consumer); waking a waiting watch on
+  every change of its source as a dependent (it would wake on every repeated failure).
+- (Design §7 "Followed members on a reference" and the shared-hold join, §11 "Availability", "A source with nothing to
+  start a watch at", "Watchables".)

@@ -9,26 +9,26 @@ import { CloudIcon, Components, ComputerIcon, componentOf, pluginTitle, thingPag
 import { RadiusAccountSettings } from "./account-settings.tsx";
 import { RadiusAccount, RadiusMachine } from "./contract.ts";
 import { RadiusSetup } from "./contract.web.ts";
-import { RadiusMachineSettings, RadiusMachineStatus } from "./machine-settings.tsx";
+import { MACHINE_READ, RadiusMachineSettings, RadiusMachineStatus } from "./machine-settings.tsx";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { RadiusSetupCard } from "./setup-card.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: radiusPlugin.name, title: messages.message("plugin"), Icon: CloudIcon });
+	pluginTitle(self, { plugin: radiusPlugin.name, title: messages.message("plugin"), icon: CloudIcon });
 	thingPage(self, RadiusAccount, {
 		title: messages.message("accountTitle"),
-		Icon: CloudIcon,
+		icon: CloudIcon,
 		views: [],
-		Settings: RadiusAccountSettings,
+		settings: { component: RadiusAccountSettings },
 	});
 	// A machine: the computer every machine shows (This device, SSH hosts), not Radius's cloud.
 	thingPage(self, RadiusMachine, {
 		title: messages.message("radiusMachine"),
-		Icon: ComputerIcon,
+		icon: ComputerIcon,
 		views: [],
-		Settings: RadiusMachineSettings,
-		Status: RadiusMachineStatus,
+		settings: { component: RadiusMachineSettings, read: MACHINE_READ },
+		status: { component: RadiusMachineStatus, read: MACHINE_READ },
 	});
 	self.contribute(Components, [componentOf(RadiusSetup, RadiusSetupCard)]);
 	self.contribute(Translations, messages.translations);

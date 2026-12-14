@@ -2,7 +2,7 @@
 // owner, the Radius plugin's `RadiusSetup` (signing this Pi in to Radius, step by step; without the Radius plugin, the
 // static About Radius card under the tiles instead); then, while it applies, the first-login ask at Pi (the sessions
 // plugin's `FirstLogin`: "Models", the owner's login import, the login import plugin's `ImportLogins`,
-// its second card; once signed in to Radius, Radius's models reach Pi and it goes by itself) and the owner's restore of
+// its second card; a provider such as the linked Radius provider dismisses it) and the owner's restore of
 // a new Pi (the backup plugin's `RestoreBackup`); then every app the reader can reach as tiles: the chrome's
 // `AppTiles`, the app switcher's own entries, so new apps show up by themselves and the set and order are the
 // switcher's. Its piece is none (`appView` without `route`); it reads no path or focus: at home both are empty, and
@@ -14,7 +14,7 @@
 import { Container, Heading, Stack } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionModels } from "@earendil-works/p4/v1/providers";
-import { type AppProps, useComponent, useHeld, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { type AppProps, useComponent, useHeld, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { RestoreBackup } from "@earendil-works/p4/v1/web/backup";
 import { AppTiles } from "@earendil-works/p4/v1/web/chrome";
 import { ImportLogins } from "@earendil-works/p4/v1/web/login-import";
@@ -59,13 +59,16 @@ function Launcher({ entering }: { readonly entering: boolean }) {
 	);
 }
 
+/** What home reads of Pi: whether the reader is present there. */
+const INFO = ["info"] as const;
+
 /**
  * The first-login ask at Pi with the login import's card as its second way in, for a reader present there (a guest of
  * a workspace below has none: Pi isn't theirs).
  */
 function PiFirstLogin({ importCard }: { readonly importCard: ReactNode }) {
-	const held = useWorkspace(PI_WORKSPACE);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const held = useWorkspace(PI_WORKSPACE, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	return info?.present === true ? <FirstLogin importCard={importCard} workspace={info.workspace} /> : null;
 }
 
@@ -85,8 +88,8 @@ type Intro =
  */
 function useIntro(): Intro {
 	const [played, setPlayed] = useState(false);
-	const held = useWorkspace(PI_WORKSPACE);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const held = useWorkspace(PI_WORKSPACE, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	const pending = useFirstUse(played || info?.present !== true ? undefined : info.workspace);
 	if (played) return { kind: "played" };
 	if (held.kind === "ready" && info !== undefined && !info.present) return { kind: "skip" };
@@ -97,9 +100,12 @@ function useIntro(): Intro {
 
 /** Whether no model provider reaches a new session at `workspace` (`undefined`: none given, or not known yet). */
 function useFirstUse(workspace: WorkspaceId | undefined): boolean | undefined {
-	const list = useHeld(SessionModels, workspace === undefined ? undefined : { workspace, agents: "new" });
-	const complete = useWatch(list?.complete);
-	const providers = useWatch(list?.providers);
-	if (providers !== undefined && providers.length > 0) return false;
-	return complete === true ? true : undefined;
+	const list = useHeld(SessionModels, workspace === undefined ? undefined : { workspace, agents: "new" }, MODELS);
+	const models = list.kind === "ready" ? list.held.data : undefined;
+	if (models === undefined) return undefined;
+	if (models.providers.length > 0) return false;
+	return models.complete ? true : undefined;
 }
+
+/** What the intro reads of the models a new session's agents are offered: whether the list is whole, its providers. */
+const MODELS = ["complete", "providers"] as const;

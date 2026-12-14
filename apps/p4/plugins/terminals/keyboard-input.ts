@@ -74,12 +74,6 @@ export class KeyboardInput {
 		this.clear();
 	}
 
-	/** Text from the key row: a single character takes the sticky modifiers. */
-	text(text: string): void {
-		this.#sink.send(this.#encodeText(text).bytes);
-		this.clear();
-	}
-
 	/** Pasted text, as the program wants it (bracketed when it asked). */
 	paste(text: string): void {
 		const bytes = this.#sink.encodePaste(text);
@@ -166,14 +160,28 @@ export class KeyboardInput {
 		this.clear();
 	}
 
-	/** Enter from a keyboard whose `keydown` said nothing (keyCode 229) is a key; undo and redo change nothing. */
+	/**
+	 * Enter from a keyboard whose `keydown` said nothing (keyCode 229) is a key, with the key row's Ctrl or Alt (taken);
+	 * Backspace from such a keyboard with nothing before the field's cursor (the field emptied by a paste, an Enter, a
+	 * moved cursor) deletes nothing there, so it is the key itself (a deletion in the field's text is the field's change,
+	 * `#changed`); undo and redo change nothing.
+	 */
 	#beforeInput(event: InputEvent): void {
 		switch (event.inputType) {
 			case "insertLineBreak":
-			case "insertParagraph":
+			case "insertParagraph": {
 				event.preventDefault();
-				this.key({ code: "Enter", key: "Enter" });
+				const { ctrl, alt } = this.#sink.modifiers();
+				this.key({ code: "Enter", key: "Enter", ctrl, alt });
 				return;
+			}
+			case "deleteContentBackward": {
+				const field = this.#field;
+				if (field.selectionStart !== 0 || field.selectionEnd !== 0) return;
+				event.preventDefault();
+				this.key({ code: "Backspace", key: "Backspace" });
+				return;
+			}
 			case "historyUndo":
 			case "historyRedo":
 				event.preventDefault();

@@ -12,7 +12,6 @@ import {
 	assertRadiusCredentialGateway,
 	DEFAULT_RADIUS_GATEWAY,
 	getRadiusAllModelsFromConfig,
-	getRadiusModels,
 	loadRadiusGatewayConfig,
 	normalizeRadiusGatewayUrl,
 } from "./radius-config.ts";
@@ -31,7 +30,8 @@ export function radiusProvider(options: RadiusProviderOptions = {}): Provider<"p
 	const name = options.name ?? "Radius";
 	const gateway = normalizeRadiusGatewayUrl(options.gateway ?? DEFAULT_RADIUS_GATEWAY);
 	// A catalog names the gateway that served it, so another gateway's models (and their `baseUrl`) never get this
-	// gateway's bearer. One without (cached before it was recorded, by any gateway) is discarded and fetched again.
+	// gateway's bearer. One without (cached before it was recorded, by any gateway) is discarded and fetched again; so is the catalog a credential
+	// from before the ModelsStore carries (`gatewayConfig`).
 	const origin = new URL(gateway).origin;
 	const baselineModels: RadiusModel[] =
 		gateway === normalizeRadiusGatewayUrl(DEFAULT_RADIUS_GATEWAY)
@@ -74,23 +74,6 @@ export function radiusProvider(options: RadiusProviderOptions = {}): Provider<"p
 					}))
 				) {
 					return;
-				}
-			}
-
-			// Import catalogs cached by the pre-ModelsStore Radius implementation.
-			if (!stored && context.credential?.type === "oauth" && context.credential.gateway === origin) {
-				const legacy = getRadiusModels(id, context.credential);
-				if (legacy.length > 0) {
-					if (
-						!(await context.publish({
-							persist: { models: legacy, checkedAt: Date.now(), source: origin },
-							update: () => {
-								dynamicModels = legacy;
-							},
-						}))
-					) {
-						return;
-					}
 				}
 			}
 

@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	type FolderPath,
 	type P4Principal,
 	type Reference,
 	type SessionId,
@@ -26,7 +27,7 @@ import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, owner, person, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { BY, type Person } from "../../../test/things/kind-server.ts";
-import { Terminals, TerminalTools } from "../own.ts";
+import { type TerminalPlace, Terminals, TerminalTools } from "../own.ts";
 import { closeTerminalTest } from "./kept-terminals.ts";
 
 /** A server with a session working in `dir` on This device. */
@@ -189,4 +190,9 @@ export async function attachTo(w: World, url: string): Promise<Attached> {
 		socket.once("error", reject);
 	});
 	return { socket, messages, text: () => bytes.join(""), closed };
+}
+
+/** Where `w`'s session works: its folder on This device, a place to open a terminal at. */
+export function here(w: World): TerminalPlace {
+	return { machine: w.device, folder: w.dir as FolderPath };
 }

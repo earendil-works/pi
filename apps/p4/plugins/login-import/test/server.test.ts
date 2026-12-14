@@ -2,26 +2,33 @@
 // stand-in (`environment.ts`: a temporary home whose `/bin/sh` startup file exports Anthropic's key, pi's auth.json
 // with OpenAI's key and Anthropic's subscription). The owner finds rows naming where each key was, none carrying a
 // secret, and no subscription; holding a pick makes the owner's finished sign-in of that provider's flow, whose
-// credential is pi-ai's API key found, a variable's with that variable as its source; once the page says it made the
-// logins, the one made from a variable follows it: a new value in the startup file replaces its key (the log names the
-// variable, never a value); what `find` read is used once, and gone after a restart; anyone but the owner (a person, a
-// session's agent) is refused.
+// credential is pi-ai's API key found, the login shell's variable's with that variable as its source, one only in the
+// server's own environment a copy; the login made from a variable follows it from its commit on (once the Pi's file
+// vault is seeded): a new value in the startup file replaces its key (the log names the variable, never a value); what
+// `find` read is used once and only by a pick of that find (another tab's later find replaces it), and gone after a
+// restart; anyone but the owner (a person, a session's agent) is refused.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal } from "@earendil-works/p4/v1";
+import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal, until } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS } from "@earendil-works/p4/v1/providers";
-import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
+import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
-import { EnvLogins } from "@earendil-works/p4/v1/server/providers";
-import { ids, owner, person, refused, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, owner, person, refused, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { LoginImport } from "../own.ts";
 import { standIn } from "./environment.ts";
+
+/**
+ * POSIX only: the server's login shell is `/bin/sh` reading the test's startup file; on Windows it is the machine's
+ * registry, which a test can't stand in for on a real server.
+ */
+const POSIX = { skip: process.platform === "win32" };
 
 let dir: string;
 let home: string;
@@ -73,13 +80,13 @@ function kindOf(providerType: string) {
 	return kind;
 }
 
-describe("finding logins", () => {
+describe("finding logins", POSIX, () => {
 	it("names where each key was, never the key, and offers no subscription", async () => {
-		const found = await asCaller(theOwner, (i, ctx) => i.find({}, ctx));
+		const { rows: found } = await asCaller(theOwner, (i, ctx) => i.find({}, ctx));
 		assert.deepEqual(
 			found.map(({ providerType, last4, sources }) => [providerType, last4, sources]),
 			[
-				["anthropic", "1234", [{ kind: "env", variable: "ANTHROPIC_API_KEY" }]],
+				["anthropic", "1234", [{ kind: "shell", variable: "ANTHROPIC_API_KEY" }]],
 				["openai", "5678", [{ kind: "pi" }]],
 			],
 			"the login shell's key, then pi's key, each with where it was; pi's subscription not offered",
@@ -89,13 +96,13 @@ describe("finding logins", () => {
 	});
 });
 
-describe("holding picks", () => {
+describe("holding picks", POSIX, () => {
 	it("makes a variable's key the owner's sign-in with the variable as its source", async () => {
 		const held = await asCaller(theOwner, async (i, ctx) => {
-			const rows = await i.find({}, ctx);
+			const { find, rows } = await i.find({}, ctx);
 			const anthropic = rows.find((row) => row.providerType === "anthropic");
 			assert.ok(anthropic !== undefined, "anthropic found");
-			return i.hold({ rows: [anthropic.row] }, ctx);
+			return i.hold({ find, rows: [anthropic.row] }, ctx);
 		});
 		const first = held[0];
 		assert.ok(first?.kind === "held", "a pick held gives an attempt");
@@ -114,10 +121,10 @@ describe("holding picks", () => {
 
 	it("makes a key from auth.json the owner's sign-in, a copy with no source", async () => {
 		const held = await asCaller(theOwner, async (i, ctx) => {
-			const rows = await i.find({}, ctx);
+			const { find, rows } = await i.find({}, ctx);
 			const openai = rows.find((row) => row.providerType === "openai");
 			assert.ok(openai !== undefined, "openai found");
-			return i.hold({ rows: [openai.row] }, ctx);
+			return i.hold({ find, rows: [openai.row] }, ctx);
 		});
 		const first = held[0];
 		assert.ok(first?.kind === "held");
@@ -129,12 +136,31 @@ describe("holding picks", () => {
 		});
 	});
 
+	it("makes a key only in the server's own environment the owner's sign-in, a copy with no source: never followed", async () => {
+		// Exported where the server started, which no login shell has.
+		process.env.GEMINI_API_KEY = "gemini-server-4321";
+		const held = await asCaller(theOwner, async (i, ctx) => {
+			const { find, rows } = await i.find({}, ctx);
+			const google = rows.find((row) => row.providerType === "google");
+			assert.deepEqual(google?.sources, [{ kind: "server", variable: "GEMINI_API_KEY" }]);
+			return i.hold({ find, rows: [google?.row ?? ""] }, ctx);
+		});
+		const first = held[0];
+		assert.ok(first?.kind === "held");
+		const signIns = await t.host.get(CredentialSignIns, { person: theOwner.person }, context);
+		assert.deepEqual(await signIns.adopt({ attempt: first.attempt }, context), {
+			flow: flowOf(kindOf("google")),
+			thing: null,
+			credential: { type: "api_key", key: "gemini-server-4321" },
+		});
+	});
+
 	it("uses what find read once", async () => {
 		const second = await asCaller(theOwner, async (i, ctx) => {
-			const rows = await i.find({}, ctx);
+			const { find, rows } = await i.find({}, ctx);
 			const pick = rows[0]?.row ?? "";
-			await i.hold({ rows: [pick] }, ctx);
-			return i.hold({ rows: [pick] }, ctx);
+			await i.hold({ find, rows: [pick] }, ctx);
+			return i.hold({ find, rows: [pick] }, ctx);
 		});
 		assert.deepEqual(
 			second,
@@ -143,35 +169,60 @@ describe("holding picks", () => {
 		);
 	});
 
+	it("refuses a pick of an older find, another tab's, and leaves the latest find's for its own pick", async () => {
+		const [stale, held] = await asCaller(theOwner, async (i, ctx) => {
+			const older = await i.find({}, ctx);
+			const latest = await i.find({}, ctx);
+			const pick = older.rows.find((row) => row.providerType === "anthropic")?.row ?? "";
+			return [
+				await i.hold({ find: older.find, rows: [pick] }, ctx),
+				await i.hold({ find: latest.find, rows: [pick] }, ctx),
+			];
+		});
+		assert.deepEqual(
+			stale.map(({ kind }) => kind),
+			["refused"],
+			"the older find's pick takes nothing",
+		);
+		assert.deepEqual(
+			held.map(({ kind }) => kind),
+			["held"],
+			"the latest find's rows are still there",
+		);
+	});
+
 	it("finds nothing kept after a restart: what find read lives in memory only", async () => {
-		const rows = await asCaller(theOwner, (i, ctx) => i.find({}, ctx));
+		const { find, rows } = await asCaller(theOwner, (i, ctx) => i.find({}, ctx));
 		t = await t.restart(context);
 		const pick = rows[0]?.row ?? "";
-		const after = await asCaller(theOwner, (i, ctx) => i.hold({ rows: [pick] }, ctx));
+		const after = await asCaller(theOwner, (i, ctx) => i.hold({ find, rows: [pick] }, ctx));
 		assert.deepEqual(after, [{ kind: "refused", row: "0", reason: "gone" }], "a hold after a restart finds nothing");
 	});
 });
 
-describe("a login made from a variable", () => {
+describe("a login made from a variable", POSIX, () => {
 	it("follows it: a new value in the startup file replaces its key, the log naming the variable only", async () => {
 		const logged: string[] = [];
 		mock.method(console, "info", (line: string) => logged.push(line));
 		const attempt = await asCaller(theOwner, async (i, ctx) => {
-			const rows = await i.find({}, ctx);
+			const { find, rows } = await i.find({}, ctx);
 			const anthropic = rows.find((row) => row.providerType === "anthropic");
-			const held = await i.hold({ rows: [anthropic?.row ?? ""] }, ctx);
+			const held = await i.hold({ find, rows: [anthropic?.row ?? ""] }, ctx);
 			assert.ok(held[0]?.kind === "held");
 			return held[0].attempt;
 		});
+		// A login's key goes into the file vault, which the Pi seeds as it starts (later, under load, than this case
+		// gets here): a secret put before it exists is refused.
+		const vault = await t.host.get(OneThing, { kind: FileVaultKind.name }, context);
+		await until(vault.thing, (thing) => thing !== "", within("the file vault", context));
+		vault.release();
 		await t.host.root(async (ctx) => {
 			const things = await ctx.get(Things, {});
 			const by = { kind: "person", person: theOwner.person } as const;
 			const workspace = await things.pi({}, ctx);
 			await makeThing(things, kindOf("anthropic"), { workspace, name: "Anthropic", input: { attempt }, by }, ctx);
 		}, context);
-		await asCaller(theOwner, (i, ctx) => i.made({}, ctx));
-		const logins = await t.host.get(EnvLogins, {}, context);
-		assert.deepEqual(await logins.variables({}, context), ["ANTHROPIC_API_KEY"]);
+		// Followed from its commit on, by the providers plugin: no word from the page needed.
 		await writeFile(join(home, ".profile"), "export ANTHROPIC_API_KEY=sk-ant-env-9999\n");
 		await eventually(
 			async () => logged,
@@ -181,7 +232,7 @@ describe("a login made from a variable", () => {
 	});
 });
 
-describe("who may", () => {
+describe("who may", POSIX, () => {
 	it("refuses a person who is not the owner", async () => {
 		const ann = await person(t, { name: "Ann" }, context);
 		await refused(asCaller(ann, (i, ctx) => i.find({}, ctx)));

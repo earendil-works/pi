@@ -8,7 +8,7 @@
 // bugs: `list-model.test.ts`.
 
 import { describe, expect, it } from "vitest";
-import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
+import { BACKGROUND_CONTEXT as context, withCancel } from "../../src/context/index.ts";
 import {
 	arr,
 	hostKind,
@@ -3428,7 +3428,7 @@ describe("a list nobody follows (ERNDL-1242; list design D3)", () => {
 		await world.close();
 	});
 
-	it("rejects a watch waiting for its first value with its first run's failure, directly and through a derive", async () => {
+	it("has a watch waiting for its first value wait through its first run's failure, directly and through a derive, until cancelled", async () => {
 		const world = await followedWorld();
 		const Bad = local("list.bad", {
 			version: 1,
@@ -3458,8 +3458,22 @@ describe("a list nobody follows (ERNDL-1242; list design D3)", () => {
 		);
 		await world.server.get(FollowedStore, {}, context);
 		const bad = await world.server.get(Bad, {}, context);
-		await expect(bad.direct.watch(context)).rejects.toMatchObject({ code: "invalid" });
-		await expect(bad.derived.watch(context)).rejects.toMatchObject({ code: "invalid" });
+		const cancelled = withCancel(context);
+		const outcomes: string[] = [];
+		const watching = [bad.direct, bad.derived].map((member) =>
+			member.watch(cancelled.context).then(
+				() => void outcomes.push("opened"),
+				(error: Error) => void outcomes.push(error.message),
+			),
+		);
+		await settled();
+		// Followed by the waiting watches, both lists ran and failed: the watches wait for a value (ERNDL-1797).
+		expect(outcomes).toEqual([]);
+		expect(() => bad.direct.value).toThrow(expect.objectContaining({ code: "invalid" }));
+		expect(() => bad.derived.value).toThrow(expect.objectContaining({ code: "invalid" }));
+		cancelled.cancel(new Error("cancelled"));
+		await Promise.all(watching);
+		expect(outcomes).toEqual(["cancelled", "cancelled"]);
 		await world.close();
 	});
 

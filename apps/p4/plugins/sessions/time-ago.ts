@@ -26,7 +26,21 @@ function ago(ms: number, locale: string | undefined): string {
 			: minutes < 24 * 60
 				? [Math.floor(minutes / 60), "hour"]
 				: [Math.floor(minutes / (24 * 60)), "day"];
-	return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "narrow" }).format(count);
+	return formatOf(locale, unit).format(count);
+}
+
+/** The formats made, by locale and unit: one per pair (a few languages, three units), not one per render. */
+const formats = new Map<string, Intl.NumberFormat>();
+
+/** `unit`'s narrow format in `locale`. */
+function formatOf(locale: string | undefined, unit: string): Intl.NumberFormat {
+	const key = `${locale ?? ""}|${unit}`;
+	let format = formats.get(key);
+	if (format === undefined) {
+		format = new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "narrow" });
+		formats.set(key, format);
+	}
+	return format;
 }
 
 const MINUTE = 60_000;
@@ -34,17 +48,21 @@ const MINUTE = 60_000;
 /** One clock for every shown time: the time, read again each minute while any is shown. */
 const minutes = minuteClock();
 
-/** A minute clock for `useSyncExternalStore`: its timer runs only while it has subscribers. */
+/**
+ * A minute clock for `useSyncExternalStore`: its timer runs only while it has subscribers; without one it reads the
+ * time to the minute (the same snapshot within a minute, as the store needs), so a time shown after a quiet spell is
+ * current from its first frame.
+ */
 function minuteClock() {
-	let now = Date.now() as EpochMs;
+	let now = thisMinute();
 	let timer: ReturnType<typeof setInterval> | undefined;
 	const listeners = new Set<() => void>();
 	return {
-		read: () => now,
+		read: () => (timer === undefined ? thisMinute() : now),
 		subscribe: (listener: () => void) => {
 			listeners.add(listener);
 			if (timer === undefined) {
-				now = Date.now() as EpochMs;
+				now = thisMinute();
 				timer = setInterval(() => {
 					now = Date.now() as EpochMs;
 					for (const notify of listeners) notify();
@@ -58,4 +76,9 @@ function minuteClock() {
 			};
 		},
 	};
+}
+
+/** The time now, to the minute. */
+function thisMinute(): EpochMs {
+	return (Math.floor(Date.now() / MINUTE) * MINUTE) as EpochMs;
 }

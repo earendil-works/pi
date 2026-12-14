@@ -1,11 +1,14 @@
 // `MachineTerminals { workspace, machine }` on the server: this Pi's kept terminals on one machine, for its Settings.
 // Admitted by the machine rule for a person (Use there, live), as Files is. The list is the machine's own
-// (`listTerminals` of this Pi's scope), read when the object activates and again every `REFRESH_MS` while it is held
-// (one request to the machine per held object and period: the Settings page holds it only while it shows), and right
-// after a kill. Each kept terminal is matched to the row holding it through its tag (`kept-tag.ts`): a session's,
-// named as the caller may see the session and live while the session is a workspace, or lost when no row holds it. A
-// kill ends a session's terminal at once as a forced close does (`TerminalHost.close`: program killed, row removed; the
-// page asks first); a lost one only on the machine.
+// (`listTerminals` of this Pi's scope), behind a private ordered source (`KeptRows`, one per workspace and machine,
+// shared by every reader) attached only while a list reads it: one reader then reads the machine, again
+// `REFRESH_MS` after each read completes, and at once after a kill (a pass that starts after the kill, so a row it ended
+// never comes back); a detached source reads nothing. A read that fails (no live host, the machine out of reach, no
+// pi-env daemon there) fails the list with its words, never shows an empty one; the next read that succeeds heals it.
+// Each kept terminal is matched to the row holding it through its tag (`kept-tag.ts`): a session's (live while the
+// session is a workspace; its name the reader's to look up), or lost when no row holds it. A kill ends a session's
+// terminal as a forced close does (`TerminalHost.close`: program killed, then its row removed; refused while the
+// program may still run; the page asks first); a lost one only on the machine.
 
 import {
 	type Admission,
@@ -15,16 +18,18 @@ import {
 	constant,
 	deny,
 	type FacetHost,
+	type FollowObserver,
+	method,
+	obj,
 	type P4Principal,
 	type Reference,
 	type RegistryValue,
-	reportError,
 	type SessionId,
+	sortedSplices,
 	type Watchable,
-	type WorkspaceId,
-	type Writable,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { type MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
+import { MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
 import { callerKey, callerOfPrincipal, givesTo, type KeptTerminal, Things } from "@earendil-works/p4/v1/server";
 import {
 	type KeptTerminals,
@@ -33,182 +38,255 @@ import {
 	machineDenial,
 	reachMachine,
 } from "@earendil-works/p4/v1/server/environments";
-import { codeOf, type RunningTerminals, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
+import {
+	codeOf,
+	killRefused,
+	liveHost,
+	noKeptTerminals,
+	type RunningTerminals,
+	RunningTerminalsRegistry,
+	type TerminalHost,
+	unreachable,
+} from "./host.ts";
 import { type KeptTag, tagOf } from "./kept-tag.ts";
-import { type KeptOwnerRow, type MachineTerminalRow, MachineTerminals } from "./own.ts";
+import { KeptId, type KeptOwnerRow, MachineTerminalOrder, type MachineTerminalRow, MachineTerminals } from "./own.ts";
+import { terminalsPlugin } from "./plugin.ts";
 
-/** Serves `MachineTerminals` on `host`: for a person with Use on the machine in the workspace. */
+/**
+ * A machine's kept terminals as reached from a workspace, the source the remote's lists read (see the file's head):
+ * `kill` ends one (see `kill`), then reads them again, after any read under way, while a list reads them.
+ */
+const KeptRows = terminalsPlugin.local("kept-rows", {
+	version: 1,
+	params: { workspace: WorkspaceId, machine: MachineId },
+	members: { rows: MachineTerminalOrder, kill: method(obj({ kept: KeptId })) },
+});
+
+/** Serves `MachineTerminals` and its source on `host`: for a person with Use on the machine in the workspace. */
 export function serveMachineTerminals(host: FacetHost<P4Principal>): void {
+	host.serve(KeptRows, ({ workspace, machine }, self) => {
+		const reach: Reach = {
+			workspace,
+			machine,
+			things: self.get(Things, {}),
+			keep: self.registry(MachineConnections),
+			running: self.registry(RunningTerminalsRegistry),
+		};
+		// The reader of the attachment now, if a list reads the rows.
+		let reader: Reader | undefined;
+		return {
+			rows: self.ordered(async (observer: FollowObserver<MachineTerminalRow[]>, ctx) => {
+				const attached = new Reader(reach, observer, ctx);
+				const first = await attached.start();
+				reader = attached;
+				return {
+					value: first,
+					detach: () => {
+						attached.stop();
+						if (reader === attached) reader = undefined;
+					},
+				};
+			}),
+			kill: async ({ kept }, ctx) => {
+				await kill(reach, kept, ctx);
+				await reader?.refresh();
+				return null;
+			},
+		};
+	});
 	host.serve(
 		MachineTerminals,
-		({ workspace, machine }, principal, _admitted, self) => {
-			const listing = new Listing(
-				{ workspace, machine, principal },
-				self.get(Things, {}),
-				self.registry(MachineConnections),
-				self.registry(RunningTerminalsRegistry),
-				self.writable<readonly MachineTerminalRow[]>(NONE),
-			);
-			self.open(
-				async (context) => {
-					await listing.start(context);
-					return listing;
-				},
-				(opened) => opened.stop(),
-			);
-			return {
-				terminals: self.derive([listing.rows], ([rows]) => [...rows]),
-				kill: async ({ kept }, ctx) => {
-					await listing.kill(kept, ctx);
-					return null;
-				},
-			};
+		({ workspace, machine }, _principal, _admitted, self) => {
+			const source = self.get(KeptRows, { workspace, machine });
+			return { terminals: self.list("terminals", source.rows).value, kill: (args, ctx) => source.kill(args, ctx) };
 		},
 		{ admit: admitUser },
 	);
 }
 
-/** No kept terminals: one value. */
-const NONE: readonly MachineTerminalRow[] = [];
+/** What a read reaches the machine through: the workspace and machine, the World, the keeper and the host. */
+type Reach = {
+	readonly workspace: WorkspaceId;
+	readonly machine: MachineId;
+	readonly things: Reference<typeof Things>;
+	readonly keep: RegistryValue<MachineKeep>;
+	readonly running: RegistryValue<RunningTerminals>;
+};
 
-/** How often a held list is read again from the machine. */
+/** A change of the rows as the source tells it. */
+type Told = Parameters<FollowObserver<MachineTerminalRow[]>["advance"]>[0];
+
+/** How long after a read completes the machine is read again, while a list reads the rows. */
 const REFRESH_MS = 5000;
 
-/** Whose list it is: the workspace the machine is reached from, the machine, and the person reading. */
-type ListingOf = { readonly workspace: WorkspaceId; readonly machine: MachineId; readonly principal: P4Principal };
+/**
+ * One attachment's reader: the machine read now, then `REFRESH_MS` after each completed read, one read at a time; a
+ * change told as the splices of the rows before (`sortedSplices`, unchanged rows keeping their objects), a failure as
+ * the source's failure, the read after it as the rows whole.
+ */
+class Reader {
+	readonly #reach: Reach;
+	readonly #observer: FollowObserver<MachineTerminalRow[]>;
+	readonly #context: Context;
+	#rows: MachineTerminalRow[] = [];
+	#failed = false;
+	#stopped = false;
+	#timer: ReturnType<typeof setTimeout> | undefined;
+	/** The read under way, if any. */
+	#reading: Promise<void> | undefined;
 
-/** One held list of a machine's kept terminals: read now, again every `REFRESH_MS`, and after a kill. */
-class Listing {
-	readonly #of: ListingOf;
-	readonly #things: Reference<typeof Things>;
-	readonly #keep: RegistryValue<MachineKeep>;
-	readonly #running: RegistryValue<RunningTerminals>;
-	readonly rows: Writable<readonly MachineTerminalRow[]>;
-	#timer: ReturnType<typeof setInterval> | undefined;
-	#context: Context | undefined;
-
-	constructor(
-		of: ListingOf,
-		things: Reference<typeof Things>,
-		keep: RegistryValue<MachineKeep>,
-		running: RegistryValue<RunningTerminals>,
-		rows: Writable<readonly MachineTerminalRow[]>,
-	) {
-		this.#of = of;
-		this.#things = things;
-		this.#keep = keep;
-		this.#running = running;
-		this.rows = rows;
-	}
-
-	/** Reads the list once, then every `REFRESH_MS` under `context` (the object's life). */
-	async start(context: Context): Promise<void> {
+	constructor(reach: Reach, observer: FollowObserver<MachineTerminalRow[]>, context: Context) {
+		this.#reach = reach;
+		this.#observer = observer;
 		this.#context = context;
-		await this.#refresh(context);
-		this.#timer = setInterval(() => {
-			this.#refresh(context).catch((error: unknown) => {
-				// The object's end cuts a read under way: no failure.
-				if (context.abortSignal?.aborted !== true)
-					reportError("terminals: listing a machine's terminals", error, context);
-			});
-		}, REFRESH_MS);
 	}
 
-	/** Stops reading. */
+	/** The first read's rows (its failure the attachment's), the next read scheduled. */
+	async start(): Promise<MachineTerminalRow[]> {
+		this.#rows = await readRows(this.#reach, this.#context);
+		this.#schedule();
+		return this.#rows;
+	}
+
+	/** Reads nothing more; a read under way tells nothing. */
 	stop(): void {
-		clearInterval(this.#timer);
+		this.#stopped = true;
+		clearTimeout(this.#timer);
 	}
 
-	/** Kills kept terminal `kept`: a held one as its close does, else on the machine alone; then reads the list. */
-	async kill(kept: string, context: Context): Promise<void> {
-		const host = this.#host();
-		const terminals = await this.#terminals(context);
-		if (host === undefined || terminals === undefined) return;
-		const entry = (await terminals.list(host.scope)).find(({ id }) => id === kept);
-		const tag = entry === undefined ? undefined : tagOf(entry.tag);
-		const held = tag === undefined ? undefined : host.held(tag.terminal);
-		if (held !== undefined && held.row.kept === kept) await host.close(held);
-		else {
-			try {
-				await terminals.close(host.scope, kept);
-			} catch (error) {
-				if (codeOf(error) !== "ENOENT") throw error;
-			}
-		}
-		await this.#refresh(this.#context ?? context);
+	/** Reads again once the read under way (if any) ended: a read that starts after this call. */
+	async refresh(): Promise<void> {
+		while (this.#reading !== undefined) await this.#reading;
+		await this.#pass();
 	}
 
-	/**
-	 * Reads the machine's list into `rows`. A machine that can't be reached now, or the host restarting, keeps the
-	 * last rows: the next period reads again.
-	 */
-	async #refresh(context: Context): Promise<void> {
-		const host = this.#host();
-		if (host === undefined) return;
-		let listed: readonly KeptTerminal[];
+	#schedule(): void {
+		if (this.#stopped) return;
+		clearTimeout(this.#timer);
+		this.#timer = setTimeout(() => void this.#pass(), REFRESH_MS);
+	}
+
+	#pass(): Promise<void> {
+		if (this.#stopped) return Promise.resolve();
+		clearTimeout(this.#timer);
+		const reading = this.#read().finally(() => {
+			if (this.#reading === reading) this.#reading = undefined;
+			this.#schedule();
+		});
+		this.#reading = reading;
+		return reading;
+	}
+
+	async #read(): Promise<void> {
+		const context = this.#context;
+		let next: MachineTerminalRow[];
 		try {
-			const terminals = await this.#terminals(context);
-			listed = terminals === undefined ? [] : await terminals.list(host.scope);
-		} catch {
+			next = await readRows(this.#reach, context);
+		} catch (error) {
+			if (this.#stopped || context.abortSignal?.aborted === true) return;
+			this.#failed = true;
+			this.#observer.advance({ kind: "failed", error }, context);
 			return;
 		}
-		const owners = new Map<SessionId, Promise<KeptOwnerRow>>();
-		const rows: MachineTerminalRow[] = [];
-		for (const entry of listed) {
-			const tag = tagOf(entry.tag);
-			if (tag !== undefined) rows.push(await this.#row(host, entry, tag, owners, context));
-		}
-		// The object ended while the machine answered: its writable with it.
-		if (this.#context?.abortSignal?.aborted !== true) this.rows.set(rows);
+		if (this.#stopped) return;
+		// After a failure the rows come whole; else as the splices that make them (none: nothing to tell).
+		const splices = this.#failed ? undefined : sortedSplices(this.#rows, next, MachineTerminalOrder);
+		this.#failed = false;
+		this.#rows = next;
+		if (splices?.length === 0) return;
+		const told: Told = { kind: "value", value: next, ops: splices ?? [["r", next]], retired: false };
+		this.#observer.advance(told, context);
 	}
+}
 
-	/** `entry` as its row says, its owner read once per session and refresh (`owners`). */
-	async #row(
-		host: TerminalHost,
-		entry: KeptTerminal,
-		tag: KeptTag,
-		owners: Map<SessionId, Promise<KeptOwnerRow>>,
-		context: Context,
-	): Promise<MachineTerminalRow> {
-		const held = host.held(tag.terminal);
-		const row = held !== undefined && held.row.kept === entry.id ? held.row : undefined;
-		let owner: KeptOwnerRow = LOST;
-		if (row !== undefined) {
-			const known = owners.get(row.session) ?? this.#sessionOwner(row.session, context);
-			owners.set(row.session, known);
-			owner = await known;
-		}
-		const folder = row?.location.folder ?? tag.folder;
-		return {
-			kept: entry.id,
-			owner,
-			number: row?.number ?? tag.number,
-			name: row?.name ?? tag.name,
-			...(folder === undefined ? {} : { folder }),
-			// The machine's milliseconds since the epoch: a time.
-			startedAt: Math.max(0, Math.floor(entry.startedAt)) as MachineTerminalRow["startedAt"],
-			exitCode: entry.exitCode,
-		};
+/**
+ * The machine's kept terminals of this Pi as rows, in their order: each matched to the row holding it, a session's
+ * liveness read once per session. Refused when there is no live host, the machine can't be reached, or keeps no
+ * terminals.
+ */
+async function readRows(reach: Reach, context: Context): Promise<MachineTerminalRow[]> {
+	const host = liveHost(reach.running.value);
+	const listed = await (await keptTerminals(reach, context)).list(host.scope);
+	const owners = new Map<SessionId, Promise<KeptOwnerRow>>();
+	const rows: MachineTerminalRow[] = [];
+	for (const entry of listed) {
+		const tag = tagOf(entry.tag);
+		if (tag !== undefined) rows.push(await rowOf(reach, host, entry, tag, owners, context));
 	}
+	return rows.sort((a, b) => MachineTerminalOrder.compare(a, b));
+}
 
-	/** Session `session` as its row's owner: named as the caller sees it (else `""`), live while it is a workspace. */
-	async #sessionOwner(session: SessionId, context: Context): Promise<KeptOwnerRow> {
-		const ask = (key: ReturnType<typeof callerKey>) =>
-			this.#things.answerOf({ workspace: session, thing: session, callerKey: key }, context);
-		const [seen, live] = await Promise.all([ask(callerKey(this.#of.principal)), ask(callerKey({ kind: "server" }))]);
-		return { kind: "session", session, name: seen?.name ?? "", live: live !== null };
+/** `entry` as its row says, its owner read once per session and read (`owners`). */
+async function rowOf(
+	reach: Reach,
+	host: TerminalHost,
+	entry: KeptTerminal,
+	tag: KeptTag,
+	owners: Map<SessionId, Promise<KeptOwnerRow>>,
+	context: Context,
+): Promise<MachineTerminalRow> {
+	const held = host.held(tag.terminal);
+	const row = held !== undefined && held.row.kept === entry.id ? held.row : undefined;
+	let owner: KeptOwnerRow = LOST;
+	if (row !== undefined) {
+		const known = owners.get(row.session) ?? sessionOwner(reach, row.session, context);
+		owners.set(row.session, known);
+		owner = await known;
 	}
+	const folder = row?.location.folder ?? tag.folder;
+	return {
+		kept: entry.id,
+		owner,
+		number: row?.number ?? tag.number,
+		name: row?.name ?? tag.name,
+		...(folder === undefined ? {} : { folder }),
+		// The machine's milliseconds since the epoch: a time.
+		startedAt: Math.max(0, Math.floor(entry.startedAt)) as MachineTerminalRow["startedAt"],
+		exitCode: entry.exitCode,
+	};
+}
 
-	/** The machine's kept terminals as the server reaches it from the workspace now; none without a daemon. */
-	async #terminals(context: Context): Promise<KeptTerminals | undefined> {
-		const { workspace, machine } = this.#of;
-		return (await reachMachine(this.#things, this.#keep.value, workspace, machine, context))?.terminals;
-	}
+/** Session `session` as its row's owner: live while it is a workspace (as the server sees it). */
+async function sessionOwner(reach: Reach, session: SessionId, context: Context): Promise<KeptOwnerRow> {
+	const answer = await reach.things.answerOf(
+		{ workspace: session, thing: session, callerKey: callerKey({ kind: "server" }) },
+		context,
+	);
+	return { kind: "session", session, live: answer !== null };
+}
 
-	#host(): TerminalHost | undefined {
-		const running = this.#running.value;
-		return running.kind === "live" ? running.host : undefined;
+/**
+ * Kills kept terminal `kept`: a held one as its close does (refused while the program may still run, its row kept),
+ * else on the machine alone (one already gone is no failure); refused when there is no live host, the machine can't be
+ * reached or keeps no terminals.
+ */
+async function kill(reach: Reach, kept: string, context: Context): Promise<void> {
+	const host = liveHost(reach.running.value);
+	const terminals = await keptTerminals(reach, context);
+	const entry = (await terminals.list(host.scope)).find(({ id }) => id === kept);
+	const tag = entry === undefined ? undefined : tagOf(entry.tag);
+	const held = tag === undefined ? undefined : host.held(tag.terminal);
+	if (held !== undefined && held.row.kept === kept) return host.close(held);
+	try {
+		await terminals.close(host.scope, kept);
+	} catch (error) {
+		if (codeOf(error) !== "ENOENT") throw killRefused(reach.machine, error);
 	}
+}
+
+/** The machine's kept terminals as the server reaches it from the workspace now; refused when it can't. */
+async function keptTerminals(reach: Reach, context: Context): Promise<KeptTerminals> {
+	const { things, keep, workspace, machine } = reach;
+	let at: Awaited<ReturnType<typeof reachMachine>>;
+	try {
+		at = await reachMachine(things, keep.value, workspace, machine, context);
+	} catch (error) {
+		context.abortSignal?.throwIfAborted();
+		throw unreachable(machine, error);
+	}
+	if (at === undefined) throw unreachable(machine, undefined);
+	if (at.terminals === undefined) throw noKeptTerminals(machine);
+	return at.terminals;
 }
 
 /** A lost terminal's owner: one value. */

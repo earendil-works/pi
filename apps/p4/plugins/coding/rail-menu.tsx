@@ -3,12 +3,12 @@
 // sheet (the things plugin's `RowSheet`, the one bottom sheet of every row: sized to its items, the row's icon, name
 // and kind above them under a drag handle; one history entry: Back, a tap outside or a swipe down closes it). Each item
 // has its icon, on a phone an `ActionRow` on the settings rows' grid; Delete comes last, apart, in the danger colour.
-// The items are the model's (`menu(row)`: loading until the ticks it needs are held, which opening asks for through
-// `openMenu`); an item that runs keeps the menu open while it runs and shows a refusal above the items, closing once
-// it is done; one that opens a dialog closes the menu and draws the dialog (`rail-dialogs.tsx`), the row's menu kept
-// open for the model while the dialog is (what its call needs stays held). The menu reads the model its `RailRowView`
-// was given (`RowMenuModel`), never the app frame's: a view over a fixture has its menus too. The rows' open handlers
-// read it through one stable box per row, so a new model renders again only the menus that are open.
+// The items are the model's (`RailMenus.menu`: loading until the levels it reads are in): while the menu, or a dialog
+// it opened, is open, the row holds those levels through the model's level source (`RailMenus.levelsOf`), so what an
+// item's call goes through stays held until the dialog closes; closed, it holds nothing. An item that runs keeps the
+// menu open while it runs and shows a refusal above the items, closing once it is done; one that opens a dialog closes
+// the menu and draws the dialog (`rail-dialogs.tsx`). The menus are the ones its `RailRowView` was given
+// (`RailModel.menus`), never the app frame's: a view over a fixture has its menus too.
 
 import { ContextMenu, IconButton, Menu, Text } from "@earendil-works/elanor-react";
 import {
@@ -33,49 +33,16 @@ import {
 	VisibilityIcon,
 	VisibilityOffIcon,
 } from "@earendil-works/p4/v1/web";
-import {
-	type ComponentType,
-	createContext,
-	Fragment,
-	type ReactNode,
-	type RefObject,
-	useContext,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { type ComponentType, Fragment, type ReactNode, useRef, useState } from "react";
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { closeOf } from "./open-dialog.ts";
 import styles from "./rail.module.css";
 import { RailDialogView } from "./rail-dialogs.tsx";
-import type { MenuIconName, MenuItem, RailDialog, RailModel } from "./rail-model.ts";
+import type { MenuIconName, MenuItem, RailDialog, RailMenus, RowMenu } from "./rail-model.ts";
 
 /** A row's head in its sheets: its icon and its line (its kind, or nothing where its name says it). */
 export type RowHead = { readonly Icon: ComponentType; readonly line: string | null };
-
-/** The model the row's open menu reads. */
-const MenuModel = createContext<RailModel | undefined>(undefined);
-
-/** The row's latest model, in a box the row keeps: what its handlers call. */
-const MenuOpener = createContext<RefObject<RailModel> | undefined>(undefined);
-
-/** Gives the menu of the row in `children` the model `model` (see the file's head). */
-export function RowMenuModel({ model, children }: { readonly model: RailModel; readonly children: ReactNode }) {
-	const box = useRef(model);
-	box.current = model;
-	return (
-		<MenuOpener.Provider value={box}>
-			<MenuModel.Provider value={model}>{children}</MenuModel.Provider>
-		</MenuOpener.Provider>
-	);
-}
-
-/** The row's model box (the row's `RailRowView` provides it). */
-function useOpener(): RefObject<RailModel> {
-	// Every row renders inside its RailRowView, which provides it.
-	return useContext(MenuOpener)!;
-}
 
 /** `children` (a row's line) with the row's menu, by the viewport's form; `Icon` the row's (its sheet's head). */
 export function RowActions({
@@ -83,37 +50,39 @@ export function RowActions({
 	name,
 	Icon,
 	narrow,
+	menus,
 	children,
 }: {
 	readonly row: RailRow;
 	readonly name: string;
 	readonly Icon: ComponentType;
 	readonly narrow: boolean;
+	readonly menus: RailMenus;
 	readonly children: ReactNode;
 }) {
 	const [dialog, setDialog] = useState<RailDialog | undefined>(undefined);
-	const opener = useOpener();
+	const [open, setOpen] = useState(false);
 	const names = useNames();
 	const kind = names.kind(row.kind === "workspace" ? row.workspaceKind : row.thingKind);
 	// The row's head in its sheets: its icon, and its kind (a name that is its kind's title says the kind already).
 	const head = { Icon, line: kind === name ? null : kind };
-	// A dialog keeps its row's menu open for the model: what its call goes through stays held until it closes.
-	useEffect(() => {
-		if (dialog === undefined) return;
-		opener.current.openMenu(row);
-		return () => opener.current.openMenu(undefined);
-	}, [dialog, row, opener]);
+	// Held while the menu or a dialog it opened is open: what an item's call goes through stays held until it closes.
+	const held = open || dialog !== undefined;
+	const levels = menus.levelsOf(row);
+	const own = menus.source.useFacts(held ? levels.own : undefined);
+	const parent = menus.source.useFacts(held ? levels.parent : undefined);
+	const menu = held ? menus.menu(row, { own, parent }) : LOADING;
 	const shown =
 		dialog === undefined ? null : <RailDialogView dialog={dialog} head={head} onClose={closeOf(setDialog, dialog)} />;
 	// The dialog sits beside the row, not in it: its events never reach the row's menu triggers.
 	return (
 		<>
 			{narrow ? (
-				<PhoneActions head={head} name={name} onDialog={setDialog} row={row}>
+				<PhoneActions head={head} menu={menu} name={name} onDialog={setDialog} onOpen={setOpen}>
 					{children}
 				</PhoneActions>
 			) : (
-				<DesktopActions name={name} onDialog={setDialog} row={row}>
+				<DesktopActions menu={menu} name={name} onDialog={setDialog} onOpen={setOpen}>
 					{children}
 				</DesktopActions>
 			)}
@@ -122,34 +91,38 @@ export function RowActions({
 	);
 }
 
-/** The menu's open state: `usePopup`'s, telling the model which row's menu is open (it holds what the items need). */
-function useRowPopup(row: RailRow) {
-	const opener = useOpener();
+/** A menu closed: no items asked for. */
+const LOADING: RowMenu = { kind: "loading" };
+
+/** The menu's open state: `usePopup`'s, telling the row whether it is open (it holds what the items need then). */
+function useRowPopup(onOpen: (open: boolean) => void) {
 	const popup = usePopup();
 	return {
 		open: popup.open,
 		onOpenChange: (open: boolean) => {
 			popup.onOpenChange(open);
-			opener.current.openMenu(open ? row : undefined);
+			onOpen(open);
 		},
 	};
 }
 
 /** The desktop's row: right click opens the menu, and so does its ⋯. */
 function DesktopActions({
-	row,
+	menu: items,
 	name,
 	onDialog,
+	onOpen,
 	children,
 }: {
-	readonly row: RailRow;
+	readonly menu: RowMenu;
 	readonly name: string;
 	readonly onDialog: (dialog: RailDialog) => void;
+	readonly onOpen: (open: boolean) => void;
 	readonly children: ReactNode;
 }) {
 	const { t } = useMessages(messages);
-	const context = useRowPopup(row);
-	const menu = useRowPopup(row);
+	const context = useRowPopup(onOpen);
+	const menu = useRowPopup(onOpen);
 	// An item that opened a dialog: the menu's close leaves the focus to the dialog, not to its trigger.
 	const toDialog = useRef(false);
 	const dialogOf = (dialog: RailDialog) => {
@@ -184,6 +157,7 @@ function DesktopActions({
 							<Menu.Popup data-coding-menu="" finalFocus={finalFocus}>
 								<Items
 									close={() => menu.onOpenChange(false)}
+									menu={items}
 									onDialog={dialogOf}
 									render={(item, run, disabled) => (
 										<Menu.Item
@@ -198,7 +172,6 @@ function DesktopActions({
 											<ItemTitle item={item} />
 										</Menu.Item>
 									)}
-									row={row}
 									group={(key, rows, first) => (
 										<Fragment key={key}>
 											{first ? null : <Menu.Separator />}
@@ -216,6 +189,7 @@ function DesktopActions({
 					<ContextMenu.Popup data-coding-context-menu="" finalFocus={finalFocus}>
 						<Items
 							close={() => context.onOpenChange(false)}
+							menu={items}
 							onDialog={dialogOf}
 							render={(item, run, disabled) => (
 								<ContextMenu.Item
@@ -230,7 +204,6 @@ function DesktopActions({
 									<ItemTitle item={item} />
 								</ContextMenu.Item>
 							)}
-							row={row}
 							group={(key, rows, first) => (
 								<Fragment key={key}>
 									{first ? null : <ContextMenu.Separator />}
@@ -253,20 +226,21 @@ function DesktopActions({
  * page takes its entry); one that calls closes it once done.
  */
 function PhoneActions({
-	row,
+	menu,
 	name,
 	head,
 	onDialog,
+	onOpen,
 	children,
 }: {
-	readonly row: RailRow;
+	readonly menu: RowMenu;
 	readonly name: string;
 	readonly head: RowHead;
 	readonly onDialog: (dialog: RailDialog) => void;
+	readonly onOpen: (open: boolean) => void;
 	readonly children: ReactNode;
 }) {
 	const { t } = useMessages(messages);
-	const opener = useOpener();
 	const [open, setOpen] = useState(false);
 	// Rename's call, once the sheet's Rename made its name a field.
 	const [renaming, setRenaming] = useState<Extract<RailDialog, { readonly kind: "rename" }> | undefined>(undefined);
@@ -275,7 +249,7 @@ function PhoneActions({
 	const ended = () => {
 		setOpen(false);
 		setRenaming(undefined);
-		opener.current.openMenu(undefined);
+		onOpen(false);
 		const dialog = asked.current;
 		asked.current = undefined;
 		if (dialog !== undefined) onDialog(dialog);
@@ -290,7 +264,7 @@ function PhoneActions({
 					data-coding-more=""
 					hierarchy="tertiary"
 					onClick={() => {
-						opener.current.openMenu(row);
+						onOpen(true);
 						setOpen(true);
 					}}
 				>
@@ -310,6 +284,7 @@ function PhoneActions({
 						<Items
 							close={close}
 							group={(key, rows) => <RowList key={key}>{rows}</RowList>}
+							menu={menu}
 							onDialog={(dialog) => {
 								if (dialog.kind === "rename") {
 									setRenaming(dialog);
@@ -331,7 +306,6 @@ function PhoneActions({
 									plain={!item.danger}
 								/>
 							)}
-							row={row}
 						/>
 					)}
 				</RowSheet>
@@ -372,26 +346,23 @@ function ItemTitle({ item }: { readonly item: MenuItem }) {
 }
 
 /**
- * The menu's items from the model (re-read as it changes: loading, then ready), the destructive ones apart, and a
- * refusal above them; `render` draws one with its click and whether it is held (a call out), `group` one run's drawn
- * items.
+ * The menu's items (`menu`, the row's: loading, then ready), the destructive ones apart, and a refusal above them;
+ * `render` draws one with its click and whether it is held (a call out), `group` one run's drawn items.
  */
 function Items({
-	row,
+	menu,
 	render,
 	group,
 	close,
 	onDialog,
 }: {
-	readonly row: RailRow;
+	readonly menu: RowMenu;
 	readonly render: (item: MenuItem, run: () => void, disabled: boolean) => ReactNode;
 	readonly group: (key: string, rows: ReactNode, first: boolean) => ReactNode;
 	readonly close: () => void;
 	readonly onDialog: (dialog: RailDialog) => void;
 }) {
 	const { t } = useMessages(messages);
-	// Inside the row's RailRowView, which provides it.
-	const menu = useContext(MenuModel)!.menu(row);
 	const action = useAction();
 	if (menu.kind === "loading") return <Text data-coding-menu-loading="">{t("loadingThings")}</Text>;
 	return (
@@ -408,9 +379,8 @@ function Items({
 									onDialog(item.dialog);
 									return;
 								}
-								action.run(async (ctx) => {
-									await item.run(ctx);
-									close();
+								void action.run(item.run).then((result) => {
+									if (result.kind === "done") close();
 								});
 							},
 							action.pending,

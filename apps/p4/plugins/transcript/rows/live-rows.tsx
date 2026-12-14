@@ -3,18 +3,18 @@
 // ended for want of one), and an answer that failed.
 
 import { Notice } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type PersonId } from "@earendil-works/p4/v1";
+import type { PersonId } from "@earendil-works/p4/v1";
 import { inputAuthor, type SentMention } from "@earendil-works/p4/v1/harness";
 import {
 	type AssistantMessage,
 	CloseIcon,
 	EditIcon,
 	type EntryRecord,
-	useErrorText,
+	useAction,
 	useMe,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentProps, use, useState } from "react";
+import { type ComponentProps, use } from "react";
 import { saidValue } from "../chips.tsx";
 import { imagesOf, saidOf, textOf } from "../content.ts";
 import { conversationDraft, useDraftStore } from "../draft.ts";
@@ -22,7 +22,7 @@ import type { QueuedInput } from "../live-store.ts";
 import { useMessageLabels } from "../message-labels.ts";
 import { messages } from "../messages.ts";
 import { SendersContext, SOMEONE, sameAuthor, senderOf } from "../senders.ts";
-import { type TranscriptShared, useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { type TranscriptShared, useLiveSelection, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
 import { type MessageAction, UserMessage } from "./user-row.tsx";
 
@@ -36,15 +36,12 @@ export function QueuedRow({ item }: { readonly item: number }) {
 	const senders = use(SendersContext);
 	const { withdraw } = useTranscript();
 	const me = useMe();
-	const inputs = useLiveSlice("queued").filter(
-		(input): input is QueuedInput & { readonly mode: "steer" | "followUp" } => input.mode !== "write",
-	);
-	const at = inputs.findIndex((input) => input.id === item);
-	const queued = inputs[at];
+	// Its own input and whether it shares the next one's note, each selected: another input queued or taken back
+	// renders this row only when that changes what it shows.
+	const queued = useLiveSelection("queued", (inputs) => shownInput(inputs, item));
+	const shared = useLiveSelection("queued", (inputs) => sharesNext(inputs, item));
 	if (queued === undefined) return null;
 	const { author, content, mentions } = saidOf(queued.entry, queued.content);
-	const next = inputs[at + 1];
-	const shared = next !== undefined && next.mode === queued.mode && sameAuthor(author, inputAuthor(next.entry));
 	const message = {
 		// An entry of another plugin's kind (no harness author): "Someone", as once committed; no entry at all is a
 		// plain input, placed as Durable's own `pi.user`.
@@ -58,6 +55,30 @@ export function QueuedRow({ item }: { readonly item: number }) {
 	if (message.sender.kind !== "reader" || withdraw === undefined || me?.kind !== "person")
 		return <UserMessage {...message} />;
 	return <OwnQueued message={message} item={item} person={me.person} withdraw={withdraw} />;
+}
+
+/** A queued input as the transcript shows it: a steer or a follow-up (a write is drawn once committed). */
+type ShownInput = QueuedInput & { readonly mode: "steer" | "followUp" };
+
+/** Whether `input` is shown queued. */
+function isShown(input: QueuedInput): input is ShownInput {
+	return input.mode !== "write";
+}
+
+/** Queued input `item` among `inputs`, while it is shown: the inbox's own object, kept while unchanged. */
+function shownInput(inputs: readonly QueuedInput[], item: number): ShownInput | undefined {
+	const input = inputs.find((each) => each.id === item);
+	return input !== undefined && isShown(input) ? input : undefined;
+}
+
+/** Whether shown input `item` is followed by one queued the same way by the same sender (which carries the note). */
+function sharesNext(inputs: readonly QueuedInput[], item: number): boolean {
+	const shown = inputs.filter(isShown);
+	const at = shown.findIndex((input) => input.id === item);
+	const queued = shown[at];
+	const next = shown[at + 1];
+	if (queued === undefined || next === undefined || next.mode !== queued.mode) return false;
+	return sameAuthor(saidOf(queued.entry, queued.content).author, inputAuthor(next.entry));
 }
 
 /**
@@ -74,33 +95,31 @@ function OwnQueued(props: {
 	readonly withdraw: NonNullable<TranscriptShared["withdraw"]>;
 }) {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
+	const action = useAction();
 	const { session, conversation } = useTranscript();
 	const draft = useDraftStore(props.person, conversationDraft(session, conversation));
-	const [taking, setTaking] = useState(false);
 	const { message, item, withdraw } = props;
-	const takeBack = (action: "edit" | "cancel") => {
-		setTaking(true);
-		withdraw(item, BACKGROUND_CONTEXT).then(
-			(result) => {
-				setTaking(false);
-				if (result === "gone") draft.failed(t("queuedGone"));
-				else if (action === "edit") draft.takenBack(saidValue(message.text, message.mentions ?? NO_MENTIONS));
-			},
-			(error: unknown) => {
-				setTaking(false);
-				draft.failed(errorText(error));
-			},
-		);
+	const takeBack = async (kind: "edit" | "cancel") => {
+		const result = await action.run((ctx) => withdraw(item, ctx));
+		if (result.kind === "failed") draft.failed(result.error);
+		else if (result.value === "gone") draft.failed(t("queuedGone"));
+		else if (kind === "edit") draft.takenBack(saidValue(message.text, message.mentions ?? NO_MENTIONS));
 	};
+	const taking = action.pending;
 	const actions: readonly MessageAction[] = [
-		{ key: "edit", label: t("editQueued"), icon: <EditIcon />, disabled: taking, onPress: () => takeBack("edit") },
+		{
+			key: "edit",
+			label: t("editQueued"),
+			icon: <EditIcon />,
+			disabled: taking,
+			onPress: () => void takeBack("edit"),
+		},
 		{
 			key: "cancel",
 			label: t("cancelQueued"),
 			icon: <CloseIcon />,
 			disabled: taking,
-			onPress: () => takeBack("cancel"),
+			onPress: () => void takeBack("cancel"),
 		},
 	];
 	return <UserMessage {...message} actions={actions} />;

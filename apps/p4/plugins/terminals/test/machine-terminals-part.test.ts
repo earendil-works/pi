@@ -9,7 +9,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, sessionOf, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type FolderPath,
+	sessionOf,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
@@ -92,7 +98,11 @@ describe("a kept terminal's session the reader can't see", { skip: BROWSER_SKIP 
 								ctx,
 							);
 							await server.host.root(
-								async (c) => (await c.get(Terminals, { session })).open({ size: { cols: 80, rows: 24 } }, c),
+								async (c) =>
+									(await c.get(Terminals, { session })).open(
+										{ at: { machine: device, folder: dir as FolderPath }, size: { cols: 80, rows: 24 } },
+										c,
+									),
 								ctx,
 								{ principal: await owner(server, ctx) },
 							);

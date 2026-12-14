@@ -51,15 +51,19 @@ export const SignInMethod = oneOf("api_key", "oauth");
 /** How a model provider signs in (see `SignInMethod`). */
 export type SignInMethod = Static<typeof SignInMethod>;
 
+/** Version 2's sources: a stored credential or a key from the login shell. */
+const OwnSource = union([
+	obj({ kind: lit("stored") }),
+	obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
+]);
+
 /**
  * Where a model provider's credential comes from, as everyone let in on it sees it: `LoginSource`, and for a key from
  * a variable whether the server follows it now (`followed` false: its watch of the login shell failed, so changes there
- * are not picked up until the server starts again; the login keeps its last key).
+ * are not picked up until the shell environment plugin starts again, a reload or the server's start; the login keeps
+ * its last key), or the Pi's own Radius sign-in (`radius`).
  */
-export const LoginSourceInfo = union([
-	obj({ kind: lit("stored") }),
-	obj({ kind: lit("env"), variable: str(), followed: bool() }),
-]);
+export const LoginSourceInfo = union([OwnSource, obj({ kind: lit("radius") })]);
 
 /** Where a model provider's credential comes from, as everyone let in on it sees it (see `LoginSourceInfo`). */
 export type LoginSourceInfo = Static<typeof LoginSourceInfo>;
@@ -135,13 +139,16 @@ export const ModelProviderV1 = providersPlugin.interface("model-provider", {
 export type ProviderId = IdOf<typeof ModelProviderV1>;
 export const ProviderId = str<ProviderId>();
 
-/** A model provider kind's make input: the maker's finished sign-in (its attempt id), never a secret. */
-export const ModelProviderInput = obj({ attempt: AttemptId });
+/** A make through version 2: a person's finished sign-in, never a secret. */
+const PersonInput = obj({ attempt: AttemptId });
+
+/** A person's finished sign-in, or a link to the Pi's sign-in made only by the Radius plugin. */
+export const ModelProviderInput = obj({ attempt: opt(AttemptId), source: opt(lit("radius")) });
 
 /**
  * The kind of pi-ai's built-in provider `providerType`, `<plugin>.<id>`: a model provider people make by signing in.
  * Version 2 adds `source` (where its credential comes from, `LoginSourceInfo`), plain: everyone let in sees it, as
- * `info`.
+ * `info`. Version 3 adds the Radius source (also a make input); older pages reload.
  */
 function builtInModelProvider(providerType: string) {
 	return providersPlugin
@@ -152,9 +159,10 @@ function builtInModelProvider(providerType: string) {
 			make: { atLeast: editor, for: "people" },
 			// The interface's ticks only (target §7: a built-in kind adds none now).
 			ticks: {},
-			input: ModelProviderInput,
+			input: PersonInput,
 		})
-		.evolve((e) => e.addState("source", LoginSourceInfo));
+		.evolve((e) => e.addState("source", OwnSource))
+		.evolve((e) => e.state("source", LoginSourceInfo), { input: ModelProviderInput });
 }
 
 /** One kind per pi-ai built-in provider, in `BUILT_IN_PROVIDERS`' order (pinned to pi-ai by a test). */

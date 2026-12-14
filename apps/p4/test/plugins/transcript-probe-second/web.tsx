@@ -6,6 +6,6 @@ import { entryRenderer, toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { ProbeNote } from "../transcript-probe/contract.ts";
 
 export default defineFacet((_host, self) => {
-	toolCard(self, "probe_tool", { Result: () => <p data-second-result="">second</p>, hasResult: () => "after" });
+	toolCard(self, "probe_tool", { result: () => <p data-second-result="">second</p>, hasResult: () => "after" });
 	entryRenderer(self, ProbeNote, () => <p data-second-note="">second</p>);
 });

@@ -247,7 +247,17 @@ export const ToolTask = defineTask<ToolTaskInput, ToolTaskCheckpoint, ToolTaskRe
 				const message = `Tool ${call.name} is not available`;
 				runtime.report(new Error(`${message}: its parked call ${call.id} cannot run again`));
 				const ending = { status: "failed", message } as const;
-				return settleFromSlot(runtime, task.input, call, { tool }, ending, "tool_unavailable", message, context);
+				return settleFromSlot(
+					runtime,
+					task.input,
+					call,
+					{ tool },
+					ending,
+					"tool_unavailable",
+					message,
+					undefined,
+					context,
+				);
 			}
 			const intent = {
 				phase: "execute",
@@ -283,14 +293,15 @@ export const ToolTask = defineTask<ToolTaskInput, ToolTaskCheckpoint, ToolTaskRe
 				}, context);
 				return run(runtime, task.input, call, tool, args, { wake, checkpoint }, context);
 			}
+			// Not cut off too often (checked above), so the hooks and `subject` run.
+			const intended = intendedAt(task.input, tool, task.state.checkpoint);
 			// A woken run may have restarted external work that nothing will collect now.
 			if (wake !== undefined && tool !== undefined)
 				await cancel(runtime, task.input, call, tool, args, checkpoint, context);
 			const message = `Tool ${call.name} was interrupted and may have partially run`;
 			// `failed` records cancellation intent, so the call's owned conversations, left unsupervised, are aborted.
 			const ending = { status: "failed", message } as const;
-			// Not cut off too often (checked above), so the hooks run.
-			await settleFromSlot(runtime, task.input, call, { tool }, ending, "interrupted", message, context);
+			await settleFromSlot(runtime, task.input, call, { tool }, ending, "interrupted", message, intended, context);
 		},
 	},
 	abort: async (task, runtime, context) => {
@@ -309,6 +320,10 @@ export const ToolTask = defineTask<ToolTaskInput, ToolTaskCheckpoint, ToolTaskRe
 						? ["abandoned", `Tool ${call.name} was parked: its caller ended with a restart`]
 						: ["abandoned", `Tool ${call.name} was not started: its caller ended with a restart`];
 		const tool = await toolForLimits(runtime, task.input, call.name, context);
+		// The scheduler faults the task without a result when its last abort attempt is cut off. That attempt skips the
+		// hooks, which may be what cuts it off, and `subject` with them.
+		const hooks = (task.restarts ?? 0) < runtime.settings.restartLimit - 1 ? { tool } : undefined;
+		const intended = intendedAt(task.input, hooks?.tool, checkpoint);
 		// External work may be live while no code of the tool runs: parked, or woken and cut off before it parked again.
 		// The scheduler ends an abort handler cut off `restartLimit` times itself, so `cancel` cannot keep it from ending.
 		if (checkpoint.phase === "parked" || (checkpoint.phase === "execute" && checkpoint.wake !== undefined)) {
@@ -320,10 +335,7 @@ export const ToolTask = defineTask<ToolTaskInput, ToolTaskCheckpoint, ToolTaskRe
 				);
 			}
 		}
-		// The scheduler faults the task without a result when its last abort attempt is cut off. That attempt skips the
-		// hooks, which may be what cuts it off.
-		const hooks = (task.restarts ?? 0) < runtime.settings.restartLimit - 1 ? { tool } : undefined;
-		await settleFromSlot(runtime, task.input, call, hooks, { status: "aborted" }, code, message, context);
+		await settleFromSlot(runtime, task.input, call, hooks, { status: "aborted" }, code, message, intended, context);
 	},
 });
 
@@ -416,17 +428,43 @@ async function commitIntent(
  */
 async function endCutOff(
 	runtime: Runtime,
-	task: { readonly restarts?: number; readonly input: ToolTaskInput },
+	task: {
+		readonly restarts?: number;
+		readonly input: ToolTaskInput;
+		readonly state: { readonly checkpoint: ToolTaskCheckpoint };
+	},
 	call: ToolHookCall,
 	context: Context,
 ): Promise<void> {
 	const message = `Tool ${call.name} was interrupted ${cutOffCount(task)}; it is not run again`;
 	const ending = { status: "failed", message, reason: "restart_limit" } as const;
-	// Past the limit the hooks may be what keeps cutting the task off (`salvageable`).
+	// Past the limit the hooks may be what keeps cutting the task off (`salvageable`), and so may the tool's own code:
+	// no `subject` then either.
 	const hooks = salvageable(task, runtime)
 		? { tool: await toolForLimits(runtime, task.input, call.name, context) }
 		: undefined;
-	await settleFromSlot(runtime, task.input, call, hooks, ending, "restart_limit", message, context);
+	const intended = intendedAt(task.input, hooks?.tool, task.state.checkpoint);
+	await settleFromSlot(runtime, task.input, call, hooks, ending, "restart_limit", message, intended, context);
+}
+
+/** What a nested call settling from its checkpoint was to run (`intendedOf`); none before intent (`call`). */
+function intendedAt(
+	input: ToolTaskInput,
+	tool: ToolRegistration | undefined,
+	checkpoint: ToolTaskCheckpoint,
+): Intended | undefined {
+	return checkpoint.phase === "call" ? undefined : intendedOf(input, tool, checkpoint.arguments);
+}
+
+/**
+ * What a nested call's tool's `subject()` reads: the tool and a copy of the call's final arguments (its recorded
+ * intent), taken before the tool's code runs: a first run's `execute` gets the live object and may change it (a park
+ * stores this copy instead; a stored checkpoint, which the other paths read, is read-only). None for a model-issued
+ * call, without the tool, or for a tool without `subject` (whose arguments are never copied).
+ */
+function intendedOf(input: ToolTaskInput, tool: ToolRegistration | undefined, args: JsonObject): Intended | undefined {
+	if (input.kind !== "nested" || tool?.subject === undefined) return undefined;
+	return { tool, args: copyJson(args) as JsonObject };
 }
 
 /**
@@ -442,7 +480,8 @@ async function reject(
 	context: Context,
 ): Promise<void> {
 	const settled = await afterHarnessResult(runtime, input, call, tool, result, undefined, context);
-	await settle(runtime, input, call, COMPLETED, settled, context);
+	// Before intent: nothing ran, so no subject.
+	await settle(runtime, input, call, COMPLETED, settled, undefined, context);
 }
 
 /**
@@ -459,6 +498,7 @@ async function settleFromSlot(
 	ending: Ending,
 	code: string,
 	message: string,
+	intended: Intended | undefined,
 	context: Context,
 ): Promise<void> {
 	const live = await runtime.snapshot(LiveDoc, runtime.conversationId, context);
@@ -473,7 +513,7 @@ async function settleFromSlot(
 			: truncation === undefined
 				? result
 				: { ...result, diagnostics: [...(result.diagnostics ?? []), truncation] };
-	await settle(runtime, input, call, ending, settled, context);
+	await settle(runtime, input, call, ending, settled, intended, context);
 }
 
 /**
@@ -647,6 +687,7 @@ async function run(
 	resumed: Resumed,
 	context: Context,
 ): Promise<void> {
+	const intended = intendedOf(input, tool, args);
 	const attempt = await startAttempt(runtime, input, call, tool, resumed, context);
 	let returned: ToolExecutionResult | ToolPark;
 	let ending = COMPLETED;
@@ -675,7 +716,9 @@ async function run(
 	const pending = await attempt.end();
 	try {
 		if (isPark(returned)) {
-			const invalid = await park(runtime, input, call, tool, args, returned, attempt, context);
+			// The park stores the arguments the call runs with again once woken: the recorded intent, never what `execute`
+			// did to its object (the copy `subject()` reads, where there is one).
+			const invalid = await park(runtime, input, call, tool, intended?.args ?? args, returned, attempt, context);
 			if (invalid === undefined) {
 				for (const waiter of pending) waiter.resolve();
 				return;
@@ -685,7 +728,7 @@ async function run(
 		}
 		const settled = await finalResult(runtime, input, call, tool, returned, attempt.reported, context);
 		const structured = tool.structuredOutputSchema !== undefined;
-		await settle(runtime, input, call, ending, settled, context, { measured, structured });
+		await settle(runtime, input, call, ending, settled, intended, context, { measured, structured });
 	} catch (error) {
 		for (const waiter of pending) waiter.reject(error);
 		throw error;
@@ -1249,8 +1292,9 @@ function structuredOutputError(tool: ToolRegistration, result: ToolExecutionResu
  * Commit the tool's terminal state and mark its slot done. A model-issued call appends its result entry and ends with
  * the entry ID; a nested call writes its result to the caller's `NestedCallDoc`, records its usage, and ends with a
  * small receipt. Nested calls this call left running are aborted first, so they report into their slots before the
- * slots below the call leave `pi.live`. `control` applies only when the task completes. `executed`: the tool ran, how
- * long this attempt took and whether it declares `structuredOutputSchema`.
+ * slots below the call leave `pi.live`. `control` applies only when the task completes. `intended`: a nested call that
+ * reached intent, with the tool and final arguments its `subject()` reads. `executed`: the tool ran, how long this
+ * attempt took and whether it declares `structuredOutputSchema`.
  */
 async function settle(
 	runtime: Runtime,
@@ -1258,6 +1302,7 @@ async function settle(
 	call: ToolHookCall,
 	ending: Ending,
 	result: ToolExecutionResult,
+	intended: Intended | undefined,
 	context: Context,
 	executed?: { readonly measured: number | undefined; readonly structured: boolean },
 ): Promise<void> {
@@ -1270,6 +1315,12 @@ async function settle(
 	const madeNested = (await runtime.memo(MADE_NESTED_CALLS, context)) === true;
 	// Mark them all before waiting for any: one may run until a sibling is cancelled.
 	await Promise.all(nestedIds.map((id) => runtime.abortOwned(id, context)));
+	// Tool code: outside the commit, once per settling attempt (an abort winning before the commit, or a crash, settles
+	// again and calls it again; only the committed result counts).
+	const listed = intended === undefined ? NOT_LISTED : listedSubject(intended);
+	// A tool's bug, as a broken `structuredOutput` is: reported as its extension's, so its author hears of it.
+	if (intended !== undefined && listed.dropped !== undefined)
+		await reportToolError(runtime, intended.tool, new Error(listed.dropped.message), context);
 	await runtime.commit(async (tx, current) => {
 		const conversationId = runtime.conversationId;
 		// The call's whole span, parks, reruns, and downtime included (spec suspendable §4.2); a record from before
@@ -1279,7 +1330,7 @@ async function settle(
 		const found = findSlot(live, runtime.taskId);
 		let settled: ToolTaskResult;
 		if (input.kind === "nested") {
-			const nested = nestedResult(runtime.taskId, result, durationMs, executed?.structured === true);
+			const nested = nestedResult(runtime.taskId, result, durationMs, executed?.structured === true, listed);
 			if (nested.usage !== undefined) await recordUsage(tx, conversationId, "tools", call.name, nested.usage);
 			// The caller is never terminal before its owned nested calls, so its document is open; another task in it is a
 			// bug, not a race.
@@ -1320,25 +1371,69 @@ async function settle(
 	}, context);
 }
 
+/** A nested call's tool with `subject` and a copy of the call's final arguments, taken before the tool's code ran. */
+type Intended = { readonly tool: ToolRegistration; readonly args: JsonObject };
+
+/** What a nested call's result keeps of its tool's `subject()`: the subject, or why it was dropped. */
+type Listed = { readonly subject?: JsonObject; readonly dropped?: ToolDiagnostic };
+
+const NOT_LISTED: Listed = {};
+
+/**
+ * The longest compact JSON of a nested call's subject, in characters (spec §7.3): a caller listing its calls keeps every
+ * subject whole (code mode in its result entry) and their number is not bounded, so each stays small, with room for a
+ * long file path (1,024 is macOS's `PATH_MAX`) and its JSON quoting.
+ */
+const MAX_NESTED_SUBJECT_CHARS = 1024;
+
+/**
+ * `intended.tool`'s `subject()` of the call's final arguments, as strict JSON; a throw, a value that is not strict JSON,
+ * or one longer than `MAX_NESTED_SUBJECT_CHARS` is dropped whole (a cut would not be JSON), with a warning.
+ */
+function listedSubject({ tool, args }: Intended): Listed {
+	let subject: JsonObject;
+	try {
+		// `intendedOf` keeps only a tool that declares `subject`.
+		subject = copyJson(tool.subject!(args), { omitUndefinedProperties: true }) as JsonObject;
+	} catch (error) {
+		return { dropped: subjectDropped(`Tool ${tool.name}'s subject() failed: ${errorMessage(error)}`) };
+	}
+	const length = JSON.stringify(subject).length;
+	if (length <= MAX_NESTED_SUBJECT_CHARS) return { subject };
+	return {
+		dropped: subjectDropped(
+			`Tool ${tool.name}'s subject has ${length} characters of JSON, more than ${MAX_NESTED_SUBJECT_CHARS}: not kept`,
+		),
+	};
+}
+
+/** The warning a dropped subject leaves in the nested result. */
+function subjectDropped(message: string): ToolDiagnostic {
+	return { severity: "warn", code: "subject_dropped", message };
+}
+
 /**
  * A nested call's result, as stored and returned: strict JSON, without `output`, which only the model reads, and
- * without `control`, which only model-issued calls apply.
+ * without `control`, which only model-issued calls apply; with what `listed` kept of its tool's `subject()`.
  */
 function nestedResult(
 	taskId: TaskId,
 	result: ToolExecutionResult,
 	durationMs: number | undefined,
 	structured: boolean,
+	listed: Listed,
 ): NestedToolExecutionResult {
+	const diagnostics = result.diagnostics ?? [];
 	const nested = {
 		taskId,
 		structuredOutput: result.structuredOutput,
 		structured: structured ? true : undefined,
 		isError: result.isError ?? false,
 		details: result.details,
-		diagnostics: result.diagnostics ?? [],
+		diagnostics: listed.dropped === undefined ? diagnostics : [...diagnostics, listed.dropped],
 		usage: result.usage,
 		durationMs,
+		subject: listed.subject,
 	};
 	return copyJson(nested as unknown as JsonValue, {
 		omitUndefinedProperties: true,

@@ -1,5 +1,5 @@
 // The owner rule of the Radius plugin: the Pi's sign-in to Radius is the owner's (it bills the owner's organization and
-// opens the Pi to the owner's Radius account), so only an owner signs it in, picks its Radius account or signs it out,
+// opens the Pi to the owner's Radius account), so only an owner signs it in or out
 // and changes what uses it. A declaration policy the rungs can't express (an Admin need not be an owner), checked where it
 // applies.
 

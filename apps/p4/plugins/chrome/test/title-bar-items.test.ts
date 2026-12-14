@@ -33,6 +33,8 @@ describe("the title bar's items", { skip: BROWSER_SKIP }, () => {
 					const { browser } = page;
 					await page.open(`/?app=${TestOwnApp}`);
 					await browser.wait(shown("[data-title-bar] [data-own-bar] [data-switcher]"));
+					// The account draws once the person's hold answers, which may come after the switcher's.
+					await browser.wait(shown("[data-title-bar] [data-own-trailing] [data-account-menu]"));
 					assert.equal(await browser.evaluate(slotOf("[data-own-bar]")), "leading", "the item in its slot");
 					assert.equal(await browser.evaluate(slotOf("[data-own-trailing]")), "trailing", "the item in its slot");
 					assert.equal(await browser.evaluate(slotOf("[data-own-title]")), "title", "the title in its slot");

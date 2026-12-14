@@ -104,9 +104,11 @@ export class Arrivals {
 			watched.running.set(slot.callId, { args: slot.arguments, details: slot.details });
 			return;
 		}
+		// Durable clears a slot's progress, its details too, as it ends it: the details last seen running stand in.
+		const seen = watched.running.get(slot.callId);
 		watched.told.add(slot.callId);
 		watched.running.delete(slot.callId);
-		if (!slot.summary.isError) this.#end(slot.name, slot.arguments, slot.details, parent);
+		if (!slot.summary.isError) this.#end(slot.name, slot.arguments, slot.details ?? seen?.details, parent);
 	}
 
 	/** Result entry `entry`: its call ends, and a script's calls not told yet end by its list. */

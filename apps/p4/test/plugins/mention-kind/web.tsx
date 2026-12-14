@@ -6,6 +6,6 @@ import { thingMention } from "@earendil-works/p4/v1/web/mentions";
 import { CardKind, messages } from "./contract.ts";
 
 export default defineFacet((_host, self) => {
-	thingMention(self, CardKind, { title: messages.message("cards"), Icon: DescriptionIcon });
+	thingMention(self, CardKind, { title: messages.message("cards"), icon: DescriptionIcon });
 	self.contribute(Translations, messages.translations);
 });

@@ -132,6 +132,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: PARTS,
 	},
 	{
+		rule: "§2: a kind broken again after its part worked is reported again",
+		file: `${H}/agent-parts.ts`,
+		find: 'given.result = result;\n\t\t\tthis.#worked(kind, "part");',
+		replace: "given.result = result;",
+		tests: PARTS,
+	},
+	{
 		rule: "§2: a name has one owner: another source's extension waits",
 		file: `${H}/installs.ts`,
 		find: 'const owner =\n\t\t\tthis.#owners.get(entry.name) ?? (this.#own.has(entry.name) && entry.source !== "own" ? null : entry);',

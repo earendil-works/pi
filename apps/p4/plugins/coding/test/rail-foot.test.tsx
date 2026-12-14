@@ -2,16 +2,20 @@
 // app drawing the address (so ⚙ opens Settings in it, as the page's view host does): the person,
 // their account menu on a desktop (Escape closes it) and the account sheet on a phone (one entry, Back closes it); ⚙
 // for a reader present at Pi, opening Pi's Settings face in the app in one push, from an open sheet (the phone's drawer)
-// a replace of the sheet's entry, shown pressed while it shows and then moving nothing; none for a reader inert at Pi,
-// the person still there. The menu opening upward and the phone's real drawer: `rail-foot.test.ts`, in a browser.
+// a replace of the sheet's entry, pressed while open, closing on the next press; none for a reader inert at Pi,
+// the person still there; the things switch before ⚙, pressed while things show, named by what a press does, its press
+// the switch's one call and no history step, none in the compact foot (the collapsed sidebar's). The menu opening upward
+// and the phone's real drawer: `rail-foot.test.ts`, in a browser.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
-import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { DESKTOP, ids, PHONE, targetPath, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandInPlace } from "@earendil-works/p4/v1/testing/page";
-import { targetPath, useRoute, useSheet } from "@earendil-works/p4/v1/web";
+import { redirect, useRoute, useSheet } from "@earendil-works/p4/v1/web";
+import type { ChromeVariant } from "@earendil-works/p4/v1/web/chrome";
 import { waitFor } from "@testing-library/dom";
+import { useState } from "react";
 import { codingRoute, SETTINGS as SETTINGS_ROUTE } from "../app-route.ts";
 import { CodingApp, Project } from "../contract.ts";
 import { RailFoot } from "../rail-foot.tsx";
@@ -37,12 +41,30 @@ const SETTINGS_PIECE = codingRoute.format(SETTINGS_ROUTE);
 /** Pi's Settings face in the coding app: what ⚙ opens. */
 const SETTINGS = targetPath([pi], { kind: "workspace", workspace: pi }, APP, SETTINGS_PIECE);
 
-/** The foot as the rail places it: the place whose Settings face shows read off the address (`~settings`). */
-function Foot({ variant }: { readonly variant: "rail" | "drawer" }) {
+const START = targetPath([pi], { kind: "workspace", workspace: pi }, APP);
+
+/** The things switch's calls, in order. */
+let switched: boolean[] = [];
+
+/**
+ * As in the app, give the foot Close only when Global settings is open, and the things switch as the rail model's
+ * (its calls recorded in `switched`).
+ */
+function Foot({ variant = "default" }: { readonly variant?: ChromeVariant }) {
 	const route = useRoute();
-	const settingsOf: WorkspaceId | undefined =
-		route.kind === "target" && route.piece[0] === SETTINGS_PIECE[0] ? route.target.workspace : undefined;
-	return <RailFoot settingsOf={settingsOf} variant={variant} />;
+	const open = route.kind === "target" && route.target.workspace === pi && route.piece[0] === SETTINGS_PIECE[0];
+	const [showThings, setShowThings] = useState(false);
+	return (
+		<RailFoot
+			closeGlobal={open ? () => redirect(START) : undefined}
+			setShowThings={(on) => {
+				switched.push(on);
+				setShowThings(on);
+			}}
+			showThings={showThings}
+			variant={variant}
+		/>
+	);
 }
 
 /** The foot in a sheet, as the phone's drawer holds it: open at once. */
@@ -53,7 +75,7 @@ function Drawer() {
 			<button type="button" onClick={() => sheet.open("drawer")}>
 				Drawer
 			</button>
-			{sheet.isOpen("drawer") ? <Foot variant="drawer" /> : null}
+			{sheet.isOpen("drawer") ? <Foot /> : null}
 		</>
 	);
 }
@@ -66,7 +88,7 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
 			tree: tree(ticks),
 			// The coding app registered, so it draws the address: ⚙ opens Settings as the page's view host does in it.
 			builtIns: ["chrome", "coding", "preferences", "things"],
-			address: targetPath([pi], { kind: "workspace", workspace: pi }, APP),
+			address: START,
 			viewport,
 		},
 		context,
@@ -78,13 +100,21 @@ function gear(): HTMLElement | null {
 	return document.querySelector("[data-coding-rail-foot] [data-coding-pi-settings]");
 }
 
+/** The things switch, once drawn; its state as `data-coding-things-switch`. */
+function thingsSwitch(): HTMLElement | null {
+	return document.querySelector("[data-coding-rail-foot] [data-coding-things-switch]");
+}
+
 describe("the rail's foot", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
+	beforeEach(() => {
+		switched = [];
+	});
 
-	it("holds the person's account menu and Pi's ⚙, which opens Pi's Settings face in one push, pressed there (desktop)", async () => {
+	it("holds the account menu and toggles Global settings without leaving a second start entry (desktop)", async () => {
 		page = await opened(DESKTOP);
-		page.render(<Foot variant="rail" />);
+		page.render(<Foot />);
 		const account = await waitFor(() => {
 			const trigger = document.querySelector<HTMLElement>("[data-coding-rail-foot] [data-account-menu]");
 			assert.ok(trigger?.textContent?.endsWith("Anna") === true, "the person drawn");
@@ -100,7 +130,12 @@ describe("the rail's foot", () => {
 		assert.deepEqual(page.log.moves.slice(before), [{ kind: "push", to: SETTINGS }], "Pi's Settings in one push");
 		await waitFor(() => assert.equal(gear()?.dataset.codingPiSettings, "on"));
 		await page.user.click(gear()!);
-		assert.equal(page.log.moves.length, before + 1, "pressed, it moves nothing");
+		// Replacing with the address below returns to that entry, so Back won't repeat the start.
+		assert.deepEqual(page.log.moves.slice(before + 1), [
+			{ kind: "replace", to: START },
+			{ kind: "traverse", to: START },
+		]);
+		await waitFor(() => assert.equal(gear()?.getAttribute("aria-pressed"), "false"));
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -133,12 +168,53 @@ describe("the rail's foot", () => {
 
 	it("has no ⚙ for a reader inert at Pi, the person still there (desktop)", async () => {
 		page = await opened(DESKTOP, "inert");
-		page.render(<Foot variant="rail" />);
+		page.render(<Foot />);
 		await waitFor(() => {
 			const trigger = document.querySelector("[data-coding-rail-foot] [data-account-menu]");
 			assert.ok(trigger?.textContent?.endsWith("Anna") === true, "the person drawn");
 		});
 		assert.ok(gear() === null);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("toggles the things switch before ⚙, named by what a press does, with no history step (desktop)", async () => {
+		page = await opened(DESKTOP);
+		page.render(<Foot />);
+		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
+		const toggle = thingsSwitch()!;
+		assert.ok(toggle.nextElementSibling === gear(), "the switch right before ⚙");
+		assert.equal(toggle.dataset.codingThingsSwitch, "off");
+		assert.equal(toggle.getAttribute("aria-pressed"), "false");
+		assert.equal(toggle.getAttribute("aria-label"), "Show things");
+		const before = page.log.moves.length;
+		await page.user.click(toggle);
+		assert.deepEqual(switched, [true], "the switch's one call");
+		await waitFor(() => assert.equal(thingsSwitch()?.getAttribute("aria-pressed"), "true"));
+		assert.equal(thingsSwitch()?.dataset.codingThingsSwitch, "on");
+		assert.equal(thingsSwitch()?.getAttribute("aria-label"), "Hide things");
+		await page.user.click(thingsSwitch()!);
+		assert.deepEqual(switched, [true, false]);
+		await waitFor(() => assert.equal(thingsSwitch()?.getAttribute("aria-pressed"), "false"));
+		assert.deepEqual(page.log.moves.slice(before), [], "no history step");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("has the things switch in the drawer's foot too (phone)", async () => {
+		page = await opened(PHONE);
+		page.render(<Drawer />);
+		await page.user.click(await page.screen.findByText("Drawer"));
+		await waitFor(() => assert.ok(thingsSwitch() !== null, "the switch in the drawer's foot"));
+		await page.user.click(thingsSwitch()!);
+		assert.deepEqual(switched, [true]);
+		await waitFor(() => assert.equal(thingsSwitch()?.getAttribute("aria-pressed"), "true"));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("has no things switch in the compact foot, ⚙ still there (desktop)", async () => {
+		page = await opened(DESKTOP);
+		page.render(<Foot variant="compact" />);
+		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
+		assert.ok(thingsSwitch() === null);
 		assert.deepEqual(page.errors, []);
 	});
 });

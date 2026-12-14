@@ -4,28 +4,23 @@ import { Dropdown, Stack } from "@earendil-works/elanor-react";
 import { checkValue, Translations } from "@earendil-works/p4/v1";
 import { ErrorLine, useAction, useMessages, usePopup, useRegistry } from "@earendil-works/p4/v1/web";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
+import { useMemo } from "react";
 import { Language } from "./language-preference.ts";
 import { messages } from "./messages.ts";
+
+/** No catalog's languages. */
+const NO_LOCALES: readonly string[] = [];
 
 /** Offers the browser's choice and each available language in its own words. */
 export function LanguagePicker() {
 	const [language, set] = usePreference(Language);
 	const { t } = useMessages(messages);
-	const locales = useRegistry(Translations)?.locales ?? [];
+	const locales = useRegistry(Translations)?.locales ?? NO_LOCALES;
 	const action = useAction();
 	const popup = usePopup();
-	const items = [{ value: "", label: t("browserLanguage") }];
-	for (const value of locales) {
-		// Catalog contributions can offer tags beyond the preference contract's bound, or tags that have no display name.
-		if (checkValue(Language.schema, value) !== undefined) continue;
-		let label = value;
-		try {
-			label = new Intl.DisplayNames([value], { type: "language" }).of(value) ?? value;
-		} catch {
-			// In particular, DisplayNames.of rejects tags with extensions; the tag itself is a usable label.
-		}
-		items.push({ value, label });
-	}
+	// Each language in its own words: made once per set of languages, not at every render.
+	const offered = useMemo(() => offeredLanguages(locales), [locales]);
+	const items = [{ value: "", label: t("browserLanguage") }, ...offered];
 	let selected = language ?? "";
 	if (language !== null) {
 		try {
@@ -69,4 +64,21 @@ export function LanguagePicker() {
 			<ErrorLine text={action.error} />
 		</Stack>
 	);
+}
+
+/** The languages `locales` offer (the preference contract's), each named in its own words. */
+function offeredLanguages(locales: readonly string[]): { readonly value: string; readonly label: string }[] {
+	const items: { readonly value: string; readonly label: string }[] = [];
+	for (const value of locales) {
+		// Catalog contributions can offer tags beyond the preference contract's bound, or tags that have no display name.
+		if (checkValue(Language.schema, value) !== undefined) continue;
+		let label = value;
+		try {
+			label = new Intl.DisplayNames([value], { type: "language" }).of(value) ?? value;
+		} catch {
+			// In particular, DisplayNames.of rejects tags with extensions; the tag itself is a usable label.
+		}
+		items.push({ value, label });
+	}
+	return items;
 }

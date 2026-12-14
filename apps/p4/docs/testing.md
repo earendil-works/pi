@@ -98,7 +98,7 @@ the store itself.
 | `recorded`, `first`, `pages`, `assertPlans` | `test/things/plans.ts` | query plans |
 | `testModelProvider`, `TEST_MODEL_PROVIDER`, `callAnswer`, `callsAnswer` | `/v1/testing` | a faux model provider, its script's answers texts, a tool call or a round of them ([recipes.md](recipes.md)) |
 | `testHarness(server, { plugins, settings? }, ctx)`: `held`, `respond`, `harness`, `ask`, `results`, `sections`, `reload`, `restart`, `close` | `/v1/testing` | a part with an agent on a faux model (below, "The part with an agent"; `test/test-harness.test.ts`) |
-| `pageWorld({ plugins, as, viewport, colorScheme })`: `store`, `thing`, `person`, `group`, `workspace`, `role`, `hide`, `rename`, `recordFrames`, `holds`, `probe` | `/v1/testing` | a page test's world: a test server with the plugins under test and Team, a `Place`, its person by role (owner, guest, a rung); real data written as server code; what the page holds. One plugin under test is the page's root, a probe (the chrome and home are left out): `probe(name, params)` opens `/w/<w>?probe=<name>&w=<w>&…` (Team unless `params.w`), and the probe reads `probe`, `w` and its own params from the query to draw the component under test |
+| `pageWorld({ plugins, as, viewport, colorScheme })`: `store`, `thing`, `person`, `group`, `workspace`, `role`, `hide`, `rename`, `recordFrames`, `holds`, `probe` | `/v1/testing` | a page test's world: a test server with the plugins under test and Team, a `Place`, its person by role (owner, guest, a rung); real data written as server code; what the page holds. One plugin under test is the page's root, a probe (the chrome and home are left out): `probe(name, params)` opens `/w/<w>?probe=<name>&w=<w>&…` (Team unless `params.w`), and the probe reads `probe`, `w` and its own params from the query to draw the component under test. A probe page has no page decision, so it doesn't resolve an arrival address (`/at/…`): a move from it stays at the arrival address the open pushes, and a test that needs the canonical address after a move uses a chrome world (`paging(…, { chrome: true })`) |
 | `onEveryPage`, `LOOKS`, frame recorder and gate (`recordFrames`, `sentHolds`, `gateFrames`, ...), `recordAttribute`, `recordHistory`, `historyMoves`, `at(page, path)`, `pathTo`, `press`, `THINGS_PROBE` | `test/page-tools.ts` | the role-by-look matrix on the things probe; what the page sends; history calls; wait for an address; a click on what is drawn for good |
 | `paging(who, fn, { viewport, chrome, plugins })` | `test/test-app-page.ts` | a page on the test app's tree (`chrome: true`: the real chrome) |
 | `sessionsServer`, `asAgents(host, session, fn, ctx)`, `agentThingOf` | `test/sessions-server.ts` | the sessions plugin on a kind server (the sessions plugin's own tests: `plugins/sessions/test/sessions.ts`, on its module); what a session's agents do to their agent thing, through its contract |
@@ -126,6 +126,10 @@ plugin's contract.
    `plugins/sessions/test/web.test.ts`).
 3. **No deadlines.** A wait has no timeout of its own: on a loaded machine a correct wait takes many times as long.
    The case timeout (`--test-timeout=120000`) is the one hang guard, and a timed-out case prints the waits it began.
+   Their description starts at the timeout, before the case's teardown runs, so a teardown that fails then (the hooks
+   world's `closeChecked`, finding the page's errors) hides nothing; a browser wait is read on the page, and printed,
+   before the teardown leaves or closes it. A case names and ends only the waits its own body began, never those of a
+   case running beside it (`concurrency: true`).
    A timed rule (a debounce, an idle stop) paces its steps by what the code did; elapsed time is only a lower bound.
    - A client's `get` waits the host's default 60 s: across slow work (an apply, a runner reload, a worker's start
      under load) use `client.hold(…)` plus `until(ref.state, (s) => s.kind === "live", within(…))`
@@ -157,7 +161,8 @@ plugin's contract.
     - The runner applies it in the copy (`find` exactly once) and runs `tests` (type-checks them for `types: true`);
       one must fail and print `fails`, the rule's own assertion message (`"the workspace's Settings shows its
       General"`); a failure elsewhere counts as `ELSEWHERE`, not caught. A `fails` text the passing run prints is refused.
-    - Each case times out at two minutes, as in `npm test`: a mutant that hangs a wait prints its failure.
+    - Each case times out at two minutes, as in `npm test`: a mutant that hangs a wait prints the wait it stopped in;
+      its expression is the rule's `fails` (`'[data-action][data-pending=\\"true\\"]") !== null'`), not the case's title.
     - A rule's `find` stays in its file exactly once: a change that moves the code updates the rule in the same commit.
       `--check` checks every rule's `find` and runs nothing; `test/mutation-paths.test.ts` runs it over every runner.
 
@@ -259,7 +264,7 @@ view at an address. What is faked is the server side and the browser:
 | any other contract | a `StandIn` of the test's own, `{ serve: (host, calls) => host.serve(Contract, factory, { admit }) }`: Chord's own serve on the stand-in server's host, its members from `standInValue` and `standInRows` (a list: `rows.list(self, "list").value`, the rows' `StandInList` in `serve` too), its methods recording themselves (`calls.record(call)`, or `calls.answer(call, ctx)` to record and answer as `answers` says, `calls.respond(call, ctx)` to answer one recorded already); `RolePlaces` so: `test/page-stand-ins.test.tsx`, "serves a contract with a `StandIn` of the test's own" |
 | other plugins' components | `components: [componentOf(Token, Fake)]`; or a built-in's real page facet, `builtIns: ["things", "layout", …]`, built as a Pi builds it (most pages want `things`: `SheetFrame`, the rows, `PageView`) |
 | the calls the page makes | each recorded in `log.calls` as it is made, once: `MyMarks.set` and `MyPreferences.set` change the model; `SelectionList.more` loads the next page; a kind's stand-in answers its own methods (its `answer` passing one to `answers`); every other (`Workspace`'s, `DefaultApp.setApp`, …) is answered by `answers(call)`, refused where it answers `undefined` |
-| the browser | jsdom, a window per page stand-in; a recorded history (`RecordedWindow`) and `navigation`; media queries from `viewport` (`PHONE`, `DESKTOP`) and `colorScheme`; `localStorage` seeded by `storage`; no layout (`ResizeObserver` never calls back) |
+| the browser | jsdom, a window per page stand-in; a recorded history (`RecordedWindow`) and `navigation`; media queries from `viewport` (`PHONE`, `DESKTOP`) and `colorScheme`; `localStorage` seeded by `storage`; no layout (`ResizeObserver` never calls back, a range's rects are empty, an element has no animations, an input event no target ranges: what Elanor's composer and Base UI call); `AbortController` and `AbortSignal` stay Node's, and the DOM's `addEventListener` takes Node's signal (jsdom alone refuses it; a window's controller as the global would keep closed windows alive; a bridge per signal and window, ended when the window closes: `test/stand-in-window.test.tsx`); an asset imported by `?url` (a `.wasm`) is its `file:` URL, never fetched. A popup positioned by Floating UI reads its anchor as out of view (every rect is empty), so a list that takes keys only while its anchor shows (Elanor's composer suggestions: Escape, arrows, Enter and Tab) takes none: those keys are a browser case's |
 
 ```tsx
 // plugins/coding/test/rail-foot.test.tsx (excerpts)
@@ -268,42 +273,70 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
 			tree: tree(ticks), // Pi (the reader's ticks there) > p3
-			builtIns: ["chrome", "preferences", "things"],
-			address: targetPath([pi], { kind: "workspace", workspace: pi }, APP),
+			builtIns: ["chrome", "coding", "preferences", "things"],
+			address: targetPath([pi], { kind: "workspace", workspace: pi }, APP), // `/v1/testing`'s
 			viewport,
 		},
 		context,
 	);
 }
 		page = await opened(DESKTOP);
-		page.render(<Foot variant="rail" />);
+		page.render(<Foot />);
 		// …
 		await page.user.click(gear()!);
 		assert.deepEqual(page.log.moves.slice(before), [{ kind: "push", to: SETTINGS }], "Pi's Settings in one push");
 		await waitFor(() => assert.equal(gear()?.dataset.codingPiSettings, "on"));
 ```
 
-- **Driving it:** `render(node)` (under the page's host, its Markdown engines and its page holds), `screen`
-  (Testing Library's queries over the page), `user` (`user-event`), `behavior` (the setters: `setFacts`, `setMark`,
-  `setTicks` (a place's: a tick list, `"inert"` or `"none"`, denied; a thing's `[]`: not let in, out of the things list,
-  bare in the management listing), `rename`, `addChild`, `removeChild`, `setThings` (marks given with a thing are its
-  own; without them it keeps those it had), `setRows` (a row left out ages out; the rows kept keep their place in the
-  order, so a list's window keeps its end), `setPreference`, `setViewport`, `setLanguage`), `back()` and `forward()`
-  (the person's, synchronous), `history` (`index`, `url`, `urls()`); `host` and `server` are the two Chord hosts.
+- **Driving it:** `render(node)` (under the page's host, its Markdown engines and the code colors' Shiki, one Shiki as
+  the page's, and its page holds: a page test drawing a tool step's code or a transcript loads Shiki and its grammars in
+  jsdom), `screen` (Testing Library's queries over the page), `user` (`user-event`), `behavior` (the setters:
+  `setFacts`, `setMark`, `setTicks` (a place's: a tick list, `"inert"` or `"none"`, denied; a thing's `[]`: not let in,
+  out of the things list, bare in the management listing), `rename`, `addChild`, `removeChild`, `setThings` (marks given
+  with a thing are its own; without them it keeps those it had), `setRows` (a row left out ages out; the rows kept keep
+  their place in the order, so a list's window keeps its end), `setPreference`, `setViewport`, `setLanguage`), `back()`
+  and `forward()` (the person's, synchronous), `history` (`index`, `url`, `urls()`); `host` and `server` are the two
+  Chord hosts. Text goes into an editor (the composer's field) by `insertText(element, text)` (`/v1/testing/page`): one
+  `insertText` input carrying the whole text, as a browser's input method commits it (the browser driver's `type`), at
+  the caret a click put in the field (`await page.user.click(field)` first: unlike the driver's `type` it doesn't
+  click; with no caret in the field it throws, changing nothing);
+  `user.keyboard` types a key at a time, and an editor reads that differently (a list answering `@Le` makes a chip at
+  the next space). Keys stay `user.keyboard`'s, but a list that takes keys only while its anchor shows takes none here
+  (the Faked table, "the browser"): a case pressing Escape, arrows, Enter or Tab in the composer's suggestions keeps
+  that step in the browser, as do IME, the caret after a real pointer press and edits around chips.
 - **What to assert:** `log.moves` (the page's own moves, each `push`, `replace` or `traverse` with its address: the
   exact history steps; it starts with the page's start, a `replace` keying the first entry, so a test slices from a
   length it took; the person's `back()` and `forward()` are not the page's and are not in it), `log.calls` (contract,
-  params, method, arguments), `rendered(name)` (the renders of a component by its function's name since the last
+  params, method, arguments), `frames` (what the page sent its server, frame by frame, as its socket would carry it:
+  `sent()` and `holds()`, each hold with its id, contract and params, a release, call or follow with its id; from the
+  page's start, so a test slices from a length it took; and the gate: `gate(text)` holds back every frame from the
+  first naming `text` (`""` every one) until `release(count?)`, `held()` reads them, so an answer stays outstanding
+  for as long as the case needs: the browser's `recordFrames`, `sentHolds`, `gateFrames`, `heldFrames`,
+  `releaseFrames`; `test/stand-in-frames.test.tsx`; waves of one round trip stay a browser case's, `open-request-waves`),
+  `rendered(name)` (the renders of a component by its function's name since the last
   read, each its key: a `memo` row that didn't render isn't counted; a `memo` with a comparison counts under its key),
-  and `errors` empty at the end (the hosts', React's and every `console.error`, `reportError` among them).
+  and `errors` empty at the end (the hosts', React's and every `console.error`, `reportError` among them, and every
+  `reportWarning`: a member a component reads and never uses, page.md "Holds"; `close` throws on one written as the
+  page unmounts). A test that warns on purpose says why: `pageStandIns({ …, allowWarnings: "<why>" })`, its warnings
+  then in `warnings` alone.
 - **Closing:** `close` ends the recorded history first (nothing the close does moves it: a sheet released at the
   unmount, a traversal under way), unmounts the page and releases every reference it held (nothing lingers on a
   timer), closes both hosts and the window, and lets go of every media query listener; each step runs also when one
   before it threw, what failed thrown together. A start that fails closes what it opened and throws its own error. A
   case closes its page in `afterEach`.
 - **Waits:** Testing Library's `findBy…` and `waitFor`, with no deadline of their own (the register sets it): the
-  case timeout is the guard. Inside `waitFor` assert on values, never on an element: a failed assertion prints the
-  whole jsdom node, at every poll (`assert.ok(queryByText(…) === null)`, not `assert.equal(node, null)`).
+  case timeout is the guard, and a case that times out prints the waits it still waits for (one that answered or
+  failed is forgotten), as `within` does: each by its line in the test file and that line's source (a wrapped call's
+  next lines too; a helper's wait with its callers' lines: `at x.test.tsx:14: const shows = … \n from
+  x.test.tsx:231: await shows('[data-suggestion="X now"]');`), user-event's calls among them (they run through the same
+  wrapper), so a mutation's `fails` names the wait's expression (`test/timed-out.test.ts`; such a wait runs on until
+  the file ends, as `--test-force-exit` ends it). First among them what the case's page reported so far (`errors`,
+  each in one line: once the case failed, its teardown's check of them is not reported), for the page the case started
+  or rendered on (one opened in a `beforeEach` too). A case gives its page to its teardown as soon as it has it, before
+  rendering or waiting, so a first render that throws still closes the page and its error shows in `errors`. Inside
+  `waitFor` as everywhere, assert on text, counts and `=== null`, never with an element as an operand ("Footguns", "An
+  element in a comparing assertion"): `waitFor` polls, so a check that fails once before it passes runs that failure
+  too.
 - **The identity rule's shape** (page.md, "Identity"): render the component, bump it with nothing changed, the
   hook's answer is the same object (`Object.is`); change the source (`behavior.setFacts`, `setTicks`), the answer is a
   new one. The base runs every exported hook's fixture this way on stand-ins: `test/hook-identity-stand-ins.test.tsx`.
@@ -324,7 +357,9 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   visible and on top), `type(selector, text)` (inserts text, no key events), `settled`, `evaluate`, `back`/`history()`;
   it keeps `console`, `errors`. `back` returns before the navigation lands: wait with `at`. A `wait` expression
   that throws counts as "not yet". `wait` takes the expression's value as it is: a promise is truthy, so a check that
-  awaits reads `evaluate` once its state is reached, or polls it with `eventually`.
+  awaits reads `evaluate` once its state is reached, or polls it with `eventually`. Assert on the plain values
+  `evaluate` returns (text, counts, `=== null` computed in the page; "Footguns", "An element in a comparing
+  assertion").
 - **The service worker is on** in every page test, as in production (`src/web/public/sw.js`, page.md "Installable and
   offline"): each page's browser context and origin are its own, so no test meets another's worker. It keeps the page
   and its code, never data; a page opened again while its server is down starts from it (`page.open` succeeds, the
@@ -347,7 +382,10 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   test that reads it checks for text only it wrote (a look's own, `plugins/transcript/test/transcript-view.test.ts`
   "Copy on an answer").
 - **Every look:** `PHONE`, `DESKTOP`, light and dark; each case ends with `page.browser.errors` and
-  `page.server.errors` empty. A test server's `errors` holds its failures only: an apply's note that it still waits
+  `page.server.errors` empty. `browser.errors` holds every `reportWarning` line too (`browser.warnings` alone, after
+  `openPage({ …, allowWarnings: "<why>" })` or `browser.allowWarnings(why)`); `browser.leave()` takes the page to
+  `about:blank`, so what its mounted components read and never used is reported before the last look (`paging` and
+  the hooks world's `closeChecked` do it). A test server's `errors` holds its failures only: an apply's note that it still waits
   (every minute it goes on, as under load) is no failure and goes to `waiting`. `onEveryPage` runs a component on its probe without the chrome;
   an app loops over `LOOKS` (`test/page-tools.ts`) with `openPage`.
 - **Visibility, not existence.** `querySelector(...) !== null` passes on a page rendered hidden or blank, and
@@ -372,8 +410,8 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   releases, calls, follows; a `follow` after its hold is one more wave). `gateFrames`/`releaseFrames` keep a hold loading as long as the case needs.
   `recordAttribute` catches every value an attribute takes, also before paint.
 - **The first wave:** bring the page to the step before the open (a workspace's `/settings`, its kind's row
-  `[data-things-kind-group="<kind>"]`, the thing's row `[data-things-kind-item="<id>"]`), `gateFrames(page, "")` to hold
-  back every frame, click the open (the row sheet's `[data-things-thing-sheet] [data-things-row-open]`), then
+  `[data-things-kind-group="<kind>"]`, the thing's ⋯ `[data-things-row-more="<id>"]`), `gateFrames(page, "")` to hold
+  back every frame, click the open (the row sheet's `[data-things-thing-sheet] [data-things-row-view]`), then
   `eventually(() => heldFrames(page), …)` until it holds every hold of the open, sent before any answer (`gatedFrames`
   returns too early); release; assert `sentFrames` has no `follow` for those hold ids. The counts per open:
   `test/open-request-waves.test.ts`.
@@ -384,14 +422,16 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   its address.
 - **Switching sessions in one document:** a second `page.open` reloads and can't catch state kept across a switch.
   Go with `history.pushState({ p4entry: crypto.randomUUID() }, "", path)` in `evaluate`
-  (`plugins/transcript/test/session-view.test.ts`), or `test/plugins/page-opener` (`openTarget`); entries at
+  (`plugins/transcript/test/session-view.test.ts`), or `test/plugins/page-opener` (`useLinks().open`); entries at
   chosen times come from `test/plugins/transcript-answer`. Test A → B → A: going to a session the page doesn't hold
-  remounts anyway, so a missing key shows only on the way back to a still-held one (there: "returning to a session the
-  page holds marks its newest answer shown read").
+  remounts anyway, so state carried from one session to the next (a component of your own not keyed by its target)
+  shows only on the way back to a still-held one (there: "returning to a session the page holds marks its newest answer
+  shown read").
 - **A link under a framing host's link base:** pass `test/plugins/framing-host` in `plugins`: it gives `LinkBase` a
   fixed base (`LINK_BASE`, its `link-base.ts`), so a link site's `href` is checked without a framing host;
   `changeBase(base)` is a page expression giving another base (`null`: none), and `hrefIs` (its `href-is.ts`) waits for
-  the expected `href` only: the first render draws without the base, so an earlier `href` is never final.
+  the expected `href`: a link drawn before the page has the link base's registry, or before `changeBase`, shows an
+  earlier one.
   A link site's click needs no case of its own: the base's one listener follows it, and its rules (the modifier keys
   among them) are pinned once, in `test/follow-links.test.ts`; a site's case clicks the link and waits for the address
   (`at`). The real new-tab clicks are the switcher's and the apps sheet's (`plugins/chrome/test/`,
@@ -425,6 +465,36 @@ const ref = await ctx.get(NotesKind.contract, params, { readyTimeout: 500 });
 // right: the host's default wait; the case timeout is the guard
 const ref = await ctx.get(NotesKind.contract, params);
 ```
+
+**An element in a comparing assertion** takes the machine's memory instead of failing. A failing `assert.equal` or
+`deepEqual` (`node:assert/strict`'s `strictEqual`, `deepStrictEqual`), or `partialDeepStrictEqual`, diffs its operands
+even when given a message: Node inspects both to depth 1000 (no `util.inspect.custom`), then runs a diff that holds,
+against `null`, about 8 × lines² bytes outside the JS heap, synchronously. A rendered element reaches the whole page
+through its React fiber (`__reactFiber$…`): about 400,000 lines, gigabytes a second, past the case timeout and
+`--max-old-space-size`. Any operand whose inspection reaches a large graph does the same (a page stand-in, a host).
+The `not` forms don't diff, but without a message they print the inspected operand (seconds, up to a GB): keep
+elements out of them too. Compare text, counts, or `===` in `assert.ok`.
+
+```tsx
+// wrong: fine while it passes; the day it fails it never returns
+assert.equal(page.screen.queryByText("Signing in…"), null, "no claim to sign in");
+assert.equal(document.querySelector("[data-piece-app]"), drawn);
+await waitFor(() => assert.equal(page.screen.queryByText("note 1"), null));
+// right
+assert.ok(page.screen.queryByText("Signing in…") === null, "no claim to sign in");
+assert.ok(drawn !== null && document.querySelector("[data-piece-app]") === drawn, "the same app, mounted");
+await waitFor(() => assert.ok(page.screen.queryByText("note 1") === null, "note 1 gone"));
+assert.equal(document.querySelector("[data-row]")?.textContent, "note 1");
+```
+
+`test/assert-operands.test.ts` refuses, in every test file, such an assertion whose operand is a query (`getBy…`,
+`queryBy…`, `findBy…` and their `All` forms, `querySelector…`, `closest`, `getElementById`, `getElementsBy…`), an
+element property (`activeElement`, `parentElement`, …), an item of a list of elements (`[i]`, `.at`, `.item`, `.find`,
+…), a name bound to one in its scope (destructured and loop variables, assignments, a function of the file returning
+one), or an array, object, `Array.from` copy, condition or fallback (`?:`, `??`, `||`) holding one; a value read off an
+element (`.textContent`, `.length`, `.getAttribute(…)`) passes. It reads syntax, not types, so it misses an element from
+a helper in another file, a method, a parameter, a property (`page.row`, `ref.current`, `event.target`,
+`document.body`), or a callback's result (`const row = await waitFor(() => …)`): the rule is yours to keep.
 
 **A click without real input** "works" on a hidden or covered button.
 

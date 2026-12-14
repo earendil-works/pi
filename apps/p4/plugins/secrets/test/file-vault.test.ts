@@ -1,4 +1,6 @@
-// The file vault's key file: private provisioning, exact lookup and refusal of unsafe filesystem entries.
+// The file vault's key file: private provisioning, exact lookup and refusal of unsafe filesystem entries, by POSIX's
+// rules (an owner and modes) and by Windows' (no modes; real entries only), the latter on every system, Windows
+// stood in for by `process.platform`.
 
 import assert from "node:assert/strict";
 import { timingSafeEqual } from "node:crypto";
@@ -9,12 +11,15 @@ import { describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, PluginError } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { gateKeyRead, fileVaultKeyPath as helperKeyPath } from "../../../test/vault-key.ts";
-import { FileVaults, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
+import { FileVaults, fileVaultBackend, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
 import { messages } from "../messages.ts";
 import { secretsPlugin } from "../plugin.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
 
 const VAULT = ids.thing("test-vault");
+
+// The system the tests run on, before a case stands in Windows for it.
+const ON_WINDOWS = process.platform === "win32";
 
 async function setup(t: TestContext) {
 	// Give each test an isolated filesystem root and remove every key artifact when it finishes.
@@ -43,7 +48,7 @@ async function refused(promise: Promise<unknown>, code: keyof typeof ERROR_MESSA
 	});
 }
 
-describe("the file vault key store", () => {
+describe("the file vault key store", { skip: ON_WINDOWS }, () => {
 	it("lays its key where the shared test helper (`test/vault-key.ts`) looks for it, and the helper gates its read", async (t) => {
 		const { dataDir, path, custodian } = await setup(t);
 		assert.equal(helperKeyPath(dataDir, VAULT), path);
@@ -157,5 +162,86 @@ describe("the file vault key store", () => {
 			assert.ok(!JSON.stringify({ message: error.message, details: error.details }).includes(unavailable));
 			return true;
 		});
+	});
+});
+
+describe("the file vault by Windows' rules", () => {
+	async function windowsSetup(t: TestContext) {
+		const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+		Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+		t.after(() => Object.defineProperty(process, "platform", platform));
+		const s = await setup(t);
+		const fingerprint = await provisionFileVaultKey(s.dataDir, VAULT);
+		return { ...s, fingerprint };
+	}
+
+	it("provisions a key the backend loads, and keeps it on a retry", async (t) => {
+		const { dataDir, path, fingerprint } = await windowsSetup(t);
+		assert.equal((await lstat(path)).size, 5 + SECRET_KEY_BYTES);
+		const backend = fileVaultBackend(() => dataDir);
+		const key = await backend.loadKey(VAULT, fingerprint, context);
+		try {
+			assert.equal(key.length, SECRET_KEY_BYTES);
+			assert.equal(await backend.provisionKey(VAULT, context), fingerprint);
+		} finally {
+			key.fill(0);
+		}
+		await refused(backend.loadKey(VAULT, "0".repeat(64), context), "key-missing");
+	});
+
+	it("leaves modes to the profile's access list: a key file others could read on POSIX still loads", async (t) => {
+		const { path, custodian, fingerprint } = await windowsSetup(t);
+		await chmod(path, 0o644);
+		await chmod(dirname(path), 0o755);
+		(await custodian.loadKey(VAULT, fingerprint, context)).fill(0);
+	});
+
+	it("refuses a missing, linked, resized or rewritten key file, and a linked directory", async (t) => {
+		const { path, custodian, fingerprint } = await windowsSetup(t);
+		const directory = dirname(path);
+		const saved = `${path}.saved`;
+		await rename(path, saved);
+		await refused(custodian.loadKey(VAULT, fingerprint, context), "key-missing");
+		// Creating a file link needs a privilege on Windows; a directory link (a junction) does not.
+		if (!ON_WINDOWS) {
+			await symlink(saved, path);
+			await refused(custodian.loadKey(VAULT, fingerprint, context), "access-denied");
+			await unlink(path);
+		}
+		const bytes = await readFile(saved);
+		try {
+			await writeFile(path, bytes.subarray(0, bytes.length - 1), { flag: "wx" });
+			await refused(custodian.loadKey(VAULT, fingerprint, context), "access-denied");
+			bytes[0] = (bytes[0]! + 1) & 255;
+			await writeFile(path, bytes);
+			await refused(custodian.loadKey(VAULT, fingerprint, context), "access-denied");
+		} finally {
+			bytes.fill(0);
+		}
+		await unlink(path);
+		await rename(saved, path);
+
+		const savedDirectory = `${directory}.saved`;
+		await rename(directory, savedDirectory);
+		await symlink(savedDirectory, directory, "junction");
+		await refused(custodian.loadKey(VAULT, fingerprint, context), "access-denied");
+		await unlink(directory);
+		await rename(savedDirectory, directory);
+		(await custodian.loadKey(VAULT, fingerprint, context)).fill(0);
+	});
+
+	it("refuses a key file swapped for another between its check and its open", async (t) => {
+		const { path, custodian, fingerprint } = await windowsSetup(t);
+		const copy = `${path}.copy`;
+		const bytes = await readFile(path);
+		try {
+			await writeFile(copy, bytes, { flag: "wx" });
+		} finally {
+			bytes.fill(0);
+		}
+		// The same bytes in another file: only the file's identity tells the swap.
+		gateKeyRead(t, () => rename(copy, path));
+		await refused(custodian.loadKey(VAULT, fingerprint, context), "access-denied");
+		(await custodian.loadKey(VAULT, fingerprint, context)).fill(0);
 	});
 });

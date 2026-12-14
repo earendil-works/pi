@@ -24,7 +24,7 @@ const call = (over: Partial<ArrivedCall>): ArrivedCall => ({
 	name: OPEN_TOOL,
 	session: "s1" as SessionId,
 	args: { thing: PLAN },
-	details: { thing: PLAN, workspace: "w1", to: { person: ANNA, name: "Anna" } },
+	details: { thing: PLAN, to: { person: ANNA, name: "Anna" } },
 	turn: undefined,
 	...over,
 });

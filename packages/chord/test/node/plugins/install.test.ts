@@ -7,7 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdir, readdir, readFile, realpath, symlink, utimes } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withCancel } from "../../../src/context/index.ts";
 import { buildFacet, discoverPlugins, installDependencies, installPlugin } from "../../../src/node/plugins/index.ts";
 import { rejection } from "../../support.ts";
@@ -77,6 +77,29 @@ describe("installDependencies", () => {
 		const running = installDependencies(plugin, aborted, { npmCommand: await fakeNpm(tools, 0, 5_000) });
 		setTimeout(() => cancel(new Error("stop")), 50);
 		expect(await rejection(running)).toMatchObject({ name: "AbortError" });
+	});
+
+	// https://github.com/earendil-works/pi/issues/8417: ssh asks for a passphrase on the terminal despite
+	// GIT_TERMINAL_PROMPT.
+	it("runs its commands without git or ssh prompts: ssh in batch mode, unless GIT_SSH_COMMAND names the user's ssh", async () => {
+		const tools = await tempRoot();
+		const root = await tempRoot();
+		await writePlugin(root, "deps", { "worker.ts": "" });
+		const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
+		const record = join(tools, "env.json");
+		const script = `require("node:fs").writeFileSync(${JSON.stringify(record)}, JSON.stringify({ prompt: process.env.GIT_TERMINAL_PROMPT, ssh: process.env.GIT_SSH_COMMAND }))`;
+		const npmCommand = [process.execPath, "-e", script, "--"];
+		const seen = async (ssh: string | undefined) => {
+			vi.stubEnv("GIT_SSH_COMMAND", ssh);
+			try {
+				await installDependencies(plugins[0]!, context, { npmCommand });
+			} finally {
+				vi.unstubAllEnvs();
+			}
+			return JSON.parse(await readFile(record, "utf8"));
+		};
+		expect(await seen(undefined)).toEqual({ prompt: "0", ssh: "ssh -o BatchMode=yes" });
+		expect(await seen("ssh -i key")).toEqual({ prompt: "0", ssh: "ssh -i key" });
 	});
 });
 

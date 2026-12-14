@@ -4,15 +4,18 @@
 
 ### Added
 
+- `ToolRegistration.subject(args)`: a tool says what a call of it acts on, for a caller that lists its nested calls: a small object from the call's recorded final arguments, kept whole where the arguments are cut for display. A nested call that reached intent carries it as `NestedToolExecutionResult.subject`, whatever its ending; code mode keeps it in each row of `details.calls` (`CodemodeNestedCall.subject`). `write` and `edit` declare `{ path }`, so a script's writes keep their files after the run. `subject()` is pure and called once per settling attempt; only the committed result keeps a value. At most 1,024 characters of compact JSON: a longer subject, one that is not strict JSON, or a throw is dropped whole with a `subject_dropped` warning in the nested result and a report through `onReport`. Results stored before have none
 - Code mode parks while its script waits on nothing but parked nested calls (a call a gate holds for a person's answer, a call that sleeps on a signal; by the call's `pi.live` slot, `sleeping` or `waiting`): the VM stops, no outcome is written, and the call waits on those calls' tasks (policy `any`), so `wake()` is inactive and the process may exit. A wake replays the script from its journal and reattaches its calls by key; calls that ended while no VM ran are delivered first, in the order they ended (`endedAt`, then call ID). A script with `timeout_ms` parks beside a `pi.codemode.deadline` task, installed by `createCodemodeExtension()`, which ends it at its original deadline and is disarmed when the call decides its outcome; with only the code mode tool installed, a timed script does not park ([#12026](https://github.com/earendil-works/pi/issues/12026))
 
 ### Changed
 
+- The `powershell` tool runs commands with `POWERSHELL_TELEMETRY_OPTOUT=1` unless `prepare` set it: PowerShell 7 (`pwsh`) skips its startup telemetry, which saves ~25 ms of the ~330 ms each `pwsh` command takes to start
 - A code mode script whose deadline passed while it did not run ends with "Script timed out: its deadline passed while it was not running." (was "... while it was interrupted."), followed by the calls it made, as a failed script lists them, and its `details` list them too (they were empty)
 
 ### Fixed
 
 - Fixed the `read`, `edit` and `write` tools dropping a leading `@` from paths, so `@types/global.d.ts` resolved to `types/global.d.ts` ([#12758](https://github.com/earendil-works/pi/issues/12758))
+- Fixed the `read`, `edit` and `write` tools turning Unicode spaces in a path into plain ones, so a file whose name holds one could not be read or written: `会議　メモ.md` (U+3000) became `会議 メモ.md`. Paths are taken as written; `write` never rewrites the name, and `read` and `edit` try the path as written first, then its macOS variants (U+202F before AM/PM, NFD, a curly apostrophe), then the path with plain spaces and its variants, varying only the spelling given (a `file://` URL's decoded path), never the working folder. An entry named as written (also a folder or a dangling link) always wins; on a match by another spelling the messages and `edit`'s patch name it. `edit` now also finds those variants
 
 ## [1.10.0] - 2026-12-11
 

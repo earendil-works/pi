@@ -74,5 +74,29 @@ export const messages = backupPlugin.messages({
 		notNewPi: "This Pi is not new: a restore would replace what is in it.",
 		noBackupThere: (device: string) => `There is no backup of ${device} here.`,
 		restoring: "A restore is already under way.",
+		uploadFailed: "The upload failed.",
+		stoppedDiverged: "Another Pi continued this session first: the backup's history isn't this session's.",
+		stoppedBehind: "This session lost changes its backup already holds.",
+		stoppedRefused: "The backup target refused an upload.",
+		invalidTarget: "The backup target can't be used until you change it.",
+		catchUpFailed: "This session couldn't be backed up for 7 days. Opening it tries again.",
+		notSupervised:
+			"Nothing would start this Pi again after the restore: it runs in the foreground (p4 server). Start it with p4 start, then restore.",
 	},
 });
+
+/** The message of a stop for `reason`, when the target gave none of its own. */
+export function stoppedMessage(reason: "diverged" | "behind" | "refused" | "invalid_target" | "catch_up_failed") {
+	switch (reason) {
+		case "diverged":
+			return messages.message("stoppedDiverged");
+		case "behind":
+			return messages.message("stoppedBehind");
+		case "refused":
+			return messages.message("stoppedRefused");
+		case "invalid_target":
+			return messages.message("invalidTarget");
+		case "catch_up_failed":
+			return messages.message("catchUpFailed");
+	}
+}

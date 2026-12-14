@@ -3255,6 +3255,12 @@ builds it.
        The Invite link row waits, disabled, until the group's role at that place is known.
      - **Nothing stored changes:** the rename writes the groups table's `name`; the contracts move (`Group` 4,
        `Workspace` 3, the things store's 10).
+     - **A thing's name too** (ERNDL-1744): a thing's name is read live as a group's, never admitted
+       (`ThingAdmission` is `{ caller }`; the object's `name` derives from what its admission reads already: the
+       caller's answer in `Gives`, which a rename patches, and the server's thing row). With the name in the admitted
+       value a rename changed every holder's admission, so Chord rebuilt the object: its factory ran again, its calls
+       not committed were refused `unavailable`, and its holders were re-bound, every row of their lists a new object.
+       A rename now re-admits nobody.
 
 ## Every group has a home (ERNDL-1723, 2026-12-11)
 
@@ -3309,13 +3315,16 @@ builds it.
        in the lab by opening the lab. Rejected: a public "path's app" helper for it (one more name for one menu item),
        a walk of its own in the rail (the base's rule twice). "Open in Coding" on a row whose tap leaves the coding app
        stays.
-     - **No reads at render** (Mario: a broken page must not bombard the server): nothing below the page bounds the
-       holds it makes (references in use are never capped; the server admits every hold), so a link that read per row
-       would be a server object per row. A list's links come from the rows its caller holds (`useAppLinks`, once per
-       list, reading nothing); a target known by id alone opens at the click (`useOpenAppLink`, one `Locate`; the page
-       host's pending open joins a repeat of the same target, for `openTarget` too). Rejected: a hook per target holding
+     - **No reads at render** (superseded by 265: links are arrival addresses by the target's ids, resolved on
+       arrival; `useAppLinks`, `useOpenAppLink` and the page host's pending open are gone. Mario: a broken page must
+       not bombard the server): nothing below the page bounds the holds it makes (references in use are never
+       capped; the server admits every hold), so a link that read per row would be a server object per row. A list's
+       links come from the rows its caller holds (`useAppLinks`, once per list, reading nothing); a target known by
+       id alone opens at the click (`useOpenAppLink`, one `Locate`; the page host's pending open joins a repeat of the
+       same target, for `openTarget` too). Rejected: a hook per target holding
        its `Locate` (one per rendered row), a link filled on hover (no case needs it yet).
-     - **Names** (Mario): `appOfLink`, `AppLinkTo`, `useAppLinks`, `useOpenAppLink`; "app link" in names.md.
+     - **Names** (superseded by 265 but for `appOfLink`, which stays the arrival's rule; Mario): `appOfLink`,
+       `AppLinkTo`, `useAppLinks`, `useOpenAppLink`; "app link" in names.md.
 
 ## Deleting a thing: the running calls (ERNDL-1251, 2026-12-13)
 
@@ -3362,3 +3371,114 @@ builds it.
        workspace that went since. Rejected: holding a workspace's cleanup for the pending makes of things that lived
        there (their retries and restarts too): machinery for a case no kind needs. `making` likewise prepares only rows
        keyed by its thing: a refused make clears by the thing's id, never a workspace-only row.
+
+## Kinds declare no view ids; one rule for registration fields (ERNDL-1404, ERNDL-1744, 2026-12-13)
+
+264. DECIDED (Mario, 2026-12-02, "yes", on [ERNDL-1404 Kinds declare no view ids; the page's registration is the one
+     list](https://linear.app/earendil/issue/ERNDL-1404); folded into [ERNDL-1744 The page API at its seam with
+     React](https://linear.app/earendil/issue/ERNDL-1744)): **a kind's page registration is the one list of its views.**
+     - `defineThing` and `defineWorkspace` take no `views`; nothing on the server read them, and the declared list
+       existed only to type `ThingPart`'s `part`, whose one caller passed `"Settings"`. `thingPage`'s and
+       `workspacePage`'s `views` are the list, the first the default. `ThingPart`'s `part` is `"Settings"`, `"Status"`
+       or any view id: a typo renders an empty part, as a wrong id did at runtime. Rejected: keeping the declaration
+       for the type (the ids twice, a load check that only compared the two lists).
+     - **One rule for registration fields** (Mario, 2026-12-13): ids are `id`, components `component`, icons `icon`,
+       and a part's `read` sits beside its component: `settings: { component, read? }`, `status: { component, read? }`,
+       `make: { component }`, `appView`'s Settings piece `settingsPiece` (its `settings` would clash with the part's
+       name). The registries keep the same names. Tokens keep their JSX names (`<Settings target />`). Rejected:
+       separate `settingsRead`, `statusRead` fields beside capitalised components (two places to keep in step).
+
+## Links by a target's ids: the arrival address (ERNDL-1744, 2026-12-13)
+
+265. DECIDED (Mario approving the page API's design, 2026-12-13, on [ERNDL-1744 The page API at its seam with
+     React](https://linear.app/earendil/issue/ERNDL-1744)): **a link names its target by its ids alone; the page resolves
+     it on arrival.** Supersedes 262's "No reads at render" and "Names" bullets; 262's rule (`appOfLink`) stays, applied
+     on arrival.
+     - **The problem:** a target's address needs its whole path from Pi, which a caller knowing only the target's ids
+       doesn't have. So a target known by id alone was a button, not a link (`useOpenAppLink`, a `Locate` at the
+       click): no Copy link, no new tab, no middle click. A list's links needed the caller to assemble the path and the
+       place's Opens with (`useAppLinks`, `AppLinkTo`), which a caller without it guessed (the hub recipe passed
+       `opensWith: null`, so its links never opened the place's own app). Four openers did one job (`openTarget`,
+       `useOpenWorkspace`, `useOpenAppLink`, `navigate(targetPath(…))`).
+     - **Options weighed:** a hook per rendered target holding its `Locate` (one server object per row, unbounded: the
+       reason 262 had no reads at render); links filled on hover or focus (a `Locate` per hovered row, and no address
+       for a copy before it); an address naming the target by its ids alone, resolved by the page that opens it.
+     - **Taken: the arrival address**,
+       `/at/w/<ws>[/t/<thing> | /p/<person> | /g/<group>][/settings][/-/<piece>][?from=<app> | ?app=<app> | ?view=<view>]`.
+       `useLinks()` answers `href(target, to?)` (the arrival address under the link base, made in the app drawing the
+       page, reading nothing: fifty rows are fifty strings), `open` (through the nearest view host; the page's moves
+       straight to the full address where the target's workspace is on the path the page shows, no read, else to the
+       arrival address) and `replace` (`open` in place of the current entry, for an app correcting an arriving
+       address into its own form; under a provider, the provider's `open`), each with a `Destination`: a piece (pins
+       the drawing app; dropped with none), Settings (the drawing app's declared Settings piece, else the generic face),
+       an app or a view outright, or the target's defaults. The page holds the target's `Locate` by its ids, resolves
+       the route by 262's rule (`arrivalOf`), decides it as any address and replaces the arrival address in place
+       with the full one; the full address holds the same `Locate`, so one lease spans the replace. Denied: "Not
+       available" at the arrival address, a history entry Back leaves, as a pasted link. `/w/…/settings` is the
+       generic face, never re-picked into an app (else a chosen generic fallback would bounce into another app); a
+       Settings piece is reached by an arrival naming the app it came `from`. Gone: `openTarget` (as an author API),
+       `useOpenWorkspace`, `useAppLinks`, `useOpenAppLink`, `AppLinkTo`, `targetPath` for authors, the page host's
+       pending open.
+     - **The cost:** a click on a link to a target off the shown path is a push and then a replace (two history calls,
+       one entry, one Back step), and the page shows nothing new until the target's `Locate` answers: one round trip
+       the old button spent at the click. A probe page with no page decision (a component test without the chrome)
+       resolves no arrival: its tests assert the arrival address the open pushes.
+
+## The page's holds: read, can, unavailable, the read warning (ERNDL-1744, 2026-12-13)
+
+266. DECIDED (Mario, 2026-12-13, "the combined design looks solid. implement it here", on [ERNDL-1744 The page API at
+     its seam with React](https://linear.app/earendil/issue/ERNDL-1744)): **a hold answers what its holder reads, as
+     snapshots; the raw reference never reaches page code.** target-api §5 and §18 state the API; this records why.
+     - **`read` is the follow and the re-render.** A holder names the state members it shows (`read`); its hold follows
+       the followed ones among them from its start, so the first answer carries them, and `held.data` has each one's
+       value whenever the hold is ready; the component renders again when any of them changes. Problem: the hold's
+       `follow` and the view's `useWatch` were two statements that drifted apart (a forgotten follow compiled, worked,
+       and paid a second round trip; a ready view still wrote a loading branch). Rejected: keeping `follow` plus
+       `useWatch` (one concept fewer, the drift kept). The cost: a member read is a re-render per change, so a holder
+       reads what it shows.
+     - **`can` is a snapshot per granted tick**: a tick's members and its methods bound to the reference, never the
+       reference; a grant change makes new snapshots and a new `held`, so a `memo` child given `held.can.write`
+       renders again when Write goes. Problem: the reference stayed the same object across a grant change, so a memo
+       kept the old rights (an Add box after Write was withdrawn). Rejected: the reference plus a `useLive` keyed on
+       `granted` (a docs rule, easy to miss).
+     - **A member `read` names that the grant doesn't give makes the hold `unavailable`**, never a ready hold with a
+       hole: `held.data` is total. A member only some readers have stays out of `read`, watched through its tick
+       (`useWatch(held.can.read?.member)`). A denial drops the data with it (no `held` while unavailable).
+     - **A member read and never used is reported**, once per component and member, at the component's unmount or
+       when the page hides (`reportWarning`), since it costs a re-render per change for nothing. A page hold
+       (`pageHold`) is exempt: it reads for later readers by design, so its hooks are never tracked. Rejected: a lint
+       (it can't see what a render reads at run time).
+     - **The host keys every view by its target** (the page's view, `HostedView`, `ThingPart`'s parts), so no state of
+       a view reaches the next target (a draft typed into one notebook written into the next); app frames are not
+       keyed by their focus. **`useAction(held).run` answers a `Result`** and never throws; its pending and error
+       belong to the resource's visit, so a late answer of another target sets nothing shown.
+
+## Several owners (ERNDL-1787, 2026-12-13)
+
+267. DECIDED (Mario, 2026-12-13: "we might want to be able to make more people owners" → "yes, file, have it build";
+     the main session on the plan of [ERNDL-1787 Owners: make more people owners of a
+     Pi](https://linear.app/earendil/issue/ERNDL-1787)): **an owner makes another person an owner, and removes one;
+     the machine's owner stays one.** target-api §10, §11 and §18 state the API; this records why.
+     - **Still no role:** the owner flag stays "who this machine belongs to", now possibly several people, per person
+       (`persons.owner`). Rejected: an owners tick reach (it would add a role kind to ticks). Every reader of the flag
+       asks "is this person an owner" live (`OwnerAccess`, `Me`, the picker, people-managed groups, the people lists,
+       All people), and the World follows a flag turned (219's patch into every people list, a person's change asking
+       their views and lists again), so nothing assumed one owner.
+     - **Where:** `AllPeople.setOwner({ person, owner })`, beside `removePerson`, on the object only owners hold, checked
+       at the write's turn. Rejected: `Person` (its owner holders get no tick; it is the person's own object).
+     - **The row with the flag:** being present everywhere and passing every Private place comes from the owner's
+       Admin row at Pi, not the flag (the rules read rows only). So the row is written with the flag and removed with
+       it in one commit; their other rows stay. Rejected: keeping the row on removal (a former owner would still pass
+       every Private place, and a row saying the owner flag set it would stand on a non-owner). Share and `Locate` show
+       an owner by that row (`from` Pi, set by the system as an owner), whatever nearer Admin row of theirs (a maker's,
+       a group's) gives the same rung; the rows stay as stored, so one taken off as owner shows that nearer row again.
+     - **The machine's owner stays an owner** (`machineOwnerStays`), so the owner link always signs in an owner; since
+       no owner is removed from the Pi, this one refusal is also the last-owner rule. The machine's owner's id is read
+       from the owner mark once when the store opens: the mark never changes after the first start, so this is no
+       cache of the flag, which is read from the persons rows each time. All people's rows say who it is
+       (`machineOwner`), so the page offers no act that always fails.
+     - **The page:** Make owner and Remove as owner on All people's person sheet, a person's page and Share's person
+       sheet, for owners, on other people's rows only (an owner steps down through another owner; the server doesn't
+       refuse it), each through its question saying what it grants or takes. Messages saying "the owner of this Pi" say
+       "an owner".
+     - **Wire versions:** `AllPeople` 3, `ThingsStore` 14, the local `PiPersonRows` 2. Nothing stored changed shape.

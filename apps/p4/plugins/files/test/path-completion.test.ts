@@ -231,8 +231,10 @@ describe("the @ path completion", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			const other = folder(w, join(w.base, "other"));
 			await typeIn(w, "@../o");
-			// The list settled on this query (its rows stop moving), so the press lands on the arrow.
+			// The list settled on this query (its rows stop moving) and done appearing (its opening moves it), so the
+			// press lands on the arrow.
 			await browser.wait(`${shown(other)} && (${HIGHLIGHTED}) === ${JSON.stringify(other)}`);
+			await browser.settled("[data-suggestions]");
 			await browser.click(`[data-suggestion=${JSON.stringify(other)}] [data-suggestion-enter]`);
 			await reads(w, "@../other/");
 			assert.equal(await browser.evaluate<boolean>(NO_CHIP), true, "no chip for a folder gone into");

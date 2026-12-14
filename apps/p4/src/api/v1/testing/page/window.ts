@@ -3,8 +3,10 @@
 // stand-in opens one of its own (`openWindow`), so nothing one case's page left (its history owner, its sheets, its
 // storage, its listeners) reaches the next; the register (`dom.ts`) opens the first before anything loads React DOM,
 // which decides at its load whether there is a DOM. What jsdom has no part of is given here: no layout (a no-op
-// `ResizeObserver` and `IntersectionObserver`, which never call back, and `scrollIntoView`, which moves nothing); the
-// window's own `history`, `navigation` and `matchMedia` come from the caller (`page-stand-ins.ts`).
+// `ResizeObserver` and `IntersectionObserver`, which never call back, `scrollIntoView`, which moves nothing, and empty
+// rects of a range), no animations (`getAnimations`), no target ranges of an input event (`getTargetRanges`); and the
+// DOM's `addEventListener` takes Node's `AbortSignal` (`AbortController` and `AbortSignal` stay Node's), which jsdom
+// alone refuses. The window's own `history`, `navigation` and `matchMedia` come from the caller (`page-stand-ins.ts`).
 
 import { JSDOM } from "jsdom";
 
@@ -37,6 +39,21 @@ export function openWindow(address: string, own: Readonly<Record<string, unknown
 	});
 	const { window } = dom;
 	window.Element.prototype.scrollIntoView = () => {};
+	// What an editor and its popups call that jsdom has no part of (no layout, no animations): Elanor's composer reads
+	// the input's target ranges and a range's rects for its caret; Base UI waits for an element's animations to end.
+	window.Element.prototype.getAnimations = () => [];
+	window.InputEvent.prototype.getTargetRanges = () => [];
+	window.Range.prototype.getBoundingClientRect = () => new window.DOMRect(0, 0, 0, 0);
+	window.Range.prototype.getClientRects = noRects;
+	// The bridges of Node's signals end with the window (`window.close()`, a page stand-in's close or a start that
+	// failed): a Node signal that outlives the page keeps nothing of it.
+	const lifetime = new AbortController();
+	acceptNodeSignals(window, lifetime.signal);
+	const close = window.close.bind(window);
+	window.close = () => {
+		lifetime.abort();
+		close();
+	};
 	const given: Record<string, unknown> = { ResizeObserver: NoLayout, IntersectionObserver: NoLayout, ...own };
 	for (const [name, value] of Object.entries(given)) {
 		Object.defineProperty(window, name, { value, configurable: true, writable: true });
@@ -55,6 +72,54 @@ export function openWindow(address: string, own: Readonly<Record<string, unknown
 		Object.defineProperty(globalThis, name, { get: read, configurable: true });
 	}
 	return dom;
+}
+
+/**
+ * Lets the DOM take Node's `AbortSignal` in `addEventListener(…, { signal })`, as a browser's one realm does: jsdom
+ * accepts only its own window's, and a page's code makes Node's (`AbortController` stays Node's: made from a window, a
+ * signal kept by anything after the page closed would keep that window). Each Node signal gets one signal of the
+ * window's, its bridge, which aborts with it: shared by every listener given that signal here, kept by the window
+ * alone (a map the window's `addEventListener` holds, weak by Node's signal), and Node's signal holds the bridge only
+ * through a listener that `lifetime` (the window's) removes when the window closes. A listener removed, run once or
+ * given the signal again keeps the bridge until its signal aborts or the window closes, not longer. Not the DOM's own
+ * order: a listener of Node's signal added before the bridge runs before the bridge aborts, so it may still reach a DOM
+ * listener given that signal (a browser removes the DOM's listeners first); nothing a page does depends on that.
+ */
+function acceptNodeSignals(window: JSDOM["window"], lifetime: AbortSignal): void {
+	const add = window.EventTarget.prototype.addEventListener;
+	const bridges = new WeakMap<AbortSignal, AbortSignal>();
+	// Two realms meet here: a signal of the window's goes through as it is (a boolean, not a type guard: both realms'
+	// signals have the DOM's type).
+	const ofWindow = (signal: AbortSignal): boolean => signal instanceof window.AbortSignal;
+	const bridgeOf = (signal: AbortSignal): AbortSignal => {
+		let bridge = bridges.get(signal);
+		if (bridge === undefined) {
+			const controller = new window.AbortController();
+			if (signal.aborted) controller.abort();
+			else signal.addEventListener("abort", () => controller.abort(), { once: true, signal: lifetime });
+			bridge = controller.signal;
+			bridges.set(signal, bridge);
+		}
+		return bridge;
+	};
+	window.EventTarget.prototype.addEventListener = function (
+		this: EventTarget,
+		type: string,
+		listener: EventListenerOrEventListenerObject | null,
+		options?: boolean | AddEventListenerOptions,
+	): void {
+		if (typeof options !== "object" || options.signal === undefined || ofWindow(options.signal)) {
+			add.call(this, type, listener, options);
+			return;
+		}
+		add.call(this, type, listener, { ...options, signal: bridgeOf(options.signal) });
+	};
+}
+
+/** An empty list of rects, as a range with no layout has (`Range.getClientRects`). */
+function noRects(): DOMRectList {
+	const rects: DOMRect[] = [];
+	return Object.assign(rects, { item: () => null }) as unknown as DOMRectList;
 }
 
 /** An observer of layout, which jsdom has none of: it never calls back. */

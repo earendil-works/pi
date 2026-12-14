@@ -10,29 +10,30 @@ import { ADD_TOOL, TallyKind, TallyNote, TallyView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
 import { TallyRoute } from "./tally-route.ts";
-import { TallySettings } from "./tally-settings.tsx";
-import { TallyScreen } from "./tally-view.tsx";
+import { SETTINGS_READ, TallySettings } from "./tally-settings.tsx";
+import { TALLY_READ, TallyScreen } from "./tally-view.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: tallyPlugin.name, title: messages.message("plugin"), Icon: BuildIcon });
+	pluginTitle(self, { plugin: tallyPlugin.name, title: messages.message("plugin"), icon: BuildIcon });
 	thingPage(self, TallyKind, {
 		title: messages.message("kindTitle"),
-		Icon: BuildIcon,
+		icon: BuildIcon,
 		views: [
 			{
-				view: TallyView,
+				id: TallyView,
 				title: messages.message("view"),
 				area: "main",
-				View: TallyScreen,
+				component: TallyScreen,
 				route: TallyRoute,
+				read: TALLY_READ,
 			},
 		],
-		Settings: TallySettings,
+		settings: { component: TallySettings, read: SETTINGS_READ },
 	});
 	// Its things in the composer's "Things here", with the kind's title and icon (the generic chip and source).
-	thingMention(self, TallyKind, { title: messages.message("kindTitle"), Icon: BuildIcon });
+	thingMention(self, TallyKind, { title: messages.message("kindTitle"), icon: BuildIcon });
 	// A button in the row below the field: it writes a request into the message, where the caret is.
-	composerPart(self, { slot: "footer", part: tallyPlugin.id("count-it"), Button: CountIt });
+	composerPart(self, { slot: "footer", part: tallyPlugin.id("count-it"), button: CountIt });
 	toolCard(self, ADD_TOOL, {
 		describe: (call) => ({
 			label: {
@@ -43,7 +44,7 @@ export default defineFacet((_host, self) => {
 		}),
 		summary: (count) => ({ message: messages.message("cardCountedTimes", count), count }), // "Counted 3 times"
 		hasResult: (call) => (call.status === "done" ? "after" : false),
-		Result: ({ call }) => <p>{call.output}</p>,
+		result: ({ call }) => <p>{call.output}</p>,
 	});
 	entryRenderer(self, TallyNote, ({ entry }) => <p>{`${entry.data.from}: ${entry.data.text}`}</p>);
 	self.contribute(Translations, messages.translations);

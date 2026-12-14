@@ -75,7 +75,9 @@ export default defineFacet((_host, self) => {
 function read() {
 	return defineTool({
 		name: "read",
-		description: `Reads a page of a notebook's notes in its order (${NOTEBOOK_FROM}). ...`,
+		description:
+			`Reads a page of a notebook's notes in its order (${NOTEBOOK_FROM}). \`next\` goes into \`after\` for the ` +
+			"next page; without `next` there are no more.",
 		parameters: obj({ notebook: NotebookId, after: opt(str()) }),
 		structuredOutputSchema: NotesPage,
 		replay: "safe", // a read: a restart runs it again
@@ -134,7 +136,8 @@ function add() {
 - **Making:** `makeAsAgents(here, workspace, Kind, { name, input }, ctx)` and `makeWorkspaceAsAgents(...)` (`ctx` the
   tool's `chord` scope) make as the agents through the place's `Workspace`; refusals say only what the agents can see:
   no role there (`noPlace`), the kind's own `make` ("making it needs Admin there (agents)", "people only: ask a
-  person", "s1 is a session, which holds no workspaces"), and for a kind one per place "if one lives there already,
+  person", "s1 is a session, which holds no workspaces", for an `appliesBelow` kind with ": it shapes only workspaces
+  made below its place" after it), and for a kind one per place "if one lives there already,
   change that one (find it with pi__things__workspace__things; api("<kind>") lists its tools)". End every make tool's
   description with `MAKER_NOTE` (the maker is Admin of what it makes), and say where a `workspace` comes from with
   `WORKSPACE_FROM`. `inEffectAt(here, workspace, Kind, ctx)` opens
@@ -317,12 +320,16 @@ its answers so the transcript draws its chip (target-api §18, "An answer's ment
 non-empty text (the AGENTS.md files' sections are keyed by the file's path). The machine part's section reads the request's environment:
 
 ```ts
-// environments/worker.ts
+// environments/worker.ts (whereSection)
 return {
 	key: "machine",
-	render: ({ env }) => {
-		if (env === undefined) return NO_MACHINE;
-		const machine = given.get(env);
+	render: async ({ env, shown, conversationId }, context) => {
+		if (env === undefined) {
+			// while the conversation's machine loads, the line shown last; else that no machine is available
+			const kept = (await loading(conversationId, context)) ? shownText(shown, "machine") : undefined;
+			return kept ?? NO_MACHINE;
+		}
+		const machine = given.get(env)?.machine;
 		return machine === undefined ? undefined : `Tools run on ${machine}, in ${env.cwd}.`;
 	},
 };

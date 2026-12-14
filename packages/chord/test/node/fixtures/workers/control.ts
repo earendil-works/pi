@@ -27,6 +27,11 @@ export const Control = remote("test.control", {
 		fatal: method(str()),
 		block: method(int()),
 		blockThenCrash: method(int()),
+		/**
+		 * Closes its link to the server, as its heartbeat does: `workerMain` shuts down and exits 0. Its answer may be lost
+		 * to that close.
+		 */
+		unlink: method(),
 		busy: method(int()),
 		localCalls: method(int(), int()),
 		/** Sends the server a report and returns without waiting for its answer. */

@@ -7,7 +7,11 @@
 // by one rule, the form's way (`Way`): by its default (the press), by an option the form was asked for ("Doesn't
 // work?"'s other way, `doesnt-work.tsx`; Try again after a failure the same way may survive, an old or wrong paste or
 // time running out, repeating the way this page answered), or asked of the person (Try again after any other failure,
-// and Sign in another way). "Doesn't work?" also takes the address the browser ended on. The steps (`attempt-steps.tsx`)
+// and Sign in another way). Where this browser comes back to the flow's address (`browser-return.ts`: Pi's page on a
+// loopback origin for a loopback-only flow, or the address on the page's own origin), the return finishes it and
+// "Doesn't work?" also takes the address the browser ended on; where it can't (a phone or another computer sent to its
+// own `localhost`), pasting that address is a numbered step of its own from the start. Whatever is pasted for an address
+// (the address, its query, `code#state`, a bare code) goes to the flow as that address. The steps (`attempt-steps.tsx`)
 // show what the flow sends, pi-ai's texts in the person's words (`said.ts`); Cancel ends a running attempt. It resumes
 // the person's running attempt of this flow and thing by a method it offers (after a reload or on another device; one
 // by another method its press replaces), and hands the finished attempt's id on. Leaving the form while the attempt
@@ -26,11 +30,11 @@ import {
 	useHeld,
 	useMessages,
 	useMessageText,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AttemptSteps } from "./attempt-steps.tsx";
-import { type Attempt, type AttemptId, CredentialSignIn, type Prompt, type PromptId } from "./contract.ts";
+import { pastedReturn, reachesReturn } from "./browser-return.ts";
+import { type AttemptId, CredentialSignIn, type Prompt, type PromptId } from "./contract.ts";
 import type { SignInFormProps } from "./contract.web.ts";
 import { DoesntWork, type OtherOption } from "./doesnt-work.tsx";
 import { messages } from "./messages.ts";
@@ -61,6 +65,9 @@ type Picked = {
 
 const BY_DEFAULT: Way = { kind: "default" };
 
+/** What the form reads of the person's sign-ins: the flows offered and their attempt. */
+const SIGN_IN = ["flows", "attempt"] as const;
+
 /** The form: see the file's head. */
 export function SignInFormView({
 	flow,
@@ -75,10 +82,13 @@ export function SignInFormView({
 }: SignInFormProps) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
-	const sign = useHeld(CredentialSignIn, {});
-	const flows = useWatch(sign?.flows);
-	const attempt = useWatch(sign?.attempt);
-	const action = useAction();
+	const hold = useHeld(CredentialSignIn, {}, SIGN_IN);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	// Its calls: one object per grant, so the callbacks and effects over them stay while the attempt changes.
+	const sign = held?.plain;
+	const flows = held?.data.flows;
+	const attempt = held?.data.attempt;
+	const action = useAction(held);
 	const methods = flows
 		?.find((offered) => offered.flow === flow)
 		?.methods.filter(({ method }) => only?.includes(method) ?? true);
@@ -158,11 +168,13 @@ export function SignInFormView({
 	};
 	const cancel = (id: AttemptId) => action.run((ctx) => sign!.cancel({ attempt: id }, ctx));
 	const asked = shown?.status === "working" ? shown.prompt : null;
-	// The person's answer: a choice of way answered here is remembered for Try again.
+	// The person's answer: a choice of way answered here is remembered for Try again; a paste for an address goes as one.
 	const answer = (prompt: PromptId, value: string) => {
 		if (shown !== undefined && asked?.prompt === prompt && asked.type === "select")
 			setPicked(pickedOf(shown.attempt, asked, value));
-		action.run((ctx) => sign!.answer({ prompt, value }, ctx));
+		const returnTo = asked?.prompt === prompt ? returnAddressOf(asked) : undefined;
+		const sent = returnTo === undefined ? value : pastedReturn(value, returnTo);
+		return action.run((ctx) => sign!.answer({ prompt, value: sent }, ctx));
 	};
 	// The choice the form answers itself, by its way, at once.
 	const own = asked?.type === "select" ? answerOf(asked, way) : undefined;
@@ -175,21 +187,12 @@ export function SignInFormView({
 		action.run((ctx) => sign!.answer({ prompt: asked.prompt, value: own }, ctx));
 	}, [shown, asked, own, sign, action]);
 	// A running attempt is cancelled when the form goes (Cancel, Escape, Back); a finished one stays for the make.
-	const running = useRef<{ readonly attempt: Attempt | undefined; readonly cancel: (id: AttemptId) => void }>(
-		undefined,
-	);
-	running.current = {
-		attempt: mine,
+	const cancelRunning = useEffectEvent(() => {
 		// The cancel at unmount outlives the component: no context of its own.
-		cancel: (id) => void sign?.cancel({ attempt: id }, BACKGROUND_CONTEXT).catch(() => undefined),
-	};
-	useEffect(
-		() => () => {
-			const now = running.current;
-			if (now?.attempt?.status === "working") now.cancel(now.attempt.attempt);
-		},
-		[],
-	);
+		if (mine?.status === "working")
+			void sign?.cancel({ attempt: mine.attempt }, BACKGROUND_CONTEXT).catch(() => undefined);
+	});
+	useEffect(() => () => cancelRunning(), []);
 	// The finished attempt handed on last: only the one shown counts (its method the chosen one).
 	const handed = useRef<AttemptId | undefined>(undefined);
 	const finished = shown?.status === "done" ? shown.attempt : undefined;
@@ -203,8 +206,12 @@ export function SignInFormView({
 	const ours = picked !== undefined && picked.attempt === shown?.attempt ? picked : undefined;
 	const waiting = shown?.status === "working" && shown.notices.some((notice) => notice.type === "auth_url");
 	// Off the default way (a way the person or "Doesn't work?" picked), a pasted code is the step itself: asked in place.
-	const pasteHere = ours !== undefined && ours.option !== ours.default;
-	const paste = asked?.type === "manual_code" && !pasteHere ? asked : undefined;
+	const offDefault = ours !== undefined && ours.option !== ours.default;
+	const pasted = asked?.type === "manual_code" ? asked : undefined;
+	// The address the browser goes back to, where this browser can't reach it: pasting it is the step itself too.
+	const address = waiting ? returnAddressOf(pasted) : undefined;
+	const stranded = address !== undefined && !reachesReturn(address, location.origin) ? address : undefined;
+	const paste = pasted !== undefined && !offDefault && stranded === undefined ? pasted : undefined;
 	const inPlace = own !== undefined || paste !== undefined ? null : asked;
 	const others = ours?.others ?? [];
 	const words = label ?? t("signIn");
@@ -237,6 +244,7 @@ export function SignInFormView({
 					onRetry={(again) => retry(shown.method, again)}
 					providerName={providerName}
 					repeatable={ours !== undefined}
+					unreachable={stranded === undefined ? undefined : new URL(stranded).host}
 				/>
 			)}
 			{shown !== undefined || chosen === undefined ? null : press === "row" ? (
@@ -261,7 +269,7 @@ export function SignInFormView({
 			)}
 			{shown?.status !== "working" ? null : (
 				<div className={styles.actions}>
-					{waiting && !pasteHere && (paste !== undefined || others.length > 0) ? (
+					{waiting && !offDefault && (paste !== undefined || others.length > 0) ? (
 						<DoesntWork
 							onAnswer={answer}
 							onOther={(other) => startOther(shown.method, other)}
@@ -284,6 +292,16 @@ export function SignInFormView({
 			<ErrorLine text={action.error} />
 		</div>
 	);
+}
+
+/**
+ * The address the browser goes back to that pasted-code question `prompt` asks for: its placeholder where that is an
+ * address (pi-ai's and the MCP server's flows put the redirect address their return waits on there); none for any other
+ * question, or one asking a code alone (`code#state`).
+ */
+function returnAddressOf(prompt: Prompt | null | undefined): string | undefined {
+	if (prompt?.type !== "manual_code" || prompt.placeholder === undefined) return undefined;
+	return URL.canParse(prompt.placeholder) ? prompt.placeholder : undefined;
 }
 
 /** What the form answers `choice` with by `way`: its default, the option asked for when it offers it; none to ask. */

@@ -7,26 +7,13 @@
 // decided for the address (`current`): one only still drawn while the next address loads never rewrites the next
 // address's entry, whatever level of its piece asks (a hosted view's correction comes up through its host's `replace`);
 // its own address corrects itself when it is drawn for it again: every hosted route below asks again once the page
-// turns current (`PageCurrent`), with no remount. A target the page's view host found denied comes as
-// `denied` too (`usePageView` binds the host to what shows). It draws the page as given: the frame keeps the page shown
-// last while the next address loads (`useDrawnPage`), so an app stays the same component (its frame and its state
-// kept: a move inside an app doesn't blank or rebuild it).
+// turns current (`PageCurrent`), with no remount (the base's `usePageStep` maps each change to the address).
+// It draws the page as given: the frame keeps the page shown last while the next address loads (`useDrawnPage`), so an
+// app stays the same component (its frame and its state kept: a move inside an app doesn't blank or rebuild it), and
+// renders again only when its props change (the frame renders at every change of its own: its bar, a sheet).
 
-import type { WorkspaceId } from "@earendil-works/p4/v1";
-import {
-	type AppChoice,
-	homePath,
-	navigate,
-	type OnPiece,
-	PageCurrent,
-	type PageShown,
-	redirect,
-	Settings,
-	type Target,
-	targetPath,
-	useHostedRoute,
-} from "@earendil-works/p4/v1/web";
-import { useCallback, useMemo } from "react";
+import { PageCurrent, type PageShown, Settings, useHostedRoute, usePageStep } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { HostedShown } from "./hosted-view.tsx";
 import { NotAvailable, NoView } from "./not-available.tsx";
 
@@ -60,24 +47,22 @@ function Drawn({ page, current }: { readonly page: PageShown; readonly current: 
 	}
 }
 
-/** A page an app draws. */
-type AppPage = Extract<PageShown, { readonly kind: "app" }>;
-
 /** The app drawing the main area, its changes at the same path (or home) with it pinned as the address names it. */
-function App({ page, current }: { readonly page: AppPage; readonly current: boolean }) {
-	const { app, choice, target, path } = page;
-	const ids = useMemo(() => path.map(({ workspace }) => workspace), [path]);
-	const onPiece = useCallback<OnPiece>(
-		(next, how) => step(target === undefined ? homePath(next, choice) : at(ids, target, choice, next), how, current),
-		[ids, target, choice, current],
+function App({
+	page,
+	current,
+}: {
+	readonly page: Extract<PageShown, { readonly kind: "app" }>;
+	readonly current: boolean;
+}) {
+	const route = useHostedRoute(page.app.route, page.piece, usePageStep(page, current));
+	const { component: View } = page.app;
+	const { choice, focus, path, root } = page;
+	// The frame renders this at every change of its own (its bar, a sheet): the app renders again only for its props.
+	return useMemo(
+		() => <View choice={choice} focus={focus} path={path} root={root} route={route} />,
+		[View, choice, focus, path, root, route],
 	);
-	const route = useHostedRoute(app.route, page.piece, onPiece);
-	return <app.View choice={choice} focus={page.focus} path={path} root={page.root} route={route} />;
-}
-
-/** `target`'s address at path `ids` drawn by the app `choice` names, with `piece`. */
-function at(ids: readonly WorkspaceId[], target: Target, choice: AppChoice, piece: readonly string[]): string {
-	return targetPath(ids, target, choice, piece);
 }
 
 /** A target's content with no app, its changes at the target's address in its face. */
@@ -88,14 +73,8 @@ function Shown({
 	readonly page: Extract<PageShown, { readonly kind: "target" }>;
 	readonly current: boolean;
 }) {
-	const { target, face, content, path } = page;
-	const view = face.kind === "view" ? face.view : undefined;
-	const ids = useMemo(() => path.map(({ workspace }) => workspace), [path]);
-	const onPiece = useCallback<OnPiece>(
-		(piece, how) =>
-			step(targetPath(ids, target, view === undefined ? NONE : { kind: "view", view }, piece), how, current),
-		[ids, target, view, current],
-	);
+	const { target, content } = page;
+	const onPiece = usePageStep(page, current);
 	switch (content.kind) {
 		case "view":
 			return <HostedShown target={target} shown={content.shown} piece={content.piece} onPiece={onPiece} />;
@@ -106,15 +85,4 @@ function Shown({
 		case "none":
 			return <NoView />;
 	}
-}
-
-const NONE = { kind: "none" } as const;
-
-/**
- * One history step to `path`: a new entry; or the current one corrected, only by the page decided for the address now
- * (`current`): a page only still drawn leaves the next address's entry as it is.
- */
-function step(path: string, how: "push" | "replace", current: boolean): void {
-	if (how === "push") navigate(path);
-	else if (current) redirect(path);
 }

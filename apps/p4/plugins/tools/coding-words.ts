@@ -1,20 +1,25 @@
 // The coding tools' cards' words (Max's Ticker spec, "Label"; target §18, "Tool cards"): each call's verb in the past
 // tense and what it acted on ("Ran npm test", "Searched rg theme.css", "Read build.mjs", "Wrote build.mjs", "Edited
-// build.mjs": a file by its name), in the present while it runs ("Running npm test", a command's first line only); its
-// step's description (a failure's first line, a command's reason when its exit code doesn't say it, else a command's
-// last output line, a read's lines, a file's path; a file tool's known failure in its words: "No such file:
-// server/secrets.json"); a failed command's word ("exit 1", "timed out", "aborted"; a script's command's from the error
-// code mode keeps of it); a run's summary per tool ("Ran 2 commands"); and what the steps' details show
-// (`command-detail.tsx`, `file-details.tsx`): a command's errors, a write's content in its language, an edit's changes
-// (Durable's diff once done, else the replacements asked for, read as Durable reads them), a failure's error. The cards
-// are joined in `coding-cards.tsx`.
+// build.mjs": a file by its name, a settled script's by the path its tool's summary kept), in the present while it runs
+// ("Running npm test", a command's first line only); its step's description (a failure's first line, a command's reason
+// when its exit code doesn't say it, else a command's last output line, a read's lines, a file's path; a file tool's
+// known failure in its words: "No such file: server/secrets.json"); a failed command's word ("exit 1", "timed out",
+// "aborted"; a script's command's from the error code mode keeps of it); a run's summary per tool ("Ran 2 commands");
+// and what the steps' details show (`command-detail.tsx`, `file-details.tsx`): a command's errors, a write's content in
+// its file's language (a read's output too), an edit's changes (Durable's diff once done, else the replacements asked
+// for, read as Durable reads them) in its file's, a failure's error. The cards are joined in `coding-cards.tsx`.
 
 import type { MessageData } from "@earendil-works/p4/v1";
+import { codeLanguage } from "@earendil-works/p4/v1/web";
 import type { CallStatus, CardCall, Label, StepCode, ToolCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
+import type { DiffForm } from "./diff-lines.tsx";
 import { messages } from "./messages.ts";
 
-/** A coding tool's card's words, description, failure and input. */
-export type CodingWords = Pick<ToolCard, "describe" | "running" | "description" | "failure" | "summary" | "input">;
+/** A coding tool's card's words, description, failure, input and its output's language. */
+export type CodingWords = Pick<
+	ToolCard,
+	"describe" | "running" | "description" | "failure" | "summary" | "input" | "outputLanguage"
+>;
 
 /** Whether a call failed: an error, or cut by a restart. */
 export function callFailed(status: CallStatus): boolean {
@@ -69,50 +74,60 @@ export function commandErrors(call: ToolCall): string | undefined {
 	return errors.length === 0 ? undefined : errors.map((each) => each.message).join("\n");
 }
 
-/** read's words: "Read" the file's name; described by the lines it read, else by its path; no input. */
+/**
+ * read's words: "Read" the file's name; described by the lines it read, else by its path; no input; its output in the
+ * file's language.
+ */
 export const readWords: CodingWords = {
-	describe: (call) => ({ label: fileLabel(call, "read", "cardRead") }),
-	running: (call) => fileLabel(call, "read", "cardReading"),
-	description: (call) => fileFailure(call) ?? linesOf(call) ?? pathOf(call),
+	describe: (call) => ({ label: fileLabel(readPath(call), "read", "cardRead") }),
+	running: (call) => fileLabel(readPath(call), "read", "cardReading"),
+	description: (call) => fileFailure(call, readPath(call)) ?? linesOf(call) ?? readPath(call),
 	summary: (count) => ({ message: messages.message("readFiles", count), count }),
 	// Its path is its description, what it read its output.
 	input: () => null,
+	outputLanguage: (call) => fileLanguage(readPath(call)),
 };
 
 /** write's words: "Wrote" the file's name, described by its path. Its step shows its content (`file-details.tsx`). */
 export const writeWords: CodingWords = {
-	describe: (call) => ({ label: fileLabel(call, "edit", "cardWrote") }),
-	running: (call) => fileLabel(call, "edit", "cardWriting"),
-	description: (call) => fileFailure(call) ?? pathOf(call),
+	describe: (call) => ({ label: fileLabel(targetOf(call), "edit", "cardWrote") }),
+	running: (call) => fileLabel(targetOf(call), "edit", "cardWriting"),
+	description: (call) => fileFailure(call, targetOf(call)) ?? targetOf(call),
 	summary: (count) => ({ message: messages.message("wroteFiles", count), count }),
 };
 
 /** edit's words: "Edited" the file's name, described by its path. Its step shows its changes (`file-details.tsx`). */
 export const editWords: CodingWords = {
-	describe: (call) => ({ label: fileLabel(call, "edit", "cardEdited") }),
-	running: (call) => fileLabel(call, "edit", "cardEditing"),
-	description: (call) => fileFailure(call) ?? pathOf(call),
+	describe: (call) => ({ label: fileLabel(targetOf(call), "edit", "cardEdited") }),
+	running: (call) => fileLabel(targetOf(call), "edit", "cardEditing"),
+	description: (call) => fileFailure(call, targetOf(call)) ?? targetOf(call),
 	summary: (count) => ({ message: messages.message("editedFiles", count), count }),
 };
 
-/** A write's content in the file's language; none without one. */
+/** A write's content in the file's language (none for a file without one); none without content. */
 export function writtenContent(call: ToolCall): StepCode | undefined {
 	const content = stringArg(call, "content");
 	if (content === undefined) return undefined;
-	const language = LANGUAGES[extensionOf(pathOf(call) ?? "")];
+	const language = fileLanguage(targetOf(call));
 	return language === undefined ? { code: content } : { code: content, language };
 }
+
+/** An edit's changes: code, a diff in the edit's file's language when it is one (`diff`, its lines' form). */
+export type Changes = StepCode & { readonly diff?: DiffForm };
 
 /**
  * An edit's changes: once done, what changed in the file (Durable's display diff: line numbers, context); while it runs
  * or once it failed, the replacements it asked for as a diff, read as Durable reads them; arguments it couldn't read
  * as such, as they are (JSON).
  */
-export function editChanges(call: ToolCall): StepCode | undefined {
+export function editChanges(call: ToolCall): Changes | undefined {
+	const language = fileLanguage(targetOf(call));
 	const changed = changedOf(call);
-	if (changed !== undefined) return { code: changed, language: "diff" };
+	if (changed !== undefined)
+		return { code: changed, diff: "numbered", ...(language === undefined ? {} : { language }) };
 	const edits = editsOf(call);
-	if (edits.length > 0) return { code: edits.map(diffOf).join("\n"), language: "diff" };
+	if (edits.length > 0)
+		return { code: edits.map(diffOf).join("\n"), diff: "signed", ...(language === undefined ? {} : { language }) };
 	if (call.args.kind === "cut") return { code: call.args.text };
 	return Object.keys(call.args.value).length === 0
 		? undefined
@@ -173,25 +188,22 @@ const FILE_ERRORS: readonly { readonly match: RegExp; readonly key: "noSuchFile"
 	{ match: /^EISDIR:|\bError code: is_directory\.$/, key: "isFolder" },
 ];
 
-/** A failed file tool's line: a known error in the card's words with the call's path, else its first line. */
-function fileFailure(call: ToolCall): MessageData | string | undefined {
+/** A failed file tool's line: a known error in the card's words with the file's `path`, else its first line. */
+function fileFailure(call: ToolCall, path: string | undefined): MessageData | string | undefined {
 	const line = failureLine(call);
 	const error = call.diagnostics.findLast((each) => each.severity === "error")?.message.trim();
-	const path = pathOf(call);
 	if (line === undefined || error === undefined || path === undefined) return line;
 	const known = FILE_ERRORS.find((each) => each.match.test(error));
 	return known === undefined ? line : messages.message(known.key, path);
 }
 
-/** A file tool's label: `verb` with the file's name (its path's last part). */
+/** A file tool's label: `verb` with the file's name (its `path`'s last part). */
 function fileLabel(
-	call: CardCall,
+	path: string | undefined,
 	kind: Label["kind"],
 	verb: "cardRead" | "cardReading" | "cardWrote" | "cardWriting" | "cardEdited" | "cardEditing",
 ): Label {
-	const name = pathOf(call)
-		?.split("/")
-		.findLast((part) => part !== "");
+	const name = path?.split("/").findLast((part) => part !== "");
 	return { kind, verb: messages.message(verb), ...(name === undefined ? {} : { object: name }) };
 }
 
@@ -202,31 +214,6 @@ function linesOf(call: ToolCall): MessageData | undefined {
 	if (limit === undefined) return offset === undefined ? undefined : messages.message("readFrom", offset);
 	const from = offset ?? 1;
 	return messages.message("readLines", from, from + limit - 1);
-}
-
-/** Languages by a file's extension: a few common ones. */
-const LANGUAGES: Readonly<Record<string, string>> = {
-	ts: "typescript",
-	tsx: "typescript",
-	mts: "typescript",
-	js: "javascript",
-	jsx: "javascript",
-	mjs: "javascript",
-	json: "json",
-	md: "markdown",
-	css: "css",
-	html: "html",
-	py: "python",
-	sh: "bash",
-	rs: "rust",
-	go: "go",
-};
-
-/** A path's extension, lowercased ("" without one). */
-function extensionOf(path: string): string {
-	const name = path.split("/").at(-1) ?? "";
-	const dot = name.lastIndexOf(".");
-	return dot <= 0 ? "" : name.slice(dot + 1).toLowerCase();
 }
 
 /** One replacement of an edit. */
@@ -285,10 +272,26 @@ export function commandOf(call: CardCall): string {
 	return stringArg(call, "command") ?? "";
 }
 
-/** A file tool's path: its `path` argument, none when empty. */
-function pathOf(call: CardCall): string | undefined {
+/** The language of a file by its name (`codeLanguage`); none without a path. */
+function fileLanguage(path: string | undefined): string | undefined {
+	return path === undefined ? undefined : codeLanguage(path);
+}
+
+/** The file a read reads: its `path` argument, none when empty (Durable's `read` keeps no subject). */
+function readPath(call: CardCall): string | undefined {
 	const path = stringArg(call, "path");
 	return path === "" ? undefined : path;
+}
+
+/**
+ * The file a write or an edit acts on: a settled script's call's by its tool's subject (`subject`, Durable's `{ path }`:
+ * the recorded intent, over `args`, the script's request), none when its list kept none (a script stored before
+ * subjects existed); any other call's by its `path` argument. A model's or a stored value: a trust boundary, so only a
+ * non-empty text.
+ */
+export function targetOf(call: CardCall): string | undefined {
+	const path = call.subject === undefined ? stringArg(call, "path") : call.subject?.path;
+	return typeof path === "string" && path !== "" ? path : undefined;
 }
 
 /** A text argument of the call (a model's argument: a trust boundary), if it is text. */

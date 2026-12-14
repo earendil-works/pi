@@ -10,7 +10,7 @@ import { answerOf } from "../content.ts";
 import { useTranscript } from "../transcript-context.ts";
 import styles from "./rows.module.css";
 
-/** Answer `entry`'s thinking, open at first with `open`. */
+/** Answer `entry`'s thinking, open at first with `open` (keyed by it: `open` never changes for one mount). */
 export function ThoughtRow(props: {
 	readonly entry: EntryRecord;
 	readonly open: boolean;
@@ -24,8 +24,9 @@ export function ThoughtRow(props: {
 		[shown, answeredAt],
 	);
 	return (
-		// Keyed by its first state: the reader's level changed, the row opens or closes with it.
-		<Collapsible.Root key={String(open)} ref={root} defaultOpen={open} className={styles.thoughtRow}>
+		// Its host keys it by its first state (`row-view.tsx`): the reader's level changed, the whole row mounts anew
+		// (open or closed with it), and its watch with it.
+		<Collapsible.Root ref={root} defaultOpen={open} className={styles.thoughtRow}>
 			<Ticker.Root active={false} live={false}>
 				<Ticker.Line data-transcript-thought-row="" render={(line) => <Collapsible.Trigger {...line} />}>
 					<Ticker.Viewport>

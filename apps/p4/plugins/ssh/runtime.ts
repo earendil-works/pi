@@ -4,13 +4,15 @@
 // connection per password host (a fresh socket there for each, its pid in `<dataDir>/ssh/masters/<host>` from its
 // spawn on, so a server starting after a crash stops the masters the crashed one left). A master is made again when
 // its host's revision changed, or when it exited (the host restarted, the network dropped): `master` brings it back
-// before anyone connects; a sign-in the host refused waits for a new revision.
+// before anyone connects; a sign-in the host refused waits for a new revision. Not on Windows yet: the broker is a Unix
+// socket with a shell script for ssh's askpass, and Windows' OpenSSH has no master connections; the start refuses there,
+// for good (`broken`: nothing retries it), saying "p4 on Windows is in progress (ERNDL-1059)".
 
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { invalid } from "@earendil-works/p4/v1";
+import { broken, invalid } from "@earendil-works/p4/v1";
 import type { SshTarget as PiEnvTarget } from "@earendil-works/p4/v1/server";
 import { AskpassBroker } from "./askpass.ts";
 import type { SshHostId } from "./contract.ts";
@@ -38,6 +40,17 @@ export class HostRuntime {
 
 	/** Starts the runtime of the Pi whose data directory is `dataDir`, after stopping what a crashed server left. */
 	static async start(dataDir: string): Promise<HostRuntime> {
+		if (process.platform === "win32") {
+			throw broken(
+				invalid(
+					"args",
+					"ssh: SSH hosts aren't available on Windows yet: p4 on Windows is in progress (ERNDL-1059)",
+					{
+						message: messages.message("notOnWindows"),
+					},
+				),
+			);
+		}
 		const pids = join(dataDir, "ssh", "masters");
 		await mkdir(pids, { recursive: true, mode: 0o700 });
 		for (const name of await readdir(pids)) await stopStale(join(pids, name), "ssh");

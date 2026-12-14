@@ -3,7 +3,7 @@
 // output (its card's, else what it gave back: a failure without output by its error's words), and how it stands on the
 // timeline. Its opened parts are `call-parts.tsx`'s.
 
-import { shownOutput } from "./cards.ts";
+import { callFailed, shownOutput } from "./cards.ts";
 import type { CallStatus, StepCode, ToolCall, ToolCard } from "./contract.web.ts";
 import type { TimelineStatus } from "./stand-ins/timeline.tsx";
 
@@ -19,11 +19,16 @@ export function stepInput(card: ToolCard | undefined, tool: ToolCall): StepCode 
 		: { code: JSON.stringify(tool.args.value, null, 2), language: "json" };
 }
 
-/** A call's output: its card's, else what it gave back (`shownOutput`; none while it has nothing). */
+/**
+ * A call's output: its card's, else what it gave back (`shownOutput`; none while it has nothing), in the card's
+ * `outputLanguage` unless it failed (its error is words).
+ */
 export function stepOutput(card: ToolCard | undefined, tool: ToolCall): StepCode | null {
 	if (card?.output !== undefined) return card.output(tool);
 	const text = shownOutput(tool);
-	return text === "" ? null : { code: text };
+	if (text === "") return null;
+	const language = callFailed(tool.status) ? undefined : card?.outputLanguage?.(tool);
+	return language === undefined ? { code: text } : { code: text, language };
 }
 
 /** A call's status as the timeline shows it: under way, failed, or done (a cancelled call too: a stop isn't a failure). */

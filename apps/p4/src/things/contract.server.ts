@@ -87,6 +87,8 @@ import type { PathAsker } from "./presence-paths.ts";
 import type { RolePlacesSource } from "./role-places.ts";
 import { Role, Rung } from "./rungs.ts";
 import type { Selection } from "./selection-spec.ts";
+import type { TargetThing, TargetWorkspace } from "./target-names.ts";
+import type { TargetThingsSource, TargetWorkspacesSource } from "./target-names-view.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 import type { Attachment, ChildrenSource, GroupAttachment, ViewSource } from "./world.ts";
 import type { Ref } from "./world-view.ts";
@@ -311,8 +313,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// records plugins bind to things (`records`, `*Record`), each with its owner, for the secrets' own; no `endSignIns`
 	// (the sign-in plugin's `PeopleSignIns.endSignIns`). 9: `checkRecordThing` (named for what it checks). 10:
 	// `renameGroup` and `removeGroup`. 11: `removeMember` takes the caller, checked at the write's turn. 12: a person's
-	// group row's `home`. 13: `make`'s `key`.
-	version: 13,
+	// group row's `home`. 13: `make`'s `key`. 14: `setOwner`.
+	version: 14,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -490,6 +492,14 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * checked at the write's turn.
 		 */
 		removePerson: method(obj({ person: PersonId, caller: opt(Caller) })),
+		/**
+		 * Gives person `person` the owner flag (`owner: true`) or takes it (`AllPeople.setOwner`, an owner's; target §10,
+		 * §11), in one commit with their row at Pi: on, `(Pi, person, Admin)` written by the system as the owner,
+		 * replacing any row of theirs there; off, that row removed (their other rows stay). One already so writes nothing.
+		 * Taking it from the machine's owner is refused (`machineOwnerStays`). With `caller`, an owner, checked at the
+		 * write's turn.
+		 */
+		setOwner: method(obj({ person: PersonId, owner: bool(), caller: opt(Caller) })),
 		/** Makes a global group managed by `managedBy`. */
 		makeGroup: method(obj({ name: str({ min: 1, max: 200 }), managedBy: ManagedBy }), GroupId),
 		/**
@@ -942,6 +952,21 @@ export type AccessHandle = {
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<FollowAttachment<readonly RolePlaceRow[]> | undefined>;
+	/**
+	 * Attaches to one `TargetNames` workspaces side (`source`: its chunk's workspace ids, for whom; the World's view of
+	 * them, `target-names-view.ts`), its rows by key; `undefined` once ended.
+	 */
+	targetWorkspaces(
+		source: TargetWorkspacesSource,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<readonly TargetWorkspace[]> | undefined>;
+	/** Attaches to one `TargetNames` things side (see `targetWorkspaces`). */
+	targetThings(
+		source: TargetThingsSource,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<readonly TargetThing[]> | undefined>;
 	/**
 	 * Attaches to whether `workspace` is on a path to where `asker` is present (`Workspace`'s inert admission);
 	 * `undefined` once ended.

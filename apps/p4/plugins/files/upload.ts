@@ -6,7 +6,8 @@
 // renamed onto the target (replacing what is there, a link itself), then the folder flushed. The rename is the point
 // of no return: before it, a loss of the hold (Use withdrawn, checked between chunks; an append under way is not cut),
 // a body cut short or any failure removes the temp file by its name and lands nothing (a loss answers 403); after it,
-// the file has landed, and a failing flush is reported, never refused. A machine lost mid-upload can't remove its temp
+// the file has landed, and a failing flush is reported, never refused; a landing tells the machine's `FileChanges`, so
+// the listings of its folder and the views of the file read them again. A machine lost mid-upload can't remove its temp
 // file: the failed removal is reported. Someone who replaced the temp file by that name meanwhile loses it: a residual
 // race, as whoever can do it has a shell there.
 
@@ -22,9 +23,11 @@ import {
 	reportError,
 	uuidv7,
 } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { Http, type HttpRequest, type HttpResponse, Things } from "@earendil-works/p4/v1/server";
 import { MachineConnections, type MachineHost, type MachineKeep } from "@earendil-works/p4/v1/server/environments";
 import { FILES_UPLOAD_MAX } from "./contract.ts";
+import { FileChanges } from "./folder-listing.ts";
 import { UPLOAD_PATH } from "./own.ts";
 import { joined, must, placedIn } from "./places.ts";
 import { filesPlugin } from "./plugin.ts";
@@ -54,7 +57,7 @@ async function upload(
 ): Promise<HttpResponse> {
 	const started = await startTransfer(request.params, things, keep, ctx);
 	if (started.kind === "refused") return started.response;
-	const { at, path, lost, working, release } = started.transfer;
+	const { at, machine, path, lost, working, release } = started.transfer;
 	// The address names the new file: its folder and its name (the router refuses `.`, `..` and `/` in a name).
 	const slash = path.lastIndexOf("/");
 	const folder = slash === 0 ? "/" : path.slice(0, slash);
@@ -64,7 +67,9 @@ async function upload(
 		return { kind: "error", status: 400 };
 	}
 	try {
-		await land(at, await placedIn(at, folder, name, working), request.body(FILES_UPLOAD_MAX), lost, working);
+		const target = await placedIn(at, folder, name, working);
+		await land(at, target, request.body(FILES_UPLOAD_MAX), lost, working);
+		await told(machine, target, ctx);
 		return { kind: "json", value: {} };
 	} catch (error) {
 		if (lost.aborted && ctx.abortSignal?.aborted !== true) return { kind: "error", status: 403 };
@@ -73,6 +78,27 @@ async function upload(
 		throw error;
 	} finally {
 		release();
+	}
+}
+
+/**
+ * Tells `machine`'s `FileChanges` of a landing at `target`, so its folder's listings and the file's shown views read it
+ * again. The file has landed whatever this does: a failure is reported, never the upload's.
+ */
+async function told(
+	machine: MachineId,
+	target: { readonly folder: string; readonly path: string },
+	ctx: Ctx,
+): Promise<void> {
+	try {
+		const changes = await ctx.get(FileChanges, { machine });
+		try {
+			await changes.tell({ path: target.path, folder: target.folder }, ctx);
+		} finally {
+			changes.release();
+		}
+	} catch (error) {
+		reportError(`files: a landing at ${target.path} was not told to its readers`, error, BACKGROUND_CONTEXT);
 	}
 }
 

@@ -1,6 +1,7 @@
 // The deduplication of keys found (`found.ts`): one row per provider and distinct key (two different keys of one
-// provider are two rows), every place it was found listed under it once, an environment variable before `auth.json`
-// (a key found in both is imported following the variable); each row's credential kept by its id, never in a row.
+// provider are two rows), every place it was found listed under it once, the login shell's variable before the
+// server's own and `auth.json` (a key found in both is imported following the variable); another key in the server's
+// own environment is a row of its own, after the login shell's; each row's credential kept by its id, never in a row.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -11,6 +12,11 @@ import type { FoundSource } from "../own.ts";
 /** API key `key` of the built-in provider `id` in environment variable `variable`. */
 function inEnv(id: string, key: string, variable: string): Candidate {
 	return { providerType: builtIn(id), source: env(variable), secret: key, credential: { type: "api_key", key } };
+}
+
+/** API key `key` of the built-in provider `id` in variable `variable` of the server's own environment. */
+function inServer(id: string, key: string, variable: string): Candidate {
+	return { providerType: builtIn(id), source: server(variable), secret: key, credential: { type: "api_key", key } };
 }
 
 /** API key `key` of the built-in provider `id` in pi's auth.json. */
@@ -25,7 +31,8 @@ function builtIn(id: string) {
 	return providerTypeOf(provider);
 }
 
-const env = (variable: string): FoundSource => ({ kind: "env", variable });
+const env = (variable: string): FoundSource => ({ kind: "shell", variable });
+const server = (variable: string): FoundSource => ({ kind: "server", variable });
 const PI: FoundSource = { kind: "pi" };
 
 describe("keys found, deduplicated", () => {
@@ -39,13 +46,28 @@ describe("keys found, deduplicated", () => {
 		assert.equal(rows[0]?.last4, "1234");
 	});
 
-	it("lists a variable the login shell and the server's environment both hold once", () => {
+	it("lists the login shell's variable first, then the server's of the same key, then auth.json", () => {
 		const { rows } = dedupe([
-			inEnv("anthropic", "sk-ant-1234", "ANTHROPIC_API_KEY"),
-			inEnv("anthropic", "sk-ant-1234", "ANTHROPIC_API_KEY"),
 			inPi("anthropic", "sk-ant-1234"),
+			inServer("anthropic", "sk-ant-1234", "ANTHROPIC_API_KEY"),
+			inEnv("anthropic", "sk-ant-1234", "ANTHROPIC_API_KEY"),
+			inEnv("anthropic", "sk-ant-1234", "ANTHROPIC_API_KEY"),
 		]);
-		assert.deepEqual(rows[0]?.sources, [env("ANTHROPIC_API_KEY"), PI]);
+		assert.deepEqual(rows[0]?.sources, [env("ANTHROPIC_API_KEY"), server("ANTHROPIC_API_KEY"), PI]);
+	});
+
+	it("makes another key of the server's environment a row of its own after the login shell's: a copy", () => {
+		const { rows } = dedupe([
+			inServer("openai", "sk-server-aaaa", "OPENAI_API_KEY"),
+			inEnv("openai", "sk-shell-bbbb", "OPENAI_API_KEY"),
+		]);
+		assert.deepEqual(
+			rows.map(({ last4, sources }) => [last4, sources]),
+			[
+				["bbbb", [env("OPENAI_API_KEY")]],
+				["aaaa", [server("OPENAI_API_KEY")]],
+			],
+		);
 	});
 
 	it("makes a row per distinct key of one provider, the environment's first", () => {

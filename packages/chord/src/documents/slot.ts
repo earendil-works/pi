@@ -166,6 +166,11 @@ export class SingletonSlot extends AddressSource implements DocumentSlot, Persis
 		return this.#persistence!;
 	}
 
+	/** Whether its object ended: reads throw `released`, and its watches ended. */
+	override get ended(): boolean {
+		return this.owner.ended;
+	}
+
 	get value(): JsonObject {
 		this.owner.assertLive();
 		if (this.#initial === undefined || !this.#loaded) {

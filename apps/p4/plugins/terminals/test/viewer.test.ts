@@ -147,6 +147,38 @@ describe("a viewer", () => {
 		assert.deepEqual(socket.texts.at(-1), { type: "size", cols: 100, rows: 30 });
 	});
 
+	// Page audit (round 2): a viewer behind when the program ended got only `ended`: the output it skipped never came.
+	it("gets the final screen whole when the program ends while it is behind", () => {
+		const { running, socket } = attached();
+		const chunk = new Uint8Array(64 * 1024).fill(0x61);
+		for (let at = 0; at < 6; at++) running.output(chunk, at * chunk.length);
+		running.output(new TextEncoder().encode("bye"), 6 * chunk.length);
+		const snapshots = socket.texts.filter((text) => (text as { type: string }).type === "snapshot").length;
+		running.end(0, { ...ROW, run: { kind: "ended", at: ids.epochMs(2), exitCode: 0 } });
+		assert.equal(
+			socket.texts.filter((text) => (text as { type: string }).type === "snapshot").length,
+			snapshots + 1,
+			"a snapshot before the end",
+		);
+		assert.deepEqual(socket.texts.at(-1), { type: "ended", exitCode: 0 });
+	});
+
+	// Page audit (round 2): after a restart, an ended terminal's screen is replayed from its machine; a viewer that came
+	// first got the empty screen and the end.
+	it("waits, for an ended program after a restart, until its screen came back", () => {
+		const ended: StoredTerminal = { ...ROW, run: { kind: "ended", at: ids.epochMs(2), exitCode: 3 } };
+		const running = new RunningTerminal(ended, { cols: 80, rows: 24 }, ghostty, { screenChanged: () => {} });
+		const socket = new Socket();
+		new Viewer(socket as unknown as WebSocketHandle, running).start();
+		assert.equal(socket.closed, undefined, "not ended yet");
+		running.attached(remote().terminal, { kind: "fresh", from: 0, liveFrom: 5, cols: 80, rows: 24 });
+		running.output(new TextEncoder().encode("final"), 0);
+		running.end(3, ended);
+		assert.equal(new TextDecoder().decode(socket.frames.at(-1)), "final");
+		assert.deepEqual(socket.texts.at(-1), { type: "ended", exitCode: 3 });
+		assert.equal(socket.closed, CLOSE_ENDED);
+	});
+
 	it("ends with the program", () => {
 		const { running, socket } = attached();
 		running.end(2, { ...ROW, run: { kind: "ended", at: ids.epochMs(2), exitCode: 2 } });

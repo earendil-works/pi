@@ -7,8 +7,9 @@
 // (`useAskedThingHold`). Hooks only, in the base's page code (`/v1/web`).
 
 import type { Contract, KindName, MessageData, TableItem, ThingId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
-import { type Follow, type Target, useRegistry, useViewHost, useWatch } from "@earendil-works/p4/v1/web";
+import { type Hold, type Target, useRegistry } from "@earendil-works/p4/v1/web";
 import { useCallback, useMemo } from "react";
+import { NO_READ } from "../api/v1/web/access.ts";
 import { useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
 import { locateOf } from "./path-rows.ts";
@@ -17,14 +18,13 @@ import {
 	type InterfaceViewSet,
 	InterfaceViews,
 	type OwnView,
-	type ThingHold,
 	type ThingPage,
 	ThingPages,
-	thingHoldOf,
-	useThingHold,
+	useWorkspace,
 	type WorkspacePage,
 	WorkspacePages,
 } from "./thing-page.ts";
+import { useDrawingApp, useLinks } from "./view-host.ts";
 import {
 	openedView,
 	orderParty,
@@ -46,7 +46,7 @@ import {
 	type WorkspaceEntry,
 	WorkspaceViews,
 } from "./views.ts";
-import { Workspace, type WorkspaceInfo } from "./workspace.ts";
+import type { Workspace, WorkspaceInfo } from "./workspace.ts";
 
 /** A view the order picked for a target, by what it shows: a workspace's, a thing's, a person's, a group's. */
 export type Shown =
@@ -158,6 +158,12 @@ type Facts =
 
 const LOADING = { kind: "loading" } as const;
 
+/** What the order reads of a workspace. */
+const INFO = ["info"] as const;
+
+/** What it reads of a bare row's workspace: nothing, its hold's ticks alone. */
+const TICKS_ONLY = [] as const;
+
 const DENIED = { kind: "denied" } as const;
 
 const SETTINGS = { kind: "settings" } as const;
@@ -171,10 +177,12 @@ const SETTINGS = { kind: "settings" } as const;
 function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 	const located = useLocate(owner === undefined || owner.kind === "workspace" ? undefined : locateOf(owner));
 	const bare = owner?.kind === "thing" && locatedThing(located)?.letIn === false;
-	// A workspace owner's own workspace; a bare row's, whose workspace ticks there decide its Settings face.
-	const workspace = owner?.kind === "workspace" || bare ? owner.workspace : undefined;
-	const hold = thingHoldOf(useThingHold(Workspace, workspace === undefined ? undefined : { workspace }));
-	const info = useWatch(hold.kind === "ready" && owner?.kind === "workspace" ? hold.ref.info : undefined);
+	// A workspace owner's own workspace, read for its info; a bare row's, whose workspace ticks there decide its Settings
+	// face, read for nothing.
+	const ownHold = useWorkspace(owner?.kind === "workspace" ? owner.workspace : undefined, INFO);
+	const bareHold = useWorkspace(bare ? owner.workspace : undefined, TICKS_ONLY);
+	const held = (owner?.kind === "workspace" ? ownHold : bareHold).kind;
+	const info = ownHold.kind === "ready" ? ownHold.held.data.info : undefined;
 	const workspacePages = useRegistry(WorkspacePages);
 	const wide = useRegistry(WorkspaceViews);
 	const thingPages = useRegistry(ThingPages);
@@ -183,8 +191,8 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 	const groups = useRegistry(GroupViews);
 	const kind = owner?.kind;
 	return useMemo(
-		() => factsOf(kind, asked, located, hold, info, { workspacePages, wide, thingPages, shared, persons, groups }),
-		[kind, asked, located, hold, info, workspacePages, wide, thingPages, shared, persons, groups],
+		() => factsOf(kind, asked, located, held, info, { workspacePages, wide, thingPages, shared, persons, groups }),
+		[kind, asked, located, held, info, workspacePages, wide, thingPages, shared, persons, groups],
 	);
 }
 
@@ -203,7 +211,7 @@ function factsOf(
 	kind: Target["kind"] | undefined,
 	asked: string | undefined,
 	located: ReturnType<typeof useLocate>,
-	hold: ThingHold<typeof Workspace>,
+	held: Hold<typeof Workspace>["kind"],
 	info: WorkspaceInfo | undefined,
 	{ workspacePages, wide, thingPages, shared, persons, groups }: OrderRegistries,
 ): Facts {
@@ -211,8 +219,7 @@ function factsOf(
 		case undefined:
 			return LOADING;
 		case "workspace": {
-			// An inert target (on the reader's path, not present there) shows no view: as denied.
-			if (hold.kind === "denied" || info?.present === false) return DENIED;
+			if (held === "unavailable" || held === "failed") return DENIED;
 			if (info === undefined || workspacePages === undefined || wide === undefined) return LOADING;
 			const own = ownViews(workspacePages.get(info.kind)?.value.views ?? [], wide.byId);
 			return {
@@ -232,9 +239,9 @@ function factsOf(
 			const row = locatedThing(located);
 			if (row === undefined) return DENIED;
 			if (!row.letIn) {
-				if (hold.kind === "loading") return LOADING;
+				if (held === "loading") return LOADING;
 				// A bare row is only a manager's (Move, Hide or Share on it there: the management listing).
-				return { kind: "bare", manages: hold.kind === "ready" };
+				return { kind: "bare", manages: held === "ready" };
 			}
 			if (thingPages === undefined || shared === undefined) return LOADING;
 			return { kind: "thing", facts: thingFactsOf(row, asked, thingPages, shared) };
@@ -272,39 +279,40 @@ function thingFactsOf(
 }
 
 /**
- * Opens a thing through the nearest view host from its row (`workspace` the row's list's): in the view the order picks
- * from the row's facts, so the address names it (`?view=`) and the page host shows it at once, its hold leaving with
- * `Locate`, which still decides; the Settings face where the order picks it, and for a management row (not let in:
- * every row a reader sees opens for them, its Settings with the actions they have). While the registries load, the
- * plain target (the host resolves it).
+ * Opens a thing from its row (`workspace` the row's list's) through the nearest view host (`useLinks().open`): in the
+ * app drawing the page, which shows it as it chooses; with no app drawing, in the view the order picks from the row's
+ * facts, so the address names it (`?view=`) and the page host holds that view's object at once, `Locate` still
+ * deciding; the Settings face where the order picks it, and for a management row (not let in: every row a reader sees
+ * opens for them, its Settings with the actions they have). While the registries load, the target's defaults.
  */
 export function useOpenThing(): (workspace: WorkspaceId, thing: ThingId, row: ThingRowFacts) => void {
-	const host = useViewHost();
+	const links = useLinks();
+	const drawing = useDrawingApp();
 	const thingPages = useRegistry(ThingPages);
 	const shared = useRegistry(InterfaceViews);
 	return useCallback(
 		(workspace: WorkspaceId, thing: ThingId, row: ThingRowFacts) => {
 			const target: Target = { kind: "thing", workspace, thing };
 			if (row.letIn === false) {
-				host.openTarget(target, SETTINGS);
+				links.open(target, SETTINGS);
 				return;
 			}
-			if (thingPages === undefined || shared === undefined) {
-				host.openTarget(target);
+			if (drawing !== undefined || thingPages === undefined || shared === undefined) {
+				links.open(target);
 				return;
 			}
 			const ordered = orderThing(thingFactsOf(row, undefined, thingPages, shared));
-			host.openTarget(target, ordered.kind === "view" ? { kind: "view", view: ordered.entry.view } : SETTINGS);
+			links.open(target, ordered.kind === "view" ? { kind: "view", view: ordered.entry.id } : SETTINGS);
 		},
-		[host, thingPages, shared],
+		[links, drawing, thingPages, shared],
 	);
 }
 
 /**
- * What the page host holds for an address's thing view while `Locate` decides: the view's kind's contract, its follow
- * set.
+ * What the page host holds for an address's thing view while `Locate` decides: the view's kind's contract, what the
+ * view reads.
  */
-export type AskedThingHold = { readonly contract: Contract; readonly follow: Follow<Contract> | undefined };
+export type AskedThingHold = { readonly contract: Contract; readonly read: readonly string[] };
 
 /**
  * The hold of the kind's view `asked` names (an address's `?view=`), found among every kind's views (view ids carry
@@ -317,8 +325,8 @@ export function useAskedThingHold(asked: string | undefined): AskedThingHold | u
 	const byView = useMemo(() => {
 		const index = new Map<string, AskedThingHold>();
 		for (const { value } of thingPages?.values() ?? []) {
-			for (const { view } of value.views) {
-				if (!index.has(view)) index.set(view, { contract: value.contract, follow: value.follows.get(view) });
+			for (const { id } of value.views) {
+				if (!index.has(id)) index.set(id, { contract: value.contract, read: value.reads.get(id) ?? NO_READ });
 			}
 		}
 		return index;
@@ -333,12 +341,12 @@ function ownViews(
 ): readonly WorkspaceEntry[] {
 	return views.flatMap((view) => {
 		if (view.kind === "own") return [view.entry];
-		const named = wide.get(view.view)?.value;
+		const named = wide.get(view.id)?.value;
 		return named === undefined ? [] : [named];
 	});
 }
 
 /** A view entry as a view choice. */
-function choice(entry: { readonly view: ViewId; readonly title: MessageData }): ViewChoice {
-	return { kind: "view", view: entry.view, title: entry.title };
+function choice(entry: { readonly id: ViewId; readonly title: MessageData }): ViewChoice {
+	return { kind: "view", view: entry.id, title: entry.title };
 }

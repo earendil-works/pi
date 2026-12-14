@@ -2,8 +2,9 @@
 // (`radius-world.ts`) whose machine runs a scripted pi-env agent (`pi-env-agent.ts`): a port opened on the machine is
 // the agent's forward, tagged as this Pi's with how it was opened, at the agent's addresses; one forward per port
 // (opening it again changes it and keeps its opener); a forward this Pi didn't open (by hand, another Pi's) shows with
-// no opener; making one public and closing it reach the agent and every follower; signed out, offline or with an
-// agent too old to forward, the machine can't forward and says why.
+// no opener; making one public and closing it reach the agent and every follower, told only what changed (an answer
+// that changes nothing tells nothing); signed out, offline or with an agent too old to forward, the machine can't
+// forward and says why.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -125,6 +126,40 @@ describe("a Radius machine's forwards", () => {
 		await forwardsUntil((now) => now.forwards[0]?.public === true, "made public");
 		await carrier.close(machine, forward, context);
 		await forwardsUntil((now) => now.forwards.length === 0, "closed");
+	});
+});
+
+describe("what a Radius machine's followers are told", () => {
+	it("is nothing for an answer that changes nothing, and only the forward that changed for one that does", async () => {
+		// Page audit round 2: every refresh (any machine's connect anywhere) replaced every followed machine's forwards.
+		const web = await carrier.open(machine, { port: 5173, name: "web", opened: BY_PERSON }, context);
+		await carrier.open(machine, { port: 8080, name: "api", opened: BY_PERSON }, context);
+		const calls: { readonly value: MachineForwards; readonly ops: readonly unknown[] }[] = [];
+		const attached = await carrier.follow(
+			machine,
+			{
+				advance: (call) => {
+					// The carrier's follower gets its values.
+					if (call.kind === "value") calls.push({ value: call.value as MachineForwards, ops: call.ops });
+				},
+				end: () => {},
+			},
+			context,
+		);
+		try {
+			const [first, second] = (attached.value as MachineForwards).forwards;
+			// The same forward written again: the agent's answer is what the followers have.
+			await carrier.open(machine, { port: 5173, name: "web", opened: BY_PERSON }, context);
+			assert.equal(calls.length, 0, "nothing told for an answer that changes nothing");
+			await carrier.setPublic(machine, { forward: web.forward, public: true }, context);
+			assert.equal(calls.length, 1);
+			const [told] = calls;
+			assert.ok(told!.value.forwards[1] === second, "the unchanged forward keeps its object");
+			assert.ok(told!.value.forwards[0] !== first);
+			assert.deepEqual(told!.ops, [["p", ["forwards"], 0, 1, [told!.value.forwards[0]]]], "only the changed one");
+		} finally {
+			attached.detach();
+		}
 	});
 });
 

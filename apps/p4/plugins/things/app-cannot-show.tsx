@@ -7,12 +7,12 @@
 // rule that names a reader's own path. Elanor's `EmptyState`; 48 px targets below 48rem of the viewport.
 
 import { Button, EmptyState, Text } from "@earendil-works/elanor-react";
-import type { PathRow, ViewId } from "@earendil-works/p4/v1";
+import type { ViewId } from "@earendil-works/p4/v1";
 import {
 	Apps,
-	redirect,
+	type Destination,
 	type Target,
-	targetPath,
+	useLinks,
 	useMessages,
 	useMessageText,
 	useNames,
@@ -35,11 +35,12 @@ export function AppCannotShowView({ target, app }: { readonly target: Target; re
 	const rows = usePathRows(target);
 	const title = useRegistry(Apps)?.byId.get(app)?.value.title;
 	const pick = useViewOrder(target, { where: "page" });
+	const links = useLinks();
 	if (rows.kind !== "ready") return null;
 	// A ready path holds Pi's row at least.
 	const last = rows.rows.at(-1)!;
 	const place = rows.end ?? names.place(last.kind, last.name);
-	const fallback = defaultPath(rows.rows, target, pick);
+	const fallback = defaultOf(target, pick);
 	return (
 		<EmptyState.Root data-things-app-cannot-show={app}>
 			<EmptyState.Body>
@@ -56,7 +57,7 @@ export function AppCannotShowView({ target, app }: { readonly target: Target; re
 							disabled={fallback === LOADING}
 							hierarchy="primary"
 							onClick={() => {
-								if (fallback !== LOADING) redirect(fallback);
+								if (fallback !== LOADING) links.replace(target, fallback);
 							}}
 						>
 							{t("openDefault")}
@@ -74,22 +75,21 @@ export function AppCannotShowView({ target, app }: { readonly target: Target; re
 const LOADING = Symbol("loading");
 
 /**
- * The address of `target`'s own view by the order at `path` (`?view=`), its Settings face where the order ends there
- * (a workspace or a thing); loading while the order decides; none where it shows nothing (denied, no view).
+ * Where `target`'s own view by the order goes (its view, `?view=`; its Settings face where the order ends there, a
+ * workspace or a thing); loading while the order decides; none where it shows nothing (denied, no view).
  */
-function defaultPath(path: readonly PathRow[], target: Target, pick: ViewPick): string | typeof LOADING | undefined {
-	const ids = path.map(({ workspace }) => workspace);
+function defaultOf(target: Target, pick: ViewPick): Destination | typeof LOADING | undefined {
 	switch (pick.kind) {
 		case "loading":
 			return LOADING;
 		case "view":
-			return targetPath(ids, target, { kind: "view", view: pick.shown.entry.view });
+			return { kind: "view", view: pick.shown.entry.id };
 		case "settings":
-			return target.kind === "workspace" || target.kind === "thing"
-				? targetPath(ids, target, { kind: "settings" })
-				: undefined;
+			return target.kind === "workspace" || target.kind === "thing" ? SETTINGS : undefined;
 		case "denied":
 		case "none":
 			return undefined;
 	}
 }
+
+const SETTINGS = { kind: "settings" } as const;

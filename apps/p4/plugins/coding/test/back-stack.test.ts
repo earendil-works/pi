@@ -3,8 +3,9 @@
 // every visible step is one history entry, Back undoes exactly the last one, a sheet closes on Back, a replace adds
 // none, and no two entries in a row show the same screen. The cases: + New → a place of a kind opening with another app
 // → Make opens it there in one step, Back returns to the coding app with the sheet closed, its row opens it there again
-// and its ⋯ "Open in Coding" shows it in the coding app; a row of the screen shown makes no entry; a thing's or a
-// place's `/settings` address shows in the coding app in place; a thing from above's "Edit where it lives" opens its
+// and its ⋯ "Open in Coding" shows it in the coding app; a row of the screen shown makes no entry; a place's
+// `/settings` address is the generic Settings face, while a link to a place's or a thing's Settings from the coding app
+// shows them in the app, its arrival address replaced in place; a thing from above's "Edit where it lives" opens its
 // Settings in the coding app at its place in one step; deleting the place one is on goes up to its parent in place,
 // Back returning to where one was before (also when that was the parent: no second entry of it); a place archived or
 // removed by someone else while shown goes up the same way, past every place archived with it; a session's side view
@@ -65,7 +66,11 @@ async function rail(w: CodingWorld, viewport: Viewport): Promise<void> {
 	if (!viewport.phone) return;
 	await w.page.browser.wait(shows("[data-coding-rail-open]"));
 	await w.page.browser.click("[data-coding-rail-open]");
+	// The drawer slides in: a tap aimed while it moves lands elsewhere.
+	await w.page.browser.settled("[data-coding-drawer]");
 	await w.page.browser.wait(shows("[data-coding-drawer] [data-coding-rail]"));
+	// Its slide in ended: a tap aimed while it moves lands elsewhere.
+	await w.page.browser.settled("[data-coding-drawer]");
 }
 
 /** Closes a phone's drawer with Back, where it is open (a desktop has none). */
@@ -199,7 +204,7 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`a place's and a thing's /settings address shows in the coding app, in place (${form})`, async () => {
+		it(`a /settings address is the generic face; a link to Settings from the app shows them in the app, in place (${form})`, async () => {
 			const w = await world(viewport);
 			try {
 				const { browser } = w.page;
@@ -207,12 +212,17 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 					const rows = await store.placesIn(w.pi, ctx);
 					return rows.find((row) => row.kind === CodingToolsKind.name)!.thing;
 				});
+				// A typed `/settings` address: the generic face, no app drawing it.
 				await w.page.open(pathTo([w.pi, w.p3], "/settings"));
+				await browser.wait(shows("[data-things-settings]"));
+				assert.equal(await browser.evaluate(none("[data-coding-app]")), true);
+				// A link to its Settings from the coding app (its arrival address): the app's own Settings piece, in place.
+				await w.page.open(`/at/w/${w.p3}/settings?from=pi.coding.app`);
 				const loaded = await index(w);
 				await at(w, pathTo([w.pi, w.p3], "/-/~settings?app=pi.coding.app"));
 				await browser.wait(shows("[data-coding-app] [data-things-settings]"));
 				assert.equal(await index(w), loaded, "replaced in place");
-				await w.page.open(pathTo([w.pi], `/t/${tools}/settings`));
+				await w.page.open(`/at/w/${w.pi}/t/${tools}/settings?from=pi.coding.app`);
 				await at(w, pathTo([w.pi], `/t/${tools}/-/~settings?app=pi.coding.app`));
 				await browser.wait(shows("[data-coding-app] [data-coding-hosted-settings]"));
 				clean(w);
@@ -248,7 +258,7 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`a thing opened from Settings stays in the coding app, below a place opening with another app (${form})`, async () => {
+		it(`a notebook opened from Settings stays in Settings in the coding app, below a place opening with another app (${form})`, async () => {
 			const w = await world(viewport);
 			try {
 				const { browser } = w.page;
@@ -272,10 +282,9 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shows("[data-coding-app] [data-things-settings]"));
 				const before = await index(w);
 				await browser.click(`[data-things-row='${notebook}']`);
-				await browser.click("[data-things-row-open]");
-				await at(w, pathTo([w.pi, w.p3], `/t/${notebook}?app=pi.coding.app`));
-				await browser.wait(shows("[data-coding-app]"));
-				assert.equal(await index(w), before + 1, "the row's sheet's entry became the thing's");
+				await at(w, pathTo([w.pi, w.p3], `/t/${notebook}/-/~settings?app=pi.coding.app`));
+				await browser.wait(shows("[data-coding-app] [data-things-thing-settings]"));
+				assert.equal(await index(w), before + 1, "the row's one step");
 				await browser.back();
 				await at(w, settings);
 				clean(w);

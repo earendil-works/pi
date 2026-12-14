@@ -66,8 +66,8 @@ describe("what the Settings face holds (counted from the frames the page sends)"
 			await w.thing("Plan", { kind: NotesKind.name });
 			await w.recordFrames();
 			await w.probe("settings");
-			await w.shows(`${FACE} [data-things-here] [data-things-row]`);
-			await w.shows(`${FACE} [data-things-from="${w.pi}"] [data-things-row]`);
+			await w.shows(`${FACE} [data-things-list] [data-things-row]`);
+			await w.shows(`${FACE} [data-things-row] [data-things-from="${w.pi}"]`);
 			await w.shows(`${FACE} [data-things-share] [data-things-share-row]`);
 			await w.shows(`${FACE} [data-things-manage] [data-things-opens-with]`);
 			// A party's sheet over it, for a row set here (Anna's): nothing more held (no place above it).
@@ -86,17 +86,17 @@ describe("what the Settings face holds (counted from the frames the page sends)"
 
 /** The things layer's objects a workspace's Settings face holds for an Editor there (no Share), each once. */
 const FACE_HOLDS: readonly string[] = [
-	// The kinds' facts: Here and From <place>'s groups (override, one per place, an interface's heading).
+	// The kinds' facts: the Things groups (override, one per place, an interface's heading).
 	"pi.things.kinds",
-	// Opens with's Default reads the path's rows ("As above").
+	// The path names inherited rows and supplies the Opens with default.
 	"pi.things.locate",
-	// Here, From <place> and Hidden here: the one listing.
+	// Things and Disabled here: the one listing.
 	"pi.things.managed-things-list",
 	// Whether the reader is an owner (This Pi).
 	"pi.things.me",
 	// Share's people (a reader without Share holds nothing else of it).
 	"pi.things.share-list",
-	// The workspace itself, and its parent (the head's line, From Pi's heading, Archive is its parent's method).
+	// The workspace itself, and its parent (the head's line, Archive is its parent's method).
 	"pi.things.workspace",
 	"pi.things.workspace",
 ];

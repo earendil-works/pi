@@ -54,7 +54,8 @@ export default defineFacet((host) => {
 			return {
 				enabled: () => store.enabled,
 				target: () => store.target,
-				server: () => server.status,
+				// Where the server store stands, without each upload's bookkeeping: followed only while read.
+				server: () => self.derive([server.status], ([status]) => status?.state ?? null),
 				counts: () => store.counts,
 				setEnabled: (on, ctx) => store.setEnabled(on, ctx),
 				setTarget: (choice, ctx) => store.setTarget(choice, ctx),
@@ -71,8 +72,10 @@ export default defineFacet((host) => {
 
 	host.serve(
 		BackupsList,
-		({ state }, _principal, _admitted, self) => {
-			const list = self.list("sessions", [[self.get(BackupStore, {}).states.inState, { state }]], { first: PAGE });
+		({ target, state }, _principal, _admitted, self) => {
+			const list = self.list("sessions", [[self.get(BackupStore, {}).states.inState, { target, state }]], {
+				first: PAGE,
+			});
 			return { list: list.value, more: (ctx) => list.more(ctx) };
 		},
 		{
@@ -101,7 +104,7 @@ export default defineFacet((host) => {
 				device: device.device,
 				target: self.derive([store.target], ([chosen]) => chosen?.target ?? null),
 				report: async ({ status, target }, ctx) => {
-					await store.report({ session, status }, ctx);
+					await store.report({ session, status, ...(target === undefined ? {} : { target }) }, ctx);
 					await catchUp.reported({ session, status, ...(target === undefined ? {} : { target }) }, ctx);
 					return null;
 				},

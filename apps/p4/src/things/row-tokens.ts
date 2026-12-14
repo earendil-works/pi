@@ -96,6 +96,8 @@ export type ValueRowProps = {
 	readonly value?: ReactNode;
 	readonly control?: ReactNode;
 	readonly onChoose?: () => void;
+	/** The row a link to a target, its `href` as `useLinks().href` answers it (a plain click the page follows). */
+	readonly href?: string;
 	/** A ⋯ of its own at its end (its one sheet) beside the row's press, which then has no ›. */
 	readonly more?: More;
 	readonly Icon?: ComponentType;
@@ -103,8 +105,8 @@ export type ValueRowProps = {
 };
 
 /**
- * A label and its value: with `onChoose` the whole row is its button and ends with ›; with `control`, the caller's
- * control stands at its end in the value's place.
+ * A label and its value: with `onChoose` the whole row is its button and ends with ›, with `href` its link (Copy link,
+ * a new tab: a real link) ending with ›; with `control`, the caller's control stands at its end in the value's place.
  */
 export const ValueRow = thingsWeb.component<ValueRowProps>("value-row");
 
@@ -173,7 +175,10 @@ export const TextRow = thingsWeb.component<TextRowProps>("text-row");
 export type ActionRowProps = {
 	readonly label: ReactNode;
 	readonly Icon?: ComponentType;
-	readonly onChoose: () => void;
+	/** What a press does; or, with `href`, besides following the link. */
+	readonly onChoose?: () => void;
+	/** The row a link to a target, its `href` as `useLinks().href` answers it (a plain click the page follows). */
+	readonly href?: string;
 	readonly danger?: boolean;
 	readonly plain?: boolean;
 	readonly disabled?: boolean;
@@ -182,7 +187,7 @@ export type ActionRowProps = {
 
 /**
  * An action: its icon, its label in the link colour (the danger colour with `danger`, the text's with `plain`); the
- * whole row its button.
+ * whole row its button (`onChoose`), or its link (`href`).
  */
 export const ActionRow = thingsWeb.component<ActionRowProps>("action-row");
 
@@ -195,6 +200,7 @@ export type ChoiceRowProps = {
 	readonly name: ReactNode;
 	readonly end?: ReactNode;
 	readonly onChoose?: () => void;
+	/** The row a link, its `href` under the link base (`useLinks().href`, `useLinkHref()` of a path). */
 	readonly href?: string;
 	readonly current?: boolean;
 	readonly depth?: number;

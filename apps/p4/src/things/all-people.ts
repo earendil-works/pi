@@ -1,10 +1,11 @@
 // Every person in the Pi as the owners' All people lists them (target §10, §14, §20 "This Pi"; `AllPeople`): each
-// person with whether they are an owner, every role row naming them (at a live workspace, or on a live thing at the
-// workspace it lives in, with the place's name and the rung or None it gives) and the groups they are in (a group
-// they are in through several sources once). Whole and live: one of the World's Pi-wide lists, asked again by any
-// change of role rows, presence (groups and members), names (persons made, renamed or gone) or workspaces
-// (`world.ts`). Read from the caches: one pass over the persons and keyed reads of each one's rows and memberships, no
-// walk of anything else. A row on a place that is archived or gone is left out: it gives nothing there now.
+// person with whether they are an owner (and the machine's owner), every role row naming them (at a live workspace, or
+// on a live thing at the workspace it lives in, with the place's name and the rung or None it gives) and the groups
+// they are in (a group they are in through several sources once). Whole and live: one of the World's Pi-wide lists,
+// asked again by any change of role rows, presence (groups and members), names (persons made, renamed or gone) or
+// workspaces (`world.ts`). Read from the caches: one pass over the persons and keyed reads of each one's rows and
+// memberships, no walk of anything else. A row on a place that is archived or gone is left out: it gives nothing there
+// now.
 
 import type { GroupId, PersonId } from "@earendil-works/p4/v1";
 import { asThing, asWorkspace, type Caller, partyKey } from "./contract.ts";
@@ -18,8 +19,16 @@ export type AllPeopleSource = { readonly asker: Caller };
 /** Every person in the Pi with their roles and groups (see the file's head). */
 export function allPeople(r: ListReads, _source: AllPeopleSource): Computed<PiPersonRow> {
 	const rows: PiPersonRow[] = [];
+	const machineOwner = r.machineOwner();
 	for (const { person, name, owner } of r.c.persons.rows()) {
-		rows.push({ person, name, owner: owner === 1, roles: rolesOf(r, person), groups: groupsOf(r, person) });
+		rows.push({
+			person,
+			name,
+			owner: owner === 1,
+			machineOwner: person === machineOwner,
+			roles: rolesOf(r, person),
+			groups: groupsOf(r, person),
+		});
 	}
 	// Not patched by key: asked again whole (`world.ts`).
 	return { rows, rowOf: () => undefined };

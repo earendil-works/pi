@@ -7,45 +7,69 @@
 // Home). For the owner it is one area, "Models" with one line, and a card per way in, each a line and its button:
 // signing in (a subscription or an API key, chosen in the provider's form), and, where the drawer passes one (Home: the
 // login import's card), importing existing logins. Once a provider reaches them, only that import card stays, to add
-// more.
+// more, and a provider's add sheet still open stays open. A hold that failed says so instead of an ask.
 
 import { Button, Card, EmptyState, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { ThingKindsView, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ModelProviderV1, SessionModels } from "@earendil-works/p4/v1/providers";
-import { AddThing, useHeld, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { AddThing, ErrorLine, useHeld, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
 import styles from "./first-login.module.css";
 import { messages } from "./messages.ts";
 
+/** What the ask reads of the models a new session's agents are offered: whether the list is whole, and its providers. */
+const MODELS = ["complete", "providers"] as const;
+
+/** What the ask reads of the kinds: which interface each implements. */
+const KINDS = ["kinds"] as const;
+
+const NO_READ = [] as const;
+
 /**
  * The ask for `workspace` while no model reaches a new session there, with `importCard` as its second way in;
- * once one does, `importCard` alone, in the same place (and nothing while loading).
+ * once one does, `importCard` alone, in the same place (and nothing while loading). Keyed by its workspace: an ask
+ * made at one place never shows at the next before that place answered.
  */
-export function FirstLogin({
-	workspace,
-	importCard,
-}: {
-	readonly workspace: WorkspaceId;
-	readonly importCard?: ReactNode;
-}) {
+export function FirstLogin(props: { readonly workspace: WorkspaceId; readonly importCard?: ReactNode }) {
+	return <FirstLoginAt key={props.workspace} {...props} />;
+}
+
+/** The ask at one workspace (see `FirstLogin`). */
+function FirstLoginAt({ workspace, importCard }: { readonly workspace: WorkspaceId; readonly importCard?: ReactNode }) {
 	const { t } = useMessages(messages);
-	const list = useHeld(SessionModels, { workspace, agents: "new" });
-	const complete = useWatch(list?.complete);
-	const providers = useWatch(list?.providers);
-	const held = useWorkspace(workspace);
-	const makes = useWatch(held.kind === "ready" ? held.ref.makes : undefined);
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
-	const [adding, setAdding] = useState(false);
+	const list = useHeld(SessionModels, { workspace, agents: "new" }, MODELS);
+	const models = list.kind === "ready" ? list.held.data : undefined;
 	// A provider listed reaches them: the list keeps it while a provider coming makes the list incomplete again.
-	const reached = providers !== undefined && providers.length > 0;
-	// Once asked, the ask stays while the list is incomplete (a provider coming, its rows loading): it goes only once
-	// one is listed. Hiding it meanwhile would mount the import card anew mid-import.
+	const reached = models !== undefined && models.providers.length > 0;
+	// Read up front: it decides what renders on every path (a holder reading a member must use it).
+	const complete = models?.complete === true;
+	// Who may make a model provider here: held only while none reaches them.
+	const held = useWorkspace(reached ? undefined : workspace, NO_READ);
+	// Present's (an inert holder has none, and gets no ask): watched, not read, so the hold stays theirs too.
+	const makes = useWatch(held.kind === "ready" ? held.held.can.present?.makes : undefined);
+	const view = useHeld(ThingKindsView, reached ? undefined : {}, KINDS);
+	const kinds = view.kind === "ready" ? view.held.data.kinds : undefined;
+	const [adding, setAdding] = useState(false);
+	// Once asked, the ask stays while the list is incomplete (a provider coming, its rows loading): it goes once one is
+	// listed. Hiding it meanwhile would mount the import card anew mid-import.
 	const [asked, setAsked] = useState(false);
-	if (!reached && complete === true && !asked) setAsked(true);
+	if (!reached && complete && !asked) setAsked(true);
+	if (reached && asked) setAsked(false);
+	// The provider's add sheet stays while it is open, also once a provider coming reaches them meanwhile.
+	const sheet = adding ? (
+		<AddThing
+			kind={ModelProviderV1}
+			onAdded={() => setAdding(false)}
+			onClose={() => setAdding(false)}
+			workspace={workspace}
+		/>
+	) : null;
+	const failed = [list, held, view].find((hold) => hold.kind === "failed");
+	if (!reached && failed !== undefined) return <ErrorLine text={failed.error} />;
 	if (reached) {
-		if (importCard === undefined) return null;
+		if (importCard === undefined) return sheet;
 	} else {
-		if (complete !== true && !asked) return null;
+		if (!complete && !asked) return null;
 		if (makes === undefined || kinds === undefined) return null;
 		if (!makes.some((kind) => kinds[kind]?.implements === ModelProviderV1.name))
 			return (
@@ -90,14 +114,7 @@ export function FirstLogin({
 					{importCard}
 				</div>
 			</section>
-			{adding ? (
-				<AddThing
-					kind={ModelProviderV1}
-					onAdded={() => setAdding(false)}
-					onClose={() => setAdding(false)}
-					workspace={workspace}
-				/>
-			) : null}
+			{sheet}
 		</>
 	);
 }

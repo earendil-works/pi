@@ -210,7 +210,7 @@ class ProviderHolding {
 		});
 		// `models` is computed and sent only while followed: this follow is what keeps it.
 		this.#follow(ref.models, (models) => {
-			held.models = models;
+			held.models = models.rows;
 		});
 		return held;
 	}

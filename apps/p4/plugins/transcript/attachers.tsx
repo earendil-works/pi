@@ -37,7 +37,7 @@ export const Attachers = memo(function Attachers(props: {
 	const attach = first === undefined ? undefined : reports.get(first.part);
 	const { onAttach } = props;
 	useEffect(() => onAttach(attach), [attach, onAttach]);
-	return attachers.map(({ part, Attacher }) => (
+	return attachers.map(({ part, attacher: Attacher }) => (
 		<Reporting Attacher={Attacher} key={part} part={part} report={report} where={props.where} />
 	));
 });
@@ -48,7 +48,7 @@ const NONE: ReadonlyMap<string, Attach> = new Map();
 function Reporting(props: {
 	readonly part: string;
 	readonly where: MentionWhere;
-	readonly Attacher: AttachPart["Attacher"];
+	readonly Attacher: AttachPart["attacher"];
 	readonly report: (part: string, attach: Attach | undefined) => void;
 }) {
 	const { part, report, Attacher } = props;

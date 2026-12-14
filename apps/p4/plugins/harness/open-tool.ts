@@ -47,8 +47,8 @@ export function openTool(session: WorkspaceId) {
 		replay: "safe",
 		execute: async ({ thing }, api, context) => {
 			const to = await askerOf(api, context);
-			const workspace = await chord(async (ctx) => placeOf(thing, session, ctx), context);
-			const details: OpenDetails = { thing, workspace, to };
+			await chord(async (ctx) => checkReachable(thing, session, ctx), context);
+			const details: OpenDetails = { thing, to };
 			// Before the result: the call's live slot carries them too (a script's nested call keeps no result details).
 			await api.details(details, context);
 			return { ...answered({ opened: true as const, for: to.name }), details };
@@ -75,16 +75,14 @@ async function askerOf(
 }
 
 /**
- * Where `thing` lives, for the agents let in on it: in the session or coming down to it (`Locate` from the session,
+ * Refuses `thing` unless the agents are let in on it: in the session or coming down to it (`Locate` from the session,
  * the rows `things` lists), else at its own place (`ThingPlace`, then `Locate` there). One refusal for every other
  * case, naming no place.
  */
-async function placeOf(thing: ThingId, session: WorkspaceId, ctx: Ctx<P4Principal>): Promise<WorkspaceId> {
-	const here = await letInFrom(session, thing, ctx);
-	if (here !== undefined) return here;
+async function checkReachable(thing: ThingId, session: WorkspaceId, ctx: Ctx<P4Principal>): Promise<void> {
+	if (await letInFrom(session, thing, ctx)) return;
 	const place = await unlessNotGiven(ctx.get(ThingPlace, { thing }));
-	const at = place === undefined ? undefined : await letInFrom(place.workspace.value, thing, ctx);
-	if (at !== undefined) return at;
+	if (place !== undefined && (await letInFrom(place.workspace.value, thing, ctx))) return;
 	throw forbidden(
 		`${thing} is no thing you can reach: it is gone, or you have no role where it is ` +
 			`(${agentTool(Workspace.name, "things")} lists what you can reach here and above).`,
@@ -92,15 +90,10 @@ async function placeOf(thing: ThingId, session: WorkspaceId, ctx: Ctx<P4Principa
 	);
 }
 
-/** Where `thing` lives as `Locate` sees it from `workspace`, when the agents are let in on it there; else `undefined`. */
-async function letInFrom(
-	workspace: WorkspaceId,
-	thing: ThingId,
-	ctx: Ctx<P4Principal>,
-): Promise<WorkspaceId | undefined> {
+/** Whether the agents are let in on `thing` as `Locate` sees it from `workspace`. */
+async function letInFrom(workspace: WorkspaceId, thing: ThingId, ctx: Ctx<P4Principal>): Promise<boolean> {
 	const answer = (await unlessNotGiven(ctx.get(Locate, { ...NOT_ASKED, workspace, thing })))?.located.value;
-	if (answer?.kind !== "ready") return undefined;
-	if (answer.placement !== "here" && answer.placement !== "above" && answer.placement !== "hidden") return undefined;
-	if (!answer.row.letIn) return undefined;
-	return answer.row.from ?? workspace;
+	if (answer?.kind !== "ready") return false;
+	if (answer.placement !== "here" && answer.placement !== "above" && answer.placement !== "hidden") return false;
+	return answer.row.letIn;
 }

@@ -17,8 +17,9 @@
 # Each job runs on a fresh runner and gets only the secrets of the environment it names:
 #   pick      the commit every other job checks out, its update channel and whether it publishes (scripts/channel.sh)
 #   test      the scripts linted (shellcheck, shfmt), PiKit's tests (scripts/test-pikit.sh, which also fails on any
-#             swift-format finding), the app and its UI tests compiled (xcodebuild build-for-testing), contents.ts
-#             checked (scripts/check-ts.sh) and the release scripts' tests (scripts/test-scripts.sh)
+#             swift-format finding), the app, its UI tests and the packaged app's tests compiled (xcodebuild
+#             build-for-testing: every test plan of the scheme), contents.ts checked (scripts/check-ts.sh) and the
+#             release scripts' tests (scripts/test-scripts.sh)
 #   build     payload.sh with the released pi-env's daemons, build-app.sh: the unsigned app, its contents report and
 #             diff against the newest signed nightly (scripts/contents.sh) before it is uploaded. No key.
 #   smoke     the unsigned path only: the app signed ad hoc, smoke-app.sh without a team, dmg.sh's size limit. No key.
@@ -238,9 +239,10 @@ jobs:
       - name: PiKit's tests
         run: ./scripts/test-pikit.sh
 
-      # The app and its UI tests, compiled as the scheme's Test action builds them (Debug), without running them: they
-      # take the screen, and each test class starts its own p4 (UITests/Support/P4.swift).
-      - name: Build the app and its UI tests
+      # The app, its UI tests and the packaged app's tests (every test plan of the scheme), compiled as the scheme's
+      # Test action builds them (Debug), without running them: they take the screen, and each UI test class starts its
+      # own p4 (UITests/Support/P4.swift).
+      - name: Build the app and its tests
         run: |
           xcodebuild build-for-testing -quiet -scheme Pi -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
             -destination 'platform=macOS,arch=arm64'

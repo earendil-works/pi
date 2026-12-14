@@ -1,19 +1,23 @@
 // The Files pane and the File pane in the coding app's session frame (`files-pane.tsx`, `file-pane.tsx`,
-// `file-view.tsx`, the viewers, `spot.ts`, `start.ts`, `file-link.tsx`, `file-preview.tsx`; the world
-// `files-world.ts`): the Files pane's header toggle opens it at the session's location (the File pane has none); on a
-// desktop a folder expands in place in the tree (no step); a file opens in the File pane (a push), a pane of its own
-// under the Files pane, the file the tree's current row; the next file opens where the first one is; a spot naming a
-// file shows its folder; a picture shows as its image, drawn under the page's CSP; a sound plays in its element under
-// the CSP, and one its element can't play says so; a PDF shows in the browser's viewer under the CSP, and says it can't
-// where the browser has none; an HTML file shows as its page, its styles drawn and its script not run, its source a
-// tab; a folder in the File pane opens in the Files pane; the crumbs go up a step; the pieces are `<machine>/<path…>`,
-// so a reload lands on the file and Back returns; a refused path says so; without a location it starts at This device's
-// home, or says no machine is there; a write tool card's result after the turn's answer: its path opens the file beside
-// the conversation, and a picture it wrote shows in place (a text file doesn't); on a phone the file is a view of its
-// own. Uploads: a file picked or dropped on the tree's free space lands in its folder, a name already there (a dangling
-// link too) asked first; Cancel during the name's check or the upload's address lands nothing. The tree's More, a drop
-// on a folder's row and Retry are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots
-// go to `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// `file-view.tsx`, the viewers, `spot.ts`, `file-preview.tsx`; the world `files-world.ts`), what only a browser has:
+// the Files pane's header toggle opens it at the session's location (the File pane has none); on a desktop a folder
+// expands in place in the tree (no step); a file opens in the File pane (a push), a pane of its own under the Files
+// pane, the file the tree's current row; the next file opens where the first one is; a picture shows as its image,
+// drawn under the page's CSP; a sound plays in its element under the CSP, and one its element can't play says so; a PDF
+// shows in the browser's viewer under the CSP, and says it can't where the browser has none; an HTML file shows as its
+// page, its styles drawn and its script not run, its source a tab; the crumbs go up a step; the pieces are
+// `<machine>/<path…>`, so a reload lands on the file and Back returns (a file opened from the tree is that open's step
+// alone, also while another file is shown and when a link's lookup answers late); a press in the tree that opens
+// nothing (a folder folded) focuses the Files pane in place; a write tool card's result after the turn's answer, under
+// the results' heading ("Wrote 2 files"): its file's chip (the answer's, `PathChip`) opens the file beside the
+// conversation (on a phone as a view of its own), Back returning, and a picture it wrote shows in place (a text file
+// doesn't); on a phone the file is a view of its own. Uploads: a file picked or dropped on the tree's free space lands
+// in its folder, a name already there (a dangling link too) asked first; Cancel during the name's check or the
+// upload's address lands nothing. On page stand-ins (`pane-stand-ins.test.tsx`, ERNDL-1768): a spot naming a file shows
+// its folder, a folder in the File pane opens in the Files pane, a refused path says so, and without a location the
+// pane starts at This device's home or says no machine is there; the tree's More too. A drop on a folder's row and
+// Retry are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to `SHOTS`.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -93,6 +97,37 @@ async function framedPage(w: FilesWorld, name: string): Promise<string | undefin
 	};
 	return targetInfos.find((target) => target.type === "iframe" && shows(target.url))?.url;
 }
+
+/** The second written file: its name as the tool's call wrote it (in the address, percent-encoded). */
+const MEMO = "@会議\u3000メモ.md";
+
+/**
+ * A turn that wrote two files, `notes.md` and `MEMO` (`@会議　メモ.md`: a leading `@` and U+3000, which the tools keep
+ * in the name), each made here (a write's file exists), then answered.
+ */
+async function written(w: FilesWorld): Promise<void> {
+	await writeFile(join(w.dir, "notes.md"), "# Notes");
+	await writeFile(join(w.dir, MEMO), "memo line");
+	await w.page.server.host.root(async (ctx) => {
+		const answer = await ctx.get(TranscriptAnswer, { session: w.session });
+		await answer.call({ tool: "write", what: "notes", path: "notes.md", result: "Wrote notes.md" }, ctx);
+		await answer.call({ tool: "write", what: "memo", path: MEMO, result: `Wrote ${MEMO}` }, ctx);
+		await answer.answer({ text: "Done." }, ctx);
+	}, context);
+}
+
+/** The results after the answer once both files' chips show: the heading's words, then each chip's. */
+async function results(w: FilesWorld): Promise<string[]> {
+	await w.page.browser.wait(
+		`document.querySelectorAll('[data-transcript-results] [data-mention-open="pi.files.file"]').length === 2`,
+	);
+	return w.page.browser.evaluate<string[]>(
+		`[...document.querySelectorAll('[data-transcript-results] :is([data-transcript-results-heading], [data-mention-open])')].map((each) => each.textContent)`,
+	);
+}
+
+/** The second written file's chip, `MEMO` (the heading comes first). */
+const SECOND_CHIP = `[data-transcript-results] > :nth-child(3) [data-mention-open="pi.files.file"]`;
 
 /** DevTools' frame tree, as far as `framedPage` reads it. */
 type FrameTree = {
@@ -178,20 +213,89 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("shows a spot naming a file as its folder, the file the tree's current row", async () => {
+	it("focuses the Files pane in place by a press in its tree that opens nothing, while a file is shown", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {
 			const { page } = w;
-			await page.open(address(w.path, piece(w, join(w.dir, "src", "app.ts"))));
-			await showing(w, join(w.dir, "src", "app.ts"));
-			await page.browser.wait(
-				`document.querySelector('[data-files-entry="app.ts"]')?.getAttribute("aria-current") === "page"`,
-			);
-			assert.equal(
-				await page.browser.evaluate<boolean>(`document.querySelector("[data-files-file]") === null`),
-				true,
-				"no file under the tree",
-			);
+			await page.open(address(w.path));
+			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await at(page, address(w.path, ["~side", PANE]));
+			await showing(w, w.dir);
+			await settledArea(page);
+			await page.browser.click(`[data-files-entry="src"]`);
+			await lists(w, "app.ts");
+			await page.browser.click(`[data-files-entry="app.ts"]`);
+			await at(page, address(w.path, piece(w, join(w.dir, "src", "app.ts"), FILE)));
+			await text(w, "export const app = 1;");
+			const seen = (await historyMoves(page)).length;
+			// Folding the folder opens nothing: the press focuses the Files pane in place, whose address is the entry
+			// below's, so the page goes back to it.
+			await page.browser.click(`[data-files-entry="src"]`);
+			await at(page, address(w.path, ["~side", PANE]));
+			await moved(page, seen, ["replaceState", "traverseTo"], "a press that opens nothing focuses in place");
+			await text(w, "export const app = 1;");
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, ERNDL-1770 review round 1: a linked file opens once its lookup answers, after the click; the press's focus
+	// replace came first, so Back from it skipped the file shown before.
+	it("opens a linked file from the tree as that open alone, also when its lookup answers late", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await symlink("a.txt", join(w.dir, "alias.txt"));
+			await page.open(address(w.path));
+			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await showing(w, w.dir);
+			await settledArea(page);
+			await page.browser.click(`[data-files-entry="src"]`);
+			await lists(w, "app.ts");
+			await page.browser.click(`[data-files-entry="app.ts"]`);
+			const shown = address(w.path, piece(w, join(w.dir, "src", "app.ts"), FILE));
+			await at(page, shown);
+			await text(w, "export const app = 1;");
+			const seen = (await historyMoves(page)).length;
+			await holdCall(w, "alias.txt", 1);
+			await page.browser.click(`[data-files-entry="alias.txt"]`);
+			await page.browser.wait("window.heldCall !== undefined");
+			await page.browser.evaluate("window.heldCall()");
+			await text(w, "first line");
+			await moved(page, seen, ["pushState"], "the linked file's open alone");
+			await page.browser.back();
+			await at(page, shown);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Page audit: each link's lookup acted when it answered, so a tap on A then B, B answering first, opened B and then A.
+	it("opens only the latest tapped link when an earlier one's lookup answers last", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await symlink("a.txt", join(w.dir, "alias.txt"));
+			await symlink(join("src", "app.ts"), join(w.dir, "other.txt"));
+			await page.open(address(w.path));
+			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await showing(w, w.dir);
+			await settledArea(page);
+			await holdCall(w, "alias.txt", 1);
+			await page.browser.click(`[data-files-entry="alias.txt"]`);
+			await page.browser.wait("window.heldCall !== undefined");
+			await page.browser.click(`[data-files-entry="other.txt"]`);
+			const shown = address(w.path, piece(w, join(w.dir, "src", "app.ts"), FILE));
+			await at(page, shown);
+			await text(w, "export const app = 1;");
+			const seen = (await historyMoves(page)).length;
+			// The first link's lookup answers now: it opens nothing.
+			await page.browser.evaluate("window.heldCall()");
+			await new Promise((turn) => setTimeout(turn, 500));
+			await at(page, shown);
+			assert.equal((await historyMoves(page)).length, seen);
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -305,47 +409,20 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("opens a folder's spot in the Files pane from the File pane", async () => {
+	it("opens a written file beside the conversation from its chip after the answer, under the results' heading", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {
 			const { page } = w;
-			await page.open(address(w.path, piece(w, join(w.dir, "src"), FILE)));
-			await page.browser.click("[data-files-show-folder]");
-			await at(page, address(w.path, piece(w, join(w.dir, "src"))));
-			await showing(w, join(w.dir, "src"));
-			noErrors(w);
-		} finally {
-			await w.close();
-		}
-	});
-
-	it("says why a path is refused", async () => {
-		const w = await filesWorld(DESKTOP);
-		try {
-			await w.page.open(address(w.path, piece(w, join(w.dir, "missing"))));
-			await w.page.browser.wait(
-				`document.querySelector("[data-files-failed]")?.textContent === "This file or folder is not here."`,
-			);
-			assert.deepEqual(w.page.browser.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
-
-	it("opens a written file beside the conversation from its result after the answer", async () => {
-		const w = await filesWorld(DESKTOP);
-		try {
-			const { page } = w;
-			await page.server.host.root(async (ctx) => {
-				const answer = await ctx.get(TranscriptAnswer, { session: w.session });
-				// A tool's own spelling: `@` before a path relative to the location.
-				await answer.call({ tool: "write", what: "a", path: "@a.txt", result: "Wrote a.txt" }, ctx);
-				await answer.answer({ text: "Done." }, ctx);
-			}, context);
+			await written(w);
 			await page.open(address(w.path));
-			await page.browser.click(`[data-files-link=${JSON.stringify(join(w.dir, "a.txt"))}]`);
-			await at(page, address(w.path, piece(w, join(w.dir, "a.txt"), FILE)));
-			await text(w, "first line");
+			assert.deepEqual(await results(w), ["Wrote 2 files", "@notes.md", `@${MEMO}`]);
+			await page.browser.settled("[data-transcript-results]");
+			await page.browser.screenshot(join(SHOTS, "files-results.png"));
+			await page.browser.click(SECOND_CHIP);
+			await at(page, address(w.path, piece(w, join(w.dir, MEMO), FILE).map(encodeURIComponent)));
+			await text(w, "memo line");
+			await page.browser.back();
+			await at(page, address(w.path));
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -375,33 +452,6 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.settled('[data-files-place="inline"]');
 			await page.browser.screenshot(join(SHOTS, "files-tool-card-picture.png"));
 			noErrors(w);
-		} finally {
-			await w.close();
-		}
-	});
-});
-
-describe("the Files pane's start without a location", { skip: BROWSER_SKIP }, () => {
-	it("is This device's home folder", async () => {
-		const w = await filesWorld(DESKTOP, "nowhere");
-		try {
-			await w.page.open(address(w.path, ["~side", PANE]));
-			// The machine's home as its host gives it: the server's `home` (a folder in the test's own root).
-			await showing(w, await realpath(w.page.server.home));
-			noErrors(w);
-		} finally {
-			await w.close();
-		}
-	});
-
-	it("says so when the reader sees no This device", async () => {
-		const w = await filesWorld(DESKTOP, "hidden");
-		try {
-			await w.page.open(address(w.path, ["~side", PANE]));
-			await w.page.browser.wait(
-				`document.querySelector("[data-files-refused]")?.textContent === "No machine is available to you here."`,
-			);
-			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
 		}
@@ -526,6 +576,26 @@ describe("the Files pane on a phone", { skip: BROWSER_SKIP }, () => {
 			await page.browser.settled("[data-files-file]");
 			await page.browser.screenshot(join(SHOTS, "files-pane-file-phone.png"));
 			// From one view to another is a replace on a phone: Back lands on the conversation.
+			await page.browser.back();
+			await at(page, address(w.path));
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("opens a written file from its chip after the answer as a view of its own, Back landing on the conversation", async () => {
+		const w = await filesWorld(PHONE);
+		try {
+			const { page } = w;
+			await written(w);
+			await page.open(address(w.path));
+			assert.deepEqual(await results(w), ["Wrote 2 files", "@notes.md", `@${MEMO}`]);
+			await page.browser.settled("[data-transcript-results]");
+			await page.browser.screenshot(join(SHOTS, "files-results-phone.png"));
+			await page.browser.click(SECOND_CHIP);
+			await at(page, address(w.path, piece(w, join(w.dir, MEMO), FILE).map(encodeURIComponent)));
+			await text(w, "memo line");
 			await page.browser.back();
 			await at(page, address(w.path));
 			noErrors(w);

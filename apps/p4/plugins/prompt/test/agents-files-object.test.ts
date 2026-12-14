@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -113,9 +113,14 @@ async function listed(ref: Reference<typeof AgentsFilesList>, done: (files: List
 	return filesOf(found);
 }
 
-/** A found list's files as `[path, switch]`. */
+/**
+ * A found list's files in the case's folder as `[path, switch]`. The walk from `/` also finds a file in a folder above
+ * it, outside the case (`~/AGENTS.md` when the temporary folder is under the home).
+ */
 function filesOf(found: Extract<AgentsFilesFound, { kind: "found" }>): Listed {
-	return found.files.map((file) => [file.path, file.source] as const);
+	return found.files
+		.filter((file) => file.path.startsWith(`${w!.folder}${sep}`))
+		.map((file) => [file.path, file.source] as const);
 }
 
 /** The server's global file's full path. */

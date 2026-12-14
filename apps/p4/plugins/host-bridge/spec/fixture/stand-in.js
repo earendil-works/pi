@@ -2610,6 +2610,7 @@
 	var Values = obj2({
 		insets: obj2({ top: Length, right: Length, bottom: Length, left: Length }),
 		titlebarArea: Rect,
+		titlebarAreaInsetRight: opt(Length),
 		regions: arr2(obj2({ id: str2({ min: 1, max: 64 }), x: Length, y: Length, width: Length, height: Length }), {
 			max: 16,
 		}),
@@ -2696,11 +2697,15 @@
 	// plugins/host-bridge/route.ts
 	var PageRoute = class {
 		#report;
-		/** The key reported last: a change that keeps it in its entry (a `replaceState` of the same address) is none. */
+		/**
+		 * The key reported last and the history entry it was in (the Navigation API's entry key, which a `replaceState`
+		 * keeps): a change that keeps both (a state written in place) is none; a traversal to another entry at the same
+		 * address (Back off a sheet) is one.
+		 */
 		#last;
 		// The Navigation API's entry change sees every move of p4's history owner, so the base needs no hook of its own.
 		#changed = (event2) => this.#tell(event2.navigationType === "push" ? "push" : "replace");
-		// WebKit fires only `popstate` when a cross-origin frame goes Back; where both fire, the second finds the key told.
+		// WebKit fires only `popstate` when a cross-origin frame goes Back; where both fire, the second finds the entry told.
 		#popped = () => this.#tell("replace");
 		/**
 		 * The Navigation API, where the browser has it (feature detection: p4's page needs it, but the shared stand-in runs
@@ -2723,17 +2728,21 @@
 		}
 		/**
 		 * Shows the route `key` (the host's `navigate`, its shape already checked) without a reload, in a new history entry
-		 * (`push`) or in place of the current one (`replace`); where the page is already, it reports its route again
-		 * instead; whether `key` is a route of the page's own (else nothing happens).
+		 * (`push`) or in place of the current one (`replace`), spelled as the page's address spells it (`/me?` is `/me`, an
+		 * `é` is `%C3%A9`); where the page is already, it reports its route again instead; whether `key` is a route of the
+		 * page's own, also as spelled so (else nothing happens).
 		 */
 		go(key, entry) {
 			if (!isRouteKey(key)) return false;
-			if (key === current()) {
+			const url = new URL(key, location.origin);
+			const address = url.pathname + url.search;
+			if (!isRouteKey(address)) return false;
+			if (address === current()) {
 				this.again();
 				return true;
 			}
-			if (entry === "push") navigate(key);
-			else redirect(key);
+			if (entry === "push") navigate(address);
+			else redirect(address);
 			return true;
 		}
 		/** Stops following the route. */
@@ -2743,8 +2752,10 @@
 		}
 		#tell(entry) {
 			const key = current();
-			if ((key === this.#last && entry === "replace") || !isRouteKey(key)) return;
-			this.#last = key;
+			const at = this.#navigation?.currentEntry?.key;
+			const told = this.#last?.key === key && this.#last.entry === at;
+			if ((told && entry === "replace") || !isRouteKey(key)) return;
+			this.#last = { key, entry: at };
 			const title = document.title;
 			this.#report(key, title.slice(0, codePointsEnd(title, TITLE_MAX)), entry);
 		}
@@ -2755,18 +2766,23 @@
 
 	// plugins/host-bridge/safe-areas.ts
 	var PROPERTIES = [
-		["--safe-area-inset-top", (values) => values.insets.top],
-		["--safe-area-inset-right", (values) => values.insets.right],
-		["--safe-area-inset-bottom", (values) => values.insets.bottom],
-		["--safe-area-inset-left", (values) => values.insets.left],
-		["--titlebar-area-x", (values) => values.titlebarArea.x],
-		["--titlebar-area-y", (values) => values.titlebarArea.y],
-		["--titlebar-area-width", (values) => values.titlebarArea.width],
-		["--titlebar-area-height", (values) => values.titlebarArea.height],
+		["--safe-area-inset-top", (values) => `${values.insets.top}px`],
+		["--safe-area-inset-right", (values) => `${values.insets.right}px`],
+		["--safe-area-inset-bottom", (values) => `${values.insets.bottom}px`],
+		["--safe-area-inset-left", (values) => `${values.insets.left}px`],
+		["--titlebar-area-x", (values) => `${values.titlebarArea.x}px`],
+		["--titlebar-area-y", (values) => `${values.titlebarArea.y}px`],
+		["--titlebar-area-width", titlebarAreaWidth],
+		["--titlebar-area-height", (values) => `${values.titlebarArea.height}px`],
 	];
 	function applySafeAreas(values) {
 		const style = document.documentElement.style;
-		for (const [name, value] of PROPERTIES) style.setProperty(name, `${value(values)}px`);
+		for (const [name, value] of PROPERTIES) style.setProperty(name, value(values));
+	}
+	function titlebarAreaWidth(values) {
+		const area = values.titlebarArea;
+		if (values.titlebarAreaInsetRight === void 0) return `${area.width}px`;
+		return `calc(100vw - ${area.x}px - ${values.titlebarAreaInsetRight}px)`;
 	}
 
 	// plugins/host-bridge/signed-in.ts

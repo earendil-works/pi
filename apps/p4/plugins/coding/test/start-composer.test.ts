@@ -12,7 +12,15 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
-import { BROWSER_SKIP, DESKTOP, owner, PHONE, Place, testModelProvider } from "@earendil-works/p4/v1/testing";
+import {
+	BROWSER_SKIP,
+	type Browser,
+	DESKTOP,
+	owner,
+	PHONE,
+	Place,
+	testModelProvider,
+} from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { gatedFrames, gateFrames, heldFrames, pathTo, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
@@ -40,6 +48,15 @@ async function sessions(w: CodingWorld, parent: WorkspaceId): Promise<readonly (
 /** The start screen's field and its Send. */
 const FIELD = "[data-coding-start-composer] [data-message]";
 const SEND = "[data-coding-start-composer] [data-composer-send]";
+
+/**
+ * Waits until the start screen is drawn for good around its field: the machine and folder pill comes once the place's
+ * Defaults load and, on a phone, wraps onto a line of its own above the field, moving it after a click was aimed.
+ */
+async function stillScreen(browser: Browser): Promise<void> {
+	await browser.wait(`document.querySelector("[data-coding-start-composer] [data-sessions-location]") !== null`);
+	await browser.settled(FIELD);
+}
 
 describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
@@ -72,7 +89,7 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
 				await browser.wait(`document.querySelector("[data-sessions-first-login]") === null`);
 				// Typed once the screen is still (its place and machine pills come as they load, moving the field).
-				await browser.settled(FIELD);
+				await stillScreen(browser);
 				await browser.type(FIELD, "Tidy the build");
 				await browser.wait(
 					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Tidy the build")`,
@@ -144,7 +161,7 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 				const address = `${pathTo([w.pi, w.p3])}?app=p4-coding-start-probe.app`;
 				await w.page.open(address);
 				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
-				await browser.settled(FIELD);
+				await stillScreen(browser);
 				await browser.type(FIELD, "Started elsewhere");
 				await browser.wait(
 					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Started elsewhere")`,
@@ -186,6 +203,9 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 				const before = await sessions(w, w.pi);
 				await browser.click("[data-coding-start-composer] [data-sessions-sign-in]");
 				await browser.click('[data-things-make="pi.providers.anthropic"]');
+				// The form's Sign in comes under the methods once they load, and the centred dialog grows around it: wait for
+				// it, or the click aimed at the API key's row lands on what moved under it.
+				await browser.wait(`document.querySelector("[data-providers-sign-in] [data-providers-start]") !== null`);
 				await browser.click('[data-providers-method-item="api_key"]');
 				await browser.click("[data-providers-start]");
 				await browser.wait(`document.querySelector('[data-providers-prompt="secret"]') !== null`);

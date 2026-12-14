@@ -6,7 +6,7 @@
 // field is empty, Stop replaces Send, and Escape stops (only then: something written, even a space, keeps the run
 // going). The draft is per person and draft key (draft.ts); a reload of the plugin or the page keeps it. A send empties
 // the field at once, so one can go on writing; a refused one comes back, chips and all, before what was written since,
-// with the reason above the field (also for a send started elsewhere: `sending`); a queued message taken back to edit
+// with the reason above the field; a queued message taken back to edit
 // (the transcript's Edit) comes back the same way, with no reason, and the focus goes to the field. Above the field,
 // Elanor's notices: a state the placing view gives (`state`: no model to answer, a warning without a ×), an event it
 // gives (`notice`: a refused pick, with a ×), the draft not saved, the draft's last failure, and its files'
@@ -26,10 +26,10 @@ import {
 	type ComposerSubmitDetails,
 	Notice,
 } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, checkValue, type PersonId } from "@earendil-works/p4/v1";
+import { checkValue, type PersonId } from "@earendil-works/p4/v1";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
-import { useErrorText, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import { useAction, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { MentionTypes } from "@earendil-works/p4/v1/web/mentions";
 import {
 	memo,
@@ -52,7 +52,6 @@ import {
 	chipSelectable,
 	type Message,
 	type MessageChip,
-	partsValue,
 	pastedValue,
 	quotedValue,
 	renderChip,
@@ -92,20 +91,27 @@ export function MessageComposer(props: ComposerProps) {
  */
 function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
+	// The calls the composer makes (a send, a stop): their refusals in the reader's words go to the draft.
+	const { run } = useAction();
 	const touch = useTouch();
 	const store = useDraftStore(props.person, props.draft);
 	const uploads = useDraftUploads(props.person, props.draft, store);
+	// While the composer shows: an upload whose chip left the draft is cancelled, a landed one becomes its mention.
+	useEffect(() => uploads.follow(), [uploads]);
 	const actions = useRef<ComposerActions<MessageChip>>(null);
 	// The latest props for the handlers below, so the handlers keep their identity and the memoized parts do not render.
-	const latest = useRef({ props, errorText });
+	const latest = useRef({ props, run });
 	useLayoutEffect(() => {
-		latest.current = { props, errorText };
+		latest.current = { props, run };
 	});
 	const stoppable = props.stop !== undefined;
 	const stop = useCallback(() => {
-		const { props, errorText } = latest.current;
-		void props.stop?.(BACKGROUND_CONTEXT).catch((error: unknown) => store.failed(errorText(error)));
+		const { props, run } = latest.current;
+		const { stop } = props;
+		if (stop === undefined) return;
+		void run(stop).then((result) => {
+			if (result.kind === "failed") store.failed(result.error);
+		});
 	}, [store]);
 	// The mention the text at the open trigger names: a send makes it a chip.
 	const named = useRef<TriggerNamed | undefined>(undefined);
@@ -120,9 +126,10 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			// Enter submits even when the send button is disabled: drop an empty message here.
 			const parts = toParts(message);
 			if (parts.every((part) => typeof part === "string" && part.trim() === "")) return;
-			// A failed upload sends nothing: its notice stays (spec, "Send with a failed file").
+			// A failed upload sends nothing: its notice stays (spec, "Send with a failed file"); nor one the code before a
+			// reload started: its notice says to wait or remove it.
 			const sending = uploads.sending(message);
-			if (sending.kind === "failed") return;
+			if (sending.kind === "failed" || sending.kind === "stranded") return;
 			if (details.event?.type === "click") {
 				// A tap on Send closes a phone's keyboard (spec row). Pressed with a keyboard, Send turns disabled as the
 				// field empties, so the focus goes back to the text.
@@ -133,28 +140,22 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			const sendNumber = store.sent();
 			uploads.dismissLeftOut();
 			const send = (sent: Message, sentParts: readonly SendPart[]) => {
-				const { props, errorText } = latest.current;
-				void props
-					.send(sentParts, whenBusy, BACKGROUND_CONTEXT)
-					.catch((error: unknown) => store.refused(sent, errorText(error), sendNumber));
+				const { props, run } = latest.current;
+				void run((ctx) => props.send(sentParts, whenBusy, ctx)).then((result) => {
+					if (result.kind === "failed") store.refused(sent, result.error, sendNumber);
+				});
 			};
 			latest.current.props.notice?.onClose();
 			if (sending.kind === "ready") send(message, parts);
-			// Sent once its files landed; one failing puts it back, its failed chip saying so with its notice.
+			// Sent once its files landed; one failing puts it back where it was sent, its failed chip saying so with its
+			// notice (no focus taken: the person may be writing elsewhere).
 			else
 				void sending.landed.then((landed) =>
-					landed === undefined ? store.takenBack(message) : send(landed, toParts(landed)),
+					landed === undefined ? store.returned(message, sendNumber) : send(landed, toParts(landed)),
 				);
 		},
 		[store, uploads, touch],
 	);
-	const { sending } = props;
-	useEffect(() => {
-		if (sending === undefined || !store.take(sending.sent)) return;
-		void sending.sent.catch((error: unknown) =>
-			store.refused(partsValue(sending.parts), latest.current.errorText(error)),
-		);
-	}, [sending, store]);
 	// Elanor's `submit` calls `onSubmit` at once, or not at all.
 	const sendAs = useCallback((whenBusy: WhenBusy) => {
 		picked.current = whenBusy;
@@ -168,8 +169,12 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const focusText = useCallback(() => {
 		if (!touch) actions.current?.focus({ at: "caret" });
 	}, [touch]);
-	// How files attach here: the first `attach` part's report (none: the composer takes no files).
-	const [attach, setAttach] = useState<Attach>();
+	const slots = props.slots ?? (props.where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);
+	const attaching = slots.includes("attach");
+	// How files attach here: the first `attach` part's report while the slot is taken (none: the composer takes no
+	// files; the slot dropped, its parts' last report goes with them).
+	const [reported, setAttach] = useState<Attach>();
+	const attach = attaching ? reported : undefined;
 	const attachable = attach !== undefined;
 	const onAttach = useCallback(
 		(files: File[], details: ComposerAttachDetails<MessageChip>) => {
@@ -200,10 +205,17 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		store.dismiss();
 		focusText();
 	}, [store, focusText]);
-	const { footer, where, notice, state, placeholder } = props;
-	const slots = props.slots ?? (where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);
+	// The placing view's notice and state by their fields: a new object of the same words renders nothing; the
+	// notice's `onClose` read when its × is pressed.
+	const { footer, where, placeholder } = props;
+	const noticeText = props.notice?.text;
+	const stateText = props.state?.text;
+	const stateLive = props.state?.live;
+	const closeNotice = useCallback(() => {
+		latest.current.props.notice?.onClose();
+		focusText();
+	}, [focusText]);
 	const controls = slots.includes("controls");
-	const attaching = slots.includes("attach");
 	const footers = slots.includes("footer");
 	const suggesting = slots.includes("suggestions");
 	// Steering or queueing means something only to a session's agent.
@@ -243,31 +255,23 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	);
 	const marks = useMemo(() => mentionMarks(() => latest.current.props.check), []);
 	useEffect(() => marks.close, [marks]);
-	// A check that arrives or changes (the hold went live, a reload) asks again: a restored draft's chips included.
+	// A check that arrives or changes (the hold went live, a reload) asks again, a restored draft's chips included; one
+	// that goes (Send withdrawn) clears the marks and drops an ask under way.
 	const { check } = props;
-	useEffect(() => {
-		if (check !== undefined) marks.recheck();
-	}, [check, marks]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs at each change of `check`, which `marks` reads through `latest`.
+	useEffect(() => marks.recheck(), [check, marks]);
 	const content = useMemo(
 		() => (
 			<>
 				<StoppingPanel stop={stoppable ? stop : undefined} onFocus={marks.recheck}>
 					<Composer.Header>
-						{state === undefined ? null : (
-							<Notice.Root data-composer-state="" key={state.text} live={state.live} semantic="warning">
+						{stateText === undefined ? null : (
+							<Notice.Root data-composer-state="" key={stateText} live={stateLive} semantic="warning">
 								<Notice.Icon />
-								<Notice.Title>{state.text}</Notice.Title>
+								<Notice.Title>{stateText}</Notice.Title>
 							</Notice.Root>
 						)}
-						{notice === undefined ? null : (
-							<EventNotice
-								onClose={() => {
-									notice.onClose();
-									focusText();
-								}}
-								text={notice.text}
-							/>
-						)}
+						{noticeText === undefined ? null : <EventNotice onClose={closeNotice} text={noticeText} />}
 						<DraftNotices onClose={onClose} store={store} />
 						<UploadNotices focus={focusText} uploads={uploads} />
 					</Composer.Header>
@@ -288,8 +292,10 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			footer,
 			footed,
 			footers,
-			notice,
-			state,
+			noticeText,
+			closeNotice,
+			stateText,
+			stateLive,
 			suggestions,
 			store,
 			stoppable,

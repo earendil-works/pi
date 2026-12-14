@@ -7,8 +7,16 @@
 // it (`Shipped`, one per registry entry): read from pi-ai once, each made plain JSON once, at the first account whose
 // cut has it, so an account keeps only its cut and a model no account has is never copied.
 
-import type { Api, Ctx, FacetHost, JsonValue, Model, P4Principal } from "@earendil-works/p4/v1";
-import { type ModelProviderType, ModelProviderTypes } from "./contract.server.ts";
+import {
+	type Api,
+	type Ctx,
+	constant,
+	type FacetHost,
+	type JsonValue,
+	type Model,
+	type P4Principal,
+} from "@earendil-works/p4/v1";
+import { type ModelProviderType, ModelProviderTypes, RadiusProviderAccess } from "./contract.server.ts";
 import type { ModelId, ModelInfo, ProviderId, ProviderTypeId } from "./contract.ts";
 import { ModelProviderAccount, ModelProviderStore } from "./own.server.ts";
 
@@ -39,13 +47,21 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 		});
 		// A load that failed while activating fails the object; the registry's next value retries it.
 		self.retryOn(types);
-		const account = self.derive([row, loaded, models], ([{ rows }, name, shipped]): Account | null => {
-			const found = rows[0];
-			if (found === undefined || found.providerType !== providerType || name === null || shipped === null)
-				return null;
-			const { models: definitions, infos } = shipped.cut(found.models === null ? undefined : new Set(found.models));
-			return { providerType, providerName: shipped.providerName, models: definitions, infos };
-		});
+		const access = providerType === "radius" ? self.registry(RadiusProviderAccess) : constant(null);
+		const account = self.derive(
+			[row, loaded, models, access],
+			([{ rows }, name, shipped, radius]): Account | null => {
+				const found = rows[0];
+				if (found === undefined || found.providerType !== providerType || name === null || shipped === null)
+					return null;
+				// Signed out: neither the picker nor a worker's definition lookup offers a linked model.
+				if (found.source.kind === "radius" && radius?.status !== "signedIn") return null;
+				const { models: definitions, infos } = shipped.cut(
+					found.models === null ? undefined : new Set(found.models),
+				);
+				return { providerType, providerName: shipped.providerName, models: definitions, infos };
+			},
+		);
 		return { account };
 	});
 }

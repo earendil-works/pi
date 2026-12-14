@@ -8,33 +8,38 @@
 // a remount, and a changed advertisement selects again (no match withdraws the reference). Refusals are told once per
 // registration. Hooks only, in the base's page code (`/v1/web`).
 
-import { BACKGROUND_CONTEXT, type PluginError, reportError, type WorkspaceId } from "@earendil-works/p4/v1";
-import { useHeld, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
+import {
+	BACKGROUND_CONTEXT,
+	type Contract,
+	type PluginError,
+	reportError,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { type Hold, type Read, useHeld, useRegistry } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo } from "react";
 import { answerCache } from "../api/v1/web/answer-cache.ts";
+import { LOADING, UNAVAILABLE } from "../api/v1/web/held.ts";
 import { type Advertised, advertisedKinds, INTERFACE_MISMATCH, INTERFACE_VERSION, pageBinding } from "./binding.ts";
 import type { ThingInterface } from "./interface.ts";
-import type { InterfaceRef } from "./interface-ref.ts";
 import type { IdOf } from "./kind.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
-import { type ThingPage, ThingPages, thingHoldOf, useThingHold } from "./thing-page.ts";
+import { useErrorText } from "./texts.ts";
+import { type ThingPage, ThingPages } from "./thing-page.ts";
 
-/** One thing held as an interface: loading, denied (as for any hold), unavailable (why it can't be bound), or ready. */
-export type InterfaceHold<I extends ThingInterface> =
-	| { readonly kind: "loading" }
-	| { readonly kind: "denied" }
-	| { readonly kind: "unavailable"; readonly error: PluginError }
-	| { readonly kind: "ready"; readonly ref: InterfaceRef<I> };
-
-/** Thing `thing`, seen from `workspace`, held as `Interface` while the component is mounted (see the file's head). */
-export function useThingAs<I extends ThingInterface>(
+/**
+ * Thing `thing` (none: nothing held, loading), seen from `workspace`, held as `Interface` while the component is
+ * mounted, reading what `read` names (see the file's head): unavailable also where no binding fits (the refusal told
+ * once per registration where it names a party to update).
+ */
+export function useThingAs<I extends ThingInterface, const R extends Read<I["contract"]> = readonly []>(
 	Interface: I,
 	workspace: WorkspaceId,
-	thing: IdOf<I>,
-): InterfaceHold<I> {
-	const located = useLocate({ workspace, thing });
+	thing: IdOf<I> | undefined,
+	read: R,
+): Hold<I["contract"], R> {
+	const located = useLocate(thing === undefined ? undefined : { workspace, thing });
 	const pages = useRegistry(ThingPages);
 	const kinds = useKindsView();
 	const kind = locatedThing(located)?.kind;
@@ -47,48 +52,40 @@ export function useThingAs<I extends ThingInterface>(
 		[Interface, kind, page, kinds, pages],
 	);
 	const bound = choice?.kind === "bound" ? choice.binding : undefined;
-	const hold = thingHoldOf(
-		useThingHold(bound?.contract ?? Interface.contract, bound === undefined ? undefined : { workspace, thing }),
+	const errorText = useErrorText();
+	const hold = useHeld<Contract, readonly string[]>(
+		bound?.contract ?? Interface.contract,
+		bound === undefined || thing === undefined ? undefined : { workspace, thing },
+		read as readonly string[],
 	);
 	useEffect(() => {
 		if (choice?.kind === "refused" && page !== undefined) reportOnce(page.value, Interface, choice.error);
 	}, [choice, page, Interface]);
-	if (located.kind === "denied") return DENIED;
+	if (located.kind === "denied") return UNAVAILABLE;
+	if (choice?.kind === "refused") return refusedOf(choice.error, errorText);
 	if (choice === undefined) return LOADING;
-	if (choice.kind === "refused") return unavailableOf(choice);
-	if (hold.kind !== "ready") return hold;
-	// The bound version implements `Interface` exactly (its identity), so its reference has the interface's members.
-	return readyOf(hold) as InterfaceHold<I>;
+	// The bound version implements `Interface` exactly (its identity): its members are the interface's, by name.
+	return hold as Hold<I["contract"], R>;
 }
 
-/** A refused binding as the hook answers it: one answer per refusal. */
-const unavailableOf = answerCache(
-	(choice: { readonly error: PluginError }) => ({ kind: "unavailable", error: choice.error }) as const,
-);
-
-/** A ready hold as the interface's: one answer per hold answer (a new one per state and grant). */
-const readyOf = answerCache(
-	(hold: { readonly ref: unknown }): InterfaceHold<ThingInterface> => ({
-		kind: "ready",
-		ref: hold.ref as InterfaceRef<ThingInterface>,
-	}),
-);
+/** What a holder of the kinds' data reads. */
+export const KINDS_VIEW = ["kinds", "interfaces"] as const;
 
 /** Every kind's data the server advertises (`ThingKindsView`), held while the component is mounted. */
 export function useKindsView(): Advertised | undefined {
-	const ref = useHeld(ThingKindsView, {});
-	const kinds = useWatch(ref?.kinds);
-	const interfaces = useWatch(ref?.interfaces);
+	const hold = useHeld(ThingKindsView, {}, KINDS_VIEW);
+	const data = hold.kind === "ready" ? hold.held.data : undefined;
 	return useMemo(
-		() =>
-			kinds === undefined || interfaces === undefined ? undefined : { kinds: advertisedKinds(kinds), interfaces },
-		[kinds, interfaces],
+		() => (data === undefined ? undefined : { kinds: advertisedKinds(data.kinds), interfaces: data.interfaces }),
+		[data],
 	);
 }
 
-const LOADING = { kind: "loading" } as const;
-
-const DENIED = { kind: "denied" } as const;
+/** A binding refused, as the hook answers it: unavailable, why in its words; one answer per refusal and words. */
+const refusedOf = answerCache(
+	(error: PluginError, errorText: (error: unknown) => string) =>
+		({ kind: "unavailable", why: errorText(error) }) as const,
+);
 
 /** The registrations a refusal was told for, per interface: each told once per registration of the kind. */
 const told = new WeakMap<ThingPage, Set<string>>();

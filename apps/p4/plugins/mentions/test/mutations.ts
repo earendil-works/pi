@@ -7,7 +7,8 @@
 // nothing checked is not stored; no lines left keeps nothing; the composer's check is a person's; the feed empties the
 // expansions; on the page, obsolete reports are dropped, a late check rechecks, a draft's subject is checked, the
 // groups keep their fixed order, the things list is split once, punctuation matches no words; the `@` query holds two
-// spaces, and words matching nothing after it show no list (ERNDL-1612). Run by hand (through
+// spaces, and words matching nothing after it show no list (ERNDL-1612); a space after a mention's text makes its chip,
+// and a changed query cancels its running search (ERNDL-1768). Run by hand (through
 // `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/mentions/test/mutations.ts
 
@@ -16,7 +17,11 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const M = "plugins/mentions";
 const WORKER = [`${M}/test/worker.test.ts`];
 const THINGS = [`${M}/test/things-type.test.ts`];
-const PAGE = [`${M}/test/web.test.ts`];
+// The page's rules on page stand-ins (`web.test.tsx`; ERNDL-1768): each `fails` is what the rule's failure prints,
+// never a case's title: an assertion's message, an error the page reported (the case's teardown asserts them), or a
+// wait a mutant hangs, printed at the case's timeout by its line's source (`testing/page/waits.ts`). Without the
+// `@` entry's two spaces the probe's `@` entry no longer merges with it: the conflict is the rule's failure.
+const PAGE = [`${M}/test/web.test.tsx`];
 const MARKS = ["plugins/transcript/test/mention-marks.test.ts"];
 
 /** The mutations, one per rule. */
@@ -27,7 +32,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'trigger: { character: "@", spaces: 2 },',
 		replace: 'trigger: { character: "@" },',
 		tests: PAGE,
-		fails: "✖ a query holds up to two spaces",
+		fails: 'triggers on "@" as p4-test-mention-probe.plans does',
 	},
 	{
 		rule: "ERNDL-1612: words matching nothing after an @ show no list",
@@ -35,7 +40,23 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'const quiet = match.query.includes(" ");',
 		replace: "const quiet = false;",
 		tests: PAGE,
-		fails: "✖ a query holds up to two spaces",
+		fails: "no list for words that match nothing",
+	},
+	{
+		rule: "a space typed after a mention's text makes its chip",
+		file: "plugins/transcript/suggestions.tsx",
+		find: "if (spaced === undefined) return;",
+		replace: "return;",
+		tests: PAGE,
+		fails: `shows('[data-message] [data-mention-type="pi.mentions.party"]')`,
+	},
+	{
+		rule: "a changed query cancels its running search",
+		file: `${M}/mention-search.ts`,
+		find: "\t\t\tclearTimeout(timer);\n\t\t\tabort.abort();",
+		replace: "\t\t\tclearTimeout(timer);",
+		tests: PAGE,
+		fails: "the old search cancelled",
 	},
 	{
 		rule: "a thing the agents can't open is unavailable: no id, no content",
@@ -203,15 +224,15 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\tif (found.query !== match.query || !sources.includes(source))\n\t\t\t\treturn seen === before.seen ? before : { ...before, seen };\n",
 		replace: "",
 		tests: PAGE,
-		fails: '[data-suggestion="X now"]',
+		fails: `shows('[data-suggestion="X now"]')`,
 	},
 	{
 		rule: "a composer whose check comes or changes checks its chips again",
 		file: "plugins/transcript/composer.tsx",
-		find: "if (check !== undefined) marks.recheck();",
+		find: "useEffect(() => marks.recheck(), [check, marks]);",
 		replace: "",
 		tests: PAGE,
-		fails: "[data-message] [data-mention-unavailable]",
+		fails: 'shows("[data-message] [data-mention-unavailable]")',
 	},
 	{
 		rule: "a draft's subject is checked before its type's describe",

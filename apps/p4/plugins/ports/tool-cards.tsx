@@ -9,7 +9,7 @@
 import { CopyButton, Link, Stack, Text } from "@earendil-works/elanor-react";
 import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import { useHeld, useLive, useMessages, useThings, useWatch } from "@earendil-works/p4/v1/web";
+import { useHeld, useMessages, useThings } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import { useCallback, useEffect, useState } from "react";
@@ -29,8 +29,8 @@ export const PORT_CARDS: readonly { readonly tool: string; readonly card: ToolCa
 			running: (call) => ({ kind: "tool", verb: messages.message("cardForwarding"), object: portOf(call) }),
 			summary: (count) => ({ message: messages.message("cardRuns", count), count }),
 			hasResult: (call) => (call.status === "done" ? "after" : false),
-			Result: ({ call }) => <Forwards call={call} port={portArgument(call)} />,
-			CallDetail: ({ call }) => (call.status === "done" ? <Forwards call={call} port={portArgument(call)} /> : null),
+			result: ({ call }) => <Forwards call={call} port={portArgument(call)} />,
+			callDetail: ({ call }) => (call.status === "done" ? <Forwards call={call} port={portArgument(call)} /> : null),
 			standalone: true,
 		},
 	},
@@ -40,7 +40,7 @@ export const PORT_CARDS: readonly { readonly tool: string; readonly card: ToolCa
 			describe: () => ({ label: { kind: "tool", verb: messages.message("cardListed"), object: undefined } }),
 			running: () => ({ kind: "tool", verb: messages.message("cardListing") }),
 			hasResult: (call) => (call.status === "done" ? "after" : false),
-			Result: ({ call }) => <Forwards call={call} port={undefined} />,
+			result: ({ call }) => <Forwards call={call} port={undefined} />,
 		},
 	},
 	{
@@ -123,7 +123,8 @@ function MachineForwards({
 	readonly port: number | undefined;
 	readonly counted: (machine: MachineId, count: number) => void;
 }) {
-	const state = useWatch(useLive(useHeld(ForwardsOn, { workspace: session, forwards, machine }))?.machine);
+	const forwardsOn = useHeld(ForwardsOn, { workspace: session, forwards, machine }, MACHINE);
+	const state = forwardsOn.kind === "ready" ? forwardsOn.held.data.machine : undefined;
 	const shown =
 		state === undefined || port === undefined
 			? state?.forwards
@@ -143,6 +144,9 @@ function MachineForwards({
 		</>
 	);
 }
+
+/** What a card reads of a machine's forwards. */
+const MACHINE = ["machine"] as const;
 
 /** Open's forward once it is gone: its name and port from the call's arguments, and "Closed". */
 function ClosedLine({ name, port }: { readonly name: string; readonly port: number }) {

@@ -228,7 +228,10 @@ export class AgentParts {
 	#providers: readonly (readonly [string, readonly Provider[]])[] = [];
 	/** The tools waiting for a thing to be given (`SessionObjects.given`). */
 	readonly #waits: GivenWaits;
-	/** What was reported already (`<key>:<why>`), so a kind that stays broken is reported once. */
+	/**
+	 * What was reported (`<key>:<why>`) and has not worked since: a kind that stays broken is reported once, one that
+	 * works again and then breaks is reported again.
+	 */
 	readonly #reported = new Set<string>();
 
 	/**
@@ -277,6 +280,7 @@ export class AgentParts {
 				continue;
 			try {
 				const env = await given.result.env(location, context);
+				this.#worked(kind, "env");
 				if (env !== undefined && current()) return env;
 			} catch (error) {
 				if (context.abortSignal?.aborted === true) throw error;
@@ -516,6 +520,7 @@ export class AgentParts {
 			// Attached before the give is current: a refresh it asks for at once is taken by the apply's next round.
 			given.stop = result.again?.(() => this.#refresh(kind, given));
 			given.result = result;
+			this.#worked(kind, "part");
 		} catch (error) {
 			// A kind's part is another plugin's code: its failure gives that slot nothing of it, the others keep theirs.
 			this.#report(kind, "part", error);
@@ -607,6 +612,7 @@ export class AgentParts {
 				verbs.map((tool) => ({ ...tool, name: agentTool(kind, tool.name) })),
 				{ kind: "free" },
 			);
+			this.#worked(kind, "tools");
 		} catch (error) {
 			this.#report(kind, "tools", error);
 		}
@@ -672,6 +678,7 @@ export class AgentParts {
 				() => {
 					if (this.#running.get(kind) !== effect) return;
 					effect.ran = true;
+					this.#worked(kind, "effect");
 					// The slot is live with this part and objects: a gone slot or a new part or pair ended the effect.
 					const live = this.#given.get(kind);
 					if (live?.full === undefined) return;
@@ -731,7 +738,10 @@ export class AgentParts {
 		// Called inside the async function, so a synchronous throw is a rejection like any other; only gives with a
 		// `ready` are waited for.
 		(async () => given.result.ready!(context))().then(
-			() => done.complete(),
+			() => {
+				this.#worked(kind, "ready");
+				done.complete();
+			},
 			(error: unknown) => {
 				if (context.abortSignal?.aborted !== true) this.#report(kind, "ready", error);
 				done.complete();
@@ -778,12 +788,18 @@ export class AgentParts {
 		this.#composed();
 	}
 
-	/** Reports `error` about `key` once per `why`. */
+	/** Reports `error` about `key` once per `why` until that works again (`#worked`). */
 	#report(key: string, why: string, error: unknown): void {
 		const reported = `${key}:${why}`;
 		if (this.#reported.has(reported)) return;
 		this.#reported.add(reported);
 		reportError(`p4 harness: session ${this.#session}: ${key}`, error, BACKGROUND_CONTEXT);
+	}
+
+	/** What `key` does for `why` worked: its next failure is reported again. */
+	#worked(key: string, why: string): void {
+		// Nothing reported (the usual case): no key made per call that worked.
+		if (this.#reported.size > 0) this.#reported.delete(`${key}:${why}`);
 	}
 }
 

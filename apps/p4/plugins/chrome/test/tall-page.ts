@@ -107,7 +107,10 @@ export async function grow(browser: Browser, workspace: string): Promise<void> {
  * rows, observed), `goTo(path)` and `redirectTo(path)`; `beforeBack` runs in the page right before it goes Back.
  * Answers what `then` returns. The quiet time stays the one deadline these cases keep (an exception to testing.md rule
  * 3, accepted in review round 9): their steps take a few ms in the page (`rows(100)` measured at 8 ms) against its 500
- * ms; its own rules run with fake timers (`restore.test.ts`).
+ * ms; its own rules run with fake timers (`restore.test.ts`). The answer is read from the page once `then` is over, not
+ * awaited through DevTools: Chromium drops the answer to an awaited evaluation whose promise settles in the task of a
+ * navigation within the document (`Promise was collected`, measured in a fresh page under load in 4 of 10 cases whose
+ * `then` ends with `goTo`; none once it settles a task later), though the page ran every step.
  */
 export async function backTo<T = unknown>(
 	page: OpenedPage,
@@ -124,7 +127,7 @@ export async function backTo<T = unknown>(
 	await scroll(browser, top);
 	await go(page, "/me");
 	await rowsAtMount(browser, rows);
-	return browser.evaluate<T>(`(async () => {
+	await browser.evaluate(`void (window.backToOutcome = undefined, (async () => {
 		const main = ${MAIN};
 		const view = () => document.querySelector('[data-tall="${workspace}"]');
 		const observed = (element = view()) =>
@@ -158,5 +161,12 @@ export async function backTo<T = unknown>(
 		history.back();
 		await arrived;
 		${then}
-	})()`);
+	})().then(
+		(value) => { window.backToOutcome = { value }; },
+		(error) => { window.backToOutcome = { error: String(error?.stack ?? error) }; },
+	))`);
+	await browser.wait("window.backToOutcome !== undefined");
+	const outcome = await browser.evaluate<{ readonly value?: T; readonly error?: string }>("window.backToOutcome");
+	if (outcome.error !== undefined) throw new Error(`Browser: ${outcome.error}`);
+	return outcome.value as T;
 }

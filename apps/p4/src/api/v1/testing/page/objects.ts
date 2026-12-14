@@ -1,7 +1,7 @@
 // The things layer's objects as a page stand-in's server serves them (`serveStandIns`), from its model (`model.ts`):
 // `Workspace` (its info, what the person may make there, the places right below), the things lists (`ThingsList`,
-// `ManagedThingsList`), a Selection's list (`SelectionList`, paged as the real one is), `Locate`, `Me`, `MyMarks`,
-// `DefaultApp`, `ThingKindsView` (no kind: the page's registries name its kinds), the person's preferences
+// `ManagedThingsList`), a Selection's list (`SelectionList`, paged as the real one is), `Locate`, `TargetNames`, `Me`,
+// `MyMarks`, `DefaultApp`, `ThingKindsView` (no kind: the page's registries name its kinds), the person's preferences
 // (`MyPreferences`) and Chord's `LocaleChoice` (no pick). Each admits the person by the ticks the model gives them
 // there, live, as the things layer's admissions follow its answers, so a ticks change re-admits and the page sees the
 // grant change; a list is a Chord list over an ordered source of the model's rows, as the World's are. Every method
@@ -45,6 +45,7 @@ import { MyMarks } from "../../../../things/marks.ts";
 import { Me } from "../../../../things/me.ts";
 import { SELECTION_PAGE } from "../../../../things/selection-list.ts";
 import { SelectionRowOrder } from "../../../../things/selection-spec.ts";
+import { TargetNames, TargetThingOrder, TargetWorkspaceOrder } from "../../../../things/target-names.ts";
 import { Workspace } from "../../../../things/workspace.ts";
 import type { StandInCalls } from "./calls.ts";
 import type { StandInModel } from "./model.ts";
@@ -90,6 +91,13 @@ const ManagedRows = standInsPlugin.local("managed-rows", {
 	members: { rows: ManagedRowOrder },
 });
 
+/** A `TargetNames` chunk's rows, the source of its lists. */
+const TargetNameRows = standInsPlugin.local("target-name-rows", {
+	version: 1,
+	params: { workspaces: str(), things: str() },
+	members: { workspaces: TargetWorkspaceOrder, things: TargetThingOrder },
+});
+
 /** A Selection's rows under a workspace, the source of `SelectionList.list`. */
 const SelectionRows = standInsPlugin.local("selection-rows", {
 	version: 1,
@@ -117,6 +125,21 @@ export function serveStandIns(
 			located: model.located(workspace, { thing, person: someone, group, under }).watch(self),
 		}),
 		{ admit: () => constant(allow({})) },
+	);
+	host.serve(TargetNameRows, ({ workspaces, things }, self) => ({
+		workspaces: model.targetWorkspaces(workspaces).ordered(self),
+		things: model.targetThings(things).ordered(self),
+	}));
+	host.serve(
+		TargetNames,
+		({ workspaces, things }, _principal, _admitted, self) => {
+			const source = self.get(TargetNameRows, { workspaces, things });
+			return {
+				workspaces: self.list("workspaces", source.workspaces).value,
+				things: self.list("things", source.things).value,
+			};
+		},
+		{ admit: () => constant(PRESENT) },
 	);
 	host.serve(Me, () => ({
 		me: constant({ kind: "person" as const, person: person.person, name: person.name, owner: person.owner }),

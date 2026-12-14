@@ -60,6 +60,23 @@ function streamingStepsOf(
 	return steps;
 }
 
+/** A call part of the streaming answer, as its steps read it. */
+export type StreamingCallPart = Extract<NonNullable<LiveSlices["answer"]>["content"][number], { type: "toolCall" }>;
+
+/**
+ * The part of `answer` (of time `at`) that is call `toolCall`, while it is that answer: the replica's own object, kept
+ * while unchanged, so a selection of it renders only for its own tokens (`useLiveSelection`).
+ */
+export function streamingCallPart(
+	answer: LiveSlices["answer"],
+	at: number,
+	toolCall: string,
+): StreamingCallPart | undefined {
+	if (answer?.timestamp !== at) return undefined;
+	const part = answer.content.find((each) => each.type === "toolCall" && each.id === toolCall);
+	return part?.type === "toolCall" ? part : undefined;
+}
+
 /** A streaming step's id, as its committed step's (`stepId`). */
 export function streamingId(step: StreamingStep): string {
 	return step.kind === "thought" ? thoughtId(step.at) : step.toolCall;

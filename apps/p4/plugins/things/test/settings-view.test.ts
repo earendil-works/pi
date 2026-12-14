@@ -56,7 +56,8 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			assert.ok(await w.gone("[data-things-opens-with]"), "a notebook has one view: nothing to choose");
 			await press(w, `[data-things-delete]`);
 			await press(w, "[data-things-confirm-delete] [data-things-confirm-go]");
-			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/settings"`);
+			// The workspace's Settings face's arrival address (a probe page decides nothing: testing.md, `pageWorld`).
+			await w.page.browser.wait(`location.pathname === "/at/w/${w.team}/settings"`);
 			const gone = await w.store(async (store, ctx) =>
 				(await store.thing(ids.thing(plan), ctx)) === undefined ? 0 : 1,
 			);

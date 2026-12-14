@@ -1,10 +1,12 @@
 // What a viewer loads of its file before it draws it (`useViewerLoad`): asked once per file, in a context aborted when
-// the viewer leaves or the file changes; an answer that comes after is dropped (and released), a failure reported to
-// the card (`onStatus`) in the error's words; and a file's bytes as the viewers fetch them (`bytesOf`).
+// the viewer leaves or the file changes (never for another language or another `onStatus`: a download asked again would
+// restart a sound and fetch a picture again); an answer that comes after is dropped (and released), a failure reported
+// to the card (`onStatus`, the latest one) in the error's words; and a file's bytes as the viewers fetch them
+// (`bytesOf`).
 
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/p4/v1";
 import { useErrorText } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { ViewedFile, ViewerStatus } from "./contract.web.ts";
 
 /** A viewer's load: its value, and what releases it once the viewer no longer shows it (a blob URL). */
@@ -21,6 +23,7 @@ export function useViewerLoad<T>(
 ): T | undefined {
 	const errorText = useErrorText();
 	const [loaded, setLoaded] = useState<{ readonly file: ViewedFile; readonly value: T }>();
+	const failed = useEffectEvent((error: unknown) => onStatus({ kind: "failed", text: errorText(error) }));
 	useEffect(() => {
 		const aborted = new AbortController();
 		let release: (() => void) | undefined;
@@ -31,13 +34,13 @@ export function useViewerLoad<T>(
 				release = done.release;
 				setLoaded({ file, value: done.value });
 			},
-			(error: unknown) => aborted.signal.aborted || onStatus({ kind: "failed", text: errorText(error) }),
+			(error: unknown) => aborted.signal.aborted || failed(error),
 		);
 		return () => {
 			aborted.abort();
 			release?.();
 		};
-	}, [file, load, onStatus, errorText]);
+	}, [file, load]);
 	return loaded?.file === file ? loaded.value : undefined;
 }
 

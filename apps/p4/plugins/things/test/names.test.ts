@@ -68,7 +68,7 @@ describe("useNames and useAgentName, in a browser", { skip: BROWSER_SKIP }, () =
 		const elsewhere = await session("Secret run", false);
 		await w.probe("agent", { s: elsewhere, watch: "1" });
 		// The session's hold, shared with the agent's name, is denied: the name stays unsaid.
-		await w.shows(`[data-workspace="denied"]`);
+		await w.shows(`[data-workspace="unavailable"]`);
 		await named("an agent");
 		const s = await session("Deploy fix", true);
 		await w.probe("agent", { s });

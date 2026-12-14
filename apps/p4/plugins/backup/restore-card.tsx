@@ -5,38 +5,66 @@
 // takes (`backupsIn`): what a person tells two Pis of one machine apart by, where a device id would be a random string;
 // then Restore (`restore`): the server stages that Pi and restarts into it; the card waits for the page's connection to
 // go and come back (`PageConnection`: the server restarted, as the restored Pi) and reloads the page into it. Nothing
-// for anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole.
+// for anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole. A read the card needs that fails
+// (Pi's info, the backup thing's listing or hold) says why on the card, to the owner only.
 
 import { Button, Card, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import { PI_WORKSPACE, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import {
 	ErrorLine,
+	type Held,
 	PageConnection,
 	useAction,
-	useHeld,
-	useLive,
 	useMe,
 	useMessages,
 	useRegistry,
+	useThing,
 	useThings,
-	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { useEffect, useState } from "react";
-import { BackupKind, type PiBackup, type TargetChoice } from "./contract.ts";
+import { type BackupId, BackupKind, type PiBackup, type TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-/** The card, for Pi's owner; nothing for anyone else or while Pi loads. */
+/** The card, for Pi's owner; nothing for anyone else or while Pi loads, why when its read failed. */
 export function RestoreCard() {
 	const me = useMe();
-	const held = useWorkspace(PI_WORKSPACE);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	const pi = info?.present === true ? info.workspace : undefined;
-	if (pi === undefined || me?.kind !== "person" || !me.owner) return null;
-	return <RestoreIn pi={pi} />;
+	const owner = me?.kind === "person" && me.owner;
+	// Held for an owner only: anyone else holds nothing (a hold whose `info` is never read warns).
+	const hold = useWorkspace(owner ? PI_WORKSPACE : undefined, INFO);
+	if (!owner) return null;
+	switch (hold.kind) {
+		case "loading":
+		case "unavailable":
+			return null;
+		case "failed":
+			return <Failed error={hold.error} />;
+		case "ready": {
+			const { info } = hold.held.data;
+			return info.present ? <RestoreIn pi={info.workspace} /> : null;
+		}
+	}
 }
+
+/** The card saying why a read it needs failed (`error`). */
+function Failed({ error }: { readonly error: unknown }) {
+	const { t } = useMessages(messages);
+	return (
+		<Card data-backup-restore="">
+			<Stack gap="medium">
+				<Heading level={2} size={4}>
+					{t("restoreTitle")}
+				</Heading>
+				<ErrorLine failure={error} />
+			</Stack>
+		</Card>
+	);
+}
+
+/** What the card reads of Pi: its info (its id, once present). */
+const INFO = ["info"] as const;
 
 /** Where the owner is in the restore: choosing where the backup is, choosing whose, or restored. */
 type Step =
@@ -44,35 +72,63 @@ type Step =
 	| { readonly kind: "whose"; readonly target: TargetChoice; readonly backups: readonly PiBackup[] }
 	| { readonly kind: "restored" };
 
-/** The card for the owner of Pi `pi`, while it is new. */
+/** The backup thing in Pi `pi`, once listed; why when its listing failed. */
 function RestoreIn({ pi }: { readonly pi: WorkspaceId }) {
-	const { t } = useMessages(messages);
-	const action = useAction();
 	const listed = useThings(pi, { kind: BackupKind });
-	const backup = listed.kind === "ready" ? listed.rows[0]?.thing : undefined;
-	const ref = useLive(
-		useHeld(BackupKind.contract, backup === undefined ? undefined : { workspace: pi, thing: backup }),
-	);
-	const manage = withTicks(ref, "manage");
+	switch (listed.kind) {
+		case "loading":
+		case "denied":
+			return null;
+		case "failed":
+			return <Failed error={listed.error} />;
+		case "ready": {
+			const row = listed.rows[0];
+			return row === undefined ? null : <Restore pi={pi} thing={idOf(BackupKind, row)} />;
+		}
+	}
+}
+
+/** The card for the owner of Pi `pi`, over its backup thing `thing`, while the Pi is new; why when its hold failed. */
+function Restore({ pi, thing }: { readonly pi: WorkspaceId; readonly thing: BackupId | undefined }) {
+	const hold = useThing(BackupKind, pi, thing, NO_READ);
+	switch (hold.kind) {
+		case "loading":
+		case "unavailable":
+			return null;
+		case "failed":
+			return <Failed error={hold.error} />;
+		case "ready":
+			return <Steps held={hold.held} pi={pi} />;
+	}
+}
+
+/** The restore's steps over the held backup thing `held` in Pi `pi`, while the Pi is new. */
+function Steps({ pi, held }: { readonly pi: WorkspaceId; readonly held: Held<typeof BackupKind.contract> }) {
+	const { t } = useMessages(messages);
+	const manage = held.can.manage;
+	const action = useAction(held);
+	const { run } = action;
 	const [isNew, setIsNew] = useState<boolean>();
 	const [step, setStep] = useState<Step>({ kind: "where" });
-	// Asked once per hold: whether the Pi is new does not change while the card shows (a session made elsewhere is
+	// Asked once per grant: whether the Pi is new does not change while the card shows (a session made elsewhere is
 	// caught by `restore`, which asks again).
 	useEffect(() => {
-		const asked = ref === undefined ? undefined : withTicks(ref, "manage");
-		if (asked === undefined) return;
-		void action.run(async (ctx) => setIsNew(await asked.isNew({}, ctx)));
-	}, [ref, action.run]);
+		if (manage === undefined) return;
+		void run((ctx) => manage.isNew({}, ctx)).then((asked) => {
+			if (asked.kind === "done") setIsNew(asked.value);
+		});
+	}, [manage, run]);
 	if (manage === undefined || isNew !== true) return null;
-	const look = (target: TargetChoice) =>
-		action.run(async (ctx) => setStep({ kind: "whose", target, backups: await manage.backupsIn(target, ctx) }));
+	const look = async (target: TargetChoice) => {
+		const found = await action.run((ctx) => manage.backupsIn(target, ctx));
+		if (found.kind === "done") setStep({ kind: "whose", target, backups: found.value });
+	};
 	const fromFolder = (location: Location) =>
 		look({ type: "folder", settings: { machine: location.machine, path: location.folder } });
-	const restore = (target: TargetChoice, device: string) =>
-		action.run(async (ctx) => {
-			await manage.restore({ target, device }, ctx);
-			setStep({ kind: "restored" });
-		});
+	const restore = async (target: TargetChoice, device: string) => {
+		const restoring = await action.run((ctx) => manage.restore({ target, device }, ctx));
+		if (restoring.kind === "done") setStep({ kind: "restored" });
+	};
 	return (
 		<Card data-backup-restore="">
 			<Stack gap="medium">
@@ -144,6 +200,9 @@ function daysBefore(at: number): number {
 
 /** A day, in milliseconds (a day with a clock change is rounded to one). */
 const DAY_MS = 86_400_000;
+
+/** The backup thing's hold reads no member: its calls are Manage's. */
+const NO_READ = [] as const;
 
 /**
  * "Restoring" until the server is back as the restored Pi: once the page's connection has dropped (the server

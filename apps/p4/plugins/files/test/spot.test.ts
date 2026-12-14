@@ -1,7 +1,7 @@
 // The Files pane's piece (`spot.ts`): a spot round-trips as `<machine>/<path…>` (the machine alone: its root), none is
 // the start, a piece with an empty, `.` or `..` name is malformed; a tool card's path is full as it is, else placed in
-// the session's folder with `.` and `..` resolved, spelled as the coding tools read it (`@src/app.ts`), and none
-// without a folder or from `~`.
+// the session's folder with `.` and `..` resolved, as the coding tools write it (a leading `@` and Unicode spaces kept,
+// a file URL's path), and none without a folder or from `~`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -35,10 +35,16 @@ describe("a tool card's path", () => {
 		assert.equal(fullPath("../x/./y", "/home/anna"), "/home/x/y");
 	});
 
-	it("is spelled as the coding tools read it: `@` dropped, Unicode spaces plain, a file URL's path", () => {
-		assert.equal(fullPath("@src/app.ts", "/home/anna/webshop"), "/home/anna/webshop/src/app.ts", "a tool's `@` path");
-		assert.equal(fullPath("my\u00A0notes.md", "/home/anna"), "/home/anna/my notes.md");
-		assert.equal(fullPath("file:///etc/my%20hosts", undefined), "/etc/my hosts");
+	// A write card links to the file the write made, whose name is never rewritten.
+	it("is as the coding tools write it: `@` and Unicode spaces kept, a file URL's path", () => {
+		assert.equal(fullPath("@types/global.d.ts", "/home/anna/webshop"), "/home/anna/webshop/@types/global.d.ts");
+		assert.equal(fullPath("会議\u3000メモ.md", "/home/anna"), "/home/anna/会議\u3000メモ.md");
+		assert.equal(fullPath("my\u00A0notes.md", "/home/anna"), "/home/anna/my\u00A0notes.md");
+		assert.equal(
+			fullPath("Screenshot 2024-01-01 at 10.00.00\u202FAM.png", "/home/anna"),
+			"/home/anna/Screenshot 2024-01-01 at 10.00.00\u202FAM.png",
+		);
+		assert.equal(fullPath("file:///etc/my%20hosts", undefined), "/etc/my hosts", "a file URL's path");
 	});
 
 	it("is none without a folder, or from the home folder", () => {

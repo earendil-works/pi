@@ -14,7 +14,9 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { after, afterEach, type TestContext } from "node:test";
+import { after, afterEach, beforeEach, type TestContext } from "node:test";
+import { CaseWaits } from "./case-waits.ts";
+import { WARNING_LINE } from "./warning-line.ts";
 
 /**
  * The Chromium binary the tests use, or `undefined`: Chromium, or a wrapper that exits only once its Chromium did (it
@@ -42,29 +44,56 @@ export const PHONE: Viewport = { width: 390, height: 844, phone: true };
 /** The desktop's viewport. */
 export const DESKTOP: Viewport = { width: 1280, height: 900, phone: false };
 
-/** The waits under way in the running case: what describes each once the case timed out, and what ends it then. */
-const waits = new Map<() => Promise<string>, AbortController>();
+/** A browser wait under way: what describes it once its case timed out, and what ends it then. */
+type Wait = { readonly describe: () => Promise<string>; readonly end: AbortController };
+
+/** The browser waits under way in each running case (each leaves its case's set when it settles). */
+const waits = new CaseWaits<Wait>();
+
+/**
+ * The descriptions of the waits cases stopped in, from their cases' ends until printed: the page's navigations and its
+ * close wait for them, so a case's teardown leaves or closes the page only once what it showed was read.
+ */
+let stopping: Promise<unknown> = Promise.resolve();
 
 // Under the test runner (`node --test` runs each file with NODE_TEST_CONTEXT set): a case that timed out prints the waits
 // it stopped in, each with what the page showed then. A process a test starts inherits the variable: one importing
-// `/v1/testing` that is no test file clears it, else this hook makes it report to the runner on its stdout.
+// `/v1/testing` that is no test file clears it, else these hooks make it report to the runner on its stdout.
 if (process.env.NODE_TEST_CONTEXT !== undefined) {
-	afterEach(async (context) => {
-		// A hook after each case: its context is the case's, its signal aborted when the case timed out.
+	beforeEach((context) => {
+		// A hook before each case: its context is the case's. Its signal aborts when the case ended: a timeout's before
+		// the case's afterEach hooks, any other end after them. So the description starts at the abort, not in this
+		// driver's afterEach: a suite's own afterEach runs before it, and one that fails (a teardown asserting the page
+		// logged no error) skips it. At any other end a wait of the case still under way (one it did not await, beside a
+		// failure) is described and ended too.
 		const test = context as TestContext;
-		const stopped = [...waits];
-		waits.clear();
-		if (!test.signal.aborted || stopped.length === 0) return;
-		// What the page shows, read while the case still waits (its page open): a page that does not answer within 10 s
-		// (a DevTools call among the waits may be what hung) is said so, a report's bound, not a test's wait. Then the
-		// waits end, and with them the case's code after its wait (its page's close).
-		const unanswered = new Promise<string>((resolve) =>
-			setTimeout(() => resolve("  (the page did not answer)"), 10_000).unref(),
+		waits.start(test);
+		test.signal.addEventListener(
+			"abort",
+			() => {
+				const stopped = waits.end(test);
+				if (stopped.length > 0) stopping = Promise.all([stopping, describeStopped(test.name, stopped)]);
+			},
+			{ once: true },
 		);
-		const described = await Promise.all(stopped.map(([describe]) => Promise.race([describe(), unanswered])));
-		for (const [, end] of stopped) end.abort(new Error("the case ended"));
-		console.error(`${test.name}: stopped waiting in the browser for:\n${described.join("\n")}`);
 	});
+	// The next case starts once the descriptions were printed.
+	afterEach(() => stopping);
+}
+
+/**
+ * Prints the waits `stopped` of case `name`, with what the page shows, read while the case's page is still open (its
+ * navigations and close wait for `stopping`): a page that does not answer within 10 s (a DevTools call among the waits
+ * may be what hung) is said so, a report's bound, not a test's wait. Then the waits end, and with them the case's code
+ * after its wait.
+ */
+async function describeStopped(name: string, stopped: readonly Wait[]): Promise<void> {
+	const unanswered = new Promise<string>((resolve) =>
+		setTimeout(() => resolve("  (the page did not answer)"), 10_000).unref(),
+	);
+	const described = await Promise.all(stopped.map(({ describe }) => Promise.race([describe(), unanswered])));
+	for (const { end } of stopped) end.abort(new Error("the case ended"));
+	console.error(`${name}: stopped waiting in the browser for:\n${described.join("\n")}`);
 }
 
 /**
@@ -82,8 +111,15 @@ export class Browser {
 	#bars = { width: 0, height: 0 };
 	/** What the page logged, and its uncaught errors, in order. */
 	readonly console: string[] = [];
-	/** What the page logged as an error (`console.error`), and its uncaught errors, in order. */
+	/**
+	 * What the page logged as an error (`console.error`), its uncaught errors and, unless `allowWarnings` was called,
+	 * every line `reportWarning` wrote, in order.
+	 */
 	readonly errors: string[] = [];
+	/** Every line `reportWarning` wrote in the page, in order. */
+	readonly warnings: string[] = [];
+	/** Why this test lets the page warn (`allowWarnings`), if it does. */
+	#warningsAllowed: string | undefined;
 
 	private constructor(chromium: Chromium, context: string, devtools: DevTools) {
 		this.#chromium = chromium;
@@ -171,8 +207,12 @@ export class Browser {
 		await this.call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
 	}
 
-	/** Navigates to `url` and waits for its document. */
+	/**
+	 * Navigates to `url` and waits for its document. Like every way off the page (`reload`, `back`, `forward`, `close`),
+	 * it first lets the description of a case that stopped in a wait read the page (a teardown's `leave`).
+	 */
 	async open(url: string): Promise<void> {
+		await stopping;
 		const result = (await this.call("Page.navigate", { url })) as { loaderId?: string; errorText?: string };
 		if (result.errorText !== undefined) throw new Error(`Browser: ${url}: ${result.errorText}`);
 		const loader = result.loaderId;
@@ -183,8 +223,28 @@ export class Browser {
 			);
 	}
 
+	/**
+	 * Lets the page warn (`reportWarning`) without an error, for `reason`: the test's own (a probe that reads what it
+	 * never uses on purpose).
+	 */
+	allowWarnings(reason: string): void {
+		this.#warningsAllowed = reason;
+	}
+
+	/**
+	 * Leaves the page for `about:blank` and answers the warnings written meanwhile: the page hides (`pagehide`), so
+	 * what its mounted components read and never used is reported (`read-tracker.ts`) before the test's last look at
+	 * `errors`.
+	 */
+	async leave(): Promise<readonly string[]> {
+		const before = this.warnings.length;
+		await this.open("about:blank");
+		return this.warnings.slice(before);
+	}
+
 	/** Reloads the page and waits for its new document. */
 	async reload(): Promise<void> {
+		await stopping;
 		const before = this.#loads;
 		await this.call("Page.reload");
 		await this.#waiting("the reloaded document", (signal) => poll(() => this.#loads > before, Boolean, signal));
@@ -358,12 +418,14 @@ export class Browser {
 	 * for the next page.
 	 */
 	async close(): Promise<void> {
+		await stopping;
 		this.#devtools.close();
 		await this.#chromium.closed(this.context);
 	}
 
 	/** Shows the history entry `delta` away from the current one, if there is one. */
 	async #step(delta: number): Promise<void> {
+		await stopping;
 		const { currentIndex, entries } = (await this.call("Page.getNavigationHistory")) as {
 			readonly currentIndex: number;
 			readonly entries: readonly { readonly id: number }[];
@@ -389,6 +451,10 @@ export class Browser {
 			const text = (message.params?.args ?? []).map(argText).join(" ");
 			this.console.push(text);
 			if (message.params?.type === "error") this.errors.push(text);
+			if (message.params?.type === "warning" && WARNING_LINE.test(text)) {
+				this.warnings.push(text);
+				if (this.#warningsAllowed === undefined) this.errors.push(text);
+			}
 		}
 		if (message.method === "Runtime.exceptionThrown") {
 			const text = `uncaught: ${message.params?.exceptionDetails?.exception?.description ?? "?"}`;
@@ -678,10 +744,12 @@ async function processChromium(): Promise<Chromium> {
 
 // Under the test runner: the file's Chromium closes when its tests end (this root `after` hook, registered when the
 // driver is imported, so the root's first: the file's own root-level `after` hooks run after it), its profile removed,
-// and the close of one that died meanwhile ends first. A start under way (a case that timed out may still open pages)
-// is cancelled and its cleanup waited for; none begins after.
+// and the close of one that died meanwhile ends first, once the last case's description of its waits was printed. A
+// start under way (a case that timed out may still open pages) is cancelled and its cleanup waited for; none begins
+// after.
 if (process.env.NODE_TEST_CONTEXT !== undefined) {
 	after(async () => {
+		await stopping;
 		fileEnd.abort(new Error("Browser: the file's tests ended"));
 		await chromium?.catch(() => {});
 		await Promise.all([...running].map((each) => each.close()));
@@ -722,16 +790,17 @@ function argText(arg: ConsoleArg): string {
 }
 
 /**
- * `wait`'s promise, under way among the case's waits until it settles: `describe` says what it waits for; the signal it
- * gets aborts when the case timed out meanwhile.
+ * `wait`'s promise, under way among its case's waits until it settles (a wait begun in a hook is no case's):
+ * `describe` says what it waits for; the signal it gets aborts when the case timed out meanwhile.
  */
 async function waiting<T>(describe: () => Promise<string>, wait: (signal: AbortSignal) => Promise<T>): Promise<T> {
-	const end = new AbortController();
-	waits.set(describe, end);
+	const underWay: Wait = { describe, end: new AbortController() };
+	const ofCase = waits.current();
+	ofCase?.add(underWay);
 	try {
-		return await wait(end.signal);
+		return await wait(underWay.end.signal);
 	} finally {
-		waits.delete(describe);
+		ofCase?.delete(underWay);
 	}
 }
 

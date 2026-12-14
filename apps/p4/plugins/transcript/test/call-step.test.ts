@@ -1,7 +1,7 @@
 // A call's step (`call-step.ts`): its input, from arguments kept only cut (a settled script's long call) their cut
-// text whatever its card would make of whole ones, else its card's, else its arguments as JSON; and the lines an opened
-// step says after its parts (`stepLines`), every place, part, status and output against its table, a call's pictures
-// counting as its output (`outputShown`).
+// text whatever its card would make of whole ones, else its card's, else its arguments as JSON; its output in its
+// card's `outputLanguage` unless it failed; and the lines an opened step says after its parts (`stepLines`), every
+// place, part, status and output against its table, a call's pictures counting as its output (`outputShown`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -14,6 +14,7 @@ import {
 	type StepPlace,
 	stepInput,
 	stepLines,
+	stepOutput,
 } from "../call-step.ts";
 import type { CallStatus, ToolCall, ToolCard } from "../contract.web.ts";
 
@@ -50,6 +51,31 @@ describe("a call's step input", () => {
 		const cut: ToolCall = { ...CALL, args: { kind: "cut", text } };
 		assert.deepEqual(stepInput(BASH, cut), { code: text });
 		assert.deepEqual(stepInput(undefined, cut), { code: text });
+	});
+});
+
+describe("a call's step output", () => {
+	const READ: ToolCard = { outputLanguage: () => "ts" };
+	const read: ToolCall = { ...CALL, name: "read", output: "export const a = 1;\n" };
+
+	it("is its text in its card's output language, plain without one", () => {
+		assert.deepEqual(stepOutput(READ, read), { code: "export const a = 1;", language: "ts" });
+		assert.deepEqual(stepOutput(undefined, read), { code: "export const a = 1;" });
+		assert.deepEqual(stepOutput({ outputLanguage: () => undefined }, read), { code: "export const a = 1;" });
+	});
+
+	it("is a failure's error in words, never in the language", () => {
+		for (const status of ["error", "interrupted"] as const)
+			assert.deepEqual(
+				stepOutput(READ, { ...read, status, output: "ENOENT: no such file" }),
+				{ code: "ENOENT: no such file" },
+				"a failure's error in no language",
+			);
+	});
+
+	it("is the card's own output as it gives it", () => {
+		const own: ToolCard = { output: () => ({ code: "own" }), outputLanguage: () => "ts" };
+		assert.deepEqual(stepOutput(own, read), { code: "own" });
 	});
 });
 

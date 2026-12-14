@@ -7,8 +7,6 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type Host,
-	idOf,
-	type JsonValue,
 	type KindName,
 	type P4Principal,
 	type Party,
@@ -23,7 +21,6 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
-import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import {
 	owner as machineOwner,
 	Place,
@@ -37,7 +34,6 @@ import { signInRadius } from "../../../test/radius-stand-in.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
 import { RadiusAccount, RadiusMachine, type RadiusMachineId } from "../contract.ts";
-import { LOGIN_FLOW, RadiusLogin } from "../own.ts";
 import { RadiusStore } from "../store.ts";
 import { RadiusSync } from "../sync.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
@@ -189,30 +185,4 @@ export async function accessUntil(
 	what: string,
 ): Promise<RadiusAccessValue | undefined> {
 	return until(await t.host.registry(RadiusAccess, context), done, within(what, context));
-}
-
-/**
- * Signs the one Radius account in workspace `pi` of the server `host` in again as `who`, with `credential` (pi-ai's
- * OAuth credential of the Radius provider, a stand-in's `credential()`).
- */
-export async function signInAgainAs(
-	host: Host<P4Principal>,
-	pi: WorkspaceId,
-	who: Person,
-	credential: JsonValue,
-): Promise<void> {
-	const [account] = (await (await thingsStore(host, context)).placesIn(pi, context)).filter(
-		(place) => place.kind === RadiusLogin.name,
-	);
-	await host.root(
-		async (ctx) => {
-			const signIns = await ctx.get(CredentialSignIns, { person: who.person });
-			const attempt = await signIns.hold({ flow: LOGIN_FLOW, credential }, ctx);
-			const thing = idOf(RadiusLogin, account!);
-			const ref = await ctx.get(RadiusLogin.contract, { workspace: pi, thing: thing! });
-			await withTicks(ref, "manage")!.signInAgain({ attempt }, ctx);
-		},
-		context,
-		{ principal: who },
-	);
 }

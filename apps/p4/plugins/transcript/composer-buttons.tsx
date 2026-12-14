@@ -42,7 +42,7 @@ export function ComposerButtons(props: { readonly slot: ButtonPart["slot"]; read
 	const more = buttons.slice(shown.length);
 	return (
 		<>
-			{shown.map(({ part, Button }) => (
+			{shown.map(({ part, button: Button }) => (
 				// biome-ignore lint/a11y/noStaticElementInteractions: no control of its own; it keeps a press on its button from moving the focus.
 				<span className={styles.entry} key={part} onMouseDown={keepFocus}>
 					<Button {...button} />
@@ -97,7 +97,7 @@ function MoreButtons(props: { readonly buttons: readonly ButtonPart[]; readonly 
 						finalFocus={false}
 						initialFocus={false}
 					>
-						{props.buttons.map(({ part, Button }) => (
+						{props.buttons.map(({ part, button: Button }) => (
 							// A pick closes the menu once the button acted (its click, also a key's, bubbles here after).
 							// biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: no control of its own; its button is the one (Enter and Space click it).
 							<div

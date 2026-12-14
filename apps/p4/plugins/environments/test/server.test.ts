@@ -165,7 +165,7 @@ describe("who gets what", () => {
 		await n.things.setRole({ workspace: n.pi, party: manager, role: "admin", source: BY, by: BY }, context);
 		const { url } = await n.host.root(
 			async (ctx) => {
-				const pi = await ctx.get(Workspace, { workspace: n.pi }, { readyTimeout: 500 });
+				const pi = await ctx.get(Workspace, { workspace: n.pi });
 				await until(pi.state, () => pi.invite !== undefined, within("Share", ctx));
 				return pi.invite!({ note: "Kim", role: "viewer" }, ctx);
 			},

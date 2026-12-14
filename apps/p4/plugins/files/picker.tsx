@@ -1,13 +1,16 @@
 // The folder and file pickers and Browse (ERNDL-1438; the tokens `FolderPicker`, `FilePicker`, `FolderBrowse` in
 // `contract.web.ts`): one machine browsed through Files' server object (`Files { workspace, machine }`: the machine
 // rule), at the caller's folder resolved through `info` (a link, a trailing `/`, `..`), else at
-// the machine's home, so every folder shown is resolved. A folder's entries come a page at a time (folders first, then
-// by name); the folder picker shows only folders and reads no page past them (a link sorts with the files, so a linked
-// folder is not offered: a folder reached only through a link is picked by browsing to where the link leads). Moving
+// the machine's home (`Files`' followed `home`), so every folder shown is resolved. A folder's entries are its
+// `FolderListing` (`folders.ts`: read once by the server while shown, a page shown at first, More widening it; folders
+// first, then by name); the folder picker's lists only its folders (a link sorts with the files, so a linked folder is
+// not offered: a folder reached only through a link is picked by browsing to where the link leads). Moving
 // between folders is the picker's own state, never a history step (a navigation from inside a sheet would take its
 // entry); its close button and Back close it, Back with the sheets under it (the base's stack). The folder picker picks
 // the folder shown, the file picker a file by a tap (a link resolved first: to a folder it opens). Every answer belongs
-// to the machine, the folder and the open picker it was asked for: one that comes after any of them changed is dropped.
+// to the machine, the place and the open picker it was asked for: one that comes after any of them changed is dropped
+// (each place is shown by its own part, so its crumbs never show over the place before's rows), and a link's lookup to
+// the person's latest pick.
 //
 // Its look is the folder picker's of the sessions plugin (`LocationPicker`, whose Browse… embeds it with `frame`
 // `"inline"`): the path as crumbs (`~ › code` below the machine's home, else `/ › srv`), each a tap back up; a filter over
@@ -17,7 +20,8 @@
 // popover or sheet holds it.
 
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, matchesWords, withCancel } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, matchesWords, type WorkspaceId, withAbortSignal, withCancel } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	CheckIcon,
 	ChevronRightIcon,
@@ -27,17 +31,20 @@ import {
 	FolderIcon,
 	LinkIcon,
 	SheetFrame,
+	useAction,
 	useErrorText,
-	useHeldOutcome,
-	useLive,
 	useMessages,
-	useRefState,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { type FileEntry, Files, type FilesCursor } from "./contract.ts";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Unavailable } from "./answer.tsx";
+import type { FileEntry, FolderEntry } from "./contract.ts";
 import type { BrowseProps, PickerProps } from "./contract.web.ts";
 import { Crumbs, shortened } from "./crumbs.tsx";
+import { useFailureText } from "./failure-text.ts";
+import { type Shown, useListings } from "./folders.ts";
+import { type FilesAccess, HOME, NO_READ, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import styles from "./picker.module.css";
 
@@ -57,7 +64,13 @@ export function FolderBrowseButton({ workspace, machine, start, onPick }: Browse
 	const sheet = useSheet();
 	return (
 		<>
-			<Button data-files-browse="" hierarchy="secondary" onClick={() => sheet.open(PICKER)} type="button">
+			<Button
+				{...PANE_OPENS}
+				data-files-browse=""
+				hierarchy="secondary"
+				onClick={() => sheet.open(PICKER)}
+				type="button"
+			>
 				{t("browse")}
 			</Button>
 			{sheet.isOpen(PICKER) ? (
@@ -82,29 +95,18 @@ const PICKER = "folder-picker";
 /** What a picker picks. */
 type Pick = "folder" | "file";
 
-/** Where the picker is: the caller's start or home (both resolved first), or a resolved folder. */
+/** Where the picker is: the caller's start (resolved first), the machine's home, or a resolved folder. */
 type Place =
 	| { readonly kind: "start"; readonly path: string }
 	| { readonly kind: "home" }
 	| { readonly kind: "at"; readonly folder: string };
-
-/** What the picker shows of its place. */
-type Shown =
-	| { readonly kind: "loading" }
-	| {
-			readonly kind: "listed";
-			readonly folder: string;
-			readonly rows: readonly FileEntry[];
-			readonly next?: FilesCursor;
-	  }
-	| { readonly kind: "failed"; readonly error: unknown };
 
 /** The picker on its machine; another machine or workspace is another picker, starting afresh (see the file's head). */
 function PickerSheet(props: PickerProps & { readonly pick: Pick }) {
 	return <PickerBody key={`${props.workspace}~${props.machine}`} {...props} />;
 }
 
-/** The picker on one machine (see the file's head). */
+/** The picker on one machine: its place and the machine's home; each place shown by a part of its own. */
 function PickerBody({
 	workspace,
 	machine,
@@ -115,154 +117,69 @@ function PickerBody({
 	pick,
 }: PickerProps & { readonly pick: Pick }) {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
-	const held = useHeldOutcome(Files, { workspace, machine });
-	const ref = held.kind === "held" ? held.ref : undefined;
-	const state = useRefState(ref);
-	const files = useLive(ref);
+	const hold = useMachineFiles(workspace, machine, NO_READ);
+	// The machine's home, for the crumbs and the words (`~`), and the place of a picker with no start: a hold of its
+	// own, so a failed home fails only what needs it.
+	const homeHold = useMachineFiles(workspace, machine, HOME);
+	const homeRead = homeHold.kind === "ready" ? homeHold.held.data.home : undefined;
+	const home = homeRead?.kind === "found" ? homeRead.home : undefined;
+	const failureText = useFailureText();
 	// The caller's text: the start when it is a full path (the server checks it again).
+	const fromStart = start?.startsWith("/") === true ? start : undefined;
 	const [place, setPlace] = useState<Place>(
-		start?.startsWith("/") === true ? { kind: "start", path: start } : { kind: "home" },
+		fromStart === undefined ? { kind: "home" } : { kind: "start", path: fromStart },
 	);
-	const [shown, setShown] = useState<Shown>(LOADING);
-	const [more, setMore] = useState(false);
-	// A Retry: the place listed again.
+	// A Retry of the start's resolving: a new `StartView`.
 	const [tries, setTries] = useState(0);
-	// The machine's home, for the crumbs and the words (`~`); none until known.
-	const [home, setHome] = useState<string>();
-	// The place's number: an answer asked under an earlier one (or after the picker closed) is dropped.
-	const asked = useRef(0);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: counts each place left (and the picker's end), by design.
-	useEffect(
-		() => () => {
-			asked.current++;
-		},
-		[place],
-	);
-	useEffect(() => {
-		if (files === undefined) return;
-		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-		// Only for the words: a failure here shows as the listing's own.
-		files.home({}, context).then(setHome, () => {});
-		return cancel;
-	}, [files]);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `tries` lists the place again (Retry), by design.
-	useEffect(() => {
-		if (files === undefined) return;
-		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-		setShown(LOADING);
-		setMore(false);
-		// The start and home resolve to a folder to go to; a folder resolved is listed.
-		const listed = async (): Promise<Shown | Extract<Place, { readonly kind: "at" }>> => {
-			switch (place.kind) {
-				case "home":
-					return { kind: "at", folder: await files.home({}, context) };
-				case "start": {
-					const resolved = await files.info({ path: place.path }, context);
-					if (resolved.kind !== "directory") return { kind: "failed", error: new Error(t("notFolder")) };
-					return { kind: "at", folder: resolved.path };
-				}
-				case "at": {
-					const page = await files.entries({ path: place.folder }, context);
-					return { kind: "listed", folder: place.folder, ...pageOf(page, pick) };
-				}
-			}
-		};
-		listed().then(
-			(next) => {
-				if (context.abortSignal?.aborted) return;
-				if (next.kind === "at") setPlace(next);
-				else setShown(next);
-			},
-			(error: unknown) => {
-				if (!context.abortSignal?.aborted) setShown({ kind: "failed", error });
-			},
-		);
-		return cancel;
-	}, [files, place, pick, t, tries]);
 	const go = useCallback((folder: string) => setPlace({ kind: "at", folder }), []);
-	const open = useCallback(
-		(row: FileEntry) => {
-			if (row.kind === "directory") return go(row.path);
-			if (pick === "file" && row.kind === "file") return onPick(row.path);
-			if (files === undefined || row.kind !== "symlink") return;
-			// A link: where it leads decides (a folder opens, a file is picked by the file picker).
-			const at = asked.current;
-			files.info({ path: row.path }, BACKGROUND_CONTEXT).then(
-				(target) => {
-					if (asked.current !== at) return;
-					if (target.kind === "directory") go(target.path);
-					else if (pick === "file") onPick(target.path);
-				},
-				(error: unknown) => {
-					if (asked.current === at) setShown({ kind: "failed", error });
-				},
-			);
-		},
-		[files, pick, onPick, go],
-	);
-	const loadMore = () => {
-		if (files === undefined || shown.kind !== "listed" || shown.next === undefined) return;
-		const before = shown;
-		const at = asked.current;
-		setMore(true);
-		files.entries({ path: before.folder, after: before.next }, BACKGROUND_CONTEXT).then(
-			(page) => {
-				if (asked.current !== at) return;
-				const added = pageOf(page, pick);
-				// `next` as the new page says (absent at the end): never the page before's.
-				setShown({ kind: "listed", folder: before.folder, ...added, rows: [...before.rows, ...added.rows] });
-				setMore(false);
-			},
-			(error: unknown) => {
-				if (asked.current !== at) return;
-				setShown({ kind: "failed", error });
-				setMore(false);
-			},
-		);
-	};
-	// The hold's own end: refused, denied (Use withheld: the machine rule's words), or ended (Use withdrawn while open).
-	const stopped =
-		held.kind === "refused"
-			? held.error
-			: state?.kind === "ended"
-				? state.error
-				: state?.kind === "failed" && state.cause.kind !== "transient" && state.cause.kind !== "waiting"
-					? state.cause.error
-					: undefined;
-	const here = place.kind === "at" ? place.folder : undefined;
-	const body = (
-		<Stack
-			align="stretch"
-			className={styles.picker}
-			data-files-picker={pick}
-			// The folder whose rows are shown (none while they load).
-			data-files-picker-at={shown.kind === "listed" ? shown.folder : ""}
-			gap="xxSmall"
-		>
-			{stopped === undefined ? (
-				<>
-					<Crumbs folder={here} home={home} onGo={go} />
-					<Listing
-						home={home}
-						// A filter is the folder's: another folder starts without one.
-						key={here ?? ""}
-						more={more}
-						onMore={loadMore}
-						onOpen={open}
-						onRetry={() => setTries((count) => count + 1)}
-						onUse={onPick}
-						pick={pick}
-						shown={shown}
-					/>
-				</>
-			) : (
+	const retry = useCallback(() => setTries((count) => count + 1), []);
+	const homeAction = useAction();
+	const body =
+		hold.kind === "unavailable" ? (
+			// Use withheld or withdrawn while open: the machine rule's words.
+			<PickerStack at="" pick={pick}>
+				<div data-files-denied="">
+					<Unavailable why={hold.why} />
+				</div>
+			</PickerStack>
+		) : hold.kind === "failed" ? (
+			<PickerStack at="" pick={pick}>
 				<Text className={styles.note} data-files-denied="" role="alert">
-					{errorText(stopped)}
+					{hold.error}
 				</Text>
-			)}
-		</Stack>
-	);
+			</PickerStack>
+		) : hold.kind === "loading" ? (
+			<Loading pick={pick} />
+		) : place.kind === "start" ? (
+			<StartView files={hold.held.plain} key={tries} onGo={go} onRetry={retry} path={place.path} pick={pick} />
+		) : place.kind === "at" || home !== undefined ? (
+			<FolderView
+				files={hold.held.plain}
+				folder={place.kind === "at" ? place.folder : home!}
+				home={home}
+				// Each folder its own listing: nothing of the folder before shows under its crumbs.
+				key={place.kind === "at" ? place.folder : home}
+				machine={machine}
+				onGo={go}
+				onPick={onPick}
+				pick={pick}
+				workspace={workspace}
+			/>
+		) : homeRead?.kind === "failed" ? (
+			// The home's read failed: why, and its Retry.
+			<PickerStack at="" pick={pick}>
+				<Failed
+					onRetry={() => void homeAction.run((ctx) => hold.held.plain.refresh({}, ctx))}
+					text={homeAction.error ?? failureText(homeRead)}
+				/>
+			</PickerStack>
+		) : homeHold.kind === "failed" || homeHold.kind === "unavailable" ? (
+			<PickerStack at="" pick={pick}>
+				<Failed onRetry={undefined} text={homeHold.kind === "failed" ? homeHold.error : homeHold.why} />
+			</PickerStack>
+		) : (
+			<Loading pick={pick} />
+		);
 	if (frame === "inline") return body;
 	return (
 		<SheetFrame onClose={onClose} title={t(pick === "folder" ? "pickFolder" : "pickFile")}>
@@ -271,64 +188,200 @@ function PickerBody({
 	);
 }
 
-const LOADING = { kind: "loading" } as const;
-
-/**
- * A page's rows and where the listing goes on, as `pick` shows them: the folder picker keeps the folders and goes on
- * only while the page ended inside them (folders come first: past them no page has one).
- */
-function pageOf(
-	page: { readonly entries: readonly FileEntry[]; readonly next?: FilesCursor },
-	pick: Pick,
-): { readonly rows: readonly FileEntry[]; readonly next?: FilesCursor } {
-	if (pick === "file")
-		return page.next === undefined ? { rows: page.entries } : { rows: page.entries, next: page.next };
-	const rows = page.entries.filter((row) => row.kind === "directory");
-	return page.next === undefined || !page.next.folder ? { rows } : { rows, next: page.next };
+/** The picker's frame: what it picks, and the folder whose rows are shown (`""` while none are). */
+function PickerStack({
+	pick,
+	at,
+	children,
+}: {
+	readonly pick: Pick;
+	readonly at: string;
+	readonly children: ReactNode;
+}) {
+	return (
+		<Stack align="stretch" className={styles.picker} data-files-picker={pick} data-files-picker-at={at} gap="xxSmall">
+			{children}
+		</Stack>
+	);
 }
 
-/** The folder's rows (Use first in the folder picker), filtered by words, More while the listing goes on, or why not. */
-function Listing({
-	shown,
-	home,
+/** The picker while what it shows loads. */
+function Loading({ pick }: { readonly pick: Pick }) {
+	const { t } = useMessages(messages);
+	return (
+		<PickerStack at="" pick={pick}>
+			<Text className={styles.note} data-files-loading="">
+				{t("loading")}
+			</Text>
+		</PickerStack>
+	);
+}
+
+/**
+ * The caller's start, resolved through `info` (a link, a trailing `/`, `..`): a folder goes there (`onGo`); a file or a
+ * failure says so, with Retry. Its end drops its answer.
+ */
+function StartView({
+	files,
+	path,
 	pick,
-	more,
-	onOpen,
-	onUse,
-	onMore,
+	onGo,
 	onRetry,
 }: {
-	readonly shown: Shown;
-	readonly home: string | undefined;
+	readonly files: FilesAccess;
+	readonly path: string;
 	readonly pick: Pick;
-	readonly more: boolean;
-	readonly onOpen: (row: FileEntry) => void;
-	readonly onUse: (folder: string) => void;
-	readonly onMore: () => void;
+	readonly onGo: (folder: string) => void;
 	readonly onRetry: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const errorText = useErrorText();
-	const [filter, setFilter] = useState("");
-	const words = filter.trim();
-	if (shown.kind === "loading")
-		return (
-			<Text className={styles.note} data-files-loading="">
-				{t("loading")}
-			</Text>
+	const [failed, setFailed] = useState<string>();
+	useEffect(() => {
+		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
+		files.info({ path }, context).then(
+			(resolved) => {
+				if (context.abortSignal?.aborted) return;
+				if (resolved.kind === "directory") onGo(resolved.path);
+				else setFailed(t("notFolder"));
+			},
+			(error: unknown) => {
+				if (!context.abortSignal?.aborted) setFailed(errorText(error));
+			},
 		);
-	if (shown.kind === "failed")
-		return (
-			<Stack className={styles.note} data-files-failed="" gap="xxSmall">
-				<Text role="alert">{errorText(shown.error)}</Text>
+		return cancel;
+	}, [files, path, onGo, t, errorText]);
+	if (failed === undefined) return <Loading pick={pick} />;
+	return (
+		<PickerStack at="" pick={pick}>
+			<Crumbs folder={undefined} home={undefined} onGo={onGo} />
+			<Failed onRetry={onRetry} text={failed} />
+		</PickerStack>
+	);
+}
+
+/** A failure in the picker's words, with Retry (none: no Retry). */
+function Failed({ text, onRetry }: { readonly text: string | undefined; readonly onRetry: (() => void) | undefined }) {
+	const { t } = useMessages(messages);
+	return (
+		<Stack className={styles.note} data-files-failed="" gap="xxSmall">
+			<Text role="alert">{text}</Text>
+			{onRetry === undefined ? null : (
 				<div>
 					<Button data-files-retry="" density="compact" hierarchy="secondary" onClick={onRetry}>
 						{t("retry")}
 					</Button>
 				</div>
-			</Stack>
-		);
-	const rows = words === "" ? shown.rows : shown.rows.filter((row) => matchesWords(row.name, words));
+			)}
+		</Stack>
+	);
+}
+
+/**
+ * One resolved folder of the picker: its crumbs and its listing (`FolderListing`, only folders in the folder picker).
+ * A link picked is looked up first; its end (another folder, the picker closed) and the person's next pick drop the
+ * lookup.
+ */
+function FolderView({
+	workspace,
+	machine,
+	files,
+	folder,
+	home,
+	pick,
+	onGo,
+	onPick,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly machine: MachineId;
+	readonly files: FilesAccess;
+	readonly folder: string;
+	readonly home: string | undefined;
+	readonly pick: Pick;
+	readonly onGo: (folder: string) => void;
+	readonly onPick: (path: string) => void;
+}) {
+	const errorText = useErrorText();
+	const paths = useMemo(() => [folder], [folder]);
+	const [shown] = useListings(workspace, machine, paths, pick === "folder");
+	// The latest link's lookup and its failure.
+	const latest = useRef<AbortController>(undefined);
+	const [lookupFailed, setLookupFailed] = useState<string>();
+	useEffect(() => () => latest.current?.abort(), []);
+	const open = useCallback(
+		(row: FileEntry) => {
+			// A pick drops the lookup of a link picked before: only the person's latest pick acts.
+			latest.current?.abort();
+			setLookupFailed(undefined);
+			if (row.kind === "directory") return onGo(row.path);
+			if (pick === "file" && row.kind === "file") return onPick(row.path);
+			if (row.kind !== "symlink") return;
+			// A link: where it leads decides (a folder opens, a file is picked by the file picker).
+			const lookup = new AbortController();
+			latest.current = lookup;
+			files.info({ path: row.path }, withAbortSignal(lookup.signal, BACKGROUND_CONTEXT)).then(
+				(target) => {
+					if (lookup.signal.aborted) return;
+					if (target.kind === "directory") onGo(target.path);
+					else if (pick === "file") onPick(target.path);
+				},
+				(error: unknown) => {
+					if (!lookup.signal.aborted) setLookupFailed(errorText(error));
+				},
+			);
+		},
+		[files, pick, onPick, onGo, errorText],
+	);
+	return (
+		<PickerStack at={shown?.view.kind === "listed" ? folder : ""} pick={pick}>
+			<Crumbs folder={folder} home={home} onGo={onGo} />
+			{lookupFailed === undefined ? null : <Failed onRetry={undefined} text={lookupFailed} />}
+			{shown === undefined ? null : <Listing home={home} onOpen={open} onUse={onPick} pick={pick} shown={shown} />}
+		</PickerStack>
+	);
+}
+
+/** The folder's rows (Use first in the folder picker), filtered by words, More while the list goes on, or why not. */
+function Listing({
+	shown,
+	home,
+	pick,
+	onOpen,
+	onUse,
+}: {
+	readonly shown: Shown;
+	readonly home: string | undefined;
+	readonly pick: Pick;
+	readonly onOpen: (row: FileEntry) => void;
+	readonly onUse: (folder: string) => void;
+}) {
+	const { t } = useMessages(messages);
+	const [filter, setFilter] = useState("");
+	// The listing's calls (More, Retry): pending while out, a refusal shown.
+	const action = useAction();
+	const { path, view } = shown;
+	const words = filter.trim();
+	switch (view.kind) {
+		case "loading":
+			return (
+				<Text className={styles.note} data-files-loading="">
+					{t("loading")}
+				</Text>
+			);
+		case "failed": {
+			const { calls } = view;
+			return (
+				<Failed
+					onRetry={calls === undefined ? undefined : () => void action.run((ctx) => calls.refresh({}, ctx))}
+					text={action.error ?? view.text}
+				/>
+			);
+		}
+		case "listed":
+			break;
+	}
+	const { rows: all, more, calls } = view;
+	const rows = words === "" ? all : all.filter((row) => matchesWords(row.name, words));
 	return (
 		<>
 			<Input
@@ -344,28 +397,33 @@ function Listing({
 						<ChoiceRow
 							data={{ "data-files-use": "" }}
 							Icon={CheckIcon}
-							// The folder listed: resolved (the start and home through `info`, every other a resolved
-							// folder's entry or one above it).
-							name={t("useFolder", shortened(shown.folder, home))}
-							onChoose={() => onUse(shown.folder)}
+							// The folder listed: resolved (the start and home through `info` and `home`, every other a
+							// resolved folder's entry or one above it).
+							name={t("useFolder", shortened(path, home))}
+							onChoose={() => onUse(path)}
 						/>
 					) : null}
 					{rows.map((row) => (
-						<EntryRow key={row.name} onOpen={onOpen} row={row} />
+						<EntryRow key={row.path} onOpen={onOpen} row={row} />
 					))}
-					{shown.next === undefined ? null : (
+					{more ? (
 						<ChoiceRow
 							data={{ "data-files-more": "" }}
-							disabled={more}
+							disabled={action.pending}
 							Icon={undefined}
-							name={t(more ? "loading" : "more")}
-							onChoose={onMore}
+							name={t(action.pending ? "loading" : "more")}
+							onChoose={() => action.run((ctx) => calls.more({}, ctx))}
 						/>
-					)}
+					) : null}
 				</ChoiceList>
-				{shown.rows.length === 0 ? (
+				{all.length === 0 ? (
 					<Text className={styles.note}>{t(pick === "folder" ? "noFolders" : "empty")}</Text>
 				) : null}
+				{action.error === undefined ? null : (
+					<Text className={styles.note} role="alert">
+						{action.error}
+					</Text>
+				)}
 			</div>
 		</>
 	);
@@ -376,7 +434,7 @@ const EntryRow = memo(function EntryRow({
 	row,
 	onOpen,
 }: {
-	readonly row: FileEntry;
+	readonly row: FolderEntry;
 	readonly onOpen: (row: FileEntry) => void;
 }) {
 	const Icon = row.kind === "directory" ? FolderIcon : row.kind === "symlink" ? LinkIcon : DescriptionIcon;

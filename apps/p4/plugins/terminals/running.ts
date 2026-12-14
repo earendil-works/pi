@@ -78,12 +78,32 @@ export class RunningTerminal {
 	#pending: Uint8Array[] = [];
 	#pendingBytes = 0;
 	#closed = false;
+	/**
+	 * Whether its screen is still to come from the machine: a program that had ended before this host held it (a
+	 * restart), until its replay ended (`end`) or the machine said nothing is kept (`settle`).
+	 */
+	#replayPending: boolean;
 
 	constructor(row: StoredTerminal, size: { cols: number; rows: number }, ghostty: Ghostty, events: RunningEvents) {
 		this.row = row;
 		this.#events = events;
 		this.#ghostty = ghostty;
 		this.#vt = this.#newVt(size.cols, size.rows);
+		this.#replayPending = row.run.kind === "ended";
+	}
+
+	/** Whether an ended program's screen is still being replayed from its machine (a viewer waits for it). */
+	get replayPending(): boolean {
+		return this.#replayPending;
+	}
+
+	/** An ended program's screen won't come from the machine (it keeps nothing): its waiting viewers end. */
+	settle(): void {
+		if (!this.#replayPending || this.row.run.kind !== "ended") return;
+		this.#replayPending = false;
+		const { exitCode } = this.row.run;
+		for (const viewer of this.#viewers) viewer.end(exitCode);
+		this.#viewers.clear();
 	}
 
 	/** Whether the machine's kept terminal is attached now. */
@@ -116,8 +136,6 @@ export class RunningTerminal {
 		return {
 			terminal: this.row.terminal,
 			title: this.#title,
-			cols: this.#vt.cols,
-			rows: this.#vt.rows,
 			reachable: this.reachable,
 			outputAt: this.#outputAt,
 		};
@@ -229,6 +247,7 @@ export class RunningTerminal {
 	/** The program ended with `exitCode` (`null`: unknown): viewers go, waits end. */
 	end(exitCode: number | null, row: StoredTerminal): void {
 		this.row = row;
+		this.#replayPending = false;
 		this.#attachment = undefined;
 		for (const viewer of this.#viewers) viewer.end(exitCode);
 		this.#viewers.clear();

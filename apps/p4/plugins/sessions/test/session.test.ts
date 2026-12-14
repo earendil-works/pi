@@ -7,9 +7,10 @@
 // then, people from above never shown it; where it starts follows R41's five rows (the machine rule judged in the
 // parent, under the rule for a thing from above: a project's Editor uses Pi's This device); a session's own agents
 // have every Editor tick in it but neither hide nor configure what comes down (Defaults: agents at Admin), which a
-// setup agent (Admin above, its own session made Private) does (ERNDL-1503); the defaults kind's ticks (Read, Edit
-// including Read) and its one thing in Pi, fixed there; the make's name kept on A's row as the session's stand-in when
-// the form asks its first message to name it (ERNDL-1593).
+// setup agent (Admin above, its own session made Private) does (ERNDL-1503), its Override here of Defaults in a place
+// that holds workspaces, never in a session (they shape only sessions made below their place, `appliesBelow`); the
+// defaults kind's ticks (Read, Edit including Read) and its one thing in Pi, fixed there; the make's name kept on A's
+// row as the session's stand-in when the form asks its first message to name it (ERNDL-1593).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -474,12 +475,12 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 					"own agents: no Hide, no Share",
 				);
 				assert.ok(mayMake(ref.makes!.value, NotesKind));
-				// Defaults here (Override here) only at Admin for agents.
+				// No Defaults in a session: they shape only sessions made below their place (and agents need Admin).
 				assert.ok(!mayMake(ref.makes!.value, SessionDefaultsKind), "own agents: no Override here of Defaults");
 				await refused(
 					ref.makeThing!({ kind: SessionDefaultsKind.name, name: "Own", input: NO_PRESET }, ctx),
 					"forbidden",
-					"makeNeedsAdmin",
+					"appliesOnlyBelow",
 				);
 			},
 			context,
@@ -487,7 +488,8 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 		// P's Defaults from above: read, never edited.
 		assert.deepEqual(await grantedOn(s, agents, session, SessionDefaultsKind, above, context), ["defaults", "read"]);
 
-		// A setup agent: Admin at P makes its own session Private, then hides, edits and overrides Defaults below P.
+		// A setup agent: Admin at P makes its own session Private, then hides and edits Defaults below P, and overrides
+		// them in Q below P; never in S, a session, where they would shape nothing.
 		const setup = await s.session("Setup");
 		const party: Party = { kind: "agent", session: setup };
 		assert.equal(lineOf(setup)?.private, 0);
@@ -501,6 +503,21 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 			session,
 			async (ref, ctx) => {
 				assert.ok(workspaceMethods(ref).includes("hideThing"));
+				assert.ok(!mayMake(ref.makes!.value, SessionDefaultsKind), "no Override here of Defaults in a session");
+				await refused(
+					ref.makeThing!({ kind: SessionDefaultsKind.name, name: "Override", input: NO_PRESET }, ctx),
+					"forbidden",
+					"appliesOnlyBelow",
+				);
+			},
+			context,
+		);
+		const q = await plainIn(p, "Q");
+		await onWorkspace(
+			s,
+			setupAgents,
+			q,
+			async (ref, ctx) => {
 				assert.ok(mayMake(ref.makes!.value, SessionDefaultsKind));
 				await ref.makeThing!({ kind: SessionDefaultsKind.name, name: "Override", input: NO_PRESET }, ctx);
 			},

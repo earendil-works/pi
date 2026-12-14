@@ -19,7 +19,7 @@ export const SOUND_VIEWER: FileViewer = {
 	title: messages.message("viewerSound"),
 	extensions: mediaExtensions("audio"),
 	holds: "bytes",
-	Viewer: SoundViewer,
+	component: SoundViewer,
 };
 
 /** The video viewer. */
@@ -28,7 +28,7 @@ export const VIDEO_VIEWER: FileViewer = {
 	title: messages.message("viewerVideo"),
 	extensions: mediaExtensions("video"),
 	holds: "bytes",
-	Viewer: VideoViewer,
+	component: VideoViewer,
 };
 
 /** Sound `file` in its player. */

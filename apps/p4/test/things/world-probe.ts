@@ -105,8 +105,12 @@ function sourcesOf(
 		selections: () => read.selections,
 		archived,
 		clock,
+		machineOwner: () => PROBE_MACHINE_OWNER,
 	};
 }
+
+/** The probe's machine's owner: a person no probe writes (it has no owner mark), so All people marks nobody so. */
+const PROBE_MACHINE_OWNER = ids.person("probe-machine-owner");
 
 /** The store's read of an archived list at its turn, over the probe's tables and `world`'s rules (as the store's). */
 function readArchived(self: StoreSelf<P4Principal>, t: Tables, world: () => World): WorldSources["archived"] {

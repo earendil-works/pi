@@ -4,17 +4,11 @@
 // while the hold loads), and the join of such a list's rows by id (one entry per group or person).
 
 import type { PluginName } from "@earendil-works/p4/v1";
-import { compareNames, type ManagedBy, type Named, type Source, Workspace } from "@earendil-works/p4/v1";
-import {
-	PluginTitles,
-	useMessages,
-	useMessageText,
-	useNames,
-	useRegistry,
-	useThingHold,
-	useWatch,
-} from "@earendil-works/p4/v1/web";
+import { compareNames, type ManagedBy, type Named, type Source } from "@earendil-works/p4/v1";
+import { PluginTitles, useMessages, useMessageText, useNames, useRegistry } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { page } from "./page-messages.ts";
+import { useWorkspaceInfo } from "./workspace-info.ts";
 
 /** The words of a people list's secondary lines: who manages a group, how someone came into one. */
 export type PeopleTexts = {
@@ -32,46 +26,49 @@ export function usePeopleTexts(): PeopleTexts {
 	const { t } = useMessages(page);
 	const titles = useRegistry(PluginTitles);
 	const text = useMessageText();
-	const pluginTitle = (plugin: PluginName) => {
-		const title = titles?.get(plugin)?.title;
-		return title === undefined ? plugin : text(title);
-	};
-	return {
-		manager: (managedBy, workspaceName) => {
-			switch (managedBy.kind) {
-				case "people":
-					return t("managedByOwners");
-				case "workspace":
-					return workspaceName === undefined ? t("managedElsewhere") : t("managedByNamed", workspaceName);
-				case "provider":
-					return t("managedByProvider", managedBy.name);
-				case "plugin":
-					return t("managedByProvider", pluginTitle(managedBy.plugin));
-			}
-		},
-		sources: (sources) => {
-			const texts = new Set<string>();
-			for (const source of sources) {
-				switch (source.kind) {
-					case "person":
-					case "agent":
-					case "manual":
-						texts.add(t("addedByHand"));
-						break;
-					case "thing":
-						texts.add(t("throughShare"));
-						break;
+	// One object while the language and the plugins' titles stay.
+	return useMemo((): PeopleTexts => {
+		const pluginTitle = (plugin: PluginName) => {
+			const title = titles?.get(plugin)?.title;
+			return title === undefined ? plugin : text(title);
+		};
+		return {
+			manager: (managedBy, workspaceName) => {
+				switch (managedBy.kind) {
+					case "people":
+						return t("managedByOwners");
+					case "workspace":
+						return workspaceName === undefined ? t("managedElsewhere") : t("managedByNamed", workspaceName);
 					case "provider":
-						texts.add(t("fromSource", source.name));
-						break;
+						return t("managedByProvider", managedBy.name);
 					case "plugin":
-						texts.add(t("fromSource", pluginTitle(source.plugin)));
-						break;
+						return t("managedByProvider", pluginTitle(managedBy.plugin));
 				}
-			}
-			return [...texts].join(" · ");
-		},
-	};
+			},
+			sources: (sources) => {
+				const texts = new Set<string>();
+				for (const source of sources) {
+					switch (source.kind) {
+						case "person":
+						case "agent":
+						case "manual":
+							texts.add(t("addedByHand"));
+							break;
+						case "thing":
+							texts.add(t("throughShare"));
+							break;
+						case "provider":
+							texts.add(t("fromSource", source.name));
+							break;
+						case "plugin":
+							texts.add(t("fromSource", pluginTitle(source.plugin)));
+							break;
+					}
+				}
+				return [...texts].join(" · ");
+			},
+		};
+	}, [t, titles, text]);
 }
 
 /**
@@ -80,11 +77,7 @@ export function usePeopleTexts(): PeopleTexts {
  * that is no workspace (no hold).
  */
 export function useManagingWorkspace(managedBy: ManagedBy): string | undefined {
-	const held = useThingHold(
-		Workspace,
-		managedBy.kind === "workspace" ? { workspace: managedBy.workspace } : undefined,
-	);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const info = useWorkspaceInfo(managedBy.kind === "workspace" ? managedBy.workspace : undefined);
 	const names = useNames();
 	return info === undefined ? undefined : names.place(info.kind, info.name);
 }

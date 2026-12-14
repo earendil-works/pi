@@ -1,6 +1,7 @@
 // The model picker's list (`model-list.ts`; Ramiz's model list tests from p3's max-roam, moved with it): the listed
 // providers (each provider thing its own, its models by name with their words folded once, a provider offering none
-// left out), the groups' order (the one in use, the recently chosen on this device, the rest nearest first), the
+// left out, a model keeping its listed object while its row stays), the groups' order (the one in use, the recently
+// chosen on this device, the rest nearest first), the
 // search's matches by rank with `search.ts`'s rule, equal ranks in the groups' order, no model folded again while
 // searching, and the device's record of the providers chosen (a broken record is none).
 
@@ -81,6 +82,39 @@ describe("listedProviders", () => {
 		assert.deepEqual(listed.at(-1)!.providerWords, ["personal", "anthropic"]);
 		const keys = listed.flatMap((group) => group.models.map((each) => each.key));
 		assert.equal(new Set(keys).size, keys.length);
+	});
+
+	it("keeps each model's listed object while its row (the list keeps an unchanged one) and its provider's name stay", () => {
+		const opus = LISTED[0]!.models[0]!;
+		const again = listedProviders(
+			ROWS.map((row) => ({ ...row })),
+			LISTED,
+		);
+		assert.deepEqual(
+			again.flatMap((group) =>
+				group.models.filter((each, at) => each !== LISTED.find((g) => g.provider === group.provider)!.models[at]),
+			),
+			[],
+			"every model kept",
+		);
+		const [first, ...rest] = ROWS[0]!.models;
+		const changed = listedProviders(
+			[{ ...ROWS[0]!, models: [{ ...first!, name: `${first!.name} (new)` }, ...rest] }],
+			LISTED,
+		);
+		assert.notEqual(
+			changed[0]!.models.find((each) => each.info.model === first!.model),
+			LISTED[0]!.models.find((each) => each.info.model === first!.model),
+			"a model with a new row listed anew",
+		);
+		assert.ok(
+			rest.every((info) =>
+				changed[0]!.models.some((each) => each.info === info && LISTED[0]!.models.includes(each)),
+			),
+			"the others kept",
+		);
+		const relabelled = listedProviders([{ ...ROWS[0]!, name: "Work Anthropic" }], LISTED);
+		assert.notEqual(relabelled[0]!.models[0], opus, "a provider renamed lists its models anew");
 	});
 });
 

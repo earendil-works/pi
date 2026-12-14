@@ -1,14 +1,24 @@
 // This Pi's All people (`pi-overviews.tsx`, target §10, §20 "This Pi") in a browser, at both widths, for an owner:
 // everyone in the Pi with their roles and sign-ins; a person's sheet with their roles by place, End sign-ins and
 // Remove from this Pi, each through its question; an owner's sheet without them, their roles words that remove nothing;
-// a link's Revoke naming who leaves the Pi with it. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Make owner and Remove as owner, each through its question naming the person, live, none on one's own row, the
+// machine's owner's a line saying they stay one, the question gone with the reader's flag; This Pi's group coming and
+// going live on the open page of a person made an owner; a link's Revoke naming who leaves the Pi with it; a person's
+// role rows hold no place, a role's question holds its own. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type PersonId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type PersonId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { BROWSER_SKIP, type PageWorld, pageWorld, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
+import {
+	BROWSER_SKIP,
+	owner as machineOwner,
+	type PageWorld,
+	pageWorld,
+	SHOTS,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
 
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 
@@ -96,6 +106,130 @@ for (const [form, viewport] of [
 					"an owner's roles remove nothing",
 				);
 				await w.page.browser.screenshot(`${SHOTS}/person-owner-${viewport.width}.png`);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("makes a person an owner and removes them as one from their sheet, live; none on one's own row", async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
+			try {
+				const kim = await w.person("Kim");
+				const sheet = `[data-things-person-sheet="${kim}"]`;
+				await openAllPeople(w);
+				await press(w, `[data-things-all-person="${kim}"]`);
+				await w.shows(`${sheet} [data-things-person-owner="make"]`);
+				await w.page.browser.screenshot(`${SHOTS}/person-make-owner-${viewport.width}.png`);
+				await press(w, `${sheet} [data-things-person-owner="make"]`);
+				await w.shows(`[data-things-set-owner="make"]`);
+				const asked = await w.page.browser.evaluate<string>(
+					`document.querySelector('[data-things-set-owner="make"]').textContent`,
+				);
+				assert.ok(asked.includes("Make Kim an owner?"), "the question names the person");
+				assert.ok(asked.includes("including its sign-ins and keys"), "and says what it grants");
+				await w.page.browser.screenshot(`${SHOTS}/person-make-owner-ask-${viewport.width}.png`);
+				await press(w, "[data-things-confirm-go]");
+				await w.page.browser.wait(`document.querySelector("[data-things-set-owner]") === null`);
+				await w.shows(`${sheet} [data-things-person-owner="remove"]`);
+				await w.page.browser.wait(
+					`document.querySelector('[data-things-all-person="${kim}"]')?.textContent.includes("Owner")`,
+				);
+				assert.ok(await w.gone(`${sheet} [data-things-person-remove]`), "an owner is not removed from the Pi");
+				await press(w, `${sheet} [data-things-person-owner="remove"]`);
+				await w.shows(`[data-things-set-owner="remove"]`);
+				await w.page.browser.screenshot(`${SHOTS}/person-remove-owner-ask-${viewport.width}.png`);
+				await press(w, "[data-things-confirm-go]");
+				await w.shows(`${sheet} [data-things-person-owner="make"]`);
+				await w.shows(`${sheet} [data-things-person-remove]`);
+				await w.page.browser.escape();
+				await w.page.browser.wait(`document.querySelector("[data-things-person-sheet]") === null`);
+				const own = `[data-things-person-sheet="${w.page.as.person}"]`;
+				await press(w, `[data-things-all-person="${w.page.as.person}"]`);
+				await w.page.browser.settled(own);
+				assert.ok(await w.gone(`${own} [data-things-person-owner]`), "no act on one's own row");
+				assert.ok(await w.gone(`${own} [data-things-machine-owner]`));
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("shows another owner the machine's owner staying one; their question goes with their own flag", async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
+			try {
+				const me = w.page.as.person;
+				await w.store((s, ctx) => s.setOwner({ person: me, owner: true }, ctx));
+				const machine = (await machineOwner(w.page.server, context)).person;
+				const leo = await w.person("Leo");
+				await openAllPeople(w);
+				await press(w, `[data-things-all-person="${machine}"]`);
+				await w.shows(`[data-things-person-sheet="${machine}"] [data-things-machine-owner]`);
+				assert.ok(await w.gone("[data-things-person-owner]"), "no act on the machine's owner");
+				await w.page.browser.screenshot(`${SHOTS}/person-machine-owner-${viewport.width}.png`);
+				await w.page.browser.escape();
+				await w.page.browser.wait(`document.querySelector("[data-things-person-sheet]") === null`);
+				await press(w, `[data-things-all-person="${leo}"]`);
+				await press(w, `[data-things-person-sheet="${leo}"] [data-things-person-owner="make"]`);
+				await w.shows(`[data-things-set-owner="make"]`);
+				// Taken off as owner while asking: All people denies them, and the question goes with the sheet.
+				await w.store((s, ctx) => s.setOwner({ person: me, owner: false }, ctx));
+				await w.page.browser.wait(`document.querySelector("[data-things-set-owner]") === null`);
+				await w.page.browser.wait(`document.querySelector("[data-things-person-sheet]") === null`);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("draws This Pi for a person made an owner on their open page, and takes it away live", async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
+			try {
+				const me = w.page.as.person;
+				// Present at Pi through a group, so the face stays once the flag's own row there goes.
+				const crew = await w.group("Crew", w.pi);
+				await w.store((s, ctx) => s.addToGroup({ group: crew, person: me, source: { kind: "manual" } }, ctx));
+				await w.probe("settings", { w: w.pi });
+				await w.shows("[data-things-workspace-settings]");
+				assert.ok(await w.gone("[data-things-all-people-open]"));
+				await w.store((s, ctx) => s.setOwner({ person: me, owner: true }, ctx));
+				await w.shows("[data-things-all-people-open]");
+				await w.store((s, ctx) => s.setOwner({ person: me, owner: false }, ctx));
+				await w.page.browser.wait(`document.querySelector("[data-things-all-people-open]") === null`);
+				await w.shows("[data-things-workspace-settings]");
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Page audit (things.md, "unbounded grant probes"): each role row held its place to know whether it removes.
+		it("a person's roles hold no place until one is pressed: its question holds that one and removes it", async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
+			try {
+				const leo = await w.person("Leo");
+				const places: WorkspaceId[] = [];
+				for (const name of ["Alpha", "Beta", "Gamma"]) {
+					const place = await w.workspace(name, w.pi);
+					await w.role({ kind: "person", person: leo }, "viewer", { workspace: place });
+					places.push(place);
+				}
+				const [alpha] = places;
+				const heldPlaces = async () =>
+					(await w.holds()).filter(
+						({ contract, params }) =>
+							contract === "pi.things.workspace" && places.some((place) => params.includes(place)),
+					);
+				await w.recordFrames();
+				await openAllPeople(w);
+				await press(w, `[data-things-all-person="${leo}"]`);
+				const role = `[data-things-person-sheet="${leo}"] [data-things-person-role="${alpha}/"]`;
+				await w.shows(role);
+				assert.deepEqual(await heldPlaces(), [], "no place held for its role row");
+				await press(w, role);
+				await w.shows(`[data-things-remove-role="${alpha}/"]`);
+				assert.equal((await heldPlaces()).length, 1, "the question holds its place alone");
+				await press(w, "[data-things-confirm-go]");
+				await w.page.browser.wait(`document.querySelector(${JSON.stringify(role)}) === null`);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

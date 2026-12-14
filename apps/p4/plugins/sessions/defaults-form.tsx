@@ -9,7 +9,7 @@
 // defaults above, else the first ones, each start kept once read while the sheet is open; always ready, the frame's
 // Make hands the whole defaults on). One column, desktop and phone alike.
 
-import { type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import type { ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	type MakeProps,
@@ -49,13 +49,28 @@ export function DefaultsMake({ overrides, ...props }: MakeProps<{ readonly defau
 /**
  * The make form starting from the nearest defaults (else the first ones): their first value known is the form's start
  * and stays, also while the nearest change under the open sheet (another page's Defaults made here, which refuses this
- * make), so the form never leaves under the person's pointer and Make shows the refusal.
+ * make), so the form never leaves under the person's pointer and Make shows the refusal. Defaults that failed are no
+ * start: their words, and Make held, until they are read (never the first ones in their place, which share what a
+ * private place above keeps).
  */
 function FromNearest(props: MakeProps<{ readonly defaults: SessionDefaults }>) {
-	const { defaults, known } = useNearestDefaults(props.workspace);
+	const nearest = useNearestDefaults(props.workspace);
 	const [start, setStart] = useState<SessionDefaults>();
-	if (start === undefined && known) setStart(defaults ?? FIRST_DEFAULTS);
-	return start === undefined ? null : <MakeForm {...props} value={start} />;
+	if (start === undefined && nearest.kind === "ready") setStart(nearest.defaults ?? FIRST_DEFAULTS);
+	if (start !== undefined) return <MakeForm {...props} value={start} />;
+	return nearest.kind === "failed" ? <NoStart error={nearest.error} onState={props.onState} /> : null;
+}
+
+/** Defaults that failed to read: their words, Make held saying them. */
+function NoStart({
+	error,
+	onState,
+}: {
+	readonly error: string;
+	readonly onState: MakeProps<{ readonly defaults: SessionDefaults }>["onState"];
+}) {
+	useMakeState(onState, () => ({ kind: "missing", line: error }), [error]);
+	return <ErrorLine text={error} />;
 }
 
 /**
@@ -106,6 +121,9 @@ function MakeForm({
 	);
 }
 
+/** What the Settings part reads: the defaults (Read's, which everyone let in on them has). */
+export const DEFAULTS = ["defaults"] as const;
+
 /**
  * The Settings part: the defaults as rows under their note, shown to a reader (Read) and changed by a caller with Edit
  * at once, each row only its own field (`setFields`: another editor's change to the others stays), unless the screen
@@ -113,17 +131,21 @@ function MakeForm({
  * picker's rows), where new sessions work (the folder picker: This device's home, or a folder on a machine), and
  * whether people here see them. No Save.
  */
-export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProps<typeof SessionDefaultsKind>) {
-	const value = useWatch(withTicks(ref, "read")?.defaults);
-	const edit = readOnly ? undefined : withTicks(ref, "edit");
-	const action = useAction();
-	if (value === undefined) return null;
+export function DefaultsSettings({
+	workspace,
+	held,
+	readOnly,
+}: ThingSettingsProps<typeof SessionDefaultsKind, typeof DEFAULTS>) {
+	const edit = readOnly ? undefined : held.can.edit;
+	const action = useAction(held);
 	return (
 		<>
 			<DefaultsRows
 				disabled={action.pending}
-				onChange={edit === undefined ? undefined : (changed) => action.run((ctx) => edit.setFields(changed, ctx))}
-				value={value}
+				onChange={
+					edit === undefined ? undefined : (changed) => void action.run((ctx) => edit.setFields(changed, ctx))
+				}
+				value={held.data.defaults}
 				workspace={workspace}
 			/>
 			<ErrorLine text={action.error} />

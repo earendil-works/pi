@@ -322,6 +322,24 @@ describe("the kinds' extensions", () => {
 		assert.ok(errors.some((line) => String(line).includes("broken part")));
 	});
 
+	it("reports a part that stays broken once, and again when it breaks after working in between", () => {
+		const parts = agentParts();
+		const table = (fail: boolean) =>
+			partsOf({
+				b: () => {
+					if (fail) throw new Error("broken part");
+					return {};
+				},
+			});
+		const reports = () => errors.filter((line) => String(line).includes("broken part")).length;
+		parts.apply(holdingOf({ b: [held("1")] }), tablesOf(table(true), NO_INTERFACES));
+		parts.apply(holdingOf({ b: [held("2")] }), tablesOf(table(true), NO_INTERFACES));
+		assert.equal(reports(), 1, "broken twice in a row: once");
+		parts.apply(holdingOf({ b: [held("3")] }), tablesOf(table(false), NO_INTERFACES));
+		parts.apply(holdingOf({ b: [held("4")] }), tablesOf(table(true), NO_INTERFACES));
+		assert.equal(reports(), 2, "broken again after working: reported again");
+	});
+
 	it("installs code mode's slot, the always-installed ones, the kinds, and image fitting last", () => {
 		const fit = defineExtension({ name: "fit-images" });
 		const parts = agentParts(

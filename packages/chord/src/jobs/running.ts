@@ -44,6 +44,11 @@ export class Running extends Source {
 		this.#label = label;
 	}
 
+	/** Whether its object ended: reads throw `released`, and its watches ended. */
+	override get ended(): boolean {
+		return this.#list === undefined;
+	}
+
 	get value(): JsonValue {
 		// A list of JSON entries, shared and never mutated once published.
 		return this.#current() as JsonValue;

@@ -1,11 +1,11 @@
 // `Files { workspace, machine }` on the server: admitted by the machine rule for a person, live (one derive over what
 // the workspace gives the caller, `givesTo`), and each call reaching the machine anew, then placing its path
-// (`places.ts`); a search asks the machine's daemon search, kept per object (`file-index.ts`; the object lingers a minute
-// so typing pauses and a closed list keep it), else lists the folder within bounds (`search.ts`); a completion reads one
-// folder (`complete.ts`); a download's or a page's address is signed in for its file only, as an upload's is, into
-// any folder or the workspace's uploads folder (`attach`, `attachments.ts`). A folder's page reads the
-// folder whole through `openDirReader`, sorts it (folders first, then by name) and answers the page after the cursor:
-// every page reads the folder again, no cache.
+// (`places.ts`); its `home` read once while followed (a failure its value, read again at `refresh`); a search asks the
+// machine's daemon search, kept per object (`file-index.ts`; the object lingers a minute so typing pauses and a closed
+// list keep it), else lists the folder within bounds (`search.ts`); a completion reads one folder (`complete.ts`); a
+// download's or a page's address is signed in for its file only, as an upload's is, into any folder or the workspace's
+// uploads folder (`attach`, `attachments.ts`). A folder's entries and a shown path are objects of their own
+// (`folder-listing.ts`), admitted by the same rule.
 
 import {
 	type Admission,
@@ -33,20 +33,19 @@ import { attachTarget } from "./attachments.ts";
 import { completeIn } from "./complete.ts";
 import {
 	type DownloadLasts,
-	FILES_PAGE,
 	FILES_TEXT_MAX,
 	type FileContent,
 	type FileEntry,
 	Files,
-	type FilesCursor,
-	type FilesPage,
 	type FoundEntry,
+	type HomeRead,
 } from "./contract.ts";
 import { FileIndex } from "./file-index.ts";
 import { isPage } from "./file-type.ts";
+import { serveFolderListing } from "./folder-listing.ts";
 import { messages } from "./messages.ts";
 import { downloadPath, pagePath, uploadPath } from "./own.ts";
-import { must, placed, placedIn, reached } from "./places.ts";
+import { failureOf, must, placed, placedIn, reached } from "./places.ts";
 import { searchFiles } from "./search.ts";
 
 /** How long a `Files` object outlives its last holder: its search kept over typing pauses and a closed `@` list. */
@@ -65,20 +64,20 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 				async () => new FileIndex(),
 				(opened) => opened.close(),
 			);
+			// A Retry of the home's read: a new read.
+			const asked = self.writable(0);
 			return {
-				home: async (_args, ctx) => {
-					const at = await reach(ctx);
-					// The machine's home as its host gives it (`MachineHost.home`: This device's is the server option
-					// `home`, where a session with no folder starts), placed: a full path, so a folder path.
-					return (await placed(at, at.home, ctx)) as FolderPath;
+				home: self.follow(asked, async (_asked, _observer, ctx) => ({
+					value: await homeOf(reach, ctx),
+					detach: () => {},
+				})),
+				refresh: async () => {
+					asked.set(asked.value + 1);
+					return null;
 				},
 				info: async ({ path }, ctx) => {
 					const at = await reach(ctx);
 					return entryOf(must(await at.env.fileInfo(await placed(at, path, ctx), ctx)));
-				},
-				entries: async ({ path, after }, ctx) => {
-					const at = await reach(ctx);
-					return page(at, await placed(at, path, ctx), after, ctx);
 				},
 				search: async ({ folder, query }, ctx) => {
 					const at = await reach(ctx);
@@ -133,10 +132,24 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 		},
 		{ admit: admitUser, linger: LINGER_MS },
 	);
+	serveFolderListing(host, admitUser);
+}
+
+/** The machine's home folder, as its host gives it, placed; or why not. */
+async function homeOf(reach: (ctx: Context) => Promise<MachineHost>, context: Context): Promise<HomeRead> {
+	try {
+		const at = await reach(context);
+		// The machine's home as its host gives it (`MachineHost.home`: This device's is the server option `home`, where
+		// a session with no folder starts), placed: a full path, so a folder path.
+		return { kind: "found", home: (await placed(at, at.home, context)) as FolderPath };
+	} catch (error) {
+		context.abortSignal?.throwIfAborted();
+		return failureOf(error);
+	}
 }
 
 /** An entry as a machine lists it. */
-type Listed = {
+export type Listed = {
 	readonly name: string;
 	readonly path: string;
 	readonly kind: FileEntry["kind"];
@@ -145,7 +158,7 @@ type Listed = {
 };
 
 /** `listed` as Files answers it: its time in whole milliseconds. */
-function entryOf(listed: Listed): FileEntry {
+export function entryOf(listed: Listed): FileEntry {
 	const { name, path, kind, size } = listed;
 	// A machine's time in milliseconds, made whole: a time.
 	return { name, path, kind, size, modified: Math.max(0, Math.floor(listed.mtimeMs)) as EpochMs };
@@ -153,51 +166,6 @@ function entryOf(listed: Listed): FileEntry {
 
 /** A name confirmed absent: one value. */
 const ABSENT: FoundEntry = { kind: "absent" };
-
-/** How many entries one read of a folder asks the machine for. */
-const READ_BATCH = 1000;
-
-/** The page of `folder`'s entries after `after`: the folder read whole, sorted. */
-async function page(
-	at: MachineHost,
-	folder: string,
-	after: FilesCursor | undefined,
-	context: Context,
-): Promise<FilesPage> {
-	const reader = must(await at.env.openDirReader(folder, context));
-	const listed: Listed[] = [];
-	try {
-		for (;;) {
-			const { entries, done } = must(await reader.next(READ_BATCH, context));
-			listed.push(...entries);
-			if (done) break;
-		}
-	} finally {
-		await reader.close(context);
-	}
-	listed.sort(byPlace);
-	const start = after === undefined ? 0 : listed.findIndex((entry) => compare(placeOf(entry), after) > 0);
-	const shown = start < 0 ? [] : listed.slice(start, start + FILES_PAGE);
-	const last = shown.at(-1);
-	const more = start >= 0 && start + FILES_PAGE < listed.length && last !== undefined;
-	return { entries: shown.map(entryOf), ...(more ? { next: placeOf(last) } : {}) };
-}
-
-/** An entry's place in its folder's order. */
-function placeOf(entry: Listed): FilesCursor {
-	return { folder: entry.kind === "directory", name: entry.name };
-}
-
-/** Two entries in their folder's order. */
-function byPlace(a: Listed, b: Listed): number {
-	return compare(placeOf(a), placeOf(b));
-}
-
-/** Two places in a folder's order: folders first, then by name (code unit order). */
-function compare(a: FilesCursor, b: FilesCursor): number {
-	if (a.folder !== b.folder) return a.folder ? -1 : 1;
-	return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-}
 
 /** Decodes UTF-8 strictly: a file that isn't is downloaded. */
 const UTF8 = new TextDecoder("utf-8", { fatal: true });

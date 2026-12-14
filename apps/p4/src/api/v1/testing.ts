@@ -59,3 +59,5 @@ export {
 } from "./testing/things-store.ts";
 export { type VaultUnderTest, vaultBackendCases } from "./testing/vault-kit.ts";
 export { within } from "./testing/waits.ts";
+// A target's full address, for a test opening a page there (pages link to targets with `useLinks`, by their ids).
+export { targetPath } from "./web/route.ts";

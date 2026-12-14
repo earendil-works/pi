@@ -7,7 +7,7 @@
 // on). Run commands says under it that it can also change files. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
-import { type ThingId, withTicks } from "@earendil-works/p4/v1";
+import type { ThingId } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	type MakeProps,
@@ -86,10 +86,10 @@ function MakeForm({
  * The Settings part: the switches, shown to a reader (Read) and switched by a caller with Edit, unless the screen
  * showing them writes elsewhere (`readOnly`: shown from above).
  */
-export function CodingToolsSettings({ ref, readOnly }: ThingSettingsProps<typeof CodingToolsKind>) {
-	const off = useWatch(withTicks(ref, "read")?.disabled);
-	const edit = readOnly ? undefined : withTicks(ref, "edit");
-	const action = useAction();
+export function CodingToolsSettings({ held, readOnly }: ThingSettingsProps<typeof CodingToolsKind>) {
+	const off = useWatch(held.can.read?.disabled);
+	const edit = readOnly ? undefined : held.can.edit;
+	const action = useAction(held);
 	const { t } = useMessages(messages);
 	if (off === undefined) return null;
 	return (

@@ -1,24 +1,19 @@
-// The app links probe (test code, plain elements with `data-` hooks; `test/app-links.test.ts`): the app
-// `p4-app-link-probe.app` (not listed). From its first render it records the link to its path's last workspace that
-// render gave (`data-link-probe-first`, read in its first commit). Once Show is pressed it draws an app's links over
-// the rows it holds (`useAppLinks`, its `AppProps.path`), in the guides' form (a link once its address is known, plain
-// text before): one to each workspace on its path (`[data-link-probe-path="<id>"]`), one to its last with a piece of its
-// own (`[data-link-probe-piece]`), one to its last with its own Opens with not in yet (`[data-link-probe-unknown]`), and
-// one to each of `ROWS` things there (`[data-link-probe-row]`); and `ROWS` buttons opening the workspace typed into
-// `[data-link-probe-away]`, known by id alone (`useOpenAppLink`, `[data-link-probe-open="<n>"]`), with one opening
-// the workspace above the last, which is on the shown path (`[data-link-probe-open-up]`). Bump renders it again
-// (`data-link-probe-bumps` counts the renders it caused).
+// The links probe (test code, plain elements with `data-` hooks; `test/app-links.test.ts`): the app
+// `p4-app-link-probe.app` (not listed), whose piece is its segments as they are (`data-link-probe-piece-now`) and which
+// declares its Settings piece (`~settings`). From its first render it records the link to its path's last workspace
+// that render gave (`data-link-probe-first`, read in its first commit). Once Show is pressed it draws links by ids
+// alone (`useLinks().href`): one to each workspace on its path (`[data-link-probe-path="<id>"]`); to its last with a
+// piece of its own (`[data-link-probe-piece]`), its Settings face (`[data-link-probe-settings]`), its defaults
+// (`[data-link-probe-default]`), the test app outright (`[data-link-probe-app]`) and the view `p4-test-app.wide`
+// (`[data-link-probe-view]`); to the workspace typed into `[data-link-probe-away]` (`[data-link-probe-away-link]`);
+// and to each of `ROWS` things there (`[data-link-probe-row]`); and `ROWS` buttons opening the typed workspace
+// (`useLinks().open`, `[data-link-probe-open="<n>"]`), with one opening the workspace above the last, which is on the
+// shown path (`[data-link-probe-open-up]`). Bump renders it again (`data-link-probe-bumps` counts the renders it
+// caused).
 
-import { defineFacet, type ThingId, Translations, type WorkspaceId } from "@earendil-works/p4/v1";
-import {
-	type AppProps,
-	appView,
-	FolderIcon,
-	useAppLinks,
-	useLinkHref,
-	useOpenAppLink,
-} from "@earendil-works/p4/v1/web";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { defineFacet, type ThingId, Translations, type ViewId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type AppProps, appView, FolderIcon, type RouteShape, useLinks } from "@earendil-works/p4/v1/web";
+import { useLayoutEffect, useRef, useState } from "react";
 import { appLinkProbePlugin } from "./plugin.ts";
 
 /** How many rows of links, and of open buttons, it draws. */
@@ -27,32 +22,37 @@ const ROWS = 50;
 /** The app's title, a catalog of its own, so a page that names it reports nothing. */
 const messages = appLinkProbePlugin.messages({ en: { app: "Links" } });
 
+/** Its piece: the segments as they are. */
+const SEGMENTS: RouteShape<readonly string[]> = {
+	parse: (segments) => ({ value: segments, inner: [] }),
+	format: (value) => value,
+};
+
+/** The test app and its all-workspace view, by id: another plugin's ids, written here as the address carries them. */
+const TEST_APP = "p4-test-app.app" as ViewId;
+const WIDE = "p4-test-app.wide" as ViewId;
+
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
-		app: appLinkProbePlugin.app("app"),
+		id: appLinkProbePlugin.app("app"),
 		title: messages.message("app"),
-		Icon: FolderIcon,
-		View: LinksApp,
+		icon: FolderIcon,
+		component: LinksApp,
+		route: SEGMENTS,
+		settingsPiece: ["~settings"],
 		listed: false,
 	});
 });
 
 /** The probe's app (see the file's head). */
-function LinksApp({ path }: AppProps) {
+function LinksApp({ path, route }: AppProps<readonly string[]>) {
 	const [shown, setShown] = useState(false);
 	const [bumps, setBumps] = useState(0);
 	const [away, setAway] = useState("");
-	const linkTo = useAppLinks();
+	const links = useLinks();
 	const last = path.at(-1);
-	const first =
-		last === undefined
-			? undefined
-			: linkTo({
-					target: { kind: "workspace", workspace: last.workspace },
-					path: path.map((row) => row.workspace),
-					opensWith: last.opensWith,
-				});
+	const first = last === undefined ? undefined : links.href({ kind: "workspace", workspace: last.workspace });
 	const root = useRef<HTMLDivElement>(null);
 	// The first commit's link only: what a list drawn with the app shows before any later render.
 	useLayoutEffect(() => {
@@ -60,7 +60,12 @@ function LinksApp({ path }: AppProps) {
 			root.current.dataset.linkProbeFirst = first ?? "";
 	}, [first]);
 	return (
-		<div data-link-probe="" data-link-probe-bumps={bumps} ref={root}>
+		<div
+			data-link-probe=""
+			data-link-probe-bumps={bumps}
+			data-link-probe-piece-now={route.value.join("/")}
+			ref={root}
+		>
 			<input data-link-probe-away="" onChange={(event) => setAway(event.currentTarget.value)} value={away} />
 			<button data-link-probe-show="" onClick={() => setShown(true)} type="button">
 				Show
@@ -75,115 +80,79 @@ function LinksApp({ path }: AppProps) {
 
 /** The links and the open buttons over `path` (see the file's head); `away` the workspace the buttons open. */
 function Links({ path, away }: { readonly path: AppProps["path"]; readonly away: string }) {
-	const linkTo = useAppLinks();
-	const linkHref = useLinkHref();
-	// Once per list, as the guides take them: a link's `href` under the link base once its address is known.
-	const hrefOf = (to: string | undefined) => (to === undefined ? undefined : linkHref(to));
-	const open = useOpenAppLink();
-	const ids = path.map((row) => row.workspace);
-	const last = path.at(-1)!;
-	const here = last.workspace;
+	const links = useLinks();
+	const here = path.at(-1)!.workspace;
+	const last = { kind: "workspace", workspace: here } as const;
 	const rows = Array.from({ length: ROWS }, (_, at) => at);
 	// The address's ids are typed in by the test: a test plugin makes its ids where they come in.
-	const typed = away as WorkspaceId;
+	const typed = { kind: "workspace", workspace: away as WorkspaceId } as const;
 	return (
 		<>
 			<ul>
-				{path.map((row, at) => (
+				{path.map((row) => (
 					<li key={row.workspace}>
-						<Linked
-							data={{ "data-link-probe-path": row.workspace }}
-							href={hrefOf(
-								linkTo({
-									target: { kind: "workspace", workspace: row.workspace },
-									path: ids.slice(0, at + 1),
-									opensWith: row.opensWith,
-								}),
-							)}
+						<a
+							data-link-probe-path={row.workspace}
+							href={links.href({ kind: "workspace", workspace: row.workspace })}
 						>
 							{row.name}
-						</Linked>
+						</a>
 					</li>
 				))}
 				<li>
-					<Linked
-						data={{ "data-link-probe-piece": "" }}
-						href={hrefOf(
-							linkTo({
-								target: { kind: "workspace", workspace: here },
-								path: ids,
-								opensWith: last.opensWith,
-								piece: ["inside"],
-							}),
-						)}
-					>
+					<a data-link-probe-piece="" href={links.href(last, { kind: "piece", piece: ["inside"] })}>
 						piece
-					</Linked>
+					</a>
 				</li>
 				<li>
-					<Linked
-						data={{ "data-link-probe-unknown": "" }}
-						href={hrefOf(
-							linkTo({ target: { kind: "workspace", workspace: here }, path: ids, opensWith: undefined }),
-						)}
-					>
-						not known yet
-					</Linked>
+					<a data-link-probe-settings="" href={links.href(last, { kind: "settings" })}>
+						settings
+					</a>
+				</li>
+				<li>
+					<a data-link-probe-default="" href={links.href(last, { kind: "default" })}>
+						default
+					</a>
+				</li>
+				<li>
+					<a data-link-probe-app="" href={links.href(last, { kind: "app", app: TEST_APP })}>
+						app
+					</a>
+				</li>
+				<li>
+					<a data-link-probe-view="" href={links.href(last, { kind: "view", view: WIDE })}>
+						view
+					</a>
+				</li>
+				<li>
+					<a data-link-probe-away-link="" href={links.href(typed)}>
+						away
+					</a>
 				</li>
 				{rows.map((at) => (
 					<li key={at}>
-						<Linked
-							data={{ "data-link-probe-row": String(at) }}
+						<a
+							data-link-probe-row={String(at)}
 							// A thing of the row's own, by a made-up id: a link reads nothing, so none is looked up.
-							href={hrefOf(
-								linkTo({
-									target: { kind: "thing", workspace: here, thing: `t${at}` as ThingId },
-									path: ids,
-									opensWith: undefined,
-								}),
-							)}
+							href={links.href({ kind: "thing", workspace: here, thing: `t${at}` as ThingId })}
 						>
 							{`t${at}`}
-						</Linked>
+						</a>
 					</li>
 				))}
 			</ul>
 			{rows.map((at) => (
-				<button
-					data-link-probe-open={at}
-					key={at}
-					onClick={() => open({ kind: "workspace", workspace: typed })}
-					type="button"
-				>
+				<button data-link-probe-open={at} key={at} onClick={() => links.open(typed)} type="button">
 					{`open ${at}`}
 				</button>
 			))}
 			<button
 				data-link-probe-open-up=""
-				onClick={() => open({ kind: "workspace", workspace: ids.at(-2) ?? here })}
+				onClick={() => links.open({ kind: "workspace", workspace: path.at(-2)?.workspace ?? here })}
 				type="button"
 			>
 				open up
 			</button>
 		</>
-	);
-}
-
-/** A link at `href` once it is known, plain text before, as the guides draw one. */
-function Linked({
-	href,
-	data,
-	children,
-}: {
-	readonly href: string | undefined;
-	readonly data: Readonly<Record<string, string>>;
-	readonly children: ReactNode;
-}) {
-	return href === undefined ? (
-		<span {...data}>{children}</span>
-	) : (
-		<a href={href} {...data}>
-			{children}
-		</a>
 	);
 }

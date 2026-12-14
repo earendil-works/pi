@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createEditTool } from "../src/core/tools/edit.ts";
-import { withFileMutationQueue } from "../src/core/tools/file-mutation-queue.ts";
+import { withFileMutationQueue, withFileMutationQueues } from "../src/core/tools/file-mutation-queue.ts";
 import { createWriteTool } from "../src/core/tools/write.ts";
 
 function delay(ms: number): Promise<void> {
@@ -300,5 +300,96 @@ describe("built-in edit and write tools", () => {
 
 		const content = await readFile(filePath, "utf8");
 		expect(content).toBe("ALPHA\nBETA\n");
+	});
+
+	// An edit looks its file up among the path's spellings inside the queue, so it keeps its place in it.
+	describe("an edit and a later write of one file", () => {
+		for (const [name, editPath, writePath] of [
+			["one spelling", "a.txt", "a.txt"],
+			["an edit found by another spelling", "meeting\u3000notes.md", "meeting notes.md"],
+		]) {
+			it(`stay in request order, with ${name}`, async () => {
+				const dir = await createTempDir();
+				await writeFile(join(dir, writePath), "before", "utf8");
+				const edit = createEditTool(dir).execute("call-1", {
+					path: editPath,
+					edits: [{ oldText: "before", newText: "after" }],
+				});
+				const write = createWriteTool(dir).execute("call-2", { path: writePath, content: "before replacement" });
+				await Promise.all([edit, write]);
+				expect(await readFile(join(dir, writePath), "utf8")).toBe("before replacement");
+			});
+		}
+
+		it("let another file's mutation run while the edit looks its file up", async () => {
+			const dir = await createTempDir();
+			await writeFile(join(dir, "meeting notes.md"), "before", "utf8");
+			const lookupStarted = createDeferred();
+			const finishLookup = createDeferred();
+			const edit = createEditTool(dir, {
+				operations: {
+					access: async (path) => {
+						lookupStarted.resolve();
+						await finishLookup.promise;
+						await access(path);
+					},
+					readFile: (path) => readFile(path),
+					writeFile: (path, content) => writeFile(path, content, "utf8"),
+				},
+			}).execute("call-1", { path: "meeting\u3000notes.md", edits: [{ oldText: "before", newText: "after" }] });
+			await lookupStarted.promise;
+			await createWriteTool(dir).execute("call-2", { path: "other.md", content: "other" });
+			finishLookup.resolve();
+			await edit;
+			expect(await readFile(join(dir, "meeting notes.md"), "utf8")).toBe("after");
+		});
+
+		for (const [kind, name, prepare] of [
+			[
+				"a link loop",
+				"meeting\u3000notes.md",
+				(dir: string) => symlink("meeting notes.md", join(dir, "meeting notes.md")),
+			],
+			["a name too long", `${"a".repeat(250)} AM.x`, async () => {}],
+		] as const) {
+			it(`never fail on a spelling that doesn't resolve (${kind}), unused by the lookup`, async () => {
+				const dir = await createTempDir();
+				await writeFile(join(dir, name), "before", "utf8");
+				await prepare(dir);
+				await createEditTool(dir).execute("call-1", {
+					path: name,
+					edits: [{ oldText: "before", newText: "after" }],
+				});
+				expect(await readFile(join(dir, name), "utf8")).toBe("after");
+			});
+		}
+	});
+});
+
+describe("withFileMutationQueues", () => {
+	it("orders mutations sharing any path, also after one fails, and runs disjoint ones at once", async () => {
+		const dir = await createTempDir();
+		const [a, b, c, d] = ["a", "b", "c", "d"].map((name) => join(dir, name));
+		const held = createDeferred();
+		const order: number[] = [];
+		const first = withFileMutationQueues([a, b, a], async () => {
+			order.push(1);
+			await held.promise;
+			throw new Error("first failed");
+		});
+		const second = withFileMutationQueues([c, b], async () => {
+			order.push(2);
+		});
+		const third = withFileMutationQueues([a, c], async () => {
+			order.push(3);
+		});
+		await withFileMutationQueues([d], async () => {
+			order.push(4);
+		});
+		expect(order).toEqual([1, 4]);
+		held.resolve();
+		await expect(first).rejects.toThrow("first failed");
+		await Promise.all([second, third]);
+		expect(order).toEqual([1, 4, 2, 3]);
 	});
 });

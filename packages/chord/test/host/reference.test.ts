@@ -1313,11 +1313,11 @@ describe("a reference's followed member (ERNDL-1242)", () => {
 		await host.close(context);
 	});
 
-	it("keeps no last value of a failed member once nothing follows it", async () => {
+	it("keeps no last value of a failed member once nothing follows it: its next watch waits for the derive to heal", async () => {
 		const Failing = local("app.failing", {
 			version: 1,
 			params: {},
-			members: { shown: whileFollowed(int()), fail: method() },
+			members: { shown: whileFollowed(int()), fail: method(), heal: method() },
 		});
 		const { host } = await loaded((h) =>
 			h.serve(Failing, (_params, self) => {
@@ -1331,6 +1331,10 @@ describe("a reference's followed member (ERNDL-1242)", () => {
 						failing.set(true);
 						return null;
 					},
+					heal: async () => {
+						failing.set(false);
+						return null;
+					},
 				};
 			}),
 		);
@@ -1339,8 +1343,18 @@ describe("a reference's followed member (ERNDL-1242)", () => {
 		expect(watch.value).toBe(1);
 		await failing.fail(context);
 		await watch.stop();
-		// Followed again, its watch has no last good value to open at: it rejects with the failure.
-		await expect(failing.shown.watch(context)).rejects.toThrow("shown failed");
+		// Followed again, its watch has no last good value to open at: it waits through the failure (ERNDL-1797)...
+		let opened = false;
+		const again = failing.shown.watch(context).then((next) => {
+			opened = true;
+			return next;
+		});
+		await delivered();
+		expect(opened).toBe(false);
+		expect(() => failing.shown.value).toThrow("shown failed");
+		// ...and opens at the value the derive computes once it heals.
+		await failing.heal(context);
+		expect((await again).value).toBe(1);
 		await host.close(context);
 	});
 
@@ -3099,6 +3113,69 @@ describe("followMembers: a lease on followed members by name (ERNDL-1476)", () =
 		})();
 		await expectCollected(ref);
 		expect(kept).toHaveLength(1);
+		await host.close(context);
+	});
+});
+
+// Astra, ERNDL-1797 review round 1: the direct keyed opens are outside the wait (design §11): an older reader's pinned
+// key is a mapping derive that can fail with no last value while live.
+describe("a pinned key failed with no last value (ERNDL-1797)", () => {
+	it("rejects `at(key).watch` with the failure, while the same key re-exposed as a member waits for its value", async () => {
+		const V1 = local("test.key", { version: 1, params: {}, members: { rows: keyed(int()), set: method(int()) } });
+		const V2 = evolve(V1, (e) => e.keyed("rows", obj({ n: int() })));
+		const Rows = defineDocument("rows", {
+			version: 1,
+			schema: obj({ n: int() }),
+			initial: () => ({ n: 0 }),
+			keyed: true,
+		});
+		const View = local("test.view", { version: 1, params: {}, members: { n: int() } });
+		let pin!: Watchable<number>;
+		const { host } = await loaded((h) => {
+			h.serve(
+				V2,
+				(_params, self) => {
+					const rows = self.document(Rows);
+					return {
+						rows,
+						set: async (n, ctx) => {
+							await rows.change(
+								"a",
+								(draft) => {
+									draft.n = n;
+								},
+								ctx,
+							);
+							return null;
+						},
+					};
+				},
+				{
+					accepts: {
+						1: {
+							keyed: {
+								rows: (current) => {
+									if (!current.n) throw new Error("unmapped");
+									return current.n;
+								},
+							},
+						},
+					},
+				},
+			);
+			h.serve(View, (_params, self) => {
+				pin = self.get(V1, {}).rows.at("a");
+				return { n: pin };
+			});
+		});
+		const reader = await host.get(View, {}, context);
+		expect(() => pin.value).toThrow("unmapped");
+		await expect(pin.watch(context)).rejects.toThrow("unmapped");
+		const reexposed = reader.n.watch(context);
+		await delivered();
+		await (await host.get(V2, {}, context)).set(9, context);
+		expect((await reexposed).value).toBe(9);
+		expect(pin.value).toBe(9);
 		await host.close(context);
 	});
 });

@@ -88,11 +88,9 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-test-transcript='${w.deployFix}']") !== null`);
 			// Every plugin's items in plugin order, then the gear at the row's end.
 			const items = `document.querySelectorAll("[data-coding-session-header] :is([data-coding-settings-gear], [data-test-header])")`;
-			assert.deepEqual(
-				await browser.evaluate(
-					`[...${items}].map((e) => e.dataset.testHeader ?? (e.dataset.codingSettingsGear === undefined ? "?" : "gear"))`,
-				),
-				["first", "second", "gear"],
+			// The items once the main conversation is known (they get it), which may follow the transcript's first draw.
+			await browser.wait(
+				`JSON.stringify([...${items}].map((e) => e.dataset.testHeader ?? (e.dataset.codingSettingsGear === undefined ? "?" : "gear"))) === ${JSON.stringify(JSON.stringify(["first", "second", "gear"]))}`,
 			);
 			// The default composer: no plugin swaps it.
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);

@@ -36,10 +36,12 @@ export const messages = codingPlugin.messages({
 		expandRail: "Expand sidebar",
 		resizeRail: "Resize the sidebar",
 		settings: "Settings",
-		settingsOf: (name: string) => `Settings of ${name}`,
+		globalSettings: "Global settings",
+		settingsOf: (kind: string) => `${kind} settings`,
+		settingsPath: "Settings path",
 		// The rail's top row.
 		new: "New",
-		railMenu: "More for the rail",
+		// The rail foot's things switch: what a press does.
 		showThings: "Show things",
 		hideThings: "Hide things",
 		older: (count: number) => `${count} older`,

@@ -10,10 +10,14 @@
 //   under it). Rename-only (`rename: "only"`, a desktop menu's Rename): it opens with the name a focused field and
 //   closes once the edit is saved or cancelled.
 // - `ConfirmSheet`: a question before an act: its title, what happens, optional rows (a `CheckRow`), Cancel at the
-//   start and the act at the end (the danger colour when it takes something away), a refusal above them.
+//   start and the act at the end (the danger colour when it takes something away), a refusal above them. While the act
+//   is out only its outcome closes it: Cancel, a tap outside, Escape and a swipe wait. Back can't wait (the history
+//   moved): the sheet ends, and the act's context is aborted, so the act's call stops being waited for and code after
+//   it (a navigation) checks `ctx.abortSignal` and does nothing off-screen. The sheet gone with its owner (the act
+//   removed the thing its owner showed) aborts nothing.
 
 import { Button, Drawer, IconButton, Modal } from "@earendil-works/elanor-react";
-import { thingsMessages as messages, NAME_MAX } from "@earendil-works/p4/v1";
+import { thingsMessages as messages, NAME_MAX, withAbortSignal } from "@earendil-works/p4/v1";
 import {
 	CloseIcon,
 	type ConfirmSheetProps,
@@ -23,7 +27,15 @@ import {
 	useMessages,
 	useNarrowViewport,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type KeyboardEvent, type ReactNode, type RefObject, useRef, useState } from "react";
+import {
+	type ComponentType,
+	type KeyboardEvent,
+	type ReactNode,
+	type RefObject,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./row-sheet.module.css";
@@ -43,6 +55,7 @@ export function SmallSheet({
 	data,
 	kind,
 	focus,
+	busy = false,
 	children,
 }: {
 	readonly onClose: () => void;
@@ -51,6 +64,8 @@ export function SmallSheet({
 	readonly focus?: RefObject<HTMLInputElement | null>;
 	/** A row's sheet or a question: the modal's width on a wide viewport. */
 	readonly kind: "row" | "confirm";
+	/** An act is out: a tap outside, Escape and a swipe don't close it (Back still does). */
+	readonly busy?: boolean;
 	readonly children: (close: () => void, Title: FrameTitle, narrow: boolean) => ReactNode;
 }) {
 	const narrow = useNarrowViewport();
@@ -58,7 +73,7 @@ export function SmallSheet({
 	if (!open) return null;
 	const close = () => sheet.close();
 	const dismissed = (opened: boolean) => {
-		if (!opened) close();
+		if (!opened && !busy) close();
 	};
 	if (narrow)
 		return (
@@ -177,8 +192,32 @@ export function ConfirmSheet({
 }: ConfirmSheetProps) {
 	const { t } = useMessages(page);
 	const action = useAction();
+	// The act's own abort: the sheet ended under it while still shown (Back), so nothing after its call acts off-screen.
+	// The sheet gone with its owner (the act removed what the owner shows) is no Back: the act goes on to its end (a
+	// Delete's move to the place's Settings).
+	const running = useRef<AbortController | undefined>(undefined);
+	const gone = useRef(false);
+	// A layout effect's cleanup runs before the sheet's release at the unmount, which ends the sheet.
+	useLayoutEffect(
+		() => () => {
+			gone.current = true;
+		},
+		[],
+	);
+	const ended = () => {
+		if (!gone.current) running.current?.abort();
+		onClose();
+	};
+	const go = (close: () => void) => {
+		const abort = new AbortController();
+		running.current = abort;
+		action.run(async (ctx) => {
+			await onConfirm(withAbortSignal(abort.signal, ctx));
+			close();
+		});
+	};
 	return (
-		<SmallSheet data={{ "data-things-confirm": "", ...data }} kind="confirm" onClose={onClose}>
+		<SmallSheet busy={action.pending} data={{ "data-things-confirm": "", ...data }} kind="confirm" onClose={ended}>
 			{(close, Title) => (
 				<div className={styles.confirm}>
 					<Title className={styles.title}>{title}</Title>
@@ -186,18 +225,13 @@ export function ConfirmSheet({
 					{children}
 					<ErrorLine text={action.error} />
 					<div className={styles.buttons}>
-						<Button data-things-confirm-cancel="" hierarchy="secondary" onClick={close}>
+						<Button data-things-confirm-cancel="" disabled={action.pending} hierarchy="secondary" onClick={close}>
 							{t("cancel")}
 						</Button>
 						<Button
 							data-things-confirm-go=""
 							disabled={action.pending}
-							onClick={() =>
-								action.run(async (ctx) => {
-									await onConfirm(ctx);
-									close();
-								})
-							}
+							onClick={() => go(close)}
 							semantic={danger ? "negative" : undefined}
 						>
 							{act}

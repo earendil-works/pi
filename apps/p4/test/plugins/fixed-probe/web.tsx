@@ -18,6 +18,6 @@ const messages = fixedProbePlugin.messages({
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	workspacePage(self, Crew, { title: label("crew"), Icon: FolderIcon, fixedLine: label("fixedInCrew") });
-	workspacePage(self, Bare, { title: label("bare"), Icon: FolderIcon });
+	workspacePage(self, Crew, { title: label("crew"), icon: FolderIcon, fixedLine: label("fixedInCrew") });
+	workspacePage(self, Bare, { title: label("bare"), icon: FolderIcon });
 });

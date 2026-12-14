@@ -1,10 +1,11 @@
-// The person page (`person-view.tsx`, the view `pi.things.person`) in a browser, hosted as a host's tab
-// shows it (the components probe's `person`, by the view order), on the real store and the World's `Locate`: anyone who
-// sees a person in Team's people sees their name and where they come from, an owner marked Owner (also on their own
-// page, once); the person themself and the owners see their details (`PersonDetails`); a guest (a Viewer by invite)
-// sees a member through a group as anyone present does; on their own page the person gets "You", Rename (the header
-// follows by key) and the way to `/me`; the page holds `Person` only for the person themself or an owner. At both widths, light and dark. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The person page (`person-view.tsx`, the view `pi.things.person`) in a browser, hosted as a host's tab shows it (the
+// components probe's `person`, by the view order), on the real store and the World's `Locate`: anyone who sees a person
+// in Team's people sees their name and where they come from, an owner marked Owner (also on their own page, once); the
+// person themself and the owners see their details (`PersonDetails`), an owner on another's page Make owner
+// (`OwnerAct`), the header marked Owner live once made; a guest (a Viewer by invite) sees a member through a group as
+// anyone present does; on their own page the person gets "You", Rename (the header follows by key) and the way to
+// `/me`; the page holds `Person` only for the person themself or an owner. At both widths, light and dark. Skipped
+// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -15,6 +16,7 @@ import { BROWSER_SKIP, ids, owner as machineOwner, pageWorld } from "@earendil-w
 import {
 	gatedFrames,
 	onEveryPage,
+	press,
 	recordFrames,
 	releaseFrames,
 	sentFrames,
@@ -99,6 +101,33 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
+		}
+	});
+
+	it("offers an owner Make owner on another person's page, its header marked Owner live; no act for anyone else", async () => {
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
+		try {
+			const kim = await w.person("Kim", w.team);
+			await w.probe("person", { p: kim });
+			await press(w, `[data-things-person-acts="${kim}"] [data-things-person-owner="make"]`);
+			await w.shows(`[data-things-set-owner="make"]`);
+			await press(w, "[data-things-confirm-go]");
+			await w.shows(`[data-things-person="${kim}"] [data-things-person-mark="owner"]`);
+			await w.shows(`[data-things-person-acts="${kim}"] [data-things-person-owner="remove"]`);
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+		const member = await pageWorld({ plugins: [THINGS_PROBE], as: "admin" });
+		try {
+			const leo = await member.person("Leo", member.team);
+			await member.probe("person", { p: leo });
+			await member.page.browser.wait(
+				`document.querySelector("[data-things-person] [data-things-name]")?.textContent === "Leo"`,
+			);
+			assert.ok(await member.gone("[data-things-person-owner]"), "an Admin who is no owner gets no act");
+		} finally {
+			await member.close();
 		}
 	});
 

@@ -1,9 +1,11 @@
 // The pane layout below 48rem of the viewport (`PaneLayout`): one pane at a time under a row of Elanor chips, one per
 // open pane in the tree's order (a new one with its dot), the shown one marked and scrolled into view; a tap on a chip
-// shows its pane (a focus change: the host pushes it), its remove button closes it; the shown pane's header sits under
-// the chips; a swipe sideways on the pane goes to the neighbour. A swipe belongs to the innermost layout under the
-// finger: one starting inside a nested layout, or on an element taking its touches itself (a canvas), is never this
-// layout's. The same tree as the split form: a pane opened here shows in its group on a wider screen.
+// shows its pane (a focus change by its tab, `by: "tab"`: the host pushes it), its remove button closes it; the shown
+// pane's header sits under the chips; a swipe sideways on the pane goes to the neighbour, as its chip does. A press in
+// the shown pane focuses nothing: the pane shown is the focused one, or the host focuses none of the tree's. A swipe
+// belongs to the innermost layout under the finger: one starting inside a nested layout, or on an element taking its
+// touches itself (a canvas), is never this layout's. The same tree as the split form: a pane opened here shows in its
+// group on a wider screen.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/p4/v1/web";
@@ -32,7 +34,7 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 	const go = (pane: PaneId) => {
 		if (pane === shownPane) return;
 		props.onChange(activatePane(props.tree, pane));
-		props.onFocus(pane);
+		props.onFocus(pane, { by: "tab" });
 	};
 	const swipe = useSwipe(props.root, (direction) => {
 		const neighbour = open[index + (direction === "next" ? 1 : -1)];

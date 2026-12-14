@@ -1099,6 +1099,57 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await read(w, TO_END_SHOWN), true, "the reader's late wheel turn left the end");
 			});
 
+			// Page audit round 2 (transcript-a P10): with no scroll of the list's own outstanding (-1), a jump to 0 read as
+			// one of its own (|0 - -1| <= 1): the list went on following and the next layout pinned the end again.
+			it("from the end, the reader's jump to the first pixel leaves the end", async () => {
+				const jump = await w.session("Jump to the top");
+				await w.writer(jump, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
+				await w.show(jump);
+				await w.shows("[data-composer]");
+				assert.equal((await rested(w)).atEnd, true, "at the end");
+				await read(
+					w,
+					`(() => {
+						const s = document.querySelector("[data-transcript-scroller]");
+						s.dispatchEvent(new KeyboardEvent("keydown", { key: "Home" }));
+						s.scrollTop = 0;
+						return true;
+					})()`,
+				);
+				await w.page.browser.wait(TO_END_SHOWN);
+				const top = await rested(w);
+				assert.equal(top.atEnd, false, "stayed where the reader jumped");
+			});
+
+			// Page audit round 2 (transcript-a P11): a press stopping the to-end glide left the button shown but inert,
+			// and the list following an end the reader had left.
+			it("a press that stops the to-end glide leaves the button working", async () => {
+				const glide = await w.session("Stopped glide");
+				await w.writer(glide, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
+				await w.show(glide);
+				await w.shows("[data-composer]");
+				await rested(w);
+				await wheel(w.page.browser, -3000);
+				await w.page.browser.wait(TO_END_SHOWN);
+				await rest(w.page.browser);
+				await read(
+					w,
+					`new Promise((resolve) => {
+						const s = document.querySelector("[data-transcript-scroller]");
+						document.querySelector(${JSON.stringify(TO_END)}).click();
+						requestAnimationFrame(() => {
+							s.dispatchEvent(new PointerEvent("pointerdown"));
+							resolve(true);
+						});
+					})`,
+				);
+				const stopped = await rested(w);
+				assert.equal(stopped.atEnd, false, "the glide stopped short of the end");
+				assert.equal(await read(w, TO_END_SHOWN), true, "the button shows");
+				await backToTheEnd(w.page.browser);
+				assert.equal((await scrolled(w.page.browser)).atEnd, true, "and takes the list to the end");
+			});
+
 			it("a step's thinking streaming after tool calls: the list is as tall as its rows, and no to-end button at the end", async () => {
 				const steps = await w.session("Steps");
 				await w.show(steps);
@@ -1637,7 +1688,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.writer(cards, (probe) => probe.busy({ on: false }, context));
 			});
 
-			it("a card's Result gets one call object while its call is unchanged, its row drawn again", async () => {
+			it("a card's Result keeps its call and renders not at a later run's start and end", async () => {
 				const same = await w.session("Same call");
 				await w.writer(same, async (probe) => {
 					await probe.call({ tool: "probe_tool", what: "the sky", result: "blue" }, context);
@@ -1647,12 +1698,23 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.shows("[data-probe-result]");
 				const results = "Object.values(window.probeResults)[0]";
 				const before = await read<number>(w, `${results}.renders`);
-				// The conversation busy and idle again: the result's row draws again, its call as it was.
-				await w.writer(same, (probe) => probe.busy({ on: true }, context));
-				await w.page.browser.wait(`${results}.renders > ${before}`);
-				const busy = await read<number>(w, `${results}.renders`);
-				await w.writer(same, (probe) => probe.busy({ on: false }, context));
-				await w.page.browser.wait(`${results}.renders > ${busy}`);
+				// A later run starts (a message queued for it shows) and ends (its answer shows after): a settled call's
+				// status is its result's, so its result draws nothing again.
+				await w.writer(same, async (probe) => {
+					await probe.busy({ on: true }, context);
+					await probe.queue({ from: w.reader, text: "and the sea?" }, context);
+				});
+				await w.page.browser.wait(
+					`[...document.querySelectorAll("[data-transcript-user]")].some((row) => row.textContent.includes("and the sea?"))`,
+				);
+				await w.writer(same, async (probe) => {
+					await probe.busy({ on: false }, context);
+					await probe.stream({ text: "Also blue.", deltas: 1 }, context);
+				});
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript]")?.textContent.includes("Also blue.") === true`,
+				);
+				assert.equal(await read<number>(w, `${results}.renders`), before, "the result drew nothing again");
 				assert.equal(
 					await read<number>(w, `${results}.calls.size`),
 					1,
@@ -1704,7 +1766,15 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						: row.querySelector("[data-transcript-user]") !== null ? ["message"]
 						: [])`,
 				);
-				assert.deepEqual(rows, ["message", "line", "results: done: two", "line", "answer", "results: done: one"]);
+				// The results after the answer under their heading, the card's summary; the one in place without.
+				assert.deepEqual(rows, [
+					"message",
+					"line",
+					"results: done: two",
+					"line",
+					"answer",
+					"results: Probed oncedone: one",
+				]);
 				assert.equal(
 					await read(w, `document.querySelector("[data-transcript-activity] [data-probe-result]") === null`),
 					true,
