@@ -160,7 +160,7 @@ function Face({
 	if (info?.present !== true || face === undefined) return null;
 	const pi = info.parent === null;
 	// The parent, named from the face's path (Pi down to here), not a hold of its own.
-	const parent = path.kind === "ready" ? path.rows.at(-2) : undefined;
+	const parent = located.kind === "ready" ? located.path.at(-2) : undefined;
 	const parentName = parent === undefined ? undefined : names.place(parent.kind, parent.name);
 	const owner = me?.kind === "person" && me.owner;
 	return (

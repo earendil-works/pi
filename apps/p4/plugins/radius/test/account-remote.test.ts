@@ -1,7 +1,7 @@
 // The Radius thing's remote access in Settings → Radius (`account-remote.tsx`) in a browser on the real server, signed
 // in to a fake relay (`fake-relay.ts`), on a phone (one column, desktop and phone alike): the owner turns "Remote
 // access" on, its status shows online with the Pi's page at Radius as a link, and off again. Refused by Radius, and an
-// Admin who is no owner, are page stand-ins' (`account-remote.test.tsx`, ERNDL-1768). Skipped without
+// Admin who is no owner, are page stand-ins' (`account-remote.stand-ins.test.tsx`, ERNDL-1768). Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

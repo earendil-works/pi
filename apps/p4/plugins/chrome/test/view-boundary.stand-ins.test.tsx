@@ -28,7 +28,7 @@ describe("the view's boundary on stand-ins", () => {
 		await waitFor(() => assert.ok(document.querySelector("[data-app='p4-test-app.global']") !== null, "home's app"));
 		assert.ok(document.querySelector("[data-view-error]") === null, "started afresh");
 		// The boundary reports it (Opus, ERNDL-1271 round 1, N6), React logs what it caught; nothing else.
-		const reported = p.errors.splice(0).map(String);
+		const reported = p.errors.map(String);
 		assert.ok(
 			reported.some((error) => error.includes("chrome: the page's view failed")),
 			reported.join("\n"),
@@ -37,7 +37,6 @@ describe("the view's boundary on stand-ins", () => {
 			reported.every((error) => error.includes("the test app's view threw")),
 			reported.join("\n"),
 		);
-		assert.deepEqual(p.errors, []);
 	});
 
 	// The phone's run stays in the browser: the chrome's items seen while the app's view fails.
@@ -68,13 +67,12 @@ describe("the view's boundary on stand-ins", () => {
 		);
 		await waitFor(() => assert.equal(homes(), 1, "none of the chrome's"));
 		assert.ok(bar !== null && document.querySelector("[data-title-bar]") === bar, "the same bar");
-		const reported = p.errors.splice(0).map(String);
+		const reported = p.errors.map(String);
 		assert.ok(
 			reported.every(
 				(error) => error.includes(`${TestOwnApp} threw`) || error.includes("chrome: the page's view failed"),
 			),
 			reported.join("\n"),
 		);
-		assert.deepEqual(p.errors, []);
 	});
 });

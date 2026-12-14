@@ -4,7 +4,7 @@
 // and its step after the move moves the session's default and its main conversation there; a refused step shows its
 // error, the move standing; nothing is offered without Configure or the machine rule's leave there. Which locations
 // the offer compares (a session already working in that folder, its main conversation alone elsewhere) is page
-// stand-ins' (`follow-folder.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// stand-ins' (`follow-folder.stand-ins.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

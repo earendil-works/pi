@@ -469,7 +469,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/follow-folder.ts`,
 		find: "return [own, main?.location ?? own];",
 		replace: "return [own, own];",
-		tests: [`${S}/test/follow-folder.test.tsx`],
+		tests: [`${S}/test/follow-folder.stand-ins.test.tsx`],
 		fails: "the folder is offered when the main conversation works elsewhere",
 	},
 	{
@@ -477,7 +477,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/follow-folder.ts`,
 		find: "if (now === undefined || now.every((at) => at !== null && sameLocation(at, location))) return undefined;",
 		replace: "if (now === undefined) return undefined;",
-		tests: [`${S}/test/follow-folder.test.tsx`],
+		tests: [`${S}/test/follow-folder.stand-ins.test.tsx`],
 		fails: "nothing offered: the session and its main conversation work there",
 	},
 	{

@@ -29,7 +29,7 @@ import {
 	useMessages,
 	useOverriddenStart,
 } from "@earendil-works/p4/v1/web";
-import { memo, useMemo, useState } from "react";
+import { memo, useState } from "react";
 import { AgentsFilesList, applied } from "./agents-files-list.ts";
 import { AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";

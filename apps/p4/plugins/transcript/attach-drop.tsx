@@ -10,6 +10,7 @@
 // drag's text. The scrim takes no pointer: the drag's events reach what is under it, and leaving the view is a leave
 // whose next element is outside it.
 
+import type { JsonValue } from "@earendil-works/p4/v1";
 import type { MentionPart } from "@earendil-works/p4/v1/mentions";
 import { LinkIcon, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { carriesMentions, droppedMentions, type MentionChip } from "@earendil-works/p4/v1/web/mentions";
@@ -86,7 +87,9 @@ function takes(event: DragEvent, composer: ComposerHandle | null): Taken | undef
 /** Dropped mentions as the composer's chips, in their order, a space between them. */
 function chipsOf(mentions: readonly MentionPart[]): readonly ComposerSegment[] {
 	return mentions.flatMap((mention, at) => {
-		const chip: MentionChip = { ...mention, id: crypto.randomUUID() };
+		// A dropped mention was parsed from JSON text (`droppedMentions`), so its subject is a JSON value; the wire's part says
+		// `unknown` (a stored schema left as it is).
+		const chip: MentionChip = { ...mention, subject: mention.subject as JsonValue, id: crypto.randomUUID() };
 		return at === 0 ? [chip] : [" ", chip];
 	});
 }

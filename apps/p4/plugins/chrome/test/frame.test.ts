@@ -1,8 +1,8 @@
 // The frame (`frame.tsx`) in a browser: the page host asked once, the bar around the main area, the view keeping its
 // place, inset as the bar is (a whole-page view and an app placing the chrome's items to the window's edges), at both
 // widths (`/me` and an unknown path the chrome's own, home without an app saying there is nothing yet, the default app
-// held once from the page's start: `frame.test.tsx`, ERNDL-1768; the page's holds across navigations:
-// `workspace-switcher.test.tsx`, `hold-boundary.test.ts`). The page's view host is
+// held once from the page's start: `frame.stand-ins.test.tsx`, ERNDL-1768; the page's holds across navigations:
+// `workspace-switcher.stand-ins.test.tsx`, `hold-boundary.test.ts`). The page's view host is
 // bound to the chrome's own pages too: an open from `/me` pushes the target's arrival address, Back returns to `/me`
 // while its read is out (the late answer moves nothing), and a refusal shows Not available at the arrival address; one
 // owner binds it, so another reader of the page, mounted or gone, changes nothing. A thing's Settings face below the

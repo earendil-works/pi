@@ -224,7 +224,9 @@ export { LinkBase, useLinkHref } from "./web/links.ts";
 export { namedContext } from "./web/named.ts";
 export {
 	type PageSlot,
+	type PageSlotOptions,
 	type SlotHandle,
+	type SlotStorage,
 	type SlotValue,
 	type StoredSlotValue,
 	slotOf,

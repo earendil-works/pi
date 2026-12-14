@@ -24,7 +24,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/web.tsx`,
 		find: "\tpageHold(self, PiHold);\n",
 		replace: "",
-		tests: [`${C}/test/page-sheets.test.tsx`],
+		tests: [`${C}/test/page-sheets.stand-ins.test.tsx`],
 	},
 	{
 		rule: "the top bar's slot renders only into the open View sheet",
@@ -38,7 +38,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/plugins-chip.tsx`,
 		find: "useHeld(ControlPlugins, owner ? {} : undefined, read)",
 		replace: "useHeld(ControlPlugins, me === undefined ? undefined : {}, read)",
-		tests: [`${C}/test/plugins-chip.test.tsx`],
+		tests: [`${C}/test/plugins-chip.stand-ins.test.tsx`],
 	},
 	{
 		rule: "a sign-out the server refuses rejects, the page signed in",
@@ -405,7 +405,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/popup.ts",
 		find: '\t\twindow.addEventListener("popstate", popped);\n',
 		replace: "",
-		tests: [`${C}/test/history-moves.test.tsx`, "test/popstate-back.test.tsx"],
+		tests: [`${C}/test/history-moves.stand-ins.test.tsx`, "test/popstate-back.test.tsx"],
 		fails: 'querySelector("[data-account-popup]") === null',
 	},
 	{
@@ -441,7 +441,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/corner-button.tsx`,
 		find: 'render={<IconButton aria-label={t("menu")} hierarchy="secondary" />}',
 		replace: 'render={<IconButton aria-label={t("menu")} />}',
-		tests: [`${C}/test/corner-button.test.tsx`],
+		tests: [`${C}/test/corner-button.stand-ins.test.tsx`],
 	},
 	{
 		rule: "the page's holds are keyed by plugin and place",
@@ -606,14 +606,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/switcher.ts`,
 		find: 'return page.kind === "nothing" ? words.home : words.apps;',
 		replace: "return words.home;",
-		tests: [`${C}/test/workspace-switcher.test.tsx`],
+		tests: [`${C}/test/workspace-switcher.stand-ins.test.tsx`],
 	},
 	{
 		rule: "the view's boundary reports a view that throws",
 		file: `${C}/view-boundary.tsx`,
 		find: 'reportError("chrome: the page\'s view failed", error);',
 		replace: "void error;",
-		tests: [`${C}/test/view-boundary.test.tsx`],
+		tests: [`${C}/test/view-boundary.stand-ins.test.tsx`],
 	},
 	{
 		rule: "ERNDL-1254 phone: a View sheet asked for closes when the page's view changes in place",
@@ -680,14 +680,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/switcher.ts`,
 		find: "\t\tentries.push({ app, href: hrefOf(app.id) });",
 		replace: "\t\tentries.unshift({ app, href: hrefOf(app.id) });",
-		tests: [`${C}/test/workspace-switcher.test.tsx`],
+		tests: [`${C}/test/workspace-switcher.stand-ins.test.tsx`],
 	},
 	{
 		rule: "ERNDL-1550 the switcher's pick keeps the path, whatever the place opens with",
 		file: `${C}/switcher.ts`,
 		find: 'links.href(target, { kind: "app", app })',
 		replace: "links.href(target)",
-		tests: [`${C}/test/workspace-switcher.test.tsx`],
+		tests: [`${C}/test/workspace-switcher.stand-ins.test.tsx`],
 		fails: "?app=p4-test-home.launcher",
 	},
 	{
@@ -716,7 +716,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/switcher.ts`,
 		find: "? words.apps : text(page.app.title);",
 		replace: "? words.apps : (page.path.find(({ present }) => present)?.name ?? text(page.app.title));",
-		tests: [`${C}/test/workspace-switcher.test.tsx`],
+		tests: [`${C}/test/workspace-switcher.stand-ins.test.tsx`],
 		fails: 'trigger(), "App"',
 	},
 	{
@@ -739,7 +739,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/chrome/app-switcher.tsx",
 		find: "{text(entry.app.title)}",
 		replace: "{entry.app.app}",
-		tests: [`${C}/test/workspace-switcher.test.tsx`],
+		tests: [`${C}/test/workspace-switcher.stand-ins.test.tsx`],
 		fails: "Global,App,Nested,Launcher",
 	},
 	{
@@ -747,7 +747,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/page-sheets.tsx`,
 		find: "href={entry.href}",
 		replace: 'href="#"',
-		tests: [`${C}/test/page-sheets.test.tsx`],
+		tests: [`${C}/test/page-sheets.stand-ins.test.tsx`],
 	},
 	{
 		rule: "ERNDL-1409 the address: both `?app=` and `?view=` are unknown, anywhere",
@@ -1582,7 +1582,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/title-bar-items.tsx`,
 		find: "const target = useTitleBar().targets[slot];",
 		replace: "const target = useTitleBar().targets.trailing;",
-		tests: [`${C}/test/title-bar-items.test.tsx`],
+		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
 		fails: "the item in its slot",
 	},
 	{
@@ -1590,7 +1590,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/title-bar-items.tsx`,
 		find: "return hosted || target === null\n\t\t? null",
 		replace: "return target === null\n\t\t? null",
-		tests: [`${C}/test/title-bar-items.test.tsx`],
+		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
 		fails: "no item or title of a hosted view in the bar",
 	},
 	{
@@ -1599,7 +1599,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '<div className={styles.item} data-title-bar-item="">\n\t\t\t\t\t{children}\n\t\t\t\t</div>,',
 		// The children straight in the slot, beside a wrapper of their own (non-empty: the slot still shows).
 		replace: "<>\n\t\t\t\t\t<div className={styles.item}> </div>\n\t\t\t\t\t{children}\n\t\t\t\t</>,",
-		tests: [`${C}/test/title-bar-items.test.tsx`],
+		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
 		fails: "the first item's new content before the second item",
 	},
 	{
@@ -1607,7 +1607,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/title-bar-items.tsx`,
 		find: "if (hosted || target === null || bar.title !== id) return null;",
 		replace: "if (hosted || target === null) return null;",
-		tests: [`${C}/test/title-bar-items.test.tsx`],
+		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
 		fails: "the latest title alone",
 	},
 	{
@@ -1615,7 +1615,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/frame.tsx`,
 		find: "const items = own\n\t\t? undefined",
 		replace: "const items = false\n\t\t? undefined",
-		tests: [`${C}/test/title-bar-items.test.tsx`],
+		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
 		fails: "the app's switcher, none of the chrome's",
 	},
 	{

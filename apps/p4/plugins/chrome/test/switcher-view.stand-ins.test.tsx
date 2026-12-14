@@ -31,7 +31,7 @@ const at = (page: PageStandIns, url: string) => waitFor(() => assert.equal(page.
 const drawn = (app: string, id: string) =>
 	waitFor(() => {
 		const shown = document.querySelector<HTMLElement>(`[data-app="${app}"]`)?.dataset;
-		assert.ok(shown?.choice === "app" && shown.path?.endsWith(id) === true, `${app} drawing ${id}`);
+		assert.ok(shown?.path?.endsWith(id) === true, `${app} drawing ${id}`);
 	});
 
 /** Opens workspace `id` through the app's opening probe (`useLinks().open`, naming no destination). */

@@ -2,7 +2,7 @@
 // taking the sheet's entry for the new page (no sheet entry left behind), Back closing it first; once its close
 // resolves (the history back on its base entry), nothing of it is shown or hit-testable, light and dark; the corner
 // button's apps sheet over a whole-page view, a new-tab click on an entry the browser's with the sheet left open (its
-// entries' links and Pi held once by the frame: `page-sheets.test.tsx`, ERNDL-1768); the View sheet's "This tab"
+// entries' links and Pi held once by the frame: `page-sheets.stand-ins.test.tsx`, ERNDL-1768); the View sheet's "This tab"
 // filled by the top view's slot (home's app's too). In an
 // app (ERNDL-1209) the account sheet, a
 // `SheetFrame` drawer, keeps out of the top inset and the titlebar area. Skipped without `P4_BROWSER_TESTS=1` and

@@ -88,7 +88,7 @@ export function useHomeHere(workspace: WorkspaceId): PlaceLocation {
 		switch (devices.kind) {
 			case "loading":
 				return READING;
-			case "denied":
+			case "unavailable":
 				return DENIED;
 			case "failed":
 				return { kind: "failed", error: errorText(devices.error) };
@@ -180,7 +180,7 @@ export function useInEffect(workspace: WorkspaceId, kind: ListedKind): InEffect 
 			case "loading":
 				return LOADING;
 			// The place's list refused: nothing of the kind is in effect as the reader sees it.
-			case "denied":
+			case "unavailable":
 				return NONE_IN_EFFECT;
 			case "failed":
 				return listed;

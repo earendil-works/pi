@@ -44,7 +44,12 @@ export function useShowRun(session: SessionId, conversation: ConversationKey, ru
 	useEffect(() => {
 		set((before) => [...before.filter((each) => each.viewer !== viewer), { viewer, area, conversation, run }]);
 	}, [set, viewer, area, conversation, run]);
-	useEffect(() => () => set((before) => before.filter((each) => each.viewer !== viewer)), [set, viewer]);
+	useEffect(
+		() => () => {
+			set((before) => before.filter((each) => each.viewer !== viewer));
+		},
+		[set, viewer],
+	);
 }
 
 /**

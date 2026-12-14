@@ -23,7 +23,7 @@ import {
 	useNames,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { FromLabel, PersonName } from "@earendil-works/p4/v1/web/kit";
+import { PersonName } from "@earendil-works/p4/v1/web/kit";
 import type { ReactNode } from "react";
 import { FromLine, useFromWords } from "./from-label.tsx";
 import { page } from "./page-messages.ts";

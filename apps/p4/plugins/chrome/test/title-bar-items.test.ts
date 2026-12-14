@@ -2,7 +2,7 @@
 // placing the chrome's items itself (`frame: "own"`): each item seen in its slot, the title a heading with its
 // subtitle, none of the chrome's own items, on a phone; a long title and subtitle truncated, the slots' items keeping
 // their room, at both widths. The items' rules (a content change keeping its place, a screen's items going with it,
-// the latest title alone, none of a hosted view) are `title-bar-items.test.tsx`'s (ERNDL-1768). Where the bar sits in
+// the latest title alone, none of a hosted view) are `title-bar-items.stand-ins.test.tsx`'s (ERNDL-1768). Where the bar sits in
 // an app's window: `frame.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -20,7 +20,7 @@ const slotOf = (selector: string) =>
 	`document.querySelector(${JSON.stringify(selector)})?.closest("[data-title-bar-slot]")?.dataset.titleBarSlot ?? null`;
 
 describe("the title bar's items", { skip: BROWSER_SKIP }, () => {
-	// One run, the phone's, the items seen in their slots: the rules are `title-bar-items.test.tsx`'s (ERNDL-1768).
+	// One run, the phone's, the items seen in their slots: the rules are `title-bar-items.stand-ins.test.tsx`'s (ERNDL-1768).
 	for (const viewport of [PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
 

@@ -105,8 +105,15 @@ export const MentionPart = obj({
 /** A mention as a send carries it (see `MentionPart`). */
 export type MentionPart = Static<typeof MentionPart>;
 
-/** A mention of `type` naming `subject`, labelled `label`, as a send and a drag carry it: its subject typed by its type. */
-export function mentionPart<R extends JsonValue>(type: MentionType<R>, subject: R, label: string): MentionPart {
+/**
+ * A mention of `type` naming `subject`, labelled `label`, as a send and a drag carry it: its subject typed by its type
+ * (also in the answer, so a chip made of it keeps its JSON subject).
+ */
+export function mentionPart<R extends JsonValue>(
+	type: MentionType<R>,
+	subject: R,
+	label: string,
+): MentionPart & { readonly subject: R } {
 	return { kind: "mention", type: type.name, subject, label };
 }
 

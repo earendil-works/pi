@@ -1,7 +1,7 @@
 // The app switcher (`app-switcher.tsx`, `switcher.ts`) in a browser: every entry a link, a pick going there on the
 // page, a Ctrl or middle click on it the browser's; the coding app, a built-in app, opening at the current place with
 // its rail rooted at Pi, in a world that has it. Its menu's order, names and current entry, a pick keeping the path,
-// home's, Pi held once and "Apps" where the page is denied are `workspace-switcher.test.tsx`'s (ERNDL-1768). Skipped without
+// home's, Pi held once and "Apps" where the page is denied are `workspace-switcher.stand-ins.test.tsx`'s (ERNDL-1768). Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
