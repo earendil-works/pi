@@ -5,6 +5,7 @@ import { ButtonLink, IconButton, Stack, Text } from "@earendil-works/elanor-reac
 import { compareNames, type ThingListRow } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
+	ErrorLine,
 	SettingsIcon,
 	useLinks,
 	useMessages,
@@ -39,8 +40,10 @@ export function TeamBoard({ workspace }: WorkspaceViewProps) {
 					<SettingsIcon />
 				</IconButton>
 			</Stack>
-			{notebooks.kind === "unavailable" || notebooks.kind === "failed" ? (
+			{notebooks.kind === "unavailable" ? (
 				<Text>{t("denied")}</Text>
+			) : notebooks.kind === "failed" ? (
+				<ErrorLine text={notebooks.error} />
 			) : notebooks.kind === "loading" ? (
 				<Text>{t("loading")}</Text>
 			) : (

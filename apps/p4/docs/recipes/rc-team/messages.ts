@@ -20,7 +20,6 @@ export const messages = teamPlugin.messages({
 		invite: "Invite",
 		hub: "Hub",
 		pickOne: (hub: string) => `${hub}: pick a team.`,
-		notAvailable: "This isn't available.",
 		noHub: "No hub here.",
 		settings: "Settings",
 		badge: "Badge",

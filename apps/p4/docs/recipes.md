@@ -1778,6 +1778,7 @@ import { ButtonLink, IconButton, Stack, Text } from "@earendil-works/elanor-reac
 import { compareNames, type ThingListRow } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
+  ErrorLine,
   SettingsIcon,
   useLinks,
   useMessages,
@@ -1811,8 +1812,10 @@ export function TeamBoard({ workspace }: WorkspaceViewProps) {
           <SettingsIcon />
         </IconButton>
       </Stack>
-      {notebooks.kind === "unavailable" || notebooks.kind === "failed" ? (
+      {notebooks.kind === "unavailable" ? (
         <Text>{t("denied")}</Text>
+      ) : notebooks.kind === "failed" ? (
+        <ErrorLine text={notebooks.error} />
       ) : notebooks.kind === "loading" ? (
         <Text>{t("loading")}</Text>
       ) : (
@@ -1846,6 +1849,8 @@ const Notebook = memo(function Notebook({ row, href }: { readonly row: ThingList
 - A row's `fixed`, `available` and `from` say what to offer: no Remove on a fixed thing, where it comes from with
   `<FromLabel from={row.from} />` (`null`: set here).
 - `kind` takes a kind or an interface token; the hook sends its name.
+- Every state of the list shows: "Loading…" while it loads, the view's own words where the reader may not hold it
+  (`unavailable`), the failure's words in an `ErrorLine` where its hold failed (`failed`: never as a refusal).
 - The answer is one object per change of the list (page.md, "Identity"): the sort above runs once per change.
 - Each notebook is a link (`useLinks().href(target)`): its address names the target's ids, reads nothing while the
   list renders, and opens in a new tab or copies as any link does; the page finds the path on arrival. Inside an app
@@ -2060,7 +2065,7 @@ export const TeamSessions = teamPlugin.selection("sessions", {
 ```
 ```tsx
 // rc-team/sessions.tsx
-import { Button, ButtonLink, Stack } from "@earendil-works/elanor-react";
+import { Button, ButtonLink, Stack, Text } from "@earendil-works/elanor-react";
 import type { SelectionRow } from "@earendil-works/p4/v1";
 import {
   ErrorLine,
@@ -2081,7 +2086,9 @@ export function Sessions({ workspace }: WorkspaceViewProps) {
   const links = useLinks();
   const action = useAction();
   const { t } = useMessages(messages);
-  if (rows.kind !== "ready") return null;
+  if (rows.kind === "loading") return null;
+  if (rows.kind === "unavailable") return <Text>{t("denied")}</Text>;
+  if (rows.kind === "failed") return <ErrorLine text={rows.error} />;
   return (
     <Stack gap="xSmall">
       {rows.rows.map((row) => (
