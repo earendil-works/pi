@@ -1,11 +1,8 @@
-// Each asker's paths to presence (target §8, "Inert ancestors"): the workspaces on a path from the root to a workspace
-// where the asker is present (a person, a session's agent), or to a thing they have a role on (its place an inert
-// crumb). A workspace on such a path where they aren't present themselves is held inert: `Workspace` admits them with
-// fewer members, and a children list shows it toward their presence. Built from the asker's role rows (`roles.byParty`
-// over their party keys) that give them a role, and those workspaces' lines up to the root: O(rows x depth), counted
-// (`WORLD_PATHS`). Kept while held (an admission's source, a children view of the asker) and built again whenever a
-// commit can change it (`list-watches.ts`: a role row of their parties, their groups, a line moved, gone or made
-// private), inside the commit, before the views settle: what a view and an admission read of it is the commit's.
+// Each asker's paths to presence (target §8, "Inert ancestors"): the workspaces from the root to where they're present.
+// A workspace on such a path where they aren't present is held inert (fewer members, its children shown toward them).
+// Built from the asker's role rows and those workspaces' lines: O(rows x depth), counted. Kept while held and built
+// again inside every commit that can change it, before the views settle: what a view and an admission read is the
+// commit's.
 
 import type {
 	Context,

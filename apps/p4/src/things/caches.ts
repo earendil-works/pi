@@ -1,10 +1,8 @@
-// The things store's tables in memory (Chord's cached tables, design §10): every table the World reads, cached in the
-// store's factory, with the indexes its rules and lists read; of a workspace's content only the live rows (each cache's
-// `where`: `archivedAt` 0, `tables.ts`), so an archive takes its rows out of memory in its commit and a restore brings
-// them back. Each index mirrors a table index (`tables.ts`, `people.ts`). The `json` columns a rule or a list shows
-// are listed (a role row's party, extras, source and setter, a row's summary, a mark's value); the rest stay on disk (a
-// path, a maker). The summary forms the store recorded are cached too: a fact write's check reads
-// its kind's.
+// The things store's tables in memory (Chord's cached tables): every table the World reads, with its indexes.
+// Of a workspace's content only the live rows (`archivedAt` 0), so an archive takes its rows out of memory in its
+// commit and a restore brings them back. Each index mirrors a table index. Only the `json` columns a rule or a list
+// shows are cached; the rest stay on disk. The summary forms the store recorded are cached too: a fact write's check
+// reads its kind's.
 
 import {
 	byEq,

@@ -1,11 +1,8 @@
-// The plugins' steps for removed persons, a persisted job of the things store: a commit that removes persons (the
-// cleanup of a source, an owner's removal) starts `pi.things.sign-out` with them; its run waits until a plugin
-// contributes a step to `PersonsRemoved` (none: nobody has anything of them to clear yet), then calls the step of each
-// contributor there, looked up as it is called (things-decisions: a reloaded hook runs its new code, one gone is
-// skipped), the whole attempt tried again with backoff when one throws (`retrying`). A crash or a reload resumes it
-// (`rerun`: every step is safe to repeat); a run cut off by crashes waits for another contributor or another step of
-// one (new code, compared by value) before it runs again (`jobs.ts`). The job's stored name says what its only step
-// did first (the sign-in plugin's sign-outs).
+// The plugins' steps for removed persons: `pi.things.sign-out`, a persisted job of the things store.
+// Each contributor's step is looked up as it is called: a reloaded hook runs its new code, one gone is skipped. A crash
+// or a reload reruns the job (every step is safe to repeat); a run cut off by crashes waits for another contributor or
+// a new step of one (compared by value). The job's stored name says what its only step did first (the sign-in
+// plugin's sign-outs).
 
 import {
 	arr,

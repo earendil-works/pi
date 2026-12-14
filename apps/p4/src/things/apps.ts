@@ -1,10 +1,5 @@
 // Apps (target §20, §21): an app draws the whole main area under the chrome for a path and a focus, its own way.
-// `appView(self, { id, title, icon, component, route?, settingsPiece?, listed?, frame? })` registers one; every app is global:
-// it draws wherever the address names it (`?app=`) or a place on the path opens with it (its Opens with, holding
-// below), and at home as the install's default or the first app (`app-order.ts`); the page
-// host hands it `AppProps` (`page-view.tsx`). An app shows what it handles and says so for anything else
-// (`AppCannotShow`). Page data only: the server never reads the apps (a page reads `Apps` with `useRegistry`). Tokens
-// and data, in the base's page code (`/v1/web`).
+// Page data only: the server never reads the apps (a page reads `Apps` with `useRegistry`).
 
 import type {
 	FacetHost,

@@ -1,31 +1,19 @@
-// The page host (target §21): what the page shows for the address, decided once, by the chrome's frame
-// (`usePageView()`), and rendered by `PageView` (`page-view.tsx`). Home (`/`) shows the app `pickHomeApp` picks
-// (`?app=`, the install's default, the first app) with its piece. A target first needs its address to name its real
-// path: the path rows (`useLocate`'s) from Pi down to its workspace, id by id; any other path is "Not available", as a
-// denied target, never rewritten. Its Settings face is the generic Settings view with no app, whatever app the path
-// picks (an arrival naming the app it came `from` reaches that app's Settings piece instead: `arrivalOf`); otherwise
-// the app `pickApp` picks (`?view=` meaning none, `?app=`, an app Opens with on the path) or, with none, the view the
-// order picks (`useViewOrder`). A workspace's address holds its `Workspace` (what the order reads, and what an asked
-// view reads) from the first render, beside `Locate`; a thing's address that names a kind's view holds that view's
-// object (with its follow set) while `Locate` loads, rendering nothing, so its hold leaves with Locate's and the view
-// the order confirms finds it held; denied, Not available; another view, the address replaced. An address that doesn't
-// name what draws it (no `?app=` or `?view=`, one not valid for this reader, a stray piece on the Settings face) is
-// replaced in place (no history step) with the address it resolves to, and nothing shows until it has: every history
-// entry and every copied link names its screen. The Settings face (`/settings`) is the generic one, whatever the path's
-// app. An arrival address (`/at/…`, a target by its ids alone) is resolved by the same `Locate`, held with the target's
-// ids: once its rows are in, the rule of arrivals (`arrivalOf`) gives the full address's route, the page decides on it
-// as on any address, and the arrival address is replaced in place, once, with the full address it decided (a link's
-// click is one history step); denied, "Not available" shows at the arrival address. A correction is written only while
-// the address is still the one it was decided for, so a late answer never rewrites the entry Back or a move went to.
-// What shows, on every page (the chrome's own too), is what the page's view host moves from, bound by one owner
-// (`PageHostBinding`, the things layer's page hold). A target the page already showed at the address's path follows its
-// live path when that differs (it moved; `shown-targets.ts`, ERNDL-1343): the address is replaced with its new path,
-// `?view=`, a registered app's `?app=` and the piece kept (nobody moved the page). That holds for the open page and for
-// a Back or Forward to an entry from before the move. A target the page showed at the address's path that is gone for
-// the reader (deleted, archived, access lost: `Locate` denies it now) is left for the nearest place above it the reader
-// still sees, in place (no history step, so Back never returns to it): tried from its own workspace for a thing, person
-// or group, the parent for a workspace, up to Pi, the address's app kept; a cold link to it stays "Not available".
-// Hooks only, in the base's page code (`/v1/web`).
+// The page host (target §21): what the page shows for the address, decided once by the chrome's frame (`usePageView`).
+// A target's address must name its real path (the path rows from Pi down, id by id); any other path is "Not available",
+// as a denied target, never rewritten. An address that doesn't name what draws it (no `?app=` or `?view=`, one not
+// valid for this reader, a stray piece on the Settings face) is replaced in place (no history step) with the address it
+// resolves to, and nothing shows until it has: every history entry and every copied link names its screen. An arrival
+// address (`/at/…`) is replaced in place, once, with the full address it decided, so a link's click is one history
+// step. A correction is written only while the address is still the one it was decided for, so a late answer never
+// rewrites the entry Back or a move went to.
+//
+// A thing's address naming a kind's view holds that view's object while `Locate` loads, rendering nothing, so its hold
+// leaves with Locate's and the view the order confirms finds it held.
+//
+// A target the page already showed that moved is followed to its live path, `?view=`, a registered app's `?app=` and
+// the piece kept (nobody moved the page), also on a Back or Forward to an entry from before the move. One gone for the
+// reader is left in place (no history step, so Back never returns to it) for the nearest place above it the reader
+// still sees, the address's app kept; a cold link to it stays "Not available".
 
 import type { Contract, ParamsOf, PathRow, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import {

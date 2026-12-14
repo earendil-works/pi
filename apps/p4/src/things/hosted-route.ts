@@ -1,12 +1,7 @@
-// A view's route over a piece (target §21, "Each host keeps the piece where it lives"): `useHostedRoute(shape, piece,
-// onPiece)` parses `piece` with the view's `shape` and hands the view a `ViewRoute` whose changes go back to its host
-// through `onPiece` (a push or a replace); the host keeps the piece where it lives (the address, a stored tab, an app's
-// `inner`). A malformed piece, and any piece for a view with no shape, is replaced by the view's start, which renders
-// meanwhile; nothing throws. A page only still drawn while the next address loads (`PageCurrent` false around it, the
-// page host's rendering) leaves the address to the next page, so its host drops such a replace; the correction is asked
-// again once that page is the address's again (`PageCurrent` turning true), if its piece is still malformed. The route
-// is the same object while the piece is unchanged (compared segment by segment). Hooks and a context's provider, in the
-// base's page code (`/v1/web`).
+// A view's route over a piece its host keeps (`useHostedRoute`, target §21).
+// A malformed piece is replaced by the view's start, which renders meanwhile; nothing throws. A page only still drawn
+// while the next address loads (`PageCurrent` false) leaves the address to the next page, so its host drops such a
+// replace; the correction is asked again once that page is current again, if its piece is still malformed.
 
 import type { OnPiece, RouteShape, ViewRoute } from "@earendil-works/p4/v1/web";
 import {

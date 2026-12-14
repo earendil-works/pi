@@ -1,13 +1,8 @@
-// A workspace kind's requirements (target §8): what its `making` names as still holding at the make's commit, checked
-// in that commit's check (`tx.check`) after the caller's permission, for every caller (server code included: they are
-// the workspace kind's own). Problem: `making` resolves what the make needs and awaits (a session's start machine, for
-// one); meanwhile the maker may lose what it needs, and the make must not stand on it. An `answer` requirement
-// asks the access rules for the answer `caller` gets for `thing` in `workspace` at the commit (and `tick` in it, the
-// closure the answers carry, when named); `"agents"` asks for a new session's own agents' answer there (their rung
-// there, a None row for them or a hide on the way applied). Any failure refuses the make (`forbidden`,
-// `requirementLost`). A `check` requirement is the workspace kind's own question about what no commit can read (for
-// one, whether a new session's agents there are still offered its model): run as the server just before the commit,
-// after `making` awaited; it refuses the make by throwing its own error.
+// A workspace kind's requirements (target §8): what its `making` names as still holding at the make's commit.
+// `making` awaits (a session's start machine, for one); meanwhile the maker may lose what it needs, and the make must
+// not stand on it. So they are checked in the commit's check after the caller's permission, for every caller, server
+// code included (they are the workspace kind's own). A `check` requirement asks what no commit can read: run as the
+// server just before the commit.
 
 import {
 	type Context,

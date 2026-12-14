@@ -1,8 +1,7 @@
-// The cleanup when a source goes (one policy, people.md §7), in the commit of the write that removes it: what the
-// source wrote, the groups it manages with all that names them, and the persons it made of whom nothing is left
-// (their sign-ins end right after the commit); a person's, a group's and a removed workspace's own. A transaction
-// reads the committed rows, never its own deletes: which persons go is decided once at the write's end (`settle`),
-// with everything the write retires (`Retiring`: sources, things, groups, workspaces) counted as gone.
+// The cleanup when a source goes (one policy, people.md §7), in the commit of the write that removes it.
+// A transaction reads the committed rows, never its own deletes: which persons go is decided once at the write's end
+// (`settle`), with everything the write retires (`Retiring`) counted as gone. A removed person's sign-ins end right
+// after the commit.
 
 import {
 	and,

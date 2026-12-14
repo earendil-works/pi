@@ -1,12 +1,7 @@
-// What a caller may make in a workspace (target §8, `makes`; things-decisions 168, 229): every registered thing kind
-// and workspace kind whose `make` the caller's rung there reaches (`make.atLeast`, for people or for agents) and whose
-// `make.for` covers the caller; never a kind without `make` (only its plugin makes it: a seeded kind, Pi, Coding), a
-// workspace kind in a workspace that holds none (a leaf, or one whose kind no plugin registers), nor there a kind whose
-// things only shape workspaces made below (`appliesOnlyBelow`: session defaults in a session would shape nothing), an
-// `override` kind with one living here already ("Override here" offers one only where one comes from above), or, for a
-// session's agents, a kind that gives agents no tick (decision 168). The make catalog (the registered kinds as these
-// rules read them) is built once per registries' generation; `makes` is computed from it and the caller's rung, never
-// stored.
+// What a caller may make in a workspace (target §8, `makes`).
+// In a workspace that holds no workspaces, no kind whose things only shape workspaces made below (`appliesOnlyBelow`:
+// session defaults in a session would shape nothing). The make catalog is built once per registries' generation;
+// `makes` is computed from it and the caller's rung, never stored.
 
 import { arr, KindName, type Static, type TableItem } from "@earendil-works/p4/v1";
 import { covers } from "./declaration.ts";

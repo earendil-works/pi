@@ -1,21 +1,14 @@
-// Pending makes (target §4, §8): a make is two persisted jobs of the things store (Chord's jobs, design §15), so a
-// crash at any point is cleaned up or finished by Chord's own resume.
-// - `pi.things.making`, one per part with a `making` hook and something to clear if the make doesn't stand (its kind
-// has a `deleted`, or it is a thing, whose `making` may write secrets; a workspace part whose kind's `making` has no
-// `deleted` has none, `make.ts`), started in a commit of its own before that part's `making` runs, settles when the
-// make commits or is undone. Cut off by a crash or a stop of the store (a reload of the things layer past its drain)
-// it is abandoned (`resume: "abandon"`), and its `finish` cleans up a make that did not commit: in its own transaction
-// it starts the lifecycle's `pi.things.retire` job for its kind (a `deleted` is safe to repeat, also where `making`
-// prepared nothing).
-// - `pi.things.made`, started in a make's commit for each part whose kind has a `made` (a thing kind's
-// with the input, a workspace kind's with none, target §8), runs the kind's `made` hook and is rerun after a crash
-// (`resume: "rerun"`: the hook is safe to repeat). It waits until the kind's hooks are registered and its code reads a
-// thing's stored input (as a delete waits); before the call it reads the thing (or workspace) and the hooks again
-// (gone: it is over, so no hook starts after its `deleted`); a hook that throws is tried again with backoff, its
-// attempts and last error in the run's state (what `madePending` reads); a removal aborts its run (a workspace's at the
-// removal's cut). The hook runs counted under what it made and where (`calls.ts`), so a retirement beside it runs again
-// after it. A run cut off by five crashes in a row starts again carrying the incarnation it crashed in, and in
-// that incarnation first waits for new code (`jobs.ts`).
+// Pending makes (target §4, §8): a make as two persisted jobs of the things store.
+// A crash at any point is cleaned up or finished by Chord's own resume:
+// - `pi.things.making`, one per part with something to clear if the make doesn't stand, is started in a commit of its
+// own before that part's `making` runs and settles when the make commits or is undone. Cut off by a crash or a stop of
+// the store, it is abandoned and its `finish` starts the kind's `pi.things.retire` job (a `deleted` is safe to repeat,
+// also where `making` prepared nothing).
+// - `pi.things.made`, started in a make's commit for each part whose kind has a `made`, is rerun after a crash (the
+// hook is safe to repeat). It waits until the kind's hooks are registered and its code reads a thing's stored input;
+// before the call it reads the thing and the hooks again, so no hook starts after its `deleted`. The hook runs counted
+// under what it made and where (`calls.ts`), so a retirement beside it runs again after it. A run cut off by five
+// crashes in a row first waits for new code (`jobs.ts`).
 
 import {
 	type Ctx,

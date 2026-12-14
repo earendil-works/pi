@@ -1,15 +1,11 @@
-// Removing a workspace and telling the kinds a workspace is gone, as persisted jobs of the things store. A removal cuts
-// the workspace's line in one commit (its whole subtree gives nothing from then on: the index finds no way up) and
-// starts `pi.things.remove` in it: its run clears the subtree in background commits of one workspace
-// each, deepest first (found by parent, so a move of a workspace above it changes nothing for the sweep: no path is
-// kept in the job), links, grants, switches, members, the things linked nowhere else with their delete hooks, then the
-// workspace itself (its kind's delete hook); a sweep that cleared archived workspaces tells the World's move pulses so
-// once at its end (no cache tells it: `pulses.ts`). Each clear starts `pi.things.gone` in its commit: every
-// kind's `workspaceGone` hook runs for the workspace, and runs again after calls on things held in the workspace that
-// ran beside it (`untilQuiet`, `calls.ts`; target §22). One run per workspace (the key); a crash or a reload resumes it
-// (`rerun`: clearing and telling are safe to repeat); what throws is tried again with backoff (`retrying`). A run cut
-// off by crashes waits for new code before it runs again (`jobs.ts`): the telling for another registration of the
-// kinds' hooks, the removal (the things store's own code) for the next process.
+// Removing a workspace and telling the kinds it is gone, as persisted jobs of the things store.
+// The line is cut in one commit: the whole subtree gives nothing from then on (the index finds no way up). The sweep
+// then clears one workspace per background commit, deepest first, found by parent: no path is kept in the job, so a
+// move above it changes nothing. A sweep that cleared archived workspaces tells the move pulses at its end: no cache
+// tells it. `workspaceGone` runs again after calls on the workspace's things that ran beside it (target §22).
+//
+// A crash or reload resumes a run: clearing and telling are safe to repeat. A run cut off by crashes waits for new
+// code: the telling for another registration of the kinds' hooks, the removal for the next process.
 
 import {
 	type Ctx,

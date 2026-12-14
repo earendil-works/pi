@@ -1,10 +1,5 @@
-// The view order on the page (target §21): `useViewOrder(target, { where, asked })` gathers what decides which view a
-// target opens in when no app draws it (its workspace's `info`, or `Locate`'s row for a thing, person or group; the
-// registries of views) and answers the order's pick (`view-order.ts`); `useViewChoices(target, where)` answers the View
-// menu's list from the same facts, Settings last for a workspace or a thing. Every input is followed live, so a view
-// registered or gone, an Opens with changed or a revoke re-decides at once. From a thing's row the same order picks the
-// view its opener names (`useOpenThing`), and the page host holds the view an address names while `Locate` decides
-// (`useAskedThingHold`). Hooks only, in the base's page code (`/v1/web`).
+// The view order on the page (target §21): the hooks gathering what decides which view a target opens in.
+// Every input is followed live, so a view registered or gone, an Opens with changed or a revoke re-decides at once.
 
 import type { Contract, KindName, MessageData, TableItem, ThingId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import { type Read, type Target, useRegistry } from "@earendil-works/p4/v1/web";

@@ -1,11 +1,8 @@
-// The one admission of every kind (`admitThing`, decision 6) and what it derives from: `Gives`, one local object per
-// workspace and caller that follows the store's World through the handle the store contributes
-// (`AccessHandles`, decision 84). A held thing's admission runs no query of its own for a person or an agent: it
-// reads its caller's answer for the thing from `Gives` and grants the answer's ticks (Chord takes their closure and
-// adds the members they give, decision 172), or denies with a message the person sees. The thing's name is no part of
-// it: a rename would change the admission, and Chord rebuilds an object whose admission changed (its factory again, its
-// holders re-bound with fresh values, calls not committed refused); the object's `name` follows the same sources
-// instead (`thingName`).
+// The one admission of every kind (`admitThing`) and `Gives`, the caller's answers per workspace from the World.
+// A held thing's admission runs no query of its own: it reads its caller's answer from `Gives`, which follows the
+// store's World through the handle the store contributes. The thing's name is no part of it: a rename would change the
+// admission, and Chord rebuilds an object whose admission changed (its factory again, its holders re-bound, calls not
+// committed refused); the object's `name` follows the same sources instead (`thingName`).
 
 import {
 	type Admission,

@@ -1,8 +1,5 @@
-// What a kind's and a workspace kind's server hooks get and answer (target §4, §8): the make step's arguments, given to
-// `making` before the commit that makes the thing (or workspace) and to `made` after it; a workspace kind's `making`
-// may answer the things it is made with (fixed or starter things), private creation and its requirements. Types only,
-// shared by the kind declarations and the server side (`thing-server.ts`), so a contract file never imports server
-// code.
+// What a kind's and a workspace kind's server hooks get and answer (target §4, §8).
+// Types only, shared by the kind declarations and the server side, so a contract file never imports server code.
 
 import type { Ctx, P4Principal, ThingId, ThingOrWorkspaceId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { OpensWith, Source } from "./contract.ts";

@@ -1,10 +1,6 @@
-// The rules of access, without any state (target §8, §11; ERNDL-1503): what things a workspace has available (living
-// there, or coming down from above unless hidden there: its switch, else its default; one of an `override` kind
-// hidden there hides that kind from above, things-decisions 235), and what a caller's role on one
-// of them gives (the kind's rung table: `rung-table.ts`). Who has which role is `role-at.ts`'s (who wins over the walk)
-// and `thing-rung.ts`'s (a thing from above); the World (`world.ts`) and a write's check (`access-rules.ts`) compute
-// with these and nothing else. Whom something is available to is a role, never a list of parties: what a workspace
-// has available is the same for everyone.
+// The rules of access without state (target §8, §11): what a workspace has available and what a role on a thing gives.
+// The World and a write's check compute with these and nothing else. Whom something is available to is a role, never a
+// list of parties: what a workspace has available is the same for everyone.
 
 import type { ItemKey, KindName, Static, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Answer as AnswerSchema } from "./contract.server.ts";

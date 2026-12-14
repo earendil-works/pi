@@ -1,8 +1,7 @@
-// The kinds as the things store reads them (one generation of the `ThingKinds` registry, with the interfaces' owners
-// installed with it): the rules' lookup (`KindsLookup`), each kind's rung table a keyed read (computed once with the
-// kind), never a scan per question. A kind no plugin registers now is read from its recorded ticks (`kind-forms.ts`),
-// if this store ever registered it: its things are answered as before it went, at version 0; one never registered
-// here has an empty table (its things answer nobody).
+// The kinds as the things store reads them (`KindsLookup`, one generation of the `ThingKinds` registry).
+// Each kind's rung table is a keyed read computed once with the kind, never a scan per question. A kind no plugin
+// registers now is read from its recorded ticks (`kind-forms.ts`) at version 0; one never registered here has an empty
+// table (its things answer nobody).
 
 import type { KindName, TableItem } from "@earendil-works/p4/v1";
 import { WORKSPACE_KIND } from "./contract.ts";

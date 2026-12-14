@@ -1,9 +1,6 @@
-// What a plugin that stores thing ids contributes to a move's report (target §8, "Moving a workspace"; §19): its stored
-// choices naming given things (a session's location naming a machine, its model naming a login, a Defaults naming
-// either) counted in the live sessions of a subtree and the things linked there, one snapshot of which (`subtreeOf`)
-// every contribution gets. Each reads the cheaper of two through its own indexes: its rows by the thing (kept where
-// `under.workspaces` or `under.things` holds them) when those are fewer than the subtree's workspaces, else what
-// `under` holds by key. The things layer only asks; the stored choices stay their plugins'.
+// What a plugin that stores thing ids contributes to a move's report (target §8, "Moving a workspace").
+// Each reads the cheaper of two through its own indexes: its rows by the thing when those are fewer than the subtree's
+// workspaces, else what `under` holds by key. The things layer only asks; the stored choices stay their plugins'.
 
 import {
 	type Ctx,

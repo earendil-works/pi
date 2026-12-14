@@ -1,10 +1,8 @@
-// A row's facts as the store writes them (target §14, "Row facts, summaries and marks"): `setFacts`, a kind's plugin
-// publishing when a thing or workspace of its kind was last active, what it asks of its viewers and its summary,
-// checked against the kind's summary in use (`summaries.ts`; the types serve the author, the check the boundary) and
-// written at its version. The write's step check asks, at its turn, that this declaration is still the one in use and
-// its form recorded (a registration between the call and the commit refuses it). Facts are a projection a kind
-// publishes after its own commit, never in it (two objects, two transactions): idempotent, so a kind publishes again
-// the facts of the rows it reconciles at its start, and a crash between the two leaves the old facts only until then.
+// A row's facts as the store writes them (`setFacts`, target §14, "Row facts, summaries and marks").
+// The summary is checked against the kind's summary in use: the types serve the author, the check the boundary. A
+// registration between the call and the commit refuses the write. Facts are published after the kind's own commit,
+// never in it (two objects, two transactions): idempotent, so a kind publishes again the facts of the rows it
+// reconciles at its start, and a crash between the two leaves the old facts only until then.
 
 import {
 	ChordError,

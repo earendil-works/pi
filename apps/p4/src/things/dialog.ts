@@ -1,6 +1,5 @@
-// A component that is a dialog (the add dialog, Invite, a confirm, a row's sheet): its sheet opens when it
-// mounts and its owner's `onClose` runs once when the sheet ends (Back, Escape, its close button through `close()`, its
-// opening cancelled by Back before it showed, or ignored while another sheet was opening), so
+// A component that is a dialog: its sheet opens when it mounts and its owner's `onClose` runs once when the sheet ends,
+// however it ends (also an opening cancelled by Back or ignored while another sheet was opening), so
 // `{adding && <AddThing ... onClose={() => setAdding(false)} />}` is Back-correct as written.
 
 import { type Sheet, useSheet } from "@earendil-works/p4/v1/web";

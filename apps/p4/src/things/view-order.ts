@@ -1,11 +1,5 @@
-// Which view opens for a target when no app draws it (target §21, "Which view opens"): the order, first match wins, as
-// a pure function of what the hooks gathered (`use-view-order.ts`), so each rule is one test. A workspace: the asked
-// view, Opens with, its kind's own views, the all-workspace views offered on its kind (`workspaceView`'s `kinds`), the
-// all-workspace views offered on every kind, Settings. Inside a host that resolves by the order (`HostedView`,
-// which never applies an app) the same, a view registered `nests: false` skipped at every step. A thing: the asked
-// view, Opens with, its kind's first view, Settings. A person or a group: the asked view,
-// its first view (no Settings face). The asked view counts only where it is offered to this reader: an id not
-// installed, not offered here or, inside a host, one that never nests is resolved by the order. Data only.
+// Which view opens for a target when no app draws it (target §21, "Which view opens"): the order, first match wins.
+// A pure function of what the hooks gathered (`use-view-order.ts`), so each rule is one test.
 
 import type { KindName, OpensWith, ViewId } from "@earendil-works/p4/v1";
 import type { HostedThingProps } from "./thing-page.ts";

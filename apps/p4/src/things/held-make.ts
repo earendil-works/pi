@@ -1,6 +1,5 @@
-// A make through a held `Workspace` (target §8): the wire method `makeThing`, which checks the kind against the
-// caller's `makes` at the commit and the input on the server. The page's `makeIn` (`useMakeIn`) holds the workspace as
-// the person for the call; the agents' make tools go through `agent-make.ts`.
+// A make through a held `Workspace` (the wire method `makeThing`, target §8).
+// It checks the kind against the caller's `makes` at the commit, and the input on the server.
 
 import { type Context, forbidden, type Reference, type ThingId } from "@earendil-works/p4/v1";
 import type { AnyKind } from "./kind.ts";

@@ -1,12 +1,8 @@
-// The things store's own tables (data model F: on disk only what people set): things, the workspace tree (each
-// workspace's own line: no workspace is a thing), each thing's place, the records plugins bind to things, role rows
-// (target §11), switches and the install's default home view, with the indexes their named queries and writes search;
-// the people tables are `people.ts`'s. Version 1; the roles build changed them in place and starts from fresh data
-// (target §23). What a write tells besides the rows it changed (`Changes`).
+// The things store's own tables (data model F: on disk only what people set), with the indexes their queries search.
+// Version 1: the roles build changed them in place and starts from fresh data (target §23).
 //
-// The archive (target §8, "Archived workspaces"; `archive.ts`): every table of a workspace's content has `archivedAt`,
-// 0 while live, else the value of the archive that took the row (one value per archive, `ArchiveClock`); the store's
-// caches keep only live rows (`caches.ts`: a cache's `where`), each table's index `live` is what such a cache loads by.
+// Every table of a workspace's content has `archivedAt`: 0 while live, else the value of the archive that took the row
+// (one per archive, `ArchiveClock`). The store's caches keep only live rows, loaded by each table's index `live`.
 
 import {
 	arr,

@@ -1,11 +1,8 @@
-// A caller-checked write's check (target §8, §10, §11, §14): decided in the write's commit step
-// (`tx.check`), at its turn, by the access rules (`access-rules.ts`) over the caches through the step: the caller's
-// permission first (none for server code), then the write's structure (a missing or wrong target, ...), so a caller
-// the permission refuses learns nothing of the targets. Such a write's body only stages; it may read what it stages
-// (the caches, as of its turn) but refuses nothing. A write only server code or the store makes has no check: it
-// refuses in its body, which holds the store's line from its start through its commit step, so its refusal is decided
-// at its turn too. Here: the check's shape, the access rules a check reads through, and the permissions the store's
-// writes ask.
+// A caller-checked write's check: its shape, the access rules it reads through, and the permissions the writes ask.
+// Decided in the write's commit step (`tx.check`), at its turn: the caller's permission first, then the write's
+// structure, so a caller the permission refuses learns nothing of the targets. Such a write's body only stages and
+// refuses nothing. A write only server code or the store makes has no check: it refuses in its body, which holds the
+// store's line from its start through its commit step, so its refusal is decided at its turn too.
 
 import {
 	type CheckRead,

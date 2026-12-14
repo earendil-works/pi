@@ -1,10 +1,7 @@
-// Where one target sits for a caller (`Locate`, target §14), computed on the server from the World's access rules over
-// its caches, by key: O(depth), O(groups × depth) for a person found through a group, nothing listed; a group with no
-// people row at its home is located there as itself (`groupAtHome`). `locate.ts` holds the contract and its answer's
-// shape; it is shared through `/v1` with the page, so the computation lives here, beside the lists' rows it reuses
-// (`list-rows.ts`: the things list's row of a thing, Share's row of a party, the rule that hides a thing from all but a
-// Hide holder). And where one thing lives for a caller let in on it there (`ThingPlace`, `thing-place.ts`): its place
-// by key, then their role on it there, O(depth).
+// Where one target sits for a caller (`Locate`, target §14) and where one thing lives for them (`ThingPlace`).
+// Computed on the server from the World's caches by key: O(depth), O(groups × depth) for a person found through a
+// group, nothing listed. The contract (`locate.ts`) is shared through `/v1` with the page, so the computation lives
+// here, beside the lists' rows it reuses.
 
 import type { GroupId, PersonId, Static, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Who } from "./access-rules.ts";

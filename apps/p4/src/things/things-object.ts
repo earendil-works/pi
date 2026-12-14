@@ -1,12 +1,5 @@
-// The things layer's promised server objects (target §2, §4, §10, §21): `Things`, through which server code of any
-// plugin makes a thing or a workspace (`makeThing`, `makeWorkspace`, typed by the kind), deletes, renames and names a
-// thing wherever it lives, finds the machine's owner, asks a caller's answer now and
-// whether workspaces are archived, puts the Pi in a restore and ends it (`beginRestore`, `endRestore`: no change taken
-// meanwhile, `restores.ts`), offers its app as the install's default (`offerDefaultApp`), `thingIdFor` (the id
-// of a thing kept with a key, `keyed-make.ts`), and `People`, persons'
-// names (a facade over the store's named query, ERNDL-1290) and the people writes of a sign-in; and `HasWorkspaceOfKind`,
-// `hasWorkspaceOfKind` live (one object per kind, read again at the World's pulses, `pulse-reads.ts`). All trusted,
-// server code only: the store they forward to checks no caller.
+// The things layer's promised server objects (target §2, §4, §10, §21): `Things`, `People`, `HasWorkspaceOfKind`.
+// All trusted, server code only: the store they forward to checks no caller.
 
 import type {
 	Context,

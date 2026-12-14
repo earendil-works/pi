@@ -1,11 +1,7 @@
-// A value read from the store again at each pulse of the World's (`MovePreview`'s report, `move-preview.ts`;
-// `HasWorkspaceOfKind`, `things-object.ts`): what the World can't keep itself (a read under a transaction, plugins'
-// contributions, archived lines), kept live by a pulse the World raises at each change that can touch it (`pulses.ts`,
-// `Pulses`). The value is read when it is attached and again after each pulse, one read out at a time. A read a
-// pulse came during answers a moment already past (a report's losses read before the change, its plugins' choices
-// after it), so its answer, a value or a failure, is dropped and the value read again: only a read no pulse overtook is
-// told, so a value is never a mix of two moments. A value the same as the last one told (`sameValue`) is not told
-// again; after a failure the next value always is. Few are held at once (an open move dialog, a new Pi's onboarding).
+// A value read from the store again at each pulse of the World's: what the World can't keep itself.
+// One read out at a time. A read a pulse came during answers a moment already past, so its answer is dropped and the
+// value read again: a value is never a mix of two moments. Few are held at once (an open move dialog, a new Pi's
+// onboarding).
 
 import type { Context, FollowAttachment, FollowObserver, JsonValue } from "@earendil-works/p4/v1";
 import { sameValue } from "./world-rows.ts";

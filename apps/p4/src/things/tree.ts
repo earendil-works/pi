@@ -1,9 +1,6 @@
-// The tree as the store writes it, inside its transactions (data model F): things and their places (every thing lives in
-// one workspace, target §8), workspaces and their lines (a workspace's own row: its kind, name and maker beside its
-// place, its Private flag), switches, the makers' and own agents' role rows a make writes (`role-rows.ts`), a removal's
-// first commit (`cut`) and a workspace's clear. What a write changed the caches' feed tells the World (no write says it
-// by hand); a write says what it removed (`Changes.retired`: their `deleted` hooks run after the commit). None checks a
-// caller: server code.
+// The tree as the store writes it, inside its transactions (data model F): things, workspaces and their places.
+// What a write changed, the caches' feed tells the World (no write says it by hand); a write says what it removed
+// (`Changes.retired`) so their `deleted` hooks run after the commit. None checks a caller: server code.
 
 import {
 	and,

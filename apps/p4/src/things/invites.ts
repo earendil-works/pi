@@ -1,16 +1,12 @@
-// Invite links (target §10; decisions 46, 110, 220): whoever holds Share (Admin) in a workspace makes one
-// (`Workspace.invite`) to the workspace or to one thing there, giving a rung, for a number of uses or unlimited, with an
-// optional note of the inviter's ("for Leo"). A newcomer names themself: a redemption without a name only asks for one
-// (checked, nothing written), the note offered as the name. A link is valid for a given time (7 days by default), used
-// up by its uses, revoked at once from Share (`revoke`, optionally taking back the rows it wrote), and may make its
-// redeemer join a group too. It is `<invite>.<secret>`, the secret kept only as its hash. Making and redeeming both
-// check, at the write's turn, that the inviter holds Share there (at redemption: still; Admin on the thing for a link
-// to one), passes the group's manager check, and that a group a workspace manages is used only at or below it. A
-// redemption writes nothing unless it can do all the link says (a link whose group is gone is refused), and a refused
-// one names its reason (`RefusalReason`) to whoever holds the link's secret. A redemption writes a role row whose source
-// is the link (what `revoke` with `removePeople` takes back), set by the link's maker (Share's "Why?"); a row the
-// redeemer has there already is kept when it is higher. Memberships it writes are its maker's acts (`actsAs`). A
-// one-use link redeemed by a new person is marked with them until the sign-in plugin spends it, so a failed sign-in
+// Invite links (target §10): made from Share (Admin) to a workspace or one thing there, redeemed by newcomers.
+// A link is `<invite>.<secret>`, the secret kept only as its hash. Making and redeeming both check, at the write's
+// turn, that the inviter (still) holds Share there (Admin on the thing for a link to one) and passes the group's
+// manager check, and that a group a workspace manages is used only at or below it. A redemption writes all the link
+// says or nothing (a link whose group is gone is refused), and a refused one names its reason to whoever holds the
+// link's secret. Its role row has the link as source (what `revoke` takes back); a higher row the redeemer has there is
+// kept. Memberships it writes are its maker's acts (`actsAs`).
+//
+// A one-use link redeemed by a new person is marked with them until the sign-in plugin spends it, so a failed sign-in
 // spends nothing, and only the completion that spends it keeps its sign-in.
 
 import {

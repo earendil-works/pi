@@ -1,7 +1,5 @@
-// How the page names things (decision 65: never by an id): a kind by its title (a thing kind's or a workspace kind's
-// page entry), a thing by its name and a workspace by its name, the root by its own word (`useNames`: its stored name,
-// "Root", is for agents and logs), and a kind's icon (`useKindIcon`, its page entry's). A session's agent is named by
-// the session's name through `useTargetNames` (`lists-page.ts`), under the hidden-names rule its admission reads.
+// How the page names kinds, things and workspaces: never by an id.
+// The root is named by its own word: its stored name, "Root", is for agents and logs.
 
 import { type KindName, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { DescriptionIcon, useMessages, useRegistry } from "@earendil-works/p4/v1/web";

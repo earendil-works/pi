@@ -1,7 +1,7 @@
-// The records plugins bind to things (`ThingRecords`, the secrets plugin's encrypted values' tokens): reserved on the
-// things store's transaction line before their owner writes what they stand for, committed with their thing still
-// eligible (a live ordinary thing, or one whose make is pending), recovered at their owner's start, and cleared by
-// their owner when the thing is retired (`ThingCleanups`).
+// The records plugins bind to things (`ThingRecords`, e.g. the secrets plugin's encrypted values' tokens).
+// Reserved on the things store's transaction line before their owner writes what they stand for, committed only while
+// their thing is still eligible (a live ordinary thing, or its make pending), recovered at their owner's start, and
+// cleared by their owner when the thing is retired.
 
 import {
 	and,

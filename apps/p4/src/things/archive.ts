@@ -1,24 +1,18 @@
-// The archive (target §8, "Archived workspaces"): archiving a workspace is one commit that sets one `archivedAt`, a
-// value no other archive has (`ArchiveClock`), on every live row of its subtree: the lines, the things living there and
-// their places, the role rows at its workspaces and on its things, the switches there; the role rows naming its
-// sessions' agents elsewhere; the marks on all of these. The store's caches keep only live rows (`caches.ts`), so the commit takes them out of the World:
-// the subtree is no workspace of anyone's until it is restored (nothing holds it, nothing lists it but the archive lists
-// at and above its parent, read on disk). A restore is one commit too, through the nearest live workspace above: exactly what that
-// archive took (a row archived before by another archive keeps its own value), and each archived workspace between
-// with every row at it (its line, things, role rows, switches, marks; not its other children), since a live row's
-// ancestors are live. A role row sits at a workspace or on a thing (which lives in one workspace, archived with it). A
-// row's stamp is the archive that holds it out, the value of a place it names that is archived (a row about a session's
-// agent sits at a place too: an archive of either takes it while it is live, and an archived one keeps the stamp it
-// has), and a restore is one
+// The archive (target §8, "Archived workspaces"): archiving and restoring a workspace's subtree, each one commit.
+// An archive sets one `archivedAt`, a value no other archive has (`ArchiveClock`), on every live row of the subtree;
+// the store's caches keep only live rows, so the commit takes them out of the World. A restore, through the nearest
+// live workspace above, brings back exactly what that archive took (a row archived before by another archive keeps its
+// own value), and each archived workspace between with every row at it, since a live row's ancestors are live.
+//
+// A row's stamp is the archive that holds it out: the value of a place it names that is archived (a row about a
+// session's agent sits at a place too: an archive of either takes it while it is live). A restore is one
 // computation over that rule: a row of an archive it involves comes back iff every workspace it names is live after it,
 // else it takes the stamp of one it names that stays archived. A restore tells the archive lists it changes after its
 // commit (`Changes.archivedUnder`): the caches tell nothing of archived rows (an archive's lines leaving them do).
 //
 // Every read is in the write's own transaction, before its writes: the transaction holds the store's line from its
-// start through its commit, so the caches (what an archive takes is live: their rows) and its SQL (what a restore
-// brings back is archived: on disk) are as of its turn, and what it finds is what its commit changes. The decision is
-// its check's, at the commit step (`tx.check`: Move at the parent, then the structure over the caches through the step
-// and what the reads found).
+// start through its commit, so the caches and its SQL are as of its turn, and what it finds is what its commit changes.
+// The decision is its check's, at the commit step (`tx.check`).
 
 import {
 	and,

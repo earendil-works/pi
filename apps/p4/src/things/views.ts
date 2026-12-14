@@ -1,15 +1,8 @@
-// The views of workspaces, persons and groups (target §8, §19, §21): all-workspace views (`workspaceView`, on every
-// workspace of every workspace kind, kinds installed later too, or with `kinds` on those workspace kinds only: a view
-// on other plugins' workspace kinds), and the views of persons and groups (`personView`, `groupView`). A workspace
-// kind's own views come with its `workspacePage` (`thing-page.ts`), a thing kind's with its `thingPage`; apps, which
-// draw the whole main area for a path, with `appView` (`apps.ts`).
-// Every view gets what its host holds, and its host draws loading, unavailable and failed (`drawn`), so a view renders
-// only once that is ready: a workspace's view the workspace held with the members its registration's `read` names
-// (`held`, as a thing's view gets its thing), a person's or a group's view where `Locate` placed them (`located`: a
-// person or a group as the reader sees them at the place, never their own object, which most readers may not hold).
-// Every view gets its piece of the address through its host as a `ViewRoute` over the `RouteShape` it registered (none:
-// no segments of its own). An entry is kept with its route erased (`HostedEntry`): the host parses the piece with the
-// entry's own shape and hands the view that shape's value. Tokens and data, in the base's page code (`/v1/web`).
+// The views of workspaces, persons and groups (target §8, §19, §21): `workspaceView`, `personView`, `groupView`.
+// Its host draws loading, unavailable and failed, so a view renders only once what it gets is ready. A person's or a
+// group's view gets them as the reader sees them where `Locate` placed them, never their own object, which most readers
+// may not hold. An entry is kept with its route erased (`HostedEntry`): the host parses the piece with the entry's own
+// shape and hands the view that shape's value.
 
 import type {
 	FacetHost,

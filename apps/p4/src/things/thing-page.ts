@@ -1,15 +1,7 @@
-// A kind's page side (target §5): `thingPage` tells the page how to name, show and make things of a kind,
-// `workspacePage` workspaces of a workspace kind (target §8), `pluginTitle` how to head a plugin's kinds in the add
-// dialog, and `useThing`/`useWorkspace` hold one thing or workspace by id. What a Settings face shows around a kind's
-// own parts (Share, the Manage rows) is the kind's `face` (`ThingFace`, `WorkspaceFace`), an interface's owner's for
-// the kinds implementing it (`interfaceHeading`), else derived from the kind (`thingFaceOf`, `workspaceFaceOf`); a kind
-// its page registration says is configuration (`configuration: true`, `isConfiguration`) is shared through its place,
-// and a workspace kind's "+ New" may fold it. A kind's views and its Settings parts get the thing as the person reads
-// it (`ThingViewProps.held`, a `Held` snapshot with the members the registration names in `read`): `thingPage` holds it
-// and draws loading, unavailable and failed itself, so a view renders only once its hold is ready; its hosts key it by
-// its target (another thing is another mount: `HostedShown`, `ThingPart`). Every call of a facet's setup goes into the
-// facet's one contribution to `pi.things.pages` (the collector, target §19); the first by plugin name wins a kind, a
-// second is reported. Tokens, data and hooks, in the base's page code (`/v1/web`).
+// A kind's page side (target §5): `thingPage`, `workspacePage`, `pluginTitle`, and `useThing`/`useWorkspace`.
+// `thingPage` holds the thing and draws loading, unavailable and failed itself, so a view renders only once its hold
+// is ready; its hosts key it by its target, so another thing is another mount. All of a facet's calls go into one
+// contribution to `pi.things.pages`: the first by plugin name wins a kind, a second is reported.
 
 import type {
 	Contract,

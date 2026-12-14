@@ -1,13 +1,9 @@
-// What a make form starts from when it overrides a thing (`MakeProps.overrides`, target §5 and §18: Override here, or
-// "+ New" where one applies from above): the thing held with `useThing` where it lives as seen from the make's
-// workspace, reading the members the form starts from (its first answer carries them), and the first value picked from
-// them kept as the form's start, also once the person can't read it any more (the place went quiet while the sheet is
-// open), so Make stores what the form shows. Where it can't be read from the start (denied, gone, or a member the
-// reader's grant doesn't give: the hold is unavailable) the form starts from the kind's own first values, as a form
-// with nothing to override does: never a form that stays blank. A transient failure still loads. Every kind a make form
-// overrides gives Read at its lowest rung (Viewer), so a reader let in on the thing reads it. Shared by every make form
-// that overrides (coding tools, session defaults, AGENTS.md files). The start is a defined value (`null` may be one):
-// `undefined` means none yet.
+// What a make form starts from when it overrides a thing (`MakeProps.overrides`, target §5, §18).
+// The first value read from the thing is kept as the start, also once the person can't read it any more (the place went
+// quiet while the sheet is open), so Make stores what the form shows. Where it can't be read from the start (denied,
+// gone, or a member the reader's grant doesn't give) the form starts from the kind's own first values: never a form
+// that stays blank. A transient failure still loads. Every kind a make form overrides gives Read at Viewer, so a
+// reader let in on the thing reads it. The start is a defined value (`null` may be one): `undefined` means none yet.
 
 import type { ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Read, ReadData } from "@earendil-works/p4/v1/web";

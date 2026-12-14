@@ -1,14 +1,7 @@
-// The World's pulses (`pulse-reads.ts`): what tells a value read from the store when to read again, because the World
-// can't keep it itself. Each pulse is a count, raised and told at each commit that can change what its value reads; the
-// reader drops a read a pulse overtook. Two kinds, few held at once:
-// - a move's (`MovePreview`, `move-preview.ts`): its report reads presence and names (any change of them), what comes
-//   down at the workspace moved and at the destination (a workspace at or above either whose access changed), the
-//   things and workspaces below the workspace moved (a place row at or below it, before or after), the group uses below
-//   it (an invite at or below it), whether archived places lie below it and their uses (an archived line removed there,
-//   or archived lines a removal's sweep cleared, at its end: no cache tells either), and the kinds (any change of them);
-// - a workspace kind's (`HasWorkspaceOfKind`, `things-object.ts`): whether a workspace of the kind stands changes with a
-//   line of the kind made, archived or restored (made in or gone from the line cache), with any line gone (a removal's
-//   cut: the lines below it count as removed whatever their kind), and with an archived line removed.
+// The World's pulses: what tells a value read from the store (`pulse-reads.ts`) when to read again.
+// Each is a count raised at each commit that can change what its value reads; few are held at once. Archived lines a
+// removal's sweep cleared are told at the sweep's end: no cache tells it. A removal's cut counts every line below it
+// as gone, whatever its kind.
 
 import {
 	type CachedChange,
