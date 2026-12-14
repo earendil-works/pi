@@ -1,13 +1,13 @@
-// German catalog for pi.pages.
+// German catalog for pi.html-pages.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "@earendil-works/p4/v1/pages";
+import type { messages } from "@earendil-works/p4/v1/html-pages";
 
 export const catalog = {
-	namespace: "pi.pages",
+	namespace: "pi.html-pages",
 	locale: "de",
 	messages: {
-		plugin: "Seiten",
+		plugin: "HTML-Seiten",
 		kindTitle: "Seite",
 		view: "Seite",
 		tickRead: "Lesen",

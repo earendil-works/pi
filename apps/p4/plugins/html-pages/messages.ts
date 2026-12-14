@@ -1,12 +1,12 @@
-// The pages plugin's texts people see: its ticks' labels, the add dialog's heading, the page view's and the tool
+// The HTML pages plugin's texts people see: its ticks' labels, the add dialog's heading, the page view's and the tool
 // cards' texts, and the refusals a person can cause. Imported by the kind, the store and every facet that renders.
 
-import { pagesPlugin } from "./plugin.ts";
+import { htmlPagesPlugin } from "./plugin.ts";
 
-/** The pages plugin's texts, by key. */
-export const messages = pagesPlugin.messages({
+/** The HTML pages plugin's texts, by key. */
+export const messages = htmlPagesPlugin.messages({
 	en: {
-		plugin: "Pages",
+		plugin: "HTML pages",
 		kindTitle: "Page",
 		view: "Page",
 		tickRead: "Read",

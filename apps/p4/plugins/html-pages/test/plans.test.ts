@@ -1,4 +1,4 @@
-// The plans of the pages store's named queries (testing.md rule 6), as SQLite runs them: `versions.ofPage` (its first
+// The plans of the HTML pages store's named queries (testing.md rule 6), as SQLite runs them: `versions.ofPage` (its first
 // page and the page after a bookmark) and `errors.ofPage` read the key; neither sorts in a temporary B-tree.
 
 import assert from "node:assert/strict";
@@ -17,11 +17,11 @@ import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { ids, thingsStore } from "@earendil-works/p4/v1/testing";
 import { assertPlans, first, pages, recorded } from "../../../test/things/plans.ts";
 import { RUNTIME, THINGS } from "../../../test/things/world.ts";
-import { PagesKind } from "../contract.ts";
+import { HtmlPagesKind } from "../contract.ts";
 import pagesServer from "../server.ts";
-import { PagesStore } from "../store.ts";
+import { HtmlPagesStore } from "../store.ts";
 
-describe("the plans of the pages store's queries", () => {
+describe("the plans of the HTML pages store's queries", () => {
 	it("read the key, and never sort", async () => {
 		const recording = recorded(/pages\.store:/);
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
@@ -32,16 +32,16 @@ describe("the plans of the pages store's queries", () => {
 			onError: (e) => assert.fail(e.kind),
 		});
 		try {
-			await host.load([THINGS, RUNTIME, { name: "pi.pages", facet: pagesServer }], context);
+			await host.load([THINGS, RUNTIME, { name: "pi.html-pages", facet: pagesServer }], context);
 			const { pi } = await thingsStore(host, context);
 			const by: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 			const { thing: page } = await makeThing(
 				await host.get(Things, {}, context),
-				PagesKind,
+				HtmlPagesKind,
 				{ name: "p", workspace: pi, input: { html: "<p>a</p>" }, by },
 				context,
 			);
-			const pagesStore = await host.get(PagesStore, {}, context);
+			const pagesStore = await host.get(HtmlPagesStore, {}, context);
 			await pagesStore.write({ page, html: "<p>b</p>" }, context);
 			await pagesStore.report({ page, version: 2, errors: ["e"] }, context);
 			await assertPlans(recording, [

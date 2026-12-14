@@ -1,4 +1,4 @@
-// The pages store on the server (`PagesStore`): every page's versions, each written once and never changed, and what
+// The HTML pages store on the server (`HtmlPagesStore`): every page's versions, each written once and never changed, and what
 // its newest version reported going wrong, keyed by the page's thing id (the thing itself, its name and where it lives
 // are the things layer's), their named queries, and every write. A page's versions and errors live as long as its
 // thing: the kind's `deleted` clears them. Server code of this plugin only: it checks no caller (the things layer
@@ -37,10 +37,10 @@ import {
 	PageVersionRow,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { pagesPlugin } from "./plugin.ts";
+import { htmlPagesPlugin } from "./plugin.ts";
 
 /** Every page's versions and errors, keyed by the page's thing id; its named queries and every write. */
-export const PagesStore = pagesPlugin.local("store", {
+export const HtmlPagesStore = htmlPagesPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
@@ -54,7 +54,7 @@ export const PagesStore = pagesPlugin.local("store", {
 		edit: method(obj({ page: PageId, edits: PageEdits }), PageVersion),
 		/** Version `version` of page `page` (its newest when left out). Refused for a version it doesn't have. */
 		read: method(obj({ page: PageId, version: opt(PageVersion) }), PageRead),
-		/** Keeps what version `version` of page `page` hit, while it is the newest (`PagesKind.report`). */
+		/** Keeps what version `version` of page `page` hit, while it is the newest (`HtmlPagesKind.report`). */
 		report: method(obj({ page: PageId, version: PageVersion, errors: PageErrorTexts })),
 		/** Removes a page's versions and errors. Safe to repeat. */
 		clear: method(obj({ page: PageId })),
@@ -62,22 +62,22 @@ export const PagesStore = pagesPlugin.local("store", {
 });
 
 /** One row per version, never changed once written. The key orders a page's versions. */
-const Versions = pagesPlugin.table("versions", {
+const Versions = htmlPagesPlugin.table("versions", {
 	version: 1,
 	columns: { page: PageId, version: int(), html: str(), writtenAt: EpochMs },
 	key: ["page", "version"],
 });
 
 /** One row per page whose newest version reported something; a new version removes it. */
-const Errors = pagesPlugin.table("errors", {
+const Errors = htmlPagesPlugin.table("errors", {
 	version: 1,
 	columns: { page: PageId, version: int(), errors: json(arr(PageError), { version: 1 }) },
 	key: ["page"],
 });
 
-/** Serves `PagesStore` on `host`. */
+/** Serves `HtmlPagesStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {
-	host.serve(PagesStore, (_params, self) => {
+	host.serve(HtmlPagesStore, (_params, self) => {
 		const versions = self.table(Versions);
 		const errors = self.table(Errors);
 		/** Page `page`'s newest version as stored, read in `tx` (the key's last row). */

@@ -1,4 +1,4 @@
-// The page kind (`pi.pages.page`): an HTML page the agent or a person writes (a chart, a report, a prototype, a tool for
+// The page kind (`pi.html-pages.page`): an HTML page the agent or a person writes (a chart, a report, a prototype, a tool for
 // one person), every version kept. A page lives in one workspace (its home); people and agents with Editor there may
 // make one (its maker is Admin of it). Read (at Viewer) sees its newest version and what it reported going wrong,
 // reads any version and reports what an open page hit (`report`); Write (at Participant) includes Read and writes the
@@ -21,7 +21,7 @@ import {
 	viewer,
 } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
-import { pagesPlugin } from "./plugin.ts";
+import { htmlPagesPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
@@ -92,7 +92,7 @@ export type PageErrors = Static<typeof PageErrors>;
  * A page: Read sees its newest version and its errors, reads any version and reports
  * what an open page hit; Write includes Read and writes the next version.
  */
-export const PagesKind = pagesPlugin.thing("page", {
+export const HtmlPagesKind = htmlPagesPlugin.thing("page", {
 	version: 1,
 	make: { atLeast: editor },
 	state: {
@@ -132,6 +132,6 @@ export const PagesKind = pagesPlugin.thing("page", {
 	input: obj({ html: PageHtml }),
 });
 
-/** A page's id: a thing of `PagesKind`. */
-export type PageId = IdOf<typeof PagesKind>;
+/** A page's id: a thing of `HtmlPagesKind`. */
+export type PageId = IdOf<typeof HtmlPagesKind>;
 export const PageId = str<PageId>();

@@ -1,4 +1,4 @@
-// The pages plugin on the server (`kindServer`: its server facet beside the things plugin's): the kind (made from
+// The HTML pages plugin on the server (`kindServer`: its server facet beside the things plugin's): the kind (made from
 // Editor by people and agents, a make's first version written before the commit, its input checked; its versions and
 // errors dropped when it goes, also when its `deleted` runs again), who gets what (a Viewer of a page reads and
 // reports and writes nothing; a Participant writes), versions (each write the next number, older ones read whole, the
@@ -14,15 +14,15 @@ import { makeThing, ThingKinds, Things } from "@earendil-works/p4/v1/server";
 import { type KindServer, kindServer, refused, within } from "@earendil-works/p4/v1/testing";
 import { kindHooks } from "../../../test/things/kind-hooks.ts";
 import { eventually } from "../../../test/until.ts";
-import { PAGE_BYTES_MAX, PAGE_ERRORS_MAX, type PageId, PagesKind } from "../contract.ts";
+import { HtmlPagesKind, PAGE_BYTES_MAX, PAGE_ERRORS_MAX, type PageId } from "../contract.ts";
 import pagesServer from "../server.ts";
-import { PagesStore } from "../store.ts";
+import { HtmlPagesStore } from "../store.ts";
 
-/** The pages plugin's root. */
+/** The HTML pages plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
-/** The pages plugin's name. */
-const PAGES = "pi.pages";
+/** The HTML pages plugin's name. */
+const PAGES = "pi.html-pages";
 
 /** What Read grants: the tick and the members it gives. */
 const READ = ["errors", "newest", "read", "readVersion", "report"];
@@ -33,17 +33,17 @@ const WRITE = ["edit", "write", "writeVersion"];
 /** A small page. */
 const HTML = "<!doctype html><html><head><title>t</title></head><body><p>one</p></body></html>";
 
-let n: KindServer<typeof PagesKind>;
+let n: KindServer<typeof HtmlPagesKind>;
 
 beforeEach(async () => {
-	n = await kindServer({ name: PAGES, root: ROOT, server: pagesServer }, PagesKind, context);
+	n = await kindServer({ name: PAGES, root: ROOT, server: pagesServer }, HtmlPagesKind, context);
 });
 
 afterEach(() => n.close());
 
 /** Page `page`'s versions as stored, the newest first: their numbers. */
 async function stored(page: PageId): Promise<number[]> {
-	const store = await n.host.get(PagesStore, {}, context);
+	const store = await n.host.get(HtmlPagesStore, {}, context);
 	return (await store.versions.ofPage.page({ page }, 100, context)).items.map(({ version }) => version);
 }
 
@@ -53,14 +53,17 @@ const pageIn = (name = "Chart") => n.thingIn(n.pi, name, { html: HTML });
 /** Runs `fn` with page `page` held in Pi by a new Editor there. */
 async function asEditor<T>(
 	page: PageId,
-	fn: (ref: Reference<typeof PagesKind.contract>, ctx: Parameters<Parameters<typeof n.holding>[3]>[1]) => Promise<T>,
+	fn: (
+		ref: Reference<typeof HtmlPagesKind.contract>,
+		ctx: Parameters<Parameters<typeof n.holding>[3]>[1],
+	) => Promise<T>,
 ) {
 	return n.holding(await n.person("Ann"), n.pi, page, fn);
 }
 
 describe("the kind", () => {
-	it("is registered by the pages plugin, made from Editor by people and agents", async () => {
-		const entry = (await n.host.registry(ThingKinds, context)).value.get(PagesKind.name);
+	it("is registered by the HTML pages plugin, made from Editor by people and agents", async () => {
+		const entry = (await n.host.registry(ThingKinds, context)).value.get(HtmlPagesKind.name);
 		assert.deepEqual(
 			[entry?.plugin, entry?.value.make],
 			[PAGES, { atLeast: { people: "editor", agents: "editor" }, for: "all" }],
@@ -71,7 +74,7 @@ describe("the kind", () => {
 		const ann = await n.person("Ann");
 		const { thing } = await makeThing(
 			await n.host.get(Things, {}, context),
-			PagesKind,
+			HtmlPagesKind,
 			{ workspace: n.pi, name: "Report", input: { html: HTML }, by: { kind: "person", person: ann.person } },
 			context,
 		);
@@ -88,9 +91,9 @@ describe("the kind", () => {
 			() => stored(page),
 			(versions) => versions.length === 0,
 		);
-		const store = await n.host.get(PagesStore, {}, context);
+		const store = await n.host.get(HtmlPagesStore, {}, context);
 		assert.deepEqual((await store.errors.ofPage.page({ page }, 1, context)).items, []);
-		const { deleted } = await kindHooks(n.host, PagesKind.name, context);
+		const { deleted } = await kindHooks(n.host, HtmlPagesKind.name, context);
 		await n.host.root((ctx) => deleted!(page, ctx), context);
 		assert.deepEqual(await stored(other), [1]);
 	});
