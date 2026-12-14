@@ -11,7 +11,9 @@
 // skipped (a loose file without a description isn't a skill at all). Every skill is listed, also one whose name an
 // earlier one has: the holder settles a name clash after the switches (`offered.ts`). Entries are taken by name, so
 // the same files give the same list. Not done as pi does: ignore files (`.gitignore` and the like) are not read, and a
-// skill reached twice through a link counts twice (the holder leaves the second out as a name taken). Only an absence
+// skill reached twice through a link counts twice (the holder leaves the second out as a name taken); a link to a
+// folder holding the one it is in is not followed. The look tells what a watch must cover beyond the skills folders:
+// the targets of the links it followed, and the folders (a `.git` created or removed moves them). Only an absence
 // means "nothing there": any other failure fails the look (`machine-paths.ts`). Each path is full, as the agent reads
 // the file.
 
@@ -22,12 +24,26 @@ import type { WatchTarget } from "./project-context.ts";
 import { skillFile } from "./skill-file.ts";
 import type { FoundSkills, Skill, SkillSource, Skipped } from "./skills-list.ts";
 
+/**
+ * The skills found at a location, and what a watch must cover for them beyond its skills folders: the folders (`roots`,
+ * which a `.git` created or removed changes) and the targets of the links the look followed (`linked`).
+ */
+export type FoundSkillsAt = FoundSkills & {
+	readonly roots: readonly string[];
+	readonly linked: readonly WatchTarget[];
+};
+
 /** The skills at `at`, in pi's order, and the skill files without a description (see the file's head). */
-export async function foundSkills(at: Where, context: Context): Promise<FoundSkills> {
+export async function foundSkills(at: Where, context: Context): Promise<FoundSkillsAt> {
 	const roots = await rootsOf(at, context);
-	const files = (await Promise.all(roots.map((root) => filesIn(at.env, root.path, root, true, context)))).flatMap(
-		(paths, i) => paths.map((path) => ({ path, source: roots[i]!.source })),
+	const linked: WatchTarget[] = [];
+	const walked = await Promise.all(
+		roots.map(async (root) => {
+			const real = present(await at.env.canonicalPath(root.path, context));
+			return real === undefined ? [] : filesIn(at.env, root.path, pathParts(real), root, true, linked, context);
+		}),
 	);
+	const files = walked.flatMap((paths, i) => paths.map((path) => ({ path, source: roots[i]!.source })));
 	const texts = await Promise.all(files.map(({ path }) => at.env.readTextFile(path, context)));
 	const skills: Skill[] = [];
 	const skipped: Skipped[] = [];
@@ -42,12 +58,33 @@ export async function foundSkills(at: Where, context: Context): Promise<FoundSki
 		}
 		skills.push({ name: name ?? folderName(path), description, path, source, disableModelInvocation });
 	}
-	return { kind: "found", skills, skipped };
+	return { kind: "found", skills, skipped, roots: roots.map(({ path }) => path), linked };
 }
 
-/** What to watch for the skills at `at`: every skills folder, whole, missing ones too (creating one is a change). */
-export async function skillsWatchTargets(at: Where, context: Context): Promise<readonly WatchTarget[]> {
-	return (await rootsOf(at, context)).map(({ path }) => ({ path, recursive: true, exclude: EXCLUDED }));
+/**
+ * What to watch for the skills at `at` (`found`: the last look's there, for what it reached): every skills folder, whole,
+ * missing ones too (creating one is a change); each folder's `.git` from the working folder up (one created or removed
+ * moves the git root, so other folders count); and the targets of the links the look followed, which a folder's watch
+ * doesn't see.
+ */
+export async function skillsWatchTargets(
+	at: Where,
+	found: FoundSkillsAt | undefined,
+	context: Context,
+): Promise<readonly WatchTarget[]> {
+	const roots = found?.roots ?? (await rootsOf(at, context)).map(({ path }) => path);
+	const gits = await Promise.all(
+		(await fromRoot(at.env, at.folder, context)).map(async (folder) => ({
+			path: answered(await at.env.joinPath([folder, ".git"], context)),
+		})),
+	);
+	return [...roots.map((path) => ({ path, recursive: true, exclude: EXCLUDED })), ...gits, ...(found?.linked ?? [])];
+}
+
+/** Whether the watchers started for `covered` cover what `found` reached: the same roots and the same links. */
+export function coversSkills(covered: FoundSkillsAt | undefined, found: FoundSkillsAt): boolean {
+	if (covered === undefined) return found.linked.length === 0;
+	return samePaths(covered.roots, found.roots) && sameTargets(covered.linked, found.linked);
 }
 
 /** What a look never goes into, so a watch leaves it out too. */
@@ -90,29 +127,64 @@ async function upToGitRoot(env: ExecutionEnv, folder: string, context: Context):
 }
 
 /**
- * The skill files in `dir` of skills folder `root` (`top`: `dir` is its top): its `SKILL.md` when it has one, else
- * those of each folder in it and its loose `.md` files that count (see the file's head), in name order.
+ * The skill files in `dir` of skills folder `root` (`top`: `dir` is its top; `real`: `dir`'s real path, by parts): its
+ * `SKILL.md` when it has one, else those of each folder in it and its loose `.md` files that count (see the file's
+ * head), in name order. Each link followed goes into `linked` (a watch target of its own); a link to a folder holding
+ * `dir` is not followed (it would list itself without end), one to anywhere else is.
  */
 async function filesIn(
 	env: ExecutionEnv,
 	dir: string,
+	real: readonly string[],
 	root: Root,
 	top: boolean,
+	linked: WatchTarget[],
 	context: Context,
 ): Promise<readonly string[]> {
 	const entries = await entriesOf(env, dir, context);
 	if (entries === undefined) return [];
 	const skill = entries.findIndex((entry) => entry.name === SKILL_FILE && entry.kind === "file");
-	if (skill !== -1) return [entries[skill]!.path];
+	if (skill !== -1) {
+		const file = entries[skill]!;
+		if (file.real !== undefined) linked.push({ path: file.real });
+		return [file.path];
+	}
 	const loose = root.loose === (top ? "top" : "below");
 	const found = await Promise.all(
 		entries.map(async (entry) => {
 			if (entry.name.startsWith(".") || entry.name === "node_modules") return [];
-			if (entry.kind === "directory") return filesIn(env, entry.path, root, false, context);
-			return loose && entry.kind === "file" && entry.name.endsWith(".md") ? [entry.path] : [];
+			if (entry.kind === "directory") {
+				const into = entry.real === undefined ? [...real, entry.name] : pathParts(entry.real);
+				if (entry.real !== undefined) {
+					if (holds(into, real)) return [];
+					linked.push({ path: entry.real, recursive: true, exclude: EXCLUDED });
+				}
+				return filesIn(env, entry.path, into, root, false, linked, context);
+			}
+			if (!(loose && entry.kind === "file" && entry.name.endsWith(".md"))) return [];
+			if (entry.real !== undefined) linked.push({ path: entry.real });
+			return [entry.path];
 		}),
 	);
 	return found.flat();
+}
+
+/** Whether the folder of parts `outer` holds (or is) the folder of parts `inner`. */
+function holds(outer: readonly string[], inner: readonly string[]): boolean {
+	return outer.length <= inner.length && outer.every((part, i) => part === inner[i]);
+}
+
+/** Whether two lists of paths are the same, path by path. */
+function samePaths(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((path, i) => path === b[i]);
+}
+
+/** Whether two lists of link targets are the same, target by target. */
+function sameTargets(a: readonly WatchTarget[], b: readonly WatchTarget[]): boolean {
+	return (
+		a.length === b.length &&
+		a.every((target, i) => target.path === b[i]!.path && target.recursive === b[i]!.recursive)
+	);
 }
 
 /** A folder's skill file. */

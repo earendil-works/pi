@@ -48,7 +48,7 @@ import {
 	useHostedRoute,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import type { MentionChip } from "@earendil-works/p4/v1/web/mentions";
+import type { Found, MentionChip } from "@earendil-works/p4/v1/web/mentions";
 import { type ComponentType, createElement, type ReactNode, type Ref, type RefObject, useContext } from "react";
 import { transcriptPlugin } from "./plugin.ts";
 import { transcriptWeb } from "./web-plugin.ts";
@@ -722,12 +722,13 @@ export type TextSourceProps = {
 	readonly query: string;
 	readonly where: MentionWhere;
 	readonly scope: MentionScope;
-	/** Called per query; a later report for the same query replaces the earlier. Keeps its identity. */
-	readonly report: (found: {
-		readonly query: string;
-		readonly items: readonly TextItem[];
-		readonly done: boolean;
-	}) => void;
+	/**
+	 * Called per query; a later report for the same query replaces the earlier. Keeps its identity. `Found`'s report
+	 * (its `error`: why the search failed, said instead of "Nothing found"), with plain items.
+	 */
+	readonly report: (
+		found: Pick<Found<JsonValue>, "query" | "done" | "error"> & { readonly items: readonly TextItem[] },
+	) => void;
 };
 
 /** A plain completion: what the list shows of it, its rank (`rankLabel`'s scale), and the text a pick inserts. */

@@ -47,6 +47,8 @@ export const catalog = {
 		skillsSession: "Der Agent dieser Sitzung bekommt:",
 		skillsNew: "Neue Sitzungen hier bekommen:",
 		skillsSkipped: "Ausgelassen:",
+		skillMentionOnly: "Nur wenn mit @ erwähnt.",
+		skillNameUnusable: "Sein Name ist zu lang, um ihn mit @ zu erwähnen.",
 		noDescription: "Keine Beschreibung.",
 		nameTaken: (by: string) => `Der Name ist schon vergeben an ${by}.`,
 		skillMention: "Skill",
@@ -65,6 +67,7 @@ export const catalog = {
 		templatesSession: "Diese Sitzung bietet an:",
 		templatesNew: "Neue Sitzungen hier bieten an:",
 		templatesSkipped: "Ausgelassen:",
+		templateNameUnusable: "Sein Name lässt sich nicht nach / tippen (er enthält ein Leerzeichen oder ist leer).",
 		argumentHint: (hint: string) => `Argumente: ${hint}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

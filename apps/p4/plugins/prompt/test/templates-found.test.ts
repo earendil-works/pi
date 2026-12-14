@@ -119,7 +119,7 @@ describe("what a prompt template says", () => {
 
 describe("a machine that can't answer", () => {
 	it("finds nothing where no templates folder is, without failing", async () => {
-		assert.deepEqual(await foundTemplates(where(), context), { kind: "found", templates: [] });
+		assert.deepEqual(await foundTemplates(where(), context), { kind: "found", templates: [], linked: [] });
 	});
 
 	it("fails the whole look when a folder can't be listed for another reason than its absence", async () => {

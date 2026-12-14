@@ -11,13 +11,22 @@ import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandInList,
+	type StandInValue,
+	standIn,
+	standInRows,
+	standInValue,
+} from "@earendil-works/p4/v1/testing/page";
 import { useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { useSwitchesInEffect } from "../composer-place.tsx";
 import { SkillsKind } from "../contract.ts";
 import { HOME_FOLDER } from "../listed-location.ts";
 import { SkillsSettings } from "../skills-form.tsx";
-import { type SkillsFound, SkillsList } from "../skills-list.ts";
+import { SkillOrder, type SkillRow, SkillsList, SkippedOrder, type SkippedRow } from "../skills-list.ts";
 import { MACHINE, PI, PROJECT, placeStandIns, readOnlyAt, SESSION, thingAtPi, WORK } from "./place-stand-ins.tsx";
 
 const pi = ids.workspace("pi");
@@ -35,19 +44,64 @@ function Part() {
 	) : null;
 }
 
-/** Ten project skills, the first one's description `first`, every object new. */
-function found(first: string): SkillsFound {
-	return {
-		kind: "found",
-		skills: Array.from({ length: 10 }, (_, n) => ({
-			name: `skill-${n}`,
-			description: n === 0 ? first : `Skill ${n}`,
-			path: `/home/anna/.agents/skills/skill-${n}/SKILL.md`,
-			source: "project" as const,
-			disableModelInvocation: false,
-		})),
-		skipped: [],
-	};
+/** Ten project skills, the first one's description `first`, every object new; the last mention-only when asked. */
+function found(first: string, mentionOnly = false): SkillRow[] {
+	return Array.from({ length: 10 }, (_, n) => ({
+		position: n,
+		name: `skill-${n}`,
+		description: n === 0 ? first : `Skill ${n}`,
+		path: `/home/anna/.agents/skills/skill-${n}/SKILL.md`,
+		source: "project" as const,
+		disableModelInvocation: mentionOnly && n === 9,
+	}));
+}
+
+/** The part's page: the skills thing's user switch `user` (failing with `failing`), the list's rows `listed`. */
+async function opened(
+	listed: StandInList<typeof SkillRow>,
+	user: StandInValue<boolean>,
+	failing = false,
+): Promise<PageStandIns> {
+	const skipped = standInRows("skipped", SkippedOrder, []);
+	return pageStandIns(
+		{
+			builtIns: ["things"],
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Pi",
+				things: [
+					{ thing: skills, kind: SkillsKind.name, name: "Skills", ticks: ["read", "edit"] },
+					{ thing: device, kind: ThisDevice.name, name: "This device", ticks: ["work"] },
+				],
+			},
+			serve: [
+				listed,
+				skipped,
+				standIn(SkillsKind, ({ self, answer }) => ({
+					user: () => {
+						if (failing) throw new Error("the switch can't be read");
+						return user.watch(self);
+					},
+					project: () => constant(true),
+					set: (args, ctx) => answer("set", args, ctx),
+				})),
+				{
+					serve: (host) =>
+						host.serve(
+							SkillsList,
+							(_params, _principal, _admitted, self) => ({
+								status: constant("found" as const),
+								skills: listed.list(self, "skills").value,
+								skipped: skipped.list(self, "skipped").value,
+							}),
+							{ admit: () => constant(allow({ kind: ThisDevice.name })) },
+						),
+				},
+			],
+		},
+		context,
+	);
 }
 
 describe("the skills a place's Settings list, on the page", () => {
@@ -55,38 +109,9 @@ describe("the skills a place's Settings list, on the page", () => {
 	afterEach(() => page?.close(context));
 
 	it("draws only the skill that changed, and no row for a switch that changes nothing shown", async () => {
-		const listed = standInValue<SkillsFound>(found("Reviews a change"));
+		const listed = standInRows("skills", SkillOrder, found("Reviews a change"));
 		const user = standInValue<boolean>(true);
-		page = await pageStandIns(
-			{
-				builtIns: ["things"],
-				tree: {
-					workspace: pi,
-					kind: ids.kind("pi.things.pi"),
-					name: "Pi",
-					things: [
-						{ thing: skills, kind: SkillsKind.name, name: "Skills", ticks: ["read", "edit"] },
-						{ thing: device, kind: ThisDevice.name, name: "This device", ticks: ["work"] },
-					],
-				},
-				serve: [
-					standIn(SkillsKind, ({ self, answer }) => ({
-						user: () => user.watch(self),
-						project: () => constant(true),
-						set: (args, ctx) => answer("set", args, ctx),
-					})),
-					{
-						serve: (host) =>
-							host.serve(
-								SkillsList,
-								(_params, _principal, _admitted, self) => ({ skills: listed.watch(self) }),
-								{ admit: () => constant(allow({ kind: ThisDevice.name })) },
-							),
-					},
-				],
-			},
-			context,
-		);
+		page = await opened(listed, user);
 		page.render(<Part />);
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-skills-skill]").length, 10));
 		page.rendered("SkillRow");
@@ -99,6 +124,17 @@ describe("the skills a place's Settings list, on the page", () => {
 		assert.deepEqual(page.rendered("SkillRow"), [], "the user's switch offers none of them");
 		assert.deepEqual(page.errors, []);
 	});
+
+	it("says which skill the agent gets only when mentioned", async () => {
+		page = await opened(standInRows("skills", SkillOrder, found("Reviews", true)), standInValue<boolean>(true));
+		page.render(<Part />);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-skills-mention-only]").length, 1));
+		assert.match(
+			document.querySelector('[data-skills-skill="skill-9"]')?.textContent ?? "",
+			/Only when mentioned with @/,
+		);
+		assert.deepEqual(page.errors, []);
+	});
 });
 
 /** The skills a location gives in the place world: its working folder's project skill and file left out, the user's. */
@@ -107,29 +143,44 @@ const BARE = `${WORK}/.pi/skills/bare/SKILL.md`;
 const COMMIT = "/home/anna/.pi/agent/skills/commit/SKILL.md";
 
 /** What the server finds at each location: the working folder's skills and the user's; at the home, the user's. */
-function foundAt(folder: string): SkillsFound {
-	const commit = {
+function foundAt(folder: string): { readonly skills: SkillRow[]; readonly skipped: SkippedRow[] } {
+	const commit = (position: number): SkillRow => ({
+		position,
 		name: "commit",
 		description: "Writes commits.",
 		path: COMMIT,
-		source: "user" as const,
+		source: "user",
 		disableModelInvocation: false,
-	};
-	if (folder === HOME_FOLDER) return { kind: "found", skills: [commit], skipped: [] };
+	});
+	if (folder === HOME_FOLDER) return { skills: [commit(0)], skipped: [] };
 	if (folder !== WORK) throw new Error(`skills-form: no skills asked at "${folder}"`);
 	return {
-		kind: "found",
 		skills: [
 			{
+				position: 0,
 				name: "review",
 				description: "Reviews code.",
 				path: REVIEW,
 				source: "project",
 				disableModelInvocation: false,
 			},
-			commit,
+			commit(1),
 		],
-		skipped: [{ path: BARE, source: "project" }],
+		skipped: [{ position: 0, path: BARE, source: "project" }],
+	};
+}
+
+/** The lists the server serves at the home and at the working folder, by folder. */
+function listsAt() {
+	const at = (folder: string) => ({
+		skills: standInRows(`skills-${folder === HOME_FOLDER ? "home" : "work"}`, SkillOrder, foundAt(folder).skills),
+		skipped: standInRows(`skipped-${folder === HOME_FOLDER ? "home" : "work"}`, SkippedOrder, foundAt(folder).skipped),
+	});
+	const home = at(HOME_FOLDER);
+	const work = at(WORK);
+	return {
+		served: [home.skills, home.skipped, work.skills, work.skipped],
+		of: (folder: string) => (folder === HOME_FOLDER ? home : work),
 	};
 }
 
@@ -141,6 +192,7 @@ describe("the skills a place's Settings list, at each place, on stand-ins", () =
 	/** The world with Pi's skills (Anna may edit them), the part drawn at `place`. */
 	const open = async (place: WorkspaceId, viewport: Viewport = DESKTOP) => {
 		const switches = { user: standInValue(true), project: standInValue(true) };
+		const lists = listsAt();
 		page = await placeStandIns(
 			{
 				thing: thingAtPi(skills, SkillsKind.name, ["read", "edit"]),
@@ -155,11 +207,21 @@ describe("the skills a place's Settings list, at each place, on stand-ins", () =
 							return answer("set", args, ctx);
 						},
 					})),
+					...lists.served,
 					{
 						serve: (host) =>
-							host.serve(SkillsList, ({ folder }) => ({ skills: constant(foundAt(folder)) }), {
-								admit: () => constant(allow({ kind: ThisDevice.name })),
-							}),
+							host.serve(
+								SkillsList,
+								({ folder }, _principal, _admitted, self) => {
+									const { skills: rows, skipped } = lists.of(folder);
+									return {
+										status: constant("found" as const),
+										skills: rows.list(self, "skills").value,
+										skipped: skipped.list(self, "skipped").value,
+									};
+								},
+								{ admit: () => constant(allow({ kind: ThisDevice.name })) },
+							),
 					},
 				],
 			},
@@ -250,3 +312,21 @@ function PartAt({ place }: { readonly place: WorkspaceId }) {
 		<SkillsSettings held={hold.held} readOnly={readOnlyAt(place)} route={NO_ROUTE} thing={skills} workspace={place} />
 	) : null;
 }
+
+describe("the switches in effect, for the @ and / sources", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	/** What `useSwitchesInEffect` answers, as text. */
+	function Probe() {
+		const state = useSwitchesInEffect(pi, SkillsKind);
+		return <p data-probe={state.kind}>{state.kind === "failed" ? state.error : ""}</p>;
+	}
+
+	it("say a switch that can't be read, so a source ends with why instead of searching for good", async () => {
+		page = await opened(standInRows("skills", SkillOrder, []), standInValue<boolean>(true), true);
+		page.render(<Probe />);
+		await waitFor(() => assert.equal(document.querySelector<HTMLElement>("[data-probe]")?.dataset.probe, "failed"));
+		assert.ok((document.querySelector("[data-probe]")?.textContent ?? "") !== "", "with its words");
+	});
+});

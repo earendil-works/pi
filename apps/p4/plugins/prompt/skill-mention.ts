@@ -3,7 +3,7 @@
 // skill's text in pi's skill block. Shared by the page side (`skill-mention-web.tsx`: the `@` source) and the worker
 // side (`skill-expansion.ts`). Data only.
 
-import { obj, type Static, str } from "@earendil-works/p4/v1";
+import { checkValue, obj, type Static, str } from "@earendil-works/p4/v1";
 import { defineMentionType } from "@earendil-works/p4/v1/mentions";
 import { promptPlugin } from "./plugin.ts";
 
@@ -15,3 +15,8 @@ export type SkillSubject = Static<typeof SkillSubject>;
 
 /** A skill found where the conversation works: the `@` completion of skill names. */
 export const SkillMention = defineMentionType(promptPlugin.id("skill"), SkillSubject);
+
+/** Whether a skill named `name` can be mentioned: its name is one a mention takes (`SkillSubject`), so a send keeps it. */
+export function isMentionable(name: string): boolean {
+	return checkValue(SkillSubject, { name }) === undefined;
+}

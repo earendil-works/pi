@@ -5,6 +5,14 @@
 
 import { frontmatterOf, nonEmpty } from "./frontmatter.ts";
 
+/**
+ * Whether `name` (a template file's, less `.md`) can be typed after `/`: one word, as a send reads the command (its
+ * first word is the name, the rest its arguments), so `review all.md` or `.md` is no template a person can pick.
+ */
+export function isCommandName(name: string): boolean {
+	return /^\S+$/.test(name);
+}
+
 /** What a template file says: its description (`""` with neither a field nor a line), its argument hint, its body. */
 export type TemplateFile = {
 	readonly description: string;
