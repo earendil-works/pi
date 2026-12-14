@@ -1,10 +1,8 @@
-// A pane layout's tree (`PaneLayout`; views reach part of it through `contract.web.ts`): plain JSON a view keeps (in
-// page state, in the browser's storage) and changes only through these functions. A node is a split (a row or a column
-// of nodes, each with its share of the size) or a group (tabs of panes by id, one of them active). The layout tells its
-// host what the person changed as an edit by ids (`PaneEdit`), which the host applies to its whole tree
-// (`applyPaneEdit`), so an edit made while some panes are hidden, or while the tree changed under a drag, keeps every
-// pane. Every change keeps the tree tidy: a group that loses its last pane goes, a split left with one node becomes
-// that node, a split inside a split of its direction merges into it, and shares always add up to 1.
+// A pane layout's tree (`PaneLayout`): plain JSON a view keeps, changed only through these functions.
+// The host applies the layout's edits by ids (`PaneEdit`) to its whole tree, so an edit made while some panes are
+// hidden, or while the tree changed under a drag, keeps every pane. Every change keeps the tree tidy: a group that
+// loses its last pane goes, a split left with one node becomes that node, a split inside a split of its direction
+// merges into it, and shares always add up to 1.
 
 import type { Brand } from "@earendil-works/p4/v1";
 

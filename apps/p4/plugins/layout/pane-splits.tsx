@@ -1,27 +1,20 @@
-// The pane layout from 48rem (`PaneLayout`): the host's whole tree, its splits side by side or stacked. A group none of
-// whose panes the host lists (or a split none of whose groups shows) takes no room, the shown children sharing the
-// split by their shares, so a divider always sits between two shown children of one of the host's splits and every
-// key and path is the host's; a tree with no tab at all is its one empty group. Every change reaches the host as an
-// edit by ids (`PaneEdit`), applied to its tree as it is then. Each divider (a hairline with a wider strip that takes
-// the pointer) is dragged or stepped (arrow keys) to resize: a drag shows its move live, applied to the host's tree as
-// it is at each render, and hands the host one edit as it ends, so a host storing it writes once per drag and a pane
-// added meanwhile stays. Each group has its band of tabs (`tab-bar.tsx`), its active pane's header and its body. A tab
-// is dragged within its band to reorder, onto another group's band to move there, onto a group's body near an edge to
-// split that group on that side, onto its middle to move into it; the drop's place is previewed and a ghost (the
-// pane's icon and title) follows the pointer, Escape cancels, and the release's click on the tab shows nothing. Every
-// group has its band, a group of one pane its one tab (dragged as any tab is), also a pane alone in the layout that
-// can't close, so the layout always names what it shows. Which group holds the focused pane shows only on its band
-// (its tab in use at full strength), so a lone group has no mark of its own. A press on a tab focuses its pane as a
-// step (`onFocus` with `by: "tab"`), a press in a group's active pane (its header or body) focuses it in place (`by:
-// "press"`, the primary button's alone), one in the focused pane moves nothing, and one on a control (`CONTROLS`) is
-// that control's act alone. Drops land only on this layout's own groups (`dropAt` with this layout's root), so a drag
-// never crosses into a nested layout; a drag from outside (`startPaneDrag`) is previewed and taken where the host
-// accepts outside drops. A drag under way when the layout unmounts stops there, handing nothing. Each group's active
-// pane (its first listed tab where the host doesn't list the active one: drawn so, nothing changed) is rendered at one
-// place for the layout's life (a portal into its own element, which the group's body holds), so a pane whose group
-// moves in the tree (the other side of its split closed, a split around it) keeps its mounted view and state;
-// switching a group's tab still mounts the other. The divider, the preview and the ghost's placement are design
-// tokens over plain elements (not in Elanor); the ghost itself is Elanor's chip.
+// The pane layout from 48rem (`PaneLayout`): the host's whole tree, its splits side by side or stacked.
+// A group none of whose panes the host lists (or a split none of whose groups shows) takes no room, the shown children
+// sharing the split, so a divider always sits between two shown children of one of the host's splits and every key and
+// path is the host's.
+//
+// Every change reaches the host as an edit by ids (`PaneEdit`), applied to its tree as it is then. A resize drag shows
+// live and hands the host one edit as it ends, so a host storing it writes once per drag and a pane added meanwhile
+// stays. A drag under way when the layout unmounts stops there, handing nothing.
+//
+// Every group has its band, also a group of one pane and a pane alone that can't close, so the layout always names what
+// it shows. Which group holds the focused pane shows only on its band, so a lone group has no mark of its own. Drops
+// land only on this layout's own groups, so a drag never crosses into a nested layout.
+//
+// Each group's active pane is rendered at one place for the layout's life (a portal into its own element, which the
+// group's body holds), so a pane whose group moves in the tree keeps its mounted view and state; switching a group's
+// tab still mounts the other. The divider, the preview and the ghost's placement are design tokens over plain elements
+// (not in Elanor).
 
 import { Chip } from "@earendil-works/elanor-react";
 import { createPortal, useMessages } from "@earendil-works/p4/v1/web";

@@ -1,8 +1,6 @@
-// Drags onto pane layouts (target §21, "The pane grid"): where a point falls (`dropAt`: the innermost layout under it
-// and the place on its own groups, never a group of a layout nested inside it), each layout's drop zone, found by its
-// root element, and a drag from outside any layout (`startPaneDrag`: a tree node) that the layout under the
-// pointer previews and takes if its host accepts outside drops. Pointer events, so mouse, pen and touch alike;
-// Escape cancels.
+// Drags onto pane layouts (target §21, "The pane grid"): where a point falls, and drags from outside any layout.
+// A point falls on the innermost layout under it, never on a group of a layout nested inside it. Pointer events, so
+// mouse, pen and touch alike.
 
 import type { ComponentType } from "react";
 import type { PaneDropAt } from "./contract.web.ts";

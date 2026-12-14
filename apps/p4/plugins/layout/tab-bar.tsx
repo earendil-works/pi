@@ -1,13 +1,6 @@
-// A tab group's band from 48rem (`pane-splits.tsx`): Elanor's tabs, one per pane, a group of one pane too, drawn as a
-// code editor's view tabs (the look in `tab-bar.module.css`). Each tab is its pane's icon (`Pane.Icon`, if it has
-// one), its title, its dot while unseen (`Pane.unseen`) and its × (Elanor's icon button) where the person may close it;
-// the tab in use is the one the group shows. A press on a tab shows its pane and makes it the focus (also a press on
-// the tab in use of a group not focused); a tab is dragged to reorder, move or split (its drag begins here), and a
-// tab dropped on the band joins the group at the insertion mark. Closing: the ×, a middle click, the tab's context
-// menu, or the band's ⋯ (Elanor's menu, the same items for the tab in use, reachable by keyboard and touch): Close,
-// and with more than one tab Close others, Close to the right, Close all. A band wider than its group scrolls, with
-// "+n" listing the tabs out of sight (Elanor's menu) to show one. Closing asks the host (`onClose`), which closes them
-// and moves the history; the menus close when the page traverses (`usePopup`).
+// A tab group's band from 48rem (`pane-splits.tsx`): Elanor's tabs, one per pane, drawn as a code editor's view tabs.
+// Closing asks the host (`onClose`), which closes the tabs and moves the history; the menus close when the page
+// traverses.
 
 import { Button, ContextMenu, IconButton, Menu, Tabs } from "@earendil-works/elanor-react";
 import { CloseIcon, ExpandMoreIcon, MoreHorizIcon, useMessages, usePopup } from "@earendil-works/p4/v1/web";

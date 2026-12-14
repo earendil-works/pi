@@ -1,8 +1,7 @@
-// The pane layout (`PaneLayout`, the layout plugin's component; target §21): the host's panes by id and a tree
-// (`tree.ts`) of splits and tab groups that says where each one is. Its form is the viewport's, as the whole page's
-// (`useNarrowViewport`, known before the first render): splits and tab groups (`pane-splits.tsx`) from 48rem, one pane
-// at a time under a row of chips (`pane-chips.tsx`) on a phone, so a grid nested in a narrow tab on a desktop still
-// splits. Each layout has an id of its own (`data-pane-layout`), which scopes its drops to its own groups.
+// The pane layout (`PaneLayout`, the layout plugin's component; target §21): the host's panes, placed by its tree.
+// Its form is the viewport's, as the whole page's (known before the first render): splits from 48rem, chips on a
+// phone, so a grid nested in a narrow tab on a desktop still splits. Each layout's own id (`data-pane-layout`) scopes
+// its drops to its own groups.
 
 import { useNarrowViewport } from "@earendil-works/p4/v1/web";
 import { useId, useRef } from "react";

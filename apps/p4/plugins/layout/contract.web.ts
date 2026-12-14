@@ -1,11 +1,7 @@
-// The layout plugin's contract for web facets (`@earendil-works/p4/v1/web/layout`, target §18, §21, "The pane grid"):
-// the pane layout every view places (`PaneLayout`: its panes, and a tree of splits and tab groups the host keeps as
-// JSON), the edits the layout hands its host (`PaneEdit`: what the person changed, by ids, which the host applies to
-// its whole tree with `applyPaneEdit`), what a host does with that tree itself (plain data and pure functions: make
-// one, open, activate, split or close panes, keep only known ones, read one back from storage), how a component
-// outside a layout starts a drag a layout may accept (`startPaneDrag`). A host keeps its tree where it wants it to last
-// (a stored page slot of its own, read back with `parsePaneTree`). Dragging and resizing are the component's; which
-// panes close, and what the history does then, is the host's (`onClose`).
+// The layout plugin's contract for web facets (`@earendil-works/p4/v1/web/layout`, target §21, "The pane grid").
+// The layout hands its host edits by ids (`PaneEdit`), which the host applies to its whole tree (`applyPaneEdit`); the
+// host keeps its tree where it wants it to last (a stored page slot of its own). Dragging and resizing are the
+// component's; which panes close, and what the history does then, is the host's (`onClose`).
 
 import type { ComponentType, ReactNode } from "react";
 import type { PaneDrop } from "./pane-drag.ts";
