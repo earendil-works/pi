@@ -90,7 +90,7 @@ function Wired(
 	},
 ) {
 	const { model, feed, sender, session, conversation } = props;
-	// Following `busy` keeps the conversation's model following its view while the composer shows.
+	// `busy` as the conversation's live slice tells it (the composer's own hold of the feed keeps the model following).
 	const busy = useSyncExternalStore(useSliceSubscribe(model.live, "busy"), () => model.live.get("busy"));
 	// The session's own agent thing, held once per page with its choices.
 	const hold = useSessionAgent(session, COMPOSER_READ);

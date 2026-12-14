@@ -65,6 +65,8 @@ export class ConversationModel {
 	readonly #transcript: ConversationTranscript;
 	#items: readonly TranscriptItem[] = [];
 	#ledger: UsageLedger | undefined;
+	/** The latest view merged: a page that completes publishes the items as of it, never its own older answer. */
+	#view: ConversationView | undefined;
 	#earlier: Earlier = "start";
 	#state: ModelState = "waiting";
 	/** The gaps whose last load failed: each waits for `retryGap`, a press (a drawn gap would load again at once). */
@@ -143,7 +145,7 @@ export class ConversationModel {
 		this.#earlier = "loading";
 		this.#notify();
 		void run((ctx) => this.#transcript.loadEarlier(ctx)).then((loaded) => {
-			if (loaded.kind === "done") return this.#take(loaded.value.items, "more");
+			if (loaded.kind === "done") return this.#take(this.#current(loaded.value.items), "more");
 			this.#earlier = "failed";
 			this.#notify();
 			reportError("transcript: earlier entries", loaded.error);
@@ -161,7 +163,7 @@ export class ConversationModel {
 	fillGap(gap: Gap, run: Run): void {
 		if (this.#failedGaps.has(gap)) return;
 		void run((ctx) => this.#transcript.fillGap(gap, ctx)).then((filled) => {
-			if (filled.kind === "done") return this.#take(filled.value.items, this.#earlier);
+			if (filled.kind === "done") return this.#take(this.#current(filled.value.items), this.#earlier);
 			this.#failedGaps.add(gap);
 			this.#notify();
 			reportError("transcript: a gap's entries", filled.error);
@@ -244,6 +246,7 @@ export class ConversationModel {
 			return;
 		}
 		const view = value as ConversationView;
+		this.#view = view;
 		const merged = this.#transcript.merge(view);
 		this.live.set(view.docs);
 		// Durable's document, which the view carries as plain JSON (`UsageState` of its `harness/usage.ts`).
@@ -264,6 +267,15 @@ export class ConversationModel {
 		this.#items = merged.items;
 		this.#earlier = earlierOf(merged.items, earlier);
 		this.#notify();
+	}
+
+	/**
+	 * The transcript's items now, after a page or a gap whose answer was `loaded`: a watch may have merged a newer value
+	 * after the load's own items were taken (its continuation runs later), so the latest view is merged again, adding
+	 * nothing, which answers the items as they are (one pass over them, as a merge costs).
+	 */
+	#current(loaded: readonly TranscriptItem[]): readonly TranscriptItem[] {
+		return this.#view === undefined ? loaded : this.#transcript.merge(this.#view).items;
 	}
 
 	/**

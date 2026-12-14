@@ -4,7 +4,8 @@
 // session's uploads folder and becomes its file's mention (the person's name of it, never the stored one), and the send
 // gives the model an image block; files dragged over the conversation show the drop zone (dragged text shows none) and
 // a drop attaches them, in the session's own view too; a file over 25 MB is left out, said once until closed; a failed
-// upload turns its chip negative, says why with Retry, and a send holding it sends nothing, Retry landing it; a send
+// upload turns its chip negative, says why with Retry, and a send holding it sends nothing, Retry landing it (a PUT the
+// browser aborted, or one that couldn't be sent, fails the same way, never left uploading); a send
 // while its file uploads goes once the file landed; Backspace on an upload selects it, a second removes it and cancels
 // the upload. Each state's look is written to `SHOTS` (`P4_SHOTS`), named by its state and form. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -142,10 +143,11 @@ async function paste(w: AttachWorld, files: readonly string[]): Promise<void> {
 
 /**
  * Takes the page's uploads in hand: each one's `PUT` held after it reported 40% sent (`hold`, in `window.heldUploads`,
- * the percentage reported in `window.reportedProgress`), failed as a connection lost (`fail`), or sent (`pass`);
+ * the percentage reported in `window.reportedProgress`), failed as a connection lost (`fail`), aborted by the browser
+ * (`abort`: no signal of the page's asked it), refused by `send` itself (`throw`), or sent (`pass`);
  * `window.releaseUploads()` sends the held ones not aborted and passes the rest.
  */
-async function uploadsIn(w: AttachWorld, mode: "hold" | "fail"): Promise<void> {
+async function uploadsIn(w: AttachWorld, mode: "hold" | "fail" | "abort" | "throw"): Promise<void> {
 	await w.page.browser.evaluate(`(() => {
 		const open = XMLHttpRequest.prototype.open;
 		const send = XMLHttpRequest.prototype.send;
@@ -166,6 +168,11 @@ async function uploadsIn(w: AttachWorld, mode: "hold" | "fail"): Promise<void> {
 				queueMicrotask(() => this.onerror?.(new ProgressEvent("error")));
 				return;
 			}
+			if (window.uploadMode === "abort") {
+				queueMicrotask(() => this.onabort?.(new ProgressEvent("abort")));
+				return;
+			}
+			if (window.uploadMode === "throw") throw new DOMException("the test's send refused", "InvalidStateError");
 			const loaded = Math.floor(body.size * 0.4);
 			this.upload.onprogress?.(new ProgressEvent("progress", { loaded }));
 			window.reportedProgress = String(Math.round((100 * loaded) / body.size));
@@ -412,6 +419,31 @@ describe("a file attached in the composer", { skip: BROWSER_SKIP }, () => {
 				await landed(w, 1);
 				await browser.wait(`document.querySelector(${JSON.stringify(notice)}) === null`);
 				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
+	// Astra, milestone 4: a request aborted by the browser, or a send that threw, rejected the upload, and the chip stayed
+	// uploading (a send holding it waited for good).
+	for (const mode of ["abort", "throw"] as const) {
+		it(`a PUT ${mode === "abort" ? "the browser aborted" : "that couldn't be sent"} fails its chip: never left uploading`, async () => {
+			const w = await attachWorld(DESKTOP);
+			try {
+				const { browser } = w.page;
+				await uploadsIn(w, mode);
+				await paste(w, [plainFile("crash.log", "panic at 0x0")]);
+				await shows(w, `${FIELD} [data-chip-kind="upload"][data-upload="failed"]`);
+				assert.ok((await browser.text("[data-coding-session] [data-upload-failed]")).includes("connection lost"));
+				// The send's own failure is reported, nothing else.
+				const reported = browser.errors.map(String);
+				assert.ok(
+					reported.every((error) => error.includes("files: an upload could not be sent")),
+					reported.join("\n"),
+				);
+				assert.equal(reported.length, mode === "throw" ? 1 : 0);
+				assert.deepEqual(w.page.server.errors, []);
 			} finally {
 				await w.close();
 			}

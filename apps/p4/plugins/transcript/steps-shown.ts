@@ -28,8 +28,9 @@ type ShownRun = {
 const NONE: readonly ShownRun[] = [];
 
 /**
- * The runs each session's steps views show, by session. Its name is new with the entries' `area`, so a live reload never
- * reads an entry of the old shape: a stand-in until ERNDL-1792's slot version check, which drops the rename.
+ * The runs each session's steps views show, by session. Its name is new with the entries' `area`: a slot kept only in the
+ * page (no `stored`) has no version, so a change of its shape is a change of its name, and a live reload never reads an
+ * entry of the old shape.
  */
 const StepsShown = transcriptWeb.pageSlot<readonly ShownRun[]>("steps-shown-in-areas", { initial: NONE });
 

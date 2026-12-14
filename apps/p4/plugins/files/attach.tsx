@@ -11,7 +11,7 @@ import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { mentionPart } from "@earendil-works/p4/v1/mentions";
 import { type Action, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { type Attach, type AttacherProps, composerPart } from "@earendil-works/p4/v1/web/transcript";
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { FileMention } from "./file-mention.ts";
 import { type FilesAccess, NO_READ, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
@@ -67,7 +67,8 @@ function StartedAttacher(props: {
 	});
 	const why = useWhy();
 	const attach = useMemo(
-		() => (files === undefined || machine === undefined ? undefined : uploads(files, machine, run, why)),
+		() =>
+			files === undefined || machine === undefined ? undefined : uploads(files, machine, () => run.current, why),
 		[files, machine, why],
 	);
 	useEffect(() => report(attach), [attach, report]);
@@ -91,18 +92,18 @@ function useWhy(): (status: number) => string {
 }
 
 /**
- * Uploads into the uploads folder of `files`' workspace on `machine`, the address asked through `run`'s latest (its
- * refusal in the reader's words); a route that doesn't land the bytes said by `why`.
+ * Uploads into the uploads folder of `files`' workspace on `machine`, the address asked through the caller's latest run,
+ * `runOf()` (its refusal in the reader's words); a route that doesn't land the bytes said by `why`.
  */
 function uploads(
 	files: FilesAccess,
 	machine: MachineId,
-	run: RefObject<Action["run"]>,
+	runOf: () => Action["run"],
 	why: (status: number) => string,
 ): Attach {
 	return {
 		upload: async (file, progress, signal) => {
-			const attached = await run.current((ctx) => files.attach({ name: file.name }, withAbortSignal(signal, ctx)));
+			const attached = await runOf()((ctx) => files.attach({ name: file.name }, withAbortSignal(signal, ctx)));
 			// An abort is the composer's own: the chip is gone.
 			signal.throwIfAborted();
 			if (attached.kind === "failed") return { kind: "failed", why: attached.error };

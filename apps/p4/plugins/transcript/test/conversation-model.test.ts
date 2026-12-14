@@ -5,7 +5,8 @@
 // and hands the live documents to its live store; it keeps the conversation's spend ledger
 // (`pi.usage`) and tells its subscribers once it changed, never for a value that kept it (a token); one model per feed,
 // kept weakly. A failed watch, earlier page or gap is a state of its own, which waits for the reader's Retry; a value
-// coming meanwhile keeps it. The first view's live slices show with its rows.
+// coming meanwhile keeps it. The first view's live slices show with its rows. A page or a gap's page completing after a
+// value was merged (either order) leaves that value in: the items as of the latest view, never the page's older answer.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -141,6 +142,67 @@ describe("the conversation's model", () => {
 
 /** One turn of the event loop: the feed's answers settle. */
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+// Astra, milestone 4: a page's own answer, taken in its continuation after a watch had merged a newer value, rolled the
+// transcript back until the next value.
+describe("the conversation's model, when a page and a value race", () => {
+	for (const load of ["earlier", "gap"] as const) {
+		it(`keeps a value merged while ${load === "earlier" ? "an earlier page" : "a gap's page"} completes`, async () => {
+			const { ref, state, push } = feed(300);
+			// An earlier page before 11, or the gap between 20 and 201 (the feed answers a gap's page from its end).
+			state.value = view(11, 20);
+			const model = new ConversationModel(ref, now);
+			const stop = model.follow(actionRun);
+			await settle();
+			if (load === "gap") push(view(201, 210));
+			const newest = load === "earlier" ? 21 : 211;
+			// The page's load settles; the watch tells of an append before the run's continuation takes the page.
+			const run: typeof actionRun = (call) =>
+				actionRun((ctx) => {
+					const loading = Promise.resolve(call(ctx));
+					void loading.then(() => queueMicrotask(() => push(view(newest, newest))));
+					return loading;
+				});
+			if (load === "earlier") model.loadEarlier(run);
+			else {
+				const gap = model.items().find((item) => item.kind === "gap");
+				assert.ok(gap?.kind === "gap");
+				model.fillGap(gap, run);
+			}
+			await settle();
+			const ids = model.items().flatMap((item) => (item.kind === "entry" ? [Number(item.entry.id)] : []));
+			assert.equal(ids.at(-1), newest, "the value merged meanwhile stays");
+			assert.ok(ids.includes(load === "earlier" ? 10 : 200), "the page is in");
+			stop();
+		});
+
+		it(`takes ${load === "earlier" ? "an earlier page" : "a gap's page"} completing after a value`, async () => {
+			const { ref, state, push } = feed(300);
+			state.value = view(11, 20);
+			const model = new ConversationModel(ref, now);
+			const stop = model.follow(actionRun);
+			await settle();
+			if (load === "gap") push(view(201, 210));
+			const newest = load === "earlier" ? 21 : 211;
+			// The value comes first, while the page's load is still out.
+			const run: typeof actionRun = (call) => {
+				push(view(newest, newest));
+				return actionRun(call);
+			};
+			if (load === "earlier") model.loadEarlier(run);
+			else {
+				const gap = model.items().find((item) => item.kind === "gap");
+				assert.ok(gap?.kind === "gap");
+				model.fillGap(gap, run);
+			}
+			await settle();
+			const ids = model.items().flatMap((item) => (item.kind === "entry" ? [Number(item.entry.id)] : []));
+			assert.equal(ids.at(-1), newest, "the value stays");
+			assert.ok(ids.includes(load === "earlier" ? 10 : 200), "the page is in");
+			stop();
+		});
+	}
+});
 
 describe("the conversation's model, when a load fails", () => {
 	it("a failed watch is `failed`, not `waiting` (the transcript's skeleton for good); Retry follows again", async () => {

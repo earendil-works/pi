@@ -239,7 +239,9 @@ function MachineReader(
 	useEffect(
 		() =>
 			report(
-				files === undefined || home === undefined ? undefined : filePathRead(files, machine, folder, home, run),
+				files === undefined || home === undefined
+					? undefined
+					: filePathRead(files, machine, folder, home, () => run.current),
 			),
 		[files, home, machine, folder, report],
 	);

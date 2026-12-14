@@ -735,6 +735,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${F}/test/file-source.test.ts`],
 		fails: "\\\\server\\share",
 	},
+	{
+		rule: "ERNDL-1789: a PUT the browser aborted resolves 0, never rejects",
+		file: "plugins/files/send.ts",
+		find: "request.onabort = () => (signal.aborted ? reject(signal.reason) : resolve(0));",
+		replace: "request.onabort = () => reject(signal.reason);",
+		tests: ["plugins/files/test/send.test.ts"],
+		fails: "a PUT the browser aborted resolves 0",
+	},
+	{
+		rule: "ERNDL-1789: a PUT that couldn't be sent resolves 0, never rejects",
+		file: "plugins/files/send.ts",
+		find: '\t\t\treportError("files: an upload could not be sent", error);\n\t\t\tresolve(0);',
+		replace: "\t\t\treject(error);",
+		tests: ["plugins/files/test/send.test.ts"],
+		fails: "a PUT that couldn't be sent resolves 0",
+	},
 ];
 
 await mutate(MUTATIONS);

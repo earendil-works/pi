@@ -773,6 +773,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/steps-shown.test.tsx`],
 		fails: "only the view whose run changed",
 	},
+	{
+		rule: "ERNDL-1789: a page completing after a value publishes the items as of that value",
+		file: `${T}/conversation-model.ts`,
+		find: "return this.#view === undefined ? loaded : this.#transcript.merge(this.#view).items;",
+		replace: "return loaded;",
+		tests: [`${T}/test/conversation-model.test.ts`],
+		fails: "the value merged meanwhile stays",
+	},
 ];
 
 await mutate(MUTATIONS);

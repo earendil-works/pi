@@ -20,7 +20,7 @@ const MACHINE = "machine-1" as MachineId;
 const HOME = "/home/anna";
 
 /** The reader's latest run: a refusal's words are its message. */
-const RUN = { current: actionRun };
+const RUN = () => actionRun;
 
 /**
  * A stand-in `Files` whose machine has the files `existing`; `failing` fails the first ask with that error (a lost
