@@ -279,6 +279,11 @@ export class Documents {
 		this.#owner.committed(context);
 	}
 
+	/** Whether the object ended: its documents read `released` from now on. */
+	get ended(): boolean {
+		return this.#state === "ended";
+	}
+
 	/** Throws `released` once the object ended. */
 	assertLive(): void {
 		if (this.#state === "ended") throw this.released();

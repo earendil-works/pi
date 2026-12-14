@@ -19,7 +19,8 @@ export function watchStore<T>(source: Watchable<T> | NativeWatchable<T> | undefi
 			if (source === undefined) return () => {};
 			const abort = new AbortController();
 			const context = withAbortSignal(abort.signal, BACKGROUND_CONTEXT);
-			// A watch that cannot start (its source ended, the abort came first) only means no more changes.
+			// A watch waits through a failure before the source's first value (ERNDL-1797): one that rejects means its
+			// source ended or the abort came first, no more changes.
 			source.watch(context).then(
 				(watch) => {
 					// The component unsubscribed while the watch was made: the abort stopped it, nothing to follow.

@@ -7,13 +7,26 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, int, type PersonId } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	createHost,
+	defineFacet,
+	type Host,
+	int,
+	memoryLinkPair,
+	type P4Principal,
+	type PersonId,
+	Server,
+	type Writable,
+} from "@earendil-works/p4/v1";
+import { callerKey } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { plugin, slotOf, useMe, usePageSlot } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { type ReactNode, useState } from "react";
 import { type SlotStorageArea, Slots } from "../src/api/v1/web/page-slot.ts";
+import { Me } from "../src/things/me.ts";
 
 const pi = ids.workspace("pi");
 const anna = ids.person("anna");
@@ -166,6 +179,70 @@ describe("page slots", () => {
 		assert.equal(none.length, 0, "nothing fits");
 		assert.equal(kept.handle(Stored, "b").read(), 6, "the value stays in page state");
 		assert.deepEqual(page.errors, []);
+	});
+});
+
+// ERNDL-1797: a `Me` whose member had no value for the page's reference when the slots first followed it made Chord's
+// watch reject, and the slots never learnt the person: a stored part stayed at `initial` for the page's life.
+describe("page slots and a Me failed when first followed", () => {
+	const hosts: Host<P4Principal>[] = [];
+	afterEach(async () => {
+		for (const host of hosts.splice(0).reverse()) await host.close(context);
+	});
+
+	it("learn the person once Me heals, and read the stored part then", async () => {
+		const anne: P4Principal = { kind: "person", person: anna, name: "Anna" };
+		// The server's Me: Anna while `good` holds, a failure otherwise.
+		let good: Writable<boolean> | undefined;
+		const errors: unknown[] = [];
+		const onError = (error: unknown) => void errors.push(error);
+		const server = createHost<P4Principal>({
+			address: Server(),
+			principal: { kind: "server" },
+			principalKey: callerKey,
+			onError,
+		});
+		await server.load(
+			[
+				{
+					name: "test.me",
+					facet: defineFacet((host) =>
+						host.serve(Me, (_params, _principal, self) => {
+							good = self.writable(true);
+							return {
+								me: self.derive([good], ([now]) => {
+									if (!now) throw new Error("Me failed");
+									return { kind: "person", person: anna, name: "Anna", owner: false } as const;
+								}),
+							};
+						}),
+					),
+				},
+			],
+			context,
+		);
+		const page = createHost<P4Principal>({ principal: anne, principalKey: callerKey, onError });
+		hosts.push(server, page);
+		await page.load([], context);
+		const [up, down] = memoryLinkPair();
+		page.connect(up, { principal: { kind: "server" }, trusted: true }, context);
+		server.accept(down, { principal: anne, trusted: true }, context);
+		// Another holder saw Anna, then Me failed: the slots' reference joins its hold with no value of its own.
+		const other = page.hold(Me, {}, context);
+		await waitFor(() => assert.ok(other.state.value.kind === "live"));
+		good!.set(false);
+		await waitFor(() => assert.throws(() => other.me.value, /Me failed/));
+		const storage = fullStorage(10);
+		storage.setItem(record(anna, Stored.name, "p"), JSON.stringify({ version: 2, lastUse: 1, value: 7 }));
+		const slots = new Slots(page, storage, () => 2);
+		const stored = slots.handle(Stored, "p");
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		assert.ok(stored.read() === 0, "the person is not known while Me has no value");
+		good!.set(true);
+		await waitFor(() => assert.ok(stored.read() === 7, "the record read once Me told who"));
+		other.release();
+		// Me's failure is its derive's on the server, reported there once.
+		assert.ok(errors.length === 1 && (errors[0] as { kind?: string }).kind === "derive_failed");
 	});
 });
 

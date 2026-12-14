@@ -197,3 +197,133 @@ class FramedSourceOf extends FramedSource {
 		super(batch, { label: "never", report: () => {} });
 	}
 }
+
+/** A framed source a test fails, sets and ends, counting how often its start is asked. */
+class Failing extends FramedSource {
+	starts = 0;
+
+	constructor(batch: Batch) {
+		super(batch, { label: "failing", report: () => {} });
+	}
+
+	override start(): ReturnType<FramedSource["start"]> {
+		this.starts++;
+		return super.start();
+	}
+
+	put(value: JsonValue): void {
+		this.batch.commit(() => this.set(value), context);
+	}
+
+	fail(error: unknown): void {
+		this.batch.commit(() => this.failWith(error), context);
+	}
+
+	finish(error: Error): void {
+		this.end(error);
+	}
+}
+
+/** `promise`'s outcome so far: opened (its value), rejected (its message), or still pending. */
+function outcomeOf<T>(promise: Promise<{ readonly value: T }>): { now: () => unknown } {
+	let outcome: unknown = "pending";
+	void promise.then(
+		(watch) => {
+			outcome = { opened: watch.value };
+		},
+		(error: Error) => {
+			outcome = { rejected: error.message };
+		},
+	);
+	return { now: () => outcome };
+}
+
+describe("a watch of a source failed before its first value (ERNDL-1797)", () => {
+	it("waits through its failures and opens at its first value, following it all along", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const source = new Failing(batch);
+		source.fail(new Error("first run failed"));
+		const watching = source.watch(context);
+		const outcome = outcomeOf(watching);
+		await delivered();
+		expect([outcome.now(), source.followers]).toEqual(["pending", 1]);
+		source.fail(new Error("failed again"));
+		await delivered();
+		expect(outcome.now()).toBe("pending");
+		source.put({ n: 1 });
+		const watch = await watching;
+		expect([watch.value, source.followers]).toEqual([{ n: 1 }, 1]);
+		// It opened at the value: no failure call comes after it.
+		const calls: unknown[] = [];
+		watch.start(async (call) => void calls.push(call.kind));
+		source.put({ n: 2 });
+		await delivered();
+		expect(calls).toEqual(["value"]);
+		await watch.stop();
+		expect(source.followers).toBe(0);
+	});
+
+	it("never polls: it asks its source again only when a frame comes", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const source = new Failing(batch);
+		const watching = source.watch(context);
+		await delivered();
+		const waiting = source.starts;
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(source.starts).toBe(waiting);
+		// A first failure is a frame (none to failed): the watch wakes once, asks once whether it can start, and waits.
+		source.fail(new Error("first run failed"));
+		await delivered();
+		expect(source.starts - waiting).toBe(1);
+		// A failure after a failure is no frame: nothing wakes it.
+		source.fail(new Error("failed again"));
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(source.starts - waiting).toBe(1);
+		source.put({ n: 1 });
+		await (await watching).stop();
+	});
+
+	it("rejects with its end's error when it ended before the call, at once, following nothing", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const source = new Failing(batch);
+		source.finish(new Error("owner ended"));
+		await expect(source.watch(context)).rejects.toThrow("owner ended");
+		expect(source.followers).toBe(0);
+	});
+
+	it("rejects with its end's error when it ends while the watch waits, and lets go", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const source = new Failing(batch);
+		source.fail(new Error("first run failed"));
+		const watching = source.watch(context);
+		await delivered();
+		source.finish(new Error("owner ended"));
+		await expect(watching).rejects.toThrow("owner ended");
+		expect(source.followers).toBe(0);
+	});
+
+	it("rejects when its context aborts while it waits through a failure, and lets go", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const source = new Failing(batch);
+		source.fail(new Error("first run failed"));
+		const cancelled = withCancel(context);
+		const watching = source.watch(cancelled.context);
+		await delivered();
+		cancelled.cancel(new Error("gone"));
+		await expect(watching).rejects.toThrow("gone");
+		expect(source.followers).toBe(0);
+	});
+
+	it("opens at once at the last good value of a source failed after a value, the failure its first call", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const source = new Failing(batch);
+		source.put({ n: 1 });
+		source.fail(new Error("failed"));
+		const watch = await source.watch(context);
+		const calls: unknown[] = [];
+		watch.start(async (call) => void calls.push(call.kind));
+		await delivered();
+		expect([watch.value, calls]).toEqual([{ n: 1 }, ["failed"]]);
+		await watch.stop();
+	});
+});

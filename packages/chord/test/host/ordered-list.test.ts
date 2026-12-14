@@ -600,18 +600,20 @@ describe("failures", () => {
 		runtime.refuse = "reject";
 		const w = await orderedWorld(new Map([["g", runtime]]), 2);
 		const screen = await w.host.get(Screen, { view: "v", group: "g" }, context);
-		const watch = screen.list.watch(context).then(
-			() => "opened",
-			(error: Error) => error.message,
-		);
+		let opened = false;
+		const watching = screen.list.watch(context).then((watch) => {
+			opened = true;
+			return watch;
+		});
 		await vi.advanceTimersByTimeAsync(0);
-		expect(await watch).toBe("the index is down");
+		// The watch waits through the failure (ERNDL-1797), following the list meanwhile, so the source retries.
+		expect(opened).toBe(false);
+		expect(() => screen.list.value).toThrow("the index is down");
 		expect(w.errors.map((error) => error.kind)).toEqual(["follow_failed"]);
-		const held = following(screen, "list");
 		runtime.refuse = "no";
 		await vi.advanceTimersByTimeAsync(1_000);
-		await held;
-		expect(idsOf(screen.list.value)).toBe("ab");
+		const watch = await watching;
+		expect([idsOf(watch.value), idsOf(screen.list.value)]).toEqual(["ab", "ab"]);
 		await w.host.close(context);
 	});
 });

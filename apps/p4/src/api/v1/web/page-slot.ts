@@ -252,7 +252,8 @@ export class Slots {
 			done.abort();
 		};
 		// `Me` live already (the page holds it from its start): known now, so a part met in this render reads its
-		// record in this render, never `initial` first.
+		// record in this render, never `initial` first. A `Me` with no value yet, failed too, is waited for: the watch
+		// opens once it has one (Chord's `watch` waits through a failure before the first value).
 		told();
 		void me
 			.watch(withAbortSignal(done.signal, BACKGROUND_CONTEXT))

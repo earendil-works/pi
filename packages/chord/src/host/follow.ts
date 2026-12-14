@@ -173,6 +173,11 @@ export class FollowSource extends Source {
 		this.endWatches();
 	}
 
+	/** Whether nothing reaches its watches any more: the runtime ended it (what it gave delivered), or it detached. */
+	override get ended(): boolean {
+		return this.#over;
+	}
+
 	/** A watch of an ended source opens at its value and ends `ended` at once. */
 	override openWatch(context: Context): Watch<JsonValue> {
 		const watch = super.openWatch(context);

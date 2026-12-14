@@ -62,7 +62,11 @@ export interface WatchHandle<T> {
 export interface Watchable<T> {
 	/** The current value. */
 	readonly value: T;
-	/** A watch holding the current value, then its changes; aborting the context ends it. */
+	/**
+	 * A watch holding the current value, then its changes; aborting the context ends it. A member or derive with no value
+	 * to start at (none yet, or a failure before its first) is waited for, through failures: the watch rejects only when
+	 * the source ends or the context aborts first.
+	 */
 	watch(context: Context): Promise<WatchHandle<T>>;
 }
 

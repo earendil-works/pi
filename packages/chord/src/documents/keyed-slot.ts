@@ -484,6 +484,11 @@ export class KeySource extends AddressSource {
 		this.ready = ready;
 	}
 
+	/** Whether its object ended: reads throw `released`, and its watches end with its slot. */
+	override get ended(): boolean {
+		return this.#slot.owner.ended;
+	}
+
 	get value(): JsonObject {
 		this.#slot.owner.assertLive();
 		if (!this.ready) {

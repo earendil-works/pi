@@ -408,12 +408,21 @@ describe("a framed source's availability (ERNDL-1242)", () => {
 		expect(calls[1]).toMatchObject({ kind: "value", ops: [["r", { n: 1 }]] });
 	});
 
-	it("rejects a watch waiting for its first value with its first failure", async () => {
+	it("has a watch waiting for its first value wait through its first failure and open at the value after it", async () => {
 		const { source, batch } = fed();
-		const watching = source.watch(context);
-		const error = new Error("first run failed");
-		batch.commit(() => source.fail(error), context);
-		await expect(watching).rejects.toBe(error);
+		let opened = false;
+		const watching = source.watch(context).then((watch) => {
+			opened = true;
+			return watch;
+		});
+		batch.commit(() => source.fail(new Error("first run failed")), context);
+		await microtasks();
+		// Its follower waits (ERNDL-1797): the failure is no start for a watch.
+		expect([opened, source.followers]).toEqual([false, 1]);
+		batch.commit(() => source.put({ n: 1 }), context);
+		const watch = await watching;
+		expect([watch.value, source.followers]).toEqual([{ n: 1 }, 1]);
+		await watch.stop();
 		expect(source.followers).toBe(0);
 	});
 });

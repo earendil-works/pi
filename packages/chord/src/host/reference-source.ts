@@ -180,6 +180,11 @@ export class ReferenceSource extends Source implements Dependent {
 		this.#unseen = seen;
 	}
 
+	/** Whether its reference ended: it keeps what a read gave then, and nothing reaches a watch of it any more. */
+	override get ended(): boolean {
+		return this.#state.kind === "ended";
+	}
+
 	/** Whether it never had a value (a watch waits for its reference's values first). */
 	get unbound(): boolean {
 		return this.#state.kind === "unbound";

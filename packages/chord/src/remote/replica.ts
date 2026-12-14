@@ -91,6 +91,11 @@ export class Replica extends Source {
 		throw state.error;
 	}
 
+	/** Whether its reference ended: reads throw the reference's error, and its watches ended. */
+	override get ended(): boolean {
+		return this.#state.kind === "ended";
+	}
+
 	/**
 	 * Its value; while failed its failure and last good value; `none` while it has neither; ended, its reference's error
 	 * with nothing to start at.

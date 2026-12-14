@@ -77,6 +77,11 @@ export class Derive extends Source implements Dependent {
 		throw state.error;
 	}
 
+	/** Whether its object ended (detached): reads throw the object's error, and its watches ended. */
+	override get ended(): boolean {
+		return this.#state.kind === "detached";
+	}
+
 	/**
 	 * Its value; while failed its failure and last good value; `none` while a source has none; detached, its object's
 	 * error with nothing to start at.

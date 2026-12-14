@@ -4,7 +4,7 @@
 // read cannot run parks and heals; refused arguments break it; the mapping gets only the declared columns.
 
 import { describe, expect, it } from "vitest";
-import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
+import { BACKGROUND_CONTEXT as context, withCancel } from "../../src/context/index.ts";
 import { arr, bool, int, local, method, obj, queries, str, whileFollowed } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
 import { createHost, defineFacet, type FacetHost, type HostError, type StoreSelf } from "../../src/host/index.ts";
@@ -17,6 +17,7 @@ import { Read } from "../../src/store/read.ts";
 import { SharedRead } from "../../src/store/shared-read.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
+import type { Watchable } from "../../src/watch.ts";
 import type { TestPrincipal } from "../support.ts";
 import {
 	changesOf,
@@ -767,6 +768,32 @@ describe("a shared read's loads (review round 2, Astra)", () => {
 	}
 });
 
+/**
+ * A watch of `member` asked for under a context of its own, to see that it waits (ERNDL-1797): `outcome()` is
+ * `"waiting"` until it opened or rejected; `cancel()` ends the wait and resolves once the watch rejected.
+ */
+function watching(member: Watchable<unknown>) {
+	const cancelled = withCancel(context);
+	let outcome = "waiting";
+	const settled = member.watch(cancelled.context).then(
+		async (watch) => {
+			outcome = `opened at ${JSON.stringify(watch.value)}`;
+			await watch.stop();
+		},
+		(error: Error) => {
+			outcome = `rejected: ${error.message}`;
+		},
+	);
+	return {
+		outcome: () => outcome,
+		settled,
+		cancel: async () => {
+			cancelled.cancel(new Error("cancelled"));
+			await settled;
+		},
+	};
+}
+
 describe("a reader armed after activation (ERNDL-1242)", () => {
 	/** A screen whose followed member reads a names read first, its arguments the list's first author. */
 	const Named = local("reader.named", { version: 1, params: {}, members: { named: whileFollowed(str()) } });
@@ -859,17 +886,38 @@ describe("a reader's pause (ERNDL-1242)", () => {
 		await world.close();
 	});
 
-	it("rejects a watch waiting for its first value with its first run's failure", async () => {
+	it("has a watch waiting for its first value wait through its first run's failure (ERNDL-1797)", async () => {
 		// Arguments the schema refuses (a number for a string): the run's failure, reported as the reader's.
 		const { world, counter } = await counting(() => ({ board: 99 as never }));
-		await expect(counter.n.watch(context)).rejects.toMatchObject({ code: "invalid" });
+		const watch = watching(counter.n);
+		await flushed();
+		expect(watch.outcome()).toBe("waiting");
+		expect(() => counter.n.value).toThrow(expect.objectContaining({ code: "invalid" }));
 		expect(world.errors.some(({ kind }) => kind === "query_failed")).toBe(true);
+		await watch.cancel();
+		expect(watch.outcome()).toBe("rejected: cancelled");
+		await world.close();
+	});
+
+	it("opens a watch waiting through a failed first run once its arguments build again (ERNDL-1797)", async () => {
+		const { world, counter } = await counting((board) => ({ board: board === "a" ? (9 as never) : board }));
+		const watch = watching(counter.n);
+		await flushed();
+		expect(watch.outcome()).toBe("waiting");
+		// The waiting watch follows the reader: new arguments read, and the watch opens at their count.
+		await counter.change("b", context);
+		await watch.settled;
+		expect(watch.outcome()).toBe("opened at 0");
 		await world.close();
 	});
 
 	it("forgets a failed target at its pause: the next watch reads what its arguments say then", async () => {
 		const { world, computes, counter } = await counting((board) => ({ board: board === "a" ? (9 as never) : board }));
-		await expect(counter.n.watch(context)).rejects.toMatchObject({ code: "invalid" });
+		// Its watch waits through the failure (ERNDL-1797); cancelled, nothing follows the reader and it pauses.
+		const watch = watching(counter.n);
+		await flushed();
+		expect(() => counter.n.value).toThrow(expect.objectContaining({ code: "invalid" }));
+		await watch.cancel();
 		await flushed();
 		// Paused from waiting: its arguments are neither followed nor compared any more.
 		const before = computes.arguments;
@@ -921,8 +969,13 @@ describe("a reader's first read after activation (ERNDL-1242)", () => {
 		);
 		await world.server.get(Provider, {}, context);
 		const counter = await world.server.get(Counter, {}, context);
-		await expect(counter.n.watch(context)).rejects.toThrow("the builder's own not_ready");
+		// A failure, not a gap: its watch waits through it (ERNDL-1797), and a read throws it.
+		const watch = watching(counter.n);
+		await flushed();
+		expect(watch.outcome()).toBe("waiting");
+		expect(() => counter.n.value).toThrow("the builder's own not_ready");
 		expect(builds).toBe(1);
+		await watch.cancel();
 		await world.close();
 	});
 });

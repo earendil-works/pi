@@ -16,8 +16,11 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type EpochMs,
 	epochNow,
+	type FollowAttachment,
+	type FollowObserver,
 	type ListHandle,
 	ordered,
+	plugin,
 	TargetNames,
 	Workspace,
 	type WorkspaceId,
@@ -159,6 +162,98 @@ describe("a hold as a component reads it", () => {
 		const reads = new Set(seen.reads);
 		assert.equal(reads.size, 1, "Read's snapshot stays the same object while Read stays granted");
 		assert.deepEqual(page.errors, []);
+	});
+});
+
+/** A source of the notebook's notes whose first attach fails: its list's first run fails, its retry heals it. */
+const FailingNotes = plugin("test").local("failing-notes", { version: 1, params: {}, members: { rows: NoteOrder } });
+
+/** What the notebook's name member reads. */
+const NAME = ["name"] as const;
+
+/** The notebook held reading its name only, as text. */
+function NameText() {
+	const hold = useThing(NotesKind, pi, notebook, NAME);
+	return <p>{hold.kind === "ready" ? `named ${hold.held.data.name}` : hold.kind}</p>;
+}
+
+/** The notebook's list as text: the hold's kind, and the notes' texts once ready. */
+function ListText() {
+	const hold = useThing(NotesKind, pi, notebook, LIST);
+	return (
+		<p>{hold.kind === "ready" ? `ready ${hold.held.data.list.rows.map((row) => row.text).join(",")}` : hold.kind}</p>
+	);
+}
+
+// ERNDL-1797: a list whose first run failed made Chord's watch reject, and the hold never heard of the list again: it
+// stayed "failed" after the list healed, and missed every change after.
+describe("a held list whose first run fails", () => {
+	let page: PageStandIns;
+	let attaches = 0;
+	let observer: FollowObserver<unknown> | undefined;
+	const author = { kind: "server" } as const;
+	const note = (id: string, text: string): Note => ({ note: id as NoteId, text, writtenAt: 1 as EpochMs, author });
+
+	beforeEach(async () => {
+		attaches = 0;
+		observer = undefined;
+		const attach = async (given: FollowObserver<unknown>): Promise<FollowAttachment<Note[]>> => {
+			attaches++;
+			if (attaches === 1) throw new Error("the notes are down");
+			observer = given;
+			return { value: [note("n1", "one")], detach: () => {} };
+		};
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					things: [{ thing: notebook, kind: NotesKind.name, name: "Plans", ticks: ["read", "write"] }],
+				},
+				serve: [
+					{ serve: (host) => host.serve(FailingNotes, (_params, self) => ({ rows: self.ordered(attach) })) },
+					standIn(NotesKind, ({ self, answer }) => {
+						const loaded = self.list("list", self.get(FailingNotes, {}).rows, { first: 50 });
+						return {
+							order: () => constant("newest"),
+							list: () => loaded.value,
+							more: (ctx) => loaded.more(ctx),
+							page: (args, ctx) => answer("page", args, ctx),
+							add: (args, ctx) => answer("add", args, ctx),
+							edit: (args, ctx) => answer("edit", args, ctx),
+							remove: (args, ctx) => answer("remove", args, ctx),
+							setOrder: (args, ctx) => answer("setOrder", args, ctx),
+						};
+					}),
+				],
+			},
+			context,
+		);
+	});
+
+	afterEach(() => page.close(context));
+
+	// The audit's trace: the notebook is held and live (a reader of none of its lists), then a reader of its list comes,
+	// which follows the list from then on: the list's first run fails on a live reference.
+	it("shows the list once its retry heals it, and every change after", async () => {
+		page.render(<NameText />);
+		await waitFor(() => assert.ok(document.body.textContent === "named Plans"));
+		page.render(
+			<>
+				<NameText />
+				<ListText />
+			</>,
+		);
+		await waitFor(() => assert.ok(attaches === 1 && document.body.textContent === "named Plansfailed"));
+		// The source attaches again after its backoff (1 s): the hold hears of the healed list.
+		await waitFor(() => assert.ok(document.body.textContent === "named Plansready one"), { timeout: 5_000 });
+		assert.ok(attaches === 2);
+		const rows = [note("n2", "two"), note("n1", "one")];
+		observer!.advance({ kind: "value", value: rows, ops: [["p", [], 0, 0, [rows[0]!]]], retired: false }, context);
+		await waitFor(() => assert.ok(document.body.textContent === "named Plansready two,one"));
+		// The page's only error is the failed attach, reported once.
+		assert.ok(page.errors.length === 1 && (page.errors[0] as { kind?: string }).kind === "follow_failed");
 	});
 });
 

@@ -12,6 +12,7 @@
 
 ### Changed
 
+- `watch()` on a JSON source with nothing to start a watch at (no value yet, or a failure before its first value: a list whose first run failed, a member failed or not granted at a shared hold's join) waits for its first value through failures and rejects only when the source ends (with the end's error) or the context aborts; it rejected with the first failure. The waiting watch follows the source, so a list it alone follows keeps retrying and heals. `useWatch`, `watchStore` and `TuiScope.watch` now show such a member once it recovers, and every change after; before, they let go at the rejection and were never told again. A caller that wants the failure reads `.value` (it throws it) or the reference's `state`. Native watchables (`self.writable`, registry values) keep rejecting ([ERNDL-1797 Chord: watch() on a member whose first run fails waits for its first value instead of rejecting](https://linear.app/earendil/issue/ERNDL-1797)).
 - Chord's own random UUIDs are UUIDv7: the files index's folder ids, the span-id scopes of `telemetry-sqlite`'s recorder and of a worker's, and the aside directory of `importData` replacing a worker's data. Ids are opaque: stored folder rows keep their v4 ids, no migration ([ERNDL-1745 Ids: UUIDv7 for new ids, UUIDv5 for keyed ones; Chord exports uuidv7, /v1 re-exports it](https://linear.app/earendil/issue/ERNDL-1745)).
 
 ### Fixed

@@ -93,6 +93,11 @@ export abstract class FramedSource extends Source {
 		throw state.kind === "loading" ? this.#notReady() : state.error;
 	}
 
+	/** Whether its owner ended (detached): reads throw the owner's error, and its watches ended. */
+	override get ended(): boolean {
+		return this.#state.kind === "detached";
+	}
+
 	/**
 	 * Its value; while failed its failure and last good value; `none` before its first; detached, its owner's error with
 	 * nothing to start at.

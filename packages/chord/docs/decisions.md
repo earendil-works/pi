@@ -5331,3 +5331,37 @@ Refines "A lost worker link is recovered from" above.
   minute after a recovery (one unreferenced timer per recovered address), then goes as before.
 - **How:** `#exited` records the lost link's cause before it reads what the child's events recorded; `#recovers` keeps
   the address for the minute (`node/workers/workers.ts`). Design §23 "Workers".
+
+## A watch waits through a first failure (ERNDL-1797, 2026-12-13; the owner approved it)
+
+Replaces the rule of "Followed members" (ERNDL-1242) that a watch on a source with no value rejects with its first
+failure, and the shared-hold join's "a watch on it rejects with its error".
+
+- **Problem:** a watch can only start at a value, so `watch()` on a source failed before its first value (a list whose
+  first run failed, a member failed or not granted at a join) rejected. A UI binding took the rejection for "no more
+  changes" (`watchStore`: `() => {}`): it was told neither the list's recovery nor any change after it, and a list it
+  alone followed paused when the rejected watch let go and never retried. In p4 a held list stayed "failed" after it
+  healed, or "loading" until something unrelated rendered. The binding cannot fix it alone: a rejection does not say
+  whether the source ended or will recover, and asking again rejects again at once (a hot loop, or polling).
+- **Rule:** `watch()` on a JSON source with nothing to start at (start `none`, or a failure with no last good value)
+  follows it until a watch can start (a value, or a failure after one) and opens there; a failure before that is
+  waited through, as a reference's first values already were (`firstValues`). It rejects only when the source ends (its
+  end's error) or the context aborts.
+- **How:** `openWhenValued` keeps one waiting subscriber, a follower (so a followed list stays followed and its backoff
+  runs), woken by each frame of the source and by its end; after each wake it opens if the source is `startable`, else
+  waits for the next frame: nothing polls. A source that ended before the call never tells a new subscriber, and its
+  start looks like a live failure (its value throws the end's error), so each source that can end says so from its own
+  state (`Source.ended`: a reference's source, a derive or framed source detached, a replica or a running list ended, a
+  follow over, a document whose object ended). Both callers (`Source.watch`, `Binding.watch`) ask `startable` instead
+  of `valueless`. `watchStore`, `useWatch` and `TuiScope.watch` are unchanged. No cost on the commit path.
+- **Not covered:** a failure arriving while a watch waits is not pushed to it (a watch starts at a value:
+  `WatchHandle.value` is `T`; a watch that starts with no value would change every consumer); the snapshot shows the
+  failure from a render that reads it. `openWatch`'s own callers (keyed watches, document handles) still throw.
+  **Native sources keep the old rule:** a `NativeWatchable`'s `watch` with a failure and no last value (a registry whose
+  first `compose` threw) still rejects. The owner's approval covered the reported case, JSON members; a native has no
+  followed member behind it that a watch's follow would make run, and a registry's readers wait for a usable value
+  through `host.registry` before they watch. Aligning natives is a separate question.
+- **Rejected:** a retry in `watchStore` (it cannot tell an ended source from a failed one: a hot loop on an ended
+  source, or polling); a watch that opens with no value (an API change for every consumer).
+- (Design §7 "Followed members on a reference" and the shared-hold join, §11 "Availability", "A source with nothing to
+  start a watch at", "Watchables".)
