@@ -5,8 +5,9 @@
 // it; a pending tab moved stays pending where its new group has none). The layout tells its
 // host what the person changed as an edit by ids (`PaneEdit`), which the host applies to its whole tree
 // (`applyPaneEdit`), so an edit made while some panes are hidden, or while the tree changed under a drag, keeps every
-// pane. Every change keeps the tree tidy: a group that loses its last pane goes, a split left with one node becomes
-// that node, a split inside a split of its direction merges into it, and shares always add up to 1.
+// pane. Every change keeps the tree tidy: a group that loses its last pane goes (its share to its neighbour), a split
+// left with one node becomes that node, a split inside a split of its direction merges into it, and shares always add
+// up to 1.
 
 import type { Brand } from "@earendil-works/p4/v1";
 
@@ -445,27 +446,39 @@ function freshGroup(tabs: readonly PaneId[]): PaneGroup {
 }
 
 /**
- * `node` tidied: empty groups removed, a split of one child replaced by it, a child split of the same direction merged
- * into its parent (its children taking its share), shares renormalized; `undefined` when nothing is left.
+ * `node` tidied: empty groups removed, each giving its share to its neighbour before it (else after it), a split of one
+ * child replaced by it, a child split of the same direction merged into its parent (its children taking its share),
+ * shares renormalized; `undefined` when nothing is left. The neighbour takes the whole share, never every child a part
+ * of it: a view opened beside the transcript splits the transcript's share, and closing it gives that back, so the
+ * panes beyond it keep their width however often views open and close there.
  */
 function tidy(node: PaneNode): PaneNode | undefined {
 	if (node.kind === "group") return node.tabs.length === 0 ? undefined : node;
+	const kept: { readonly node: PaneNode; share: number }[] = [];
+	let orphaned = 0;
+	node.children.forEach((child, index) => {
+		const share = node.sizes[index] ?? 1 / node.children.length;
+		const tidied = tidy(child);
+		const before = kept.at(-1);
+		if (tidied !== undefined) {
+			kept.push({ node: tidied, share: share + orphaned });
+			orphaned = 0;
+		} else if (before !== undefined) before.share += share;
+		else orphaned += share;
+	});
 	const children: PaneNode[] = [];
 	const sizes: number[] = [];
-	node.children.forEach((child, index) => {
-		const kept = tidy(child);
-		if (kept === undefined) return;
-		const share = node.sizes[index] ?? 1 / node.children.length;
-		if (kept.kind === "split" && kept.direction === node.direction) {
-			kept.children.forEach((grandchild, at) => {
+	for (const { node: each, share } of kept) {
+		if (each.kind === "split" && each.direction === node.direction) {
+			each.children.forEach((grandchild, at) => {
 				children.push(grandchild);
-				sizes.push(share * kept.sizes[at]!);
+				sizes.push(share * each.sizes[at]!);
 			});
-			return;
+			continue;
 		}
-		children.push(kept);
+		children.push(each);
 		sizes.push(share);
-	});
+	}
 	if (children.length === 0) return undefined;
 	if (children.length === 1) return children[0];
 	return { kind: "split", direction: node.direction, children, sizes: normalized(sizes) };

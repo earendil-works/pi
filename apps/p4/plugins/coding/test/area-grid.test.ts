@@ -7,7 +7,8 @@
 // close); a view open already stays; without the focus a new tab is active only in a group not focused, and unseen),
 // what a drag changes (a view moved into another group makes it the last; the transcript moving doesn't; an edit
 // applied by id to the whole area, a view the layout hides kept, and the area itself for an edit that no longer fits),
-// what a close leaves (the transcript whole once the last view goes, the focus to the neighbour), the address's
+// what a close leaves (the transcript whole once the last view goes, the focus to the neighbour, a closed file's room
+// back to the transcript so Files keeps its width), the address's
 // focused view (opened, active, seen; the same area when nothing changes), each conversation's area under its own key
 // (the main one's the key areas had before), a side entry with a tab per piece (a tab each, a piece open already its
 // own tab again), and the stored area read back (a trust boundary; an area stored with a conversation reads as main's,
@@ -329,6 +330,20 @@ describe("closing views", () => {
 		assert.equal(last.grid.lastThing, null);
 		assert.deepEqual(last.grid.views, {});
 		assert.equal(last.focus, TRANSCRIPT);
+	});
+
+	it("gives a closed file's room back to the transcript, Files keeping its width however often files open and close", () => {
+		const files = openView(FRESH_AREA, part("files"), FOCUSED);
+		let grid = files;
+		for (const name of ["a.txt", "b.txt", "c.txt"]) {
+			const file = each("file", ["m", name]);
+			grid = closeViews(openView(grid, file, GROUPED), [paneOfView(file)], TRANSCRIPT).grid;
+		}
+		if (grid.tree.kind !== "split") return assert.fail("a split");
+		assert.deepEqual(
+			grid.tree.sizes.map((size) => size.toFixed(6)),
+			[TRANSCRIPT_SHARE, 1 - TRANSCRIPT_SHARE].map((size) => size.toFixed(6)),
+		);
 	});
 });
 

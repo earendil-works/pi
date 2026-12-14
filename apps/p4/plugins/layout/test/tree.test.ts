@@ -1,6 +1,7 @@
 // The pane layout's tree (`tree.ts`) as plain functions: opening beside an anchor (a new right split when no other
 // group exists), moving within and between groups before an anchor tab (last where the anchor left), splitting at each
-// edge (merging into a split of the same direction), closing with the neighbour activated and empty groups collapsed,
+// edge (merging into a split of the same direction), closing with the neighbour activated and empty groups collapsed
+// (a closed group's share to its neighbour before it, else after it),
 // resizing by a group on each side of a split, clamped to the smallest share (or what a side has, where a split of many
 // children leaves the pair less: no share reaches 0, a tiny share beside a large one included, the tree still reads
 // back), keeping only known panes, reading a tree from untrusted JSON, and each edit (`applyPaneEdit`) applied by id
@@ -181,6 +182,15 @@ describe("closing", () => {
 	it("collapses an empty group and the split it leaves with one child", () => {
 		const tree = closePane(closePane(TWO, NOTES), CANVAS);
 		assert.deepEqual(tree, { kind: "group", paneGroup: G1, tabs: [TRANSCRIPT], active: TRANSCRIPT, pending: null });
+	});
+
+	it("gives a closed group's share to its neighbour before it, else after it, the others keeping theirs", () => {
+		const middle = closePane(THREE, B);
+		assert.deepEqual(middle.kind === "split" ? middle.sizes : [], [0.5, 0.5], "b's quarter to a");
+		const first = closePane(THREE, A);
+		assert.deepEqual(first.kind === "split" ? first.sizes : [], [0.5, 0.5], "a's quarter to b");
+		const last = closePanes(THREE, [C, D], undefined).tree;
+		assert.deepEqual(last.kind === "split" ? last.sizes : [], [0.25, 0.75], "c's half to b");
 	});
 
 	it("keeps one empty group when the last pane closes, under a fresh id", () => {
