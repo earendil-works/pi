@@ -1,9 +1,6 @@
-// The logins found, deduplicated: every API key read (`sources.ts`) becomes a row per provider and distinct key,
-// listing every place it was found, each once. Compared by value, in memory: nothing is hashed or stored. The place a
-// login follows comes first, among the rows and among a row's places: the login shell's variable, then the server's
-// own (a copy), then pi's `auth.json` (a copy), so a key found in the login shell is imported as following its variable
-// wherever else it was too. The same key in the server's own environment is another place of that row; another key
-// there is a row of its own, a copy. The credentials stay beside the rows, by row, for `hold`.
+// The logins found, deduplicated: a row per provider and distinct key, listing every place it was found.
+// Keys are compared by value, in memory: nothing is hashed or stored. The login shell's variable comes first, so a key
+// found there is imported as following its variable wherever else it was too.
 
 import type { JsonValue } from "@earendil-works/p4/v1";
 import type { ProviderTypeId } from "@earendil-works/p4/v1/providers";

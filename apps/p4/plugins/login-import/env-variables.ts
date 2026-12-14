@@ -1,5 +1,4 @@
-// The environment variables a provider's API key is read from: pi-ai's names per provider (`findEnvKeys`), as pi takes
-// them. The login import looks for each, in the login shell and in the server's own environment.
+// The environment variables a provider's API key is read from: pi-ai's names per provider, as pi takes them.
 
 import { findEnvKeys, type ProviderEnv } from "@earendil-works/p4/v1/server";
 
