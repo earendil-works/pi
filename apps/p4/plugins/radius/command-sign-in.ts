@@ -46,8 +46,8 @@ export type CommandSignInState = Static<typeof CommandSignInState>;
 
 /**
  * What the sign-in works with: its state, the object's own context once live (its end stops the sign-in), running the
- * Pi's Radius sign-in flow with an interaction under that context, a new choice's claim, and signing the Pi in with the credential it got
- * as that claim allows.
+ * Pi's Radius sign-in flow with an interaction under that context, a new choice's claim, and signing the Pi in with the
+ * credential it got as that claim allows.
  */
 type CommandSignInParts = {
 	readonly state: Writable<CommandSignInState>;
