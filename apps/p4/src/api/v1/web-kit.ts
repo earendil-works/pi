@@ -17,7 +17,6 @@ export {
 	type ListKind,
 	type MakeElsewhereEntry,
 	type MoveDialogProps,
-	MovedNotice,
 	type MoveOffer,
 	type PageContent,
 	PageCurrent,

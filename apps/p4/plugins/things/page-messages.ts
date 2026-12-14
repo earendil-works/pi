@@ -345,8 +345,6 @@ export const page = thingsPlugin.messages(
 			moveChoices: (count: number, what: string, thing: string) => `${what}: ${count} here use ${thing}`,
 			moveUnseenThing: "a thing you can't see",
 			moveArchivedLeftOut: "Archived places below aren't counted.",
-			movedTo: (name: string, to: string) => `${name} moved to ${to}`,
-			moveUndo: "Undo",
 			// A thing row's ⋯, opening its sheet (its tap opens its Settings face or the thing).
 			rowActions: (name: string) => `Actions for ${name}`,
 		},

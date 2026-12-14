@@ -1,7 +1,7 @@
 // `MoveDialog` (target §8 "Moving a workspace", §18): moving a workspace, or a thing, in a sheet. A destination picked
 // level by level from the levels the reader sees (`useWorkspace(x).children`, whole), on the rows' grid as the folder
 // picker's (Up, "Move to <level>" first, a workspace holding others gone into, any other chosen; ✓ on the chosen one),
-// opened on the destination given (a drop's), else where it is now; a destination enabled by the rule the drag shares
+// opened on the destination given, else where it is now; a destination enabled by the move's rule
 // (`mayGo`: Move there, not where it is now, holding workspaces), never the moved workspace nor below it (the levels
 // never enter it), Move there read once a destination is chosen (nothing held per row). A workspace: then what the move
 // would take (`Workspace.moveReport`, read when the destination changes, refused exactly as the move would be) as

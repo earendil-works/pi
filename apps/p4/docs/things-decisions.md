@@ -1782,9 +1782,10 @@ builds it.
      destination replaces with another of its kind is not lost), who loses the workspace (named where the caller sees
      people), the group uses, and the stored choices naming a lost thing in its live sessions and the things linked
      there (a Defaults), counted by each plugin's own index (`ThingReferences`); archived sessions are left out of the
-     counts and the report says so. On the page, `MoveDialog`, one drop rule (`useMoveDrop`: a move that takes nothing
-     and no option is on for moves at once with an Undo), a drag helper (`useWorkspaceDrag`) and a kind's options
-     (`moveOption`, data with an `offer`, so the drop rule knows the default without rendering); a page that showed a
+     counts and the report says so. On the page, `MoveDialog` and a kind's options (`moveOption`, data with an
+     `offer`); the drop rule (`useMoveDrop`, a move at once with an Undo) and the drag helper (`useWorkspaceDrag`) it
+     added went with the page API's narrowing (ERNDL-1789: one recipe used them; a row's Move to opens the dialog); a
+     page that showed a
      target at a path follows its new path in place (`?app=` kept only while its root kind is on the new path or the app
      is global), Back too, for the document's life; cold links to an old path stay not available. The views a move
      reaches are only those at, above or below its old and new places, and a paged window it leaves with no row asks its
@@ -2815,7 +2816,7 @@ builds it.
      more (no switcher entry, tile, Opens with or account menu item). The owner's Plugins page is the chrome's
      `PluginsPage`, which the coding app hosts (`~plugins`) and the Plugins chip and Pi's Settings open. Kept as
      extension points for other apps: the layout plugin's pane grid (`PaneLayout`, `useStoredGrid`, the tree helpers,
-     `startPaneDrag`), `HostedView` and `ViewHostProvider`, `useWorkspaceDrag` and `useMoveDrop`, `appView`'s
+     `startPaneDrag`), `HostedView` and `ViewHostProvider`, `useWorkspaceDrag` and `useMoveDrop` (since gone, ERNDL-1789), `appView`'s
      `listed: false`, and the owner flag on Pi's owner row (the control plugin's admission). Stored data: none on the
      server (the plugin had no server facet or table); its grids in the browser (`useStoredGrid` records under its
      name) stay, evicted least recently used first when storage runs short; an install default naming its app is passed over (home draws

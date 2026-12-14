@@ -1,18 +1,17 @@
 // The things layer's contract for web facets (target §5): `thingPage`, `workspacePage` and `pluginTitle`
-// (`thing-page.ts`), apps (`appView`, `apps.ts`), the view host
-// (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useErrorText`,
-// `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it overrides,
-// `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`). The page components'
-// tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`, `SheetFrame`,
-// `RowSheet`, `ConfirmSheet`, `PersonDetails`, `PersonName`, `MoveDialog`, `MovedNotice`, `ErrorLine`, `NotAvailable`,
-// `PickerShell`, `ThingTitle`, `WorkspaceTitle`, `TitleRow`; the settings rows', `row-tokens.ts`), what "+ New"
-// recommends (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options
-// (`move-drop.ts`, `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded
-// (`thing-part.ts`), the views' order (`use-view-order.ts`), which app draws (`pickApp`, `app-order.ts`), links and
-// moves to a target (`useLinks`, `Destination`, `view-host.ts`, `destination.ts`) and whether a component renders inside a hosted view
-// (`hosted-view-scope.ts`). Tokens,
-// data and hooks only, in the base's page code (`/v1/web`); the components behind the tokens are the things plugin's
-// (`plugins/things/web.tsx`), so a live apply of that plugin changes them on every open page.
+// (`thing-page.ts`), apps (`appView`, `apps.ts`), the view host (`view-host.ts`), the hooks a kind's views use
+// (`useThing`, `useWorkspace`; `useErrorText`, `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's
+// start from the thing it overrides, `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`,
+// `MakeState`). The page components' tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`,
+// `ManageDialog`, `FromLabel`, `SheetFrame`, `RowSheet`, `ConfirmSheet`, `PersonDetails`, `PersonName`, `MoveDialog`,
+// `ErrorLine`, `NotAvailable`, `PickerShell`, `ThingTitle`, `WorkspaceTitle`, `TitleRow`; the settings rows',
+// `row-tokens.ts`), what "+ New" recommends (`Recommended`, `recommended.ts`), the options of moving a workspace
+// (`move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order
+// (`use-view-order.ts`), which app draws (`pickApp`, `app-order.ts`), links and moves to a target (`useLinks`,
+// `Destination`, `view-host.ts`, `destination.ts`) and whether a component renders inside a hosted view
+// (`hosted-view-scope.ts`). Tokens, data and hooks only, in the base's page code (`/v1/web`); the components behind the
+// tokens are the things plugin's (`plugins/things/web.tsx`), so a live apply of that plugin changes them on every open
+// page.
 
 import type {
 	Context,
@@ -74,14 +73,6 @@ export {
 } from "./lists-page.ts";
 export { MakeElsewhere, type MakeElsewhereEntry } from "./make-elsewhere.ts";
 export { useMakeState } from "./make-state.ts";
-export {
-	type DraggedWorkspace,
-	type DragProps,
-	useWorkspaceDrag,
-	type WorkspaceDrag,
-	type WorkspaceDropTarget,
-} from "./move-drag.ts";
-export { type MoveDrop, type MoveDropArgs, useMoveDrop } from "./move-drop.ts";
 export { type MoveOffer, type MoveOfferArgs, type MoveOption, MoveOptions, moveOption } from "./move-options.ts";
 export { type Names, useAgentName, useKindIcon, useNames } from "./names.ts";
 export { type OverriddenStart, useOverriddenStart } from "./overridden-start.ts";
@@ -340,7 +331,7 @@ export type Moving =
 
 /** What `MoveDialog` moves and where it starts. */
 export type MoveDialogProps = Moving & {
-	/** The destination chosen already (a drop's), else none. */
+	/** The destination chosen already, else none. */
 	readonly to?: WorkspaceId;
 	/** After the move committed (and its options' steps ran), with where it went. */
 	readonly onMoved?: (to: WorkspaceId) => void;
@@ -352,18 +343,6 @@ export type MoveDialogProps = Moving & {
  * move would take and the kinds' options; then Move.
  */
 export const MoveDialog = thingsWeb.component<MoveDialogProps>("move-dialog");
-
-/**
- * What a drop that moved a workspace at once says, with its Undo, for a few seconds or until the page navigates (a
- * stand-in until Elanor has a toast). The app places it.
- */
-export const MovedNotice = thingsWeb.component<{
-	/** The moved workspace's name and its destination's, as the app shows them. */
-	readonly name: string;
-	readonly toName: string;
-	readonly onUndo: () => void;
-	readonly onDone: () => void;
-}>("moved-notice");
 
 /**
  * The invite sheet (target §10, §18): the role, the target (this place or one thing, `thing` to begin with), uses,

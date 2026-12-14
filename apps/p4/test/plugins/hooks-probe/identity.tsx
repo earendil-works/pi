@@ -43,7 +43,6 @@ import {
 	useMe,
 	useMessages,
 	useMessageText,
-	useMoveDrop,
 	useNames,
 	useNarrowViewport,
 	useOverriddenStart,
@@ -62,7 +61,6 @@ import {
 	useThings,
 	useWatch,
 	useWorkspace,
-	useWorkspaceDrag,
 } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import {
@@ -154,8 +152,6 @@ type Inputs = {
 /** A hook's answer with inputs that stay the same. */
 type Fixture = (inputs: Inputs) => unknown;
 
-const onDrop = () => {};
-
 const onPiece = () => {};
 
 const onClose = () => {};
@@ -231,7 +227,6 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useMessages: () => useMessages(messages),
 	useModelNotice: () => useModelNotice(undefined, undefined),
 	useMove: ({ moved }) => useMove(moved),
-	useMoveDrop: () => useMoveDrop(),
 	useNames: () => useNames(),
 	useNarrowViewport: () => useNarrowViewport(),
 	useNearestDefaults: ({ w }) => useNearestDefaults(w),
@@ -277,7 +272,6 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 		return useWatch(hold.kind === "ready" ? hold.held.plain.info : undefined);
 	},
 	useWorkspace: ({ w }) => useWorkspace(w, INFO),
-	useWorkspaceDrag: () => useWorkspaceDrag(onDrop),
 };
 
 counts.identity.names = Object.keys(FIXTURES);

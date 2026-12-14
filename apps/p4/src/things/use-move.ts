@@ -1,7 +1,6 @@
-// A move from the page (target §8, "Moving a workspace"), asked of the base: where what is moved may go (the one rule
-// the move dialog's picker and the drag helper share), what moving a workspace to one destination would take with the
-// options' offers, and the move itself, through the `Workspace` the server checks it in. A page asks; it never
-// recomputes the rule.
+// A move from the page (target §8, "Moving a workspace"), asked of the base: where what is moved may go (the move
+// dialog's picker's rule), what moving a workspace to one destination would take with the options' offers, and the
+// move itself, through the `Workspace` the server checks it in. A page asks; it never recomputes the rule.
 
 import type { Context, KindName, P4Principal, WorkspaceId } from "@earendil-works/p4/v1";
 import { useHeld, useHost, useRegistry } from "@earendil-works/p4/v1/web";
@@ -12,12 +11,12 @@ import { type MoveOffer, MoveOptions } from "./move-options.ts";
 import { mayGo, moveFrom, moveThingTo, readMove, takesNothing } from "./move-read.ts";
 import type { MoveReport } from "./moves.ts";
 
-/** A destination as a picker's row or a drag's target names it: its id, its kind, whether the reader has Move there. */
+/** A destination as a picker's row names it: its id, its kind, whether the reader has Move there. */
 export type MoveDestination = { readonly workspace: WorkspaceId; readonly kind: KindName; readonly move: boolean };
 
 /**
  * What moving to one destination would take (`report`: always nothing for a thing, which takes nothing with it), the
- * move options' offers there, and whether it takes nothing at all (`takesNothing`: a drop then moves at once).
+ * move options' offers there, and whether it takes nothing at all (`takesNothing`: the dialog says nothing is lost).
  */
 export type MoveRead = {
 	readonly report: MoveReport;
@@ -32,8 +31,8 @@ export type Move = {
 	/**
 	 * Whether `destination` may take what is moved: a workspace of a registered kind into a workspace kind holding
 	 * workspaces, with Move there, not where it is now and never into itself; a thing anywhere with Move there but where
-	 * it lives now. False while the page's workspace kinds load. Whether a destination lies below a moved workspace each
-	 * picker answers itself (the dialog's levels never enter it; a drag target carries its path).
+	 * it lives now. False while the page's workspace kinds load. Whether a destination lies below a moved workspace the
+	 * picker answers itself (the dialog's levels never enter it).
 	 */
 	check(destination: MoveDestination): boolean;
 	/** Reads what moving to `to` would take, as the server answers it under the move's own check (once `ready`). */

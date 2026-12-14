@@ -1572,9 +1572,8 @@ See: target [§8](target-api.md#8-workspaces-and-their-workspace-kinds).
 
 A workspace moves with everything below it in one commit: `moveWorkspace({ workspace, to })` on its parent's
 `Workspace`, with Move there and at `to`; `moveReport` (same arguments, nothing written) says first what stops coming
-down. Ids, places, role rows and transcripts stay. On the page, `MoveDialog` picks a destination and shows the report,
-`useMoveDrop` is the one rule for a drop (at once with an Undo when nothing is lost, else the dialog) and
-`useWorkspaceDrag` gives rows their drag props.
+down. Ids, places, role rows and transcripts stay. On the page, `MoveDialog` picks a destination, shows the report and
+moves; a row's Move to opens it, on a desktop and a phone alike.
 
 ```ts
 // rc-ops/test/ops.test.ts
@@ -1605,56 +1604,61 @@ import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 ```
 ```tsx
 // rc-team/team-rows.tsx
-import { Stack } from "@earendil-works/elanor-react";
-import { type ChildRow, type WorkspaceId } from "@earendil-works/p4/v1";
-import { ErrorLine, MoveDialog, useMoveDrop, useWorkspace, useWorkspaceDrag } from "@earendil-works/p4/v1/web";
+import { Button, Stack } from "@earendil-works/elanor-react";
+import type { ChildRow, WorkspaceId } from "@earendil-works/p4/v1";
+import { ErrorLine, MoveDialog, NotAvailable, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 
-export function TeamRows({ team, path }: { readonly team: WorkspaceId; readonly path: readonly WorkspaceId[] }) {
+export function TeamRows({ team }: { readonly team: WorkspaceId }) {
   const hold = useWorkspace(team, CHILDREN);
-  const moves = useMoveDrop();
-  const drag = useWorkspaceDrag((item, target) => moves.drop({ ...item, to: target.workspace, toName: target.name }));
+  const { t } = useMessages(messages);
   // Move to's dialog is the list's, not the row's: the row leaves when the move commits, and a step after it that
   // fails must still show its refusal.
   const [moving, setMoving] = useState<ChildRow | undefined>(undefined);
-  // A team that can't be read draws nothing (it isn't the reader's); one that failed says why.
-  if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
-  if (hold.kind !== "ready") return null;
-  return (
-    <Stack gap="xSmall">
-      {moves.view /* the dialog, or the notice of a move made at once */}
-      <ErrorLine text={moves.error} />
-      {moving === undefined ? null : (
-        <MoveDialog
-          kind={moving.kind}
-          moving="workspace"
-          onClose={() => setMoving(undefined)}
-          parent={team}
-          workspace={moving.workspace}
-        />
-      )}
-      {hold.held.data.children.rows.map((row) => (
-        <TeamRow drag={drag} key={row.workspace} onMove={setMoving} path={path} row={row} team={team} />
-      ))}
-    </Stack>
-  );
+  switch (hold.kind) {
+    case "loading":
+      return null;
+    case "unavailable":
+      return <NotAvailable />;
+    case "failed":
+      return <ErrorLine text={hold.error} />;
+    case "ready":
+      return (
+        <Stack gap="xSmall">
+          {moving === undefined ? null : (
+            <MoveDialog
+              kind={moving.kind}
+              moving="workspace"
+              onClose={() => setMoving(undefined)}
+              parent={team}
+              workspace={moving.workspace}
+            />
+          )}
+          {hold.held.data.children.rows.map((row) => (
+            <span key={row.workspace}>
+              {row.name}
+              <Button onClick={() => setMoving(row)}>{t("moveTo")}</Button>
+            </span>
+          ))}
+        </Stack>
+      );
+  }
 }
 ```
 
-- A row holds its own workspace to know whether a drop there is a move the reader may make (`held.can.move`); rows are
-  `memo` components, so a list change renders only the rows it changed.
+- The dialog offers only the destinations the reader may move to (Move there, a kind holding workspaces, never the
+  workspace itself or below it), reading Move there once one is chosen: the rows hold nothing of their own.
 - The report names what the caller may see and counts the rest, with each plugin's stored choices naming a lost
   thing (`ThingReferences`); stored choices aren't rewritten (a location there reads as unavailable).
 - An open page follows the new path in place; a cold link to the old path is Not available.
-- The drag takes mouse and pen; on a phone offer Move to (the dialog).
 
 See: target [§8 "Moving a workspace"](target-api.md#moving-a-workspace).
 
 ### I want a line of my own in the Move dialog
 
 A workspace kind's plugin adds a step to moves of its workspaces with `moveOption` (`/v1/web`): asked before the move,
-its `offer` answers a line with a checkbox and a step run after the move, or nothing. It is data, so `useMoveDrop`
-asks it before deciding to move at once; an offer on by default makes a drop open the dialog.
+its `offer` answers a line with a checkbox and a step run after the move, or nothing, on or off at first as its
+`byDefault` says.
 
 ```ts
 // rc-team/move-board.ts

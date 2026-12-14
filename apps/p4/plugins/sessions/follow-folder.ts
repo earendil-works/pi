@@ -4,8 +4,7 @@
 // on the session's agent thing, and the machine usable there to the mover and to the agents (the machine rule, as
 // `Machines` answers it at the destination); on at first. Its step after the move moves the session's default (new
 // top-level conversations) and its main conversation (with the subagents that follow it), each checked by the agent
-// thing as any move. Data only: the page registry's option, read without rendering (`useMoveDrop` asks it before it
-// decides).
+// thing as any move. Data only: the page registry's option, read without rendering (the move's dialog asks it).
 
 import {
 	type Context,
