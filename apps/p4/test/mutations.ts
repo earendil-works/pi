@@ -1889,10 +1889,10 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the refusal's words",
 	},
 	{
-		rule: "ERNDL-1789: an HTML page's frame draws only the answer for the version asked now",
+		rule: "ERNDL-1789: an HTML page's frame draws only the answer to the request asked now",
 		file: "plugins/html-pages/page-frame.tsx",
-		find: "loaded !== undefined && loaded.read === read && loaded.version === version ? loaded.answer : undefined;",
-		replace: "loaded?.answer;",
+		find: "const answer = loaded?.request === request ? loaded.answer : undefined;",
+		replace: "const answer = loaded?.answer;",
 		tests: ["plugins/html-pages/test/page-view.stand-ins.test.tsx"],
 		fails: "no frame of version 1 under version 2's label",
 	},

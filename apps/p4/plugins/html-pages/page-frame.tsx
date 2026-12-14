@@ -6,7 +6,7 @@
 
 import { reportError } from "@earendil-works/p4/v1";
 import { type Access, ErrorLine, useAction, useMessages } from "@earendil-works/p4/v1/web";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { type HtmlPagesKind, PAGE_ERROR_MAX, PAGE_ERRORS_MAX, type PageReport } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { BRIDGE_CHANNEL } from "./own.ts";
@@ -24,10 +24,12 @@ export type PageFrameProps = {
 /** How long a frame gathers errors before it reports them: a page failing in a loop sends one call a second. */
 const REPORT_MS = 1_000;
 
-/** What a frame's address answered, for the read and version it was asked for: the address, or why there is none. */
+/** One ask of a version's address: a new object for each read and version shown, so a return to a version asks anew. */
+type Request = { readonly read: PageFrameProps["read"]; readonly version: number };
+
+/** What a frame's address answered, for the request it was asked by: the address, or why there is none. */
 type Loaded = {
-	readonly read: PageFrameProps["read"];
-	readonly version: number;
+	readonly request: Request;
 	readonly answer:
 		| { readonly kind: "url"; readonly url: string }
 		| { readonly kind: "failed"; readonly error: string };
@@ -45,24 +47,21 @@ export function PageFrame({ read, version, onHeight, className }: PageFrameProps
 	// dropped, and each report goes (`overlap`).
 	const action = useAction(read);
 	const run = useEffectEvent(action.overlap);
-	// A version's one-time address, asked again when the version shown changes. `read` is one snapshot per grant.
+	// A version's one-time address, asked again whenever the version shown changes, also back to one shown before (its
+	// address was used). `read` is one snapshot per grant.
+	const request = useMemo((): Request => ({ read, version }), [read, version]);
 	useEffect(() => {
 		let current = true;
-		void run((ctx) => read.frame({ version }, ctx)).then((answer) => {
+		void run((ctx) => request.read.frame({ version: request.version }, ctx)).then((answer) => {
 			if (!current) return;
-			setLoaded({
-				read,
-				version,
-				answer: answer.kind === "done" ? { kind: "url", url: answer.value.url } : answer,
-			});
+			setLoaded({ request, answer: answer.kind === "done" ? { kind: "url", url: answer.value.url } : answer });
 		});
 		return () => {
 			current = false;
 		};
-	}, [read, version]);
-	// The answer for the read and version asked now; one for another stays undrawn until this one's comes.
-	const answer =
-		loaded !== undefined && loaded.read === read && loaded.version === version ? loaded.answer : undefined;
+	}, [request]);
+	// The answer to the request asked now; an earlier request's, also for this same version, stays undrawn.
+	const answer = loaded?.request === request ? loaded.answer : undefined;
 	const url = answer?.kind === "url" ? answer.url : undefined;
 	// The bridge: messages from this frame's window only, reported for the version it loaded.
 	useEffect(() => {

@@ -1,6 +1,7 @@
 // The page view (`page-view.tsx`, `page-frame.tsx`) on page stand-ins: a version whose frame address is refused shows
 // the refusal's words in the frame's place, at once and after a version that loaded (never the loading placeholder for
-// good, nor the version before under this version's label). The frame in a browser: `page-view.test.ts`. Run with
+// good, nor the version before under this version's label); a return to a version shown before waits for its own new
+// one-time address, never the one already used. The frame in a browser: `page-view.test.ts`. Run with
 // `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
 // plugins/html-pages/test/page-view.stand-ins.test.tsx`.
 
@@ -43,6 +44,7 @@ function frameState() {
 	return {
 		label: document.querySelector("[data-html-pages-version]")?.getAttribute("data-html-pages-version"),
 		frame: document.querySelector("[data-html-pages-frame]")?.getAttribute("data-html-pages-frame") ?? null,
+		src: document.querySelector("[data-html-pages-frame]")?.getAttribute("src") ?? null,
 		loading: document.querySelector("[data-html-pages-loading]") !== null,
 		error: document.querySelector("[data-error-line]")?.textContent ?? null,
 	};
@@ -76,6 +78,39 @@ describe("the page view's frame", () => {
 		const state = frameState();
 		assert.equal(state.label, "2");
 		assert.equal(state.frame, null, "no frame of version 1 under version 2's label");
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Astra, final round's recheck: back to version 1 while version 2's address was out drew version 1's first address
+	// again, a one-time address already used.
+	it("waits for a new address on a return to a version shown before, never the one already used", async () => {
+		page = await pageStandIns({ builtIns: ["things"] }, context);
+		const two = Promise.withResolvers<{ version: number; url: string }>();
+		const again = Promise.withResolvers<{ version: number; url: string }>();
+		// Version 1's first address until it was framed (asked twice at the mount: StrictMode's replay), then a new one.
+		let framed = false;
+		let askedAgain = 0;
+		const read = {
+			frame: ({ version }: { readonly version: number }) => {
+				if (version === 2) return two.promise;
+				if (!framed) return Promise.resolve({ version, url: "about:blank#first" });
+				askedAgain++;
+				return again.promise;
+			},
+			report: async () => null,
+		};
+		page.render(<View read={read} version={1} />);
+		await waitFor(() => assert.equal(frameState().src, "about:blank#first", "version 1 framed"));
+		framed = true;
+		page.render(<View read={read} version="newest" />);
+		await waitFor(() => assert.equal(frameState().loading, true, "version 2's placeholder"));
+		page.render(<View read={read} version={1} />);
+		await waitFor(() => assert.equal(askedAgain, 1, "version 1's address asked again"));
+		assert.equal(frameState().src, null, "not version 1's address already used");
+		assert.equal(frameState().loading, true, "version 1's placeholder while its new address is out");
+		two.resolve({ version: 2, url: "about:blank#late" });
+		again.resolve({ version: 1, url: "about:blank#again" });
+		await waitFor(() => assert.equal(frameState().src, "about:blank#again", "version 1's new address"));
 		assert.deepEqual(page.errors, []);
 	});
 });
