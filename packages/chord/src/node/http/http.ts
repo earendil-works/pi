@@ -483,7 +483,7 @@ class Component<P extends Principal> implements HttpComponent<P>, Handler {
 				this.#hookFailed("links.options", undefined, error);
 				return refuse(stream, 403);
 			}
-			const admitted = { allowed, relay, principal, ...options };
+			const admitted = { allowed, relay, principal, origin: admission.origin, ...options };
 			const opened = (close: () => void): (() => void) | undefined => {
 				try {
 					return links.opened?.(webRequest, principal, close);

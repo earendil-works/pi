@@ -24,11 +24,14 @@ const Who = remote("test.who", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	methods: { who: method(undefined, str()) },
+	methods: { who: method(undefined, str()), origin: method(undefined, str()) },
 });
 
 const serveWho = defineFacet<TestPrincipal>((host) =>
-	host.serve(Who, () => ({ who: async (ctx) => JSON.stringify(ctx.principal ?? null) })),
+	host.serve(Who, () => ({
+		who: async (ctx) => JSON.stringify(ctx.principal ?? null),
+		origin: async (ctx) => ctx.admittedOrigin ?? "none",
+	})),
 );
 
 /** A plugin socket that echoes text, with its handler's request params and principal sent first. */
@@ -69,6 +72,28 @@ describe("the links endpoint", () => {
 		expect(await who.who(context)).toBe('{"kind":"owner"}');
 		expect(options).toEqual([["/chord", { kind: "owner" }]]);
 		await tab.close(context);
+		await server.close();
+	});
+
+	it("accepts a link from the origin it admitted the upgrade from: its calls read it as ctx.admittedOrigin", async () => {
+		const server = await served(
+			{ "@app/who": serveWho, "@app/hosts": contributing({ hosts: ["pi.example.com"] }) },
+			{ address: Server(), config: { links: { path: "/chord" } } },
+		);
+		for (const [host, origin] of [
+			[`127.0.0.1:${server.port}`, `http://127.0.0.1:${server.port}`],
+			[`localhost:${server.port}`, `http://localhost:${server.port}`],
+			["pi.example.com", "https://pi.example.com"],
+		] as const) {
+			const tab = createHost<TestPrincipal>({ onError: () => {} });
+			await tab.load([], context);
+			const socket = new WebSocket(`ws://127.0.0.1:${server.port}/chord`, {
+				headers: { host, "x-principal": "owner" },
+			});
+			tab.connect(webSocketLink(socket as never), { principal: { kind: "server" } }, context);
+			expect(await (await tab.get(Who, {}, context)).origin(context)).toBe(origin);
+			await tab.close(context);
+		}
 		await server.close();
 	});
 

@@ -267,7 +267,7 @@ host). The workers component (§23) does this.
 | `load([{ name, facet }], context)` | facets with their plugin names (the plugin's folder path in its root, `acme-suite/polls`: an invalid name is a programming error, `load` throws before it changes anything; a duplicate is refused and listed in `failed`); runs every facet's setup, publishes all of them in one batch (types and registries served, registries composed once, contributions; requests waiting for the publication are placed after it; a registry with contributions and no provider is reported `registry_undeclared`), then waits for the start barrier (section 21: the first outcomes of its host-lifetime objects, slice 7a); a plugin whose setup throws is left out and reported (`load` resolves with `{ failed: [{ plugin, error }] }`, decision "Per plugin at startup and reload"); runs once. Loaders are adapters; base code passes its core facet the same way |
 | `reload([{ name, facet }], context)` | the complete new plugin set after `load` (a facet passed as the same object is an unchanged plugin): staging, then one commit, then every object of a changed or removed plugin takes its fate; resolves with a report (a plugin whose new code fails keeps its old code, listed in `failed`); an invalid plugin name throws before anything changes; one at a time (section 21, slice 7b) |
 | `connect(link, { principal, trusted?, codec? }, context)` | the link to the parent, at most one open; once it closed (a drop), `connect` takes the next, and every remote reference over the parent is held again on it. `principal` = who the parent is |
-| `accept(link, { principal, trusted?, codec? }, context)` | a link from a child; holds and calls on it act as `principal` |
+| `accept(link, { principal, admittedOrigin?, trusted?, codec? }, context)` | a link from a child; holds and calls on it act as `principal`; `admittedOrigin`: the web origin the entry point admitted the link from, which its calls read as `ctx.admittedOrigin` (§4) |
 | `route(Kind, { authorize, resolve, admit? }, context)` | how to reach hosts of a kind (below); called before `load`, once per kind; work arriving on its links runs under `context`; returns a `RouteHandle`: `retry(address)` resolves the address again (D10b), `suspend(address)` stops resolving it until `retry` (R1) and says whether it suspended (held), `recover(address)` is `retry` except that it leaves a suspended address as it is (ERNDL-1293) |
 | `get(Type, params, context, { readyTimeout? })` | a reference once its object is live, waiting through `loading`, `failed { transient }` and `failed { waiting }` up to its `readyTimeout` (section 7); before `load` it rejects `not_ready` at once |
 | `hold(Type, params, context, { readyTimeout? })` | a reference at once that follows its object until released (section 7); before `load` it throws `not_ready` |
@@ -749,6 +749,17 @@ drops, folds or resets.
 - **The caller's incarnation** (R20, Q13): `ctx.incarnation` is the incarnation of the host where the call started
   (from the handshake, or from the hold's field on a parent link), next to `ctx.principal`, not part of the principal
   or its key, never sent as data by apps; it is this host's own for local calls (section 25 uses it as a fence).
+- **The admitted origin** (owner, 2026-12-14): an entry point that admitted a child link from a web origin says so
+  (`accept`'s `admittedOrigin`; the HTTP links endpoint gives the upgrade's `request.origin`, §23), and every call on a
+  hold arriving on that link reads it as `ctx.admittedOrigin`, so server code learns where a page is (whether a browser
+  can come back to Pi on this machine's loopback or on an allowed https host) from Chord's admission, never from the
+  page's input. It is the link's, stamped like the principal and beside it: not part of the principal or its key (one
+  person's tabs on two origins share their objects; each call sees its own link's), not in a reference's sharing key,
+  not carried by `ctx.get` (a reference made in a handler acts with the principal and incarnation only) and never sent:
+  a hold relayed to another host (a worker) has none there, and server code passes it on as data where a worker needs
+  it ("upward is a boundary", above). None for any other call: this host's own, a local object's handler (it acts as
+  the host), over a parent or route link, a root, a routine, a job. A context value on the link's context was rejected:
+  an object a hold activates keeps that context, so its own work would see its first holder's origin.
 - **Revocation** (slice 4b) is a typed app function, not field matching:
 
   ```ts
@@ -1587,10 +1598,11 @@ location are dropped.
 
 Every handler gets a `ctx` (a `Context`): `telemetry` (the current span, section 29), `abortSignal` (the caller
 cancelled or the object ended; there is no per-call deadline), `principal` (the caller as its link stamped it; on a
-local object's handler the host's principal, none on a client), `incarnation` (the calling host's, section 4), and
+local object's handler the host's principal, none on a client), `incarnation` (the calling host's, section 4),
+`admittedOrigin` (the web origin an entry point admitted the call's link from, section 4; otherwise none), and
 `get(Type, params, { readyTimeout? })` (references as the caller sees them, released when the handler settles; a
 `get` after that throws `released`), and `trace(name, attributes, fn)`: `fn` in a child span of `ctx.telemetry` with a
-child `ctx` (the same principal, incarnation, signal and `get`, its references the handler's), so calls inside are
+child `ctx` (the same principal, incarnation, admitted origin, signal and `get`, its references the handler's), so calls inside are
 parented under it; a throw marks the span failed (`trace_failed`) and is rethrown; without an adapter that records,
 `fn` gets `ctx` itself (slice 9; round-3 cut C11 kept, as this section already stated it); in a job's `run` also `jobId`
 and `state` (slice 5). Pass `ctx` to everything you wait
@@ -4444,7 +4456,8 @@ route's checks, never instead of them.
 - **Sockets** (D6): `sockets: { "/terminal/:id": (socket, request, ctx) => … }`, a `ws` WebSocket after admission
   and the authenticators (no principal: 403 before plugin code), `maxPayload` per contribution (1 MiB), pinged after
   15 s of silence and terminated 15 s later. **Links:** `links.path` upgrades to `host.accept(webSocketLink(socket), {
-  principal, limits })`; a client that stops reading is cut off past 4 MiB waiting; `links.opened(request, principal, close)`,
+  principal, admittedOrigin, limits })` (`admittedOrigin`: the upgrade's `request.origin`, which the link's calls read as
+  `ctx.admittedOrigin`, §4); a client that stops reading is cut off past 4 MiB waiting; `links.opened(request, principal, close)`,
   when given, hears each link opened (`close()` terminates it at once, as a revocation does) and may return what to
   call when it closes (the kit counts an ephemeral sign-in's
   links with it; a throw is reported as the hook `links.opened`). **What is removed is closed at

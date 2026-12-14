@@ -5401,3 +5401,24 @@ failure, and the shared-hold join's "a watch on it rejects with its error".
   every change of its source as a dependent (it would wake on every repeated failure).
 - (Design §7 "Followed members on a reference" and the shared-hold join, §11 "Availability", "A source with nothing to
   start a watch at", "Watchables".)
+
+## A call reads the origin its link was admitted from (2026-12-14; the owner: "fix that now")
+
+- **Problem:** server code that must know where a page is (p4's sign-ins: can this browser come back to Pi's callback
+  on a loopback port or on an allowed https host) learned it only from an HTTP request's `request.origin`. A page that
+  starts its sign-in through its link had no origin, so p4 kept a second start route over HTTP beside the link for that
+  one fact, and an MCP start smuggled the origin into a method's `Context` by hand.
+- **Rule:** `host.accept(link, { principal, admittedOrigin })`: the entry point says which web origin it admitted the
+  link from (the HTTP links endpoint: the upgrade's `request.origin`), and every call on a hold arriving on that link
+  reads it as `ctx.admittedOrigin`. Like the principal it is the link's, stamped by Chord, never sent by the peer. It
+  is not part of the principal or its key (one person's tabs on two origins share their objects, each call seeing its
+  own link's), not in a reference's sharing key and not carried by `ctx.get`; it never travels: a hold relayed to a
+  worker has none there. Any other call has none (this host's own, a local object's handler, a parent or route link, a
+  root, a routine, a job).
+- **Rejected:** the origin in the app's principal (p4's principal is identity only, and the principal key would split
+  objects per origin); a context value set on the link's context (an object activated by a hold keeps that context, so
+  its routines would read their first holder's origin); carrying it on relayed holds (a wire field for a fact only the
+  host with the entry point has: workers get it as data).
+- **How:** `AcceptOptions.admittedOrigin` → `HostLink.admittedOrigin` → the provider side's link `Caller` →
+  `CallContext.admittedOrigin` (`SpanCtx` passes it on); `node/http/upgrades.ts` passes the admitted origin. Design §3,
+  §4 "The admitted origin", §8, §23 "HTTP".

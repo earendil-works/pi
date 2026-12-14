@@ -300,6 +300,13 @@ export type LinkOptions<P extends Principal = Principal> = {
 	readonly limits?: PartLimits;
 };
 
+/**
+ * What `accept` takes: `LinkOptions`, and the web origin the entry point admitted the link from (`admittedOrigin`: the
+ * HTTP component's links endpoint gives its upgrade's `request.origin`), which every call arriving on the link reads as
+ * `ctx.admittedOrigin`; none: a link no entry point admitted (IPC, memory).
+ */
+export type AcceptOptions<P extends Principal = Principal> = LinkOptions<P> & { readonly admittedOrigin?: string };
+
 /** What `host.get` and `host.hold` take besides the type, the params and the context. */
 export type GetOptions = {
 	/**
@@ -390,9 +397,10 @@ export interface Host<P extends Principal = Principal, R extends JsonValue = Jso
 	hold<C extends Contract>(Type: C, params: ParamsOf<C>, context: Context, options?: HoldOptions<C>): Reference<C>;
 	/**
 	 * A link from a child: this host serves its remote types over it, every hold and call arriving on it acting as
-	 * `principal`. `context` is the parent of the work arriving on it (its cancellation is dropped).
+	 * `principal`, its calls seeing `admittedOrigin` as `ctx.admittedOrigin`. `context` is the parent of the work arriving
+	 * on it (its cancellation is dropped).
 	 */
-	accept(link: Link, options: LinkOptions<P>, context: Context): void;
+	accept(link: Link, options: AcceptOptions<P>, context: Context): void;
 	/**
 	 * This host's parent link: remote types not served here and not routed are held over it, every such reference held
 	 * again on a new one; holds arriving on it may name whom they act for. Throws while the previous one is open; once
@@ -1276,7 +1284,7 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		return this.#hold(Type, params, this.#own(), context, options).reference as Reference<C>;
 	}
 
-	accept(link: Link, options: LinkOptions<P>, context: Context): void {
+	accept(link: Link, options: AcceptOptions<P>, context: Context): void {
 		this.#assertOpen();
 		this.#link(link, "child", options, context);
 	}
@@ -1980,16 +1988,16 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 	#link(
 		link: Link,
 		role: LinkRole,
-		options: LinkOptions<Principal>,
+		options: AcceptOptions<Principal>,
 		context: Context,
 		opened?: (incarnation: string) => void,
 	): HostLink {
-		const { principal, trusted = false, codec = binaryCodec } = options;
+		const { principal, trusted = false, codec = binaryCodec, admittedOrigin } = options;
 		const limits = linkLimits(trusted, options.limits);
 		const made = new HostLink(
 			this,
 			link,
-			{ role, principal, trusted, codec, limits, ...(opened === undefined ? {} : { opened }) },
+			{ role, principal, admittedOrigin, trusted, codec, limits, ...(opened === undefined ? {} : { opened }) },
 			this.#counted(withoutAbortSignal(context)),
 		);
 		if (!made.open) return made;
