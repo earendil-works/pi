@@ -4,21 +4,34 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, type PluginPath, type PluginRow } from "@earendil-works/p4/v1";
-import { ControlPlugins } from "@earendil-works/p4/v1/control";
+import { allow, constant, BACKGROUND_CONTEXT as context, type PluginPath } from "@earendil-works/p4/v1";
+import {
+	ControlPlugins,
+	FailingOrder,
+	type ListedPlugin,
+	ListedPluginOrder,
+	ProblemOrder,
+} from "@earendil-works/p4/v1/control";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, type StandIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import { type PageStandIns, pageStandIns, type StandIn, standInRows } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { PluginsPage } from "../plugins-page.tsx";
 
 const pi = ids.workspace("pi");
 
-/** Plugin `plugin`, a page plugin of the built-ins' root. */
-const row = (plugin: string): PluginRow => ({ plugin: plugin as PluginPath, root: "/p4/plugins", facets: ["web"] });
+/** Plugin `plugin`, a page plugin of the built-ins' root, running. */
+const row = (plugin: string): ListedPlugin => ({
+	plugin: plugin as PluginPath,
+	root: "/p4/plugins",
+	facets: ["web"],
+	state: { kind: "loaded" },
+});
 
 describe("the owner's Plugins page", () => {
 	let page: PageStandIns;
-	const plugins = standInValue<PluginRow[]>([]);
+	const plugins = standInRows("plugins", ListedPluginOrder, []);
+	const problems = standInRows("problems", ProblemOrder, []);
+	const failing = standInRows("failing", FailingOrder, []);
 
 	beforeEach(async () => {
 		plugins.set([row("notes"), row("polls")]);
@@ -27,10 +40,11 @@ describe("the owner's Plugins page", () => {
 				host.serve(
 					ControlPlugins,
 					(_params, _principal, _admitted, self) => ({
-						plugins: plugins.watch(self) as never,
-						problems: constant([]),
+						status: constant({ kind: "none" }),
+						plugins: plugins.list(self, "plugins").value,
+						problems: problems.list(self, "problems").value,
+						failing: failing.list(self, "failing").value,
 						marks: constant({ dirty: [], install: [], set: true, base: [] }),
-						failures: constant([]),
 						lastApply: constant(null),
 						supervised: constant(false),
 						apply: async () => ({ seq: 1 }),
@@ -44,7 +58,7 @@ describe("the owner's Plugins page", () => {
 				as: { person: ids.person("anna"), name: "Anna", owner: true },
 				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 				builtIns: ["things"],
-				serve: [served],
+				serve: [plugins, problems, failing, served],
 			},
 			context,
 		);

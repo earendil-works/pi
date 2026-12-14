@@ -1,6 +1,6 @@
 // The owner's Plugins chip (target §21, "Plugins"): a status in the title bar, its words shown ("1 plugin
 // changed", "Restart needed", "Apply failed"; on a phone, compact, short ones: "1 change", "Restart", "Failed"; the
-// full words always its accessible name), from the owner's `pi.control.plugins`, in the state `chipState` says, inside
+// full words always its accessible name), from the owner's `pi.control.plugins`, in the state its `status` says, inside
 // a link to the Plugins page, the coding app's (`/-/~plugins?app=pi.coding.app`, the chrome's `PluginsPage` under the
 // app's header), wherever it shows. The chrome can't import
 // another plugin's files, so it builds the addresses from the apps' ids and pieces as data. A person who isn't an
@@ -8,7 +8,7 @@
 
 import { Chip, Link } from "@earendil-works/elanor-react";
 import { CodingApp } from "@earendil-works/p4/v1/coding";
-import { ControlPlugins } from "@earendil-works/p4/v1/control";
+import { ControlPlugins, type PluginsStatus } from "@earendil-works/p4/v1/control";
 import {
 	ErrorIcon,
 	type Hold,
@@ -20,8 +20,6 @@ import {
 	useMessages,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
-import { useMemo } from "react";
-import { type ChipState, chipState } from "./chip-state.ts";
 import { messages } from "./messages.ts";
 
 /**
@@ -35,22 +33,19 @@ export function useOwnerPlugins<const R extends Read<typeof ControlPlugins>>(rea
 	return useHeld(ControlPlugins, owner ? {} : undefined, read);
 }
 
-/** What the chip reads. */
-const CHIP = ["marks", "failures"] as const;
+/** What the chip reads: the status the server works out. */
+const CHIP = ["status"] as const;
 
-/** The chip's state for the page: none for anyone but an owner. */
-export function usePluginsChip(): ChipState {
+/**
+ * The chip's state for the page, as the server says it (one object while it says the same: the chrome's bars take it
+ * as a prop); none for anyone but an owner, or while it isn't known.
+ */
+export function usePluginsChip(): PluginsStatus {
 	const plugins = useOwnerPlugins(CHIP);
-	const marks = plugins.kind === "ready" ? plugins.held.data.marks : undefined;
-	const failures = plugins.kind === "ready" ? plugins.held.data.failures : undefined;
-	// One state object while the marks and the failures stay: the chrome's bars take it as a prop.
-	return useMemo(
-		() => (marks === undefined || failures === undefined ? NO_CHIP : chipState(marks, failures)),
-		[marks, failures],
-	);
+	return plugins.kind === "ready" ? plugins.held.data.status : NO_CHIP;
 }
 
-const NO_CHIP = { kind: "none" } as const;
+const NO_CHIP: PluginsStatus = { kind: "none" };
 
 /** The coding app's Plugins page, in the home form (the app's id and its piece are the coding app's). */
 export const PLUGINS_PAGE = homePath(["~plugins"], { kind: "app", app: CodingApp });
@@ -64,7 +59,7 @@ export function PluginsChip({
 	state,
 	compact,
 }: {
-	readonly state: Exclude<ChipState, { readonly kind: "none" }>;
+	readonly state: Exclude<PluginsStatus, { readonly kind: "none" }>;
 	/** A phone's: its icon and a short word ("1 change", "Restart"); the full words stay its name. */
 	readonly compact: boolean;
 }) {

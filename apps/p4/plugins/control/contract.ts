@@ -1,27 +1,29 @@
 // The control plugin's contract (`@earendil-works/p4/v1/control`): the owner's live view of plugins and Apply
-// (`pi.control.plugins`, target §21): what every plugin is, what is changed, what fails now on each host that runs, the
+// (`pi.control.plugins`, target §21): what every plugin is and how it stands, what fails now on each host that runs, the
 // last apply as the base recorded it (history), and `apply()`. Data only: the base's plugin state (`/v1`'s
-// `ApplyRecord`, `HostFailures`, `PluginRow`, ...) shown to the owner. The chrome's Plugins chip and Plugins page hold
-// it, and read a plugin's state with `failingPlugins` and `pluginState`, so the one rule (failed wins over changed; a
-// failure counts only while it is a running host's current one) is written once.
+// `ApplyRecord`, `PluginMarks`, `RunningHost`, ...) shown to the owner, each plugin's state and the chip's status worked
+// out on the server by the one rule (failed wins over changed; a failure counts only while it is a running host's
+// current one). The chrome's Plugins chip reads `status`, its Plugins page the lists.
 
 import {
 	ApplyRecord,
 	arr,
 	bool,
-	evolve,
-	HostFailures,
 	int,
+	listOf,
+	lit,
 	method,
 	nul,
 	obj,
+	ordered,
 	PluginMarks,
-	type PluginPath,
-	PluginRow,
+	PluginPath,
 	ProblemRow,
+	RunningHost,
 	Server,
+	type Static,
+	str,
 	union,
-	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { controlPlugin } from "./plugin.ts";
 
@@ -29,66 +31,79 @@ import { controlPlugin } from "./plugin.ts";
 export { messages } from "./messages.ts";
 
 /**
- * `pi.control.plugins` version 1: the live view and `apply()`, before Restart (see `ControlPlugins`); what a page from
- * before the restart holds. Exported for the plugin's own old-store tests.
+ * A plugin's state on the owner's Plugins page, the first that applies: needs install; failed now on a running host
+ * (`changedSince` when it is also changed since: a failed build Chord keeps dirty is never shown as merely changed);
+ * changed; loaded.
  */
-export const ControlPluginsV1 = controlPlugin.remote("plugins", {
-	version: 1,
+export const PluginState = union([
+	obj({ kind: lit("needs_install") }),
+	obj({ kind: lit("failed"), changedSince: bool() }),
+	obj({ kind: lit("changed") }),
+	obj({ kind: lit("loaded") }),
+]);
+
+/** A plugin's state (see `PluginState`). */
+export type PluginState = Static<typeof PluginState>;
+
+/** A plugin the last discovery found, as the page lists it: its name, its root's real path, its facet kinds, its state. */
+export const ListedPlugin = obj({ plugin: PluginPath, root: str(), facets: arr(str()), state: PluginState });
+
+/** A plugin as the page lists it (see `ListedPlugin`). */
+export type ListedPlugin = Static<typeof ListedPlugin>;
+
+/**
+ * A plugin failing now on one running host: the plugin, the host (`hostKey` names it among the hosts: `server`, `web`,
+ * `session:<id>`) and Chord's lines of its failure there.
+ */
+export const FailingPlugin = obj({ plugin: PluginPath, hostKey: str(), host: RunningHost, lines: arr(str()) });
+
+/** A plugin failing on a host (see `FailingPlugin`). */
+export type FailingPlugin = Static<typeof FailingPlugin>;
+
+/** What the owner's chip says: a plugin failing now, a restart needed, how many plugins changed, or nothing. */
+export const PluginsStatus = union([
+	obj({ kind: lit("failed") }),
+	obj({ kind: lit("restart") }),
+	obj({ kind: lit("changed"), count: int({ min: 1 }) }),
+	obj({ kind: lit("none") }),
+]);
+
+/** What the owner's chip says (see `PluginsStatus`). */
+export type PluginsStatus = Static<typeof PluginsStatus>;
+
+/** The lists' orders: plugins by name, problems by path, failures by plugin then host. */
+export const ListedPluginOrder = ordered(ListedPlugin, { key: ["plugin"] });
+export const ProblemOrder = ordered(ProblemRow, { key: ["path"] });
+export const FailingOrder = ordered(FailingPlugin, { key: ["plugin", "hostKey"] });
+
+/**
+ * The owner's live view of plugins, for the owner only (the things plugin's `admitOwner`): `status` the chip's (a
+ * small value, the same while nothing it says changes); `plugins`, `problems` and `failing` the page's lists, whole,
+ * each row told on its own as it changes (only while a list is watched); `marks` the plugins' marks (the base files a
+ * restart would load); `lastApply` the last apply as recorded (history: a host it names may have restarted since);
+ * `supervised` whether a supervisor runs the server (`ServerRuntime.supervised`). `apply()` runs the base's one apply
+ * path and answers its record's number, the record itself arriving as `lastApply`; `restart()` restarts a supervised
+ * server once it answered (refused `unavailable` on a server no supervisor would start again). Version 3: the status
+ * and each plugin's state served, the rows as lists (a page from before reloads).
+ */
+export const ControlPlugins = controlPlugin.remote("plugins", {
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	// An owner-only object's admission carries no data.
 	admission: obj({}),
 	state: {
-		plugins: whileFollowed(arr(PluginRow)),
-		problems: whileFollowed(arr(ProblemRow)),
+		status: PluginsStatus,
+		plugins: listOf(ListedPlugin),
+		problems: listOf(ProblemRow),
+		failing: listOf(FailingPlugin),
 		marks: PluginMarks,
-		failures: arr(HostFailures),
 		lastApply: union([nul(), ApplyRecord]),
+		supervised: bool(),
 	},
 	methods: {
 		/** Builds the changed plugins and rolls them out, as `p4 apply` does: the record's number. */
 		apply: method(obj({}), obj({ seq: int() })),
+		restart: method(obj({}), obj({})),
 	},
 });
-
-/**
- * The owner's live view of plugins, for the owner only (the things plugin's `admitOwner`): `plugins` and `problems`
- * are followed only while watched (a holder showing only a status never gets them); `failures` is each running host's
- * current failures, `lastApply` the last apply as recorded (history: a host it names may have restarted since);
- * `apply()` runs the base's one apply path and answers its record's number, the record itself arriving as `lastApply`.
- * Version 2 adds `supervised` (whether a supervisor runs the server, `ServerRuntime.supervised`) and `restart()`,
- * which restarts a supervised server once it answered (refused `unavailable` on a server no supervisor would start
- * again); the server serves version 1 too, so a page still open from before a restart binds until it reloads.
- */
-export const ControlPlugins = evolve(ControlPluginsV1, (e) =>
-	e.addState("supervised", bool()).addMethod("restart", obj({}), obj({})),
-);
-
-/**
- * The plugins failing now on some host that runs (`pi.control.plugins`' `failures`); the last apply is
- * not read.
- */
-export function failingPlugins(failures: readonly HostFailures[]): ReadonlySet<PluginPath> {
-	const failing = new Set<PluginPath>();
-	for (const { failed } of failures) for (const { plugin } of failed) failing.add(plugin);
-	return failing;
-}
-
-/** A plugin's state on the owner's Plugins tab: the first that applies (see `pluginState`). */
-export type PluginState =
-	| { readonly kind: "needs_install" }
-	| { readonly kind: "failed"; readonly changedSince: boolean }
-	| { readonly kind: "changed" }
-	| { readonly kind: "loaded" };
-
-/**
- * Plugin `plugin`'s state, the first that applies: needs install (`marks.install`); failed (`failing`, from
- * `failingPlugins`), `changedSince` when it is also dirty (a failed build Chord keeps dirty is never shown as merely
- * changed); changed (`marks.dirty`); loaded.
- */
-export function pluginState(plugin: PluginPath, marks: PluginMarks, failing: ReadonlySet<PluginPath>): PluginState {
-	if (marks.install.includes(plugin)) return { kind: "needs_install" };
-	const dirty = marks.dirty.includes(plugin);
-	if (failing.has(plugin)) return { kind: "failed", changedSince: dirty };
-	return dirty ? { kind: "changed" } : { kind: "loaded" };
-}

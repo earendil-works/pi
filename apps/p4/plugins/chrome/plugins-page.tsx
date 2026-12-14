@@ -18,8 +18,8 @@
 // failed says why. Pi's "This Pi → Plugins" row is a link to it.
 
 import { Button, Heading, InlineCode, Stack, Text } from "@earendil-works/elanor-react";
-import type { ApplyRecord, HostFailures, PluginMarks, PluginPath, PluginRow, RunningHost } from "@earendil-works/p4/v1";
-import { type ControlPlugins, failingPlugins, type PluginState, pluginState } from "@earendil-works/p4/v1/control";
+import type { ApplyRecord, PluginMarks, PluginPath, RunningHost } from "@earendil-works/p4/v1";
+import type { ControlPlugins, FailingPlugin, ListedPlugin, PluginState } from "@earendil-works/p4/v1/control";
 import {
 	ConfirmSheet,
 	ErrorLine,
@@ -60,7 +60,7 @@ export function PluginsPage({ titled }: { readonly titled?: "host" }) {
 }
 
 /** What the page reads of the owner's plugins. */
-const PLUGINS = ["plugins", "problems", "marks", "failures", "lastApply", "supervised"] as const;
+const PLUGINS = ["plugins", "problems", "marks", "failing", "lastApply", "supervised"] as const;
 
 /**
  * Pi's "This Pi → Plugins" row (`PiSettings`, the owners' group of Pi's Settings face): its state in a few words when
@@ -91,7 +91,7 @@ export function PluginsSettingRow() {
 
 /** One plugin as the list shows it: its row, state, title and icon. */
 type Listed = {
-	readonly row: PluginRow;
+	readonly row: ListedPlugin;
 	readonly state: PluginState;
 	readonly title: string;
 	readonly Icon: ComponentType;
@@ -108,7 +108,7 @@ function Plugins({
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const titles = useRegistry(PluginTitles);
-	const { plugins: rows, problems, marks, failures, lastApply, supervised } = held.data;
+	const { plugins, problems, marks, failing, lastApply, supervised } = held.data;
 	const action = useAction(held);
 	// Whether the restart's confirm is open.
 	const [asking, setAsking] = useState(false);
@@ -120,13 +120,12 @@ function Plugins({
 	// sheet (and the sheet's history entry) with it.
 	const [shown, setShown] = useState<PluginPath | undefined>(undefined);
 	const closeShown = useCallback(() => setShown(undefined), []);
-	const failing = failingPlugins(failures);
-	const listed: Listed[] = rows
+	const listed: Listed[] = plugins.rows
 		.map((row) => {
 			const titled = titles?.get(`p4.${row.plugin}` as never) ?? titles?.get(row.plugin as never);
 			return {
 				row,
-				state: pluginState(row.plugin, marks, failing),
+				state: row.state,
 				title: titled === undefined ? inWords(row.plugin) : text(titled.title),
 				Icon: titled?.icon ?? ShapesIcon,
 			};
@@ -224,10 +223,10 @@ function Plugins({
 					/>
 				))}
 			</RowList>
-			{problems === undefined || problems.length === 0 ? null : (
+			{problems.rows.length === 0 ? null : (
 				<>
 					<RowHeading>{t("problems")}</RowHeading>
-					{problems.map((problem) => (
+					{problems.rows.map((problem) => (
 						<RowNote data={{ "data-chrome-plugins-problem": problem.path }} key={problem.path}>
 							<InlineCode>{problem.path}</InlineCode>: {problem.error}
 						</RowNote>
@@ -244,7 +243,7 @@ function Plugins({
 				</RowList>
 			)}
 			{open === undefined ? null : (
-				<PluginDialog failures={failures} key={open.row.plugin} listed={open} onClose={closeShown} />
+				<PluginDialog failing={failing.rows} key={open.row.plugin} listed={open} onClose={closeShown} />
 			)}
 			{sheet.isOpen(RESTART) ? (
 				<SheetFrame onClose={sheet.close} title={t("restartNeeded")}>
@@ -310,31 +309,29 @@ function StateWord({ state }: { readonly state: PluginState }) {
 /** A plugin's sheet while it is listed, open from its mount; `onClose` once it ended (closed, Back, the plugin gone). */
 function PluginDialog({
 	listed,
-	failures,
+	failing,
 	onClose,
 }: {
 	readonly listed: Listed;
-	readonly failures: readonly HostFailures[];
+	readonly failing: readonly FailingPlugin[];
 	readonly onClose: () => void;
 }) {
 	const dialog = useDialog(onClose);
 	if (!dialog.open) return null;
 	return (
 		<SheetFrame onClose={dialog.sheet.close} title={listed.title}>
-			<PluginSheet failures={failures} listed={listed} />
+			<PluginSheet failing={failing} listed={listed} />
 		</SheetFrame>
 	);
 }
 
-/** A plugin's sheet: where it is, its state, what fails of it on each host, its facets. */
-function PluginSheet({ listed, failures }: { readonly listed: Listed; readonly failures: readonly HostFailures[] }) {
+/** A plugin's sheet: where it is, its state, what fails of it on each host (of `failing`), its facets. */
+function PluginSheet({ listed, failing }: { readonly listed: Listed; readonly failing: readonly FailingPlugin[] }) {
 	const { t } = useMessages(messages);
 	const { row, state } = listed;
 	const hostName = (host: RunningHost) =>
 		host.kind === "server" ? t("hostServer") : host.kind === "web" ? t("hostPage") : t("hostSession");
-	const failed = failures.flatMap(({ host, failed }) =>
-		failed.filter((each) => each.plugin === row.plugin).map(({ lines }) => ({ host, lines })),
-	);
+	const failed = failing.filter((each) => each.plugin === row.plugin);
 	return (
 		<div data-chrome-plugin-sheet={row.plugin}>
 			<RowList>
@@ -348,19 +345,14 @@ function PluginSheet({ listed, failures }: { readonly listed: Listed; readonly f
 			<Text className={styles.root}>
 				<InlineCode>{`${row.root}/${row.plugin}`}</InlineCode>
 			</Text>
-			{failed.map(({ host, lines }) => (
-				<Stack gap="xSmall" key={hostKey(host)}>
+			{failed.map(({ host, hostKey, lines }) => (
+				<Stack gap="xSmall" key={hostKey}>
 					<RowHeading>{t("failsOn", hostName(host))}</RowHeading>
 					<Lines lines={lines} />
 				</Stack>
 			))}
 		</div>
 	);
-}
-
-/** A running host's key among its siblings. */
-function hostKey(host: RunningHost): string {
-	return host.kind === "session" ? `session:${host.session}` : host.kind;
 }
 
 /** Lines as given (Chord's failure lines, file names), each on its own, wrapping. */

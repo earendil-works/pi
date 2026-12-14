@@ -6,6 +6,7 @@
 // the new page taking the sheet's entry.
 
 import { SideNavigation, Text } from "@earendil-works/elanor-react";
+import type { PluginsStatus } from "@earendil-works/p4/v1/control";
 import {
 	type Action,
 	Apps,
@@ -27,7 +28,6 @@ import {
 	useMessageText,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import type { ChipState } from "./chip-state.ts";
 import { ConnectionStatus } from "./connection.tsx";
 
 import { messages } from "./messages.ts";
@@ -89,7 +89,7 @@ function HomeMark() {
  * chip and the connection when there is something to say; their own page and Sign out; a failure
  * under them (the page stays signed in, Sign out offered again).
  */
-export function AccountSheet({ sheet, chip }: { readonly sheet: Sheet; readonly chip: ChipState }) {
+export function AccountSheet({ sheet, chip }: { readonly sheet: Sheet; readonly chip: PluginsStatus }) {
 	const { t } = useMessages(messages);
 	const me = useMe();
 	const action = useAction();
@@ -117,11 +117,10 @@ function AccountRows({ action }: { readonly action: Action }) {
 				<ChoiceRow data={{ "data-account-me": "" }} href={linkHref("/me")} Icon={PersonIcon} name={t("me")} />
 				<ChoiceRow
 					data={{ "data-account-sign-out": "" }}
+					disabled={action.pending}
 					Icon={LogoutIcon}
 					name={t("signOut")}
-					onChoose={() => {
-						if (!action.pending) action.run(signingOut);
-					}}
+					onChoose={() => action.run(signingOut)}
 				/>
 			</ChoiceList>
 		</section>

@@ -4,12 +4,12 @@
 // where the chrome puts its own items, while the chrome is hidden or after the app's view failed), so they draw only
 // then.
 
+import type { PluginsStatus } from "@earendil-works/p4/v1/control";
 import type { PageShown } from "@earendil-works/p4/v1/web";
 import { createContext } from "react";
-import type { ChipState } from "./chip-state.ts";
 
 /** The page the frame draws; `undefined` outside the chrome's frame. */
 export const ShownPage = createContext<PageShown | undefined>(undefined);
 
 /** What an app placing the chrome's items gets from the frame (the Plugins chip's state); `undefined`: none now. */
-export const OwnBar = createContext<{ readonly chip: ChipState } | undefined>(undefined);
+export const OwnBar = createContext<{ readonly chip: PluginsStatus } | undefined>(undefined);

@@ -11,27 +11,6 @@ const C = "plugins/chrome";
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
-		rule: "the chip: a failing plugin comes first",
-		file: `${C}/chip-state.ts`,
-		find: "if (failingPlugins(failures).size > 0) return FAILED;",
-		replace: "",
-		tests: [`${C}/test/chip-state.test.ts`],
-	},
-	{
-		rule: "the chip: changed base files need a restart",
-		file: `${C}/chip-state.ts`,
-		find: "if (marks.base.length > 0) return RESTART;",
-		replace: "",
-		tests: [`${C}/test/chip-state.test.ts`],
-	},
-	{
-		rule: "the chip: a plugin changed and needing install counts once",
-		file: `${C}/chip-state.ts`,
-		find: "const changed = new Set([...marks.dirty, ...marks.install]).size;",
-		replace: "const changed = marks.dirty.length + marks.install.length;",
-		tests: [`${C}/test/chip-state.test.ts`],
-	},
-	{
 		rule: "ERNDL-1550 the app tiles leave the drawing app out",
 		file: `${C}/app-tiles.tsx`,
 		find: ".filter((entry) => entry.app.id !== drawing)",
