@@ -17,6 +17,7 @@ import {
 	type Contract,
 	type KindName,
 	type ParamsOf,
+	type PersonId,
 	type Reference,
 	type SelectionRowKey,
 	type ThingId,
@@ -55,6 +56,8 @@ import {
 	type LinkRow,
 	type ManagedRow,
 	ManagedThingsList,
+	type PersonRoleRow,
+	PersonRoles,
 	PickerList,
 	type PickerRow,
 	type PiGroupRow,
@@ -189,6 +192,15 @@ export function useInviteLink(workspace: WorkspaceId, invite: InviteId): WholeHo
 
 /** What a link's people's hold reads. */
 const PEOPLE = ["people"] as const;
+
+/** Every role row naming `person` at a live place (`PersonRoles`), whole and live, for the owners: a person's sheet. */
+export function usePersonRoles(person: PersonId): WholeHold<PersonRoleRow> {
+	const hold = useHeld(PersonRoles, { person }, ROLES);
+	return hold.kind === "ready" ? (wholeOf(hold.held.data.roles) as WholeHold<PersonRoleRow>) : hold;
+}
+
+/** What a person's roles' hold reads. */
+const ROLES = ["roles"] as const;
 
 /**
  * The live workspaces at or below `under` where the caller has a role (`RolePlaces`), with `containers` only those of a

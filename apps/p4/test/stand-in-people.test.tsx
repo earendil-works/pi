@@ -111,7 +111,7 @@ function archived(n: number): ArchivedRow {
 
 /** A person of the Pi as All people lists them. */
 function piPerson(person: PersonId, name: string, owner = false): PiPersonRow {
-	return { person, name, owner, machineOwner: false, roles: [], groups: [] };
+	return { person, name, owner, machineOwner: false, firstRole: null, roleCount: 0 };
 }
 
 /** Leo, a member of Crew. */

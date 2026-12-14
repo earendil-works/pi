@@ -264,27 +264,36 @@ export const PiGroupRow = obj({
 export type PiGroupRow = Static<typeof PiGroupRow>;
 
 /**
+ * A role row naming one person, as an owner reads them (target §10, `PersonRoles`): its key (`at`: the workspace it is
+ * set at or the thing it is set on), the workspace it is set at or the thing's place, that place's name, the thing for a
+ * row on one, the rung or None, and the plugin roles it adds.
+ */
+export const PersonRoleRow = obj({
+	at: ThingOrWorkspaceId,
+	workspace: WorkspaceId,
+	place: str(),
+	thing: union([obj({ thing: ThingId, name: str() }), nul()]),
+	role: Role,
+	extras: arr(str()),
+});
+
+/** A role row naming one person (see `PersonRoleRow`). */
+export type PersonRoleRow = Static<typeof PersonRoleRow>;
+
+/**
  * A person of the Pi, as the owners' All people lists them (target §10, §14, §20 "This Pi"): their id, name, whether
  * they are an owner and whether they are the machine's owner (`machineOwner`: the person the owner link signs in as,
- * who stays an owner), every role row naming them at a live place (`roles`: the workspace it is set at or the thing's
- * place, that place's name, the thing for a row on one, the rung or None and the plugin roles it adds) and the groups
- * they are in (`groups`, each once, with who manages it).
+ * who stays an owner), and a summary of the role rows naming them at a live place: the first by place name, then
+ * thing name (`firstRole`, `null`: none) and how many (`roleCount`). Every row is `PersonRoles`'; their groups are
+ * `Person.groups`.
  */
 export const PiPersonRow = obj({
 	person: PersonId,
 	name: str(),
 	owner: bool(),
 	machineOwner: bool(),
-	roles: arr(
-		obj({
-			workspace: WorkspaceId,
-			place: str(),
-			thing: union([obj({ thing: ThingId, name: str() }), nul()]),
-			role: Role,
-			extras: arr(str()),
-		}),
-	),
-	groups: arr(obj({ group: GroupId, name: str(), managedBy: ManagedBy })),
+	firstRole: union([PersonRoleRow, nul()]),
+	roleCount: int({ min: 0 }),
 });
 
 /** A person of the Pi (see `PiPersonRow`). */
@@ -349,23 +358,6 @@ export const LinkPerson = obj({ person: PersonId, name: str(), opens: bool(), go
 
 /** A person an open invite link brought (see `LinkPerson`). */
 export type LinkPerson = Static<typeof LinkPerson>;
-
-/**
- * A role row naming one person, as an owner reads them (target §10, `PersonRoles`): its key (`at`: the workspace it is
- * set at or the thing it is set on), the workspace it is set at or the thing's place, that place's name, the thing for a
- * row on one, the rung or None, and the plugin roles it adds.
- */
-export const PersonRoleRow = obj({
-	at: ThingOrWorkspaceId,
-	workspace: WorkspaceId,
-	place: str(),
-	thing: union([obj({ thing: ThingId, name: str() }), nul()]),
-	role: Role,
-	extras: arr(str()),
-});
-
-/** A role row naming one person (see `PersonRoleRow`). */
-export type PersonRoleRow = Static<typeof PersonRoleRow>;
 
 /**
  * The things lists' orders (things, the management listing), as their sources keep their rows (the
@@ -594,8 +586,9 @@ export const AllGroups = thingsPlugin.remote("all-groups", {
  * person ends every hold of them, so a call over one could not answer; the flag is an owner's act on a person too.
  */
 export const AllPeople = thingsPlugin.remote("all-people", {
-	// 2: no `endSignIns` (the sign-in plugin's `PeopleSignIns.endSignIns`). 3: `setOwner`; a row's `machineOwner`.
-	version: 3,
+	// 2: no `endSignIns` (the sign-in plugin's `PeopleSignIns.endSignIns`). 3: `setOwner`; a row's `machineOwner`. 4: a
+	// row's roles summed up (`firstRole`, `roleCount`), its groups gone (`PersonRoles`, `Person.groups`).
+	version: 4,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

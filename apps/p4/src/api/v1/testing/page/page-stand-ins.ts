@@ -33,7 +33,6 @@ import {
 	type LinkRow,
 	type P4Principal,
 	type PersonId,
-	type PiPersonRow,
 	type PluginFacet,
 	type Preference,
 	Server,
@@ -76,6 +75,7 @@ import {
 	type StandInGroup,
 	StandInModel,
 	type StandInPerson,
+	type StandInPiPerson,
 	type StandInPlace,
 	type StandInPreference,
 	type StandInSelection,
@@ -109,7 +109,7 @@ export type PageStandInsOptions = {
 	 * The Pi's people as the owners' All people lists them (`Person` shows each, and only these: the page's own person
 	 * among them to hold theirs; by default none).
 	 */
-	readonly people?: readonly PiPersonRow[];
+	readonly people?: readonly StandInPiPerson[];
 	/** The Pi's groups, each with its members (All groups, `Group`, a person's groups, the pickers; by default none). */
 	readonly groups?: readonly StandInGroup[];
 	/**
@@ -180,7 +180,7 @@ export type StandInBehavior = {
 	 * The Pi's people (All people, `Person`, the people picker; the signed-in person's own row: who `Me` says they are,
 	 * a rename or an owner made or unmade).
 	 */
-	setPiPeople(people: readonly PiPersonRow[]): void;
+	setPiPeople(people: readonly StandInPiPerson[]): void;
 	/** The Pi's groups (All groups, `Group`, a person's groups, the pickers' groups). */
 	setGroups(groups: readonly StandInGroup[]): void;
 	/** The archived places below a place, as its archive lists them. */

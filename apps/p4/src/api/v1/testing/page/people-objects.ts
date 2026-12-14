@@ -42,6 +42,8 @@ import {
 	InviteLinks,
 	LinkPersonOrder,
 	LinkRowOrder,
+	PersonRoleRowOrder,
+	PersonRoles,
 	PickerList,
 	PickerRowOrder,
 	PiGroupRowOrder,
@@ -78,6 +80,13 @@ const LinkPeopleRows = standInsPlugin.local("link-people-rows", {
 	version: 1,
 	params: { workspace: WorkspaceId, invite: str() },
 	members: { rows: LinkPersonOrder },
+});
+
+/** One person's role rows, the source of `PersonRoles.roles`. */
+const PersonRoleRows = standInsPlugin.local("person-role-rows", {
+	version: 1,
+	params: { person: PersonId },
+	members: { rows: PersonRoleRowOrder },
 });
 
 /** A place's archived places below, the source of `ArchivedList.list`. */
@@ -215,6 +224,13 @@ export function servePeople(
 		{ admit: admitOwner },
 	);
 	host.serve(
+		PersonRoles,
+		({ person }, _principal, _admitted, self) => ({
+			roles: self.list("roles", self.get(PersonRoleRows, { person }).rows).value,
+		}),
+		{ admit: admitOwner },
+	);
+	host.serve(
 		AllGroups,
 		(_params, _principal, _admitted, self) => ({ list: self.list("list", self.get(PiRows, {}).groups).value }),
 		{ admit: admitOwner },
@@ -281,6 +297,7 @@ function serveSources(host: FacetHost<P4Principal>, model: StandInModel, contain
 		rows: model.sharing(workspace, thing).ordered(self),
 	}));
 	host.serve(LinkRows, ({ workspace }, self) => ({ rows: model.invites(workspace).ordered(self) }));
+	host.serve(PersonRoleRows, ({ person }, self) => ({ rows: model.personRoles(person).ordered(self) }));
 	host.serve(LinkPeopleRows, ({ workspace, invite }, self) => ({
 		rows: model.linkPeople(workspace, invite).ordered(self),
 	}));

@@ -4025,6 +4025,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "Leo listed from the link's own object",
 	},
 	{
+		rule: "All people's row names a person's first role by place name (page audit)",
+		file: "src/things/all-people.ts",
+		find: "if (firstRole === null || byPlace(role, firstRole) < 0) firstRole = role;",
+		replace: "if (firstRole === null || byPlace(role, firstRole) > 0) firstRole = role;",
+		tests: ["test/things/all-people.test.ts"],
+		fails: "the first by place, the place's own row first",
+	},
+	{
 		rule: "a removal's sweep that cleared archived places tells the moves' pulses at its end (page audit)",
 		file: "src/things/removal.ts",
 		find: "\t\t\tif (archived) store.sweptArchived();\n",

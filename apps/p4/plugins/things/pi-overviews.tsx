@@ -108,9 +108,9 @@ function PersonRowView({
 }) {
 	const { t } = useMessages(page);
 	const placeAt = usePlaceAt();
-	const [first] = row.roles;
+	const first = row.firstRole;
 	const roles =
-		first === undefined
+		first === null
 			? t("noRoles")
 			: t(
 					"rolesCount",
@@ -119,7 +119,7 @@ function PersonRowView({
 						first.role === "none" ? t("roleNone") : t(RUNG_WORD[first.role]),
 						placeAt(first.workspace, first.place),
 					),
-					row.roles.length,
+					row.roleCount,
 				);
 	const used =
 		signIns === null ? t("noSignIns") : signIns === undefined ? undefined : t("signInsCount", signIns.count);

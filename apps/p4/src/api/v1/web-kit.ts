@@ -48,6 +48,7 @@ export {
 	useAllPeople,
 	useInviteLink,
 	useInviteLinks,
+	usePersonRoles,
 	usePicker,
 } from "../../things/lists-page.ts";
 export { usePlaceAt } from "../../things/names.ts";

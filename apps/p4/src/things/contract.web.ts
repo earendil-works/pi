@@ -67,6 +67,7 @@ export {
 	useLocate,
 	useManagedThings,
 	usePeople,
+	usePersonRoles,
 	usePicker,
 	useRolePlaces,
 	useSelection,

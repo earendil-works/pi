@@ -59,6 +59,8 @@ import {
 	LinkPersonOrder,
 	LinkRowOrder,
 	ManagedRowOrder,
+	type PersonRoleRow,
+	PersonRoleRowOrder,
 	PickerRowOrder,
 	PiGroupRowOrder,
 	PiLinkRowOrder,
@@ -197,9 +199,12 @@ export type StandInSeed = {
 	readonly selections: readonly StandInSelection[];
 	readonly preferences: readonly StandInPreference[];
 	readonly defaultApp: ViewId | null;
-	readonly people: readonly PiPersonRow[];
+	readonly people: readonly StandInPiPerson[];
 	readonly groups: readonly StandInGroup[];
 };
+
+/** A person of the Pi as All people lists them, and their role rows as their sheet lists them (`PersonRoles`). */
+export type StandInPiPerson = PiPersonRow & { readonly roles?: readonly PersonRoleRow[] };
 
 /** A Selection's rows under a workspace, in the order it shows them: places' and things' ids of the seed. */
 export type StandInSelection = {
@@ -252,7 +257,7 @@ export class StandInModel {
 	readonly #preferences = new Map<string, { readonly version: number; readonly value: JsonValue }>();
 	readonly #pi: WorkspaceId;
 	readonly #as: StandInPerson;
-	#people: readonly PiPersonRow[];
+	#people: readonly StandInPiPerson[];
 	#groups: readonly StandInGroup[];
 	#defaultApp: ViewId | null;
 	/** Each answer read so far, by its question, with how it is computed. */
@@ -586,7 +591,16 @@ export class StandInModel {
 
 	/** The Pi's people, as the owners' All people lists them (the seed's rows), by key. */
 	people(): StandInRows<typeof PiPersonRowOrder.schema> {
-		return this.#rowsOf("people", PiPersonRowOrder, () => this.#people);
+		return this.#rowsOf("people", PiPersonRowOrder, () => this.#people.map(({ roles: _, ...row }) => row));
+	}
+
+	/** Person `person`'s role rows as their sheet lists them (`PersonRoles`; none for no such person), live, by key. */
+	personRoles(person: PersonId): StandInRows<typeof PersonRoleRowOrder.schema> {
+		return this.#rowsOf(
+			`person-roles:${person}`,
+			PersonRoleRowOrder,
+			() => this.#people.find((each) => each.person === person)?.roles ?? [],
+		);
 	}
 
 	/**
@@ -775,7 +789,7 @@ export class StandInModel {
 	 * Sets the Pi's people (the owners' All people, `Person`, the people picker; the signed-in person's own row is who
 	 * they are, `me`).
 	 */
-	setPiPeople(people: readonly PiPersonRow[]): void {
+	setPiPeople(people: readonly StandInPiPerson[]): void {
 		this.#people = people;
 		this.#changed();
 	}

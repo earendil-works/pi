@@ -158,8 +158,8 @@ const PiGroupRows = thingsPlugin.local("pi-group-rows", {
 
 /** Every person in the Pi, for one owner (`AllPeople`). */
 const PiPersonRows = thingsPlugin.local("pi-person-rows", {
-	// 2: a row's `machineOwner`.
-	version: 2,
+	// 2: a row's `machineOwner`. 3: its roles summed up, its groups gone.
+	version: 3,
 	params: { callerKey: CallerKey },
 	members: { rows: PiPersonRowOrder },
 });

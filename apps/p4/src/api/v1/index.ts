@@ -572,6 +572,7 @@ export {
 	LinkRow,
 	ManagedRow,
 	ManagedThingsList,
+	PersonRoleRow,
 	PickerRow,
 	PiGroupRow,
 	PiLinkRow,

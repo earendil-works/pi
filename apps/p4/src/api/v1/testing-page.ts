@@ -15,6 +15,7 @@ export type {
 	StandInFacts,
 	StandInGroup,
 	StandInLink,
+	StandInPiPerson,
 	StandInPlace,
 	StandInPreference,
 	StandInSelection,
