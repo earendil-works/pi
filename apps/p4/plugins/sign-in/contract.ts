@@ -1,8 +1,5 @@
-// The sign-in plugin's contract (`@earendil-works/p4/v1/sign-in`, target §10), its page objects: `MySignIns`, the
-// caller's own sign-ins as `/me` shows them (each with its provider and how it reads, its label and times, never its
-// token or hash), and ending one of them; `PeopleSignIns`, every person's sign-ins counted for the owners; `signInOf`,
-// the sign-in a token names (the server's parse; a page asks `pageSignIn`, `/v1/web/sign-in`). Server code uses
-// `SignIns` (`contract.server.ts`); a page signs itself out at `SIGN_OUT_PATH`.
+// The sign-in plugin's contract (`@earendil-works/p4/v1/sign-in`, target §10): its page objects.
+// A sign-in shown to a page never carries its token or hash.
 
 import {
 	bool,

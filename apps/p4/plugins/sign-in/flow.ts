@@ -1,9 +1,7 @@
-// What a provider calls once someone proved who they are (`SignInFlow`, ERNDL-1272): an identity (provider, subject)
-// maps to one person through `pi.sign-in.identities` (one person may have many identities); a new
-// subject makes a person (`makes: "person"`) or is refused (`"none"`); with `groups`, the provider's group set of that
-// person is replaced (only here: "changes only through the provider" by construction); then a sign-in is issued, and
-// revoked again if a removal took the person meanwhile (a removal ends the sign-ins it sees after its commit, the flow
-// checks after issuing, so none outlives both).
+// What a provider calls once someone proved who they are (`SignInFlow`): an identity to a person, a sign-in issued.
+// A provider's group set of a person is replaced only here: "changes only through the provider" by construction.
+// A sign-in is revoked again if a removal took the person meanwhile: a removal ends the sign-ins it sees after its
+// commit and the flow checks after issuing, so none outlives both.
 
 import { type Ctx, type FacetHost, type P4Principal, PersonId, type SignInId, str } from "@earendil-works/p4/v1";
 import { People } from "@earendil-works/p4/v1/server";

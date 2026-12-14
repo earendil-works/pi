@@ -1,15 +1,9 @@
-// The invite provider (`invite`; target §10): an invite link's page (`Workspace.invite` answers its path, the secret
-// after `#`) posts the fragment's token; the route redeems it through the things layer's `People`, which checks it
-// again and puts the redeemer in as the link says. A browser signed in as a person who exists (its bearer token) is put
-// in as that person and keeps its sign-in. An anonymous one names itself first: posted without a name, the link is only
-// checked and the route answers that it asks (with the inviter's note, which the page offers); posted with one, the
-// redemption makes the new person with that name and puts them in in one commit, then `SignInFlow` issues their sign-in
-// (the identity `invite`/<their id>, mapped to them first), then a one-use link is spent. Until then it stays marked
-// with that person, so a failed sign-in spends nothing and a second post signs the same person in, asked for no name;
-// of two completions racing, only the one that spends the link keeps its sign-in (the other's is revoked and refused,
-// as one whose spend fails). The page keeps the token and opens the workspace at its full path; a refusal answers 403
-// with its reason (`RefusalReason`), which the page words, and for a browser signed in the person's name
-// (`linkRefused`), so the page offers Pi instead of a fresh link.
+// The invite provider (`invite`, target §10): redeems an invite link's token through the things layer's `People`.
+// A newcomer is made and put in in one commit. A one-use link is spent only after their sign-in is issued; until then
+// it stays marked with that person, so a failed sign-in spends nothing and a second post signs the same person in. Of
+// two completions racing, only the one that spends the link keeps its sign-in (the other's is revoked and refused). A
+// refusal for a browser signed in answers the person's name (`linkRefused`), so the page offers Pi instead of a fresh
+// link.
 
 import {
 	type Ctx,

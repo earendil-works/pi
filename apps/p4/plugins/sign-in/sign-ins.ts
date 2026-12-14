@@ -1,13 +1,12 @@
-// The sign-ins (`SignIns`, ERNDL-1272's core; main's `sign-ins.ts` without the cookie): one row each in
-// the server's store, by id and by person, ended after 400 days unused; a request's token is checked by one keyed read
-// of its sign-in's row, in the transaction that writes what the check makes due (its last use once a minute, or its
-// end); nothing of the table is kept in memory. A request carries
-// its token as a bearer token (HTTP), as its link's second subprotocol (`pi.token.<token>`: the server answers the
-// first, so the token is never echoed), or as a URL token (a navigation that carries no header: single-use within
-// 60 s, or any request within an hour or a day for a media element's ranged reads). A link
-// is recorded under its sign-in by the base before any hook; this plugin's hook only checks that the
-// sign-in still exists, and a revoke deletes the row, then closes the sign-in's links (`ServerRuntime.closeLinks`).
-// Tokens are random, kept only as SHA-256 hashes, compared in constant time.
+// The sign-ins (`SignIns`): one row each in the server's store, by id and by person, ended after 400 days unused.
+// A request's token is checked by one keyed read of its sign-in's row, in the transaction that writes what the check
+// makes due (its last use once a minute, or its end); nothing of the table is kept in memory. As a link's second
+// subprotocol (`pi.token.<token>`) the token is never echoed: the server answers the first. A URL token (a navigation
+// carries no header) is single-use within 60 s, or lasts an hour or a day for a media element's ranged reads.
+//
+// The base records a link under its sign-in before any hook, so this plugin's hook only checks the sign-in still
+// exists; a revoke deletes the row, then closes the sign-in's links. Tokens are random, kept only as SHA-256 hashes,
+// compared in constant time.
 
 import {
 	and,
