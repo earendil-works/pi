@@ -24,6 +24,7 @@ import { AttemptId, FlowName } from "@earendil-works/p4/v1/auth";
 import {
 	ListedProvider,
 	LoginSource,
+	ModelCatalog,
 	ModelId,
 	ProviderId,
 	ProviderRows,
@@ -119,17 +120,20 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 
 /**
  * Model provider `provider`'s account at pi-ai's provider `providerType` (its kind's), the same for every holder: its
- * account's models as summaries (`infos`, the rows its `models` list reads; none while it has no row of that provider
- * or its provider is gone), and one of them as pi-ai's definition (plain JSON; `null`: it has no such model). Live once
- * its provider is loaded.
+ * account's models as summaries (`rows`, the rows its `models` list reads; none while it has no row of that provider,
+ * its provider is gone or can't be loaded), whether they can be listed (`catalog`: failed while its provider's module
+ * won't load), and one of them as pi-ai's definition (plain JSON; `null`: it has no such model). Live once its
+ * provider's load settled.
  */
 export const ModelProviderAccount = providersPlugin.local("model-provider-account", {
-	// 2: the models an ordered member and a definition by id (they were two parallel arrays, rebuilt at each change).
+	// 2: the models an ordered member and a definition by id (they were two parallel arrays, rebuilt at each change),
+	// and a provider that can't be loaded told as data (`catalog`).
 	version: 2,
 	params: { provider: ProviderId, providerType: ProviderTypeId },
 	members: {
-		infos: ModelRows,
-		definition: method(obj({ model: ModelId }), union([nul(), unknown()])),
+		rows: ModelRows,
+		catalog: ModelCatalog,
+		definition: method(obj({ model: ModelId }), unknown()),
 	},
 });
 

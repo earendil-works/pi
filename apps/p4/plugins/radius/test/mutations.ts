@@ -119,10 +119,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Radius's models read nothing while the Pi isn't signed in",
 		file: `${R}/radius-models.ts`,
-		find: 'if (shipped.value !== null || login.account.value.status !== "signedIn") return;',
-		replace: "if (shipped.value !== null) return;",
+		find: 'if (read.value.kind === "read" || login.account.value.status !== "signedIn") return;',
+		replace: 'if (read.value.kind === "read") return;',
 		tests: [`${R}/test/provider-sync.test.ts`],
-		fails: "the models' object goes live",
+		fails: "nothing read while signed out",
 	},
 	{
 		rule: "sign-out supersedes a pending identity check",

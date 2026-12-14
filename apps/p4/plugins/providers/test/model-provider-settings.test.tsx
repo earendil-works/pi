@@ -1,5 +1,6 @@
-// A model provider's Settings face: its own sign-in, its models' count following its models list, and a Sign in again
-// whose finished attempt `signInAgain` refuses says why inside its sheet, which stays open.
+// A model provider's Settings face: its own sign-in, its models' count following its models list, why they can't be
+// listed while so, and a Sign in again whose finished attempt `signInAgain` refuses says why inside its sheet, which
+// stays open.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -16,7 +17,8 @@ import {
 import { componentOf, ThingPart } from "@earendil-works/p4/v1/web";
 import { SignInForm, type SignInFormProps } from "@earendil-works/p4/v1/web/auth";
 import { waitFor } from "@testing-library/dom";
-import { builtInKindOf, type ModelInfo } from "../contract.ts";
+import { builtInKindOf, type ModelInfo, type ModelProviderInfo } from "../contract.ts";
+import { messages } from "../messages.ts";
 import { ModelRows } from "../model-rows.ts";
 import { own } from "./own-ids.ts";
 
@@ -54,8 +56,17 @@ const model = (name: string): ModelInfo => ({
 describe("a Radius model provider", () => {
 	let page: PageStandIns;
 	const models = standInRows("models", ModelRows, [model("a")]);
+	/** Its `info`: signed in, its models listed (a case says they can't be). */
+	const info = standInValue<ModelProviderInfo>({
+		providerType: own.providerType("radius"),
+		providerName: "Radius",
+		method: "oauth",
+		status: "signedIn",
+		catalog: { kind: "listed" },
+	});
 
 	beforeEach(async () => {
+		info.set({ ...info.value, catalog: { kind: "listed" } });
 		page = await pageStandIns(
 			{
 				tree: {
@@ -70,12 +81,7 @@ describe("a Radius model provider", () => {
 				serve: [
 					models,
 					standIn(Radius, ({ self, answer }) => ({
-						info: constant({
-							providerType: own.providerType("radius"),
-							providerName: "Radius",
-							method: "oauth",
-							status: "signedIn",
-						}),
+						info: info.watch(self),
 						models: models.list(self, "models").value,
 						source: constant({ kind: "stored" as const }),
 						authorize: (args, ctx) => answer("authorize", args, ctx),
@@ -94,6 +100,17 @@ describe("a Radius model provider", () => {
 		await page.screen.findByText("Signed in · subscription");
 		await page.screen.findByText("Sign in again");
 		await page.screen.findByText("Models");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("says why its models can't be listed while so", async () => {
+		page.render(<Provider thing={personal} />);
+		await page.screen.findByText("Models");
+		info.set({
+			...info.value,
+			catalog: { kind: "failed", message: messages.message("modelsUnlisted"), details: "its module won't load" },
+		});
+		await page.screen.findByText("Its models can't be listed right now.");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -161,6 +178,7 @@ describe("a login following an environment variable", () => {
 							providerName: "Anthropic",
 							method: "api_key",
 							status: "signedIn",
+							catalog: { kind: "listed" },
 						}),
 						models: models.list(self, "models").value,
 						source: source.watch(self),

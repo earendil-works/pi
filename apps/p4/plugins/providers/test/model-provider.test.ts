@@ -1,12 +1,13 @@
 // A built-in model provider kind on the server (`model-provider.ts`; target §7, §15): made by a person with their own
 // finished sign-in of the kind's flow, adopted once (another flow's refused, another person's finds nothing); its
-// `info` for everyone let in (provider, its name, how it signed in, status, the account's models), never the
-// credential; `authorize` only for agents with Use (a person and an agent without Use lack it); `signInAgain` only with
-// Manage (at Admin: its maker and the owner). Providers persists the Secrets token instead of the credential;
-// deleting the thing clears provider metadata before Things runs generic Secrets cleanup. A sign-in server code held
-// with a source (an environment variable its key follows) makes a login with that `source`, followed; the maker's
-// sign-in again makes it stored; while the variable is not followed (the store's `notFollowed`) its source says so and
-// the login keeps its key.
+// `info` for everyone let in (provider, its name, how it signed in, status, whether its models can be listed) and its
+// `models` list, never the credential; `authorize` only for agents with Use (a person and an agent without Use lack
+// it); `signInAgain` only with Manage (at Admin: its maker and the owner). Providers persists the Secrets token instead
+// of the credential; deleting the thing clears provider metadata before Things runs generic Secrets cleanup. A sign-in
+// server code held with a source (an environment variable its key follows) makes a login with that `source`, followed;
+// the maker's sign-in again makes it stored; while the variable is not followed (the store's `notFollowed`) its source
+// says so and the login keeps its key. A holder of version 1 of the interface (a page from before) reads its info with
+// no models.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -363,6 +364,31 @@ describe("a login following an environment variable", () => {
 			(await holding(ann, ws, thing, async (ref) => ref.info.value)).status,
 			"signedIn",
 			"still signed in",
+		);
+	});
+});
+
+describe("a holder of version 1 of the interface", () => {
+	it("binds the kind's older versions and reads their info without models, until it reloads", async () => {
+		const ann = await s.person("Ann");
+		const thing = await s.make(ann, s.pi, Anthropic);
+		await s.host.root(
+			async (ctx) => {
+				// Version 1 (before `source`) and version 4 (the last before ModelProviderV2): a page from before holds one.
+				for (const at of [0, 3]) {
+					const { contract } = Anthropic.info.versions[at]!;
+					const ref = await ctx.get(contract, { workspace: s.pi, thing }, { readyTimeout: 2000 });
+					// The chain's contracts are typed as any version's: these are version 1's interface (`info` with models).
+					const held = ref as unknown as {
+						readonly info: { readonly value: { models: unknown[]; status: string } };
+					};
+					const info = held.info.value;
+					assert.deepEqual(info.models, [], `version ${contract.version} reads no models`);
+					assert.equal(info.status, "signedIn");
+				}
+			},
+			context,
+			{ principal: ann },
 		);
 	});
 });

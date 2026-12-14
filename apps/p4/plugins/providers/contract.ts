@@ -15,6 +15,7 @@ import {
 	int,
 	listOf,
 	lit,
+	MessageSchema,
 	map,
 	method,
 	nul,
@@ -90,15 +91,31 @@ export const ModelInfo = obj({
 export type ModelInfo = Static<typeof ModelInfo>;
 
 /**
+ * Whether a model provider's models can be listed now: `listed` (its `models` list says which), or `failed` with why
+ * (its provider's module won't load, say: `message` in the reader's words, `details` the server's own text), its
+ * `models` list empty while so. A failure is told as data, never as a list that doesn't answer: a session's list
+ * doesn't wait for such a provider.
+ */
+export const ModelCatalog = union([
+	obj({ kind: lit("listed") }),
+	obj({ kind: lit("failed"), message: MessageSchema, details: str() }),
+]);
+
+/** Whether a model provider's models can be listed now (see `ModelCatalog`). */
+export type ModelCatalog = Static<typeof ModelCatalog>;
+
+/**
  * What everyone let in on a model provider sees of its login: its pi-ai provider (`providerType` its id,
- * `providerName` its name, "Anthropic"), how it signed in, and whether its credential needs sign-in again
- * (`signInAgain`). Its account's models are a list of their own (`ModelProviderV2`'s `models`).
+ * `providerName` its name, "Anthropic"), how it signed in, whether its credential needs sign-in again (`signInAgain`),
+ * and whether its models can be listed now (`catalog`). Its account's models are a list of their own
+ * (`ModelProviderV2`'s `models`).
  */
 export const ModelProviderInfo = obj({
 	providerType: ProviderTypeId,
 	providerName: str(),
 	method: SignInMethod,
 	status: oneOf("signedIn", "signInAgain"),
+	catalog: ModelCatalog,
 });
 
 /** What everyone let in on a model provider sees of its login (see `ModelProviderInfo`). */
@@ -152,15 +169,28 @@ export const ModelProviderV1 = providersPlugin.interface("model-provider", {
  * (no member: a settings section shows the login that applies to them); Use, for agents (Viewer), gives `authorize`
  * (one request's auth, refreshed on the server when it expired); Manage, for people (Admin's: its maker), gives Read
  * and `signInAgain` (the caller's finished sign-in replaces the credential). Version 2 took the models out of `info`
- * into their own list (each change sent as the rows it changes, the status line no longer drawn again for a model):
+ * into their own list (each change sent as the rows it changes, the status line no longer drawn again for a model)
+ * and says whether they can be listed now (`info.catalog`):
  * a holder of a kind version implementing version 1 (a page from before) sees no models until it reloads.
  */
 export const ModelProviderV2 = evolveInterface(
 	ModelProviderV1,
 	// Plain, both: everyone let in sees them.
 	(e) => e.state("info", ModelProviderInfo).addState("models", listOf(ModelInfo)),
-	// Version 1's `info` carried the models; a mapping sees only `info`, so an old holder gets none.
-	{ 1: { state: { info: (now: ModelProviderInfo) => ({ ...now, models: [] }) } } },
+	// Version 1's `info` carried the models and no catalog; a mapping sees only `info`, so an old holder gets none.
+	{
+		1: {
+			state: {
+				info: ({ providerType, providerName, method, status }: ModelProviderInfo) => ({
+					providerType,
+					providerName,
+					method,
+					status,
+					models: [],
+				}),
+			},
+		},
+	},
 );
 
 /** A model provider's id: a thing of any kind implementing `pi.providers.model-provider`. */

@@ -27,6 +27,7 @@ export const catalog = {
 		finishSignIn: "Schließe zuerst die Anmeldung ab.",
 		models: "Modelle",
 		noModels: "Keine Modelle für dieses Konto.",
+		modelsUnlisted: "Die Modelle lassen sich gerade nicht auflisten.",
 		model: "Modell",
 		modelSkeleton: "Modellname",
 		chooseModel: "Modell auswählen",

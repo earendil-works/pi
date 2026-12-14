@@ -20,7 +20,7 @@ import { RadiusAccount, RadiusMachine, RadiusModels } from "./contract.ts";
 import { RadiusSetup } from "./contract.web.ts";
 import { MACHINE_READ, RadiusMachineSettings, RadiusMachineStatus } from "./machine-settings.tsx";
 import { messages } from "./messages.ts";
-import { MODELS_READ, RadiusModelsSettings, RadiusModelsStatus, STATUS_READ } from "./models-settings.tsx";
+import { RadiusModelsSettings, RadiusModelsStatus, SETTINGS_READ, STATUS_READ } from "./models-settings.tsx";
 import { radiusPlugin } from "./plugin.ts";
 import { RadiusSetupCard } from "./setup-card.tsx";
 
@@ -47,7 +47,7 @@ export default defineFacet((_host, self) => {
 		title: messages.message("modelsTitle"),
 		icon: KeyIcon,
 		views: [],
-		settings: { component: RadiusModelsSettings, read: MODELS_READ },
+		settings: { component: RadiusModelsSettings, read: SETTINGS_READ },
 		status: { component: RadiusModelsStatus, read: STATUS_READ },
 	});
 	self.contribute(Components, [componentOf(RadiusSetup, RadiusSetupCard)]);

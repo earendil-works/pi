@@ -34,6 +34,7 @@ export default defineFacet((host, self) => {
 				providerName: "Probe",
 				method: "api_key" as const,
 				status: "signedIn" as const,
+				catalog: { kind: "listed" as const },
 			}),
 			// Read whole: one model.
 			models: object.list("models", object.get(ProbeModelRows, {}).rows).value,

@@ -1,9 +1,9 @@
 // The contract test kit of a model provider kind (`ModelProviderV2`, the providers plugin's `/v1/providers`): what
 // every implementation keeps, as cases a plugin's test runs against a provider of its kind that a person made and
 // signed in (the providers plugin's against its built-in kinds). Everyone let in reads its `info` (its pi-ai provider,
-// signed in) and its `models` list (each model once, by name then id); the agents' Use gives `authorize`, one request's
-// auth, and a person has none; Manage gives `signInAgain`, which refuses an attempt that is no finished sign-in and
-// leaves the provider signed in.
+// signed in, its models listed) and its `models` list (read whole, each model once, by name then id); the agents' Use
+// gives `authorize`, one request's auth, and a person has none; Manage gives `signInAgain`, which refuses an attempt
+// that is no finished sign-in and leaves the provider signed in.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
@@ -40,19 +40,22 @@ export type ModelProviderUnderTest = {
 /** Defines the cases of `ModelProviderV2`'s contract for what `setup` makes, fresh for each case, under `name`. */
 export function modelProviderCases(name: string, setup: (t: TestContext) => Promise<ModelProviderUnderTest>): void {
 	describe(`${name}: ModelProviderV2's contract`, () => {
-		it("shows everyone let in its info (its pi-ai provider, signed in) and its models, each once, by name", async (t) => {
+		it("shows everyone let in its info (its pi-ai provider, signed in, its models listed) and every model once, by name", async (t) => {
 			const under = await setup(t);
-			const { info, rows } = await holding(under, under.reader, async (ref) => {
+			const { info, list } = await holding(under, under.reader, async (ref) => {
 				const models = await ref.models.watch(context);
-				const read = { info: ref.info.value, rows: models.value.rows };
+				const read = { info: ref.info.value, list: models.value };
 				await models.stop();
 				return read;
 			});
 			assert.ok(info.providerType.length > 0 && info.providerName.length > 0);
 			assert.equal(info.status, "signedIn");
-			const models = rows.map(({ model }) => model);
+			assert.deepEqual(info.catalog, { kind: "listed" });
+			// Read whole: no first page that hides the rest.
+			assert.equal(list.moreAfter, false, "the list holds every model");
+			const models = list.rows.map(({ model }) => model);
 			assert.equal(new Set(models).size, models.length, `models named once: ${models.join(", ")}`);
-			const sorted = rows.toSorted((a, b) => ModelRows.compare(a, b)).map(({ model }) => model);
+			const sorted = list.rows.toSorted((a, b) => ModelRows.compare(a, b)).map(({ model }) => model);
 			assert.deepEqual(models, sorted, "listed by name, then id");
 		});
 

@@ -32,6 +32,8 @@ export const messages = providersPlugin.messages({
 		finishSignIn: "Finish signing in first.",
 		models: "Models",
 		noModels: "No models for this account.",
+		/** A model provider whose models can't be listed now (its provider's module won't load, say). */
+		modelsUnlisted: "Its models can't be listed right now.",
 		// The model picker.
 		model: "Model",
 		/** A model's name as its skeleton's size while the models load; never shown. */

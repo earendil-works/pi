@@ -1,6 +1,7 @@
 // Radius's models in Pi on their Settings face (`models-settings.tsx`, page stand-ins): signed in through Global →
 // Radius, their models, and "Open Global → Radius" instead of a sign-in of their own, even with Manage on the provider;
-// the row only for a reader let in on the Radius thing; and the status while Global → Radius needs a sign-in.
+// the row only for a reader let in on the Radius thing; why its models can't be listed while so; and the status while
+// Global → Radius needs a sign-in.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,6 +19,7 @@ import {
 import { ThingPart } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { RadiusAccount, RadiusModels } from "../contract.ts";
+import { messages } from "../messages.ts";
 import radiusWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");
@@ -31,6 +33,7 @@ const SIGNED_IN: ModelProviderInfo = {
 	providerName: "Radius",
 	method: "oauth",
 	status: "signedIn",
+	catalog: { kind: "listed" },
 };
 
 /** Its models while the Pi is signed in: one. */
@@ -108,6 +111,21 @@ describe("Radius's models' Settings face", () => {
 		await waitFor(() => assert.ok(page.screen.queryByText("Open Global → Radius") === null));
 		page.screen.getByText("Signed in through Global → Radius");
 		page.screen.getByText("Models");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("says why Radius's models can't be listed while so", async () => {
+		page.render(<Provider />);
+		await page.screen.findByText("Models");
+		info.set({
+			...SIGNED_IN,
+			catalog: {
+				kind: "failed",
+				message: messages.message("modelsUnlisted"),
+				details: "pi-ai's provider won't load",
+			},
+		});
+		await page.screen.findByText("Radius's models can't be listed right now.");
 		assert.deepEqual(page.errors, []);
 	});
 

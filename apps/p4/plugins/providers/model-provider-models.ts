@@ -3,15 +3,16 @@
 // the server through the interface (`thingAs(self, ModelProviderV2)`), so any kind implementing it lists its models the
 // same way; `models` is a list read whole over an ordered source (`ProviderModelRows`) that follows that list only
 // while it is read, each change told as the splices that make it, so an unchanged model keeps its row and sends
-// nothing; a thing removed or archived lists no models (no failure) until it is back. Admitted to the server, sessions'
-// workers and any signed-in person: its rows carry no secret and name no workspace or thing (`providerName` is the
-// provider's name, never the thing's). Which model providers a session may use is `SessionModels`'.
+// nothing; a thing removed or archived lists no models (no failure) until it is back. It holds the thing twice, on
+// purpose: once for its `info` (the provider's name, for the object's life) and once for the rows (only while read), so
+// the list's demand stays apart from the object's. Admitted to the server, sessions' workers and any signed-in person:
+// its rows carry no secret and name no workspace or thing (`providerName` is the provider's name, never the thing's).
+// Which model providers a session may use is `SessionModels`'.
 
 import {
 	type Admission,
 	type AdmitSelf,
 	allow,
-	BACKGROUND_CONTEXT,
 	type Context,
 	constant,
 	type FacetHost,
@@ -27,7 +28,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, thingAs } from "@earendil-works/p4/v1/server";
 import { type ModelInfo, type ModelProviderInfo, ModelProviderV2, ProviderId } from "./contract.ts";
-import { ModelRows, sortedModels } from "./model-rows.ts";
+import { ModelRows } from "./model-rows.ts";
 import { ModelProviderModels } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 
@@ -61,14 +62,18 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 			root.catch((error: unknown) => held.reject(error));
 			return held.promise;
 		};
-		// The thing's `info` live for as long as this object follows it.
+		// Whether the thing is given to the server: false while it is removed or archived (its holds denied, the things
+		// layer's "nothing given here"), so the rows list none and attach again once it is back.
+		const given = self.writable(true);
+		// The thing's `info` live for as long as this object lives.
 		const info = self.follow<ModelProviderInfo>(async (observer, context) => {
-			const { context: lifetime, cancel } = withCancel(BACKGROUND_CONTEXT);
+			const { context: lifetime, cancel } = withCancel(context);
 			try {
 				const watch = await (await heldThing((ref) => ref.info, lifetime)).watch(lifetime);
-				// Detached while it was made: the watch is stopped already.
-				if (lifetime.abortSignal?.aborted === true) return { value: watch.value, detach: cancel };
-				watch.start(async (call) => observer.advance(call, context));
+				watch.start(async (call) => {
+					given.set(!(call.kind === "failed" && isChordError(call.error, "forbidden")));
+					observer.advance(call, context);
+				});
 				void watch.closed.then((end) => (lifetime.abortSignal?.aborted === true ? undefined : observer.end(end)));
 				return { value: watch.value, detach: cancel };
 			} catch (error) {
@@ -76,32 +81,52 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 				throw error;
 			}
 		});
+		// The attach waiting for the thing's first models (a list that fails before its first value is waited for
+		// through failures; after `info.catalog`, only a broken kind's does). At most one waits per object: it is let go
+		// at the next attach (Chord attaches a source again only after letting go of the one before), at the first value
+		// or at the object's end (its context is the attempt's). Not sooner: Chord tells a runtime nothing when it lets
+		// go of an attachment still pending, so a wait outlives its last window until one of those.
+		let waiting: (() => void) | undefined;
 		return {
 			providerName: self.derive([info], ([now]) => now.providerName),
-			// Attached only while a list reads it: the thing's models now (held as the server for as long), then each
-			// change told as the splices that make it. Sorted here: another plugin's list may keep another order.
-			rows: self.ordered(async (observer) => {
-				const { context: lifetime, cancel } = withCancel(BACKGROUND_CONTEXT);
+			// Attached only while a list reads it and the thing is given: the thing's models now (held as the server for
+			// as long), in its list's order (the interface's), then each change told as the splices that make it.
+			rows: self.ordered(given, async (isGiven, observer, ctx) => {
+				if (!isGiven) return { value: NO_MODELS, detach: () => {} };
+				waiting?.();
+				const { context: lifetime, cancel } = withCancel(ctx);
+				waiting = cancel;
 				try {
 					const watch = await (await heldThing((ref) => ref.models, lifetime)).watch(lifetime);
+					if (waiting === cancel) waiting = undefined;
 					void watch.closed.then((end) =>
 						lifetime.abortSignal?.aborted === true ? undefined : observer.end(end),
 					);
-					let before = sortedModels(watch.value.rows);
+					let before = watch.value.rows;
+					let failed = false;
 					watch.start(async (call, context) => {
-						// A thing removed or archived is denied to the server's hold (`forbidden`, the things layer's "nothing
-						// given here"): no models are given then, none listed, and they come back with the thing. That is no
-						// failure of these rows; passed on, Chord would report it as one (`follow_failed`). Any other failure is.
-						if (call.kind === "failed" && !isChordError(call.error, "forbidden"))
+						// A thing removed or archived is denied to the server's hold (`forbidden`): no models are given then,
+						// none listed, and they come back with the thing. That is no failure of these rows; passed on, Chord
+						// would report it as one (`follow_failed`). Any other failure is.
+						if (call.kind === "failed" && !isChordError(call.error, "forbidden")) {
+							failed = true;
 							return observer.advance(call, context);
-						const after = call.kind === "failed" ? NO_MODELS : sortedModels(call.value.rows);
-						const ops = sortedSplices(before, after, ModelRows);
+						}
+						// A fresh array: `sortedSplices` puts the unchanged rows' objects back into it.
+						const after = call.kind === "failed" ? NO_MODELS : call.value.rows.slice();
+						// After a failure the next value is told whole, also when it is the same: a failed member waits for a
+						// value.
+						const ops = failed ? [["r", after] as const] : sortedSplices(before, after, ModelRows);
+						failed = false;
 						before = after;
 						if (ops.length > 0) observer.advance({ kind: "value", value: after, ops, retired: false }, context);
 					});
 					return { value: before, detach: cancel };
 				} catch (error) {
+					if (waiting === cancel) waiting = undefined;
 					cancel();
+					// Removed or archived before this attach: no models, no failure; `given` attaches again once it is back.
+					if (isChordError(error, "forbidden")) return { value: NO_MODELS, detach: () => {} };
 					throw error;
 				}
 			}),

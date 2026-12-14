@@ -193,7 +193,7 @@ The contracts' names now (each described in its section):
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
-| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `ModelProviderV2`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod` | `authorizeStored`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `settleStored`, `StoredCredential` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRow`, `ModelsRowProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
+| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelCatalog`, `ModelProviderInput`, `ModelProviderV1`, `ModelProviderV2`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod` | `authorizeStored`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `settleStored`, `StoredCredential` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRow`, `ModelsRowProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
 | radius | `AccountState`, `Enrollment`, `InPi`, `ListedMachine`, `Listing`, `MachineFacts`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusMachineRow`, `RadiusModels`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusSetup` |
 | secrets | `FileVaultKind`, `messages`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `secretError`, `Secrets`, `VaultBackend`, `VaultBackends`, `withSecret` |  |  |
 | shell-env |  | `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
@@ -1974,10 +1974,14 @@ preserve the single-vault and migration guarantees of [ERNDL-1521](https://linea
 than becoming eligible merely by implementing the interface.
 
 **The model provider interface** (`pi.providers.model-provider`, `ModelProviderV2`, `/v1/providers`): `info` plain
-(`ModelProviderInfo { providerType, providerName, method: "api_key" | "oauth", status: "signedIn" | "signInAgain" }`:
-`providerType` pi-ai's provider id, a `ProviderTypeId`), and `models` plain, a list read whole (`listOf(ModelInfo)`: the
-account's models as summaries, by name then id, `ModelRows`' order; each change sent as the rows it changes, an
-unchanged model keeping its row, and nothing drawn again for a reader of `info` alone, such as a status line); Use,
+(`ModelProviderInfo { providerType, providerName, method: "api_key" | "oauth", status: "signedIn" | "signInAgain",
+catalog }`: `providerType` pi-ai's provider id, a `ProviderTypeId`; `catalog`, a `ModelCatalog`: `{ kind: "listed" }`, or
+`{ kind: "failed", message, details }` while its models can't be listed (its provider's module won't load, say: its
+words and the server's own text), its `models` empty while so: a failure is told as data, never as a list that doesn't
+answer, so a session's list never waits for it; the Settings parts show the words), and `models` plain, a list read
+whole (`listOf(ModelInfo)`: the account's models as summaries, by name then id, `ModelRows`' order, the interface's
+promise, which its kit checks; each change sent as the rows it changes, an unchanged model keeping its row, and nothing
+drawn again for a reader of `info` alone, such as a status line); Use,
 for agents, gives `authorize` (one request's `RequestAuth`, refreshed on the server when it expired, one refresh at a
 time per model provider); Manage, for people, gives `signInAgain({ attempt })` (the caller's finished sign-in of the
 kind's flow replaces the credential); Use at Viewer (agents use a login that comes down at any rung), Manage Admin's
@@ -4292,8 +4296,9 @@ Pickers use actor projections, not raw rows:
   when it uses it.
   - `ModelProviderModels { provider }`: one model provider's summary rows, `{ providerName, models: listOf(ModelInfo) }`
     (`ModelInfo { model, name, reasoning, contextWindow, cost }`, `model` a `ModelId`; a list read whole, by name, so an
-    unchanged model keeps its row and sends nothing; the thing's own `models` list as the server reads it, followed only
-    while this list is read; none while its thing is removed or archived), one object per model
+    unchanged model keeps its row and sends nothing; the thing's own `models` list as the server reads it, in its order,
+    followed only while this list is read, the value after a failure told whole; none while its thing is removed or
+    archived, also when that came before the list was read), one object per model
     provider thing shared by every session and page, followed only while followed (the model picker's holds name
     `models`). Any signed-in person, session workers and the server are admitted: its rows carry no secret and no
     workspace or thing name (`providerName` is the provider's, "Anthropic").
@@ -4302,7 +4307,8 @@ Pickers use actor projections, not raw rows:
     of them, each `ListedProvider { provider, name, at }`: its name as people know it there, its thing's, "Personal
     Radius", else its provider's for a thing with none, read from the agents' answers, so a reader present there sees
     the names they would see in the place's things; `at` its place, nearest last; what a page reads) and `complete` (the answers are in and every listed
-    provider's rows arrived; a provider is never listed before its rows). `agents` names which: `own`, the session
+    provider's rows arrived; a provider is never listed before its rows, and one whose object can't be made or whose
+    name or rows fail is left out, never waited for, until they work again). `agents` names which: `own`, the session
     `workspace`'s own agents (`agent:S`), for a caller `SessionAccess` lets in on the agent thing; `new`, a new session's
     agents there (`NEW_AGENTS`: Editor of their session, so Participant on things from above, section 11), for anyone
     present there. The caller knows which (a session's composer, picker and worker `own`; the start screen, the
@@ -4446,7 +4452,8 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
 - **Add Radius models to Pi** (`models`, `setModels`, on by default) keeps one thing of Radius's models in Pi
   (`RadiusModels`, `pi.radius.models`, a kind of the plugin's implementing `ModelProviderV2`, version 2: version 1 implemented `ModelProviderV1`; no make),
   named "Radius", made by the plugin in Global at sign-in with the key `models`. It owns no secret: `models` lists pi-ai's
-  Radius models (`providerType` `radius`, OAuth) while the Pi is signed in, none otherwise; Use's `authorize` gives the
+  Radius models (`providerType` `radius`, OAuth) while the Pi is signed in, none otherwise (`info.catalog` failed while
+  pi-ai's Radius provider can't be read, tried again at the sign-in's next change); Use's `authorize` gives the
   global sign-in's fresh, verified bearer; `signInAgain` is refused (sign in under Global → Radius). Its worker request
   code is pi-ai's Radius provider (`ModelProviderCode`), its models' definitions the plugin's `ModelDefinitions` entry.
   Its Settings shows its models and "Open Global → Radius" instead of Sign in again. It can be moved and shared as

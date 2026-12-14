@@ -274,10 +274,12 @@ describe("Radius's models with a gateway this Pi can't use", () => {
 		await w?.close();
 	});
 
-	it("say Global → Radius needs a sign-in and list no models, never loading pi-ai's provider", async () => {
+	it("say Global → Radius needs a sign-in and list no models, never loading pi-ai's provider", async (t) => {
 		await w.signIn();
 		await waitForModels();
 		process.env.P4_RADIUS_GATEWAY = "not-a-url";
+		// A read of pi-ai's provider here fails (the gateway): it would be reported on stderr.
+		const reported = t.mock.method(console, "error");
 		next = await w.t.restart(context);
 		const offered = next.host.hold(RadiusModelsOffered, {}, context);
 		const state = await until(
@@ -292,8 +294,13 @@ describe("Radius's models with a gateway this Pi can't use", () => {
 			assert.equal(ref.info.value.status, "signInAgain");
 			const models = await ref.models.watch(ctx);
 			assert.deepEqual(models.value.rows, []);
+			assert.deepEqual(ref.info.value.catalog, { kind: "listed" });
 			await models.stop();
 		}, context);
+		assert.ok(
+			!reported.mock.calls.some(({ arguments: [line] }) => String(line).includes("Radius's models were not read")),
+			"nothing read while signed out",
+		);
 	});
 });
 

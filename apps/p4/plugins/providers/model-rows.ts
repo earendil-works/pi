@@ -19,24 +19,26 @@ export const ModelRows = ordered(ModelInfo, { key: ["model"], order: ["name", "m
 
 /**
  * A `ModelRows` member over `models` (any order; a model id once), attached only while a list reads it: the models
- * sorted, then each change of `models` told as the splices that make it (none for a value with the same rows).
+ * sorted, then each change of `models` told as the splices that make it (none for a value with the same rows; after a
+ * failure the next value whole, also when it is the same: a failed member waits for a value).
  */
 export function modelRows(self: Self<P4Principal>, models: Watchable<readonly ModelInfo[]>): OrderedRows<ModelInfo> {
+	const sorted = (rows: readonly ModelInfo[]) => rows.toSorted((a, b) => ModelRows.compare(a, b));
 	return self.ordered(async (observer, ctx) => {
 		const watch = await models.watch(ctx);
-		let shown = sortedModels(watch.value);
+		let shown = sorted(watch.value);
+		let failed = false;
 		watch.start(async (call, context) => {
-			if (call.kind === "failed") return observer.advance(call, context);
-			const next = sortedModels(call.value);
-			const ops = sortedSplices(shown, next, ModelRows);
+			if (call.kind === "failed") {
+				failed = true;
+				return observer.advance(call, context);
+			}
+			const next = sorted(call.value);
+			const ops = failed ? [["r", next] as const] : sortedSplices(shown, next, ModelRows);
+			failed = false;
 			shown = next;
 			if (ops.length > 0) observer.advance({ kind: "value", value: next, ops, retired: false }, context);
 		});
 		return { value: shown, detach: () => void watch.stop() };
 	});
-}
-
-/** `models` in `ModelRows`' order, a new array (linear for models already in it). */
-export function sortedModels(models: readonly ModelInfo[]): ModelInfo[] {
-	return models.toSorted((a, b) => ModelRows.compare(a, b));
 }

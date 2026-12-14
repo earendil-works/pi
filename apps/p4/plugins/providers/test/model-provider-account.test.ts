@@ -1,9 +1,9 @@
-// One model provider's account (`model-provider-account.ts`): its provider loaded when the object activates, which
-// goes live only with its models (no holder reads an account without them); its account's models cut to the row's
-// ids, as rows a list reads (a new cut changes them row by row, an unchanged model keeping its row) and one definition
-// by id; none for a thing without a row of its provider, or a provider no plugin contributes; a provider's models
-// shared by its accounts, each copied only once some account's cut has it, read again only for a new entry of that
-// provider, and let go with the entry.
+// One model provider's account (`model-provider-account.ts`): its provider loaded when the object activates, which goes
+// live only with its models (no holder reads an account without them); its account's models cut to the row's ids, as
+// rows a list reads (a new cut changes them row by row, an unchanged model keeping its row) and one definition by id;
+// none for a thing without a row of its provider, or a provider no plugin contributes; a provider whose module won't
+// load told as data (its catalog failed, no models); a provider's models shared by its accounts, each copied only once
+// some account's cut has it, read again only for a new entry of that provider, and let go with the entry.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -75,7 +75,7 @@ const accountModels: PluginFacet<P4Principal> = {
 		host.serve(
 			AccountModels,
 			({ provider, providerType }, _principal, _admitted, self) => ({
-				models: self.list("models", self.get(ModelProviderAccount, { provider, providerType }).infos).value,
+				models: self.list("models", self.get(ModelProviderAccount, { provider, providerType }).rows).value,
 			}),
 			{ admit: () => constant(allow({})) },
 		),
@@ -147,7 +147,7 @@ describe("the account", () => {
 		open.resolve();
 		const account = await read;
 		const small = provider.getModels().filter(({ id }) => id === "small");
-		assert.deepEqual(await modelsOf(s, thing, "test-gated"), small.map(modelInfo));
+		assert.deepEqual(await modelsOf(s, thing, "test-gated"), small.map(modelInfo), "the account's cut only");
 		assert.deepEqual(await account.definition({ model: own.model("small") }, context), modelDefinition(small[0]!));
 		assert.equal(await account.definition({ model: own.model("large") }, context), null, "cut away");
 	});
@@ -173,6 +173,42 @@ describe("the account", () => {
 		assert.deepEqual(await modelsOf(s, thing, "test-other"), []);
 		assert.equal(await definition(thing, "test-other"), null);
 		assert.equal((await modelsOf(s, thing, "test-gated")).length, 1);
+	});
+
+	it("tells a provider that won't load as data (catalog failed, no models), and lists them once a new entry loads", async () => {
+		/** The test provider's registry entry: its module loads, or not. */
+		const entry = (loads: boolean): PluginFacet<P4Principal> => ({
+			name: "test-gated",
+			facet: defineFacet((_host, self) =>
+				self.contribute(ModelProviderTypes, [
+					{
+						providerType: own.providerType("test-gated"),
+						name: "Gated",
+						load: async () => {
+							if (!loads) throw new Error("its module won't load");
+							return provider;
+						},
+					},
+				]),
+			),
+		});
+		s = await providersServer([], [accountModels, entry(true)]);
+		const thing = await s.thing();
+		await createAccount(s, thing, own.providerType("test-gated"), GATED_FLOW);
+		await s.host.root(async (ctx) => {
+			const account = await ctx.get(ModelProviderAccount, {
+				provider: thing,
+				providerType: own.providerType("test-gated"),
+			});
+			assert.deepEqual(account.catalog.value, { kind: "listed" });
+			await s!.w.reload("test-gated", context, entry(false).facet);
+			const failed = await until(account.catalog, ({ kind }) => kind === "failed", within("the failed load", ctx));
+			assert.ok(failed.kind === "failed" && failed.details.length > 0);
+			assert.deepEqual(await modelsOf(s!, thing, "test-gated"), [], "no models while it can't load");
+			await s!.w.reload("test-gated", context, entry(true).facet);
+			await until(account.catalog, ({ kind }) => kind === "listed", within("the load again", ctx));
+			assert.equal((await modelsOf(s!, thing, "test-gated", (rows) => rows.length > 0)).length, 1);
+		}, context);
 	});
 
 	it("changes its models row by row when its cut changes, an unchanged model keeping its row", async () => {

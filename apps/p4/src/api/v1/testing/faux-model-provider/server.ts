@@ -77,6 +77,7 @@ export default defineFacet((host, self) => {
 					providerName: "Faux",
 					method: "api_key" as const,
 					status: "signedIn" as const,
+					catalog: { kind: "listed" as const },
 				}),
 				// Read whole: two models.
 				models: object.list("models", object.get(FauxModelRows, {}).rows).value,

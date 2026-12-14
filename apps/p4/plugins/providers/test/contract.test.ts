@@ -1,7 +1,7 @@
 // The model provider interface and its built-in kinds (`contract.ts`; target §7): one kind per built-in provider,
-// `pi.providers.<id>`, each implementing `pi.providers.model-provider` with the interface's members and ticks (`info`
-// plain; Use for agents giving `authorize`, Manage for people giving `signInAgain`) and its own plain `source` only
-// (version 4: stored or a variable's), made by people with the make input `{ attempt }`. The
+// `pi.providers.<id>`, each implementing version 2 of `pi.providers.model-provider` with the interface's members and
+// ticks (`info` and `models` plain; Use for agents giving `authorize`, Manage for people giving `signInAgain`) and its
+// own plain `source` only (stored or a variable's), at version 5, made by people with the make input `{ attempt }`. The
 // provider and sign-in ids have their own brands, so another plugin's id of the same noun (backup's device id) never
 // passes for one of them.
 

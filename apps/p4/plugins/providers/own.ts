@@ -11,8 +11,8 @@ export type BuiltInModelProvider = (typeof BUILT_IN_MODEL_PROVIDERS)[number];
 /**
  * One model provider's models (`provider`: its thing's id), one object for every session and page that holds it: its
  * provider's name and, followed only while watched, its account's models as a list (read whole, by name; an unchanged
- * model keeps its row), as its `info` gives them. For the server, sessions' workers and any signed-in person: nothing in
- * it is secret or names a workspace or a thing.
+ * model keeps its row), as the thing's own `models` list gives them (its name from its `info`). For the server,
+ * sessions' workers and any signed-in person: nothing in it is secret or names a workspace or a thing.
  */
 export const ModelProviderModels = providersPlugin.remote("model-provider-models", {
 	// 2: `models` a list (it was one value, sent whole at each change).

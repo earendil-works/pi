@@ -37,6 +37,7 @@ import { BUILT_IN_MODEL_PROVIDERS, ModelInfo, ModelProviderV2, SessionModels } f
 import { ModelRows, modelRows } from "../model-rows.ts";
 import { SessionModelSet } from "../own.server.ts";
 import { ModelProviderModels, NOT_OFFERED } from "../own.ts";
+import { drivenProvider } from "./driven-provider.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
@@ -234,6 +235,43 @@ describe("a model provider whose object fails", () => {
 			assert.deepEqual(await completed(ref, "the list without the broken one"), [near]);
 		});
 	});
+
+	it("leaves the list once its rows fail after it was listed, and comes back once they work again", async () => {
+		await s.close();
+		const driven = drivenProvider("rows");
+		s = await providersServer([], [driven.facet]);
+		const ann = await s.person("Ann");
+		const s1 = await s.workspace("s1");
+		const thing = await testModelProvider(s, { workspace: s1, by: ann }, context);
+		await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (ref) => {
+			assert.deepEqual(await completed(ref, "the list"), [thing]);
+			driven.fail();
+			await until(ref.providers, (now) => now.length === 0, within("the failing provider left out", context));
+			assert.equal(ref.complete.value, true, "the list doesn't wait for it");
+			driven.heal();
+			await until(ref.providers, (now) => now.includes(thing), within("the provider back", context));
+		});
+	});
+});
+
+describe("a model provider whose models can't be listed", () => {
+	it("is listed with none and its words, and the session's list doesn't wait for it", async () => {
+		await s.close();
+		s = await providersServer([], [drivenProvider("unlisted").facet]);
+		const ann = await s.person("Ann");
+		const s1 = await s.workspace("s1");
+		const near = await s.make(ann, s1, Anthropic, "Near");
+		const unlisted = await testModelProvider(s, { workspace: s1, by: ann }, context);
+		await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (ref, ctx) => {
+			const providers = await completed(ref, "the list with both");
+			assert.deepEqual(providers.toSorted(), [near, unlisted].toSorted());
+			const rows = await ref.list!({}, ctx);
+			assert.deepEqual(rows.find(({ provider }) => provider === unlisted)?.models, []);
+		});
+		await holding(ann, FauxModelProvider.contract, { workspace: s1, thing: unlisted }, async (ref) => {
+			assert.equal(ref.info.value.catalog.kind, "failed");
+		});
+	});
 });
 
 describe("SessionModels of a new session's agents", () => {
@@ -326,6 +364,7 @@ const changingProvider = defineFacet((host) => {
 				providerName: "Changing",
 				method: "api_key" as const,
 				status: "signedIn" as const,
+				catalog: { kind: "listed" as const },
 			}),
 			models: self.list("models", self.get(ChangingModels, {}).rows).value,
 			authorize: async () => ({ auth: { apiKey: "test" } }),
