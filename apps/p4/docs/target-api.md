@@ -6747,11 +6747,14 @@ the routes and views above.
   them. Every scroller inside the main area (a view's own pane, an app's screen, a transcript) is kept the same way,
   though the screen Back returns to is drawn anew: the chrome hears every scroll inside the main area, knows the element
   by its place in the tree (from the main area down: tag, class, index among like siblings) and puts it back, by the
-  same rules, once an element at that place is drawn; one left at its content's end goes to its end. While it puts one
-  back, the scroller carries `data-restoring` (`"end"` to its end): a scroller placing itself (a list following its end)
-  takes a scroll then for the reader's. A view does nothing for it (page.md, "Back keeps your own scrollers too"). When
-  the page arrives at a view in the main area with nothing focused, the main area takes the focus (focusable only until
-  another element takes it or the person presses in it, with no outline), so the keyboard's scrolling keys
+  same rules, once an element at that place is drawn (however late, until the person acts or the page moves on); one
+  left at its content's end goes to its end. A list's rows carrying `data-scroll-anchor` (a key stable for the row) put
+  it back by the row the reader saw, at its offset, however the rows above measure now (estimated, or loaded anew), not
+  by the pixel. While it puts one back, the scroller carries `data-restoring` (`"end"` to its end): a scroller placing
+  itself (a list following its end) takes a scroll then for the reader's. A view does nothing for it (page.md, "Back
+  keeps your own scrollers too"). When the page arrives at a view in the main area with nothing focused, the main area
+  takes the focus (focusable only until another element takes it or the person presses in it, with no outline), so the
+  keyboard's scrolling keys
   scroll it; a focus somewhere stays where it is, and where the page's document lacks the focus (a host's control or a
   framing page has the keyboard) the main area takes it only once the document gets it, unless a press in the main area
   brought it. A screen reader then announces the main landmark (only where nothing had the focus). Printed, the frame

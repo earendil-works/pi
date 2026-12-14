@@ -2859,7 +2859,11 @@ view mounted again:
 
 - The chrome knows the element by its place: from the main area down, each element's tag, `class` and index among
   like siblings. Draw the same tree at the same entry; put state on a wrapper in a data attribute, not a class.
-- Rows that come after the view mounts are waited for (until 500 ms pass with no growth), as for the main area.
+- A scroller drawn late (its data loading) is waited for until the person acts; rows that come after it are waited for
+  until 500 ms pass with no growth, as for the main area.
+- Rows whose heights may come out otherwise when drawn again (a virtual list's, estimated until drawn) carry
+  `data-scroll-anchor={row.key}`: Back then puts the row the reader saw at the top back at its offset, however the rows
+  above it measure, not the pixel position.
 - A scroller that places itself as it mounts (follows its end, jumps to the chosen row) checks
   `element.dataset.restoring` first: while it is set, the chrome is putting it back, and a scroll then is the reader's
   place (`"end"`: to its end) (`plugins/transcript/list/virtual-list.tsx`, `putBackAway`).

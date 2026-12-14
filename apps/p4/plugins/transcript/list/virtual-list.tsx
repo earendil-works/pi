@@ -457,7 +457,13 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				<div ref={content} className={styles.content}>
 					<div className={styles.spacer} style={{ height: layout.offset(first) }} data-transcript-spacer="top" />
 					{rows.slice(first, end).map((row) => (
-						<div key={row.key} data-row-key={row.key} ref={observeRow} className={styles.row}>
+						<div
+							key={row.key}
+							data-row-key={row.key}
+							data-scroll-anchor={row.key}
+							ref={observeRow}
+							className={styles.row}
+						>
 							{props.renderRow(row)}
 						</div>
 					))}

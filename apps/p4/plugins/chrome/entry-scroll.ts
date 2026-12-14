@@ -177,12 +177,16 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 			const restored =
 				position === undefined
 					? REACHED
-					: restore(element, position, () => {
-							// Its entry now, also after a replace that handed it on.
-							const now = arrival.current;
-							if (now?.kind === "restoring" && now.restore === restored)
-								arrival.current = { kind: "drawn", entry: now.entry };
-						});
+					: restore(
+							element,
+							() => ({ position, final: true }),
+							() => {
+								// Its entry now, also after a replace that handed it on.
+								const now = arrival.current;
+								if (now?.kind === "restoring" && now.restore === restored)
+									arrival.current = { kind: "drawn", entry: now.entry };
+							},
+						);
 			arrival.current =
 				restored.kind === "waiting" ? { kind: "restoring", entry, restore: restored } : { kind: "drawn", entry };
 		}
