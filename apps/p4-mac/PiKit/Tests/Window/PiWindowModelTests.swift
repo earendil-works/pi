@@ -537,8 +537,33 @@ extension OnScreen {
 			}
 		}
 
+		@Test func aRunStartedAgainWhileItsLinkIsAskedForPostsNoStaleLink() async throws {
+			// Astra, ERNDL-1693's recheck: the link that comes after its run was given up is posted for nothing; the
+			// run started again waits for that flight's end, then asks a link of its own.
+			let pi = try TestPi()
+			defer { pi.close() }
+			pi.holdOwnerLinks(true)
+			defer { pi.holdOwnerLinks(false) }
+			try await holding(pi) { held in
+				held.attach(testWindow())
+				let first = held.run()
+				try await until("its link asked for") {
+					pi.channel.requests.contains(#"{"kind":"command","name":"owner-link"}"#)
+				}
+				first.cancel()
+				held.run()
+				// `run()` counts before it waits for the flight under way.
+				try await until("the second run started") { held.model.runs == 2 }
+				pi.holdOwnerLinks(false)
+				try await loaded(held.model, pi)
+				#expect(pi.counts.links == 2 && pi.posts == 1, "the second link only posted: \(pi.counts), \(pi.posts)")
+			}
+		}
+
 		@Test func aSignInFoundOnceTheWindowsSignInNoLongerCountsIsNotKeptForThePisWindows() async throws {
-			// Astra, ERNDL-1693's last review round: a check answered after the last window left wrote the cache.
+			// Astra, ERNDL-1693's last review round: a check answered after the last window left wrote the cache. A
+			// test of the guard itself (`keepForWindows` internal for it): the late check could not be staged, the
+			// windows of one Pi sharing one store's storage.
 			let pi = try TestPi()
 			defer { pi.close() }
 			let store = piDataStoreID(for: piDataDirectory(pi.dataDirectory))
