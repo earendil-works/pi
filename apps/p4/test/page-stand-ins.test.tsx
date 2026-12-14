@@ -484,7 +484,11 @@ describe("page stand-ins: the address and sheets", () => {
 		await page.screen.findByText("corrects");
 		await waitFor(() => assert.equal(location.pathname, `/w/${pi}/${webshop}`));
 		redirect(`/w/${pi}/${webshop}`);
-		assert.deepEqual(page.log.moves.slice(before), [{ kind: "replace", to: `/w/${pi}/${webshop}` }], "one replace");
+		assert.deepEqual(
+			page.log.moves.slice(before),
+			[{ kind: "replace", to: `/w/${pi}/${webshop}` }],
+			"the correction written once",
+		);
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -520,8 +524,8 @@ describe("page stand-ins: the address and sheets", () => {
 		const before = page.log.moves.length;
 		page.render(<MountedSheet ended={ended} name="a" />);
 		await page.screen.findByText("a open");
-		assert.deepEqual(kinds(page, before), ["push"], "one push, nothing closed by the replay");
-		assert.deepEqual(ended, []);
+		assert.deepEqual(kinds(page, before), ["push"], "one push");
+		assert.deepEqual(ended, [], "the replay ended nothing");
 		flushSync(() => page!.render(<p>gone</p>));
 		// Released within the turn, no timer: its opener told by the next task.
 		await Promise.resolve();
@@ -570,7 +574,7 @@ describe("page stand-ins: the address and sheets", () => {
 		await page.screen.findByText("b open");
 		flushSync(() => page!.render(<p>gone</p>));
 		await waitFor(() => assert.deepEqual(kinds(page!, before), ["traverse"]));
-		assert.deepEqual(ended, ["b", "a"]);
+		assert.deepEqual(ended, ["b", "a"], "released in the order they went");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -584,7 +588,11 @@ describe("page stand-ins: the address and sheets", () => {
 			flushSync(() => page!.render(<p>gone</p>));
 			(move === "navigate" ? navigate : redirect)(`/w/${pi}/${webshop}`);
 			await waitFor(() =>
-				assert.deepEqual(kinds(page!, before), ["traverse", move === "navigate" ? "push" : "replace"]),
+				assert.deepEqual(
+					kinds(page!, before),
+					["traverse", move === "navigate" ? "push" : "replace"],
+					"the traverse back, then the move",
+				),
 			);
 			assert.equal(location.pathname, `/w/${pi}/${webshop}`);
 			assert.deepEqual(ended, ["a"]);
