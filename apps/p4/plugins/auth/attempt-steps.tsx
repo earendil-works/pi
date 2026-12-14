@@ -22,23 +22,16 @@ import {
 	useNarrowViewport,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import type { Attempt, Notice, Prompt, PromptId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { type Failure, failureOf, pastedOf, placeholderOf } from "./pi-ai-texts.ts";
 import { useSaid } from "./said.ts";
 import styles from "./sign-in-form.module.css";
 
-/** A step's number in a row's icon column, one component per number (made once, kept). */
-const numbers = new Map<number, ComponentType>();
-function numberIcon(n: number): ComponentType {
-	let Icon = numbers.get(n);
-	if (Icon === undefined) {
-		const shown = n;
-		Icon = () => <span className={styles.number}>{shown}</span>;
-		numbers.set(n, Icon);
-	}
-	return Icon;
+/** Step `n`'s number, where a row's icon stands. */
+function StepNumber({ n }: { readonly n: number }) {
+	return <span className={styles.number}>{n}</span>;
 }
 
 /** How many numbered rows a notice takes: an address one, a device code two (the code, then its address). */
@@ -239,28 +232,46 @@ function NoticeRows({
 				/>
 			);
 		case "device_code":
-			return (
-				<>
-					<ValueRow
-						control={<CopyButton aria-label={t("copy")} copiedLabel={t("copied")} value={notice.userCode} />}
-						Icon={numberIcon(first)}
-						label={
-							<code className={styles.code} data-providers-device-code>
-								{notice.userCode}
-							</code>
-						}
-					/>
-					<StepLink
-						data={{ "data-providers-verify": "" }}
-						label={t("openProvider", providerName)}
-						n={first + 1}
-						url={notice.verificationUri}
-					/>
-				</>
-			);
+			return <DeviceCodeRows first={first} notice={notice} providerName={providerName} />;
 		case "progress":
 			return null;
 	}
+}
+
+/**
+ * A device code as steps from number `first`: its row with Copy, then the step opening the address it is entered at.
+ */
+function DeviceCodeRows({
+	notice,
+	providerName,
+	first,
+}: {
+	readonly notice: Extract<Notice, { readonly type: "device_code" }>;
+	readonly providerName: string;
+	readonly first: number;
+}) {
+	const { t } = useMessages(messages);
+	// A row's icon is a component: the code's number as one, made again only for another number.
+	const Icon = useMemo(() => () => <StepNumber n={first} />, [first]);
+	return (
+		<>
+			<ValueRow
+				control={<CopyButton aria-label={t("copy")} copiedLabel={t("copied")} value={notice.userCode} />}
+				Icon={Icon}
+				label={
+					<code className={styles.code} data-providers-device-code>
+						{notice.userCode}
+					</code>
+				}
+			/>
+			<StepLink
+				data={{ "data-providers-verify": "" }}
+				label={t("openProvider", providerName)}
+				n={first + 1}
+				url={notice.verificationUri}
+			/>
+		</>
+	);
 }
 
 /**
@@ -279,11 +290,10 @@ function StepLink({
 	readonly url: string;
 	readonly data: Readonly<Record<`data-${string}`, string>>;
 }) {
-	const StepNumber = numberIcon(n);
 	return (
 		<li className={styles.stepItem}>
 			<a className={styles.step} href={url} rel="noopener" target="_blank" {...data}>
-				<StepNumber />
+				<StepNumber n={n} />
 				<span className={styles.stepLabel}>
 					{label}
 					<span aria-hidden className={styles.out}>
@@ -316,7 +326,6 @@ function PromptRows({
 	const said = useSaid(providerName);
 	const stranded = prompt.type === "manual_code" && unreachable !== undefined;
 	const question = stranded ? t("pasteReturn", unreachable) : said.question(prompt.message);
-	const StepNumber = numberIcon(n);
 	if (prompt.type === "select")
 		return (
 			<>
@@ -335,7 +344,7 @@ function PromptRows({
 	return (
 		<li className={styles.prompt} data-providers-question={prompt.type}>
 			<span className={styles.promptNumber}>
-				<StepNumber />
+				<StepNumber n={n} />
 			</span>
 			<PromptField
 				message={question}
