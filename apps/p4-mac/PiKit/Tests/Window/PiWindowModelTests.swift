@@ -439,6 +439,116 @@ extension OnScreen {
 			}
 		}
 
+		@Test func windowsThatSawTheirSharedSignInFailShareTheNextOne() async throws {
+			// Opus and Astra, ERNDL-1693's last review round: each waiting window started its own, one more link each.
+			// One more flight, shared. (A window waiting for a flight goes at once when switched away:
+			// windowsWaitingForAnotherWindowsPostShareItAndOneSwitchedAwayGoesAtOnce.)
+			let pi = try TestPi()
+			defer { pi.close() }
+			pi.useUpNextLink()
+			pi.holdRedeems(true)
+			defer { pi.holdRedeems(false) }
+			try await holding(pi) { held in
+				let windows = [held, held.another(pi), held.another(pi)]
+				windows[0].attach(testWindow())
+				windows[0].run()
+				try await until("the first link posted, held") { pi.posts == 1 }
+				for window in windows.dropFirst() {
+					window.attach(testWindow())
+					window.run()
+					try await until("waiting for it") {
+						if case .redeeming = window.model.state { return true }
+						return false
+					}
+				}
+				// The first post is refused (its link used up); the next flight's post is held.
+				pi.letRedeemsThrough(1)
+				try await until("the next flight's link posted, held") { pi.posts == 2 }
+				pi.holdRedeems(false)
+				for window in windows { try await loaded(window.model, pi) }
+				// The app's two links, and the one that used the first up.
+				#expect(pi.counts.links == 3 && pi.posts == 2, "one more flight for all: \(pi.counts), \(pi.posts)")
+			}
+		}
+
+		@Test func aWindowSwitchedAwayWhileItsPostIsUnderWayStillGivesTheOthersItsSignIn() async throws {
+			// A post sent finishes, with the window that posted it, which goes after (Opus and Astra, ERNDL-1693's last
+			// review round: without its model the page's script ended, the post failed, another link was spent).
+			let pi = try TestPi()
+			defer { pi.close() }
+			pi.holdRedeems(true)
+			defer { pi.holdRedeems(false) }
+			try await holding(pi) { held in
+				weak var model: PiWindowModel?
+				var run: Task<Void, Never>?
+				do {
+					let first = PiWindowModel(
+						route: .socket(dataDirectory: pi.dataDirectory), open: { Issue.record("opened \($0)") })
+					model = first
+					run = Task { await first.run() }
+					try await until("its link posted, held") { pi.posts == 1 }
+				}
+				held.attach(testWindow())
+				held.run()
+				try await until("the other waits for it") {
+					if case .redeeming = held.model.state { return true }
+					return false
+				}
+				run?.cancel()
+				pi.holdRedeems(false)
+				try await loaded(held.model, pi)
+				#expect(pi.counts.links == 1 && pi.posts == 1, "its post kept, for the other: \(pi.counts)")
+				try await until("the window that posted it gone after") { model == nil }
+			}
+		}
+
+		@Test func aWindowSwitchedAwayWhileItsLinkIsAskedForGoesBeforeTheAnswerAndPostsNothing() async throws {
+			// Opus and Astra, ERNDL-1693's last review round: the flight held the page through the ask and the post.
+			let pi = try TestPi()
+			defer { pi.close() }
+			pi.holdOwnerLinks(true)
+			defer { pi.holdOwnerLinks(false) }
+			/// How many owner links were asked for.
+			@MainActor func asked() -> Int {
+				pi.channel.requests.count { $0 == #"{"kind":"command","name":"owner-link"}"# }
+			}
+			try await holding(pi) { _ in
+				weak var model: PiWindowModel?
+				weak var page: WebPage?
+				var run: Task<Void, Never>?
+				do {
+					let window = PiWindowModel(
+						route: .socket(dataDirectory: pi.dataDirectory), open: { Issue.record("opened \($0)") })
+					model = window
+					page = window.page
+					run = Task { await window.run() }
+					try await until("its link asked for") { asked() == 1 }
+				}
+				run?.cancel()
+				let cancelled = ContinuousClock.now
+				try await until("its model and page gone") { model == nil && page == nil }
+				// Well before the ask's own end (CommandChannel.timeout, 5 s), which would free the page anyway.
+				#expect(ContinuousClock.now - cancelled < .seconds(2), "gone at once")
+				#expect(pi.counts.links == 0, "before the ask answered")
+				pi.holdOwnerLinks(false)
+				try await until("the link handed out") { pi.counts.links == 1 }
+				try await Task.sleep(for: .milliseconds(300))
+				#expect(pi.posts == 0, "nothing posted for a window gone")
+			}
+		}
+
+		@Test func aSignInFoundOnceTheWindowsSignInNoLongerCountsIsNotKeptForThePisWindows() async throws {
+			// Astra, ERNDL-1693's last review round: a check answered after the last window left wrote the cache.
+			let pi = try TestPi()
+			defer { pi.close() }
+			let store = piDataStoreID(for: piDataDirectory(pi.dataDirectory))
+			try await holding(pi) { held in
+				// No run going on: no sign-in of it counts.
+				held.model.keepForWindows("late", of: pi.origin, 0, 0)
+				#expect(SignInFlights.kept[store] == nil)
+			}
+		}
+
 		@Test func aSignInKeptOnAnotherOriginOfTheSameStoreIsNotUsed() async throws {
 			// Opus and Astra, review round 39: a Pi started again on another port has the same data store, not the same
 			// sign-in; its token must not go to the other origin.
