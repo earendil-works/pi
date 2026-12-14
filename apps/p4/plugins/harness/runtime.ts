@@ -1,20 +1,14 @@
-// The harness on a session's worker (target §6, §19; p3's `worker.ts`, made tidy to the target): one host-lifetime
-// object opens Durable on the session's store with the registry, models and environments of what the agent holds
-// (`agent-parts.ts`: the kinds' parts and the interface-wide parts, each by its slot, and the kinds' tools), follows
-// the holding and its pair of the session's objects (`pair.ts`: which holding is applied; nothing is given a pair
-// that is not live), the parts, the kinds' tools, the interfaces' owners, the always-installed extensions and the
-// session's settings (written into the conversations' agents as they change, `settings.ts`), resumes the work left
-// once the holding is applied, the parts are ready and the settings applied (`ready`, as p3's: one bound; a submit
-// waits the same, and neither configures a model), and contributes the open harness (`SessionHarness`), Durable's run
-// settings and what keeps the worker alive (`WorkerBusy`): a runnable task, or an armed sleep (`wakeups.ts`; Durable
-// §5.6: without the server taking over its wakes, the process that sleeps stays up and wakes the sleep itself). Once
-// the session's work ended (`SessionSettings.ended`: archived or removed) it freezes the work: it closes Durable (no
-// invocation runs once that resolved; the tasks it stopped are written back as pending, no outcome; queued inputs
-// kept) and stops the worker: it ends the worker (`WorkerRuntime.end`, as the sessions plugin's follower does when it
-// sees the end first), and its close is the end's step it registered at its open (`atEnd`: no reload or object's end
-// cancels it). From the end on nothing on this worker starts or touches Durable, a restore meanwhile included
-// (`closing`, the runtime's latch, which readers of the open harness see too): a worker started after the restore
-// opens Durable again and resumes where it was.
+// The harness on a session's worker (target §6, §19): one host-lifetime object that runs Durable for the session.
+// Nothing is given a pair of the session's objects that is not live. The work left resumes once the holding is applied,
+// the parts are ready and the settings applied (`ready`: one bound; a submit waits the same, and neither configures a
+// model). The worker stays alive for a runnable task or an armed sleep (Durable §5.6: without the server taking over
+// its wakes, the process that sleeps stays up and wakes the sleep itself).
+//
+// Once the session's work ended (archived or removed) it closes Durable (no invocation runs once that resolved; the
+// tasks it stopped are written back as pending, no outcome; queued inputs kept) and ends the worker; its close is an
+// end step registered at its open, so no reload or object's end cancels it. From the end on nothing on this worker
+// starts or touches Durable, a restore meanwhile included (`closing`, which readers of the open harness see too): a
+// worker started after the restore opens Durable again and resumes where it was.
 
 import {
 	awaitWithContext,

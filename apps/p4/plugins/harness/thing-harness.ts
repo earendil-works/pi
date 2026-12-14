@@ -1,12 +1,8 @@
-// A shaping kind's harness part (target §6, §7): `thingHarness(self, Kind, part?)` registers a kind on a session's
-// worker, with its data and version chain, and gives the agent tools and prompt text for the things of the kind it
-// holds, with the session's objects (`SessionObjects`; no part: the kind registered only); `thingHarness(self,
-// Interface, part)` gives one part over the held things of every kind implementing the interface, typed by it. Every
-// call of a facet's setup goes into the facet's one contribution per registry (the collector, target §19):
-// `pi.harness.parts`, where the first by plugin name wins a kind and a second is reported;
-// `pi.harness.interface-parts`, one entry per plugin and interface, all applied (a plugin's second for one
-// interface reported). The sessions plugin's holding publishes the held things, the harness calls the parts. Acting
-// kinds give their tools with `thingTools` (`thing-tools.ts`) instead and are never held.
+// A shaping kind's harness part (`thingHarness`, target §6, §7): agent tools and prompt text for the held things.
+// Every call of a facet's setup goes into the facet's one contribution per registry (the collector, target §19): in
+// `pi.harness.parts` the first by plugin name wins a kind and a second is reported; `pi.harness.interface-parts` keeps
+// one entry per plugin and interface, all applied (a plugin's second for one interface reported). Acting kinds give
+// their tools with `thingTools` instead and are never held.
 
 import type { FacetSelf, KindName, TableItem } from "@earendil-works/p4/v1";
 import {

@@ -1,17 +1,11 @@
-// The agents' `open` tool's card (ERNDL-1314; target §18, "Tool cards"): an item card (Elanor's `FileCard`, Max's
-// spec, as the Files panel's): the kind's icon, "Release checklist", "shown to Anna", Open; the thing named
-// and drawn by the reader's own view of it (`Locate`), so a reader not let in on it sees "Showed something", "Not
-// available" and no Open. `standalone`: a script's call shows as a row of its own after the script, so a script's
-// several shown things are a list of such cards. Open opens the thing in the session area around the transcript
-// (`useSessionSide`), focused; where there is none (the session's own view), the name and Open are links to the thing
-// (`useLinks`), so it opens as the person likes (a new tab, Copy link). `arrived`: when a
-// call ends while the asker's transcript is shown, the thing opens there without taking the focus; nobody else's opens
-// anything.
+// The agents' `open` tool's card (target §18, "Tool cards"): an item card (Elanor's `FileCard`, as the Files panel's).
+// The thing is named and drawn by the reader's own view of it, so a reader not let in on it sees "Showed something",
+// "Not available" and no Open. Without a session area, the name and Open are links, so it opens as the person likes.
+// On `arrived` only the asker's transcript opens the thing, without taking the focus.
 //
-// What a call says: its details while it is live (the thing and whom it was shown to: `OpenDetails`); once its script
-// settled, only its arguments (`{"thing":…}`) and its turn's author (`CardCall.turn`). Either way the thing is located
-// as the reader (`Located`): where it lives, and from the session only where that refuses (a guest of the session sees
-// a thing coming down to it).
+// A call's details (the thing, whom it was shown to) exist only while it is live; once its script settled, only its
+// arguments and its turn's author. Either way the thing is located as the reader: where it lives, and from the session
+// only where that refuses (a guest of the session sees a thing coming down to it).
 
 import { Button, ButtonLink, FileCard } from "@earendil-works/elanor-react";
 import type { JsonValue, KindName, ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";

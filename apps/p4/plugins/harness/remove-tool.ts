@@ -1,10 +1,8 @@
-// The agents' `remove` tool (target §6, "What the agent can reach"), behind code mode beside `rename`: deletes a thing
-// living at a place (`thing`; the place `workspace`, the session by default) through that place's
-// `Workspace.removeThing`, or a workspace (`workspace` alone) through its parent's `Workspace.removeWorkspace`, as the
-// agents: their role decides (the Move tick, as a person's Delete), so a thing a person made goes where their role
-// allows it. Never the agents' own session or a place on its path. A place or thing they can't reach is one refusal,
-// naming no place beyond the id they gave. The name is read before the remove and written as the call's details, for
-// its card. Removing is deleting: nothing comes back (archiving stays a person's choice).
+// The agents' `remove` tool (target §6, "What the agent can reach"): deletes a thing at a place, or a workspace.
+// It acts as the agents through the place's `Workspace`: their role decides (the Move tick, as a person's Delete).
+// Never the agents' own session or a place on its path. A place or thing they can't reach is one refusal, naming no
+// place beyond the id they gave. The name is read before the remove, for its card. Removing is deleting: nothing comes
+// back (archiving stays a person's choice).
 
 import {
 	agentTool,

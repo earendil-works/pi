@@ -1,25 +1,20 @@
-// The session's settings in Durable (target §9; the sessions plugin publishes the server's agent row as
-// `SessionSettings`): the row is the desired state, each conversation's agent in Durable the applied one, and the
-// follower makes the one match the other with `configure`, which Durable applies from the next request, also in a run
-// under way. A new top-level conversation is made with the session's model as it is then (Durable's
-// `conversationCreated`, every creation path); a task-owned one keeps the copy of its owner's agent Durable made, a
-// fork its parent's. The session's model and location are the main conversation's (the settings' `main`: the agent
-// thing names it), read where they are used. Each follow reconciles against what Durable holds, not against an earlier row: in one commit it
-// reads each conversation's agent, works out what the current row and models want (an offered own model, an own
-// compaction or its explicit clear; a main conversation without a model, the session's) and configures that, Durable recording
-// nothing for a value it holds already. A model is written only once the composed models have it: Durable doesn't wait
-// for a model it doesn't know, it ends the run `no_model` (its inputs `unanswered`); until then the conversation keeps
-// the model it has, and the next follow on new models looks again; only the model a new conversation (not the root)
-// was made with waits in memory. The commit ends by checking that the settings and models it started from are still
-// the latest, so a superseded follow writes nothing and the next one starts from Durable's state. The harness's
-// readiness waits until a follow committed with the current pair (`applied`), so a submit runs on them. Submits and
-// resumes configure nothing. A conversation works at its own location, else its owner conversation's, else the
-// session's, as it is when one of its runs starts: a run's first call for its environment pins the location for the
-// rest of that run (`runLocation`; in memory, by the run's first entry, until the run ends: one `pi.live` observer per
-// running conversation), so a move applies from the next run (a subagent following its owner takes the owner's at its
-// own next run). A worker restart mid-run takes the location as it is then for the rest of that run (accepted: rare).
-// The pins are published at each change (`pinsChanged`): with the settings they make where each conversation works
-// (`locationsOf`, the harness's `locations`).
+// The session's settings in Durable (target §9): makes each conversation's agent match the `SessionSettings` row.
+// The row is the desired state, each conversation's agent in Durable the applied one; `configure` applies from the next
+// request, also in a run under way. A new top-level conversation takes the session's model as it is then; a task-owned
+// one keeps the copy of its owner's agent Durable made, a fork its parent's. The session's model and location are the
+// main conversation's (the settings' `main`).
+//
+// Each follow reconciles against what Durable holds, not against an earlier row, in one commit; Durable records nothing
+// for a value it holds already. A model is written only once the composed models have it: Durable doesn't wait for a
+// model it doesn't know, it ends the run `no_model`. Until then the conversation keeps its model and the next follow on
+// new models looks again; only a new conversation's (not the root's) model waits in memory. The commit ends by checking
+// that its settings and models are still the latest, so a superseded follow writes nothing. Readiness waits until a
+// follow committed with the current pair (`applied`), so a submit runs on them; submits and resumes configure nothing.
+//
+// A conversation works at its own location, else its owner's, else the session's, as it is when a run starts: the
+// run's first call for its environment pins it for the rest of the run (in memory, one `pi.live` observer per running
+// conversation), so a move applies from the next run. A worker restart mid-run takes the location as it is then for
+// the rest of that run (accepted: rare).
 
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/p4/v1";
 import {

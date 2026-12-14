@@ -1,6 +1,5 @@
-// The agents' `rename` tool's name and its card (target §18, "Tool cards"): "Renamed to “Release plan”"
-// ("Renaming" while it runs; "Renamed 2 times" in a turn's activity row), the name from the call's whole arguments (a
-// settled script's cut text, no longer JSON, names none). The transcript's normal card: not standalone. Browser-safe.
+// The agents' `rename` tool's name and its card (target §18, "Tool cards"). Browser-safe.
+// The name comes from the call's whole arguments: a settled script's cut text names none.
 
 import { agentTool, Workspace } from "@earendil-works/p4/v1";
 import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";

@@ -1,7 +1,7 @@
-// The session's code mode (target §6): Durable's `codemode` extension, its scripts run by pi-codemode's worker
-// sandbox, a worker thread with a QuickJS VM of its own per script (as p2's), so a computing script never blocks the
-// session worker's thread and Stop ends it at once. The sandbox is made at the first script and never closed: its only
-// threads are its scripts', each ending with its script, and Durable's close joins every invocation.
+// The session's code mode (target §6): Durable's `codemode` extension, its scripts run by pi-codemode's worker sandbox.
+// Each script gets a worker thread with a QuickJS VM of its own, so a computing script never blocks the session
+// worker's thread and Stop ends it at once. The sandbox is made at the first script and never closed: its only threads
+// are its scripts', each ending with its script, and Durable's close joins every invocation.
 
 import {
 	CodemodeSandbox,

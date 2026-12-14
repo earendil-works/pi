@@ -1,5 +1,5 @@
-// What the agents' `open` tool (`open-tool.ts`) leaves for the page (ERNDL-1314; target §6, §18): its installed name
-// and its call's `details`, which the card and the asker's auto-open (`openForAsker`) read. Browser-safe.
+// What the agents' `open` tool leaves for the page (target §6, §18): its installed name and its call's `details`.
+// Browser-safe.
 
 import {
 	agentTool,

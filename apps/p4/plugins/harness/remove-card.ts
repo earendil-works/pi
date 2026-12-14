@@ -1,7 +1,5 @@
-// The agents' `remove` tool's name, its call's details and its card (target §18, "Tool cards"): "Removed a thing" or
-// "Removed a place" (by its arguments, whole or by how a settled script's cut text starts; "Removing…" while it runs;
-// "Removed 2" in a turn's activity row). The name, read before the remove, is in the call's details, which a script's
-// settled call doesn't keep. The transcript's normal card: not standalone. Browser-safe.
+// The agents' `remove` tool's name, its call's details and its card (target §18, "Tool cards"). Browser-safe.
+// The name, read before the remove, is in the call's details: a script's settled call doesn't keep it.
 
 import { agentTool, Workspace } from "@earendil-works/p4/v1";
 import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";

@@ -1,21 +1,9 @@
-// What a session's agent gets from what it holds and the kinds' tools (target §6; decisions 135, 142): one Durable
-// registry, one `Models` and the execution environments, kept in step with the holding (`HeldThings`: the held things
-// and the session's objects), the shaping kinds' parts on this worker (`ThingHarnessParts`), the interface-wide parts
-// (`InterfaceHarnessParts`), the acting kinds' tools (`KindTools`) and the always-installed extensions
-// (`HarnessPlugins`). At open the harness's own extensions and the always-installed ones are installed (code mode, the
-// `HarnessPlugins` ones, image fitting); each kind's part is called with every held thing of its kind (also none) and
-// the session's objects, each plugin's interface-wide part with the things the holding lists at its slot
-// (`<interface>@<plugin>`: those implementing its interface, whatever their kind, at the binding selected for the
-// part; also none); a kind with tools gets them built once per declaration and objects, renamed under its agent form
-// (`agentTool`). Each slot's extension is installed under its kind's name or its slot (`installs.ts`: one owner per
-// name and per tool name, departures before arrivals, never reordered but image fitting kept last): its part's tools
-// first, then the kind's, behind code mode unless direct (`installed-tool.ts`), each name checked (`tool-names.ts`);
-// its part's hooks only while one of its things is held, its tools' hooks always; its namespace named after the kind's
-// (or interface's) agent form with the declaration's (or the part's; an interface's owner plugin's) description. A part
-// is another plugin's code: every call into it is guarded per kind. An effect runs once per kind, part function and
-// objects, after the extension that holds the part's new tasks back is installed; once it ran, those tasks are
-// installed. Providers of the installed kinds compose into a new `Models` when they change. A tool waiting for its
-// thing to be given (`SessionObjects.given`) is answered from the installed gives (`given-waits.ts`).
+// What a session's agent gets from what it holds and the kinds' tools (target §6): one Durable registry, one `Models`
+// and the execution environments, kept in step with the holding.
+// A part is another plugin's code: every call into it is guarded per kind. A kind's tools are built once per
+// declaration and objects. A part's hooks run only while one of its things is held, its tools' hooks always. An effect
+// runs once per kind, part function and objects, after the extension holding the part's new tasks back is installed;
+// once it ran, those tasks are installed.
 import {
 	agentKind,
 	agentTool,

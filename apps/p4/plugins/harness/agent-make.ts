@@ -1,15 +1,9 @@
-// Making as a session's agents (target §6, §8): the one path every agent make tool takes. A thing or a workspace is
-// made through the `Workspace` of the place it goes, held as the agents for the call (the session's own `here` when the
-// place is the session or left out), with `makeThing` or `makeWorkspace`, checked at the commit as the caller. The
-// refusals say only what the caller can see: a place they have no role in (it doesn't exist, they have no presence
-// there, or they are only on their way through it, inert) is one text; a kind its `makes` lacks or the commit refuses
-// is told from the kind's own data as `ThingKindsView` carries it (who may make it and at which rung; a workspace kind,
-// and a kind that only shapes workspaces made below, `appliesOnlyBelow`, only where workspaces are held), never from
-// anyone's rows; every other refusal as the commit gives it. The maker is Admin of what it makes (the system's row in
-// the make's commit), which every make tool's description says (`MAKER_NOTE`).
-//
-// An Override here make (Defaults, coding tools) starts from what is in effect where it is made: `inEffectAt` checks
-// the place as a make does, then reads its things list once and opens the last row not hidden at that place.
+// Making as a session's agents (target §6, §8): the one path every agent make tool takes.
+// A make goes through the `Workspace` of the place it goes, checked at the commit as the caller.
+// Refusals say only what the caller can see: a place they have no role in is one text whatever the cause; a refused
+// kind is told from the kind's own data (`ThingKindsView`), never from anyone's rows. The maker is Admin of what it
+// makes, which every make tool's description says (`MAKER_NOTE`). An Override here make starts from what is in effect
+// where it is made, reading the place's things list once.
 
 import {
 	type AnyKind,

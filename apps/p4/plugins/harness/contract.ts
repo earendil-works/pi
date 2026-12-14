@@ -1,8 +1,5 @@
-// The harness plugin's contract (`@earendil-works/p4/v1/harness`, target §9): how a conversation is named outside
-// Durable, where one works and which model it runs, as the agent thing, the sessions plugin and the harness exchange
-// them; and who sent an input (target §6): the entry every input is placed as, its author, the sender block the model
-// reads first, and the mentions it carries (their words in the said text, the blocks their expansions added). Data
-// only; browser-safe (Durable's types only, nothing of Durable loads).
+// The harness plugin's contract (`@earendil-works/p4/v1/harness`, target §9): conversations' names, places and models,
+// and who sent an input. Data only; browser-safe (Durable's types only, nothing of Durable loads).
 
 import {
 	arr,

@@ -1,10 +1,8 @@
-// The waits behind `SessionObjects.given` (target §6, "The session's objects"): a tool that made a thing of a shaping
-// kind (Override here of coding tools) waits until the harness has given the kind's part a list holding it and that
-// give's extension is the one installed (the agent's next request has it), answered from the installed give itself:
-// `"last"` (the nearest: in effect) or `"not-last"` (a nearer one comes after it); a give whose part threw is none.
-// The harness's own state, so a reload of the kind's plugin meanwhile changes nothing for a waiter: it takes the
-// successor part's give the same way. Bounded: `"not-given"` once the bound passes, the holding is withdrawn, the
-// harness closes, or the waiter's context ends (also before it waited).
+// The waits behind `SessionObjects.given` (target §6), answered from the installed give itself.
+// A waiter waits until the give holding its thing is the extension installed, so the agent's next request has it.
+// A give whose part threw is none. The waits are the harness's own state, so a reload of the kind's plugin meanwhile
+// changes nothing for a waiter: it takes the successor part's give the same way. Bounded: `"not-given"` once the bound
+// passes, the holding is withdrawn, the harness closes, or the waiter's context ends (also before it waited).
 
 import type { Context, ThingId } from "@earendil-works/p4/v1";
 import type { GivenAnswer, HeldThing } from "./harness-part.ts";

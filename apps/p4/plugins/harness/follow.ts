@@ -1,6 +1,6 @@
-// Following a watchable for the harness's own state (the pair's references, the interfaces' owners): every new value,
-// and the watch's end (a released reference ends its watch rather than sending a value), told to `changed`, until the
-// follow is stopped or its context ends; then nothing more is told, also from a watch that attaches only after.
+// Following a watchable for the harness's own state (the pair's references, the interfaces' owners).
+// The watch's end is told too: a released reference ends its watch rather than sending a value. Once the follow is
+// stopped or its context ends nothing more is told, also from a watch that attaches only after.
 
 import { BACKGROUND_CONTEXT, type Context, type NativeWatchable, reportError, withCancel } from "@earendil-works/p4/v1";
 

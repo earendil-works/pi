@@ -1,8 +1,6 @@
-// The harness's own prompt section on who sent an input (target §6): every input the harness places starts its user
-// message with a sender block (`senderText` of `own.ts`), and this section tells the model how to read it, and
-// that Durable's own user messages (a summary, a handoff, a hook's continuation) have none. The
-// harness installs it right after code mode, before every part's sections; its text is fixed, so it never adds a
-// system entry after the first request or costs the provider's prompt cache.
+// The harness's own prompt section on who sent an input (target §6): how to read the sender block inputs start with.
+// It is installed right after code mode, before every part's sections; its text is fixed, so it never adds a system
+// entry after the first request or costs the provider's prompt cache.
 
 import { defineExtension, section } from "@earendil-works/p4/v1/worker";
 import { harnessPlugin } from "./plugin.ts";
