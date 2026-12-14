@@ -191,7 +191,7 @@ What a part returns (all optional):
 | `description`, `instructions` | the kind's namespace line and its how-to (`describeNamespace`); the harness names the namespace `agentKind(kind)` |
 | `tools` | `defineTool(...)`; behind code mode (named under the kind's agent form) unless `direct: true`; `scope: "main"` keeps it from subagents |
 | `namespaces` | namespaces declared besides the tools' (an MCP server's, `mcp__<server>`); one marked `pending` (its tools still coming) lets a script call `<namespace>__<tool>` already: the call waits for the tool, a minute at most, and fails once no part marks it pending |
-| `prompt` | one `PromptSection` (`{ key, render }`) or a list, rendered before each request |
+| `prompt` | a list of `PromptSection`s (`{ key, render }`; one section is a list of one), rendered before each request |
 | `hooks` | Durable hooks (`hook(ToolTask, { beforeTool })`), installed only while a thing of the kind is held |
 | `tasks` | Durable task definitions, always installed: stored work survives a lost tick |
 | `effect(h, ctx)` | runs once per part function and session objects (a new pair ends the old effect and runs it again with the new objects), before work resumes; commits and reads, never submits or waits |

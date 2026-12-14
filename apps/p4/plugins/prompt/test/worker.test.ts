@@ -50,9 +50,8 @@ const giving = <T>(
 	workspace: WorkspaceId = s1,
 ) => n.giving({ session: S1, workspace }, things, fn);
 
-/** The part's sections, as a list (`Array.isArray` narrows a readonly array to `any[]`, so the single one is cast). */
-const sections = (part: HarnessPart): readonly PromptSection[] =>
-	part.prompt === undefined ? [] : Array.isArray(part.prompt) ? part.prompt : [part.prompt as PromptSection];
+/** The part's sections (none: an empty list). */
+const sections = (part: HarnessPart): readonly PromptSection[] => part.prompt ?? [];
 
 /** What `section` renders now (it reads no field of Durable's input). */
 const render = (section: PromptSection | undefined) => section?.render({} as never, context);

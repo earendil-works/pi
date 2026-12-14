@@ -236,8 +236,8 @@ export type HarnessPart = {
 	 * tools are still coming: marked `pending`, a script may call their tools already, and the call waits for them.
 	 */
 	readonly namespaces?: Extension["namespaces"];
-	/** Prompt sections, rendered at each request. */
-	readonly prompt?: PromptSection | readonly PromptSection[];
+	/** Prompt sections, rendered at each request, in order. */
+	readonly prompt?: readonly PromptSection[];
 	/**
 	 * Durable hooks (`hook(ToolTask, { beforeTool })`, ...), in the kind's extension only while a thing of the kind is
 	 * held: a part called with none installs none (target §12).

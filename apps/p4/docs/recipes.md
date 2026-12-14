@@ -2379,7 +2379,7 @@ See: target [§6](target-api.md#6-a-kind-and-the-agent-thingtools-acting-and-thi
 
 ### I want to put text in the agent's prompt
 
-A part's `prompt` is one or more sections (`{ key, render }`), rendered before each request with live state. A
+A part's `prompt` is a list of sections (`{ key, render }`), rendered before each request with live state. A
 section that reads the held things is made in the part call with them; one that doesn't is made once
 ([`harness.md`](harness.md) "Rules"). A contribution tick (instructions' Read, held by an agent) is an ordinary tick
 whose holders' text the part renders.
@@ -2389,10 +2389,12 @@ whose holders' text the part renders.
 thingHarness(self, TallyKind, (things) => ({
   description: "Tallies: numbers people count up, with goals.",
   // Reads the held tallies, so it is made with them: the part reruns only when they or a grant change.
-  prompt: {
-    key: "tallies",
-    render: () => things.map(({ ref }) => `${ref.name.value}: ${ref.count?.value ?? "?"}`).join("\n"),
-  },
+  prompt: [
+    {
+      key: "tallies",
+      render: () => things.map(({ ref }) => `${ref.name.value}: ${ref.count?.value ?? "?"}`).join("\n"),
+    },
+  ],
 }));
 ```
 
