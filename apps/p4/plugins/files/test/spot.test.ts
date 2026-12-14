@@ -1,5 +1,6 @@
 // The Files pane's piece (`spot.ts`): a spot round-trips as `<machine>/<path…>` (the machine alone: its root), none is
-// the start, a piece with an empty, `.` or `..` name is malformed; a tool card's path is full as it is, else placed in
+// the start, a piece with an empty, `.` or `..` name or a name holding `/` (a pasted `tmp%2F.`) is malformed, so every
+// spot it takes formats again; a tool card's path is full as it is, else placed in
 // the session's folder with `.` and `..` resolved, as the coding tools write it (a leading `@` and Unicode spaces kept,
 // a file URL's path), and none without a folder or from `~`.
 
@@ -7,6 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { homePath } from "@earendil-works/p4/v1/web";
 import { filesRoute, fullPath } from "../spot.ts";
 
 const MACHINE = ids.thing("m1", MachineV1);
@@ -25,6 +27,16 @@ describe("the pane's piece", () => {
 		assert.equal(filesRoute.parse([MACHINE, ".."]), undefined);
 		assert.equal(filesRoute.parse([MACHINE, ""]), undefined);
 		assert.equal(filesRoute.parse([""]), undefined);
+	});
+
+	// Astra, round 1 of the API sweep: a pasted `…/<machine>/tmp%2F.` decodes to the name `tmp/.`, and Open folder
+	// formatted the spot it gave (`/tmp/.`) into the segments `tmp` and `.`, which the address refuses.
+	it("is malformed with a name holding `/`, so a spot it takes always formats into an address", () => {
+		assert.equal(filesRoute.parse([MACHINE, "tmp/."]), undefined);
+		assert.equal(filesRoute.parse([MACHINE, "a/b"]), undefined);
+		const taken = filesRoute.parse([MACHINE, "tmp", "..."]);
+		assert.ok(taken?.value !== undefined);
+		assert.equal(homePath(filesRoute.format(taken.value)), `/-/${MACHINE}/tmp/...`);
 	});
 });
 

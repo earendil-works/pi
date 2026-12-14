@@ -16,7 +16,8 @@ export const filesRoute: RouteShape<FilesSpot | undefined> = {
 		if (machine === undefined) return { value: undefined, inner: [] };
 		// A segment of the address: checked against the brand's schema before it is taken as one.
 		if (checkValue(MachineId, machine) !== undefined) return undefined;
-		if (names.some((name) => name === "" || name === "." || name === "..")) return undefined;
+		// One name per segment: an encoded `/` (a pasted `tmp%2F.`) would hide a name the formatter refuses.
+		if (names.some((name) => name === "" || name === "." || name === ".." || name.includes("/"))) return undefined;
 		return { value: { machine: machine as MachineId, path: `/${names.join("/")}` }, inner: [] };
 	},
 	format: (spot) => (spot === undefined ? [] : [spot.machine, ...spot.path.split("/").filter((name) => name !== "")]),
