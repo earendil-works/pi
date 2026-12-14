@@ -81,7 +81,7 @@ export function serveHolding(host: FacetHost<P4Principal>): void {
 			if (!following) return;
 			const { holdings, agent, view } = holding.value;
 			const advertised = { kinds: advertisedKinds(view.kinds.value), interfaces: view.interfaces.value };
-			holdings.sync(agent.things.value, wantsOf(kinds, interfaces, advertised, told));
+			holdings.sync(agent.things.value.rows, wantsOf(kinds, interfaces, advertised, told));
 		};
 		self.on(kinds, sync);
 		self.on(interfaces, sync);

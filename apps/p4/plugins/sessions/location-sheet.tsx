@@ -187,7 +187,7 @@ function Folders({
 	const { t } = useMessages(messages);
 	const home = useHome(workspace, machine.machine);
 	const held = useHeld(RecentFolders, { machine: machine.machine }, FOLDERS);
-	const recent = held.kind === "ready" ? held.held.data.folders : undefined;
+	const recent = held.kind === "ready" ? held.held.data.folders.rows : undefined;
 	const homeFolder = home.kind === "known" ? home.home : undefined;
 	const current = (folder: FolderPath) =>
 		value === null

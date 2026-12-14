@@ -122,26 +122,40 @@ export const GivenThing = obj({ thing: ThingId, kind: KindName, implements: Kind
 /** One thing the session's agent party is given (see `GivenThing`). */
 export type GivenThing = Static<typeof GivenThing>;
 
+/** A given thing as `AgentThings` lists it: `GivenThing` with its place in the order (`level`, `-depth`). */
+export const GivenRow = obj({
+	thing: ThingId,
+	kind: KindName,
+	implements: KindName,
+	depth: int({ min: 0 }),
+	level: int({ max: 0 }),
+});
+
+/** A given thing as `AgentThings` lists it (see `GivenRow`). */
+export type GivenRow = Static<typeof GivenRow>;
+
 /**
  * What session `session`'s agent party is given there, nearest last (by depth, then id), for its worker only: what the
- * worker's holding holds.
+ * worker's holding holds. A list: a change of one thing's answer tells that row alone.
  */
 export const AgentThings = sessionsPlugin.remote("agent-things", {
-	version: 1,
+	// 2: `things` a list of `GivenRow`.
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { things: arr(GivenThing) },
+	state: { things: listOf(GivenRow) },
 });
 
 /**
  * The person's recent folders on machine `machine` (the folder picker's Recent: folders of sessions they made or moved
- * there), newest first, at most five; for a person only, theirs from the admission.
+ * there), newest first, at most five (the table keeps no more); for a person only, theirs from the admission. A list:
+ * a use moves its folder alone.
  */
 export const RecentFolders = sessionsPlugin.remote("recent-folders", {
-	version: 2,
+	version: 3,
 	params: { machine: MachineId },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { folders: arr(FolderPath) },
+	state: { folders: listOf(FolderPath) },
 });

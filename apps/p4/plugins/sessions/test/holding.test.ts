@@ -290,7 +290,7 @@ describe("the session's objects", () => {
 		const given = await w.host.get(AgentThings, { session }, context);
 		const watch = await given.things.watch(context);
 		assert.ok(
-			watch.value.some((row) => row.kind === Card.name),
+			watch.value.rows.some((row) => row.kind === Card.name),
 			"the card is given to the session's agents",
 		);
 		await watch.stop();

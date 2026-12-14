@@ -81,7 +81,7 @@ function served(rows: readonly Row[], options: { readonly homes?: false; readonl
 				RecentFolders,
 				({ machine }) => {
 					if (options.recent === false) throw new Error("the recent folders are broken");
-					return { folders: constant([`/home/${machine}/recent`] as FolderPath[]) };
+					return { folders: constant({ rows: [`/home/${machine}/recent`] as FolderPath[], moreAfter: false }) };
 				},
 				{ admit: () => constant(allow({})) },
 			);

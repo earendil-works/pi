@@ -27,9 +27,9 @@ describe("AgentThings", () => {
 				const given = await ctx.get(AgentThings, { session });
 				const local = await until(
 					given.things,
-					(things) => things.some(({ kind }) => kind === Local.name),
+					(things) => things.rows.some(({ kind }) => kind === Local.name),
 					within("the device", ctx),
-				);
+				).then((things) => things.rows);
 				const device = local.find(({ kind }) => kind === Local.name)!;
 				const defaults = local.find(({ kind }) => kind === "pi.sessions.defaults")!;
 				// Pi's (depth 1, by id), then the session's own agent thing (depth 0).
@@ -50,7 +50,7 @@ describe("AgentThings", () => {
 				);
 				await until(
 					given.things,
-					(things) => !things.some(({ kind }) => kind === Local.name),
+					(things) => !things.rows.some(({ kind }) => kind === Local.name),
 					within("the hiding", ctx),
 				);
 			},

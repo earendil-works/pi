@@ -102,7 +102,9 @@ const MACHINE: StandIn = {
 			throw new Error("not asked here");
 		};
 		// The person's recent folders there: none.
-		host.serve(RecentFolders, () => ({ folders: constant([]) }), { admit: () => constant(allow({})) });
+		host.serve(RecentFolders, () => ({ folders: constant({ rows: [], moreAfter: false }) }), {
+			admit: () => constant(allow({})),
+		});
 		host.serve(
 			Files,
 			// The pickers read `home` and ask `info` and `folder` (answered when the case says); the others refuse.
