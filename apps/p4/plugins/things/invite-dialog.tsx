@@ -1,6 +1,7 @@
 // `Invite { workspace, thing?, onClose }` (target §10, §18): the invite sheet, for a Share holder, on the settings rows
 // (`rows.tsx`) like every Settings face; the group page opens it with its role and group chosen to begin with. The
-// inviter's note ("for Leo": the newcomer names themself) typed in place; Their role, a pick of the four rungs (an
+// inviter's note ("Leo": the newcomer's suggested name, and the link's name for Admins here; the line under it says
+// so) typed in place; Their role, a pick of the four rungs (an
 // Admin link may be used more than once, so the sheet says what it hands out); To, this place or one thing living or
 // coming down here the reader may share and whose kind's face shows Share (no login or machine), in a sheet of its own
 // (one that leaves the list holds the link until the person chooses again, never this place in its stead); Uses, one, a
