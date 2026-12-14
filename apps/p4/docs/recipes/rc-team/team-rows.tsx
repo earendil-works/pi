@@ -3,7 +3,6 @@
 import { Button, Stack } from "@earendil-works/elanor-react";
 import type { ChildRow, WorkspaceId } from "@earendil-works/p4/v1";
 import { ErrorLine, MoveDialog, NotAvailable, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useState } from "react";
 import { messages } from "./messages.ts";
 
@@ -37,9 +36,7 @@ export function TeamRows({ team }: { readonly team: WorkspaceId }) {
 						<span key={row.workspace}>
 							{row.name}
 							{hold.held.can.move === undefined ? null : (
-								<Button {...PANE_OPENS} onClick={() => setMoving(row)}>
-									{t("moveTo")}
-								</Button>
+								<Button onClick={() => setMoving(row)}>{t("moveTo")}</Button>
 							)}
 						</span>
 					))}

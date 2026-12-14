@@ -26,7 +26,6 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useAllPeople } from "@earendil-works/p4/v1/web/kit";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { createContext, memo, type ReactNode, useContext, useMemo } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
