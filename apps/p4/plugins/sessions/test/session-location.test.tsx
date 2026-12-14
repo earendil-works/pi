@@ -194,8 +194,8 @@ const settings = standInRows(
 
 /**
  * How a case's page differs: the things plugin's real page (its picker frame), the built-in plugins' page sides
- * `builtIns` besides it (the environments plugin's at first: the machine rule's words), the viewport, the reader's ticks
- * on A, and whether a move is answered, moving the location as the server does (else refused).
+ * `builtIns` besides it (the Browse cases': the environments plugin's, the machine rule's words), the viewport, the
+ * reader's ticks on A, and whether a move is answered, moving the location as the server does (else refused).
  */
 type Opening = {
 	readonly things?: boolean;
@@ -210,7 +210,7 @@ function opened(
 	components: Parameters<typeof pageStandIns>[0]["components"],
 	{
 		things = false,
-		builtIns = ["environments"],
+		builtIns = [],
 		viewport = DESKTOP,
 		ticks = ["read", "archive", "configure"],
 		moves = false,
@@ -468,6 +468,7 @@ describe("where a session runs, in the picker's frame", () => {
 	beforeEach(() => {
 		conversations.set(ROWS);
 		location.set(where);
+		usable.set(true);
 	});
 
 	afterEach(() => page?.close(context));
@@ -499,8 +500,8 @@ describe("where a session runs, in the picker's frame", () => {
 		await waitFor(() =>
 			assert.deepEqual(
 				movesAsked(page!),
-				[{ location: moved }, { conversation: main, location: moved }],
-				"the session's default, then its main conversation",
+				[{ conversation: main, location: moved }],
+				"its main conversation, which moves the session's default with it (one move)",
 			),
 		);
 		await waitFor(() =>
