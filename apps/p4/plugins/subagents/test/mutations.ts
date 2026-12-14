@@ -182,7 +182,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: Files in a subagent's view opens at its folder, archived too",
 		file: "plugins/files/start.tsx",
-		find: "if (main !== undefined && main !== conversation)",
+		find: 'if (main.kind === "ready" && main.main !== conversation)',
 		replace: "if (false)",
 		tests: STATES,
 		fails: "data-files-path",

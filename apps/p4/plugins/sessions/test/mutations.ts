@@ -591,8 +591,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "DefaultsMake keeps its first start from the nearest defaults while new nearest ones come",
 		file: `${S}/defaults-form.tsx`,
-		find: "return start === undefined ? null : <MakeForm {...props} value={start} />;",
-		replace: "return known ? <MakeForm {...props} value={defaults ?? NEW_DEFAULTS} /> : null;",
+		find: "if (start !== undefined) return <MakeForm {...props} value={start} />;",
+		replace:
+			'if (nearest.kind === "ready") return <MakeForm {...props} value={nearest.defaults ?? FIRST_DEFAULTS} />;',
 		tests: ["plugins/things/test/make-sheet.test.ts"],
 	},
 	{
@@ -675,10 +676,17 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an older use arriving late evicts no newer recent folder",
 		file: `${S}/store.ts`,
-		find: "if (at <= oldest.usedAt) return;",
+		find: "if (at < oldest.usedAt || (at === oldest.usedAt && folder <= oldest.folder)) return;",
 		replace: "",
 		tests: STORE,
 		fails: "an older make arriving late evicts nothing",
+	},
+	{
+		rule: "a use in the oldest kept one's millisecond, ranked above it, is kept in its place",
+		file: `${S}/store.ts`,
+		find: "(at === oldest.usedAt && folder <= oldest.folder)",
+		replace: "at === oldest.usedAt",
+		tests: STORE,
 	},
 	{
 		rule: "the agent kind serves a holder of version 1 through accepts",
@@ -884,8 +892,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: the folder picker's words read the machine's home from Files",
 		file: `${S}/location-words.tsx`,
-		find: "return known !== undefined && known.of === ask ? known.home : null;",
-		replace: "return null;",
+		find: "return answered !== undefined && answered.of === ask ? answered.home : ASKING;",
+		replace: "return ASKING;",
 		tests: ["plugins/sessions/test/location-picker.test.ts"],
 		fails: "Home with the home's full path",
 	},

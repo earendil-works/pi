@@ -116,7 +116,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a start sent before the place's Defaults have loaded waits for them, never refused",
 		file: `${C}/start-composer.tsx`,
-		find: 'held.kind === "loading" || !known || models === undefined',
+		find: 'held.kind === "loading" || nearest.kind === "loading" || models === undefined',
 		replace: 'held.kind === "loading"',
 		tests: [`${C}/test/start-composer.test.ts`],
 		fails: "a message sent before the place's Defaults have loaded waits for them",
@@ -272,7 +272,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the project's make form holds Make until the nearest readable defaults are known",
 		file: `${C}/project-make.tsx`,
-		find: '\t\t\t!known\n\t\t\t\t? { kind: "waiting" }',
+		find: '\t\t\tnearest.kind === "loading"\n\t\t\t\t? { kind: "waiting" }',
 		replace: '\t\t\tfalse\n\t\t\t\t? { kind: "waiting" }',
 		tests: [`${C}/test/project-make.test.ts`],
 	},
