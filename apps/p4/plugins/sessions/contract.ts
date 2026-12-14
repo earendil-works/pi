@@ -217,8 +217,8 @@ export const AgentKindV1 = sessionsPlugin.thing("agent", {
 });
 
 /**
- * Version 2: the input's start location is `at` or `nowhere` (a folder of its own per session went: a session starts
- * in This device's home). The members are version 1's. Version 1 stored no input (it had no `made`), so nothing
+ * Version 2: the input's start location is `at` or `nowhere` (no folder of its own per session: a session starts in
+ * This device's home). The members are version 1's. Version 1 stored no input (it had no `made`), so nothing
  * migrates; from version 2 on, A's `made` stores its input with each pending make, so a later change to the input
  * must accept stored ones.
  */
@@ -517,15 +517,14 @@ export const Withdrawal = oneOf("withdrawn", "gone");
  * One agent conversation of a session (the main one or a subagent's), on the session's worker, as the people let in on
  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
  * conversation of the session) with images as references, earlier pages and an image's bytes (Read), `submit` (Send:
- * every message, a turn, a steering message, a queued follow-up), `withdraw` (Send: a queued message taken back, only by its
- * sender) and `abort` (Stop). Its ticks are named like the agent thing's, so `admitBySessionAccess` grants each one the
- * caller's answer on A carries (Send and Stop include Read).
+ * every message, a turn, a steering message, a queued follow-up), `withdraw` (Send: a queued message taken back, only
+ * by its sender) and `abort` (Stop). Its ticks are named like the agent thing's, so `admitBySessionAccess` grants
+ * each one the caller's answer on A carries (Send and Stop include Read).
  * Images travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. The
  * transcript plugin draws it.
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
-	// 2: `submit` takes the message's parts (words and mentions), not its text. 3: `withdraw`. 4: `submit` takes
-	// `whenBusy`. An older holder waits `contract_mismatch` (a page from before reloads).
+	// An older holder waits `contract_mismatch` (a page from before reloads).
 	version: 4,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
@@ -566,7 +565,7 @@ export const FIRST_HERE = 4;
  * agent thing (`SessionAccess`) holds it. Everyone by name is `SessionHere`'s.
  */
 export const SessionPresence = sessionsPlugin.remote("presence", {
-	// 2: `count` and `first` instead of everyone (`here`); nothing stored, a page from before reloads.
+	// Nothing stored: a page from before reloads.
 	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
@@ -580,7 +579,7 @@ export const SessionPresence = sessionsPlugin.remote("presence", {
  * `SessionPresence`.
  */
 export const SessionHere = sessionsPlugin.remote("here", {
-	// 2: one whole list, no `more` (a page from before reloads).
+	// A page from before reloads.
 	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),

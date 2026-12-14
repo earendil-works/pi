@@ -572,8 +572,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		/**
 		 * Applies `report` (the fence let it through) over `row`: a whole one replaces the observed state, its unnamed
 		 * conversations removed with their choices (never the main one or a registered subagent: `ended`); changes set
-		 * what they carry, upsert the conversations they name and remove the ended ones with their choices. The newest message's and answer's times only move forward. Writes the
-		 * fence and the observed columns only, never a choice.
+		 * what they carry, upsert the conversations they name and remove the ended ones with their choices. The newest
+		 * message's and answer's times only move forward. Writes the fence and the observed columns only, never a choice.
 		 */
 		async function apply(tx: Tx, row: AgentLine, incarnation: string, report: Report): Promise<void> {
 			const { agentThing } = row;
@@ -648,7 +648,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		}
 
 		/**
-		 * Removes a conversation a report no longer names, with its choices (decision 127), unless the server holds it: the
+		 * Removes a conversation a report no longer names, with its choices, unless the server holds it: the
 		 * main conversation (A's `main`) and a registered subagent (its choices row has a `name`) are A's, not the
 		 * worker's to end, so a report sent before it saw them (one under way at `addAgent` or `setMain`) keeps them.
 		 */

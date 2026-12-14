@@ -72,8 +72,8 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 				return { harness: value!, conversation: found };
 			};
 			// Every holder reads: each of the agent thing's ticks gives Read (target §3: an editing tick gives the reading
-			// one), and a caller with none is refused. A tick added to the agent thing must give Read too (as Stop does;
-			// so must ERNDL-1266's archive tick, at Stop's level), or its holders would follow a view they may not read.
+			// one), and a caller with none is refused. A tick added to the agent thing must give Read too (as Stop and
+			// Archive do), or its holders would follow a view they may not read.
 			const followed = self.get(Followed, { conversation });
 			return {
 				view: () => followed.view,

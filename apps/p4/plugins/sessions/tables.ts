@@ -146,7 +146,7 @@ function choice<T>(value: Schema<T>) {
 export type Choice<T> = { readonly kind: "unset" } | { readonly kind: "set"; readonly value: T };
 
 /**
- * One row per conversation with a choice of its own (decision 127: it goes when its conversation ends): its session,
+ * One row per conversation with a choice of its own (it goes when its conversation ends): its session,
  * its model, location and compaction, each never set or set (a set `null`: cleared, so it follows its owner or the run
  * settings again, and a clear reaches a worker at its first follow too), and the things a set model and location name
  * (`machine`, `provider`: `NO_MACHINE`, `NO_PROVIDER` for none; indexes `by_machine`, `by_provider`, as on `Agents`).
@@ -172,10 +172,10 @@ export const SettingsV1 = sessionsPlugin.table("settings", {
 
 /**
  * One row per conversation with a choice of its own (see `SettingsV1`), version 2: with a subagent's tools allowlist
- * (`tools`, absent: never set; set to an allowlist, or to `null`: everything again), and a subagent's name (`name`, `""`: none, not a subagent; index `by_name`, one
- * subagent per name) with the main conversation's entry a fork read up to (`forkedAt`) and a one-shot subagent's reply
- * schema (`reply`): the session's registry of
- * subagents, which the worker follows as it follows the other choices.
+ * (`tools`, absent: never set; set to an allowlist, or to `null`: everything again), and a subagent's name (`name`,
+ * `""`: none, not a subagent; index `by_name`, one subagent per name) with the main conversation's entry a fork read up
+ * to (`forkedAt`) and a one-shot subagent's reply schema (`reply`): the session's registry of subagents, which the
+ * worker follows as it follows the other choices.
  */
 export const SettingsV2 = evolveTable(SettingsV1, (t) =>
 	t

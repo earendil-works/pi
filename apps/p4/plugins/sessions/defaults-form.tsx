@@ -114,11 +114,10 @@ function MakeForm({
 export const DEFAULTS = ["defaults"] as const;
 
 /**
- * The Settings part: the defaults as rows under their note, shown to a reader (Read) and changed by a caller with Edit
- * at once, each row only its own field (`setFields`: another editor's change to the others stays), unless the screen
- * showing them writes elsewhere (`readOnly`: defaults from above): the model and the thinking level (the model
- * picker's rows), where new sessions work (the folder picker: This device's home, or a folder on a machine), and
- * whether people here see them. No Save.
+ * The Settings part: the defaults' rows (see `DefaultsRows`), shown to a reader (Read) and changed by a caller with
+ * Edit at once, each row only its own field (`setFields`: another editor's change to the others stays), unless the
+ * screen showing them writes elsewhere (`readOnly`: defaults from above). The folder picker offers This device's home
+ * or a folder on a machine. No Save.
  */
 export function DefaultsSettings({
 	workspace,

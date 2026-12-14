@@ -160,7 +160,6 @@ export class Reporter {
 		this.#detachAll();
 		this.#harness = harness;
 		if (harness === undefined) return;
-		// Each change of the deadline is reported.
 		void harness.deadline.watch(this.#context).then(
 			(watch) => {
 				if (this.#harness !== harness) return void watch.stop();

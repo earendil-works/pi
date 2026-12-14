@@ -283,8 +283,8 @@ class Holdings {
 	}
 
 	/**
-	 * Holds the session's agent thing that `given` names (its kind's one row at depth 0: with ERNDL-1484 the session's
-	 * id), releasing an earlier one it no longer names; a session without one holds none (and publishes nothing).
+	 * Holds the session's agent thing that `given` names (its kind's one row at depth 0: the session's id), releasing an
+	 * earlier one it no longer names; a session without one holds none (and publishes nothing).
 	 */
 	#holdAgent(given: readonly GivenThing[]): void {
 		const thing = given.find((row) => row.kind === AgentKind.name && row.depth === 0)?.thing;
