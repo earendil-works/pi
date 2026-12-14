@@ -131,8 +131,8 @@ export function BackupSettings({
 }
 
 /**
- * While backups are on, for Pi's owner: keep the recovery key (a backup never holds it, and a restore on another machine
- * needs it for the logins), with the secrets plugin's row showing it. Nothing for anyone else: only the owner can read
+ * While backups are on, for Pi's owner: keep the recovery key (a backup never holds it, and restoring this Pi needs it
+ * to bring the logins back), with the secrets plugin's row showing it. Nothing for anyone else: only the owner can read
  * the key.
  */
 function SaveRecoveryKey() {

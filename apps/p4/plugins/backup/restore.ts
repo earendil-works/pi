@@ -13,7 +13,8 @@
 // from the restored store), so its uploads go on with the same history. The server store's is not: the restored Pi gets
 // a device of its own, and its server store uploads anew under that name. The layout is the server's and the local
 // runner's: `<dataDir>/server/store.sqlite`, `<dataDir>/workers/<session>/store.sqlite`. Secrets need their keys: those
-// stay in the old machine's vault, so logins ask to sign in again.
+// stay in the old machine's vault, so logins ask to sign in again, unless the restore is given the recovery key (the
+// onboarding's, checked and written by the secrets plugin before the mark, `onboarding.ts`).
 
 import { chmod, mkdir, mkdtemp, open, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

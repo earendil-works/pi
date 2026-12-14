@@ -25,11 +25,12 @@
 //
 // What the new Pi's first start set up before the restore is read and sealed first, once the Pi is held and known new
 // and before anything is pulled, staged with the pulled Pi, and applied on top of the restored Pi after the restart
-// (`carry-over.ts`). The old Pi's recovery key, typed on the restore card, is checked against the pulled Pi's values
-// and written beside the data directory as the last step before the mark (`stageKey`): its logins are kept; one that
-// opens none refuses the restore, nothing staged; without one they are dropped after the restart. A restore that fails
-// before its mark removes the key file it wrote with what it staged; a stuck one keeps it, as its next start may take
-// the staged Pi.
+// (`carry-over.ts`). As the last step before the mark, the recovery key typed on the restore card is checked against
+// the pulled Pi's primary vault and its values and written beside the data directory, the decision staged with it
+// (`stageKey`, the secrets plugin's): its logins are kept; one that does not open them refuses the restore, nothing
+// staged; without one the logins are dropped after the restart. A
+// restore that fails before its mark removes the key file it wrote with what it staged; a stuck one keeps it, as its
+// next start may take the staged Pi.
 
 import { rm } from "node:fs/promises";
 import {
@@ -302,10 +303,11 @@ async function restoreOn(
 }
 
 /**
- * Checks the old Pi's recovery key `key` against the Pi staged in `dataDir` and writes it as its vault's key, through
- * the secrets plugin (`Secrets.stageRecoveryKey`, held under `root`): the old key is decided here, once, before the
- * restart. One that opens none of the backup's logins refuses the restore, in this plugin's words. Answers the vault
- * whose key file it wrote (`null`: none), which a failure before the mark removes again (`removeStaged`).
+ * Checks the old Pi's recovery key `key` against the Pi staged in `dataDir` and writes it as its primary vault's key,
+ * with the decision staged beside it, through the secrets plugin (`Secrets.stageRecoveryKey`, held under `root`): the
+ * old key is decided here, once, before the restart. One that opens none of the backup's logins refuses the restore,
+ * in this plugin's words. Answers the vault whose key file it wrote (`null`: none), which a failure before the mark
+ * removes again (`removeStaged`).
  */
 async function stageKey(
 	root: Ctx<P4Principal>,

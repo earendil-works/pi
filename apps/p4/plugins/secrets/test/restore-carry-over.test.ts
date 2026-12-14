@@ -6,7 +6,10 @@
 //   dropped (missing, so their things ask to sign in again), new secrets kept; applying again changes nothing;
 //   finishing keeps its key;
 // - a key file of the restored vault left by another restore, this one given no key: the old values are dropped and
-//   the file removed (a file's presence is no decision);
+//   the file removed (a file's presence is no decision), the file first, so a removal that failed is tried again;
+// - a decision another restore left (made while this Pi had another vault) is no decision of this one: its key file
+//   goes with the old values, the decision at the end;
+// - a restore given the key that finds it gone: the record fails (it stays for the next pass), the old values kept;
 // - the old key written at the restore (`stageRecoveryKey`): the restored vault is kept, the old secret opens, what
 //   the new Pi sealed still opens, new secrets go into it; finishing removes the new Pi's key, unused now, and finishing
 //   again changes nothing;
@@ -15,14 +18,17 @@
 // - a record that is no vault, or a vault whose key is not here, is refused, the selection unchanged.
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ThingId } from "@earendil-works/p4/v1";
-import { refused } from "@earendil-works/p4/v1/testing";
+import { ids, refused } from "@earendil-works/p4/v1/testing";
 import { Secrets } from "../contract.server.ts";
 import { fileVaultKeyPath } from "../file-vault.ts";
 import { secretsPlugin } from "../plugin.ts";
+import { STAGED_KEY_FILE } from "../staged-recovery-key.ts";
 import {
 	apply,
 	copyKey,
@@ -97,6 +103,63 @@ it("drops the old values of a restore given no key, and removes a key file anoth
 			// A key file of the restored vault left here (a restore cut off after writing it): no decision of this one.
 			beforeStart: (old, newDataDir) => copyKey(old.dataDir, newDataDir, old.vault),
 		},
+	);
+});
+
+it("keeps the old values when a restore given the key finds it gone, failing the record for the next pass", async () => {
+	await withRestore(
+		async ({ server, old, carried }) => {
+			const before = await selection(server);
+			await assert.rejects(apply(server, carried), { code: secretsPlugin.id("key-missing") });
+			assert.deepEqual(await selection(server), before, "nothing adopted");
+			await assert.rejects(read(server, old.thing, old.token), { code: secretsPlugin.id("key-missing") }, "kept");
+		},
+		{
+			stage: (newPi, staged, old) => stageKey(newPi, staged, old.recoveryKey),
+			// The key written at the restore gone before the restored Pi starts.
+			beforeStart: (old, newDataDir) => rm(fileVaultKeyPath(newDataDir, old.vault)),
+		},
+	);
+});
+
+it("takes no decision another restore left: its key file and its decision go, the old values with them", async () => {
+	await withRestore(
+		async ({ server, old, carried }) => {
+			await apply(server, carried);
+			assert.deepEqual((await selection(server)).primaryVault, carried, "the carried vault is adopted");
+			assert.equal(existsSync(fileVaultKeyPath(server.dataDir, old.vault)), false, "the stale key file goes");
+			await finish(server, carried);
+			assert.equal(existsSync(join(server.dataDir, STAGED_KEY_FILE)), false, "the stale decision goes at the end");
+		},
+		{
+			beforeStart: async (old, newDataDir) => {
+				await copyKey(old.dataDir, newDataDir, old.vault);
+				// An earlier restore's decision for the same vault, made while this Pi had another vault.
+				const file = await readFile(fileVaultKeyPath(old.dataDir, old.vault));
+				const fingerprint = createHash("sha256").update(file.subarray(5)).digest("hex");
+				const decision = { vault: old.vault, fingerprint, carried: ids.thing("an-earlier-vault") };
+				await writeFile(join(newDataDir, STAGED_KEY_FILE), JSON.stringify(decision));
+			},
+		},
+	);
+});
+
+it("removes a stale key file before adopting, so a removal that failed is tried again", async () => {
+	await withRestore(
+		async ({ server, old, carried }) => {
+			const folder = dirname(fileVaultKeyPath(server.dataDir, old.vault));
+			// The folder swapped for a link: the removal is refused.
+			await rename(folder, `${folder}.saved`);
+			await symlink(`${folder}.saved`, folder);
+			await assert.rejects(apply(server, carried), { code: secretsPlugin.id("access-denied") });
+			assert.equal((await selection(server)).primaryVault?.vault, old.vault, "not adopted yet");
+			await rm(folder);
+			await rename(`${folder}.saved`, folder);
+			await apply(server, carried);
+			assert.deepEqual((await selection(server)).primaryVault, carried, "adopted at the next pass");
+			assert.equal(existsSync(folder), false, "the stale key file went");
+		},
+		{ beforeStart: (old, newDataDir) => copyKey(old.dataDir, newDataDir, old.vault) },
 	);
 });
 

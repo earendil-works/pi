@@ -79,11 +79,13 @@ export const Secrets = secretsPlugin.local("secrets", {
 		 */
 		unseal: method(obj({ sealed: Sealed }), SecretBytes),
 		/**
-		 * Checks the owner's recovery key `key` against the Pi a restore staged in the staging folder `staged` (one of its
-		 * server store's values must open with it) and writes it as that vault's key beside the data directory, before
-		 * the restore is marked: the restored Pi starts with its old key. Refused with `recovery-key-wrong` when it opens
-		 * none, nothing written; nothing when the staged Pi keeps no secret. Answers the vault whose key file it wrote
-		 * (`null`: none written, also when that key was here already).
+		 * Checks the owner's recovery key `key` against the Pi a restore staged in the staging folder `staged`: it must be
+		 * the staged Pi's primary vault's key and open one of that vault's values. Stages the decision (that vault, for
+		 * this restore: bound to this Pi's vault now, the one the restore carries), then writes the key as that vault's key
+		 * beside the data directory, before the restore is marked: the restored Pi keeps its logins only for this
+		 * restore's key. Refused with `recovery-key-wrong` when it
+		 * is not that key or opens none of its values, nothing written; nothing to check when the staged Pi keeps no
+		 * secret. Answers the vault whose key file it wrote (`null`: none written, also when that key was here already).
 		 */
 		stageRecoveryKey: method(obj({ staged: str({ min: 1 }), key: str({ max: 200 }) }), union([ThingId, nul()])),
 		/**

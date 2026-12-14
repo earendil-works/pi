@@ -7,10 +7,11 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { constants, type Stats } from "node:fs";
-import { chmod, type FileHandle, link, lstat, mkdtemp, open, rename, rm, rmdir } from "node:fs/promises";
+import { chmod, type FileHandle, link, lstat, mkdtemp, open, readdir, rename, rm, rmdir } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import type { Context, ThingId } from "@earendil-works/p4/v1";
+import { type Context, PluginError, type ThingId } from "@earendil-works/p4/v1";
 import { FileVaultKind } from "./contract.ts";
+import { secretsPlugin } from "./plugin.ts";
 import { SECRET_KEY_BYTES, sanitizeVaultError, secretError, type VaultBackend } from "./vault-backends.ts";
 
 /**
@@ -19,9 +20,10 @@ import { SECRET_KEY_BYTES, sanitizeVaultError, secretError, type VaultBackend } 
  */
 export type FileVaultBackend = VaultBackend & {
 	/**
-	 * Durably writes `key` as vault `vault`'s key, the owner's recovery key typed back after a restore: refused with
+	 * Durably writes `key` as vault `vault`'s key, the owner's recovery key typed back at a restore: refused with
 	 * `recovery-key-wrong` before anything is written unless its fingerprint is `fingerprint`; a key already there is
-	 * never replaced, and answers `key-missing` when it is another one.
+	 * never replaced, and answers `key-missing` when it is another one; a key it published is removed again when its
+	 * write fails after.
 	 */
 	restoreKey(vault: ThingId, fingerprint: string, key: Uint8Array, context: Context): Promise<void>;
 	/** Durably removes vault `vault`'s key file and its folder if nothing else is in it; safe to repeat. */
@@ -72,33 +74,85 @@ export class FileVaults {
 	async restoreKey(vault: ThingId, fingerprint: string, key: Uint8Array, _context: Context): Promise<void> {
 		// Checked before anything is written: a wrong or mistyped key leaves no file.
 		if (createHash("sha256").update(key).digest("hex") !== fingerprint) throw secretError("recovery-key-wrong");
-		if ((await writeKey(this.#dataDir(), vault, key)) !== fingerprint) throw secretError("key-missing");
+		const dataDir = this.#dataDir();
+		const path = fileVaultKeyPath(dataDir, vault);
+		const before = await vaultPathInfo(path).catch((error: unknown) => {
+			throw sanitizeVaultError(error);
+		});
+		try {
+			// A restore is the one writer of this vault's key now: what an earlier one, cut off, left half written goes
+			// first.
+			await clearTemporaries(dirname(path)).catch((error: unknown) => {
+				throw sanitizeVaultError(error);
+			});
+			if ((await writeKey(dataDir, vault, key)) !== fingerprint) throw secretError("key-missing");
+		} catch (error) {
+			// A key this call published, its write failed after (its folder's flush): rolled back, so no caller is left
+			// with a key it doesn't know of. One there before is never touched.
+			if (before === undefined) await this.removeKey(vault, _context).catch(() => {});
+			throw error;
+		}
 	}
 
 	/**
-	 * See `FileVaultBackend.removeKey`: only the key file the vault published, then its folder if nothing else is in it
-	 * (a file someone put beside the key stays, its folder with it).
+	 * See `FileVaultBackend.removeKey`: the key's folder checked first without following a link (a folder swapped for
+	 * a link or junction is refused, nothing removed); then only the key file the vault published and the temporaries a
+	 * write cut off left (`clearTemporaries`), then its folder if nothing else is in it (a file someone put beside the
+	 * key stays, its folder with it).
 	 */
 	async removeKey(vault: ThingId, _context: Context): Promise<void> {
 		const dataDir = this.#dataDir();
 		const path = fileVaultKeyPath(dataDir, vault);
+		const directory = dirname(path);
 		try {
-			await rm(path, { force: true });
-			await keyFileRules()
-				.syncDirectory(dirname(path))
-				.catch((error: unknown) => {
-					// The folder gone too: nothing to sync in it.
-					if (fsCode(error) !== "ENOENT") throw error;
+			const rules = keyFileRules();
+			const here = await rules.directory(directory).then(
+				() => true,
+				(error: unknown) => {
+					if (error instanceof PluginError && error.code === secretsPlugin.id("key-missing")) return false;
+					throw error;
+				},
+			);
+			if (here) {
+				await rm(path, { force: true });
+				await clearTemporaries(directory);
+				await rules.syncDirectory(directory);
+				await rmdir(directory).catch((error: unknown) => {
+					if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(String(fsCode(error)))) throw error;
 				});
-			await rmdir(dirname(path)).catch((error: unknown) => {
-				if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(String(fsCode(error)))) throw error;
-			});
-			await keyFileRules().syncDirectory(dirname(dataDir));
+			} else {
+				await clearTemporaries(directory);
+			}
+			await rules.syncDirectory(dirname(dataDir));
 		} catch (error) {
 			throw sanitizeVaultError(error);
 		}
 	}
 }
+
+/**
+ * Removes what a key write cut off left for the key folder `directory`: a new folder staged beside it
+ * (`<folder>.tmp-…`, `createKey`) and a file staged in it (`.key-…`, `publishKey`). Only for a vault no write is
+ * under way for: a restore writing its key, or a key removed.
+ */
+async function clearTemporaries(directory: string): Promise<void> {
+	const parent = dirname(directory);
+	const staged = `${basename(directory)}${STAGED_FOLDER}`;
+	for (const name of await readdir(parent)) {
+		if (name.startsWith(staged)) await rm(join(parent, name), { recursive: true, force: true });
+	}
+	// Inside only a real folder: one swapped for a link or junction is never read through.
+	if ((await vaultPathInfo(directory))?.isDirectory() !== true) return;
+	for (const name of await readdir(directory)) {
+		if (name.startsWith(STAGED_FILE)) await rm(join(directory, name), { force: true });
+	}
+}
+
+/** The suffix of a key folder staged beside its final place (`createKey`), before its random part. */
+const STAGED_FOLDER = ".tmp-";
+
+/** The prefix of a key file staged in its folder (`publishKey`), before its random part. */
+const STAGED_FILE = ".key-";
 
 /** Durably provisions a vault's key if absent and returns its fingerprint. */
 export async function provisionFileVaultKey(dataDir: string, vault: ThingId): Promise<string> {
@@ -322,7 +376,7 @@ async function createKey(path: string, key: Uint8Array): Promise<void> {
 	const directory = dirname(path);
 	// A directory left without its key file (the key removed by hand, a restore's copy cut short) takes it in place.
 	if ((await vaultPathInfo(directory)) !== undefined) return publishKey(path, key);
-	const staged = await mkdtemp(join(dirname(directory), ".secrets-key-"));
+	const staged = await mkdtemp(`${directory}${STAGED_FOLDER}`);
 	try {
 		await chmod(staged, 0o700);
 		await writeKeyFile(join(staged, KEY_FILE_NAME), key);
@@ -348,7 +402,7 @@ async function publishKey(path: string, key: Uint8Array): Promise<void> {
 	const directory = dirname(path);
 	const rules = keyFileRules();
 	await rules.directory(directory);
-	const staged = join(directory, `.${KEY_FILE_NAME}-${randomBytes(6).toString("hex")}`);
+	const staged = join(directory, `${STAGED_FILE}${randomBytes(6).toString("hex")}`);
 	try {
 		await writeKeyFile(staged, key);
 		await link(staged, path).catch((error: unknown) => {

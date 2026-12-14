@@ -196,7 +196,13 @@ export default defineFacet((host) => {
 				unseal: ({ sealed }, context) =>
 					withVaultKey(backends.forKey(sealed.vault, context), sealed, context, (key) => unseal(sealed, key)),
 				stageRecoveryKey: ({ staged, key }, context) =>
-					stageRecoveryKey(staged, key, fileVaultOf(backends.byKind(FileVaultKind.name)), context),
+					stageRecoveryKey(
+						staged,
+						key,
+						async () => (await requiredVault(values, context)).vault,
+						fileVaultOf(backends.byKind(FileVaultKind.name)),
+						context,
+					),
 				unstageRecoveryKey: async ({ vault }, context) => {
 					// A vault this Pi uses or records is never one a failed restore wrote: the new Pi's own key stays.
 					const used = usesVault(await values.vaultSelection({}, context), vault);

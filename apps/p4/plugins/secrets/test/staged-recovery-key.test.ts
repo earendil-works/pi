@@ -3,6 +3,7 @@
 // - the old Pi's key opens the staged values: written as its vault's key beside the new Pi's data directory, the vault
 //   answered (none when that key was here already);
 // - a restore that failed before its mark removes the key file it wrote, again safely; never the new Pi's own key;
+// - a key whose write fails after it was published is removed again, the decision staged before it;
 // - another Pi's key, or text that is no key, opens none: refused (`recovery-key-wrong`), nothing written;
 // - a backup taken during a migration: the key Settings showed then (the switched-to vault's, its primary) is written
 //   for that vault; the source vault's key is refused;
@@ -12,15 +13,17 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import fs, { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { it } from "node:test";
+import { it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { testServer } from "@earendil-works/p4/v1/testing";
 import { fileVaultKeyPath } from "../file-vault.ts";
 import { secretsPlugin } from "../plugin.ts";
+import { STAGED_KEY_FILE } from "../staged-recovery-key.ts";
 import { recoveryKeyOf, selection, stageKey, unstageKey, withRestore } from "./restored-pi.ts";
 
 it("writes the old Pi's key beside the data directory once it opens the staged values", async () => {
@@ -47,6 +50,35 @@ it("removes the key file it wrote for a restore that failed, never the new Pi's 
 		},
 	});
 });
+
+it("removes the key it published when its write fails after, staging the decision first", async (t) => {
+	await withRestore(async () => {}, {
+		stage: async (newPi, staged, old) => {
+			// The last step of the key's write, the flush of the folder beside the data directory, fails once.
+			failOpenOnce(t, dirname(newPi.dataDir));
+			await assert.rejects(stageKey(newPi, staged, old.recoveryKey), { code: secretsPlugin.id("vault-failed") });
+			assert.equal(existsSync(dirname(fileVaultKeyPath(newPi.dataDir, old.vault))), false, "no key left behind");
+			assert.equal(existsSync(join(staged, STAGED_KEY_FILE)), true, "the decision was staged first");
+		},
+	});
+});
+
+/** Fails the next open of `path` during case `t` (a filesystem's flush failing), in the server's code too. */
+function failOpenOnce(t: TestContext, path: string): void {
+	const open = fs.open;
+	const restore = () => {
+		failing.mock.restore();
+		syncBuiltinESMExports();
+	};
+	const failing = t.mock.method(fs, "open", async (...args: Parameters<typeof open>) => {
+		if (String(args[0]) !== path) return open(...args);
+		restore();
+		throw Object.assign(new Error("EIO: the flush failed"), { code: "EIO" });
+	});
+	// Synced to the named exports too (`import { open } from "node:fs/promises"`, the plugin's module), and back.
+	syncBuiltinESMExports();
+	t.after(restore);
+}
 
 it("refuses a key that opens none of the staged values, writing nothing", async () => {
 	await withRestore(async () => {}, {

@@ -1,7 +1,8 @@
 // The file vault's key file: private provisioning (also into a key folder left without its key), exact lookup and
 // refusal of unsafe filesystem entries, a typed key restored only for its fingerprint and a key removed (its file only,
-// its folder when empty), by POSIX's rules (an owner and modes) and by Windows' (no modes; real entries only), the
-// latter on every system, Windows stood in for by `process.platform`.
+// its folder when empty, refused through a link, with what a write cut off left), by POSIX's rules (an owner and
+// modes) and by Windows' (no modes; real entries only), the latter on every system, Windows stood in for by
+// `process.platform`.
 
 import assert from "node:assert/strict";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -192,6 +193,30 @@ describe("the file vault key store", { skip: ON_WINDOWS }, () => {
 		await backend.removeKey(VAULT, context);
 		await backend.removeKey(VAULT, context);
 		await assert.rejects(lstat(dirname(path)), { code: "ENOENT" }, "removed, and again with nothing to remove");
+	});
+
+	it("refuses to remove a key whose folder was swapped for a link, removing nothing", async (t) => {
+		const { dataDir, path } = await setup(t);
+		const backend = fileVaultBackend(() => dataDir);
+		await provisionFileVaultKey(dataDir, VAULT);
+		const saved = `${dirname(path)}.saved`;
+		await rename(dirname(path), saved);
+		await symlink(saved, dirname(path));
+		await refused(backend.removeKey(VAULT, context), "access-denied");
+		assert.equal((await lstat(join(saved, "key"))).isFile(), true, "the key the link points at stays");
+	});
+
+	it("removes what a key write cut off left beside and in the key's folder", async (t) => {
+		const { dataDir, path } = await setup(t);
+		const backend = fileVaultBackend(() => dataDir);
+		await provisionFileVaultKey(dataDir, VAULT);
+		const besideFolder = `${dirname(path)}.tmp-abc123`;
+		await mkdir(besideFolder, { mode: 0o700 });
+		await writeFile(join(besideFolder, "key"), "half", { mode: 0o600 });
+		await writeFile(join(dirname(path), ".key-0a1b2c"), "half", { mode: 0o600 });
+		await backend.removeKey(VAULT, context);
+		await assert.rejects(lstat(besideFolder), { code: "ENOENT" }, "the folder staged beside it goes");
+		await assert.rejects(lstat(dirname(path)), { code: "ENOENT" }, "the file staged in it goes, the folder with it");
 	});
 
 	it("removes only the key file it published, keeping a file beside it and its folder", async (t) => {

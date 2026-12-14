@@ -18,7 +18,7 @@ export const catalog = {
 		recoveryKey: "Wiederherstellungsschlüssel",
 		recoveryKeyShow: "Anzeigen",
 		recoveryKeyWhy:
-			"Deine Anmeldungen sind mit diesem Schlüssel verschlüsselt, der nie in einer Sicherung liegt. Bewahre ihn sicher auf: Wer dieses Pi auf einem anderen Rechner wiederherstellt, braucht ihn, um die Anmeldungen zurückzubekommen.",
+			"Deine Anmeldungen sind mit diesem Schlüssel verschlüsselt, der nie in einer Sicherung liegt. Bewahre ihn sicher auf: Wer dieses Pi wiederherstellt, braucht ihn, um die Anmeldungen zurückzubekommen.",
 		recoveryKeyCopy: "Kopieren",
 		recoveryKeyCopied: "Kopiert",
 	} satisfies Partial<MessagesOf<typeof messages>>,
