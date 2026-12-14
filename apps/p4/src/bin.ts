@@ -709,7 +709,14 @@ async function untilRestarted(dataDir: string, before: number): Promise<Running>
 }
 
 /** What `status` and `list` say of a Pi's server (`stateOf`). */
-type PiState = "running" | "starting" | "stopped" | "not answering" | "supervisor not answering";
+type PiState =
+	| "running"
+	| "starting"
+	| "stopped"
+	| "not answering"
+	| "supervisor not answering"
+	| "held by a process that could not prove it is this Pi's server"
+	| "supervisor's pipe held by a process that could not prove it is this Pi's";
 
 /**
  * A Pi's row of `p4 list`: its state as its server and supervisor say it, or why p4 could not ask them (`failed`). Its

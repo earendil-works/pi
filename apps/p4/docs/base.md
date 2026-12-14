@@ -84,7 +84,8 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   itself (an oversized `sockaddr_un`).
 - **`p4 list`** lists the Pis of this machine (`pis()`: the folders with a Pi's name in the Pis' data folder) that
   started once (they have a config) or whose sockets something holds, by name: state, port, data directory. Its states
-  are `running`, `starting`, `stopped`, `not answering`, `supervisor not answering`, and `unknown` for a Pi p4 could not
+  are `running`, `starting`, `stopped`, `not answering`, `supervisor not answering`, the two that say a process holding
+  its server's or supervisor's channel could not prove it is this Pi's (`stateOf`), and `unknown` for a Pi p4 could not
   ask (its data directory not private, an answer it does not understand: the error where the directory goes).
   `--json` prints the same Pis in the same order as one object for the hosts (the Mac app's list of Pis), version 1,
   its words the text's: `{ "v": 1, "pis": [{ "name", "state", "port", "dataDir" }] }`, `port` a number or `null`
