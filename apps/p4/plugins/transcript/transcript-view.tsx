@@ -280,10 +280,10 @@ function Conversation(props: HeldProps & { readonly withdraw: TranscriptShared["
 	const mentions = useKnownMentions(session, conversation, items);
 	// One per shown conversation: `Conversation` is keyed by it.
 	const [paths] = useState(() => new PathMentions());
-	const heights = useMemo(
-		() => parts.heights.of(`${session}/${conversation}`),
-		[parts.heights, session, conversation],
-	);
+	const shownAs = `${session}/${conversation}`;
+	const heights = useMemo(() => parts.heights.of(shownAs), [parts.heights, shownAs]);
+	// Shown once committed: a render React drops keeps nothing and drops no other conversation's heights.
+	useLayoutEffect(() => parts.heights.shown(shownAs, heights), [parts.heights, shownAs, heights]);
 	const { estimator } = parts;
 	// Each row's estimable, made once per row object (rows are kept while unchanged): a layout after each commit asks
 	// for every row not measured yet, and would read their texts again. A streaming or queued row's text changes under

@@ -159,8 +159,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the end holds only measured room while the agent writes (never a new row's estimate)",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "\tif (!props.holding) s.held = 0;\n",
-		replace: "\ts.held = props.holding ? Math.max(s.held, total) : 0;\n",
+		find: "const held = holding ? state.held : 0;",
+		replace: "const held = holding ? Math.max(state.held, layout.total) : 0;",
 		tests: PAGE,
 		fails: "no room held below the rows",
 	},
@@ -581,7 +581,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1496: a composer where no session is takes no buttons beside Send",
 		file: `${T}/composer.tsx`,
-		find: "const slots = props.slots ?? (where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);",
+		find: "const slots = props.slots ?? (props.where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);",
 		replace: "const slots = props.slots ?? ALL_SLOTS;",
 		tests: [`${T}/test/composer-buttons.test.ts`],
 		fails: "no button beside Send",

@@ -1099,6 +1099,57 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await read(w, TO_END_SHOWN), true, "the reader's late wheel turn left the end");
 			});
 
+			// Page audit round 2 (transcript-a P10): with no scroll of the list's own outstanding (-1), a jump to 0 read as
+			// one of its own (|0 - -1| <= 1): the list went on following and the next layout pinned the end again.
+			it("from the end, the reader's jump to the first pixel leaves the end", async () => {
+				const jump = await w.session("Jump to the top");
+				await w.writer(jump, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
+				await w.show(jump);
+				await w.shows("[data-composer]");
+				assert.equal((await rested(w)).atEnd, true, "at the end");
+				await read(
+					w,
+					`(() => {
+						const s = document.querySelector("[data-transcript-scroller]");
+						s.dispatchEvent(new KeyboardEvent("keydown", { key: "Home" }));
+						s.scrollTop = 0;
+						return true;
+					})()`,
+				);
+				await w.page.browser.wait(TO_END_SHOWN);
+				const top = await rested(w);
+				assert.equal(top.atEnd, false, "stayed where the reader jumped");
+			});
+
+			// Page audit round 2 (transcript-a P11): a press stopping the to-end glide left the button shown but inert,
+			// and the list following an end the reader had left.
+			it("a press that stops the to-end glide leaves the button working", async () => {
+				const glide = await w.session("Stopped glide");
+				await w.writer(glide, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
+				await w.show(glide);
+				await w.shows("[data-composer]");
+				await rested(w);
+				await wheel(w.page.browser, -3000);
+				await w.page.browser.wait(TO_END_SHOWN);
+				await rest(w.page.browser);
+				await read(
+					w,
+					`new Promise((resolve) => {
+						const s = document.querySelector("[data-transcript-scroller]");
+						document.querySelector(${JSON.stringify(TO_END)}).click();
+						requestAnimationFrame(() => {
+							s.dispatchEvent(new PointerEvent("pointerdown"));
+							resolve(true);
+						});
+					})`,
+				);
+				const stopped = await rested(w);
+				assert.equal(stopped.atEnd, false, "the glide stopped short of the end");
+				assert.equal(await read(w, TO_END_SHOWN), true, "the button shows");
+				await backToTheEnd(w.page.browser);
+				assert.equal((await scrolled(w.page.browser)).atEnd, true, "and takes the list to the end");
+			});
+
 			it("a step's thinking streaming after tool calls: the list is as tall as its rows, and no to-end button at the end", async () => {
 				const steps = await w.session("Steps");
 				await w.show(steps);
