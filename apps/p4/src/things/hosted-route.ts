@@ -19,7 +19,7 @@ import {
 	useMemo,
 	useRef,
 } from "react";
-import type { AnyRouteShape } from "../api/v1/web/route.ts";
+import type { AnyRouteShape, ErasedRoute } from "../api/v1/web/route.ts";
 
 const CurrentContext = createContext(true);
 
@@ -43,12 +43,15 @@ export function useHostedRoute<R>(
 	piece: readonly string[],
 	onPiece: OnPiece,
 ): ViewRoute<R> | ViewRoute<undefined>;
-/** The route over `piece` of a shape the base keeps erased (a registration's): the value of no type it knows. */
+/**
+ * The route over `piece` of a shape the base keeps erased (a registration's, or a union of shapes): a value of no type
+ * it knows, and none to send (see `ErasedRoute`).
+ */
 export function useHostedRoute(
 	shape: AnyRouteShape | undefined,
 	piece: readonly string[],
 	onPiece: OnPiece,
-): ViewRoute<unknown>;
+): ErasedRoute;
 export function useHostedRoute<R>(
 	erased: RouteShape<R> | AnyRouteShape | undefined,
 	piece: readonly string[],

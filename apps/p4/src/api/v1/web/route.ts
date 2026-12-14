@@ -112,6 +112,18 @@ export type AnyRouteShape = {
 	readonly format: (value: never) => readonly string[];
 };
 
+/**
+ * The route over a piece whose shape the base keeps erased (`AnyRouteShape`): its value of no type the host knows, and
+ * no value it can send, since the shape may format none but its own. The host hands it to the registration's own
+ * component, the one place that knows its type (a cast there, at the pairing). Not exported from `/v1/web`.
+ */
+export type ErasedRoute = {
+	readonly value: unknown;
+	readonly inner: readonly string[];
+	readonly go: (value: never, inner?: readonly string[]) => void;
+	readonly replace: (value: never, inner?: readonly string[]) => void;
+};
+
 /** How a hosted part records a change of its piece: a history entry (`push`), or in place (`replace`). */
 export type OnPiece = (piece: readonly string[], how: "push" | "replace") => void;
 

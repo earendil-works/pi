@@ -91,10 +91,10 @@ export function useCarriedHeld<C extends Contract, const R extends Read<C> = rea
 type Who = { readonly kind: "named"; readonly name: string } | { readonly kind: "site" } | { readonly kind: "carrier" };
 
 const SITE: Who = { kind: "site" };
+const CARRIER: Who = { kind: "carrier" };
 
 /** What a carrier's answers watch: no member. */
 const NO_MEMBERS: readonly string[] = [];
-const CARRIER: Who = { kind: "carrier" };
 
 /**
  * `useHeld` for a list of params that changes (one model provider's rows per provider a session lists): one hold per

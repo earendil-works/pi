@@ -6359,6 +6359,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the next target gets a Settings face of its own",
 	},
 	{
+		rule: "a route over an erased shape (a registration's, or one of two shapes) sends no value",
+		file: "src/things/hosted-route.ts",
+		find: "\tonPiece: OnPiece,\n): ErasedRoute;",
+		replace: "\tonPiece: OnPiece,\n): ViewRoute<unknown>;",
+		tests: ["test/things/thing-page.test.ts"],
+		types: true,
+	},
+	{
 		rule: "a make form overriding a thing starts from what its hold's first answer reads",
 		file: "src/things/overridden-start.ts",
 		find: "setStart({ value: pick(hold.held.data) });",

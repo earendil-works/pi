@@ -133,14 +133,14 @@ describe("HostedView without a view id", () => {
 		const thing = (each: ThingId) => ({ kind: "thing", workspace: team, thing: each }) as const;
 		// The next target held already, so its order answers at once: no loading between the two faces.
 		page.render(<Prehold target={thing(plain)} />);
-		await waitFor(() => assert.equal(document.querySelector("[data-stateful-settings]")?.textContent, plain));
+		await waitFor(() => assert.equal(shownProp(), plain));
 		page.render(<Prehold target={thing(other)} />);
-		await waitFor(() => assert.ok(document.querySelector("[data-stateful-settings]") !== null));
-		await waitFor(() =>
-			assert.ok(
-				document.querySelector("[data-stateful-settings]")?.textContent === other,
-				"the next target gets a Settings face of its own",
-			),
+		// Once the face draws for the next target, the target it kept in its state says whether it is a face of its own.
+		await waitFor(() => assert.equal(shownProp(), other));
+		assert.equal(
+			document.querySelector<HTMLElement>("[data-stateful-settings]")?.dataset.kept,
+			other,
+			"the next target gets a Settings face of its own",
 		);
 		assert.deepEqual(page.errors, []);
 	});
@@ -152,11 +152,19 @@ function Prehold({ target }: { readonly target: Target }) {
 	return <Hosted target={target} />;
 }
 
-/** A Settings face keeping the target it first drew in its state. */
+/** A Settings face showing the target it is given and keeping the one it first drew in its state (`data-kept`). */
 function StatefulSettings({ target }: ComponentProps<typeof Settings>) {
-	const [first] = useState(target.kind === "thing" ? target.thing : target.workspace);
-	return <p data-stateful-settings="">{first}</p>;
+	const id = target.kind === "thing" ? target.thing : target.workspace;
+	const [first] = useState(id);
+	return (
+		<p data-kept={first} data-stateful-settings="">
+			{id}
+		</p>
+	);
 }
+
+/** The target the Settings face is given now. */
+const shownProp = () => document.querySelector("[data-stateful-settings]")?.textContent;
 
 /** Makes every hold of `contract` on `page`'s host throw ("test hold down"): the hold's failed answer. */
 function failHolds(page: PageStandIns, contract: string): void {

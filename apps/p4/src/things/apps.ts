@@ -18,7 +18,7 @@ import type {
 } from "@earendil-works/p4/v1";
 import type { RouteShape, Target, ViewRoute } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createContext, createElement } from "react";
-import type { AnyRouteShape } from "../api/v1/web/route.ts";
+import type { AnyRouteShape, ErasedRoute } from "../api/v1/web/route.ts";
 import { collect, collectedByKey } from "./collect.ts";
 import { thingsPlugin } from "./plugin.ts";
 
@@ -74,12 +74,15 @@ export type AppView<R = undefined> = (
 	readonly frame?: "own" | "app";
 };
 
+/** What the page hands a registered app: `AppProps` with its route erased (`ErasedRoute`), as its shape is. */
+export type RegisteredAppProps = Omit<AppProps, "route"> & { readonly route: ErasedRoute };
+
 /** An app as the page keeps it: its piece's type erased. */
 export type RegisteredApp = {
 	readonly id: ViewId;
 	readonly title: MessageData;
 	readonly icon: ComponentType;
-	readonly component: ComponentType<AppProps<unknown>>;
+	readonly component: ComponentType<RegisteredAppProps>;
 	readonly route: AnyRouteShape | undefined;
 	/** Its piece showing the focus's Settings face (`AppView.settingsPiece` formatted), if it has one. */
 	readonly settingsPiece: readonly string[] | undefined;
@@ -107,8 +110,9 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 			id: app.id,
 			title: app.title,
 			icon: app.icon,
-			// The host parses the piece with this entry's own shape, so the app only ever gets values of `R`.
-			component: drawnBy(app.id, app.component as unknown as ComponentType<AppProps<unknown>>),
+			// The host parses the piece with this entry's own shape, so the app only ever gets values of `R`, and sends what
+			// the same shape formats: its route is the erased one's `ViewRoute<R>`.
+			component: drawnBy(app.id, app.component as ComponentType<AppProps<R>> as ComponentType<RegisteredAppProps>),
 			route: app.route,
 			settingsPiece: app.settingsPiece === undefined ? undefined : app.route?.format(app.settingsPiece),
 			listed: app.listed ?? true,
@@ -124,8 +128,8 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 export const DrawingApp = createContext<ViewId | undefined>(undefined);
 
 /** `View`, its subtree told it is app `id` (`DrawingApp`); made once per registration, so it never remounts. */
-function drawnBy(id: ViewId, View: ComponentType<AppProps<unknown>>): ComponentType<AppProps<unknown>> {
-	return function Drawn(props: AppProps<unknown>) {
+function drawnBy(id: ViewId, View: ComponentType<RegisteredAppProps>): ComponentType<RegisteredAppProps> {
+	return function Drawn(props: RegisteredAppProps) {
 		return createElement(DrawingApp.Provider, { value: id }, createElement(View, props));
 	};
 }

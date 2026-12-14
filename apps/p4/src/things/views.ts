@@ -36,7 +36,7 @@ import {
 import { type ComponentType, createElement, type ReactNode } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
 import { UNAVAILABLE, useNamedHeld } from "../api/v1/web/held.ts";
-import type { AnyRouteShape } from "../api/v1/web/route.ts";
+import type { AnyRouteShape, ErasedRoute } from "../api/v1/web/route.ts";
 import { collect, collectedByKey } from "./collect.ts";
 import { type NotReady, useLocate } from "./lists-page.ts";
 import { thingsPlugin } from "./plugin.ts";
@@ -127,20 +127,20 @@ export type HostedEntry<P> = {
 };
 
 /** What a host hands a workspace's view: the workspace and its route (its value of the view's own shape). */
-export type HostedWorkspaceProps = { readonly workspace: WorkspaceId; readonly route: ViewRoute<unknown> };
+export type HostedWorkspaceProps = { readonly workspace: WorkspaceId; readonly route: ErasedRoute };
 
 /** What a host hands a person's view: where the person is seen from, the person and its route. */
 export type HostedPersonProps = {
 	readonly workspace: WorkspaceId;
 	readonly person: PersonId;
-	readonly route: ViewRoute<unknown>;
+	readonly route: ErasedRoute;
 };
 
 /** What a host hands a group's view: where the group is seen from, the group and its route. */
 export type HostedGroupProps = {
 	readonly workspace: WorkspaceId;
 	readonly group: GroupId;
-	readonly route: ViewRoute<unknown>;
+	readonly route: ErasedRoute;
 };
 
 /**

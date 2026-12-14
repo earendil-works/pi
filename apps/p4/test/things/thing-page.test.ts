@@ -49,6 +49,7 @@ import {
 	type ThingViewProps,
 	thingPage,
 	useHostedRoute,
+	useRegistry,
 	useThing,
 	useWorkspace,
 	type WorkspaceViewProps,
@@ -384,6 +385,17 @@ describe("a kind's views: the page's registration is the one list", () => {
 			const maybe = useHostedRoute(flag ? TAB : undefined, [], () => {});
 			// @ts-expect-error `undefined` reaches the shape's formatter where there is one
 			maybe.go(undefined);
+			// A route of one of two shapes, or of a registration's erased shape, sends nothing (Astra, milestone 4).
+			const COUNT: RouteShape<number> = {
+				parse: (segments) => (segments[0] === undefined ? undefined : { value: Number(segments[0]), inner: [] }),
+				format: (value) => [String(value)],
+			};
+			const ofTwo = useHostedRoute(flag ? TAB : COUNT, [], () => {});
+			// @ts-expect-error neither shape formats `undefined`
+			ofTwo.go(undefined);
+			const registered = useHostedRoute(useRegistry(Apps)?.first?.route, [], () => {});
+			// @ts-expect-error the registered app's formatter may take no `undefined`
+			registered.replace(undefined);
 			const TabbedPerson = (_: PersonViewProps<string>) => null;
 			personView(self, { id: ids.view("test.person"), title: title("person"), component: TabbedPerson, route: TAB });
 			// @ts-expect-error a view component taking a piece's value, and no route

@@ -35,6 +35,7 @@ import {
 import { type ComponentType, createElement, useCallback } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
 import { useNamedHeld } from "../api/v1/web/held.ts";
+import type { ErasedRoute } from "../api/v1/web/route.ts";
 import { collect } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
 import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
@@ -246,7 +247,7 @@ export type ThingTarget = { readonly workspace: WorkspaceId; readonly thing: Thi
 export type SettingsPartTarget = ThingTarget & { readonly readOnly: boolean };
 
 /** What a host hands a thing's view: where the thing shows, and the view's route (its value of its own shape). */
-export type HostedThingProps = ThingTarget & { readonly route: ViewRoute<unknown> };
+export type HostedThingProps = ThingTarget & { readonly route: ErasedRoute };
 
 /**
  * A kind's page entry as `pi.things.pages` holds it: the kind's data with its version chain (what a
