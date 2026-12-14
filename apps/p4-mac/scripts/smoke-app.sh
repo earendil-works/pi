@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Checks that a packaged Pi.app runs its own Pi (ERNDL-1375): every p4 process runs in a bare environment (`env -i`: no
 # Node, npm or tools of the builder on the PATH, a throwaway home); the checks of steps 0 and 1 run in the builder's.
 # CI's verify job runs it on the signed (and stapled) app with the team it expects (ERNDL-1089), from DEVELOPMENT_TEAM

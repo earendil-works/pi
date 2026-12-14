@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Builds the payload the app carries (ERNDL-1375): the Node it runs on and this commit's p4 release, in build/runtime/:
 #
 #   build.json                    which build this is: the commit, its time (UTC) and Node's version, so a runtime

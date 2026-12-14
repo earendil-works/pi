@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Publishes the command-line install's pieces (apps/p4/docs/install.md; earendil-pkg's README, "Pi Roam manifests") to
 # dl.earendil.com, as CI's publish-roam job runs it, from a folder `npm run pieces:p4:local` wrote (`manifest.json`,
 # `files/<file>`): first it checks that the manifest is this commit's and every piece it names is in the folder with

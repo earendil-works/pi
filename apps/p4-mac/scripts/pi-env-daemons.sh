@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # A pi-env package's daemons as scripts/pi-env-daemons.txt pins them (ERNDL-1376): `<sha256> <mode> <path>` for each
 # file in its bin/ and `folder <mode> <path>/` for each folder, bin/ included, in byte order of the path. payload.sh
 # compares the checkout's packages/env with the list before it builds, sign-app.sh the payload's pi-env before the

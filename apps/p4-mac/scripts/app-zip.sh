@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # The zip Pi.app travels in between CI's jobs (ERNDL-1089) and to the notary service: `ditto -c -k --keepParent`, as
 # Apple's "Customizing the notarization workflow" makes it, which keeps file modes (GitHub's own artifact zips do not),
 # and with `--norsrc`: no extended attributes, so nothing but files and their modes travels (a signature is never one:

@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # The payload's code (ERNDL-1375): prints `<path>\t<identifier suffix>` for each file of scripts/payload-code.txt, and
 # fails unless the payload's Mach-O files are exactly those: each listed one there, a Mach-O file of its one
 # architecture, and no other Mach-O file. A payload path with a newline or a backslash is refused too: the manifest's

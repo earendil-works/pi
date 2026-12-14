@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Downloads a contents report (scripts/contents.sh) of the last signed build before this run, of any channel
 # (ERNDL-1089): the artifact <name> of the newest run of p4-mac-release.yml on main that succeeded, was started by the
 # schedule or a dispatch, started before this run (so never this run, and a re-run of an old run gets an older baseline,

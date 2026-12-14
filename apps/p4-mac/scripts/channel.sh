@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # How a commit stands to an update channel's current build on dl.earendil.com (ERNDL-1384), for CI's pick job, which
 # decides whether a run publishes, and its publish job, which asks again once it holds the channel's lock (another run
 # may have published meanwhile); publish-roam asks the same of pi-roam's channel (apps/p4/docs/install.md), whose

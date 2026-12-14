@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Sparkle's code in a signed Pi.app, checked as smoke-app.sh checks the payload's (ERNDL-1383), architecture by
 # architecture: Sparkle's executables are universal, exactly arm64 and x86_64, and codesign shows the native slice only
 # unless asked for another. Every Mach-O file of the framework, found by content (scripts/mach-o-files.sh);

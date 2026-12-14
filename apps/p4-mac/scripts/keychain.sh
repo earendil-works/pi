@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # The signing keychain of CI's jobs that sign (ERNDL-1089): a throwaway keychain holding the Developer ID Application
 # certificate with its private key, imported non-extractable (`-x`) and usable by codesign alone without a prompt,
 # placed first in the user's search list, where sign-app.sh and dmg.sh find the identity (scripts/release-env.sh).

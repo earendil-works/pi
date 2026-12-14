@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Signs Pi.app with its payload from the innermost code outwards (ERNDL-1375), then writes the payload's manifest and
 # signs the app, which seals it. The artifact is checked first, against this checkout alone (CI's release job trusts its
 # checkout, never the build job's artifact, ERNDL-1089), before anything in it changes: nothing but files and folders

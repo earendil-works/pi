@@ -65,12 +65,13 @@ package artifact; the scripts' tests in Swift are `PiKit/Tests/Scripts/`, which 
 
 The checks of the sources, which CI's test job runs too:
 
-- **Scripts:** ShellCheck (`.shellcheckrc`; each script in its shebang's dialect, a sourced file in the one its first
-  line names) and shfmt (`.editorconfig`'s `[*.sh]`: tabs, indented cases), run from this folder. Locally `brew
-  install shellcheck shfmt`; CI pins ShellCheck 0.12.0 and shfmt 3.15.0, and another version may find otherwise. A
-  ShellCheck finding is fixed, or, when it is a false positive, disabled on its line with the reason. One exception is
-  file-wide: SC2154 in `scripts/test/*.sh`, whose `$scratch`, `$feed`, `$key` and `$dl` are `test/lib.sh`'s, which
-  `test-scripts.sh` sources first; ShellCheck checks each file alone.
+- **Scripts:** each executable bash script starts `#!/bin/bash`: macOS's bash 3.2, which CI's macOS jobs run them under.
+  ShellCheck (`.shellcheckrc`; each script in its shebang's dialect, a sourced file in the one its first line names) and
+  shfmt (`.editorconfig`'s `[*.sh]`: tabs, indented cases), run from this folder. Locally `brew install shellcheck
+  shfmt`; CI pins ShellCheck 0.12.0 and shfmt 3.15.0, and another version may find otherwise. A ShellCheck finding is
+  fixed, or, when it is a false positive, disabled on its line with the reason. One exception is file-wide: SC2154 in
+  `scripts/test/*.sh`, whose `$scratch`, `$feed`, `$key` and `$dl` are `test/lib.sh`'s, which `test-scripts.sh` sources
+  first; ShellCheck checks each file alone.
 - **Swift:** swift-format (Xcode's, `.swift-format`: its defaults, tabs, 120 columns, the documentation rules on), over
   `PiKit`, `App`, `UITests`, `AppTests` and `scripts` (its Swift programs, until they move into `p4mac`).
   `test-pikit.sh` lints with `--strict` before the tests and fails on any finding, as on a lint that cannot run.
