@@ -49,7 +49,8 @@ export class Wakeups {
 
 	/**
 	 * Arms the timer for the current deadline. At it, Durable resumes (making the sleep runnable) and reports its next
-	 * deadline through `onWake`; a timer that fired before the deadline (a delay longer than setTimeout takes) arms again.
+	 * deadline through `onWake`; a timer that fired before the deadline (a delay longer than setTimeout takes) arms
+	 * again.
 	 */
 	#arm(): void {
 		clearTimeout(this.#timer);

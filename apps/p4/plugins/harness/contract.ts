@@ -108,8 +108,8 @@ export const INPUT_ENTRY = harnessPlugin.id("input");
  * conversation (its conversation, its name when it reported, and how the run it reports ended: answered, failed, or
  * stopped by a person); an agent of this session writing to another (its conversation and its name: the main agent's
  * message to a subagent, `main` set as it was the main conversation when it wrote; a subagent's to the main agent or a
- * sibling). Written by trusted code from who called, never
- * from what a page says. Stored in entries (never migrated): a kind or an outcome may only be added.
+ * sibling). Written by trusted code from who called, never from what a page says. Stored in entries (never migrated):
+ * a kind or an outcome may only be added.
  */
 export const InputAuthor = union([
 	obj({ kind: lit("person"), person: PersonId, name: str() }),

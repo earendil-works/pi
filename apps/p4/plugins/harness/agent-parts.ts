@@ -83,14 +83,15 @@ export type AgentPartsOptions = {
 	readonly readyMs: number;
 };
 
-/**
- * What one slot gives now, and what it was given from: its held things, its part and the objects (its identity), and
- * the kind's tools' declaration its extension was last built with.
- */
+/** What one slot gives now, and what it was given from. */
 type Given = {
+	/** Its held things. */
 	readonly things: readonly HeldThing[];
+	/** Its part; with `objects`, the give's identity. */
 	readonly part: KindPart | undefined;
+	/** The session's objects it was given with; with `part`, the give's identity. */
 	readonly objects: SessionObjects;
+	/** The kind's tools' declaration its extension was last built with. */
 	entry: KindToolsEntry | undefined;
 	/** The part's tools, their names checked once for the give (those failing left out). */
 	partTools: readonly HarnessTool[];
@@ -144,14 +145,15 @@ type Effect = {
 /** What the parts were last given: the holding and the tables. */
 type Inputs = { readonly holding: Holding; readonly tables: Tables };
 
-/**
- * What one slot is to be given: its part (if any), the held things it is called with, its kind's tools (a kind's slot),
- * and the declared name its namespace and its part's code-mode tools are named after (the kind's or the interface's).
- */
+/** What one slot is to be given. */
 type Wanted = {
+	/** Its part, if any. */
 	readonly part: KindPart | undefined;
+	/** The held things its part is called with. */
 	readonly things: readonly HeldThing[];
+	/** Its kind's tools (a kind's slot). */
 	readonly entry: KindToolsEntry | undefined;
+	/** The declared name (the kind's or interface's) its namespace and its part's code-mode tools are named after. */
 	readonly name: string;
 	/** A kind's slot, or an interface's, with its owner plugin's slot (whose part's description names the namespace). */
 	readonly slot: { readonly kind: "kind" } | { readonly kind: "interface"; readonly owner: string | undefined };

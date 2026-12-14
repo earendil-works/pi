@@ -16,8 +16,8 @@ import type { HarnessPart, HeldThing, InterfaceHeld, SessionObjects } from "./ha
 import { harnessPlugin } from "./plugin.ts";
 
 /**
- * A kind as `pi.harness.parts` holds it: its name, its data with its version chain (what a
- * holder through an interface selects a binding from), and its part over the held things, if it gives one.
+ * A kind as `pi.harness.parts` holds it: its name, its data with its version chain (what a holder through an interface
+ * selects a binding from), and its part over the held things, if it gives one.
  */
 export type ThingHarness = {
 	readonly kind: KindName;
@@ -38,8 +38,7 @@ export const ThingHarnessParts = harnessPlugin.registry<
 >("parts", { version: 1 });
 
 /**
- * An interface-wide part as `pi.harness.interface-parts` holds it: the interface version it was
- * built against.
+ * An interface-wide part as `pi.harness.interface-parts` holds it: the interface version it was built against.
  */
 export type InterfaceHarness = {
 	readonly interface: InterfaceIdentity;

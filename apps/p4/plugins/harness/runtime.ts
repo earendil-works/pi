@@ -125,7 +125,9 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	/** Where each conversation works now: a running one where its run started, else where the settings want it. */
 	const locations = self.derive([settings, pins], ([now, pinned]) => locationsOf(now, pinned));
 	const wakeups = new Wakeups(active, deadline, () => opened.value.durable.resume());
-	/** Whether the session's work ended (archived or removed): its Durable closes and the worker stops, sends refused. */
+	/**
+	 * Whether the session's work ended (archived or removed): its Durable closes and the worker stops, sends refused.
+	 */
 	const ended = self.derive([settings], ([now]) => now?.ended === true);
 	/**
 	 * Whether the worker is ending (`WorkerRuntime.end`, the first end's latch): for good, a restore (settings no longer
@@ -154,10 +156,11 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		async (opening) => {
 			// An ending worker opens no Durable: its session's next worker reopens it.
 			if (closing()) throw ENDING;
-			// The end's obligation covers the whole time this object owns Durable: registered before the open starts, taken
-			// back only once the close settled. An end in between joins the open under way and closes what it opened (or
-			// nothing, when it opened nothing); this object's end and the worker's end await the same one close, which runs
-			// under no caller's context: a caller's context bounds only its own wait (the worker's end never stops waiting).
+			// The end's obligation covers the whole time this object owns Durable: registered before the open starts,
+			// taken back only once the close settled. An end in between joins the open under way and closes what it opened
+			// (or nothing, when it opened nothing); this object's end and the worker's end await the same one close, which
+			// runs under no caller's context: a caller's context bounds only its own wait (the worker's end never stops
+			// waiting).
 			const acquired = Promise.withResolvers<Opened | undefined>();
 			let shutting: Promise<void> | undefined;
 			const once = (context: Context): Promise<void> => {
@@ -186,7 +189,8 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 					opening,
 				);
 			} catch (error) {
-				// What it opened was closed (whole, by `open`'s own cleanup): nothing is left to close, the obligation is done.
+				// What it opened was closed (whole, by `open`'s own cleanup): nothing is left to close, the obligation is
+				// done.
 				acquired.resolve(undefined);
 				unregister();
 				throw error;
@@ -230,9 +234,9 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	};
 	/**
 	 * Waits, all of it within `READY_MS`, until the holding's first value is known (when a plugin gives one) and
-	 * applied, and then, both at once, the parts are ready with their effects run and the follower
-	 * has written what the settings and the models allow (the settings and the holding come apart, and a worker's
-	 * first input must run on the row's model; settings known as none don't delay). A give started while the settings
+	 * applied, and then, both at once, the parts are ready with their effects run and the follower has written what the
+	 * settings and the models allow (the settings and the holding come apart, and a worker's first input must run on the
+	 * row's model; settings known as none don't delay). A give started while the settings
 	 * were waited for (a model provider added) is waited for too, then the settings again, as its models may offer a
 	 * choice still to write; settings that changed meanwhile ask the parts' readiness again (a new choice may wait for
 	 * its model's definition). Past the bound, or on a failure, it goes on, reported; the session's work ending ends
@@ -395,7 +399,9 @@ type Sources = {
 	readonly plugins: RegistryValue<Plugins>;
 	/** Told each new `Models` the parts compose. */
 	readonly composed: () => void;
-	/** Told each change of the installed tools while a subagent has an allowlist (its Durable filter is made of them). */
+	/**
+	 * Told each change of the installed tools while a subagent has an allowlist (its Durable filter is made of them).
+	 */
 	readonly installed: () => void;
 	/** Durable's `onWake`. */
 	readonly woken: (wake: Wake) => void;
@@ -464,9 +470,9 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			context,
 		);
 		codemode = sessionCodemode(() => workerSandbox(runtime.codemode));
-		// A subagent's tools allowlist is made of the tools installed now: a change of them is followed while there is one,
-		// but not the follower's own reply installs (the follow under way takes them). Counted after the install returns:
-		// a listener runs inside `install`, which may be inside a follow.
+		// A subagent's tools allowlist is made of the tools installed now: a change of them is followed while there is
+		// one, but not the follower's own reply installs (the follow under way takes them). Counted after the install
+		// returns: a listener runs inside `install`, which may be inside a follow.
 		const unsubscribe = registry.subscribe(() => {
 			if (settings.allowlists() && !settings.installing()) queueMicrotask(sources.installed);
 		});
@@ -492,7 +498,8 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			context,
 		);
 		const applied = new AppliedHolding(sources.paired, context, LOADING_MS);
-		// The root conversation exists from the first open on: the transcript and the reporter follow it while it is main.
+		// The root conversation exists from the first open on: the transcript and the reporter follow it while it is
+		// main.
 		await durable.root(context);
 		return { durable, parts, applied, settings, cancel };
 	} catch (error) {

@@ -132,15 +132,14 @@ export class ConversationSettings {
 	};
 
 	/**
-	 * Makes Durable's agents match the current settings and models (the harness calls it on each change of either, one
-	 * call at a time), in one commit: each entry's own model if the models have it and its compaction (an object set,
-	 * an explicit `null` cleared, an absent one left: a fork's or a subagent's may be inherited; a model none or absent
+	 * Makes Durable's agents match the current settings and models, in one commit (the harness calls it on each change
+	 * of either, one call at a time): each entry's own model if the models have it and its compaction (an object set, an
+	 * explicit `null` cleared, an absent one left: a fork's or a subagent's may be inherited; a model none or absent
 	 * leaves the agent's); the session's model into the main conversation (the settings') when it has neither its own
-	 * nor any; each waiting model a new
-	 * conversation was made with, once offered, into one that still has none (`#reconcile`). The commit ends by checking
-	 * that the settings and models are still the ones the call started from; else Durable discards what it staged and
-	 * the call ends unfinished (the change makes the next call). The entries are skipped when they and the models are
-	 * those of the last finished call, which made Durable match them.
+	 * nor any; each waiting model a new conversation was made with, once offered, into one that still has none. The
+	 * commit ends by checking that the settings and models are still the ones the call started from; else Durable
+	 * discards what it staged and the call ends unfinished (the change makes the next call). The entries are skipped
+	 * when they and the models are those of the last finished call, which made Durable match them.
 	 */
 	async follow(context: Context): Promise<void> {
 		const settings = this.#sources.settings();
@@ -176,10 +175,9 @@ export class ConversationSettings {
 	}
 
 	/**
-	 * A follow's commit in `tx`: reads what each conversation wants of `from` (its `entries`, the root, the `waiting`
-	 * models new conversations were made with, the main conversation) and what its agent holds, stages the changes,
-	 * then throws `SUPERSEDED`
-	 * if `from` is no longer the latest.
+	 * A follow's commit in `tx`: stages what each conversation wants of `from` (its `entries`, the root, the `waiting`
+	 * models new conversations were made with, the main conversation) against what its agent holds; once all is staged,
+	 * throws `SUPERSEDED` if `from` is no longer the latest.
 	 */
 	async #reconcile(
 		tx: Tx,
@@ -317,8 +315,8 @@ export class ConversationSettings {
 		const settings = this.#sources.settings();
 		const own = settings?.conversations.get(conversationKey(conversation));
 		if (own?.location !== undefined) return own.location ?? undefined;
-		// The owner read from the conversation's record each time (nothing kept per conversation); Durable's root never has
-		// one (whether or not it is main).
+		// The owner read from the conversation's record each time (nothing kept per conversation); Durable's root never
+		// has one (whether or not it is main).
 		const owner =
 			conversation === ROOT_CONVERSATION_ID
 				? undefined
@@ -329,11 +327,11 @@ export class ConversationSettings {
 	};
 
 	/**
-	 * What conversation `key`'s own choices `own` want of its agent with `from`'s models and installed tools: its model
-	 * if they have it (with its thinking level; cleared, its owner's agent's model, `inherited`), its compaction if given (`null`: cleared, back to the run settings), its
-	 * tools allowlist as Durable's filter if given (`allowedTools`; `null`: cleared), and its extension selection when it
-	 * has an allowlist or a reply: its reply extension added, code mode's left out for an empty allowlist; `undefined`:
-	 * nothing.
+	 * What conversation `key`'s own choices `own` want of its agent with `from`'s models and installed tools: its
+	 * model if they have it (with its thinking level; cleared, its owner's agent's model, `inherited`), its compaction
+	 * if given (`null`: cleared, back to the run settings), its tools allowlist as Durable's filter if given
+	 * (`allowedTools`; `null`: cleared), and its extension selection when it has an allowlist or a reply: its reply
+	 * extension added, code mode's left out for an empty allowlist; `undefined`: nothing.
 	 */
 	#wanted(key: ConversationKey, own: Own, from: Pair, inherited: AgentChange | undefined): AgentChange | undefined {
 		const model = own.model ?? undefined;
@@ -388,7 +386,9 @@ export class ConversationSettings {
 		}
 	}
 
-	/** Whether the registry changes now because the follower installs reply extensions (the follow under way takes them). */
+	/**
+	 * Whether the registry changes now because the follower installs reply extensions (the follow under way takes them).
+	 */
 	installing(): boolean {
 		return this.#installing;
 	}
@@ -435,7 +435,10 @@ function changeOf(choice: ModelChoice): AgentChange {
 	return { model: { provider: choice.provider, modelId: choice.model }, thinkingLevel: choice.thinking };
 }
 
-/** Whether a conversation with choices `own` answers through a reply tool: a one-shot subagent with a schema, not archived. */
+/**
+ * Whether a conversation with choices `own` answers through a reply tool: a one-shot subagent with a schema, not
+ * archived.
+ */
 function replies(own: Own | undefined): boolean {
 	return own?.reply !== undefined && own.archived !== true;
 }
