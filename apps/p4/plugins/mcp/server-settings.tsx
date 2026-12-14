@@ -216,9 +216,9 @@ function Editing({
 
 /**
  * The sign-in row of an HTTP server (Sign in, or Sign in again) and, while open, its sheet: Auth's form, signing the
- * server in through the thing. The sheet is this component's own, so a server that stops asking (another editor gave it
- * a program to run) takes its sheet and its history entry with it; a sign-in answering after its sheet was closed closes
- * no other.
+ * server in through the thing. The sheet is this component's own, so a server that stops asking (another editor gave
+ * it a program to run) takes its sheet and its history entry with it; a sign-in answering after its sheet was closed
+ * closes no other.
  */
 function SignIn({
 	thing,

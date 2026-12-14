@@ -223,8 +223,8 @@ function shownActive(group: PaneGroup, panes: ReadonlyMap<PaneId, Pane>): PaneId
 }
 
 /**
- * Each of the `active` panes' own element (a box-less `display: contents` one, so the body lays its view out as before),
- * made once per pane while it stays active anywhere in the tree, dropped once it isn't.
+ * Each of the `active` panes' own element (a box-less `display: contents` one, so the body lays its view out as it
+ * would without it), made once per pane while it stays active anywhere in the tree, dropped once it isn't.
  */
 function usePaneBodies(active: readonly PaneId[]): (pane: PaneId) => HTMLElement {
 	const [bodies] = useState(() => new Map<PaneId, HTMLElement>());
@@ -449,19 +449,20 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 		body.current!.prepend(element);
 		return () => element.remove();
 	}, [activePane, bodyOf]);
-	// A press in the active pane (its header or body, a layout nested in it included) focuses it in place (`by: "press"`:
-	// the host moves no history step). A native listener in the capture phase: the pane's view is portalled from the
-	// layout's root, so its React events never pass this group, and a view stopping a press must not keep its pane from
-	// the focus. Presses on this group's band are its tabs' own (`show`), and so are a nested layout's band and dividers:
-	// a nested tab's click focuses through its host's step, a nested drag or resize moves nothing. A press in nested
-	// panes focuses from the inside out (`pressed`), so the host of an outer pane focuses it once, with what the inner
-	// pane's host made of its piece. A press on a control (`CONTROLS`) focuses nothing: it is that control's act alone,
-	// an open's step the only one, whenever the open lands (target §21).
+	// A press in the active pane (its header or body, a layout nested in it included) focuses it in place
+	// (`by: "press"`: the host moves no history step). A native listener in the capture phase: the pane's view is
+	// portalled from the layout's root, so its React events never pass this group, and a view stopping a press must not
+	// keep its pane from the focus. Presses on this group's band are its tabs' own (`show`), and so are a nested
+	// layout's band and dividers: a nested tab's click focuses through its host's step, a nested drag or resize moves
+	// nothing. A press in nested panes focuses from the inside out (`pressed`), so the host of an outer pane focuses it
+	// once, with what the inner pane's host made of its piece. A press on a control (`CONTROLS`) focuses nothing: it is
+	// that control's act alone, an open's step the only one, whenever the open lands (target §21).
 	const section = useRef<HTMLElement>(null);
 	const header = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		const press = (event: PointerEvent) => {
-			// Only the primary button presses: a middle press (a link to a new tab) or a right one (a menu) moves no focus.
+			// Only the primary button presses: a middle press (a link to a new tab) or a right one (a menu) moves no
+			// focus.
 			if (event.button !== 0) return;
 			// The target is the DOM's (a trust boundary for its type): an element in this group's header or body, else no
 			// pane's.

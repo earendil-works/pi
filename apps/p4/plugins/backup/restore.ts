@@ -32,9 +32,9 @@ import { bookmarksOf } from "./uploader.ts";
  * The Pis' backups at `remote`, newest first, each by what the target's listing says: the name its server store's
  * description gives (the machine it ran on: `server-backup.ts`, `null` without one), when it last backed up (its
  * newest slot ending a store's history: its server store's or a session's), and its sessions: those whose history its
- * slot ends (`lastWriter`), the ones a restore takes (it reads each one's slots again as it pulls). A backup whose slots have no time (written before the target kept
- * one) has none, and comes last. What a restore offers to choose from (the onboarding's "which backup?", or
- * `--device`).
+ * slot ends (`lastWriter`), the ones a restore takes (it reads each one's slots again as it pulls). A backup whose
+ * slots have no time has none, and comes last. What a restore offers to choose from (the onboarding's "which
+ * backup?", or `--device`).
  */
 export async function backupsAt(remote: SessionSyncStore, context: Context): Promise<PiBackup[]> {
 	const stores = await storesAt(remote, context);
@@ -279,7 +279,7 @@ async function pull(
 function targetIdIn(serverStore: string): BackupTargetId | undefined {
 	const database = new DatabaseSync(serverStore, { readOnly: true });
 	try {
-		// The table's one row, whichever version wrote it (its key column is `id` at version 1, `slot` since).
+		// The table's one row, whichever version wrote it (its key column is `id` at version 1, `slot` later).
 		const row = database
 			.prepare(`SELECT target FROM "${backupPlugin.id("store")}:${backupPlugin.id("target")}" LIMIT 1`)
 			.get();

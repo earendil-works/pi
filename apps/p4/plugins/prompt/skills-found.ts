@@ -55,10 +55,10 @@ export async function foundSkills(at: Where, context: Context): Promise<FoundSki
 }
 
 /**
- * What to watch for the skills at `at` (`found`: the last look's there, for what it reached): every skills folder, whole,
- * missing ones too (creating one is a change); each folder's `.git` from the working folder up (one created or removed
- * moves the git root, so other folders count); and the targets of the links the look followed, which a folder's watch
- * doesn't see.
+ * What to watch for the skills at `at` (`found`: the last look's there, for what it reached): every skills folder,
+ * whole, missing ones too (creating one is a change); each folder's `.git` from the working folder up (one created or
+ * removed moves the git root, so other folders count); and the targets of the links the look followed, which a
+ * folder's watch doesn't see.
  */
 export async function skillsWatchTargets(
 	at: Where,

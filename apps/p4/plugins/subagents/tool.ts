@@ -129,7 +129,7 @@ const Args = obj({
 /** The tool's arguments (see `Args`). */
 type Args = Static<typeof Args>;
 
-/** The description the model reads (two evaluation rounds' text: when to spawn, end the turn, never poll, scripts). */
+/** The description the model reads (when to spawn, end the turn, never poll, scripts). */
 const DESCRIPTION = [
 	"Subagents: other agents of this session, each in a conversation of its own beside you. Spawn them only when the " +
 		"person asks or the work clearly splits. A subagent starts working at once, in your folder on your machine unless " +
@@ -378,9 +378,9 @@ async function spawn(call: Call) {
 	await until(sources.settings, (now) => now?.known === true && now.conversations.get(key)?.name === name, context);
 	await open(call).ready(context);
 	const given = granted(allowed ?? null, offers, false);
-	// Never on another model than the one asked for: still missing here once ready (refused since, the readiness bound
-	// passed, a kind without request code on this worker), nothing is submitted; its carrier applies the same rule and
-	// reports that the task was not sent (`tasks.ts`, `notSent`; `api.models` is read at each access).
+	// Never on another model than the one asked for: still missing here once ready (refused meanwhile, the readiness
+	// bound passed, a kind without request code on this worker), nothing is submitted; its carrier applies the same rule
+	// and reports that the task was not sent (`tasks.ts`, `notSent`; `api.models` is read at each access).
 	if (model !== undefined && model !== null && api.models.getModel(model.provider, model.model) === undefined) {
 		const note = `It never ran: the model ${model.model} of provider ${model.provider} isn't available here; the task was not sent.`;
 		return { value: { name, conversation: key, tools: given, note }, conversation: key };
@@ -440,7 +440,7 @@ function mainAuthor(api: ToolExecutionApi, settings: KnownSettings): InputAuthor
 
 /**
  * Where a fork of conversation `caller` starts (decided: before the main agent's current turn): the newest visible entry
- * before its run's first entry (`pi.live.run.first`); none (its first turn, or a run from before `first` was recorded):
+ * before its run's first entry (`pi.live.run.first`); none (its first turn, or a run with no `first` recorded):
  * no fork, a fresh conversation.
  */
 async function forkPoint(tx: Tx, caller: ConversationId): Promise<EntryId | undefined> {

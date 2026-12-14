@@ -48,8 +48,8 @@ export function NotesScreen({ held }: ThingViewProps<typeof NotesKind, typeof NO
 			) : (
 				<ul className={styles.rows}>
 					{list.rows.map((note) => {
-						// Named only to a reader present in the session: an inert crumb names the place, never its agent as an
-						// author (target §8, "Hidden names").
+						// Named only to a reader present in the session: an inert crumb names the place, never its agent as
+						// an author (target §8, "Hidden names").
 						const session = note.author.kind === "agent" ? agents.get(note.author.session) : undefined;
 						return (
 							<NoteRow

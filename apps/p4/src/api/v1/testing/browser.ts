@@ -305,8 +305,8 @@ export class Browser {
 	}
 
 	/**
-	 * Clicks the first element `selector` matches at its centre, as a mouse would, once it is visible and on top (scrolled
-	 * into view first, as a person would scroll to it).
+	 * Clicks the first element `selector` matches at its centre, as a mouse would, once it is visible and on top
+	 * (scrolled into view first, as a person would scroll to it).
 	 */
 	async click(selector: string): Promise<void> {
 		const at = JSON.stringify(selector);

@@ -147,7 +147,7 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 	}, [main, positions, kept]);
 	// A layout effect: the entry's page is drawn, not yet painted. Not while it loads: the main area's position set then
 	// would be clamped to the loading page's height. A known limit: a page going back to loading on the same entry is
-	// clamped so and not put back when its view draws again (the arrival is drawn already); no action was found that
+	// clamped so and not put back when its view draws again (the arrival is drawn already); no known action
 	// does it.
 	useLayoutEffect(() => {
 		const element = main.current!;

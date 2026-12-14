@@ -208,9 +208,9 @@ export class PageHistory {
 		switch (move.kind) {
 			case "push":
 			case "replace": {
-				// A replace that repeats the entry below it is made, then the page goes back to that entry: no two entries in
-				// a row show one screen, so one Back always moves (a view closed, a page gone up to where it was). Made first,
-				// so the page is at the new address at once, as with any replace, while the traversal is on its way.
+				// A replace that repeats the entry below it is made, then the page goes back to that entry: no two entries
+				// in a row show one screen, so one Back always moves (a view closed, a page gone up to where it was). Made
+				// first, so the page is at the new address at once, as with any replace, while the traversal is on its way.
 				const below = move.kind === "replace" ? this.#below(move.url) : undefined;
 				const state = move.state(history.state);
 				if (state === undefined) return;

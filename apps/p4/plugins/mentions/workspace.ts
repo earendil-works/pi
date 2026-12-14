@@ -129,7 +129,9 @@ async function defaultsText(workspace: WorkspaceId, at: DefaultsAt, ctx: Ctx<P4P
 	];
 }
 
-/** The name of `machine` among the machines the agents are let in on at `workspace`; `undefined` when not among them. */
+/**
+ * The name of `machine` among the machines the agents are let in on at `workspace`; `undefined` when not among them.
+ */
 async function machineName(
 	workspace: WorkspaceId,
 	machine: string,

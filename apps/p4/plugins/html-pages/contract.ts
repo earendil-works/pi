@@ -26,7 +26,7 @@ import { htmlPagesPlugin } from "./plugin.ts";
 export { messages } from "./messages.ts";
 
 /**
- * The largest page, in UTF-8 bytes (2 MiB, as p2's artifacts): far above what a model writes in one go, room for data
+ * The largest page, in UTF-8 bytes (2 MiB): far above what a model writes in one go, room for data
  * written into the page, and a stop for a runaway or a pasted file before it fills the store and the agent's context.
  * The store checks it on every version written (`write`, `edit`, a make's first version).
  */

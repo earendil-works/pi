@@ -107,10 +107,8 @@ export type ChoiceRow = Static<typeof ChoiceRow>;
 
 /** The agent thing's store: its rows as named queries (each a key or index search), and every write. */
 export const AgentStore = sessionsPlugin.local("store", {
-	// 3: `insert` takes the resolved location and its maker; `moveLocation` its mover; `recent`. 4: the row's
-	// `standIn`, `insert`'s, and `named`. 5: the row's `main`; `setTools`, `archive`; the archived conversations; the
-	// choices' `tools`, `name`, `forkedAt` and `reply`; `setMain`, `addAgent`. 6: a folder or path in either system's
-	// spelling (`FolderPath`: a Windows one too); a move of the main conversation moves the default too.
+	// A folder or path is in either system's spelling (`FolderPath`: a Windows one too); a move of the main
+	// conversation moves the default too.
 	version: 6,
 	params: {},
 	members: {

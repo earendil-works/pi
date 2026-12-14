@@ -95,7 +95,7 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 		deleted: async (agentThing, ctx) => {
 			await (await ctx.get(AgentStore, {})).remove({ agentThing }, ctx);
 		},
-		// Versions 1 to 3 have version 4's members but those it added (unread by them); before, only the input changed.
+		// Versions 1 to 3 have version 4's members but those it adds (unread by them); among them only the input differs.
 		accepts: { 1: {}, 2: {}, 3: {} },
 	});
 }

@@ -9,9 +9,9 @@ import { type Hold, locatedThing, useHeld, useLocate } from "@earendil-works/p4/
 import { useMemo } from "react";
 
 /**
- * Where `thing` is seen from for the reader: loading, unavailable (gone, archived, not let in: one answer), failed (its
- * `ThingPlace`, the home's `Locate` or the session's failed: its words; a failure is never the session's fallback), or a
- * workspace.
+ * Where `thing` is seen from for the reader: loading, unavailable (gone, archived, not let in: one answer), failed
+ * (its `ThingPlace`, the home's `Locate` or the session's failed: its words; a failure is never the session's
+ * fallback), or a workspace.
  */
 export type Placed =
 	| { readonly kind: "loading" }

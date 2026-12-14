@@ -193,7 +193,10 @@ function testDirs(own: string): PiDirs {
 	return { config: data, data, state: join(own, "state"), cache: join(own, "cache") };
 }
 
-/** The base's facets of the server on the test's host (its own and the things layer's), with a runtime whose server does not listen. */
+/**
+ * The base's facets of the server on the test's host (its own and the things layer's), with a runtime whose server
+ * does not listen.
+ */
 function serverStubs(host: Host<P4Principal>, store: ChordStore, dirs: PiDirs, home: FolderPath, context: Context) {
 	const sessions = host.route(
 		Session,

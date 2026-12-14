@@ -158,8 +158,8 @@ function useHeldOf<C extends Contract, const R extends Read<C> = readonly []>(
 		},
 		[],
 	);
-	// The leases are this host's, contract's and read set's, as the reconcile takes them: a component moved under another
-	// host, asking another contract or reading other members, shows what that one holds.
+	// The leases are this host's, contract's and read set's, as the reconcile takes them: a component moved under
+	// another host, asking another contract or reading other members, shows what that one holds.
 	const own = leases?.store === store && leases.Type === Type && leases.readKey === readKey ? leases.taken : undefined;
 	// Before this component's own take (its first render, or new params): what the page holds already, so a screen
 	// reopened within the linger renders at once.
@@ -171,8 +171,8 @@ function useHeldOf<C extends Contract, const R extends Read<C> = readonly []>(
 	});
 	const same = useSameSources(sources);
 	const errorText = useErrorText();
-	// A carrier's take follows `read` for the readers to come, but its answers watch no member: a member's change renders
-	// it not (its holder decides the page, the view below reads the members itself).
+	// A carrier's take follows `read` for the readers to come, but its answers watch no member: a member's change
+	// renders it not (its holder decides the page, the view below reads the members itself).
 	const watched = who.kind === "carrier" ? NO_MEMBERS : read;
 	const watchedKey = who.kind === "carrier" ? "" : readKey;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `watchedKey` is `watched` by value.
@@ -209,7 +209,9 @@ function useKeys(params: readonly object[]): Keyed {
 	return made;
 }
 
-/** The read set's key, built only when it changes: the last one while `read` is that array or names the same members. */
+/**
+ * The read set's key, built only when it changes: the last one while `read` is that array or names the same members.
+ */
 function useReadKey(read: readonly string[]): string {
 	const kept = useRef<{ readonly read: readonly string[]; readonly key: string } | undefined>(undefined);
 	const last = kept.current;

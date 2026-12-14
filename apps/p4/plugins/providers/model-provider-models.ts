@@ -41,7 +41,6 @@ import { providersPlugin } from "./plugin.ts";
  * `info`), and its models as an ordered member (`rows`) the remote object lists.
  */
 const ProviderModelRows = providersPlugin.local("provider-model-rows", {
-	// 2: the rows follow the thing's own `models` list (they were its `info`'s models).
 	version: 2,
 	params: { provider: ProviderId },
 	members: { providerName: str(), rows: ModelRows },

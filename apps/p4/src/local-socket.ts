@@ -527,7 +527,7 @@ async function heldAt(path: string): Promise<boolean> {
 			socket.destroy();
 			resolve(true);
 		});
-		// On macOS and the BSDs a holder whose accept queue is full refuses too (ERNDL-1059); Linux says `EAGAIN`.
+		// On macOS and the BSDs a holder whose accept queue is full refuses too; Linux says `EAGAIN`.
 		socket.once("error", (error: NodeJS.ErrnoException) => {
 			if (error.code === "ECONNREFUSED" || error.code === "ENOENT") resolve(false);
 			else reject(error);

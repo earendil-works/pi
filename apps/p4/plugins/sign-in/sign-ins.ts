@@ -98,7 +98,9 @@ type UrlToken = { readonly signIn: SignInId; readonly path: string; readonly exp
 /** The URL tokens not yet expired by how they last, each by its hash, in the order issued. */
 type UrlTokens = Readonly<Record<UrlTokenLasts, Map<string, UrlToken>>>;
 
-/** Serves `SignIns` on `host`, its authenticator, its link check and its step for removed persons (`PersonsRemoved`). */
+/**
+ * Serves `SignIns` on `host`, its authenticator, its link check and its step for removed persons (`PersonsRemoved`).
+ */
 export function serveSignIns(host: FacetHost<P4Principal>): void {
 	host.serve(SignIns, (_params, self) => {
 		const table = self.table(SignInsTable);
@@ -109,8 +111,8 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			columns: ["signIn", "person", "lastUsedAt"],
 			indexes: { of: byEq("person") },
 		});
-		// The URL tokens not yet expired, by their hash, one map per lifetime: each map in the order issued is in the order
-		// they expire, which `sweep` relies on.
+		// The URL tokens not yet expired, by their hash, one map per lifetime: each map in the order issued is in the
+		// order they expire, which `sweep` relies on.
 		const urlTokens: UrlTokens = { once: new Map(), hour: new Map(), day: new Map() };
 		// The sign-in unused longest (index `by_last_used`), live: the next one due to end.
 		const earliest = self.query(
@@ -341,8 +343,9 @@ export function issuedHere(principal: P4Principal): boolean {
 type SignInRow = { readonly hash: string; readonly principal: P4Principal; readonly lastUsedAt: EpochMs };
 
 /**
- * What a use of `token` (naming sign-in `signIn`, whose row is `row`) at `now` is: no sign-in (none of that id, or another
- * secret), one unused too long (it ends), or its principal, with its last use written when that is a minute old.
+ * What a use of `token` (naming sign-in `signIn`, whose row is `row`) at `now` is: no sign-in (none of that id, or
+ * another secret), one unused too long (it ends), or its principal, with its last use written when that is a minute
+ * old.
  */
 type Use =
 	| { readonly kind: "none" }

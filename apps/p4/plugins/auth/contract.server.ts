@@ -111,7 +111,6 @@ export const CredentialFlows = authPlugin.registry<
 	readonly CredentialFlow[],
 	ReadonlyMap<FlowName, TableItem<CredentialFlow>>
 >("credential-flows", {
-	// 2: `run` gets the attempt's `thing`; 3: a flow's `failures`.
 	version: 3,
 });
 
@@ -133,9 +132,6 @@ export const Adopted = obj({
  * and adopts a sign-in for its thing behind the thing's tick.
  */
 export const CredentialSignIns = authPlugin.local("credential-sign-ins", {
-	// 2: a sign-in for a thing (`start`'s `thing`, an attempt's); 3: a held sign-in's `source`.
-	// 4: an optional admitted browser origin on the server-only start. 5: a choice's `default` (its attempt's prompt).
-	// 6: `start`'s `way`, an attempt's `chose`, its texts said here (`Said`), an ended one's `failure`.
 	version: 6,
 	params: { person: PersonId },
 	members: {

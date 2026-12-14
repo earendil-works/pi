@@ -62,7 +62,9 @@ export const Onboarding = backupPlugin.local("onboarding", {
 		backupsIn: method(TargetChoice, arr(PiBackup)),
 		/** How the restore stands (see the file's head). */
 		restoring: RestoreProgress,
-		/** Restores device `device`'s Pi from the target `target` into this new Pi, then restarts (see the file's head). */
+		/**
+		 * Restores device `device`'s Pi from the target `target` into this new Pi, then restarts (see the file's head).
+		 */
 		restore: method(obj({ target: TargetChoice, device: str() })),
 		/** Cancels the restore still pulling; refused once it is staged; none under way: nothing. */
 		cancelRestore: method(obj({})),
@@ -150,8 +152,8 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 				const restored = server
 					.root(async (root) => restoreOn(await root.get(Things, {}), parts, target, device), BACKGROUND_CONTEXT)
 					.then(() => {
-						// Staged: the server restarts into it, whether or not anyone still waits (the caller first hears it went
-						// through).
+						// Staged: the server restarts into it, whether or not anyone still waits (the caller first hears it
+						// went through).
 						setTimeout(() => restart(), RESTART_AFTER_MS);
 					});
 				// A caller gone meanwhile hears nothing; the restore's outcome is `restoring`'s.

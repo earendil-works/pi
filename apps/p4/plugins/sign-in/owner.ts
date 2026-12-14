@@ -73,7 +73,7 @@ class OwnerLink {
 	#hash: string | undefined;
 	#expiresAt: EpochMs | undefined;
 
-	/** A fresh link at `origin` (the previous one no longer valid), valid 10 minutes. */
+	/** A fresh link at `origin` (the previous one invalid from then on), valid 10 minutes. */
 	renew(origin: string): string {
 		const token = newToken();
 		this.#hash = hashToken(token);

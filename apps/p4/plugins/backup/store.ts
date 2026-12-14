@@ -176,8 +176,8 @@ export const Sessions = evolveTable(SessionsV1, (t) =>
  */
 export const StateCounts = backupPlugin.document("counts", {
 	schema: Counts,
-	// 2: the chosen target's sessions only. Version 1 counted every row whatever its target; those rows are nobody's
-	// now (the sessions table's version 2), so its counts start again from none.
+	// 2: the chosen target's sessions only. Version 1's counts (every row whatever its target) migrate to none: its
+	// rows are no target's at the sessions table's version 2.
 	version: 2,
 	migrate: () => ({ ...NONE_COUNTED }),
 	initial: () => ({ ...NONE_COUNTED }),

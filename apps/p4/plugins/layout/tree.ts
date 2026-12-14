@@ -158,8 +158,8 @@ export function replacePane(tree: PaneNode, pane: PaneId, next: PaneId): PaneNod
 }
 
 /**
- * `tree` with `pane` opened as the pending tab of group `group`, active there: in the place of that group's pending tab,
- * which is then closed (`replaced`: the host drops what it kept for it), else as the group's last tab. A pane open
+ * `tree` with `pane` opened as the pending tab of group `group`, active there: in the place of that group's pending
+ * tab, which is then closed (`replaced`: the host drops what it kept for it), else as the group's last tab. A pane open
  * already only becomes active (pending or not, as it was); an unknown group changes nothing.
  */
 export function openPending(
@@ -344,7 +344,8 @@ export function keepPanes(tree: PaneNode, keep: (pane: PaneId) => boolean): Pane
 /**
  * `value` as a pane tree, or `undefined` when it is not one (a trust boundary: JSON from the browser's storage, which
  * another version of the view or a person may have written): every group with an id, tabs of strings, an active tab
- * among them, a pending one among them or none; every split with a direction and positive shares, one per child. Read trees are tidied.
+ * among them, a pending one among them or none; every split with a direction and positive shares, one per child.
+ * Read trees are tidied.
  */
 export function parsePaneTree(value: unknown): PaneNode | undefined {
 	const node = parsedNode(value);
@@ -369,7 +370,7 @@ function parsedNode(value: unknown): PaneNode | undefined {
 		const panes = tabs as PaneId[];
 		const shown =
 			typeof active === "string" && panes.includes(active as PaneId) ? (active as PaneId) : (panes[0] ?? null);
-		// A tree stored before pending tabs has none.
+		// A stored tree may have no `pending`: its group has no pending tab.
 		const previewed = typeof pending === "string" && panes.includes(pending as PaneId) ? (pending as PaneId) : null;
 		return { kind: "group", paneGroup: paneGroup as PaneGroupId, tabs: panes, active: shown, pending: previewed };
 	}

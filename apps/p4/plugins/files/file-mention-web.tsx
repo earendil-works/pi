@@ -1,4 +1,4 @@
-// The `file` mention type on the page (ERNDL-710, target §18 "Mentions on the page"): the `@` source looks in the
+// The `file` mention type on the page (target §18 "Mentions on the page"): the `@` source looks in the
 // place it is rendered for (the list renders it once per place: the composer's own, then those its chips add; an item
 // two places find shows once, keyed by its machine and path, `fileKey`). In a place it searches one machine's folder
 // through `Files { workspace, machine }` held at the place's workspace (Use on the machine there): the composer's own

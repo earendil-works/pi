@@ -35,7 +35,7 @@ type ListedCall = {
 	readonly status: "running" | "ok" | "error" | "cancelled";
 	readonly durationMs?: number;
 	readonly error?: string;
-	/** What it acted on (its tool's `subject()`), kept whole; absent in a result stored before subjects existed. */
+	/** What it acted on (its tool's `subject()`), kept whole; absent in a stored result without subjects. */
 	readonly subject?: JsonObject;
 };
 
@@ -175,9 +175,9 @@ export function callFailed(status: CallStatus): boolean {
 
 /**
  * A run's summary of `calls`, in the order the tools were first called: each tool's summary (`cards`'), else the
- * generic words naming the tool with its count (`generic`: "used web_fetch 3 times"), joined; the first part capitalized
- * by its own words (each summary writes its own case). A call known only by its result counts under its tool's name too:
- * no card sees it.
+ * generic words naming the tool with its count (`generic`: "used web_fetch 3 times"), joined; the first part
+ * capitalized by its own words (each summary writes its own case). A call known only by its result counts under its
+ * tool's name too: no card sees it.
  */
 export function activityWords(
 	calls: readonly Pick<CallRef, "kind" | "name">[],
@@ -286,8 +286,8 @@ export function nestedToolCall(nested: NestedCall): ToolCall {
 
 /**
  * A settled script's nested call from its result's list, in the script's turn: its arguments whole when their compact
- * JSON was short enough to keep (most calls), else the cut text; what it acted on as its list kept it (`subject`, `null`
- * when the list kept none).
+ * JSON was short enough to keep (most calls), else the cut text; what it acted on as its list kept it (`subject`,
+ * `null` when the list kept none).
  */
 function settledNested(listed: ListedCall, parent: string, script: Pick<CardCall, "session" | "turn">): NestedCall {
 	return {

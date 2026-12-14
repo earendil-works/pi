@@ -34,8 +34,8 @@ export class NodeProcesses {
 	#closed = false;
 
 	/**
-	 * Starts `options.argv` in folder `cwd`: resolves once it runs, rejects when it can't start (the folder or the program
-	 * missing), on Windows, and after `close()`.
+	 * Starts `options.argv` in folder `cwd`: resolves once it runs, rejects when it can't start (the folder or the
+	 * program missing), on Windows, and after `close()`.
 	 */
 	async start(cwd: string, options: MachineProcessOptions): Promise<MachineProcess> {
 		if (process.platform === "win32") {

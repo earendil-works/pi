@@ -112,8 +112,8 @@ async function listed(at: MachineHost, folder: string, context: Context): Promis
 const CUT: Listing = { entries: [], truncated: true };
 
 /**
- * `work` within `bound`: its value, or `undefined` once `bound` ended (the deadline) even if `work` doesn't heed it; the
- * caller's cancellation (`caller`) throws.
+ * `work` within `bound`: its value, or `undefined` once `bound` ended (the deadline) even if `work` doesn't heed it;
+ * the caller's cancellation (`caller`) throws.
  */
 async function bounded<T>(work: Promise<T>, bound: Context, caller: Context): Promise<T | undefined> {
 	try {
@@ -129,8 +129,8 @@ async function bounded<T>(work: Promise<T>, bound: Context, caller: Context): Pr
 const READ_BATCH = 1000;
 
 /**
- * `folder` walked breadth first over `openDirReader` until `bound` ends or `until` passes (the deadline: `truncated`) or
- * `SEARCH_BOUNDS.entries` entries were read, every entry counted, also those skipped (`.git`, `node_modules`: never
+ * `folder` walked breadth first over `openDirReader` until `bound` ends or `until` passes (the deadline: `truncated`)
+ * or `SEARCH_BOUNDS.entries` entries were read, every entry counted, also those skipped (`.git`, `node_modules`: never
  * opened). An unreadable folder is passed over; the caller's cancellation throws.
  */
 async function walked(

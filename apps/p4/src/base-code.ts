@@ -41,8 +41,8 @@ export type BaseRecordsOptions = {
 
 /**
  * How long one base's recording may take (the page's build, a Node base's scan) before an apply answers it not
- * compared and rolls out without it. Measured (2026-12-09): on an idle machine the page's build takes about 0.4 s and
- * each scan about 0.4 s; under the gates' load the worst seen was 50, 44 and 23 s (four copies at once, load 118). Three
+ * compared and rolls out without it. Measured: on an idle machine the page's build takes about 0.4 s and each scan
+ * about 0.4 s; under the gates' load the worst seen was 50, 44 and 23 s (four copies at once, load 118). Three
  * minutes is well above that. A hang holds an apply before its rollout for two deadlines at most: the page's build's
  * (counted once, from the recording's start, never again per apply), then the scans' (they start at the page's
  * deadline at the latest, and a scan tried again has its own).

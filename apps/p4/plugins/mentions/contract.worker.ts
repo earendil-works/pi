@@ -130,10 +130,10 @@ export const SlashRewrites = mentionsPlugin.registry<SlashRewrite, SlashRewrite 
 /**
  * The worker's expansion of a send's said `text` and its mentions, for the sessions plugin's
  * `AgentConversation.submit`: called inside the harness's `submit` (`OpenHarness.submit`'s `mentions`), once it is
- * ready, with the send's one `deadline`. A text starting with `/` is rewritten first (`SlashRewrites`). Runs each type's
- * `expand` as the agents within the input's budget until `deadline`, and answers the text with each mention's outcome
- * and its blocks, in order, at its place in that text (a mention of a type this worker doesn't have stored with no
- * subject). Refuses a subject its type's schema refuses (wire input).
+ * ready, with the send's one `deadline`. A text starting with `/` is rewritten first (`SlashRewrites`). Runs each
+ * type's `expand` as the agents within the input's budget until `deadline`, and answers the text with each mention's
+ * outcome and its blocks, in order, at its place in that text (a mention of a type this worker doesn't have stored
+ * with no subject). Refuses a subject its type's schema refuses (wire input).
  */
 export const Expansion = mentionsPlugin.local("expansion", {
 	version: 2,

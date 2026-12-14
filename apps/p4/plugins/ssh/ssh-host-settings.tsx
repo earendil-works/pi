@@ -314,7 +314,9 @@ function TestButton({
 	);
 }
 
-/** The Connection section: the address fields as typed, a line when the sign-in must come again, Save and its refusal. */
+/**
+ * The Connection section: the address fields as typed, a line when the sign-in must come again, Save and its refusal.
+ */
 function Connection({
 	typed,
 	secretAgain,

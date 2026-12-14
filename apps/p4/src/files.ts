@@ -44,7 +44,7 @@ export const XDG_VARIABLES: { readonly [kind in keyof PiDirs]: string } = {
 /** The default Pi's name. */
 export const DEFAULT_PI = "default";
 
-/** The default Pi's port (p2 keeps 8788). Every other Pi takes a free one at its first start and keeps it. */
+/** The default Pi's port. Every other Pi takes a free one at its first start and keeps it. */
 export const DEFAULT_PORT = 8799;
 
 /** Whether `name` can name a Pi: lower case letters, digits, `-` and `_`, at most 32. */
@@ -340,7 +340,7 @@ async function checkOwnDir(dir: string): Promise<{ readonly mode: number }> {
  * Throws when the immediate parent of the Pi's directory `dir` is another user's (not root's), or every user may write
  * to it without the sticky bit: another user could rename the directory away after its checks and put one of theirs in
  * its place. Only that parent is checked: an ancestor further up that others may change, or a parent its group may
- * write to (most systems give each user a group of their own, not all), is not refused (ERNDL-1059).
+ * write to (most systems give each user a group of their own, not all), is not refused.
  */
 async function checkParent(dir: string, own: number): Promise<void> {
 	const parent = dirname(dir);

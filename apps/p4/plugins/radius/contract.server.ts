@@ -27,6 +27,5 @@ export type RadiusAccessValue = {
  */
 export const RadiusAccess = radiusPlugin.registry<RadiusAccessValue | undefined, RadiusAccessValue | undefined>(
 	"access",
-	// 2: the verified principal.
 	{ version: 2 },
 );

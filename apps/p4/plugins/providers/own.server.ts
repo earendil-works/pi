@@ -82,10 +82,6 @@ export type ProviderSignIn = Static<typeof ProviderSignInInput>;
  * and only here. Server code of this plugin only: it checks no caller (the things layer admits them).
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
-	// 5: a row's `source`, the variables not followed; 6: `create` and `replace` take a finished sign-in's attempt;
-	// 7: `keyChanged` says what failed, `rows.following` the rows following a variable.
-	// 8: Global Radius's own credential and the Radius plugin's provider over it.
-	// 9: model providers' own logins only again.
 	version: 9,
 	params: {},
 	members: {
@@ -164,8 +160,7 @@ export const ProviderCatalog = providersPlugin.local("provider-catalog", {
  * (plain JSON; `null`: it has no such model). Live once its provider's catalog is.
  */
 export const ModelProviderAccount = providersPlugin.local("model-provider-account", {
-	// 2: the models an ordered member and a definition by id (they were two parallel arrays, rebuilt at each change),
-	// and a provider that can't be loaded told as data (`catalog`).
+	// The models an ordered member and a definition by id, and a provider that can't be loaded told as data (`catalog`).
 	version: 2,
 	params: { provider: ProviderId, providerType: ProviderTypeId },
 	members: {
@@ -197,7 +192,7 @@ export const ListedOrder = ordered(ListedProvider, { key: ["provider"], order: [
  * over one view of their answers, for every holder of `SessionModels` with the same params.
  */
 export const SessionModelSet = providersPlugin.local("session-model-set", {
-	// 2: keyed by a workspace and which agents there, the set one member. 3: the listed providers as an ordered member.
+	// Keyed by a workspace and which agents there; the set one member, the listed providers an ordered member.
 	version: 3,
 	params: { workspace: WorkspaceId, agents: oneOf("own", "new") },
 	members: { set: ProviderSet, listed: ListedOrder },

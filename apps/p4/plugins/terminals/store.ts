@@ -132,7 +132,7 @@ export const TerminalsV1 = terminalsPlugin.table("terminals", {
 		terminal: TerminalColumn,
 		number: int(),
 		name: str(),
-		// As version 1 stored it, frozen: the harness's `Location` then, a POSIX folder only.
+		// Version 1's cell, frozen: a POSIX folder only.
 		location: json(
 			obj({
 				machine: str<MachineId>({ min: 1, max: 200 }),

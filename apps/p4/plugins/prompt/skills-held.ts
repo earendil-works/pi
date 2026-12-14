@@ -42,7 +42,7 @@ export class SkillsHeld {
 		this.#harness = harness;
 	}
 
-	/** Holds a list for each location of `locations` not held, lets go of those no conversation works at any more. */
+	/** Holds a list for each location of `locations` not held, lets go of those no conversation works at now. */
 	sync(locations: Readonly<Record<ConversationKey, Location>>): void {
 		this.#wanted = new Map(Object.values(locations).map((location) => [locationKey(location), location]));
 		this.#reconcile();

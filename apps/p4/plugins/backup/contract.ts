@@ -34,7 +34,7 @@ export type BackupTargetId = Brand<string, "pi.backup.target">;
 export const BackupTargetId = str<BackupTargetId>();
 
 /**
- * Where a store's backup stands, version 2 (version 1 said why as an English sentence; `store.ts` migrates it). A
+ * Where a store's backup stands, version 2 (version 1 says why as an English sentence; `store.ts` migrates it). A
  * session's row stores it in a `json` column of this schema (`store.ts`), so a change here (a new reason) is a new
  * version of that column. Why it retries or stopped is a problem: the plugin's message, translated on the page, and
  * what the target, the network or the store said as details.
@@ -80,8 +80,8 @@ export const BackupStatus = obj({ state: BackupNow, syncedHead: opt(num()), repo
 export type BackupStatus = Static<typeof BackupStatus>;
 
 /**
- * What an uploader reported in version 1 of the backup thing: why it retries or stopped as an English sentence
- * (`error`), which reached the owner untranslated and without the target's own reason.
+ * What an uploader reports in version 1 of the backup thing: why it retries or stopped as an English sentence
+ * (`error`), which reaches the owner untranslated and without the target's own reason.
  */
 const BackupStatusV1 = obj({
 	state: union([
@@ -116,7 +116,7 @@ export type TargetChoice = Static<typeof TargetChoice>;
 
 /**
  * A Pi's backup at a target, as its owner tells it from the others: the name of the machine it ran on (`null` when it
- * gave none), when it last backed up (`null` when the target kept no time for it: slots from before it did), how many
+ * gave none), when it last backed up (`null` when the target kept no time for it: older slots keep none), how many
  * sessions a restore of it takes, and its device, which a restore names.
  */
 export const PiBackup = obj({
@@ -129,7 +129,7 @@ export const PiBackup = obj({
 /** A Pi's backup at a target. */
 export type PiBackup = Static<typeof PiBackup>;
 
-/** A Pi's backup at a target as version 1 of the backup thing answered it: its device and its machine's name. */
+/** A Pi's backup at a target as version 1 of the backup thing answers it: its device and its machine's name. */
 const PiBackupV1 = obj({ device: str(), name: union([str(), nul()]) });
 
 /**
@@ -191,7 +191,7 @@ const BackupKindV1 = backupPlugin.thing("backup", {
 
 /**
  * The backup thing (see version 1 above), version 2: `backupsIn` tells each Pi's backup by when it last backed up and
- * how many sessions it held (`PiBackup`), newest first. Version 1's holders are refused (a page from before reloads).
+ * how many sessions it held (`PiBackup`), newest first. Version 1's holders are refused (such a page reloads).
  */
 const BackupKindV2 = BackupKindV1.evolve((e) => e.result("backupsIn", arr(PiBackup)));
 
@@ -200,7 +200,7 @@ const BackupKindV2 = BackupKindV1.evolve((e) => e.result("backupsIn", arr(PiBack
  * (`BackupNow`, `null` until it first reports for the chosen target), not each upload's bookkeeping (its last commit
  * and time), and is followed only while a reader watches it (`whileFollowed`): a holder that reads none of it, as
  * Home's restore card, gets no frame per upload. A state says why it retries or stopped as a problem (`BackupState`
- * version 2). Version 2's holders are refused (a page from before reloads).
+ * version 2). Version 2's holders are refused (such a page reloads).
  */
 const BackupKindV3 = BackupKindV2.evolve((e) => e.state("server", whileFollowed(union([BackupNow, nul()]))));
 
@@ -227,7 +227,7 @@ export type RestoreProgress = Static<typeof RestoreProgress>;
 /**
  * The backup thing (see versions 1 to 3 above), version 4: how a restore stands (`restoring`, followed only while
  * read), and its cancel (`cancelRestore`: a restore still pulling stops, drops what it staged and lets the Pi take
- * changes again; refused once staged, the restart under way). Version 3's holders are refused (a page from before
+ * changes again; refused once staged, the restart under way). Version 3's holders are refused (such a page
  * reloads).
  */
 export const BackupKind = BackupKindV3.evolve((e) =>

@@ -148,8 +148,8 @@ export class TerminalHost {
 	readonly #sessions = new Map<SessionId, FollowedSession>();
 	readonly #retries = new Map<TerminalId, { timer: ReturnType<typeof setTimeout>; delay: number }>();
 	/**
-	 * Keep the last connection even after exit: once the session is archived, we can no longer look up its machine
-	 * to close the holder that keeps the output.
+	 * The last connection, kept even after exit: an archived session's machine can't be looked up, so this is what
+	 * closes the holder that keeps the output.
 	 */
 	readonly #through = new Map<TerminalId, KeptTerminals>();
 	/** The agents' keyed calls running now, by session and key: a rerun meanwhile waits for the first. */
@@ -416,7 +416,7 @@ export class TerminalHost {
 		return running;
 	}
 
-	/** Lets `running` go: it closes, and its session is no longer followed once it has no terminal. */
+	/** Lets `running` go: it closes, and its session stops being followed once it has no terminal. */
 	#let(running: RunningTerminal): void {
 		const { session, terminal } = running.row;
 		running.attachment?.detach();
@@ -467,7 +467,7 @@ export class TerminalHost {
 	}
 
 	/**
-	 * Kills `row`'s program, trying the last attachment's connection first (an archived session no longer reaches its
+	 * Kills `row`'s program, trying the last attachment's connection first (an archived session doesn't reach its
 	 * machine); resolves once the machine closed it or said it is gone (`ENOENT`), else refuses: the machine can't be
 	 * reached (`unreachable`'s words), keeps no terminals, or refused the close.
 	 */

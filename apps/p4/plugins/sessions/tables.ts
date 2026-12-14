@@ -52,8 +52,8 @@ export const NO_PROVIDER = "" as ProviderId;
 const CONVERSATION = str<ConversationKey>();
 
 /**
- * A location or none as the location columns' version 1 stored it, frozen: the harness's `Location` then, a POSIX
- * folder only. The session defaults' version 1 stored it too (`defaults.ts`).
+ * A location or none as the location columns' version 1 stored it, frozen: a POSIX folder only. The session
+ * defaults' version 1 stored it too (`defaults.ts`).
  */
 export const LocationOrNullV1 = union([
 	obj({
@@ -76,7 +76,7 @@ function locationColumn<T>(schema: Schema<T>) {
 }
 
 /**
- * Every agent thing, as version 1 stored it (the history's base; `Agents` is the current version): its session, when
+ * Every agent thing, as version 1 stored it (its versions' base; `Agents` is the current version): its session, when
  * it was made; desired: the model and location new top-level conversations get, and the things they name (`machine`,
  * `provider`: `NO_MACHINE`, `NO_PROVIDER` for none; indexes `by_machine`, `by_provider`); the fence: the incarnation of
  * the worker whose report was applied last (`""` before the first) and that report's `seq`; observed: the main
@@ -121,7 +121,7 @@ export const AgentsV2 = evolveTable(AgentsV1, (t) => t.add("standIn", str({ defa
 
 /**
  * Durable's root conversation's key (its id is always 1): a new session's main conversation, and that of every session
- * stored before `Agents` version 3 (main was always the root then).
+ * whose row `Agents` version 1 or 2 stored (those name no main: theirs is the root).
  */
 export const ROOT_MAIN = "1" as ConversationKey;
 
@@ -250,7 +250,7 @@ export const Recent = sessionsPlugin.table("recent", {
 	indexes: { by_used: ["person", "machine", "usedAt", "folder"] },
 });
 
-/** How many recent folders a person keeps per machine: what the picker's Recent shows (p2's five). */
+/** How many recent folders a person keeps per machine: what the picker's Recent shows. */
 export const RECENT_FOLDERS = 5;
 
 /** The thing a location names: its machine (`NO_MACHINE`: none), its row's `machine` column. */

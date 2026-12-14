@@ -47,8 +47,7 @@ import { radiusProviderLoader } from "./radius-provider.ts";
  * offered). Server code of this plugin only.
  */
 export const RadiusModelsOffered = radiusPlugin.local("models-offered", {
-	// 2: the models an ordered member and a definition by id (they were two parallel arrays in one value), and a read
-	// that failed told as data (`catalog`).
+	// The models an ordered member and a definition by id, and a read that failed told as data (`catalog`).
 	version: 2,
 	params: {},
 	members: { rows: ModelRows, catalog: ModelCatalog, definition: method(obj({ model: ModelId }), unknown()) },

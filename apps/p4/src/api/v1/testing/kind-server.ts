@@ -234,7 +234,8 @@ export async function kindServerOn<K extends ThingKind>(
 						// way.
 						const granted = (ref as unknown as { readonly granted: ReadonlySet<string> }).granted;
 						held.push({
-							// `K` is one kind: `IdOfEither<K>` is its `IdOf`, which TypeScript can't resolve for a generic `K`.
+							// `K` is one kind: `IdOfEither<K>` is its `IdOf`, which TypeScript can't resolve for a
+							// generic `K`.
 							thing: thing as IdOfEither<K>,
 							workspace,
 							depth,
@@ -245,7 +246,8 @@ export async function kindServerOn<K extends ThingKind>(
 						});
 					}
 					const objects = await workerObjects(workspace, ctx);
-					// The registry's part takes any kind's held things; these are its kind's (a kind this helper serves has a part).
+					// The registry's part takes any kind's held things; these are its kind's (a kind this helper serves
+					// has a part).
 					return fn(entry.part!(held as unknown as readonly HeldThing[], objects), ctx, held);
 				},
 				context,
@@ -324,7 +326,10 @@ export async function refused(promise: Promise<unknown>, code = "forbidden", key
 	});
 }
 
-/** A refusal's message key: its details are the refusal's own, `{ message }` as the plugin built it (a message as data). */
+/**
+ * A refusal's message key: its details are the refusal's own, `{ message }` as the plugin built it (a message as
+ * data).
+ */
 export function messageKey(error: ChordError): string | undefined {
 	return (error.details as { readonly message?: { readonly key?: string } } | undefined)?.message?.key;
 }

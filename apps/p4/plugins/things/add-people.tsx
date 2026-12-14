@@ -1,5 +1,5 @@
 // Share's Add people (target §14, §18): a sheet picking one party and their role, added with one `setRole`.
-// A new search drops the pick, so Add never gives a role to someone the rows no longer show. A party Share lists
+// A new search drops the pick, so Add never gives a role to someone the rows don't show. A party Share lists
 // already keeps its plugin roles: only the rung changes. A session's agents given a role outside their session make
 // that session Private in the same commit (target §11, "A setup agent"), so the sheet says so before Add; while that is
 // unknown, Add waits.

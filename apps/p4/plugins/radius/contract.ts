@@ -59,13 +59,13 @@ export type ListedMachine = Static<typeof ListedMachine>;
 export const InPi = oneOf("made", "deleted", "none");
 
 /**
- * One of the owner's machines as versions 1 to 5 of the Radius thing showed it: Radius's listing, and where it is in Pi
+ * One of the owner's machines as versions 1 to 5 of the Radius thing show it: Radius's listing, and where it is in Pi
  * (`InPi`). Kept for those versions' history.
  */
 const AccountMachineV5 = obj({ ...Listed, inPi: InPi });
 
 /**
- * The owner's machines as versions 1 to 5 of the Radius thing showed them: none, Radius's last listing (its rows in one
+ * The owner's machines as versions 1 to 5 of the Radius thing show them: none, Radius's last listing (its rows in one
  * value), or why the last listing failed. Kept for those versions' history.
  */
 const MachineListingV5 = union([
@@ -103,9 +103,9 @@ export const RadiusMachineRow = obj({
 export type RadiusMachineRow = Static<typeof RadiusMachineRow>;
 
 /**
- * The Pi's own Radius sign-in as versions 1 to 3 showed it (the plugin signed in by device code then): signed out (why
- * the last attempt failed), signing in (the device code; `null` for anyone but an owner), signed in, or refused by
- * Radius. Kept for those versions' history.
+ * The Pi's own Radius sign-in as versions 1 to 3 show it (a device-code sign-in of the plugin's): signed out (why the
+ * last attempt failed), signing in (the device code; `null` for anyone but an owner), signed in, or refused by Radius.
+ * Kept for those versions' history.
  */
 const AccountStateV1 = union([
 	obj({ status: lit("signedOut"), problem: union([Problem, nul()]) }),
@@ -194,7 +194,7 @@ const RadiusAccountV2 = RadiusAccountV1.evolve((e) =>
 		}),
 );
 
-/** The Pi's registration with Radius as version 3 showed it (`link`); kept for that version's history. */
+/** The Pi's registration with Radius as version 3 shows it (`link`); kept for that version's history. */
 const RemoteLinkV3 = union([
 	obj({ status: lit("off") }),
 	obj({ status: lit("connecting") }),
@@ -234,7 +234,7 @@ const RadiusAccountV3 = RadiusAccountV2.evolve((e) =>
 		}),
 );
 
-/** Version 4 pointed at a model provider and remembered it on sign-out. */
+/** Version 4's sign-in points at a model provider and keeps it on sign-out. */
 const SignedInFieldsV4 = { provider: ProviderId, gateway: str(), organization: str(), user: str() };
 const AccountStateV4 = union([
 	obj({ status: lit("signedOut"), last: union([ProviderId, nul()]) }),
@@ -261,13 +261,13 @@ export const RemoteStatus = union([
 export type RemoteStatus = Static<typeof RemoteStatus>;
 
 /**
- * The Pi's Radius sign-in (see versions 1 to 3 above), version 4: the plugin keeps no credential of its own any more.
+ * The Pi's Radius sign-in (see versions 1 to 3 above), version 4: the plugin keeps no credential of its own.
  * The Pi is signed in with a Radius account, a `pi.providers.radius` model provider in Pi (`account`: whom it is signed
  * in as); only an owner signs it in with a finished sign-in by browser or code of that provider's flow (`signIn`: the
  * plugin makes the Radius account, named "Radius", in the owner's name), with a Radius account in Pi the owner manages
  * (`signInWith`), or signs it out (`signOut`: the Radius account stays). Remote access says how it stands
- * (`remoteStatus`, in place of `link`). The device-code sign-in's Cancel and the switch keeping a model provider of the
- * plugin's own in Pi (`models`, `setModels`) are gone. Version 3's holders are refused (a page from before reloads).
+ * (`remoteStatus`; `link` is removed). The device-code sign-in's Cancel and the switch keeping a model provider of the
+ * plugin's own in Pi (`models`, `setModels`) are removed. Version 3's holders are refused (a page from before reloads).
  */
 const RadiusAccountV4 = RadiusAccountV3.evolve((e) =>
 	e

@@ -1,10 +1,10 @@
 // A file shown by its viewers (`file-showing.ts`: which viewers, the one chosen, its status, Download), in one of two
-// looks. In place (`inline`, a tool card's file) a file card (`FileCard`, Max's spec): its name, its size, its viewers'
-// menu (when it has several: the chosen one's name opening the others) and Download in the header, the file in the card's media, cut to the card's height with
-// Show more, its placeholder while loading, the viewer's text in its place when it fails. In the File pane (`pane`)
-// flat, no card around it (its tab names it): the whole file, the viewer shown before a newly chosen one kept until that
-// one is ready, and at the pane's foot, staying in sight, its size and the type its name says (`FileTypes`), its
-// viewers' menu and Download, one height whatever the file has.
+// looks. In place (`inline`, a tool card's file) a file card (`FileCard`): its name, its size, its viewers' menu (when
+// it has several: the chosen one's name opening the others) and Download in the header, the file in the card's media,
+// cut to the card's height with Show more, its placeholder while loading, the viewer's text in its place when it fails.
+// In the File pane (`pane`) flat, no card around it (its tab names it): the whole file, the viewer shown before a newly
+// chosen one kept until that one is ready, and at the pane's foot, staying in sight, its size and the type its name
+// says (`FileTypes`), its viewers' menu and Download, one height whatever the file has.
 import { Button, FileCard, IconButton, Menu, Text } from "@earendil-works/elanor-react";
 import {
 	CheckIcon,

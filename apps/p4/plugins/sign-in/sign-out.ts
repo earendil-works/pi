@@ -16,7 +16,8 @@ export function serveSignOut(host: FacetHost<P4Principal>): void {
 			routes: {
 				[`POST ${SIGN_OUT_PATH}`]: {
 					handler: async (_request, ctx) => {
-						// Not public: Chord answered 401 to a request no authenticator recognized, so this one has a principal.
+						// Not public: Chord answered 401 to a request no authenticator recognized, so this one has a
+						// principal.
 						const principal = ctx.principal as P4Principal;
 						if (principal.kind !== "person" || principal.signIn === undefined) {
 							throw forbidden("sign-in: only a signed-in person signs out");

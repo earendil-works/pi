@@ -76,7 +76,6 @@ export type Challenge = Static<typeof Challenge>;
 
 /** One MCP server's connection: see the file's head. Server code of this plugin only. */
 export const McpConnection = mcpPlugin.local("connection", {
-	// 2: `inputSchemas`, `outputSchemas`, `instructions`, `challenge`.
 	version: 2,
 	params: { server: McpServerId },
 	members: {
@@ -193,7 +192,9 @@ type Parts = {
 	readonly home: () => string;
 	/** The sign-in sources, by name: a server's source gives its requests their token. */
 	readonly sources: { readonly value: ReadonlyMap<string, McpSignInSource> };
-	/** Moves a server using a sign-in source to the source's address now (its maker's sign-in moved: another gateway). */
+	/**
+	 * Moves a server using a sign-in source to the source's address now (its maker's sign-in moved: another gateway).
+	 */
 	readonly follow: (context: Context) => Promise<unknown>;
 };
 
@@ -215,7 +216,9 @@ class Attempts {
 	#token = "";
 	/** The sign-in source followed (`""`: none). */
 	#source = "";
-	/** The sign-in's store, made at the first attempt that uses it, kept while the sign-in stays (its refreshes' turns). */
+	/**
+	 * The sign-in's store, made at the first attempt that uses it, kept while the sign-in stays (its refreshes' turns).
+	 */
 	#credential: SecretOAuthStore | undefined = undefined;
 	/** The attempt under way: cancelling it starts the next one. */
 	#attempt: { readonly cancel: () => void } | undefined = undefined;
@@ -314,7 +317,8 @@ class Attempts {
 			return FIRST_PAUSE_MS;
 		}
 		if (await this.#moved(transport, context)) return FIRST_PAUSE_MS;
-		// The source's sign-in changing (out, in, another one) ends the attempt whenever it comes: the next asks it again.
+		// The source's sign-in changing (out, in, another one) ends the attempt whenever it comes: the next asks it
+		// again.
 		const source = this.#sourceEntry();
 		if (source !== undefined) {
 			void changed(source.changes, context).then(() => {

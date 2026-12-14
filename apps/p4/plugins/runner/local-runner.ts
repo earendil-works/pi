@@ -8,7 +8,7 @@
 // also reaches a start that has not forked yet.
 //
 // `close` refuses new starts, forks nothing for a start under way and stops every worker at once, not after what its
-// session queued: a start queued behind a worker that no longer answers would wait for its exit forever. It recovers
+// session queued: a start queued behind a worker that does not answer would wait for its exit forever. It recovers
 // every session it retires for the next runner.
 
 import { readdir, rm } from "node:fs/promises";

@@ -28,7 +28,7 @@ import { usePartyLabel, usePartyMark } from "./party-label.ts";
  * The persons and groups (`people`) or the sessions' agents (`agents`) offered in `workspace`, searched;
  * `parties: "persons"` keeps only the persons (a group's members: a group is never one); `onPick` gets the one chosen,
  * `picked` the one marked chosen; while `disabled` (a single choice's write on its way) no row takes a pick;
- * `onSearch` hears each change of the search (a pick kept by its caller is no longer what the rows show).
+ * `onSearch` hears each change of the search (a pick kept by its caller is not what the rows show).
  */
 export function PartyPicker({
 	workspace,

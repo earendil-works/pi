@@ -37,8 +37,8 @@ export function AgentsFilesMake({ overrides, ...props }: Props) {
 }
 
 /**
- * The make form starting from `thing`'s switches (the AGENTS.md files it overrides), as `useOverriddenStart` keeps them:
- * the first read, also once they can't be read any more, or every switch on where they can't be read from the start.
+ * The make form starting from `thing`'s switches (the AGENTS.md files it overrides), as `useOverriddenStart` keeps
+ * them: the first read, also once they stop being readable, or every switch on where they can't be read from the start.
  */
 function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
 	const { start } = useOverriddenStart(

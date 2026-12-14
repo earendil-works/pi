@@ -81,11 +81,9 @@ export const TRANSCRIPT_SHARE = 0.6;
 
 /**
  * The person's session areas on this device, a part per session and conversation (`areaPart`), read back by
- * `parseAreaGrid`: what a session shows before anything opened in it is `FRESH_AREA`. Still version 1: what came later
- * (a side entry's `tabs`, a group's pending tab in the tree) reads back as its default where a record lacks it, so a
- * record written before reads as it was, and one read by older code drops only what it can't name (a file's tab, the
- * pending mark);
- * a new version would drop every person's layout instead.
+ * `parseAreaGrid`: what a session shows before anything opened in it is `FRESH_AREA`. Version 1: a side entry's `tabs`
+ * and a group's pending tab in the tree read back as their defaults where a record lacks them, and code that can't
+ * name them drops only those (a file's tab, the pending mark); a new version would drop every person's layout instead.
  */
 export const Areas = codingWeb.pageSlot("area", {
 	initial: FRESH_AREA,
@@ -395,7 +393,7 @@ function storedView(value: unknown): AreaView | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
 	const { kind, part, tabs, thing, piece } = value as Record<string, unknown>;
 	if (!Array.isArray(piece) || !piece.every((segment) => typeof segment === "string")) return undefined;
-	// An area stored before entries had a tab per piece has no `tabs`: one tab, as every entry had then.
+	// A stored view without `tabs` has one tab.
 	if (kind === "part")
 		return typeof part === "string" && part !== "" && (tabs === undefined || tabs === "one" || tabs === "each")
 			? { kind, part, tabs: tabs ?? "one", piece }

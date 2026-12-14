@@ -10,8 +10,8 @@ import { matches, providerWords, searchWords, startsOne } from "./search.ts";
  * A model the picker lists: its model provider (the thing), the provider's name as people know it (`providerLabel`, its
  * row's `name`), the model, its name's and id's words as `searchWords` folds them, and `key`, the provider and the
  * model's id (its React key: two providers may offer one model id). One object for as long as the model's row (the
- * list keeps an unchanged model's) and its provider's name stay (`listedProviders`' `before`), so a memoized row renders
- * only for its own change.
+ * list keeps an unchanged model's) and its provider's name stay (`listedProviders`' `before`), so a memoized row
+ * renders only for its own change.
  */
 export type ListedModel = {
 	readonly key: string;

@@ -118,7 +118,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					return null;
 				},
 				// Only its sender: the queued input's author is the caller (by person, so any of their sign-ins). Read from
-				// the followed view, which the page offered it from: an input placed or withdrawn since is no longer in it
+				// the followed view, which the page offered it from: an input placed or withdrawn since is not in it
 				// (`gone`), and one placed between that read and the abort is Durable's `already_placed`.
 				withdraw: async ({ item }, ctx) => {
 					const caller = authorOf(ctx.principal);

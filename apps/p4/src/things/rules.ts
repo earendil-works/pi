@@ -51,7 +51,7 @@ export type KindsLookup = {
  * What a caller gets for one thing they are let in on (`Answer` of `contract.server.ts`, its schema): its ticks, sorted
  * (at least one, but on a workspace's own: presence lets in there), the thing's kind and the version of its contract
  * they were read at, how far above it lives (0: here), its name, and only on a workspace's own the workspaces above it
- * the caller is present in, nearest first (item 96), and what they may make there.
+ * the caller is present in, nearest first (things-decisions 96), and what they may make there.
  */
 export type Answer = Static<typeof AnswerSchema>;
 
@@ -122,7 +122,7 @@ export function ticksOfRole(table: RungTable, role: RoleAnswer, audience: Audien
 
 /**
  * The answer for a thing of kind `kind` (`ticks` its caller's, sorted), living `depth` workspaces above, named `name`:
- * `undefined` when the ticks let nobody in (decision 146: at least one tick lets in).
+ * `undefined` when the ticks let nobody in (things-decisions 146: at least one tick lets in).
  */
 export function thingAnswerOf(
 	kind: KindName,

@@ -22,7 +22,7 @@ export const ProviderSync = radiusPlugin.local("provider-sync", {
 });
 
 /**
- * Version 2: the kept thing is a `RadiusModels`; version 1's was a `pi.providers.radius` model provider that used the
+ * Version 2: the kept thing is a `RadiusModels`; version 1's is a `pi.providers.radius` model provider that uses the
  * Pi's sign-in, which a made one becomes `going`, so the next pass deletes it and makes the new one. One in the middle
  * of its make stays `making`: the object deletes version 1's thing under its key as it opens (`V1_KEY`). The switch
  * stays.
@@ -34,7 +34,7 @@ const ModelsSwitch = radiusPlugin.document("linked-provider", {
 	initial: FIRST_KEPT,
 	persist: true,
 	checkpointWhen: () => true,
-	// Version 1 stored the same schema, checked when it was written.
+	// Version 1's document has the same schema, checked when it was written.
 	migrate: (old) => migrated(old as Kept),
 });
 

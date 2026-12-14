@@ -72,8 +72,8 @@ export default defineFacet((host, self) => {
 			},
 		]);
 	});
-	// The part reads `MachineEnvs`: a registry is read from an object's `self` (a facet's setup only contributes), so the
-	// part comes from a host-lifetime object of its own.
+	// The part reads `MachineEnvs`: a registry is read from an object's `self` (a facet's setup only contributes), so
+	// the part comes from a host-lifetime object of its own.
 	contribute(host, environmentsPlugin.id("machine-part"), (part) => {
 		const envs = part.registry(MachineEnvs);
 		const harness = part.registry(SessionHarness);
@@ -107,9 +107,10 @@ type Entries = { readonly value: ReadonlyMap<KindName, MachineEnvironment> };
 
 /**
  * The part over `things`: the prompt section always (with no machine it says commands cannot run; `locationOf` tells
- * a machine still loading from none), and with a machine held, `env`. A held machine works for a location when its grant as published has Work and its kind has an entry in
- * `envs` now (what the part offers); its reference decides at the call (live, with Work now: a grant taken back since,
- * or the reference withdrawn, gives none; a call already running finishes).
+ * a machine still loading from none), and with a machine held, `env`. A held machine works for a location when its
+ * grant as published has Work and its kind has an entry in `envs` now (what the part offers); its reference decides
+ * at the call (live, with Work now: a grant taken back since, or the reference withdrawn, gives none; a call already
+ * running finishes).
  */
 function machinePart(
 	things: readonly Machine[],
@@ -147,7 +148,7 @@ function worksNow(held: Machine): boolean {
 
 /**
  * A program started at `location` on held machine `held` through its kind's entry now: refused once the machine no
- * longer lets the agents work there, or its kind has no entry on this worker any more.
+ * longer lets the agents work there, or its kind has no entry on this worker now.
  */
 async function startOn(
 	held: Machine,

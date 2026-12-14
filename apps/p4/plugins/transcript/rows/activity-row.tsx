@@ -1,4 +1,4 @@
-// A run of the agent's work between two texts as one line (p3's activity wheel, on Elanor's Ticker).
+// A run of the agent's work between two texts as one line (an activity wheel, on Elanor's Ticker).
 // The words are the tool cards' (`ToolCards`): the transcript knows no tool by name. It rolls only for what this
 // element saw happen (`live`): a conversation opened again mounts its lines at their newest item. It re-renders when a
 // step comes or a call's status changes, never for a call's output or a streamed token: a streaming thought and a

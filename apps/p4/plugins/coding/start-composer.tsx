@@ -64,7 +64,9 @@ type FirstOutcome =
 	| { readonly kind: "gone" }
 	| { readonly kind: "failed"; readonly error: unknown };
 
-/** A first message on its way into a session just made or tried again: its parts, the context of its send, its outcome. */
+/**
+ * A first message on its way into a session just made or tried again: its parts, the context of its send, its outcome.
+ */
 type FirstMessage = {
 	readonly session: SessionId;
 	readonly parts: readonly SendPart[];
@@ -165,9 +167,9 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 			{
 				kind: SessionWorkspace.name,
 				name: t("sessionName"),
-				// As the session kind's make form sends them: the model shown, Private as the Defaults the person reads say;
-				// else its privacy is the server's read of the Defaults there (never "shared" from a page that may not see
-				// them all).
+				// As the session kind's make form sends them: the model shown, Private as the Defaults the person reads
+				// say; else its privacy is the server's read of the Defaults there (never "shared" from a page that may not
+				// see them all).
 				input: {
 					model: known.model,
 					...(known.private ? { shared: false } : {}),

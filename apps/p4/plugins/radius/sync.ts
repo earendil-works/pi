@@ -61,8 +61,6 @@ const MachineRows = ordered(RadiusMachineRow, { key: ["server"], order: ["name",
  * it ran), and what the machine kind's hooks tell it: `made` (after a make's commit) and `gone` (after a delete).
  */
 export const RadiusSync = radiusPlugin.local("sync", {
-	// 2: no `made`. 3: `made` again, told by the kind's `made` (after the commit) instead of its `making`. 4: the
-	// machines a list's source (`rows`), the listing's state `listing`.
 	version: 4,
 	params: {},
 	members: {

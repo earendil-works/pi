@@ -344,8 +344,8 @@ const SuggestionsPopup = memo(function SuggestionsPopup(props: {
 	const { match, shown, done, error, onClosed } = props;
 	const touch = useTouch();
 	const goInto = t("goInto");
-	// Words typed on after a trigger nobody picked from: no list unless something matches them. Elanor keeps an open list
-	// open, so one answering this query with nothing is not rendered at all.
+	// Words typed on after a trigger nobody picked from: no list unless something matches them. Elanor keeps an open
+	// list open, so one answering this query with nothing is not rendered at all.
 	const quiet = match.query.includes(" ");
 	if (quiet && shown?.results.match.query === match.query && shown.results.items.length === 0) return null;
 	let index = 0;

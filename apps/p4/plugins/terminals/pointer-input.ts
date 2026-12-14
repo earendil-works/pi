@@ -202,8 +202,9 @@ export class PointerInput {
 			velocity: 0,
 		};
 		this.#touch = touch;
-		// On output text the long press is the browser's: the field must not be there, or it selects in the (empty) field
-		// and offers only Paste. On a blank spot the field goes under the finger before the browser's long-press deadline.
+		// On output text the long press is the browser's: the field must not be there, or it selects in the (empty)
+		// field and offers only Paste. On a blank spot the field goes under the finger before the browser's long-press
+		// deadline.
 		const text = this.#sink.screen.textAt(x, y);
 		if (!text) this.#menuAt(x, y);
 		// A long press neither scrolls when the finger then moves (it extends the selection) nor taps on lifting.

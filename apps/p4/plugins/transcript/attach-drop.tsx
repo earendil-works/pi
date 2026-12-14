@@ -71,7 +71,9 @@ export function AttachDropZone({ to, children }: AttachDropProps) {
 	);
 }
 
-/** What the zone takes of the drag `event` for composer `composer`: mentions first, then files the composer attaches. */
+/**
+ * What the zone takes of the drag `event` for composer `composer`: mentions first, then files the composer attaches.
+ */
 function takes(event: DragEvent, composer: ComposerHandle | null): Taken | undefined {
 	if (composer === null) return undefined;
 	if (carriesMentions(event.dataTransfer)) return "mentions";
@@ -81,8 +83,8 @@ function takes(event: DragEvent, composer: ComposerHandle | null): Taken | undef
 /** Dropped mentions as the composer's chips, in their order, a space between them. */
 function chipsOf(mentions: readonly MentionPart[]): readonly ComposerSegment[] {
 	return mentions.flatMap((mention, at) => {
-		// A dropped mention was parsed from JSON text (`droppedMentions`), so its subject is a JSON value; the wire's part says
-		// `unknown` (a stored schema left as it is).
+		// A dropped mention was parsed from JSON text (`droppedMentions`), so its subject is a JSON value; the wire's
+		// part says `unknown` (a stored schema left as it is).
 		const chip: MentionChip = { ...mention, subject: mention.subject as JsonValue, id: crypto.randomUUID() };
 		return at === 0 ? [chip] : [" ", chip];
 	});

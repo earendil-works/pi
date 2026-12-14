@@ -127,8 +127,8 @@ export async function followLocation<F extends { readonly kind: "found" }>(
 						const found = await look.look(host, folder, ctx);
 						next = found;
 						if (look.sameWatch?.(watched.found, found) === false) {
-							// It reached beyond the watchers' cover (a link, a new root): new watchers, then a look again, so a
-							// change between the look and them is seen.
+							// It reached beyond the watchers' cover (a link, a new root): new watchers, then a look
+							// again, so a change between the look and them is seen.
 							await stop(watched);
 							watched = { host, found, stops: await look.watch(host, folder, found, reported, ctx) };
 							reported();

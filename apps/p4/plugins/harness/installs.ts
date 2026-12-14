@@ -130,8 +130,8 @@ export class Installs {
 				arrivals.push(entry);
 			}
 		}
-		// The arrivals, and the extensions short of a tool name this change freed, in the order they were first wanted: an
-		// extension already installed (also one replaced in place now) gets a freed name before a new one.
+		// The arrivals, and the extensions short of a tool name this change freed, in the order they were first wanted:
+		// an extension already installed (also one replaced in place now) gets a freed name before a new one.
 		changed = this.#claim(arrivals) || changed;
 		// A refusal is another extension's task, name or tool name, which may have left in this change: retried while one
 		// gets in.

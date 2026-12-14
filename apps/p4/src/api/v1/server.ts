@@ -81,8 +81,8 @@ export { type ExecutionEnv, FileError, type Result } from "@earendil-works/pi-du
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 // pi-env's client, for machine kinds' connections (This device through its daemon, remote machines: an SSH host's
 // connection and its host-key trust, a Radius machine's relayed channel as a `Transport`), programs started there
-// with plain pipes (`openProcess`) and their kept terminals (`keptTerminals`, below); the daemons it starts are found by
-// `piEnvDaemons` (exported below).
+// with plain pipes (`openProcess`) and their kept terminals (`keptTerminals`, below); the daemons it starts are found
+// by `piEnvDaemons` (exported below).
 export {
 	type AttachTerminalOptions,
 	acceptHostKey,
@@ -143,8 +143,8 @@ export {
 	startMcpSignIn,
 	waitForLoopbackSignIn,
 } from "@earendil-works/pi-mcp/oauth";
-// `ws`'s WebSocket client, for server code whose refused upgrade must say why (Node's own WebSocket hides the response's
-// status): a Radius machine's channel.
+// `ws`'s WebSocket client, for server code whose refused upgrade must say why (Node's own WebSocket hides the
+// response's status): a Radius machine's channel.
 export { WebSocket } from "ws";
 export { callerKey } from "../../app.ts";
 export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
@@ -220,7 +220,8 @@ export type ServerRuntime = {
 	readonly cacheDir: string;
 	/**
 	 * Where the server fetches live model catalogs (an origin: pi.dev unless `P4_MODEL_CATALOG` names another); `null`:
-	 * it fetches none (a test's server, or a bad `P4_MODEL_CATALOG`), its models the shipped ones and the saved catalogs.
+	 * it fetches none (a test's server, or a bad `P4_MODEL_CATALOG`), its models the shipped ones and the saved
+	 * catalogs.
 	 */
 	readonly modelCatalogOrigin: string | null;
 	/**

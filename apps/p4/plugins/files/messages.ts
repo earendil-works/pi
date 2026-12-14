@@ -42,7 +42,10 @@ export const messages = filesPlugin.messages({
 		failedRetry: (why: string) => `${why} · Retry`,
 		uploadRefused: "You may not upload here.",
 		uploadFailed: "The upload failed.",
-		/** Why a file attached in the composer didn't upload, in a few words (the composer says "<name> didn't upload: …"). */
+		/**
+		 * Why a file attached in the composer didn't upload, in a few words (the composer says "<name> didn't upload:
+		 * …").
+		 */
 		attachRefused: "you may not upload to this machine",
 		attachLost: "connection lost",
 		attachAnswered: (status: number) => `the machine answered ${status}`,
@@ -77,7 +80,7 @@ export const messages = filesPlugin.messages({
 		unreachable: "This machine can't be reached now.",
 		/** A machine's failure, in its own words. */
 		failed: (detail: string) => `The machine said: ${detail}`,
-		// The pickers' (ERNDL-1438).
+		// The pickers'.
 		pickFolder: "Pick a folder",
 		pickFile: "Pick a file",
 		useFolder: (folder: string) => `Use ${folder}`,

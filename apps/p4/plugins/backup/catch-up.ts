@@ -69,7 +69,7 @@ const LiveSessions = backupPlugin.selection("live-sessions", {
 
 /** The catch-up's own data and its wait for a session's report, for the server's door and its loop. */
 export const CatchUp = backupPlugin.local("catch-up", {
-	// 3: a report's state says why as a problem (`BackupState` version 2).
+	// A report's state says why as a problem (`BackupState` version 2).
 	version: 3,
 	params: {},
 	members: {
@@ -119,11 +119,11 @@ export const CaughtUpV1 = backupPlugin.table("caught-up", {
 });
 
 /**
- * The catch-up rows (see version 1 above), version 2: every session caught up before is due again, once. The backup
- * store's states became a target's (its sessions table's version 2), and the states version 1 stored name no target,
- * so the overview counts none of them; a session's next `synced` report gives its state its target again, and the
- * catch-up's wake is what brings it for sessions nobody opens (a worker start each, two at a time, its upload finding
- * nothing new).
+ * The catch-up rows (see version 1 above), version 2: a version 1 row caught up is due again, once. The backup store's
+ * states are a target's (its sessions table's version 2), and the states its version 1 stores name no target, so the
+ * overview counts none of them; a session's next `synced` report gives its state its target again, and the catch-up's
+ * wake is what brings it for sessions nobody opens (a worker start each, two at a time, its upload finding nothing
+ * new).
  */
 export const CaughtUp = evolveTable(CaughtUpV1, (t) => t.update({ set: { done: false } }));
 

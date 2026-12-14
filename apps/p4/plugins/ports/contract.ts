@@ -160,7 +160,7 @@ export const PortsId = str<PortsId>();
  * made public or closed tells its row alone). Its admission carries the machine's kind.
  */
 export const ForwardsOn = portsPlugin.remote("forwards-on", {
-	// 2: `status` and `forwards` (a list), not one `machine` value.
+	// Version 2: its state is `status` and `forwards` (a list).
 	version: 2,
 	params: { workspace: WorkspaceId, forwards: PortsId, machine: MachineId },
 	hostAddress: () => Server(),

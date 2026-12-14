@@ -25,8 +25,8 @@ export class FileIndex {
 	#next: Walk | undefined;
 
 	/**
-	 * The best `SEARCH_MAX` entries below `folder` (placed) on `at` for `query`, through the daemon's search; `undefined`
-	 * where it has none: `searchFiles` answers then.
+	 * The best `SEARCH_MAX` entries below `folder` (placed) on `at` for `query`, through the daemon's search;
+	 * `undefined` where it has none: `searchFiles` answers then.
 	 */
 	async search(at: MachineHost, folder: string, query: string, context: Context): Promise<FilesFound | undefined> {
 		if (at.env.openFileSearch === undefined) return undefined;

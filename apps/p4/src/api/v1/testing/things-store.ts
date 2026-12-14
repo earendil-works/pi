@@ -133,8 +133,8 @@ export type TestThings = {
 	/** Takes `source`'s row of `person` in `group` away. */
 	readonly removeFromGroup: StoreCall<"removeFromGroup">;
 	/**
-	 * The cleanup when an automated source goes: what `source` wrote (role rows, group members, invite links), the groups
-	 * it manages, and the persons it made of whom nothing else is left.
+	 * The cleanup when an automated source goes: what `source` wrote (role rows, group members, invite links), the
+	 * groups it manages, and the persons it made of whom nothing else is left.
 	 */
 	readonly deleteEverythingFrom: StoreCall<"deleteEverythingFrom">;
 	/**
@@ -148,7 +148,9 @@ export type TestThings = {
 	readonly setFacts: StoreCall<"setFacts">;
 	/** Sets person `person`'s mark `mark` on row `row` in `workspace` to `value` (its fallback deletes it). */
 	readonly setMark: StoreCall<"setMark">;
-	/** The committed makes whose `made` has not succeeded yet: per thing, how often its hooks failed and the last error. */
+	/**
+	 * The committed makes whose `made` has not succeeded yet: per thing, how often its hooks failed and the last error.
+	 */
 	readonly madePending: Store["madePending"];
 	/** Thing `thing`'s row; `undefined` once it is gone. */
 	thing(thing: ThingId, context: Context): Promise<ThingRow | undefined>;

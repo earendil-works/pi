@@ -65,9 +65,9 @@ export function useHostedRoute<R>(
 	const parsed = useMemo(() => parsePiece(shape, same), [shape, same]);
 	const malformed = parsed.malformed;
 	const current = useContext(CurrentContext);
-	// Asked once as the piece turns malformed (a host keeping its piece elsewhere corrects at once), and once more as the
-	// page turns current if it was asked only while still drawn (a host writing the address dropped it); never twice in
-	// one commit. A piece parsed anew is a new array: asked anew.
+	// Asked once as the piece turns malformed (a host keeping its piece elsewhere corrects at once), and once more as
+	// the page turns current if it was asked only while still drawn (a host writing the address dropped it); never twice
+	// in one commit. A piece parsed anew is a new array: asked anew.
 	const asked = useRef<{ readonly piece: readonly string[]; readonly current: boolean } | undefined>(undefined);
 	useEffect(() => {
 		if (malformed === undefined) return;

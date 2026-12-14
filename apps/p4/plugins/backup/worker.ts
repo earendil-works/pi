@@ -41,7 +41,7 @@ export default defineFacet((host) => {
 		// is lost (its commits stay in the outbox until the worker runs again, maybe never for a session nobody opens).
 		const uploading = self.writable(false);
 		// A report on its way keeps it alive too: the last one (`synced`) ends the upload, and a worker stopping idle
-		// before the server stored it ended the call, so the session never showed synced (ERNDL-1412).
+		// before the server stored it would end the call, so the session would never show synced.
 		const reporting = self.writable(0);
 		self.contribute(
 			WorkerBusy,
@@ -139,7 +139,7 @@ const URGENT_ENTRIES: ReadonlySet<string> = new Set([INPUT_ENTRY, "pi.user", "pi
 /**
  * Whether a session commit should be uploaded soon (about 200 ms) rather than with the next ordinary flush (5 s): what
  * the user sent, a finished answer, a settled submission. A worker that may be stopped any time then loses at most the
- * last moments of a turn, never a whole exchange. p2's rule (`apps/p2/plugins/backup/worker.ts`).
+ * last moments of a turn, never a whole exchange.
  */
 export function isUrgentCommit(publication: CommitPublication): boolean {
 	return publication.changes.some(

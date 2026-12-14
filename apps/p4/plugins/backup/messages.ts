@@ -54,7 +54,10 @@ export const messages = backupPlugin.messages({
 		restoreAddMachine: "Add a machine",
 		restoreWhose: "Whose backup?",
 		restoreNone: "There is no Pi's backup there.",
-		/** A backup to restore: its machine, when it last backed up (`days` before today, in the reader's zone) and its sessions. */
+		/**
+		 * A backup to restore: its machine, when it last backed up (`days` before today, in the reader's zone) and its
+		 * sessions.
+		 */
 		restoreBackup: (name: string, at: number | null, days: number, sessions: number) =>
 			`${name} · ${
 				at === null

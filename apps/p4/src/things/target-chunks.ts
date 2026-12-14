@@ -10,7 +10,9 @@
 
 import { TARGET_NAMES_CHUNK } from "./target-names.ts";
 
-/** Where a chunk's object stands: loading (no answer yet), ready, or settled otherwise (refused, failed, unavailable). */
+/**
+ * Where a chunk's object stands: loading (no answer yet), ready, or settled otherwise (refused, failed, unavailable).
+ */
 export type ChunkState = "loading" | "ready" | "settled";
 
 /** One chunk: its ids, their text, and when it was made (the tie-break of the smallest-first order). */
@@ -58,7 +60,8 @@ function idsOf(chunk: Working): ReadonlySet<string> {
 
 /**
  * The chunks after the ids asked become `ids` (any order, repeats allowed): `previous` itself when they are the same
- * ids, one by one, or when no chunk changes; else the next value, sharing every chunk, map and array that didn't change.
+ * ids, one by one, or when no chunk changes; else the next value, sharing every chunk, map and array that didn't
+ * change.
  */
 export function nextChunks(previous: Chunks, ids: readonly string[]): Chunks {
 	const asked = previous.asked;

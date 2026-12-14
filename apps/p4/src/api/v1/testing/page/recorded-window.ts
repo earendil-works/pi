@@ -158,7 +158,9 @@ export class RecordedWindow implements HistoryWindow {
 		this.#popstate();
 	}
 
-	/** The window's `popstate` listeners (the sheets' coordinator's; a page stand-in's window's, which it forwards to). */
+	/**
+	 * The window's `popstate` listeners (the sheets' coordinator's; a page stand-in's window's, which it forwards to).
+	 */
 	addEventListener(_type: "popstate", listener: () => void): void {
 		this.#popped.push(listener);
 	}

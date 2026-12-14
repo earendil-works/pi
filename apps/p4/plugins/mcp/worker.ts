@@ -215,8 +215,8 @@ function mcpTool(
 		thing: held.thing,
 		...toolShape(server, tool, schema, use.outputSchemas.value[tool.name]),
 		execute: async (args, _api, context) => {
-			// Loading (a link down a moment, a reload) says nothing about access: the call waits until it settles; in every
-			// other state but live the grant is only its last value: refused.
+			// Loading (a link down a moment, a reload) says nothing about access: the call waits until it settles; in
+			// every other state but live the grant is only its last value: refused.
 			if (held.ref.state.value.kind === "loading") await settled(held.ref.state, context);
 			const use = held.ref.state.value.kind === "live" ? withUse(held) : undefined;
 			if (use === undefined) throw forbidden(`mcp: the tools of MCP server "${server}" are no longer given here`);

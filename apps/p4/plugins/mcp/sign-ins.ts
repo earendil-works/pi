@@ -32,16 +32,16 @@ import { McpStore } from "./store.ts";
 
 /** The MCP servers' sign-ins and transports, as written (see the file's head). */
 export const McpSignIns = mcpPlugin.local("sign-ins", {
-	// 2: `makeWithSource`, `deleted`; 3: `keep` takes the caller's attempt instead of the OAuth state. 4: a folder or
-	// path in either system's spelling (`FolderPath`: a Windows one too).
+	// `keep` takes the caller's attempt, not the OAuth state; a folder or path in either system's spelling
+	// (`FolderPath`: a Windows one too).
 	version: 4,
 	params: {},
 	members: {
 		/** Writes MCP server `server`'s transport (another address drops its sign-in). */
 		setTransport: method(obj({ server: McpServerId, transport: McpTransport })),
 		/**
-		 * Makes MCP server `server` reach `transport` through sign-in source `source`: refused unless the source is there,
-		 * plugin `by` (the make's) is its maker, and `transport` is the source's address.
+		 * Makes MCP server `server` reach `transport` through sign-in source `source`: refused unless the source is
+		 * there, plugin `by` (the make's) is its maker, and `transport` is the source's address.
 		 */
 		makeWithSource: method(
 			obj({ server: McpServerId, transport: McpTransport, source: str({ min: 1, max: 200 }), by: PluginName }),

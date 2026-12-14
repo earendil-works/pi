@@ -1,4 +1,4 @@
-// The phone's swipe that opens the rail drawer, p2's rules (their opening half; the drawer closes by its own swipe).
+// The phone's swipe that opens the rail drawer (the drawer closes by its own swipe).
 // Settled open, it opens through the frame's sheet as ☰ does, so Back closes it as after ☰. A drag ending in
 // `touchcancel` (the system took the touch, the page hidden or navigating) puts it back at once, no frame drawn.
 //

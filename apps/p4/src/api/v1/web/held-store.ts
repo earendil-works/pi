@@ -54,7 +54,9 @@ export class HeldStore {
 	readonly #options: HeldOptions;
 	readonly #entries = new Map<Contract, Map<string, Entry>>();
 	readonly #lingering = new Set<Entry>();
-	/** Each filed entry by its reference, for `keep` (one reference is one entry's); an entry filed no more leaves it. */
+	/**
+	 * Each filed entry by its reference, for `keep` (one reference is one entry's); an entry filed no more leaves it.
+	 */
 	readonly #byRef = new WeakMap<object, Entry>();
 	/** Whether a turn's end is to keep the cap (see `HELD_LINGER_CAP`): one queued per burst. */
 	#capQueued = false;
@@ -298,7 +300,7 @@ export class HeldStore {
 	/**
 	 * Files `entry` no more (its reference is left to its users) and stops following it. Its lease goes uncalled: it is
 	 * forgotten only when its reference ended or is released next, which ends the lease's follows (ending them first
-	 * would tell the provider in vain); a reference left to its users after it ended follows nothing any more.
+	 * would tell the provider in vain); a reference left to its users after it ended follows nothing.
 	 */
 	#forget(entry: Entry): void {
 		entry.stop.abort();

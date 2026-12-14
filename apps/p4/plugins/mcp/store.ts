@@ -40,8 +40,7 @@ const Stored = obj({ transport: StoredTransport, source: str(), token: str(), re
 export type StoredServer = Static<typeof Stored>;
 
 /**
- * Version 1's stored server: its transport, and (stored by a build that never shipped, at the same version) its token
- * as `secret` with the retired ones.
+ * Version 1's stored server: its transport and, in some documents, its token as `secret` with the retired ones.
  */
 const StoredV1 = obj({ transport: StoredTransport, secret: opt(str()), retired: opt(arr(str())) });
 
@@ -75,8 +74,8 @@ const Servers = mcpPlugin.document("servers", {
 
 /** The MCP servers' data and its writes. */
 export const McpStore = mcpPlugin.local("store", {
-	// 2: tokens and ids; 3: a server's `source`, set by `make`; 4: `setToken` answers whether it selected the token.
-	// 5: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	// Tokens and ids; a server's `source`, set by `make`; `setToken` answers whether it selected the token; a folder or
+	// path in either system's spelling (`FolderPath`: a Windows one too).
 	version: 5,
 	params: {},
 	members: {

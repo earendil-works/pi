@@ -55,8 +55,8 @@ const CHECKING: UploadState = { kind: "checking" };
 /** The uploads of machine `files` (see the file's head). */
 export function useUploads(files: FilesAccess): Uploads {
 	const { t } = useMessages(messages);
-	// Each step's call: its refusal in the reader's words; the uploads keep their own state per upload, and several go at
-	// once (`overlap`).
+	// Each step's call: its refusal in the reader's words; the uploads keep their own state per upload, and several go
+	// at once (`overlap`).
 	const { overlap } = useAction(files);
 	const [uploads, setUploads] = useState<readonly Upload[]>([]);
 	const [states, setStates] = useState<ReadonlyMap<number, UploadState>>(new Map());

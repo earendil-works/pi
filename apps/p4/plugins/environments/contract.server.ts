@@ -169,7 +169,7 @@ export type MachineConnector = {
 /** The machine kinds' connectors, by kind: each machine kind's server facet contributes its own. */
 export const MachineHosts = environmentsPlugin.registry<MachineConnector, ReadonlyMap<KindName, MachineConnector>>(
 	"hosts",
-	// 2: a connector's host has `home`.
+	// A connector's host has `home`.
 	{ version: 2 },
 );
 
@@ -188,7 +188,7 @@ export type MachineKeep = {
 
 /** The keeper's one contribution (`keeper.ts`): a new value at each change of a machine's status. */
 export const MachineConnections = environmentsPlugin.registry<MachineKeep, MachineKeep>("connections", {
-	// 2: a reached host has `home`.
+	// A reached host has `home`.
 	version: 2,
 });
 
@@ -238,10 +238,10 @@ export async function machineHome(
 }
 
 /**
- * `location` as typed (the harness's `LocationInput`) placed on its machine as the server reaches it in `workspace`: its folder the
- * machine's spelling (`placedFolder` on that machine), the one `Location` a writer stores; refused in words when the
- * machine isn't there or can't be reached, when the folder is missing, or when it is no folder. For server code that
- * has only a `ctx`; code with a machine's host calls `placedFolder(host.env, …)`.
+ * `location` as typed (the harness's `LocationInput`) placed on its machine as the server reaches it in `workspace`:
+ * its folder the machine's spelling (`placedFolder` on that machine), the one `Location` a writer stores; refused in
+ * words when the machine isn't there or can't be reached, when the folder is missing, or when it is no folder. For
+ * server code that has only a `ctx`; code with a machine's host calls `placedFolder(host.env, …)`.
  */
 export async function placedLocation(
 	workspace: WorkspaceId,

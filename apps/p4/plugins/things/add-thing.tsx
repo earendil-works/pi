@@ -580,7 +580,7 @@ function MakeStep({
 			? undefined
 			: (things.get(offer.kind)?.value.make ?? workspaces.get(offer.kind)?.value.make) !== undefined;
 	const [state, setState] = useState<MakeState<unknown>>(WAITING);
-	// The person's own name, once they edit it: from then on the form's proposal (`state.name`) no longer shows.
+	// The person's own name, once they edit it: from then on the form's proposal (`state.name`) doesn't show.
 	const [edited, setEdited] = useState<string | undefined>(undefined);
 	const name = edited ?? (state.name === undefined || state.name === "" ? offer.title : state.name);
 	const blocked = make === undefined || action.pending || madeAlready;

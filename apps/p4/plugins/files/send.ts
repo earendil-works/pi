@@ -1,5 +1,5 @@
 // How a file's bytes reach a machine: the seam an upload engine plugs in at.
-// Today one request: the single-use address `Files.upload` answers, then the whole file `PUT` with `XMLHttpRequest`
+// One request: the single-use address `Files.upload` answers, then the whole file `PUT` with `XMLHttpRequest`
 // (for its upload progress and abort). A chunked, resumable engine replaces these functions' bodies and keeps their
 // contracts. The Files pane's uploads call only `sendFile`: the name's check, Replace and the folder read again are
 // theirs.

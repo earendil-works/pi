@@ -28,9 +28,9 @@ export default defineFacet((host, self) => {
 	// the part comes from a host-lifetime object of its own.
 	contribute(host, toolsPlugin.id("coding-part"), (self) => {
 		const durable = createCodingTools({ images: self.registry(WorkerRuntime).value.images }).tools ?? [];
-		// The thing the part was last given as the nearest: a nearer one made since (or none held any more) calls the part
-		// again, and a tool built from the one before refuses its call from then on, also while that thing's reference
-		// still lives (held further up).
+		// The thing the part was last given as the nearest: a nearer one made since (or none held any more) calls the
+		// part again, and a tool built from the one before refuses its call from then on, also while that thing's
+		// reference still lives (held further up).
 		let nearestNow: CodingToolsId | undefined;
 		const inEffect = (thing: CodingToolsId) => thing === nearestNow;
 		thingHarness(self, CodingToolsKind, (things) => {
@@ -43,9 +43,9 @@ export default defineFacet((host, self) => {
 				tools: durable
 					.filter((tool) => !disabled.some((name) => name === tool.name))
 					.map((tool) => codingTool(tool, nearest, inEffect)),
-				// The tools switched off as one string in the kind's order, compared with `===`: Mario chose it over the
-				// repo's no-serialized-compare rule (a rare flip; simple). A rename or an equal list written again calls the
-				// part again no more.
+				// The tools switched off as one string in the kind's order, compared with `===`: an exception to the
+				// repo's no-serialized-compare rule (a rare flip; simple). A rename or an equal list written again
+				// doesn't call the part again.
 				again: againWhen([use.disabled], (off) => CODING_TOOLS.filter((tool) => off.includes(tool)).join(",")),
 			};
 		});

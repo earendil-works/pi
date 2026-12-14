@@ -67,8 +67,8 @@ export function serveTerminalTools(host: FacetHost<P4Principal>): void {
 				return found;
 			};
 			/**
-			 * The read after a keyed open or send, after `wait`: the terminal's output from `from` when the call names one,
-			 * else from the start of an open's terminal or of what the first send's keys made.
+			 * The read after a keyed open or send, after `wait`: the terminal's output from `from` when the call names
+			 * one, else from the start of an open's terminal or of what the first send's keys made.
 			 */
 			const readAfter = async (
 				done: CallResult,

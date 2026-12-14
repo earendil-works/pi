@@ -150,7 +150,7 @@ export type SessionSettings = KnownSettings | { readonly known: false; readonly 
 export type KnownSettings = {
 	readonly known: true;
 	/**
-	 * The session's work ended (it was archived or removed: the server no longer lets its worker in), so the harness
+	 * The session's work ended (it was archived or removed: the server refuses its worker), so the harness
 	 * freezes it: it closes Durable (stopped tasks written back as pending, queued inputs kept) and stops the worker; a
 	 * worker started after a restore resumes where it was.
 	 */

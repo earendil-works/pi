@@ -339,7 +339,9 @@ class Place {
 		this.#reconciled.resolve();
 	}
 
-	/** `binding`'s watcher reported `change`: read again and reconcile (a failed one is replaced at the next refresh). */
+	/**
+	 * `binding`'s watcher reported `change`: read again and reconcile (a failed one is replaced at the next refresh).
+	 */
 	#filesChanged(binding: Binding, change: FileChange): void {
 		if (binding !== this.#binding) return;
 		if (change.kind === "failed") binding.failed = true;
@@ -478,7 +480,10 @@ const MACHINE_FILE = "~/.pi/p4/mcp.json";
 /** The largest file read: an `mcp.json` file is a few entries; a larger one is refused, never read whole. */
 const MAX_FILE_BYTES = 256 * 1024;
 
-/** A file read and checked: what the person sees of it (`undefined`: nothing, its switch off and no file) and its config. */
+/**
+ * A file read and checked: what the person sees of it (`undefined`: nothing, its switch off and no file) and its
+ * config.
+ */
 type Parsed<C> = { readonly read: FileRead | undefined; readonly config: C | undefined };
 
 /** A file whose switch is off at `path` through `env`: not read; shown as off when it is there. */

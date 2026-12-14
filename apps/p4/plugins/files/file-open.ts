@@ -1,13 +1,13 @@
-// Where a file mention goes on the page (ERNDL-710): a file's the File pane in the session's area at the subject's own
+// Where a file mention goes on the page: a file's the File pane in the session's area at the subject's own
 // spot, as its pending tab (the next file opened takes its place until the person keeps it), a folder's chip (its label
 // ends in a slash, also an answer's path the path reader found a folder) the Files pane there (`OpenAt`'s `side`: the
-// pane's token with the subject's machine and path, whose piece `<machine>/<names…>` a checked subject gives as it is); the place a folder's
-// chip adds to where the composer's sources look (`folderScope`) and what an item names across those places
-// (`fileKey`); the full path of a search's entry, built so its subject checks; and the `@` path completion's reading of
-// a query (whether it names a path, the folder of its step) and how a path is said (relative in the working folder,
-// `~/…` in home, else full; in a path's step `~/…` only after `~/`). A path is said with `/` between its names on
-// either system (`C:/Users/anna/`): it is what the person types, Windows reads it too, and a folder's says so with its
-// last slash (the chip spec); a typed Windows path may use `\` too.
+// pane's token with the subject's machine and path, whose piece `<machine>/<names…>` a checked subject gives as it
+// is); the place a folder's chip adds to where the composer's sources look (`folderScope`) and what an item names
+// across those places (`fileKey`); the full path of a search's entry, built so its subject checks; and the `@` path
+// completion's reading of a query (whether it names a path, the folder of its step) and how a path is said (relative
+// in the working folder, `~/…` in home, else full; in a path's step `~/…` only after `~/`). A path is said with `/`
+// between its names on either system (`C:/Users/anna/`): it is what the person types, Windows reads it too, and a
+// folder's says so with its last slash (the chip spec); a typed Windows path may use `\` too.
 // Page only (`/v1/web`'s and the mentions plugin's page types).
 
 import { appendedPath, isFullPath, lastSeparator, pathBelow, pathParts, resolvedPath } from "@earendil-works/p4/v1";
@@ -63,8 +63,8 @@ export function filePath(folder: string, relative: string): string {
 }
 
 /**
- * Whether `query` (what follows `@`) names a path, so the source completes it one folder at a time instead of searching:
- * it is full (`/…`, `C:\…`), starts with `~/` or `../`, or holds a `/`.
+ * Whether `query` (what follows `@`) names a path, so the source completes it one folder at a time instead of
+ * searching: it is full (`/…`, `C:\…`), starts with `~/` or `../`, or holds a `/`.
  */
 export function isPathQuery(query: string): boolean {
 	return isFullPath(query) || query.startsWith("~/") || query.startsWith("../") || query.includes("/");

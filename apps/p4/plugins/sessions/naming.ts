@@ -96,7 +96,7 @@ async function firstSaid(
 	}
 }
 
-/** How many characters a name from a first message keeps (p2's). */
+/** How many characters a name from a first message keeps. */
 export const FIRST_MESSAGE_NAME_MAX = 100;
 
 /** The name `said` gives (see the file's head); `""` when it says nothing. */

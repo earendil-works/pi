@@ -9,8 +9,8 @@ import { useEffect, useInsertionEffect, useMemo, useRef } from "react";
 export function useDialog(onClose: () => void): { readonly sheet: Sheet; readonly open: boolean } {
 	const sheet = useSheet();
 	const closed = useRef(onClose);
-	// Written at commit, before any layout effect (a child's closing the dialog from its own gets this commit's): a render
-	// React abandons never hands its `onClose` to a sheet that ends later.
+	// Written at commit, before any layout effect (a child's closing the dialog from its own gets this commit's):
+	// a render React abandons never hands its `onClose` to a sheet that ends later.
 	useInsertionEffect(() => {
 		closed.current = onClose;
 	});

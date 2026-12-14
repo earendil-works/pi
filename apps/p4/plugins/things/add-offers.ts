@@ -139,7 +139,7 @@ export function offersOf(
 		if (offer.makes === "thing" && (words.length > 0 || !grouped(offer)))
 			things.push({ choice: { kind: "offer", offer }, key: foldName(offer.title) });
 	const choices = things.sort((a, b) => compare(a.key, b.key)).map(({ choice }) => choice);
-	// A search shows every match in Things: a folded kind found by name is no longer out of the way.
+	// A search shows every match in Things: a folded kind found by name is not out of the way.
 	const folding = words.length === 0 && folded.size > 0;
 	return {
 		recommended: recommended.flatMap((kind) => byKind.get(kind) ?? []),

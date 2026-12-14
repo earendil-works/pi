@@ -9,7 +9,7 @@ import type { MentionChip } from "./contract.web.ts";
 
 /**
  * Input entry `entry`'s said text as a composer value: words, and each mention as a new chip; `undefined` for an entry
- * that is no input with said text. A mention whose stored range no longer holds its words stays words.
+ * that is no input with said text. A mention whose stored range doesn't hold its words stays words.
  */
 export function sentValue(entry: EntryRecord): readonly (string | MentionChip)[] | undefined {
 	if (entry.kind !== INPUT_ENTRY) return undefined;

@@ -182,7 +182,7 @@ export function ConfirmSheet({
 	const running = useRef<AbortController | undefined>(undefined);
 	const gone = useRef(false);
 	// A layout effect's cleanup runs before the sheet's release at the unmount, which ends the sheet; mounted again (an
-	// unmount replayed), the sheet is no longer gone.
+	// unmount replayed), the sheet is not gone.
 	useLayoutEffect(() => {
 		gone.current = false;
 		return () => {

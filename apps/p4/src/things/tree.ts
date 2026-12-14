@@ -307,10 +307,10 @@ export class TreeWrites {
 	/**
 	 * The rows at or below the workspace with path text `from` naming a group managed by a workspace it leaves (one
 	 * above it that is not `to`, whose path text is `toPath`, nor above `to`): after the move they would name the group
-	 * outside its manager's subtree (decision 162), so the move removes them (role rows, invites joining it), archived
-	 * ones too. The leaving managers' groups by manager (cached), the rows naming each by party or group (indexes
-	 * `by_party`, `by_group`), each kept if its place is at or below `from` (a workspace's line, cached or archived on
-	 * disk; a thing's place): O(the rows naming those groups), never the subtree.
+	 * outside its manager's subtree (things-decisions 162), so the move removes them (role rows, invites joining it),
+	 * archived ones too. The leaving managers' groups by manager (cached), the rows naming each by party or group
+	 * (indexes `by_party`, `by_group`), each kept if its place is at or below `from` (a workspace's line, cached or
+	 * archived on disk; a thing's place): O(the rows naming those groups), never the subtree.
 	 */
 	async #outsideUses(tx: Tx, from: WorkspacePath, toPath: WorkspacePath): Promise<GroupUses> {
 		const t = this.#t;
@@ -426,7 +426,7 @@ export class TreeWrites {
 		return null;
 	}
 
-	/** Renames `thing` (a fact patched by key, decision 176), if it exists (its write's check decides). */
+	/** Renames `thing` (a fact patched by key, things-decisions 176), if it exists (its write's check decides). */
 	async rename(tx: Tx, thing: ThingId, name: string): Promise<null> {
 		if ((await tx.get(this.#t.things, { thing })) !== undefined) tx.update(this.#t.things, { thing }, { name });
 		return null;
@@ -598,7 +598,7 @@ export function mustBeLive(c: Pick<Reads, "workspaces">, workspace: WorkspaceId)
 
 /**
  * Refuses a second thing of kind `info` living in `workspace` when it is an `override` kind, one per place (target §3,
- * §14 "One here"; decision 75): one keyed read of its things of that kind there (index `ofKind`).
+ * §14 "One here"; things-decisions 75): one keyed read of its things of that kind there (index `ofKind`).
  */
 function oneHere(c: Pick<Reads, "places">, workspace: WorkspaceId, info: KindInfo): void {
 	if (!info.override || c.places.index("ofKind").get(workspace, info.name).size === 0) return;
@@ -701,7 +701,7 @@ export function liveRefusal(c: Reads, workspace: WorkspaceId): void {
  * (`notHere`), a fixed thing (`fixedStays`), no live workspace, living there already, a thing that only shapes
  * workspaces made below into one that holds none (`belowRefusal`), a second `override` thing there, a row on it
  * naming a group a workspace manages that `workspace` is not at or below (it would name the group outside its
- * manager's subtree, decision 162: the move is refused, never a row quietly dropped).
+ * manager's subtree, things-decisions 162: the move is refused, never a row quietly dropped).
  */
 export function moveRefusal(c: Reads, kinds: TreeKinds, { workspace, from, thing }: MoveArgs): void {
 	const row = c.things.get({ thing });

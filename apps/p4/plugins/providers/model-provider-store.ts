@@ -79,8 +79,8 @@ export const RowsV1 = providersPlugin.table("model-providers", {
 });
 
 /**
- * Version 2: the environment variable its key follows (`variable`, `""`: none, the key used as stored; rows from
- * before have none), indexed to find a variable's logins.
+ * Version 2: the environment variable its key follows (`variable`, `""`: none, the key used as stored; version 1's
+ * rows have none), indexed to find a variable's logins.
  */
 const RowsV2 = evolveTable(RowsV1, (t) =>
 	t.add("variable", str({ default: "" })).index("by_variable", ["variable", "provider"]),
@@ -88,7 +88,7 @@ const RowsV2 = evolveTable(RowsV1, (t) =>
 
 /**
  * Version 3: `linked` on a provider with no credential of its own (made by the Radius plugin), `signIn` only on that
- * plugin's own credential (its thing's id as `provider`). Kept for the history: version 4 drops both.
+ * plugin's own credential (its thing's id as `provider`). Version 4 drops both.
  */
 export const RowsV3 = evolveTable(RowsV2, (t) =>
 	t
@@ -98,10 +98,9 @@ export const RowsV3 = evolveTable(RowsV2, (t) =>
 );
 
 /**
- * Version 4: every row is a model provider's own login again. Version 3's rows that were not (linked rows, already
- * without a token, and the Radius plugin's credential, whose token is cleared here) are left without a token, which
- * no login has: the store deletes them as it opens (the Radius plugin keeps its credential itself now, signed in
- * again once).
+ * Version 4: every row is a model provider's own login. Version 3's rows that are not (linked rows, without a token,
+ * and the Radius plugin's credential, whose token is cleared here) are left without a token, which no login has: the
+ * store deletes them as it opens (the Radius plugin keeps its credential itself, signed in again once).
  */
 const Rows = evolveTable(RowsV3, (t) =>
 	t

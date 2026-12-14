@@ -42,7 +42,7 @@ export const CodingToolsStore = toolsPlugin.local("coding-store", {
 
 /**
  * The tools the kind knows among `names`, in its order, each once: one spelling of one set of switches, written so and
- * read so (a row an older kind version wrote may name a tool the kind no longer knows).
+ * read so (a stored row may name a tool the kind doesn't know).
  */
 const inKindOrder = (names: readonly string[]): CodingTool[] => CODING_TOOLS.filter((tool) => names.includes(tool));
 

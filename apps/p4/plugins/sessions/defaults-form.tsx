@@ -66,7 +66,7 @@ function NoStart({
 
 /**
  * The make form starting from `thing`'s values (the defaults it overrides, in effect here from above), as
- * `useOverriddenStart` keeps them: the first read, also once they can't be read any more, or the first ones where they
+ * `useOverriddenStart` keeps them: the first read, also once they can't be read, or the first ones where they
  * can't be read from the start.
  */
 function FromThing({

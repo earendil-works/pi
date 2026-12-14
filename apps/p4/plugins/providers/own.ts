@@ -15,7 +15,6 @@ export type BuiltInModelProvider = (typeof BUILT_IN_MODEL_PROVIDERS)[number];
  * sessions' workers and any signed-in person: nothing in it is secret or names a workspace or a thing.
  */
 export const ModelProviderModels = providersPlugin.remote("model-provider-models", {
-	// 2: `models` a list (it was one value, sent whole at each change).
 	version: 2,
 	params: { provider: ProviderId },
 	hostAddress: () => Server(),

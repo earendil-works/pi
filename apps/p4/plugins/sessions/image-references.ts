@@ -1,4 +1,4 @@
-// Images as references on the feed (p2's lesson: a window of 50 entries with screenshots weighed 38 MB).
+// Images as references on the feed (a window of 50 entries with screenshots in it weighs 38 MB).
 // An entry with no image and no context edits is sent as the same object; one with images is mapped once per entry, so
 // a commit costs one identity comparison per unchanged entry, and a view whose entries or queue didn't change reuses
 // their last mapping whole. What is never drawn stays off the feed: context edits are left out, a queued write goes as

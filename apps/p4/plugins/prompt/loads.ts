@@ -65,7 +65,7 @@ export class AgentsLoads {
 		this.#held = held;
 	}
 
-	/** Opens a load for each location of `locations` without one, closes those no conversation works at any more. */
+	/** Opens a load for each location of `locations` without one, closes those no conversation works at now. */
 	sync(locations: Readonly<Record<ConversationKey, Location>>): void {
 		const wanted = new Map<string, Location>();
 		for (const location of Object.values(locations)) wanted.set(locationKey(location), location);
@@ -129,7 +129,7 @@ export class AgentsLoads {
 		switches: AgentsFilesSwitches,
 		context: Context,
 	): Promise<readonly ContextFile[]> {
-		// Closed (the worker's end), nothing is watched any more: a late caller reads once, opening no load.
+		// Closed (the worker's end), nothing is watched: a late caller reads once, opening no load.
 		if (location === undefined || this.#closed) {
 			const files = await projectContextFiles(switches, this.#server, env, context);
 			this.#outside = knownAfter(this.#outside, files, switches);
@@ -137,7 +137,8 @@ export class AgentsLoads {
 			return files;
 		}
 		const key = locationKey(location);
-		// A location the loads haven't heard of yet (`locations` comes after a run's pin): opened now, kept by the next sync.
+		// A location the loads haven't heard of yet (`locations` comes after a run's pin): opened now, kept by the next
+		// sync.
 		const load = this.#loads.get(key) ?? this.#open(key, location);
 		return load.files(switches, env, context);
 	}
@@ -227,7 +228,7 @@ export class AgentsLoads {
 					own,
 				),
 			);
-			// A caller that left no longer waits on it: its failure is never unhandled (the next caller meets it).
+			// A caller that left doesn't wait on it: its failure is never unhandled (the next caller meets it).
 			this.#serverWatch.catch(() => {});
 		}
 		return (await awaitWithContext(this.#serverWatch, context)) && !this.#serverWatching.failed;
@@ -330,7 +331,9 @@ class Load {
 		this.#told = told;
 	}
 
-	/** The keys of the files this load knows: those of its last read with every switch on, and what later reads found. */
+	/**
+	 * The keys of the files this load knows: those of its last read with every switch on, and what later reads found.
+	 */
 	get known(): readonly string[] {
 		return this.#known;
 	}
@@ -452,7 +455,7 @@ class Load {
 					own,
 				),
 			);
-			// A caller that left no longer waits on it: its failure is never unhandled (the next caller meets it).
+			// A caller that left doesn't wait on it: its failure is never unhandled (the next caller meets it).
 			watching.catch(() => {});
 			this.#binding = { env, into, watching };
 			// What was read before had no environment: it lacks the location's files.

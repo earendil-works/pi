@@ -218,7 +218,7 @@ export const AgentKindV1 = sessionsPlugin.thing("agent", {
 
 /**
  * Version 2: the input's start location is `at` or `nowhere` (no folder of its own per session: a session starts in
- * This device's home). The members are version 1's. Version 1 stored no input (it had no `made`), so nothing
+ * This device's home). The members are version 1's. Version 1 stores no input (it has no `made`), so nothing
  * migrates; from version 2 on, A's `made` stores its input with each pending make, so a later change to the input
  * must accept stored ones.
  */
@@ -508,7 +508,7 @@ export const SAID_MAX = 1_000_000;
 export const Withdraw = obj({ item: int({ min: 1 }) });
 
 /**
- * What a withdrawal came to: `withdrawn`, out of the queue for good; `gone`, no longer queued (the run took it, or a
+ * What a withdrawal came to: `withdrawn`, out of the queue for good; `gone`, not queued (the run took it, or a
  * Stop withdrew it), so nothing changed.
  */
 export const Withdrawal = oneOf("withdrawn", "gone");

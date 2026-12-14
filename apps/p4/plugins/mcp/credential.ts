@@ -8,7 +8,7 @@ import { type Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import type { McpServerId } from "./contract.ts";
 
 /**
- * pi's Client ID Metadata Documents on pi.dev (p2's too): they list the loopback redirect addresses
+ * pi's Client ID Metadata Documents on pi.dev: they list the loopback redirect addresses
  * `http://127.0.0.1/callback` and `http://localhost/callback` on any port, so a sign-in returning there may use them
  * where the authorization server takes them; elsewhere Pi registers itself (dynamic client registration).
  */
@@ -36,9 +36,10 @@ export function encodeCredential(state: McpOAuthState): Uint8Array {
 }
 
 /**
- * The OAuth state of MCP server `server`, kept in Secrets under `token`, for its connection's auth provider: read at the
- * first `load` and kept (this store is the token's one writer while the connection follows it), each `save` replacing
- * the secret before it is kept. Refreshes take turns (`withRefreshLock`): a rotated refresh token is used once.
+ * The OAuth state of MCP server `server`, kept in Secrets under `token`, for its connection's auth provider: read at
+ * the first `load` and kept (this store is the token's one writer while the connection follows it), each `save`
+ * replacing the secret before it is kept. Refreshes take turns (`withRefreshLock`): a rotated refresh token is used
+ * once.
  */
 export class SecretOAuthStore implements McpOAuthServerStore {
 	readonly #secrets: Reference<typeof Secrets>;

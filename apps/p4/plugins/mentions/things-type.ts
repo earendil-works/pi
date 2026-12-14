@@ -25,8 +25,8 @@ type MentionableKind = Pick<ThingKind, "kind" | "name" | "contract" | "info" | "
 export type ThingMentionWorker<K extends MentionableKind> = {
 	/**
 	 * What the model reads of the thing `ref` names (opened for this call as the agents, in `ctx`) within `budget`:
-	 * `unavailable` when the tick it reads with is not on `ref` (`withTicks`: no id, no content reach the model). The ids
-	 * with their kind come from the plugin. `cut`: what was left out and how to get it.
+	 * `unavailable` when the tick it reads with is not on `ref` (`withTicks`: no id, no content reach the model).
+	 * The ids with their kind come from the plugin. `cut`: what was left out and how to get it.
 	 */
 	readonly expand?: (
 		ref: Reference<K["contract"]>,

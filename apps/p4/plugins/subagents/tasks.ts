@@ -3,7 +3,7 @@
 // subagent. A spawn's first carrier is the anchor's own, made in the anchor's commit, so a restart before the
 // subagent's registration on A resumes it and the end of an anchor no registry row names ends it too; every later one
 // is a background task of the conversation that sent. Both come with an extension every conversation has, so pending
-// ones resume after a restart and queued messages are delivered even where the subagent tool is no longer given.
+// ones resume after a restart and queued messages are delivered even where the subagent tool isn't given.
 //
 // A carrier reports in the commit that ends it, so a replay reports nothing twice. An answered run reaches each sender
 // once however many of its messages it took (`DeliveredDoc` keeps the newest answer delivered to each); a Stop is
@@ -92,8 +92,8 @@ export const DeliveredDoc = defineDoc<{ senders: { [sender: string]: Delivered }
 	history: "latest",
 	fork: "initial",
 	initial: () => ({ senders: {} }),
-	// Versions 1 and 2 kept one mark, the main agent's (every report went to it then); version 1 kept the newest entry
-	// a Stop was reported at, no count, so no stop counts as reported.
+	// Versions 1 and 2 hold one mark, the main agent's (every report of theirs went to it); version 1's is the newest
+	// entry a Stop was reported at, no count, so no stop counts as reported.
 	migrate: (value, from) => {
 		const { delivered, stops } = value as { delivered: number; stops?: number };
 		return { senders: { [MAIN_SENDER]: { answer: delivered, stops: from === 2 ? stops! : 0 } } };
@@ -129,7 +129,7 @@ export type CarrierInput = {
 /**
  * A carrier's phase: waiting for the registration (a spawn's); delivering; waiting for its `attempt`'s settlement (the
  * message, or the one ask for a schema's reply); asking for the reply; archiving a one-shot that answered; and the
- * phases of a task an earlier version stored (`legacy.ts`).
+ * phases of a version 1 task (`legacy.ts`).
  */
 export type CarrierState =
 	| { phase: "setup" }
@@ -280,8 +280,8 @@ export function done(outcome: Outcome | null) {
 }
 
 /**
- * A carrier asleep until its `attempt`'s settlement arrives (an early one wakes it at once), at `checkpoint` (today's
- * `settled`; a version 1 carrier's own, `legacy.ts`).
+ * A carrier asleep until its `attempt`'s settlement arrives (an early one wakes it at once), at `checkpoint`
+ * (version 3's `settled`; a version 1 carrier's own, `legacy.ts`).
  */
 export function sleepOn(attempt: 1 | 2, checkpoint: CarrierState = { phase: "settled", attempt }) {
 	return { status: "sleeping" as const, signals: [SubmissionSettled.key(settledKey(attempt))], checkpoint };

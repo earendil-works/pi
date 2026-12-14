@@ -60,7 +60,6 @@ export type UrlTokenLasts = Static<typeof UrlTokenLasts>;
  * element's reads).
  */
 export const SignIns = signInPlugin.local("sign-ins", {
-	// 2: `people`.
 	version: 2,
 	params: {},
 	members: {

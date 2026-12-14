@@ -108,8 +108,9 @@ export class Applying {
 			...steps.web,
 			reload: async (built, context) => {
 				waits("rollout: web");
-				// The surface's step waits for its build: one past its deadline would hold this apply and every one queued
-				// behind it. Its host failed instead: Chord keeps the page's plugins dirty, and a later apply publishes them.
+				// The surface's step waits for its build: one past its deadline would hold this apply and every one
+				// queued behind it. Its host failed instead: Chord keeps the page's plugins dirty, and a later apply
+				// publishes them.
 				const late = bases.pageLate();
 				if (late !== undefined)
 					return { hosts: [{ kind: "failed", host: steps.web.name, error: new Error(late) }] };

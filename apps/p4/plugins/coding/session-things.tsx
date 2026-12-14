@@ -1,4 +1,4 @@
-// Things · N (ERNDL-1314; target §20, "The session frame"): the things living in a session but its fixed parts, its own
+// Things · N (target §20, "The session frame"): the things living in a session but its fixed parts, its own
 // agent thing among them (`useSessionThings`: the session's management listing of what lives there, `from: "here"`, so
 // nothing from above comes down to the page; read once by the frame), counted on a button (none while it has none or
 // loads; a listing that failed shows the button, its list saying why: in the header on a desktop, the last chip of the

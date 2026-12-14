@@ -1,6 +1,6 @@
 // The files a drag out of the page carries to the host (`spec/README.md`, "Capabilities", `fileDrag`).
 // Download addresses are made only when the host asks. A later drag's offer replaces the files; `stop` (the visit's
-// end, or a host no longer speaking `fileDrag`) forgets them.
+// end, or a host that stops speaking `fileDrag`) forgets them.
 
 import { checkValue } from "@earendil-works/p4/v1";
 import { DRAG_FILES_MAX, FileName, type PageMessage } from "./spec/schemas.ts";

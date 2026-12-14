@@ -293,7 +293,7 @@ export class EnvWatch {
 	/**
 	 * Watches `files` (through their folders, each link's target's too) and `folders` (every entry, and their parent
 	 * for the folder itself), a missing folder through its nearest existing parent; keeps the watches it has, closes
-	 * those no longer wanted, and stamps every path.
+	 * those not wanted, and stamps every path.
 	 */
 	async #watch(files: readonly string[], folders: readonly string[]): Promise<WatchResult> {
 		const wanted = new Map<string, Set<string> | undefined>();
@@ -527,7 +527,8 @@ function watchFolder(folder: string, onEvent: (event: FolderEvent) => void): Wat
 				else if (event.kind === "failed") end(event);
 				else if (!ended) onEvent(event);
 			},
-			// A check that can't stat it (EACCES) ends the watch: told as its failure, never as a change it can't tell more of.
+			// A check that can't stat it (EACCES) ends the watch: told as its failure, never as a change it can't tell
+			// more of.
 			(error: unknown) => end(missing(error) ? { kind: "gone" } : { kind: "failed", code: codeOf(error) }),
 		);
 	};
@@ -560,7 +561,7 @@ function watchFolder(folder: string, onEvent: (event: FolderEvent) => void): Wat
  * On macOS, watches file `file` itself, its change told once (its watch is closed and started again by the caller). A
  * folder's `fs.watch` there is an FSEvents stream, which libuv starts on another thread after `fs.watch` returned, and
  * stops and starts again (from "now") whenever any watch of the process starts or closes: a change in that gap is lost,
- * so a startup file edited right after a read went unseen. A file's `fs.watch` is a kqueue watch of its open file, in
+ * so a startup file edited right after a read goes unseen. A file's `fs.watch` is a kqueue watch of its open file, in
  * place before the event loop's next turn and never restarted by another watch. `undefined` for a file missing or no
  * regular file (a folder's watch would be FSEvents again): the folder's watch tells it.
  */

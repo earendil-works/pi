@@ -61,7 +61,7 @@ export const MachineEnvs = environmentsPlugin.registry<
 	ReadonlyMap<KindName, MachineEnvironment>
 >(
 	"envs",
-	// 2: an entry's `process`.
+	// An entry has `process`.
 	{ version: 2 },
 );
 

@@ -51,7 +51,9 @@ export function useChipScopes(store: DraftStore, where: MentionWhere, location: 
 	return useSyncExternalStore(store.subscribe, read);
 }
 
-/** The places for `value`'s mention chips in `where`, the composer's own (at `location`) first (see the file's head). */
+/**
+ * The places for `value`'s mention chips in `where`, the composer's own (at `location`) first (see the file's head).
+ */
 export function chipScopes(
 	value: Message,
 	types: Types,
@@ -62,7 +64,7 @@ export function chipScopes(
 	for (const segment of value) {
 		if (!Composer.isChip(segment) || segment.kind !== "mention") continue;
 		const entry = types?.get(segment.type)?.value;
-		// A trust boundary: a draft's subject is stored data, from before its type changed or written by hand.
+		// A trust boundary: a draft's subject is stored data, perhaps under an older schema of its type or by hand.
 		if (entry?.page.scope === undefined || checkValue(entry.type.subject, segment.subject) !== undefined) continue;
 		// Checked against the type's schema just above.
 		const scope = entry.page.scope(segment.subject, segment.label, where);

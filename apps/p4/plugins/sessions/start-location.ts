@@ -31,7 +31,7 @@ export type Started = { readonly location: StartLocation; readonly requires: rea
 /** Starting nowhere: no machine the maker may use, so nothing to require. */
 const NOWHERE: Started = { location: { kind: "nowhere" }, requires: [] };
 
-/** Resolves where a session made in `parent` by `by` starts (see the file's head), as R41's table says. */
+/** Resolves where a session made in `parent` by `by` starts (see the file's head). */
 export async function startLocation(
 	{ parent, asked, preset, by }: StartAsked,
 	ctx: Ctx<P4Principal>,

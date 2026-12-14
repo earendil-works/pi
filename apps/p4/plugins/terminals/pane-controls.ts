@@ -43,8 +43,8 @@ export const PANE_READ = ["terminals", "screens"] as const;
 export type PaneTerminals = PlainAccess<typeof Terminals>;
 
 /**
- * What the pane's actions act on: the session's `Terminals` and their calls' state (`useAction` of the pane's hold), the
- * pane's route and body, where the session works.
+ * What the pane's actions act on: the session's `Terminals` and their calls' state (`useAction` of the pane's hold),
+ * the pane's route and body, where the session works.
  */
 export type PaneSetup = {
 	readonly session: SessionId;

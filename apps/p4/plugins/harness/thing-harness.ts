@@ -63,7 +63,7 @@ export function interfaceSlot(name: string, plugin: string): string {
 
 /**
  * What a part's function answers: a `HarnessPart` naming no field `HarnessPart` lacks (each such key typed `never`), so
- * a field the API dropped or misspelled (a part's old `namespace`) is a type error, which a callback's inferred return
+ * a field it lacks or a misspelled one (a part's `namespace`) is a type error, which a callback's inferred return
  * type is not checked for otherwise (`P` is that return type, so it is left unconstrained: a constraint would fall back
  * to `HarnessPart` itself for an answer naming no field of it). The keys are each arm's of a union (`keyof` of a union
  * is only the keys its arms share).

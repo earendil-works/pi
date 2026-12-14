@@ -174,7 +174,7 @@ type Held = {
 
 /**
  * The model providers that reach some agents, held as the server: it follows their answers (`sync`) and publishes the
- * list whenever a held value or the set changes; never a provider before its rows (round 1 of p3's model lists).
+ * list whenever a held value or the set changes; never a provider before its rows.
  */
 class ProviderHolding {
 	readonly #host: Host<P4Principal>;

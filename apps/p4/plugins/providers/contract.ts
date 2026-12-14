@@ -64,7 +64,9 @@ export const LoginSourceInfo = union([
 	obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
 ]);
 
-/** Version 3's sources: also the Pi's own Radius sign-in (the Radius plugin's provider over it). Kept for its history. */
+/**
+ * Version 3's sources: also the Pi's own Radius sign-in (the Radius plugin's provider over it). Kept for its history.
+ */
 const LoginSourceInfoV3 = union([LoginSourceInfo, obj({ kind: lit("radius") })]);
 
 /** Where a model provider's credential comes from, as everyone let in on it sees it (see `LoginSourceInfo`). */
@@ -165,16 +167,16 @@ export const ModelProviderV1 = providersPlugin.interface("model-provider", {
  * name then id, an unchanged model keeping its row) for everyone let in on it; Read, for people (Viewer), lets them in
  * (no member: a settings section shows the login that applies to them); Use, for agents (Viewer), gives `authorize`
  * (one request's auth, refreshed on the server when it expired); Manage, for people (Admin's: its maker), gives Read
- * and `signInAgain` (the caller's finished sign-in replaces the credential). Version 2 took the models out of `info`
- * into their own list (each change sent as the rows it changes, the status line no longer drawn again for a model)
- * and says whether they can be listed now (`info.catalog`):
- * a holder of a kind version implementing version 1 (a page from before) sees no models until it reloads.
+ * and `signInAgain` (the caller's finished sign-in replaces the credential). Version 2 holds the models in their own
+ * list, not in `info` (each change sent as the rows it changes, the status line not drawn again for a model), and
+ * says whether they can be listed now (`info.catalog`):
+ * a holder of a kind version implementing version 1 (an older page) sees no models until it reloads.
  */
 export const ModelProviderV2 = evolveInterface(
 	ModelProviderV1,
 	// Plain, both: everyone let in sees them.
 	(e) => e.state("info", ModelProviderInfo).addState("models", listOf(ModelInfo)),
-	// Version 1's `info` carried the models and no catalog; a mapping sees only `info`, so an old holder gets none.
+	// Version 1's `info` carries the models and no catalog; a mapping sees only `info`, so an old holder gets none.
 	{
 		1: {
 			state: {
@@ -230,8 +232,8 @@ const ModelProviderInputV3 = obj({ attempt: opt(AttemptId), source: opt(lit("rad
 /**
  * The kind of pi-ai's built-in provider `providerType`, `<plugin>.<id>`: a model provider people make by signing in.
  * Version 2 adds `source` (where its credential comes from, `LoginSourceInfo`), plain: everyone let in sees it, as
- * `info`. Version 3 added the Radius plugin's link (a source and a make input); version 4 drops it again (the Radius
- * plugin's models are its own kind's; version 3's holders are refused, a page from before reloads); version 5
+ * `info`. Version 3 adds the Radius plugin's link (a source and a make input); version 4 drops it (the Radius
+ * plugin's models are its own kind's; version 3's holders are refused, an older page reloads); version 5
  * implements `ModelProviderV2` (its models a list of their own: a holder of an older version sees none until it
  * reloads); version 6 implements `ModelProviderV3` (`modelsRefreshedAt`, `refreshModels`).
  */
@@ -242,7 +244,7 @@ function builtInModelProvider(providerType: string) {
 			version: 1,
 			// A person signs in; an agent asks.
 			make: { atLeast: editor, for: "people" },
-			// The interface's ticks only (target §7: a built-in kind adds none now).
+			// The interface's ticks only (target §7: a built-in kind adds none).
 			ticks: {},
 			input: ModelProviderInput,
 		})
@@ -297,8 +299,8 @@ export type ListedProvider = Static<typeof ListedProvider>;
  * `Model`) as its provider's account has it now, and the merged rows filtered by a search.
  */
 export const SessionModels = providersPlugin.remote("session-models", {
-	// 2: keyed by a workspace and which agents there, `NewSessionModels` merged in. 3: the providers' names. 4: the
-	// providers with their names one list (`listed`), the names' map gone.
+	// Keyed by a workspace and which agents there, `NewSessionModels` merged in; the providers with their names one
+	// list (`listed`).
 	version: 4,
 	params: { workspace: WorkspaceId, agents: oneOf("own", "new") },
 	hostAddress: () => Server(),

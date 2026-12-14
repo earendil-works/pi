@@ -32,8 +32,8 @@ export function SshHostMake({ workspace, onState, blocked }: MakeProps<SshHostIn
 	const staging = useAction(draft);
 	const testing = useAction(draft);
 	const saving = useAction(draft);
-	// One act at a time: a test and Save anyway stage the sign-in typed, which a staging under way is still making. While
-	// the frame makes the host (`blocked`), nothing changes what it was handed.
+	// One act at a time: a test and Save anyway stage the sign-in typed, which a staging under way is still making.
+	// While the frame makes the host (`blocked`), nothing changes what it was handed.
 	const busy = staging.pending || testing.pending || saving.pending;
 	const frozen = busy || blocked;
 	const [address, setAddress] = useState<AddressDraft>(NO_ADDRESS);
@@ -46,10 +46,10 @@ export function SshHostMake({ workspace, onState, blocked }: MakeProps<SshHostIn
 	);
 	// The sign-in staged by Save anyway, while nothing changed and no test ran since.
 	const [anyway, setAnyway] = useState<SignInChoice | undefined>(undefined);
-	// Taken by each test and Save anyway the form starts and by each change: only the newest, with nothing changed since,
-	// may land. Tests overlap (the fields' own check, Test, Trust on an earlier run's panel) and their answers may come
-	// in any order: an older one landing last would leave the panel on a run the server already replaced, or choose a
-	// sign-in for an address edited since.
+	// Taken by each test and Save anyway the form starts and by each change: only the newest, with nothing changed
+	// since, may land. Tests overlap (the fields' own check, Test, Trust on an earlier run's panel) and their answers
+	// may come in any order: an older one landing last would leave the panel on a run the server already replaced, or
+	// choose a sign-in for an address edited since.
 	const newest = useRef(0);
 	// The address the fields' own check last ran for.
 	const settled = useRef<SshAddress | undefined>(undefined);

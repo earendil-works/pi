@@ -70,7 +70,9 @@ export type ServerHooks<I, T extends ThingId = ThingId> = {
 	 * repeat; it waits while its plugin is not installed.
 	 */
 	readonly made?: (made: Making<I, T>, ctx: Ctx<P4Principal>) => Promise<void>;
-	/** Clears what is in a thing that went (also one whose commit was refused after `making`); safe to repeat, retried. */
+	/**
+	 * Clears what is in a thing that went (also one whose commit was refused after `making`); safe to repeat, retried.
+	 */
 	readonly deleted?: (thing: T, ctx: Ctx<P4Principal>) => Promise<void>;
 	/** Clears what the kind keeps for a workspace that is gone; safe to repeat, retried. */
 	readonly workspaceGone?: (workspace: WorkspaceId, ctx: Ctx<P4Principal>) => Promise<void>;

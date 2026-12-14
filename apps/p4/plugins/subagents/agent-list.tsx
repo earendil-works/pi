@@ -343,7 +343,7 @@ function StateWords({ row, main }: { readonly row: ConversationRow; readonly mai
 }
 
 /**
- * A model's name as the session's providers list it, else its id (a model no provider here offers any more): short,
+ * A model's name as the session's providers list it, else its id (a model no provider here offers): short,
  * as a row shows it.
  */
 function modelName(choice: ModelChoice | null, models: readonly ProviderRows[] | undefined): string | undefined {

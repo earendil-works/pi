@@ -136,7 +136,7 @@ const STATE_LABELS = {
 const PINNED_DIRS = "P4_PI_DIRS";
 
 /**
- * What every command says on Windows first. Its words "p4 on Windows is in progress (ERNDL-1059)" are in every refusal
+ * What every command says on Windows first. Its words "p4 on Windows is in progress" are in every refusal
  * of what Windows does not have yet (the ssh plugin's SSH hosts), so a search for them finds all of it. The built-in
  * key vault works there, its key protected only by the profile's access list (`WINDOWS_KEY_FILES` in the secrets
  * plugin's `file-vault.ts`), which this warning says.

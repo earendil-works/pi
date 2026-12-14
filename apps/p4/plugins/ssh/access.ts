@@ -64,7 +64,9 @@ export const SshAccess = sshPlugin.local("access", {
 	version: 4,
 	params: {},
 	members: {
-		/** Each person's last Test connection with the draft it was asked through (`null`: none), by person, in memory. */
+		/**
+		 * Each person's last Test connection with the draft it was asked through (`null`: none), by person, in memory.
+		 */
 		runs: keyed(obj({ run: union([KeptRun, nul()]) })),
 		/** Each host's last connection problem (`null`: its last connection worked), by host, in memory. */
 		problems: keyed(obj({ problem: union([Problem, nul()]) })),
@@ -104,13 +106,15 @@ export const SshAccess = sshPlugin.local("access", {
 		 * that fails records its own problem.
 		 */
 		report: method(obj({ machine: SshHostId, revision: int(), problem: union([Problem, nul()]) })),
-		/** Forgets SSH host `machine` (it is gone): its pins, its keys, its master, its files, its data. Safe to repeat. */
+		/**
+		 * Forgets SSH host `machine` (it is gone): its pins, its keys, its master, its files, its data. Safe to repeat.
+		 */
 		forget: method(obj({ machine: SshHostId })),
 		/** Stages `person`'s password for `use` in their draft `draft`, replacing its last one; its handle. */
 		stagePassword: method(obj({ person: PersonId, draft: DraftOf, use: PasswordUse, password: str() }), SecretHandle),
 		/**
-		 * Stages `person`'s pasted private key (checked: it must open) in their draft `draft`, replacing its last one; its
-		 * handle and public key.
+		 * Stages `person`'s pasted private key (checked: it must open) in their draft `draft`, replacing its last one;
+		 * its handle and public key.
 		 */
 		stageKey: method(obj({ person: PersonId, draft: DraftOf, key: str(), passphrase: opt(str()) }), StagedKey),
 		/** Pi's key for `person`'s draft `draft`, staged: the one staged already while it waits, else a new one. */

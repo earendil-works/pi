@@ -27,7 +27,9 @@ export function stepOutput(card: ToolCard | undefined, tool: ToolCall): StepCode
 	return language === undefined ? { code: text } : { code: text, language };
 }
 
-/** A call's status as the timeline shows it: under way, failed, or done (a cancelled call too: a stop isn't a failure). */
+/**
+ * A call's status as the timeline shows it: under way, failed, or done (a cancelled call too: a stop isn't a failure).
+ */
 export function timelineStatus(status: CallStatus): TimelineStatus {
 	switch (status) {
 		case "pending":

@@ -1,4 +1,4 @@
-// A one-finger drag along one axis that a gesture takes over from the page (the rail drawer's swipe), p2's,
+// A one-finger drag along one axis that a gesture takes over from the page (the rail drawer's swipe),
 // modeled on native drawers.
 //
 // One touch is either the page's (a scroll, a selection) or the gesture's, never both. The browser holds back the

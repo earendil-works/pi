@@ -1,6 +1,6 @@
 // The shell environment plugin on the server: `ShellEnv` and its followers' registry.
 // One watch follows the union of the entries' names, started with the first name and ended with the last. A name no
-// entry follows any more is forgotten with its value, so following it again starts from a fresh read. An entry that
+// entry follows is forgotten with its value, so following it again starts from a fresh read. An entry that
 // replaces another (its plugin reloaded) is a new subscriber: told every value already read, and nothing more goes to
 // the one it replaced. A stopped watch tells every entry, also later ones, that its names are not followed, and starts
 // again only when the object does. Served untraced: its answers are values of the person's environment.

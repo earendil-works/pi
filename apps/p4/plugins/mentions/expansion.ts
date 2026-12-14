@@ -141,9 +141,9 @@ export function serveExpansion(host: FacetHost<P4Principal>): void {
 type AsAgents = { readonly at: ExpandAt; readonly host: Host<P4Principal> };
 
 /**
- * `said` as the slash rewrite `rewrite` gives it, as the agents (`agents`: in a call scope of its own) until `deadline`;
- * as typed without a rewrite, when it gives none, fails (reported) or takes too long: a send is never refused for it,
- * as pi sends a text naming no template as typed. A cancelled send (`send`) rejects.
+ * `said` as the slash rewrite `rewrite` gives it, as the agents (`agents`: in a call scope of its own) until
+ * `deadline`; as typed without a rewrite, when it gives none, fails (reported) or takes too long: a send is never
+ * refused for it, as pi sends a text naming no template as typed. A cancelled send (`send`) rejects.
  */
 async function rewritten(
 	said: Said,

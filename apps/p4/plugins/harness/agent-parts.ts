@@ -313,8 +313,8 @@ export class AgentParts {
 	}
 
 	/**
-	 * `extension` as the harness installs it: its tools as a part's (`installedTool`), a tool whose name is no identifier
-	 * a script calls as it is left out (kept with it, for `plugins` to report); one object per contribution.
+	 * `extension` as the harness installs it: its tools as a part's (`installedTool`), a tool whose name is no
+	 * identifier a script calls as it is left out (kept with it, for `plugins` to report); one object per contribution.
 	 */
 	#installedPlugin(extension: Extension): InstalledPlugin {
 		let installed = this.#installedPlugins.get(extension);
@@ -560,11 +560,11 @@ export class AgentParts {
 
 	/**
 	 * Builds `given`'s extension (and its `full` one while an effect holds tasks back), keeping the object it has when
-	 * nothing it is built from changed: its namespace, its part's tools then its kind's, its hooks (the part's only while
-	 * a thing of the kind is held: target §12; the kind's tools' always), its tasks and sections. A kept give (`fresh`
-	 * false) is built again only when its kind's tools' declaration changed, and an interface slot's namespace looked at
-	 * again (its owner's part or the owners may have changed); nothing else of it changes. A slot whose part threw and
-	 * that has no tools of its kind keeps nothing. Whether its extension changed.
+	 * nothing it is built from changed: its namespace, its part's tools then its kind's, its hooks (the part's only
+	 * while a thing of the kind is held: target §12; the kind's tools' always), its tasks and sections. A kept give
+	 * (`fresh` false) is built again only when its kind's tools' declaration changed, and an interface slot's namespace
+	 * looked at again (its owner's part or the owners may have changed); nothing else of it changes. A slot whose part
+	 * threw and that has no tools of its kind keeps nothing. Whether its extension changed.
 	 */
 	#extend(kind: string, given: Given, wanted: Wanted, next: ReadonlyMap<string, Given>, fresh: boolean): boolean {
 		const before = given.extension;
@@ -609,8 +609,8 @@ export class AgentParts {
 	}
 
 	/**
-	 * What `given`'s extension is built from: `namespace`, its part's checked tools then its kind's (`entry`'s, built once
-	 * per declaration and objects), its hooks.
+	 * What `given`'s extension is built from: `namespace`, its part's checked tools then its kind's (`entry`'s, built
+	 * once per declaration and objects), its hooks.
 	 */
 	#built(kind: string, given: Given, entry: KindToolsEntry | undefined, namespace: Extension["namespace"]): Built {
 		const { result, things, partTools } = given;
@@ -641,8 +641,8 @@ export class AgentParts {
 	}
 
 	/**
-	 * `entry`'s tools for `objects`: each verb checked and installed under `kind`'s agent form, the refused ones left out
-	 * (each kept with why); a `tools` that throws gives the kind no tools of its own (its error kept).
+	 * `entry`'s tools for `objects`: each verb checked and installed under `kind`'s agent form, the refused ones left
+	 * out (each kept with why); a `tools` that throws gives the kind no tools of its own (its error kept).
 	 */
 	#builtTools(kind: string, entry: KindToolsEntry, objects: SessionObjects): BuiltTools {
 		try {
@@ -663,7 +663,9 @@ export class AgentParts {
 		}
 	}
 
-	/** `tools` less those whose names fail `naming` (`tool-names.ts`), each one's refusal put in `refused` by its name. */
+	/**
+	 * `tools` less those whose names fail `naming` (`tool-names.ts`), each one's refusal put in `refused` by its name.
+	 */
 	#named<T extends { readonly name: string; readonly direct?: true }>(
 		tools: readonly T[],
 		naming: ToolNaming,
@@ -762,8 +764,8 @@ export class AgentParts {
 	}
 
 	/**
-	 * `given`'s readiness for `settings`: its part's `ready` called the first time it is waited for with them, in a child
-	 * of the harness's context that ends with the give (or with the next settings it is asked for: the earlier
+	 * `given`'s readiness for `settings`: its part's `ready` called the first time it is waited for with them, in a
+	 * child of the harness's context that ends with the give (or with the next settings it is asked for: the earlier
 	 * readiness ends, its waiters go round again); a failure is reported and counts as ready (also a synchronous
 	 * throw).
 	 */

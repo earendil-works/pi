@@ -9,7 +9,7 @@
 // Its heartbeat runs on the wall clock, so a machine that slept finds its socket stale at once.
 //
 // Channels: the owner's to p4's own page, marked as relayed (`remote-mark.ts`); one naming a forward of this device to
-// that forward's program, a visitor's ended once the forward is closed or no longer public; every other is refused
+// that forward's program, a visitor's ended once the forward is closed or private; every other is refused
 // with 1008 (the browser sees 403). `channel_tickets=1` asks for a single-use ticket on each WebSocket channel, so
 // pairing it need not authenticate the owner again.
 

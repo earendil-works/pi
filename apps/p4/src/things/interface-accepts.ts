@@ -74,7 +74,9 @@ export function kindAccepts(info: KindInfo, own: OwnAccepts = {}): KindAccepts {
 	return { accepts, bindable };
 }
 
-/** The versions `bindable` (`kindAccepts`') as the server registers them for holders to select from: each its handle. */
+/**
+ * The versions `bindable` (`kindAccepts`') as the server registers them for holders to select from: each its handle.
+ */
 export function servedOf(bindable: readonly KindVersion[]): readonly ServedBinding[] {
 	return bindable.map(({ contract, implements: face }) => ({
 		version: contract.version,

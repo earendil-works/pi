@@ -64,7 +64,7 @@ export function PickerShell({ trigger, title, align = "start", data, children }:
 	);
 }
 
-/** Whether a close is a press "outside" on an element no longer in the page (see the file's head). */
+/** Whether a close is a press "outside" on an element gone from the page (see the file's head). */
 function pressedReplaced(details: { readonly reason: string; readonly event: Event }): boolean {
 	// A DOM event's target: a trust boundary of the browser's.
 	return (

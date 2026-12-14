@@ -14,8 +14,8 @@ import {
 /**
  * The heap cap of each script's VM: past it the script fails with `InternalError: out of memory`, the worker stays.
  * Fixed: it is part of the VM's fingerprint, which Durable records when a script starts, so a changed cap makes every
- * script a restart interrupted end with "the sandbox changed" instead of resuming. 64 MiB, not p2's 256 MiB, which is
- * almost five times a session worker's budget.
+ * script a restart interrupted end with "the sandbox changed" instead of resuming. 64 MiB: 256 MiB would be almost
+ * five times a session worker's budget.
  */
 export const CODEMODE_HEAP_BYTES = 64 * 1024 * 1024;
 

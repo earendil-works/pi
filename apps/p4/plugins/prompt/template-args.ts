@@ -77,7 +77,9 @@ export function fillTemplate(body: string, args: string, spans: readonly Span[])
 	return { text, spans: landed };
 }
 
-/** `args` split into arguments as a shell would, by pi's quoting rules, each of `spans` text of one (the file's head). */
+/**
+ * `args` split into arguments as a shell would, by pi's quoting rules, each of `spans` text of one (the file's head).
+ */
 function splitArgs(args: string, spans: readonly Span[]): Arg[] {
 	const spanAt = new Map(spans.map((span, index) => [span.at, { index, end: span.end }]));
 	const split: Arg[] = [];

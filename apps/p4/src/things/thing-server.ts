@@ -107,8 +107,8 @@ export function thingServer<C extends Contract, I, F = undefined>(
 		serveThingValue(host, owner);
 	}
 	// The process's running calls (`calls.ts`), as this kind's contributor object declares them: once per kind and load,
-	// not once per thing object (a registry read in each object's factory cost about 780 bytes per held object). Sound
-	// because the contributor reloads with the kind's plugin: a load's thing objects use its own contributor's
+	// not once per thing object (a registry read in each object's factory would cost about 780 bytes per held object).
+	// Sound because the contributor reloads with the kind's plugin: a load's thing objects use its own contributor's
 	// reference, which never outlives them. Read as each call starts, not when a thing object is made: a call reaches
 	// a live object, long after the contributor, a host-lifetime object started at the load, ran its factory.
 	let counts: NativeWatchable<RunningCalls> | undefined;

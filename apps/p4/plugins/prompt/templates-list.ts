@@ -49,7 +49,9 @@ export type Template = Static<typeof Template>;
 /** The prompt templates found at a location, in the order they were found (project ones first). */
 export type FoundTemplates = { readonly kind: "found"; readonly templates: readonly Template[] };
 
-/** A template as the list holds it: its place among those found (the first of a name wins, `offered.ts`), the template. */
+/**
+ * A template as the list holds it: its place among those found (the first of a name wins, `offered.ts`), the template.
+ */
 export const TemplateRow = obj({ position: int(), ...TEMPLATE_FIELDS });
 
 /** A template as the list holds it (see `TemplateRow`). */
@@ -63,8 +65,8 @@ export const TemplateOrder = ordered(TemplateRow, { key: ["source", "path"], ord
  * `workspace` or a session's agents with Work there, else denied with the machine rule's message.
  */
 export const TemplatesList = promptPlugin.remote("templates-list", {
-	// 2: `templates` is a list, how the look stands `status` (version 1's holders are refused).
-	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	// `templates` is a list, how the look stands `status`; a folder or path in either system's spelling (`FolderPath`:
+	// a Windows one too). Version 1's holders are refused.
 	version: 3,
 	params: { workspace: WorkspaceId, machine: ListedMachine, folder: ListedFolder },
 	hostAddress: () => Server(),

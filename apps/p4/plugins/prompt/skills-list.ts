@@ -82,8 +82,8 @@ export const SkippedOrder = ordered(SkippedRow, { key: ["source", "path"], order
  * a session's agents with Work there, else denied with the machine rule's message.
  */
 export const SkillsList = promptPlugin.remote("skills-list", {
-	// 2: `skills` and `skipped` are lists, how the look stands `status` (version 1's holders are refused).
-	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	// `skills` and `skipped` are lists, how the look stands `status`; a folder or path in either system's spelling
+	// (`FolderPath`: a Windows one too). Version 1's holders are refused.
 	version: 3,
 	params: { workspace: WorkspaceId, machine: ListedMachine, folder: ListedFolder },
 	hostAddress: () => Server(),

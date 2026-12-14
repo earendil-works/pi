@@ -42,7 +42,9 @@ export type Sending =
 	| { readonly kind: "ready" }
 	| { readonly kind: "failed" }
 	| { readonly kind: "stranded" }
-	/** `landed`: the message with its uploads as their mentions, or `undefined` once one failed (the send puts it back). */
+	/**
+	 * `landed`: the message with its uploads as their mentions, or `undefined` once one failed (the send puts it back).
+	 */
 	| { readonly kind: "waiting"; readonly landed: Promise<Message | undefined> };
 
 /** One draft's uploads (see the file's head), for `useSyncExternalStore`. */
@@ -113,7 +115,9 @@ const NO_UPLOADS: UploadsData = { states: NO_STATES, leftOut: [], failedDismisse
 /** The uploads of the running code, by slot part: made again by new code after a reload of the plugin. */
 const made = new WeakMap<SlotHandle<UploadsData | undefined>, DraftUploads>();
 
-/** One upload under way: its chip, its file and how it is sent; `sending` while a send waits on it (out of the draft). */
+/**
+ * One upload under way: its chip, its file and how it is sent; `sending` while a send waits on it (out of the draft).
+ */
 type Job = {
 	readonly chip: UploadChip;
 	readonly file: File;
@@ -261,7 +265,10 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 			() => {},
 		);
 	};
-	/** `message` with `sent`'s chips as their mentions once all landed, else `undefined` (their uploads back in the draft). */
+	/**
+	 * `message` with `sent`'s chips as their mentions once all landed, else `undefined` (their uploads back in the
+	 * draft).
+	 */
 	const landedOf = async (message: Message, sent: readonly Job[]): Promise<Message | undefined> => {
 		// A retry while waiting makes a new `settled`: wait until every job's current try settled.
 		for (;;) {
