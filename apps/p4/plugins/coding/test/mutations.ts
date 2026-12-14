@@ -708,13 +708,10 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (!here && hide !== undefined && row.hidden)",
 		tests: MODEL,
 	},
-
-	// Inside the coding app a row's tap names no view (`useOpenThing` opens a thing by its address where an app draws):
-	// undoing "in the view its row picks" (`to.kind === "view"`) changes nothing a tier can see (it survived in both).
 	{
 		rule: "a tap in Things · N opens the thing in the session's area",
 		file: `${C}/session-things.tsx`,
-		find: 'if (target.kind === "thing" && view && side !== undefined) side.open(target.thing);',
+		find: 'if (target.kind === "thing" && side !== undefined) side.open(target.thing);',
 		replace: "if (false) side.open(target.thing);",
 		tests: [`${C}/test/open-area.stand-ins.test.tsx`],
 		fails: "~thing/",

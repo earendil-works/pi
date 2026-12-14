@@ -4,10 +4,10 @@
 // loads; a listing that failed shows the button, its list saying why: in the header on a desktop, the last chip of the
 // area's strip on a phone), listed as its
 // Settings face's Here lists them (`HereRows`: a group of several folds open in place) in a popover on a desktop and a
-// sheet on a phone. A row's tap opens its thing (in the view its row picks) in the session's area
-// (`useSessionSide().open(thing)`, focused) and closes the list, its ⋯ the row's one sheet: the rows open through a view
-// host of its own around them; anything else a row opens (a Settings face) goes to the host around the list
-// (`useLinks().open`). Settings' Here stays the place to manage them.
+// sheet on a phone. A row's tap opens its thing in the session's area (`useSessionSide().open(thing)`, focused) and
+// closes the list, its ⋯ the row's one sheet: the rows open through a view host of its own around them; anything else
+// a row opens (a Settings face) goes to the host around the list (`useLinks().open`). Settings' Here stays the place to
+// manage them.
 
 import { Button, Popover } from "@earendil-works/elanor-react";
 import type { ManagedRow, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
@@ -78,9 +78,9 @@ export function SessionThings({ session, things }: { readonly session: SessionId
 			open: (target, to) => {
 				if (sheet.isOpen(SHEET)) sheet.close();
 				popup.onOpenChange(false);
-				// A row's open names the view its row picks (or none while the registries load): in the session area.
-				const view = to === undefined || to.kind === "view";
-				if (target.kind === "thing" && view && side !== undefined) side.open(target.thing);
+				// A thing opens in the session's area (a row's tap names no view inside the app: `useOpenThing` passes none
+				// where an app draws); anything else goes to the host around the list.
+				if (target.kind === "thing" && side !== undefined) side.open(target.thing);
 				else outer.open(target, to);
 			},
 		}),
