@@ -15,9 +15,10 @@ import { type PageStandIns, type StandInThing, standIn, standInValue } from "@ea
 import { useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { AgentsFilesSettings } from "../agents-files-form.tsx";
-import { type AgentsFilesFound, AgentsFilesList } from "../agents-files-list.ts";
+import { AgentsFilesList, FileOrder, type FoundFiles } from "../agents-files-list.ts";
 import { AgentsFilesKind } from "../contract.ts";
 import { HOME_FOLDER } from "../listed-location.ts";
+import { listsByFolder } from "./list-stand-ins.ts";
 import { MACHINE, PI, PROJECT, placeStandIns, readOnlyAt, SESSION, thingAtPi, WORK } from "./place-stand-ins.tsx";
 
 const files = ids.thing("agents-files", AgentsFilesKind);
@@ -61,12 +62,13 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 			machineGlobal: standInValue(true),
 			workingFolder: standInValue(options.workingFolder ?? true),
 		};
-		const global = options.global === false ? [] : [{ path: GLOBAL, source: "serverGlobal" as const }];
-		const foundAt = (folder: string): AgentsFilesFound => {
+		const global = options.global === false ? [] : [{ path: GLOBAL, source: "serverGlobal" as const, same: 0 }];
+		const foundAt = (folder: string): FoundFiles => {
 			if (folder === HOME_FOLDER) return { kind: "found", files: global };
 			if (folder !== WORK) throw new Error(`agents-files-session: no files asked at "${folder}"`);
-			return { kind: "found", files: [...global, { path: WORK_FILE, source: "workingFolder" }] };
+			return { kind: "found", files: [...global, { path: WORK_FILE, source: "workingFolder", same: 1 }] };
 		};
+		const lists = listsByFolder("files", FileOrder, [HOME_FOLDER, WORK], (folder) => foundAt(folder).files);
 		const nearer: StandInThing | undefined = options.nearer
 			? {
 					thing: ids.thing("project-files", AgentsFilesKind),
@@ -87,11 +89,17 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 						workingFolder: () => switches.workingFolder.watch(self),
 						set: (args, ctx) => answer("set", args, ctx),
 					})),
+					...lists.served,
 					{
 						serve: (host) =>
-							host.serve(AgentsFilesList, ({ folder }) => ({ files: constant(foundAt(folder)) }), {
-								admit: () => constant(allow({ kind: ThisDevice.name })),
-							}),
+							host.serve(
+								AgentsFilesList,
+								({ folder }, _principal, _admitted, self) => ({
+									status: constant("found" as const),
+									files: lists.at(folder).list(self, "files").value,
+								}),
+								{ admit: () => constant(allow({ kind: ThisDevice.name })) },
+							),
 					},
 				],
 			},

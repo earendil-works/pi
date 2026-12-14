@@ -174,7 +174,11 @@ function foundAt(folder: string): { readonly skills: SkillRow[]; readonly skippe
 function listsAt() {
 	const at = (folder: string) => ({
 		skills: standInRows(`skills-${folder === HOME_FOLDER ? "home" : "work"}`, SkillOrder, foundAt(folder).skills),
-		skipped: standInRows(`skipped-${folder === HOME_FOLDER ? "home" : "work"}`, SkippedOrder, foundAt(folder).skipped),
+		skipped: standInRows(
+			`skipped-${folder === HOME_FOLDER ? "home" : "work"}`,
+			SkippedOrder,
+			foundAt(folder).skipped,
+		),
 	});
 	const home = at(HOME_FOLDER);
 	const work = at(WORK);
@@ -191,7 +195,7 @@ describe("the skills a place's Settings list, at each place, on stand-ins", () =
 
 	/** The world with Pi's skills (Anna may edit them), the part drawn at `place`. */
 	const open = async (place: WorkspaceId, viewport: Viewport = DESKTOP) => {
-		const switches = { user: standInValue(true), project: standInValue(true) };
+		const switches = { user: standInValue<boolean>(true), project: standInValue<boolean>(true) };
 		const lists = listsAt();
 		page = await placeStandIns(
 			{

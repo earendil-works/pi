@@ -10,7 +10,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { insertText, type PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import type { SkillsFound } from "../skills-list.ts";
+import type { FoundSkills } from "../skills-list.ts";
 import { byLocation, promptComposer, WORK } from "./composer-stand-ins.tsx";
 
 /** The project skill, found where the session works; nothing at the home. */
@@ -21,7 +21,7 @@ const REVIEW = {
 	source: "project",
 	disableModelInvocation: false,
 } as const;
-const SKILLS = byLocation<SkillsFound>(
+const SKILLS = byLocation<FoundSkills>(
 	{ kind: "found", skills: [REVIEW], skipped: [] },
 	{ kind: "found", skills: [], skipped: [] },
 );
