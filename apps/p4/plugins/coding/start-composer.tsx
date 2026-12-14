@@ -3,7 +3,7 @@
 // main area (at most 620 px wide): the Pi mark, "What do you want to do?", and right under it, centred, each on a line
 // of its own, where the session is made and where it works, in the model picker's ghost look, each truncating: Where
 // (`PlacePicker`: the place it is made in, preset to the screen's place, any place at or below the rail's root, or the
-// screen's place outside the app) and its machine and folder (the sessions plugin's `StartLocationPicker`, starting
+// screen's place outside the app) and its machine and folder (the sessions plugin's `LocationPicker` as a pill, starting
 // from the Defaults in effect at the chosen place, again from them when the place changes; a pick is this session's
 // only). Then the first-login ask while no model reaches a new session there, and the session composer's own layout:
 // the field (its draft the screen's own) and its footer with the model and thinking level (the model picker, as in a
@@ -59,8 +59,8 @@ import {
 import { ModelPicker, type SessionModelsHold, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import {
 	FirstLogin,
+	LocationPicker,
 	type NearestDefaults,
-	StartLocationPicker,
 	useMainConversation,
 	useNearestDefaults,
 } from "@earendil-works/p4/v1/web/sessions";
@@ -236,7 +236,8 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 				<span className={styles.startPlaces}>
 					<PlacePicker onChange={setWhere} root={root} value={where} />
 					{shownLocation === undefined ? null : (
-						<StartLocationPicker
+						<LocationPicker
+							look="pill"
 							onChange={(next) => setPicked({ at: where, location: next })}
 							value={shownLocation}
 							workspace={where}

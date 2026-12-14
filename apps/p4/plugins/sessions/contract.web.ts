@@ -1,10 +1,10 @@
 // The sessions plugin's page contract (`@earendil-works/p4/v1/web/sessions`, target §20, "Sessions in lists"): the
 // tokens of a session row's status mark (`SessionMark`; its component is the web facet's, `session-mark.tsx`, so a live
 // apply changes it on every open page), drawing a status and a failure's reason (a row's `markOf` and `reasonOf`,
-// `status.ts`), of the first-login ask (`FirstLogin`,
-// `first-login.tsx`), of the folder picker (`LocationPicker`, `location-picker.tsx`; the start screen's pill,
-// `StartLocationPicker`, over it) and of where a session runs (`SessionLocation`, `session-location.tsx`). A list draws
-// the mark's token per row: each reads the components' registry the page has, in its first render.
+// `status.ts`), of the first-login ask (`FirstLogin`, `first-login.tsx`), of the folder picker (`LocationPicker`,
+// `location-picker.tsx`; the start screen's pill is its `look="pill"`) and of where a session runs (`SessionLocation`,
+// `session-location.tsx`). A list draws the mark's token per row: each reads the components' registry the page has, in
+// its first render.
 
 import type { MessageData, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
@@ -79,16 +79,6 @@ export type LocationPickerProps = {
  * start screen, a project's make step, the session defaults and where backups go.
  */
 export const LocationPicker = sessionsWeb.component<LocationPickerProps>("location-picker");
-
-/**
- * Where one new session works, picked for its make only (the coding app's start composer): `LocationPicker` as a pill;
- * `value` `null` is This device's home.
- */
-export const StartLocationPicker = sessionsWeb.component<{
-	readonly workspace: WorkspaceId;
-	readonly value: Location | null;
-	readonly onChange: (location: Location | null) => void;
-}>("start-location-picker");
 
 /**
  * Where session `session` runs, the line under its title in a session's header: its main conversation's machine and

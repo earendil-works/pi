@@ -1,6 +1,6 @@
 // The SSH host's make form, as rows under the make step's frame (`MakeProps`): the address (Host, Port, User), the
 // sign-in, then Test connection, its steps shown live; the frame's name follows `user@host` until the person edits it
-// (`suggestName`). Leaving Host or Port starts the host-key check by itself; a new key waits for the person's Trust,
+// (`MakeState.name`). Leaving Host or Port starts the host-key check by itself; a new key waits for the person's Trust,
 // which tests again with it. Of tests that overlap, only the one started last shows, and none once a field changed. The
 // frame's Make is held until a test passed, or, when the test failed (a host offline now), until the person chose Save
 // anyway (not offered while Pi's key is to be installed with a password: only a test installs it). Secrets reach the
@@ -28,7 +28,7 @@ import { freshSignIn, readySignIn, SignInFields, signInComplete } from "./sign-i
 import { TestPanel } from "./test-panel.tsx";
 
 /** The form: see the file's head. */
-export function SshHostMake({ workspace, onState, suggestName, blocked }: MakeProps<SshHostInput>) {
+export function SshHostMake({ workspace, onState, blocked }: MakeProps<SshHostInput>) {
 	const { t } = useMessages(messages);
 	const drafting = useHeld(SshDraft, { workspace, machine: "" }, DRAFT);
 	const draft = drafting.kind === "ready" ? drafting.held : undefined;
@@ -61,11 +61,10 @@ export function SshHostMake({ workspace, onState, suggestName, blocked }: MakePr
 	const shown = run !== null && run !== undefined && run.run === current?.run ? run : undefined;
 	// One object per address: the frame is told again only when it changes.
 	const checked = useMemo(() => addressOf(address), [address]);
-	useEffect(() => {
-		const host = address.host.trim();
-		const user = address.user.trim();
-		suggestName(host === "" ? "" : user === "" ? host : t("nameFrom", user, host));
-	}, [address.host, address.user, suggestName, t]);
+	const host = address.host.trim();
+	const user = address.user.trim();
+	// The name proposed to the frame: the host, with its user.
+	const name = host === "" ? "" : user === "" ? host : t("nameFrom", user, host);
 	const stageManaged = () =>
 		staging.run(async (ctx) => {
 			if (draft === undefined) return;
@@ -132,17 +131,17 @@ export function SshHostMake({ workspace, onState, suggestName, blocked }: MakePr
 	useMakeState(onState, (): MakeState<SshHostInput> => {
 		switch (drafting.kind) {
 			case "loading":
-				return { kind: "waiting" };
+				return { kind: "waiting", name };
 			case "unavailable":
-				return { kind: "missing", line: drafting.why ?? t("draftUnavailable") };
+				return { kind: "missing", line: drafting.why ?? t("draftUnavailable"), name };
 			case "failed":
-				return { kind: "missing", line: drafting.error };
+				return { kind: "missing", line: drafting.error, name };
 			case "ready":
 				if (checked !== undefined && chosen !== undefined)
-					return { kind: "ready", input: { address: checked, hostKeys: [...trusted], signIn: chosen } };
-				return busy ? { kind: "waiting" } : { kind: "missing", line: t("testFirst") };
+					return { kind: "ready", input: { address: checked, hostKeys: [...trusted], signIn: chosen }, name };
+				return busy ? { kind: "waiting", name } : { kind: "missing", line: t("testFirst"), name };
 		}
-	}, [drafting, checked, chosen, trusted, busy, t]);
+	}, [drafting, checked, chosen, trusted, busy, t, name]);
 	return (
 		<Stack data-ssh-make gap="medium">
 			<AddressFields

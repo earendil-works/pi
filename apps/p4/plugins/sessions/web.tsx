@@ -21,11 +21,11 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type CardCall, type Label, toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
-import { FirstLogin, LocationPicker, SessionLocation, SessionMark, StartLocationPicker } from "./contract.web.ts";
+import { FirstLogin, LocationPicker, SessionLocation, SessionMark } from "./contract.web.ts";
 import { DEFAULTS, DefaultsMake, DefaultsSettings } from "./defaults-form.tsx";
 import { FirstLogin as FirstLoginView } from "./first-login.tsx";
 import { followFolder } from "./follow-folder.ts";
-import { LocationPickerView, StartLocationPill } from "./location-picker.tsx";
+import { LocationPickerView } from "./location-picker.tsx";
 import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import { SessionLocationView } from "./session-location.tsx";
@@ -59,7 +59,6 @@ export default defineFacet((_host, self) => {
 		componentOf(SessionMark, SessionMarkView),
 		componentOf(FirstLogin, FirstLoginView),
 		componentOf(LocationPicker, LocationPickerView),
-		componentOf(StartLocationPicker, StartLocationPill),
 		componentOf(SessionLocation, SessionLocationView),
 	]);
 	moveOption(self, followFolder);

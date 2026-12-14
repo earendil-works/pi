@@ -65,7 +65,6 @@ export const catalog = {
 		filter: "Filtern",
 		retry: "Erneut versuchen",
 		noFolders: "Hier gibt es keine Ordner.",
-		browse: "Durchsuchen",
 		fileMention: "Datei",
 		mentionFolder: "Diesen Ordner erwähnen",
 	} satisfies Partial<MessagesOf<typeof messages>>,

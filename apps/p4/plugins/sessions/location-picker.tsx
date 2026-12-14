@@ -1,4 +1,4 @@
-// The folder picker (`LocationPicker`, `/v1/web`; the start screen's pill is `StartLocationPicker` over it): where a
+// The folder picker (`LocationPicker`, `/v1/web/sessions`; the start screen's pill is its `look="pill"`): where a
 // session works, as its words ("🖥 This device · ~/code/pi ▾" in the model picker's ghost look, a settings row's
 // value "~/code/pi · This device ›", or a session header's line "slayer · ~/code/pi"), a press opening its choices
 // (`location-sheet.tsx`) in the one picker frame (`PickerShell`: a popover on a desktop, a sheet on a phone that Back
@@ -6,7 +6,6 @@
 // there is handed on and closes it. Read-only without `onChange`: the words alone (`location-words.tsx`).
 
 import { Button } from "@earendil-works/elanor-react";
-import type { Location } from "@earendil-works/p4/v1/harness";
 import {
 	ChevronRightIcon,
 	ComputerIcon,
@@ -72,13 +71,4 @@ export function LocationPickerView({ workspace, value, onChange, empty, look }: 
 			)}
 		</PickerShell>
 	);
-}
-
-/** The start screen's pill (`StartLocationPicker`): the picker as a pill, for one new session's make. */
-export function StartLocationPill(props: {
-	readonly workspace: LocationPickerProps["workspace"];
-	readonly value: Location | null;
-	readonly onChange: (location: Location | null) => void;
-}) {
-	return <LocationPickerView {...props} look="pill" />;
 }

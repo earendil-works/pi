@@ -3134,7 +3134,8 @@ builds it.
 254. DECIDED (the main session on Mario's behalf, ERNDL-1704): **`appView`'s `frame?: "own" | "app"`** replaces an
      app's three chrome flags: `"own"` the app draws the page's top bar and the account; `"app"` the app says whether
      the chrome shows, with `useChrome(visible)`. An own bar without the own account (only test apps used it) is gone.
-     `ChromeChoice` and `useChrome` are the chrome's (`/v1/web/chrome`, a named context).
+     `useChrome` is the chrome's (`/v1/web/chrome`); the context it reaches the frame through, `ChromeChoice`, the
+     chrome plugin's own (a named context, not exported; ERNDL-1789).
 255. DECIDED (the main session on Mario's behalf, ERNDL-1704): **the invite address is the base's:** `INVITE_PATH`,
      `/_p4/invite/` in `/v1` (beside `SIGN_OUT_PATH`), the page behind it served by the sign-in plugin, whose `invite`
      provider keeps only its title. Links made under the old address stop working (no redirect: links expire, and

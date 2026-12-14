@@ -122,12 +122,3 @@ export const FolderPicker = filesWeb.component<PickerProps>("folder-picker");
 
 /** The file picker (`picker.tsx`): a machine's folders and files; a tap on a file picks it. */
 export const FilePicker = filesWeb.component<PickerProps>("file-picker");
-
-/** What Browse takes: as the folder picker, less its close and frame (Browse owns its sheet). */
-export type BrowseProps = Omit<PickerProps, "onClose" | "frame">;
-
-/**
- * Browse (`picker.tsx`): a button beside a form's folder field that opens the folder picker over the form's
- * sheet, the pick handed to `onPick`; nothing while the files plugin isn't installed (the token has no implementation).
- */
-export const FolderBrowse = filesWeb.component<BrowseProps>("folder-browse");

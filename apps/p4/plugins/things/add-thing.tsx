@@ -53,7 +53,7 @@ import {
 	useDrawingApp,
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web/kit";
-import { type ComponentType, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentType, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { interfaceOffers, isFolded, type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
@@ -594,16 +594,10 @@ function MakeStep({
 		things === undefined || workspaces === undefined
 			? undefined
 			: (things.get(offer.kind)?.value.make ?? workspaces.get(offer.kind)?.value.make) !== undefined;
-	const [name, setName] = useState(offer.title);
-	// Once the person edits the name, a form's proposals no longer replace it.
-	const [named, setNamed] = useState(false);
-	const suggestName = useCallback(
-		(proposed: string) => {
-			if (!named) setName(proposed === "" ? offer.title : proposed);
-		},
-		[named, offer.title],
-	);
 	const [state, setState] = useState<MakeState<unknown>>(WAITING);
+	// The person's own name, once they edit it: from then on the form's proposal (`state.name`) no longer shows.
+	const [edited, setEdited] = useState<string | undefined>(undefined);
+	const name = edited ?? (state.name === undefined || state.name === "" ? offer.title : state.name);
 	const blocked = make === undefined || action.pending || madeAlready;
 	// This step's refusal: the sheet's one action is every step's, so a refusal of another step never shows here.
 	const [refusal, setRefusal] = useState<string | undefined>(undefined);
@@ -647,13 +641,7 @@ function MakeStep({
 					<Icon />
 				</span>
 				<div className={makeStyles.headText}>
-					<NameInPlace
-						onChange={(edited) => {
-							setNamed(true);
-							setName(edited);
-						}}
-						value={name}
-					/>
+					<NameInPlace onChange={setEdited} value={name} />
 					<Text className={makeStyles.line}>
 						{name.trim() === offer.title ? t("inPlace", place) : t("kindIn", offer.title, place)}
 					</Text>
@@ -665,7 +653,6 @@ function MakeStep({
 					kind={offer.kind}
 					onState={setState}
 					overrides={overrides}
-					suggestName={suggestName}
 					workspace={workspace}
 				/>
 			) : null}

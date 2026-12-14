@@ -116,7 +116,6 @@ describe("the defaults' make form", () => {
 				onState={(state) => {
 					states.push(state);
 				}}
-				suggestName={() => {}}
 				workspace={sessionOf(session)}
 			/>,
 		);

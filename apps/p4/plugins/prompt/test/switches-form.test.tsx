@@ -55,7 +55,6 @@ describe("the switch kinds' make form overriding a thing", () => {
 					states.push(state);
 				}}
 				overrides={skills}
-				suggestName={() => {}}
 				workspace={team}
 			/>,
 		);

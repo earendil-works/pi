@@ -157,15 +157,14 @@ export type MakeProps<Input> = {
 	readonly overrides?: ThingId;
 	readonly blocked: boolean;
 	readonly onState: (state: MakeState<Input>) => void;
-	/**
-	 * Proposes a name from the form's own fields (an SSH host's `user@host`): the step's name shows it while the person
-	 * hasn't edited the name; `""` goes back to the kind's title.
-	 */
-	readonly suggestName: (name: string) => void;
 };
 
-/** How a make form stands (`MakeProps.onState`). */
-export type MakeState<Input> =
+/**
+ * How a make form stands (`MakeProps.onState`), and the name it proposes from its own fields (an SSH host's
+ * `user@host`): the step's name shows it while the person hasn't edited the name; `""` or none, the kind's title.
+ */
+export type MakeState<Input> = (
 	| { readonly kind: "ready"; readonly input: Input }
 	| { readonly kind: "missing"; readonly line: string }
-	| { readonly kind: "waiting" };
+	| { readonly kind: "waiting" }
+) & { readonly name?: string };

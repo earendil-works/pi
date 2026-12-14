@@ -31,7 +31,7 @@ import { PageHolds, type PageShown, useDrawnPage, useRoute } from "@earendil-wor
 import { ThingTitleScope, useThingTitleScope } from "@earendil-works/p4/v1/web/things";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppSwitcherPart } from "./app-switcher.tsx";
-import { ChromeChoice } from "./contract.web.ts";
+import { ChromeChoice } from "./chrome-choice.ts";
 import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
 import { useEntryScroll } from "./entry-scroll.ts";
 import styles from "./frame.module.css";
