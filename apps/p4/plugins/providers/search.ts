@@ -27,16 +27,23 @@ export function providerWords(row: Pick<ProviderRows, "name" | "providerName">):
 	return [...new Set([...searchWords(row.name), ...searchWords(row.providerName)])];
 }
 
-/** One provider's `models` filtered by `query`, its provider named `providerName`. */
-export function filteredModels(
+/**
+ * One provider's `models` (its provider named `providerName`) as a search takes them: each model's words folded once,
+ * then `filter(query)` per query.
+ */
+export function modelSearch(
 	models: readonly ModelInfo[],
 	providerName: string,
-	query: string,
-): readonly ModelInfo[] {
-	const words = searchWords(query);
-	if (words.length === 0) return models;
+): { readonly filter: (query: string) => readonly ModelInfo[] } {
 	const provider = searchWords(providerName);
-	return models.filter((model) => matches(words, provider, searchWords(model.name), searchWords(model.model)));
+	const folded = models.map((info) => ({ info, name: searchWords(info.name), id: searchWords(info.model) }));
+	return {
+		filter: (query) => {
+			const typed = searchWords(query);
+			if (typed.length === 0) return models;
+			return folded.filter(({ name, id }) => matches(typed, provider, name, id)).map(({ info }) => info);
+		},
+	};
 }
 
 /**
