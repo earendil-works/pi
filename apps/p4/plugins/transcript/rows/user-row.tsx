@@ -54,8 +54,9 @@ export type MessageAction = {
 /**
  * A message bubble by `sender`: the reader's at the end side, anyone else's at the start side under its sender line;
  * its pictures, its text (as Markdown, cut at about four lines, when it is another agent's output: `agentOutput`), its
- * time (`sentAt`; none for a queued one, which is faded), an optional footer (a queued one's note) and its `actions`: on a desktop quiet icons beside the bubble (Elanor's `Message.Actions`), on a phone a
- * menu a tap on the bubble opens, below it (no room beside a bubble there).
+ * time (`sentAt`; none for a queued one, which is faded), an optional footer (a queued one's note) and its `actions`:
+ * on a desktop quiet icons beside the bubble (Elanor's `Message.Actions`), on a phone a menu a tap on the bubble opens,
+ * below it (no room beside a bubble there).
  */
 export function UserMessage(props: {
 	readonly sender: Sender;
@@ -73,7 +74,7 @@ export function UserMessage(props: {
 	const time = useMessageTime();
 	const { sender, actions } = props;
 	const own = sender.kind === "reader";
-	// Trust boundary: a stored entry may lack its time, and an invalid date throws in `toISOString` (Ramiz's).
+	// Trust boundary: a stored entry may lack its time, and an invalid date throws in `toISOString`.
 	const sent = props.sentAt === undefined || !Number.isFinite(props.sentAt) ? undefined : time(props.sentAt);
 	const content = (
 		<>

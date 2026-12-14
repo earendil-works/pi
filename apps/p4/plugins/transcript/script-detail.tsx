@@ -48,8 +48,8 @@ const NO_CALLS: readonly NestedCall[] = [];
 /**
  * A script's call as a step: one line, its failure's or stop's word and its time pinned at its end, opening to its
  * card's description (not when it failed: its error says why), its input and its error or output, or its card's part
- * for it (`CallDetail`, else its step's `Detail`), and that its output isn't kept once over without it. Memoized: a frame
- * changing another call of the script keeps this call's object.
+ * for it (`CallDetail`, else its step's `Detail`), and that its output isn't kept once over without it. Memoized: a
+ * frame changing another call of the script keeps this call's object.
  */
 const NestedStep = memo(function NestedStep(props: { readonly call: NestedCall; readonly card: ToolCard | undefined }) {
 	const { call, card } = props;

@@ -171,9 +171,8 @@ const DRIVE_PATH = /^[A-Za-z]:[\\/]/;
 
 /**
  * `written` as a path, its `file://` scheme and a line after it left out: full (`/…`, a Windows drive's `C:\…`; a root
- * alone only as a `file:` URL), from
- * home (`~`, `~/…`, `~\…`), relative with a separator in it (`/`, or Windows' `\`), or a file's name alone;
- * `undefined` for anything else (code, an address, a word).
+ * alone only as a `file:` URL), from home (`~`, `~/…`, `~\…`), relative with a separator in it (`/`, or Windows'
+ * `\`), or a file's name alone; `undefined` for anything else (code, an address, a word).
  */
 export function pathOf(written: string): string | undefined {
 	if (written.length === 0 || written.length > PATH_MAX || NOT_PATH.test(written)) return undefined;

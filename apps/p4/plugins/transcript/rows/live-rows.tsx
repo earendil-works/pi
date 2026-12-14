@@ -27,8 +27,7 @@ import { type MessageAction, UserMessage } from "./user-row.tsx";
 
 /**
  * Queued input `item`, while it is queued, by its sender: faded, no time; the last of a run queued the same way by one
- * sender carries the run's note (steer or follow-up; Ramiz's 0aadb2233 and c6fedb0e8). The reader's own, with Send,
- * has Edit and Cancel (`OwnQueued`).
+ * sender carries the run's note (steer or follow-up). The reader's own, with Send, has Edit and Cancel (`OwnQueued`).
  */
 export function QueuedRow({ item }: { readonly item: number }) {
 	const labels = useMessageLabels();

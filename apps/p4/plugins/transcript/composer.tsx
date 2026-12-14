@@ -401,7 +401,7 @@ const DraftRoot = memo(function DraftRoot(props: {
  * The composer's panel, where Escape stops the run under Stop's own rule: only when `stop` is given (the agent works,
  * the holder has Stop) and the field is empty (Elanor's `empty`, the same the button reads: a space is something
  * written). An open popup (the suggestions) takes Escape first: it is handled on bubbling. An input method's Escape is
- * its own (it cancels the composition, Astra, round 2): a composing key event is left to it, as Elanor's editor does.
+ * its own (it cancels the composition): a composing key event is left to it, as Elanor's editor does.
  */
 function StoppingPanel({
 	stop,

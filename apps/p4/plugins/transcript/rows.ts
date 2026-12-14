@@ -651,7 +651,7 @@ export function tailRows(
 	const fresh = answer !== undefined && responseOf(last) !== answer.timestamp;
 	const parts = answer === undefined || !fresh ? undefined : streamingParts(answer);
 	const shown = answer !== undefined && showsWords(answer, previous);
-	// An answer that begins with its words stands where the run's line waited (p3's), with no line before it.
+	// An answer that begins with its words stands where the run's line waited, with no line before it.
 	const line = afterKey("act", last.key);
 	const waited = slices.busy && goesOn(last, fresh);
 	const words = detail !== 1 && parts !== undefined && shown;

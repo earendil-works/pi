@@ -75,7 +75,7 @@ export function StreamingRow(props: { readonly id: string; readonly alone: strin
 /**
  * A press on an action of an answer's foot leaves the focus where it is (the composer: on a phone the keyboard stays
  * up, which a copy closed), and the button does not keep it. Both the pointer's press and the mouse's: iOS moves the
- * focus at the mouse event it makes after a tap, which a pointer's leaves alone (Ramiz's 4d05188c9). A key still
+ * focus at the mouse event it makes after a tap, which a pointer's leaves alone. A key still
  * presses the button when it has the focus.
  */
 const keepFocus = (event: { preventDefault(): void }): void => event.preventDefault();

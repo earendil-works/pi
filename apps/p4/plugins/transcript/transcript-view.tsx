@@ -137,7 +137,7 @@ function HeldConversation(props: HeldProps) {
 			return <Failed error={t("conversationFailed")} onRetry={() => model.retry(overlap)} />;
 		case "ready":
 			// One per conversation: a host that shows another one in the same place starts its rows, list and shown
-			// answers over (a newer answer shown elsewhere never hides this one's; Astra, recheck of dd8ebf53b).
+			// answers over (a newer answer shown elsewhere never hides this one's).
 			return <Conversation key={`${props.session}/${props.conversation}`} {...props} withdraw={withdraw} />;
 	}
 }
@@ -159,7 +159,7 @@ function Failed({ error, onRetry }: { readonly error: string; readonly onRetry?:
 
 /**
  * A conversation in its simplest shape while it loads: a question of one line, then an answer of this many lines, three
- * times; it ends with an answer, as the transcript opens at its end (Ramiz's 4d05188c9).
+ * times; it ends with an answer, as the transcript opens at its end.
  */
 const LOADING_ANSWERS = [3, 4, 3] as const;
 

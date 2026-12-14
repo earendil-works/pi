@@ -10,10 +10,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComposerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
-/**
- * What sets the composer's conversation's model: the agent thing's `setModel` where the person has Configure (p3: the
- * session object's, with Manage).
- */
+/** What sets the composer's conversation's model: the agent thing's `setModel` where the person has Configure. */
 export type ModelSetter = (model: ModelChoice, context: Context) => Promise<unknown>;
 
 /** The choice to show, the notice of refused picks, and the picks. */

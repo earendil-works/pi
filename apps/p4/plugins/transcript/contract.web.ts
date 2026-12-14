@@ -51,7 +51,6 @@ export type TranscriptProps = {
 	readonly session: SessionId;
 	/**
 	 * The conversation shown; `undefined` while it is not known yet (a session's main one before A answers): loading.
-	 *
 	 */
 	readonly conversation: ConversationKey | undefined;
 	readonly onShown?: (answeredAt: EpochMs) => void;
