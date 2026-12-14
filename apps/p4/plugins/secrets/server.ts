@@ -174,10 +174,16 @@ export default defineFacet((host) => {
 					if (binding !== undefined) await removeValue(things, values, binding, context);
 					return null;
 				},
-				keepOnly: async ({ thing, token }, context) => {
+				keepOnly: async ({ thing, token, tokens }, context) => {
 					// Puts queued on the things store's line (a caller gone meanwhile) land first, so none outlives this.
 					await things.pending({ owner: SECRETS_OWNER }, context);
-					await removeAllBut(things, values, thing, token, context);
+					await removeAllBut(
+						things,
+						values,
+						thing,
+						new Set([...(token === undefined ? [] : [token]), ...(tokens ?? [])]),
+						context,
+					);
 					return null;
 				},
 				seal: async ({ value }, context) => {
@@ -362,7 +368,7 @@ async function removeAllBut(
 	things: SecretRecordStore,
 	values: ValueStore,
 	thing: ThingId,
-	kept: string | undefined,
+	kept: ReadonlySet<string> | undefined,
 	context: Context,
 ): Promise<void> {
 	let after: string | undefined;
@@ -374,7 +380,7 @@ async function removeAllBut(
 			after === undefined ? {} : { after },
 		);
 		for (const { token } of page.items)
-			if (token !== kept) await removeValue(things, values, { token, thing }, context);
+			if (!kept?.has(token)) await removeValue(things, values, { token, thing }, context);
 		after = page.next;
 	} while (after !== undefined);
 }

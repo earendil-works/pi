@@ -3,7 +3,6 @@
 
 import {
 	arr,
-	bytes,
 	int,
 	lit,
 	MessageSchema,
@@ -78,8 +77,11 @@ export const TestArgs = obj({
 /** What Test connection checks (see `TestArgs`). */
 export type TestArgs = Static<typeof TestArgs>;
 
+/** A staged password or passphrase's most characters. */
+export const PHRASE_MAX = 1024;
+
 /** A pasted private key (OpenSSH or PEM) and its passphrase, if any. */
-const PastedKey = obj({ key: str({ min: 1, max: 32_768 }), passphrase: opt(str({ min: 1, max: 1024 })) });
+const PastedKey = obj({ key: str({ min: 1, max: 32_768 }), passphrase: opt(str({ min: 1, max: PHRASE_MAX })) });
 
 /** A staged key's handle, and its public key's type and fingerprint (and, for Pi's key, the public key itself). */
 const StagedKey = obj({ handle: SecretHandle, publicKey: str(), type: str(), fingerprint: str() });
@@ -98,7 +100,7 @@ export const SshDraft = sshPlugin.remote("draft", {
 	state: { run: union([TestRun, nul()]) },
 	methods: {
 		/** Stages a password; its handle. */
-		stagePassword: method(obj({ password: str({ min: 1, max: 1024 }) }), SecretHandle),
+		stagePassword: method(obj({ password: str({ min: 1, max: PHRASE_MAX }) }), SecretHandle),
 		/** Stages a pasted private key with its passphrase, checked (it must open): its handle and public key. */
 		stageKey: method(PastedKey, StagedKey),
 		/** Makes Pi's key for a new host, staged: its handle and public key. */
@@ -156,32 +158,3 @@ export const SshTargets = sshPlugin.remote("targets", {
 		target: method(undefined, SshTarget),
 	},
 });
-
-/**
- * A carried password or passphrase's most bytes: every one `SshDraft` stages (1,024 characters), at UTF-8's 4 bytes a
- * character at most.
- */
-const CARRIED_PHRASE_BYTES = 4 * 1024;
-
-/** A carried private key's most bytes: the vault's most for one value (`MAX_SECRET_VALUE_BYTES`), every stored key. */
-const CARRIED_KEY_BYTES = 64 * 1024;
-
-/**
- * A sign-in a restore carries over (`restore-carry-over.ts`), with its secrets themselves: a password, Pi's key or a
- * pasted key (with its passphrase) as bytes, or this machine's own SSH setup. Server only, never stored as such: the
- * hosts' writer puts the secrets into the vault (`SshAccess.adopt`, `SshAccess.stageCarried`).
- */
-export const CarriedSignIn = union([
-	obj({ kind: lit("password"), password: bytes({ max: CARRIED_PHRASE_BYTES }) }),
-	obj({ kind: lit("managed"), privateKey: bytes({ max: CARRIED_KEY_BYTES }), publicKey: str() }),
-	obj({
-		kind: lit("pasted"),
-		privateKey: bytes({ max: CARRIED_KEY_BYTES }),
-		publicKey: str(),
-		passphrase: opt(bytes({ max: CARRIED_PHRASE_BYTES })),
-	}),
-	obj({ kind: lit("system"), identityFile: opt(str()) }),
-]);
-
-/** A sign-in a restore carries over (see `CarriedSignIn`). */
-export type CarriedSignIn = Static<typeof CarriedSignIn>;

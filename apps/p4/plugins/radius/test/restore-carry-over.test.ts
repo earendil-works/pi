@@ -2,9 +2,10 @@
 // Radius's sign-in side: a signed-in Pi exports its sign-in with its credential, a signed-out one nothing; applied on
 // another Pi (the restored one), it signs that Pi's Radius thing in as the same person, with the carried credential's
 // access token and its vault holding one credential, also when applied again or over a sign-in the restored Pi had (of
-// another person); a sign-in of another gateway is reported and dropped, the restore going on; a carried access token that expired is refreshed, and a refresh naming another organization than
-// the carried pin leaves the Pi asking for a sign-in again; a record this plugin did not export fails its schema (the
-// backup plugin drops it).
+// another person, or of the same one with a grant revoked since); a sign-in of another gateway is reported and dropped,
+// the restore going on; a carried access token that expired is refreshed, and a refresh naming another organization
+// than the carried pin leaves the Pi asking for a sign-in again; a record this plugin did not export fails its schema
+// (the backup plugin drops it).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
@@ -166,6 +167,22 @@ describe("the Radius sign-in carried over a restore", () => {
 		const access = await accessOtherThan(restored, before);
 		assert.equal(await access.token(context), "access-2", "the fresh Pi's credential, the second one issued");
 		assert.equal(await credentials(restored), 1, "the restored sign-in's credential left the vault");
+	});
+
+	it("replaces a sign-in of the same account the restored Pi can read, its grant revoked since", async () => {
+		await signIn(restored);
+		const before = await accessOf(restored);
+		assert.equal(await before.token(context), "access-1", "the restored Pi's own grant");
+		await signIn(fresh);
+		radius.oauth.valid.delete("access-1");
+		const record = (await exported(fresh))!;
+		await apply(restored, record);
+		const access = await accessOtherThan(restored, before);
+		assert.equal(await access.token(context), "access-2", "the fresh Pi's working grant, not the revoked one");
+		assert.equal(await credentials(restored), 1, "the revoked grant left the vault");
+		await apply(restored, record);
+		assert.equal((await restored.host.registry(RadiusAccess, context)).value, access, "applied again: kept as it is");
+		assert.equal(radius.oauth.refreshes(), 0);
 	});
 
 	it("refreshes a carried access token that expired, with its refresh token", async () => {

@@ -107,9 +107,9 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 	// 5: a row's `source`, the variables not followed; 6: `create` and `replace` take a finished sign-in's attempt;
 	// 7: `keyChanged` says what failed, `rows.following` the rows following a variable.
 	// 8: Global Radius's own credential and the Radius plugin's provider over it.
-	// 9: model providers' own logins only again. 10: `logins` and `placeOf`, a restore's carry-over. 11: both take the
-	// model providers they look at (`among`).
-	version: 11,
+	// 9: model providers' own logins only again.
+	// 10: logins and placeOf (a restore's carry-over), over the model providers given.
+	version: 10,
 	params: {},
 	members: {
 		/** The variables whose changes are not picked up now (`setNotFollowed`), in memory only. */

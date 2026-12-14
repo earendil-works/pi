@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { copyFile, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { it } from "node:test";
+import { describe, it } from "node:test";
 import { encodeSnapshot } from "@earendil-works/chord/sync";
 import { checkValue, BACKGROUND_CONTEXT as context, type ThingId, until } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
@@ -132,42 +132,55 @@ async function roundTrip(server: TestServer, value: Uint8Array): Promise<number[
 	return withSecret(secrets, { thing, token }, (bytes) => [...bytes], context);
 }
 
-it("adopts the new Pi's vault when the restored key is not here, dropping what it can't read", async () => {
-	await withRestore(async ({ server, old, carried, sealed }) => {
-		const secrets = await server.host.get(Secrets, {}, context);
-		const locked = { code: secretsPlugin.id("key-missing") };
-		await assert.rejects(secrets.put({ thing: old.thing, value: OLD_VALUE }, context), locked);
-		const opened = await secrets.unseal({ sealed }, context);
-		assert.deepEqual([...opened], [1, 2, 3], "what the new Pi sealed opens with its key, no thing recording it");
-
-		await apply(server, carried);
-		assert.deepEqual((await selection(server)).primaryVault, carried, "the carried vault is the primary one");
-		assert.equal((await selection(server)).activeMigration, null);
-		await assert.rejects(secrets.get({ thing: old.thing, token: old.token }, context), {
-			code: secretsPlugin.id("item-missing"),
-		});
-		assert.deepEqual(await roundTrip(server, Uint8Array.of(4, 5)), [4, 5], "new secrets are kept");
-
-		await apply(server, carried);
-		assert.deepEqual((await selection(server)).primaryVault, carried, "applying again changes nothing");
-		assert.deepEqual(await roundTrip(server, Uint8Array.of(6)), [6]);
-	});
-});
-
-it("keeps the restored vault and its values when its key is here", async () => {
-	await withRestore(
-		async ({ server, old, carried }) => {
-			const before = await selection(server);
-			assert.equal(before.primaryVault?.vault, old.vault);
-			await apply(server, carried);
-			assert.deepEqual(await selection(server), before, "the restored selection stays");
+describe("the vault's carry-over", () => {
+	it("adopts the new Pi's vault when the restored key is not here, dropping what it can't read", async () => {
+		await withRestore(async ({ server, old, carried, sealed }) => {
 			const secrets = await server.host.get(Secrets, {}, context);
-			const value = await withSecret(secrets, { thing: old.thing, token: old.token }, (b) => [...b], context);
-			assert.deepEqual(value, [...OLD_VALUE], "the restored secret still opens");
-		},
-		// The old Pi's key copied beside the new data directory before the restored Pi starts.
-		(oldDataDir, newDataDir, vault) => copyKey(oldDataDir, newDataDir, vault),
-	);
+			const locked = { code: secretsPlugin.id("key-missing") };
+			await assert.rejects(secrets.put({ thing: old.thing, value: OLD_VALUE }, context), locked);
+			const opened = await secrets.unseal({ sealed }, context);
+			assert.deepEqual([...opened], [1, 2, 3], "what the new Pi sealed opens with its key, no thing recording it");
+
+			await apply(server, carried);
+			assert.deepEqual((await selection(server)).primaryVault, carried, "the carried vault is the primary one");
+			assert.equal((await selection(server)).activeMigration, null);
+			await assert.rejects(secrets.get({ thing: old.thing, token: old.token }, context), {
+				code: secretsPlugin.id("item-missing"),
+			});
+			assert.deepEqual(await roundTrip(server, Uint8Array.of(4, 5)), [4, 5], "new secrets are kept");
+
+			await apply(server, carried);
+			assert.deepEqual((await selection(server)).primaryVault, carried, "applying again changes nothing");
+			assert.deepEqual(await roundTrip(server, Uint8Array.of(6)), [6]);
+		});
+	});
+
+	it("keeps the restored vault and its values when its key is here", async () => {
+		await withRestore(
+			async ({ server, old, carried }) => {
+				const before = await selection(server);
+				assert.equal(before.primaryVault?.vault, old.vault);
+				await apply(server, carried);
+				assert.deepEqual(await selection(server), before, "the restored selection stays");
+				const secrets = await server.host.get(Secrets, {}, context);
+				const value = await withSecret(secrets, { thing: old.thing, token: old.token }, (b) => [...b], context);
+				assert.deepEqual(value, [...OLD_VALUE], "the restored secret still opens");
+			},
+			// The old Pi's key copied beside the new data directory before the restored Pi starts.
+			(oldDataDir, newDataDir, vault) => copyKey(oldDataDir, newDataDir, vault),
+		);
+	});
+
+	it("refuses a record that is no vault (its schema), or a vault whose key is not here, the selection unchanged", async () => {
+		await withRestore(async ({ server, carried }) => {
+			const before = await selection(server);
+			const { schema } = await vaultCarryOver(server);
+			assert.notEqual(checkValue(schema, { vault: 1 }), undefined, "the backup plugin drops it: no apply sees it");
+			const elsewhere = { ...(carried as { vault: string; fingerprint: string }), fingerprint: "a".repeat(64) };
+			await assert.rejects(apply(server, elsewhere), { code: secretsPlugin.id("key-missing") });
+			assert.deepEqual(await selection(server), before);
+		});
+	});
 });
 
 /** Copies vault `vault`'s file key from beside `from` to beside `to`. */
@@ -176,14 +189,3 @@ async function copyKey(from: string, to: string, vault: ThingId): Promise<void> 
 	await mkdir(join(target, ".."), { recursive: true, mode: 0o700 });
 	await copyFile(fileVaultKeyPath(from, vault), target);
 }
-
-it("refuses a record that is no vault (its schema), or a vault whose key is not here, the selection unchanged", async () => {
-	await withRestore(async ({ server, carried }) => {
-		const before = await selection(server);
-		const { schema } = await vaultCarryOver(server);
-		assert.notEqual(checkValue(schema, { vault: 1 }), undefined, "the backup plugin drops it: no apply sees it");
-		const elsewhere = { ...(carried as { vault: string; fingerprint: string }), fingerprint: "a".repeat(64) };
-		await assert.rejects(apply(server, elsewhere), { code: secretsPlugin.id("key-missing") });
-		assert.deepEqual(await selection(server), before);
-	});
-});

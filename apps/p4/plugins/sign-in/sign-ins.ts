@@ -65,10 +65,11 @@ const SIGN_IN_IDLE_MS = 400 * 24 * 60 * 60_000;
 const CARRY_OVER_NAME = signInPlugin.id("owner-sign-ins");
 
 /**
- * How long a request whose sign-in is unknown waits at most for a restore's carried sign-ins to be written (they apply
- * first, at the restart): 30 s, a decided bound; after it, the sign-in is unknown.
+ * How often a request whose sign-in is unknown looks whether a restore's carried sign-ins are still on their way (their
+ * record still in the carry-over file) while it waits for them: every 200 ms, a decided interval (they apply first, at
+ * the restart; their apply here ends the wait at once).
  */
-const CARRIED_WAIT_MS = 30_000;
+const CARRIED_LOOK_MS = 200;
 
 /** How often a sign-in's `lastUsedAt` is written at most: once a minute. */
 const TOUCH_MS = 60_000;
@@ -111,6 +112,16 @@ export const SignInsTable = signInPlugin.table("sign-ins", {
 		by_identity: ["provider", "subject", "signIn"],
 		by_last_used: ["lastUsedAt", "signIn"],
 	},
+});
+
+/**
+ * The restores' imports of the owner's sign-ins done here, each by its record's hash (`RestoreCarryOvers`): one row per
+ * restore, kept (a few hashes), so a pass run again never writes a carried sign-in again.
+ */
+export const CarriedImportsTable = signInPlugin.table("carried-imports", {
+	version: 1,
+	columns: { record: str() },
+	key: ["record"],
 });
 
 /**
@@ -162,6 +173,7 @@ type UrlTokens = Readonly<Record<UrlTokenLasts, Map<string, UrlToken>>>;
 export function serveSignIns(host: FacetHost<P4Principal>): void {
 	host.serve(SignIns, (_params, self) => {
 		const table = self.table(SignInsTable);
+		const imports = self.table(CarriedImportsTable);
 		const runtime = self.registry(ServerRuntime);
 		// The URL tokens not yet expired, by their hash, one map per lifetime: each map in the order issued is in the order
 		// they expire, which `sweep` relies on.
@@ -219,42 +231,70 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				closeLinks(ended);
 			}
 		};
-		// Whether the owner's carried sign-ins may still be on their way after a restore's restart: until a look finds
-		// their record no longer pending (the file never comes back while the process runs). `applied` settles once this
-		// object's carry-over wrote them.
-		let carrying = true;
-		const applied = Promise.withResolvers<void>();
+		// The restore's import of the owner's sign-ins, one state for every request: `imported` once they are written
+		// here (this object's apply committed them) or a look finds their record no longer in the carry-over file (applied
+		// and checkpointed, or dropped: the file never comes back while the process runs). Until then a request whose
+		// sign-in is unknown waits (`imported`), and reads its row again: a miss read before the import's commit is no
+		// answer.
+		let imported = false;
+		// The look in progress while requests wait (one for all of them), the requests waiting, and what ends a look's nap
+		// at once (set while it naps).
+		let looking: Promise<void> | undefined;
+		let waiting = 0;
+		let wake: (() => void) | undefined;
+		/** Marks the import done and ends a nap (this object's apply committed the carried sign-ins). */
+		const importDone = (): void => {
+			imported = true;
+			wake?.();
+		};
 		/**
-		 * Whether a sign-in unknown here may be one the restore carries: then waits until the carried sign-ins are
-		 * written, at most `CARRIED_WAIT_MS` (the browser's first request after the restart may come first, and a 401
-		 * makes it forget its token for good).
+		 * Looks whether the record is still in the carry-over file every `CARRIED_LOOK_MS`, while a request waits, until
+		 * the import is done. No bound in time: the record may wait long (its key not here yet), and nothing refuses a token
+		 * while it may still be carried (a 401 makes the browser forget it for good); a request waits until it ends.
+		 */
+		const look = async (): Promise<void> => {
+			try {
+				while (!imported && waiting > 0) {
+					if (!(await carryOverPending(runtime.value.dataDir, CARRY_OVER_NAME))) imported = true;
+					else
+						await new Promise<void>((resolve) => {
+							const timer = setTimeout(resolve, CARRIED_LOOK_MS);
+							wake = () => {
+								clearTimeout(timer);
+								resolve();
+							};
+						});
+				}
+			} finally {
+				wake = undefined;
+				looking = undefined;
+			}
+		};
+		/**
+		 * Waits until the import is done (see `imported`), or `context` ends (`false`: nobody waits for the answer).
 		 */
 		const carried = async (context: Context): Promise<boolean> => {
-			if (!carrying) return false;
-			if (!(await carryOverPending(runtime.value.dataDir, CARRY_OVER_NAME))) {
-				carrying = false;
-				return false;
-			}
-			let timer: ReturnType<typeof setTimeout> | undefined;
-			const bound = new Promise<void>((resolve) => {
-				timer = setTimeout(resolve, CARRIED_WAIT_MS);
-			});
+			waiting++;
 			try {
-				await awaitWithContext(Promise.race([applied.promise, bound]), context);
+				while (!imported) {
+					looking ??= look();
+					await awaitWithContext(looking, context);
+				}
+				return true;
 			} catch (error) {
 				// The request ended meanwhile: nobody waits for its answer.
 				if (context.abortSignal?.aborted === true) return false;
 				throw error;
 			} finally {
-				clearTimeout(timer);
+				waiting--;
 			}
-			return true;
 		};
 		/**
 		 * The principal `token` signs in, or `undefined`. Its sign-in's row is read by key, and what the read makes due
 		 * written in the same transaction: its last use (at most once a minute), or its end when it was unused too long
 		 * (its links closed after the commit). Of concurrent requests of one sign-in, one writes; the others read its
-		 * write. A sign-in unknown while a restore's carried sign-ins wait is read again once they are written.
+		 * write. A sign-in unknown while a restore's carried sign-ins may still be on their way is read again once they are
+		 * (`carried`): never refused while they may.
 		 */
 		const authenticate = async (token: string, context: Context): Promise<P4Principal | undefined> => {
 			const signIn = idOf(token);
@@ -268,8 +308,10 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 					if (use.kind === "signed-in" && use.touch) tx.update(table, { signIn }, { lastUsedAt: now });
 					return use;
 				}, context);
+			// Taken before the read: the import done before it, the read sees its rows.
+			const settled = imported;
 			let found = await read();
-			if (found.kind === "none" && (await carried(context))) found = await read();
+			if (found.kind === "none" && !settled && (await carried(context))) found = await read();
 			if (found.kind === "idle") closeLinks([signIn]);
 			return found.kind === "signed-in" ? found.principal : undefined;
 		};
@@ -341,7 +383,13 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				},
 				apply: async (carried, ctx) => {
 					const owner = await (await ctx.get(People, {})).owner({}, ctx);
+					// This import's mark: the record's hash. Written with its rows, in their transaction: a pass run again
+					// (the file's checkpoint failed after the commit) finds it and writes nothing, so a carried sign-in
+					// revoked on the restored Pi in between stays revoked.
+					const record = hashToken(JSON.stringify(carried));
 					await self.tx(async (tx) => {
+						if ((await tx.get(imports, { record })) !== undefined) return;
+						tx.put(imports, { record });
 						for (const row of carried) {
 							const held = await tx.get(table, { signIn: row.signIn });
 							// An id another person's sign-in holds is theirs: never taken over. The same row written
@@ -349,7 +397,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 							if (held === undefined || held.person === owner.person) tx.put(table, restored(row, owner));
 						}
 					}, ctx);
-					applied.resolve();
+					importDone();
 				},
 			}),
 		]);

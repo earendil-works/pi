@@ -6,7 +6,19 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Ctx, P4Principal, Schema, Static, TableItem } from "@earendil-works/p4/v1";
+import {
+	arr,
+	type Ctx,
+	checkValue,
+	obj,
+	oneOf,
+	type P4Principal,
+	type Schema,
+	type Static,
+	str,
+	type TableItem,
+} from "@earendil-works/p4/v1";
+import { Sealed } from "@earendil-works/p4/v1/server/secrets";
 import { backupPlugin } from "./plugin.ts";
 
 /** The carry-over file's name, in the staging folder and then in the data directory. */
@@ -27,7 +39,9 @@ export type CarryOverStage = (typeof CARRY_OVER_STAGES)[number];
  * One plugin's part of a restore's carry-over (made with `restoreCarryOver`): its name (unique: what the record is
  * filed under, `<plugin>.<short>`), its stage, its record's schema, and its two halves. `exported` runs on the new Pi
  * before the restore is staged and answers what its step set up (`null`: nothing to carry); a throw refuses the restore,
- * nothing staged. The record may hold secrets and has no size bound: it is sealed with the new Pi's vault key and kept
+ * nothing staged. The record is JSON (`null`, booleans, finite numbers, strings, arrays and plain objects of these; no
+ * bytes, `undefined` or class instance) and of `schema` once through JSON: one that isn't refuses the restore at the
+ * export, nothing staged, never dropped after the Pi was replaced. The record may hold secrets and has no size bound: it is sealed with the new Pi's vault key and kept
  * in the data directory, never uploaded. `apply` runs on the restored Pi after the restart, once per record, given the
  * record checked against `schema` (one that fails is reported and dropped, as a damaged one is), and puts it on top of
  * what was restored: it matches what is there first (the restored model provider of the same type and account, the host
@@ -64,19 +78,47 @@ export const RestoreCarryOvers = backupPlugin.registry<
  * or for one this plugin did not write (a trust boundary: a file on disk), which the carry-over drops.
  */
 export async function carryOverPending(dataDir: string, name: string): Promise<boolean> {
+	const file = await readCarryOverFile(dataDir);
+	return file?.records.some((record) => record.name === name) ?? false;
+}
+
+/** One carried record: whose (the carry-over's name), when it applies, and the record's JSON sealed, chunk by chunk. */
+const CarriedRecord = obj({
+	name: str({ min: 1 }),
+	stage: oneOf(...CARRY_OVER_STAGES),
+	sealed: arr(Sealed, { min: 1 }),
+});
+
+/** The carry-over file: its format's version and the records still to apply. */
+const CarryOverFile = obj({ version: oneOf(1), records: arr(CarriedRecord) });
+
+/** The carry-over file: its format's version and the records still to apply. */
+export type CarryOverFile = Static<typeof CarryOverFile>;
+
+/**
+ * Data directory `dataDir`'s carry-over file, checked against `CarryOverFile` (a trust boundary: a file on disk);
+ * `undefined` when there is none or it is not one a restore wrote, which `wrong` (if given) is told with why.
+ */
+export async function readCarryOverFile(
+	dataDir: string,
+	wrong?: (why: string) => Promise<void>,
+): Promise<CarryOverFile | undefined> {
 	let text: string;
 	try {
 		text = await readFile(join(dataDir, CARRY_OVER_FILE), "utf8");
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
 		throw error;
 	}
+	let file: unknown;
 	try {
-		const file: unknown = JSON.parse(text);
-		// Only the records' names are read: their shape is checked where they apply (`carry-over.ts`).
-		const records = (file as { readonly records?: unknown }).records;
-		return Array.isArray(records) && records.some((record) => (record as { readonly name?: unknown })?.name === name);
+		file = JSON.parse(text);
 	} catch {
-		return false;
+		file = undefined;
 	}
+	const why = checkValue(CarryOverFile, file);
+	// `checkValue` is no type guard: `file` has `CarryOverFile`'s shape once it passed.
+	if (why === undefined) return file as CarryOverFile;
+	await wrong?.(why);
+	return undefined;
 }

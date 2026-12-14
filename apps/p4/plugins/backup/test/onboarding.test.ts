@@ -79,7 +79,7 @@ import { storeWithWriter } from "../../../test/store-with-writer.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { SPACES, TestArea } from "../../../test/things/kinds.ts";
 import { eventually } from "../../../test/until.ts";
-import { CARRY_OVER_FILE } from "../carry-over.ts";
+import { CARRY_OVER_FILE } from "../contract.server.ts";
 import type { TargetChoice } from "../contract.ts";
 import { BackupKind } from "../contract.ts";
 import { BackupDevice } from "../device.ts";

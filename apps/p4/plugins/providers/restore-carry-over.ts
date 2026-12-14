@@ -1,18 +1,21 @@
 // The providers plugin's part of a restore's carry-over (`RestoreCarryOvers`, stage `sign-ins`): the model providers'
 // logins. A restore replaces the new Pi's model providers with the old Pi's, whose credentials the old machine's vault
 // sealed: a login made at the first start (a typed API key, an OAuth sign-in, a key the login import follows in an
-// environment variable) would be gone, and the restored ones ask to sign in again. So each login whose credential can be
-// read is carried with its thing's name and the variable it follows. Only Pi's own model providers (things in Pi itself)
-// are carried and matched: one in a project or another workspace is that workspace's, and must not reach Pi's agents.
-// On the restored Pi a login goes to the model provider of its provider type that holds it already (nothing to do; one
-// holding it from another source takes the carried source), else to one of that type whose credential can't be used,
-// so the session defaults and sessions naming that provider by id work again with their model; else a new model
-// provider in Pi is made with it (a working one with another credential is never replaced). Both go through the
-// owner's held sign-in, as a sign-in again and a make do, so the credential and its source are kept as any sign-in's.
-
+// environment variable) would be gone, and the restored ones ask to sign in again. So each login whose credential can
+// be read is carried with its thing's name and the variable it follows. Only Pi's own model providers (things in Pi
+// itself) are carried and matched: one in a project or another workspace is that workspace's, and must not reach Pi's
+// agents. On the restored Pi a login goes to the model provider of its provider type that holds it already (nothing to
+// do; one holding it from another source takes the carried source), else to one of that type whose credential can't be
+// used, so the session defaults and sessions naming that provider by id work again with their model; else a new model
+// provider in Pi is made with it (a working one with another credential is never replaced). Both go through the owner's
+// held sign-in, as a sign-in again and a make do, so the credential and its source are kept as any sign-in's. Each
+// model provider takes at most one carried login: two with the same key from different sources (a typed key and a copy
+// following a variable) get one each, the logins already held claiming theirs first, so a second run finds each held
+// and changes nothing, and a variable's change reaches only the login following it.
 import {
 	arr,
 	type Ctx,
+	callerKeyOf,
 	contribute,
 	type FacetHost,
 	idOf,
@@ -25,11 +28,11 @@ import {
 	unknown,
 } from "@earendil-works/p4/v1";
 import { flowOf, type LoginSource } from "@earendil-works/p4/v1/auth";
-import { callerKey, Gives, makeThing, Things } from "@earendil-works/p4/v1/server";
+import { Gives, makeThing, Things } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { RestoreCarryOvers, restoreCarryOver } from "@earendil-works/p4/v1/server/backup";
 import { BUILT_IN_PROVIDERS, builtInKindOf, ModelProviderV1, ProviderId, ProviderTypeId } from "./contract.ts";
-import { type CarriedLogin, ModelProviderStore } from "./own.server.ts";
+import { ModelProviderStore } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** One carried login: its model provider on the new Pi, its name there, its provider type, variable and credential. */
@@ -56,42 +59,56 @@ export function contributeCarryOver(host: FacetHost<P4Principal>): void {
 				name: providersPlugin.id("logins"),
 				stage: "sign-ins",
 				exported: async (ctx) => {
-					const logins = await store.logins({ among: await providersInPi(things, ctx) }, ctx);
+					const inPi = await providersInPi(things, ctx);
+					const among = inPi.map(({ provider }) => provider);
+					const logins = await store.logins({ among }, ctx);
 					if (logins.length === 0) return null;
-					const carried: Carried[] = [];
-					for (const login of logins) carried.push(await withName(login, things, ctx));
-					return carried;
+					const names = new Map(inPi.map(({ provider, name }) => [provider, name]));
+					// A thing without a name of its own reads as its kind's provider name.
+					return logins.map((login) => ({
+						...login,
+						name: names.get(login.provider) || providerName(login.providerType),
+					}));
 				},
 				apply: async (logins, ctx) => {
-					for (const login of logins) await applyLogin(login, ctx);
+					const among = (await providersInPi(things, ctx)).map(({ provider }) => provider);
+					// The model providers holding a carried login already, then each one a login goes to: taken.
+					const claimed = new Set<ProviderId>();
+					const pending: Carried[] = [];
+					for (const login of logins) {
+						const place = await placeOf(login, among, ctx);
+						if (place?.kind === "holds") claimed.add(place.provider);
+						else if (place !== undefined) pending.push(login);
+					}
+					for (const login of pending) {
+						const free = among.filter((provider) => !claimed.has(provider));
+						claimed.add(await applyLogin(login, free, ctx));
+					}
 				},
 			}),
 		]);
 	});
 }
 
-/** Login `login` with its thing's name (the kind's provider name for a thing without one). */
-async function withName(
-	login: CarriedLogin,
-	things: Reference<typeof Things>,
-	ctx: Ctx<P4Principal>,
-): Promise<Carried> {
-	const name = (await things.nameOf({ thing: login.provider }, ctx)) ?? providerName(login.providerType);
-	return { ...login, name };
+/** Where carried login `login` goes among model providers `among`; `undefined` for a provider type no kind serves. */
+async function placeOf(login: Carried, among: readonly ProviderId[], ctx: Ctx<P4Principal>) {
+	if (builtInKindOf(login.providerType) === undefined) return undefined;
+	const store = await ctx.get(ModelProviderStore, {});
+	const { providerType, variable, credential } = login;
+	return store.placeOf({ providerType, variable, credential, among: [...among] }, ctx);
 }
 
-/** Puts carried login `login` on this Pi (see the file's head). A provider type no kind serves here is skipped. */
-async function applyLogin(login: Carried, ctx: Ctx<P4Principal>): Promise<void> {
-	const Kind = builtInKindOf(login.providerType);
-	if (Kind === undefined) return;
+/**
+ * Puts carried login `login` on this Pi, among model providers `among` (those no other carried login took; see the
+ * file's head). Answers the model provider that holds it.
+ */
+async function applyLogin(login: Carried, among: readonly ProviderId[], ctx: Ctx<P4Principal>): Promise<ProviderId> {
+	// Only logins of a provider type a kind serves are pending.
+	const Kind = builtInKindOf(login.providerType)!;
 	const store = await ctx.get(ModelProviderStore, {});
 	const things = await ctx.get(Things, {});
-	const among = await providersInPi(things, ctx);
-	const place = await store.placeOf(
-		{ providerType: login.providerType, variable: login.variable, credential: login.credential, among },
-		ctx,
-	);
-	if (place.kind === "holds") return;
+	const place = (await placeOf(login, among, ctx))!;
+	if (place.kind === "holds") return place.provider;
 	const person = await things.owner({}, ctx);
 	const flow = flowOf(Kind);
 	const source: LoginSource | undefined =
@@ -103,24 +120,36 @@ async function applyLogin(login: Carried, ctx: Ctx<P4Principal>): Promise<void> 
 	);
 	if (place.kind === "signInAgain") {
 		await store.replace({ provider: place.provider, providerType: login.providerType, person, attempt, flow }, ctx);
-		return;
+		return place.provider;
 	}
 	// Keyed by the new Pi's model provider: made again after a crash, the one made first is answered.
 	const workspace = await things.pi({}, ctx);
 	const by = { kind: "person", person } as const;
-	await makeThing(things, Kind, { workspace, name: login.name, input: { attempt }, by, key: login.provider }, ctx);
+	const { thing } = await makeThing(
+		things,
+		Kind,
+		{ workspace, name: login.name, input: { attempt }, by, key: login.provider },
+		ctx,
+	);
+	// A thing of a model provider kind.
+	return thing as ProviderId;
 }
 
-/** The model providers in Pi itself (not in a project or another workspace below it), as its owner sees them. */
-async function providersInPi(things: Reference<typeof Things>, ctx: Ctx<P4Principal>): Promise<ProviderId[]> {
+/**
+ * The model providers in Pi itself (not in a project or another workspace below it) with their names, as its owner
+ * sees them.
+ */
+async function providersInPi(
+	things: Reference<typeof Things>,
+	ctx: Ctx<P4Principal>,
+): Promise<{ readonly provider: ProviderId; readonly name: string }[]> {
 	const pi = await things.pi({}, ctx);
-	// A caller key reads the person's id alone (the name is no part of it).
-	const owner = callerKey({ kind: "person", person: await things.owner({}, ctx), name: "" });
+	const owner = callerKeyOf({ kind: "person", person: await things.owner({}, ctx) });
 	const answers = (await ctx.get(Gives, { workspace: pi, callerKey: owner })).answers.value;
 	return Object.entries(answers).flatMap(([thing, answer]) => {
 		// The answers are keyed by thing id: a model provider's when its kind implements the interface; depth 0: in Pi.
 		const provider = answer.depth === 0 ? idOf(ModelProviderV1, { ...answer, thing: thing as ThingId }) : undefined;
-		return provider === undefined ? [] : [provider];
+		return provider === undefined ? [] : [{ provider, name: answer.name }];
 	});
 }
 

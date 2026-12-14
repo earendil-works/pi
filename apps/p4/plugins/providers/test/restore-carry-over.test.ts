@@ -3,7 +3,8 @@
 // provider type, variable and credential), nothing with none; the apply puts a login into the model provider of its type
 // whose credential can't be used (its id works again, its source kept), leaves one that holds it as it is (so a second
 // run changes nothing), and makes a new model provider in Pi for a login with no such provider, never replacing a
-// working one with another credential. Only Pi's own model providers count: a project's is neither carried nor replaced.
+// working one with another credential; two logins of the same key from different sources get one each. Only Pi's own
+// model providers count: a project's is neither carried nor replaced.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -212,6 +213,41 @@ describe("the apply", () => {
 				(await (await ctx.get(ModelProviderStore, {})).rows.one.page({ provider: restored }, 1, ctx)).items,
 		);
 		assert.deepEqual(rows[0]?.source, { kind: "env", variable: "ANTHROPIC_API_KEY" });
+	});
+
+	it("gives a typed key and a copy following a variable one model provider each, stable on a second run", async () => {
+		const login = (provider: string, variable: string) => ({
+			provider,
+			name: variable === "" ? "Typed key" : "Following key",
+			providerType: "anthropic",
+			variable,
+			credential: { type: "api_key", key: "sk-same" },
+		});
+		const both = [login("typed-provider", ""), login("following-provider", "ANTHROPIC_API_KEY")];
+		const apply = () => asServer(async (ctx) => (await carryOver()).apply(both, ctx));
+		const sources = () =>
+			asServer(async (ctx) => {
+				const store = await ctx.get(ModelProviderStore, {});
+				const found = new Map<ProviderId, string>();
+				for (const provider of storedProviderIds(s.w)) {
+					const [row] = (await store.rows.one.page({ provider }, 1, ctx)).items;
+					found.set(provider, row?.source?.kind === "env" ? row.source.variable : "");
+				}
+				return found;
+			});
+		await apply();
+		const first = await sources();
+		assert.deepEqual([...first.values()].sort(), ["", "ANTHROPIC_API_KEY"], "one model provider per source");
+		await apply();
+		assert.deepEqual(await sources(), first, "a second run changes nothing");
+		const changed = await asServer(async (ctx) =>
+			(await ctx.get(ModelProviderStore, {})).keyChanged({ variable: "ANTHROPIC_API_KEY", key: "sk-rotated" }, ctx),
+		);
+		assert.equal(changed.changed, true);
+		const typed = [...first].find(([, variable]) => variable === "")![0];
+		const following = [...first].find(([, variable]) => variable !== "")![0];
+		assert.equal(await apiKeyOf(typed), "sk-same", "the typed login keeps its key");
+		assert.equal(await apiKeyOf(following), "sk-rotated", "only the following login takes the variable's key");
 	});
 
 	it("makes a model provider in Pi for a login with none of its type to take it, never replacing a working one", async () => {

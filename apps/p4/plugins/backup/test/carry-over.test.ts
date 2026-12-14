@@ -6,7 +6,10 @@
 //   and applies once it is; a throwing apply keeps its record and the ones after it for the next pass; a damaged file
 //   is dropped, nothing applied; a record past one secret's size is sealed in chunks and comes back whole; a record
 //   whose seal is damaged, or not of its carry-over's schema, is dropped and the ones after it apply; one whose key
-//   isn't here stays for the next pass;
+//   isn't here stays for the next pass; the opened plaintext, joined, is cleared, and one not JSON is reported without
+//   any of it;
+// - exporting: a record JSON can't carry (bytes, `undefined`) refuses the restore at the export, nothing staged, even
+//   beside a valid one;
 // - plugin tier, through the backup thing: a carry-over whose export throws refuses the restore, nothing marked
 //   complete and no restart; one whose export blocks is stopped by the restore's Cancel, which shows meanwhile.
 
@@ -17,6 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import {
+	bytes,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	contribute,
@@ -38,12 +42,19 @@ import {
 	stagedDir,
 	uploadSession,
 } from "@earendil-works/p4/v1/server";
-import { MAX_SECRET_VALUE_BYTES } from "@earendil-works/p4/v1/server/secrets";
+import { MAX_SECRET_VALUE_BYTES, Secrets } from "@earendil-works/p4/v1/server/secrets";
 import { type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { storeWithWriter } from "../../../test/store-with-writer.ts";
 import { eventually } from "../../../test/until.ts";
-import { applyCarryOver, CARRY_OVER_FILE, type CarryOverFile, exportCarryOver, stageCarryOver } from "../carry-over.ts";
-import { type CarryOverStage, type RestoreCarryOver, RestoreCarryOvers, restoreCarryOver } from "../contract.server.ts";
+import { applyCarryOver, exportCarryOver, stageCarryOver } from "../carry-over.ts";
+import {
+	CARRY_OVER_FILE,
+	type CarryOverFile,
+	type CarryOverStage,
+	type RestoreCarryOver,
+	RestoreCarryOvers,
+	restoreCarryOver,
+} from "../contract.server.ts";
 import { asOwner, folderChoice, newSession, withBackup } from "./backup-world.ts";
 
 /** What the carry-overs a case makes did, in order: `<name> <record>` per apply. */
@@ -221,23 +232,27 @@ describe("a restore's carry-over", () => {
 	it("drops a record whose seal is damaged, or not of its carry-over's schema, and applies the ones after it", async () => {
 		await inFolder(async (ctx) => {
 			const log: Log = [];
-			const counted = (name: string, stage: CarryOverStage, record: unknown) =>
+			const counted = (name: string, stage: CarryOverStage, record: number) =>
 				restoreCarryOver(int(), {
 					name,
 					stage,
-					exported: async () => record as number,
+					exported: async () => record,
 					apply: async (value) => {
 						log.push(`${name} ${value}`);
 					},
 				});
 			const all = registry(
 				counted("owner", "browser", 1),
-				counted("keys", "vault", "not a number"),
+				counted("keys", "vault", 2),
 				counted("machines", "machines", 3),
 			);
 			await stageCarryOver(dir, await exportCarryOver(all, ctx));
-			// A bit flipped in the first record's tag: it never opens.
 			const file = await fileIn(dir);
+			// The second record replaced by JSON not of its schema (the export refuses one), sealed with the same key.
+			const secrets = await ctx.get(Secrets, {});
+			const wrong = await secrets.seal({ value: new TextEncoder().encode('"not a number"') }, ctx);
+			file.records[1] = { ...file.records[1]!, sealed: [wrong] };
+			// A bit flipped in the first record's tag: it never opens.
 			const sealed = file.records[0]!.sealed[0]!;
 			const tag = Buffer.from(sealed.tag, "base64");
 			tag[0]! ^= 1;
@@ -263,6 +278,94 @@ describe("a restore's carry-over", () => {
 			await assert.rejects(applyCarryOver(dir, all, ctx), /key/);
 			assert.deepEqual(log, []);
 			assert.deepEqual(await left(dir), ["keys"], "kept");
+		});
+	});
+
+	it("clears the opened plaintext once joined, chunks and all", async (t) => {
+		await inFolder(async (ctx) => {
+			const log: Log = [];
+			// Past one secret's size: several chunks, joined into one buffer.
+			const big = ["x".repeat(MAX_SECRET_VALUE_BYTES), "y".repeat(77)];
+			const all = registry(carryOver("big", "sign-ins", big, log));
+			await stageCarryOver(dir, await exportCarryOver(all, ctx));
+			const length = JSON.stringify(big).length;
+			const made: Buffer[] = [];
+			const alloc = Buffer.alloc.bind(Buffer);
+			t.mock.method(Buffer, "alloc", (size: number, ...rest: never[]) => {
+				const buffer = alloc(size, ...rest);
+				made.push(buffer);
+				return buffer;
+			});
+			await applyCarryOver(dir, all, ctx);
+			t.mock.restoreAll();
+			assert.deepEqual(log, [`big ${JSON.stringify(big)}`]);
+			const joined = made.filter((buffer) => buffer.byteLength === length);
+			assert.equal(joined.length, 1, "the chunks joined in one buffer");
+			assert.ok(
+				joined[0]!.every((byte) => byte === 0),
+				"the joined plaintext is cleared",
+			);
+		});
+	});
+
+	it("reports an opened record that is not JSON without any of its plaintext", async (t) => {
+		await inFolder(async (ctx) => {
+			const log: Log = [];
+			const all = registry(carryOver("keys", "vault", 1, log), carryOver("machines", "machines", 3, log));
+			await stageCarryOver(dir, await exportCarryOver(all, ctx));
+			// The first record replaced by plaintext that is not JSON, sealed with the same key.
+			const secrets = await ctx.get(Secrets, {});
+			const marker = "CARRIED-PLAINTEXT-MARKER";
+			const sealed = await secrets.seal({ value: new TextEncoder().encode(`{"token": ${marker}`) }, ctx);
+			const file = await fileIn(dir);
+			file.records[0] = { ...file.records[0]!, sealed: [sealed] };
+			await writeFile(join(dir, CARRY_OVER_FILE), JSON.stringify(file));
+			const lines: string[] = [];
+			t.mock.method(console, "error", (...args: unknown[]) => {
+				lines.push(args.map(String).join(" "));
+			});
+			t.mock.method(console, "warn", (...args: unknown[]) => {
+				lines.push(args.map(String).join(" "));
+			});
+			await applyCarryOver(dir, all, ctx);
+			t.mock.restoreAll();
+			assert.deepEqual(log, ["machines 3"], "the damaged one dropped, the next applied");
+			assert.ok(
+				lines.some((line) => line.includes("keys is damaged")),
+				"the damaged record is reported",
+			);
+			assert.equal(lines.join("\n").includes(marker), false, "no plaintext in the report");
+		});
+	});
+
+	it("refuses at the export a record JSON can't carry, nothing staged, even beside a valid one", async () => {
+		await inFolder(async (ctx) => {
+			const valid = carryOver("keys", "vault", { n: 1 }, []);
+			const raw = restoreCarryOver(bytes(), {
+				name: "raw",
+				stage: "sign-ins",
+				exported: async () => new Uint8Array([1, 2, 3]),
+				apply: async () => {},
+			});
+			const nothing = carryOver("nothing", "sign-ins", undefined, []);
+			const inside = carryOver("inside", "sign-ins", { at: [1, new Uint8Array([1])] }, []);
+			for (const [wrong, why] of [
+				[raw, /carry-over raw .*not JSON .*Uint8Array/],
+				[nothing, /carry-over nothing .*not JSON .*undefined/],
+				[inside, /carry-over inside .*not JSON \(\/at\/1: a Uint8Array\)/],
+			] as const) {
+				await assert.rejects(
+					(async () => stageCarryOver(dir, await exportCarryOver(registry(valid, wrong), ctx)))(),
+					why,
+				);
+				assert.deepEqual(await readdir(dir), [], "nothing staged");
+			}
+			// An `undefined` property is left out, as JSON does: still carried.
+			const log: Log = [];
+			const optional = carryOver("optional", "sign-ins", { a: 1, b: undefined }, log);
+			await stageCarryOver(dir, await exportCarryOver(registry(valid, optional), ctx));
+			await applyCarryOver(dir, registry(valid, optional), ctx);
+			assert.deepEqual(log, ['optional {"a":1}']);
 		});
 	});
 

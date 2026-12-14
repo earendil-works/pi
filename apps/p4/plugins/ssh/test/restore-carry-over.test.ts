@@ -4,11 +4,14 @@
 // Applied, the host in Pi at the same address (an omitted port only the same as an omitted one) gets the carried keys
 // and sign-in, its secrets into the vault, the one it had retired; with none, a host is made in Pi with the carried
 // sign-in, once: applied again (after a crash), nothing more is made and no host changes. A trust that fails leaves no
-// token behind; the decoded secrets are cleared.
+// token behind; a host carried without trusted keys stays untrusted (the restored host's pins cleared); the host's
+// tokens are reconciled with its sign-in's, on a retry too; a server connection prepared at an older revision is
+// dropped, again on the next pass when the drop failed, and one at the host's revision stays; the decoded secrets are
+// cleared.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, rmdir } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -22,7 +25,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
-import { callerKey, Gives, OneThing, ServerRuntime, ThingRecords } from "@earendil-works/p4/v1/server";
+import { callerKey, Gives, OneThing, ServerRuntime, ThingRecords, Things } from "@earendil-works/p4/v1/server";
 import { type RestoreCarryOver, RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import {
@@ -34,10 +37,11 @@ import {
 	pluginFacet,
 	within,
 } from "@earendil-works/p4/v1/testing";
+import { type CarriedSignIn, hostKeyAlias, SshAccess } from "../access.ts";
 import { type SignInChoice, type SshAddress, SshHost, type SshHostId } from "../contract.ts";
-import { type CarriedSignIn, SshDraft } from "../own.ts";
+import { SshDraft } from "../own.ts";
 import { sshPlugin } from "../plugin.ts";
-import { withCarried } from "../restore-carry-over.ts";
+import { hostsCarryOver, withCarried } from "../restore-carry-over.ts";
 import sshServer from "../server.ts";
 import { SshStore } from "../store.ts";
 
@@ -360,6 +364,90 @@ describe("applied", () => {
 		const after = await stored(build);
 		assert.ok(after?.signIn.kind === "managed");
 		assert.deepEqual(await bound(build), [after.signIn.token], "the host's one token, no other");
+	});
+});
+
+describe("applied, its edges", () => {
+	it("leaves a host carried without trusted keys untrusted, never under the restored host's pins", async (t) => {
+		if (process.platform === "win32") return t.skip("no password sign-in on Windows");
+		const staged = await staging((draft, ctx) => draft.stagePassword({ password: "secret" }, ctx));
+		const box = await make("Box", SPARE, { kind: "password", handle: staged });
+		const exported = await asServer(async (ctx) => (await carryOver()).exported(ctx));
+		// Saved before its first trust check on the new Pi: no keys carried.
+		const record = { hosts: (exported as { hosts: object[] }).hosts.map((host) => ({ ...host, hostKeys: [] })) };
+		// The restored Pi has the box at the same address, trusted under the old Pi's pin.
+		await restoredAs(box, SPARE);
+		const knownHosts = join(dataDir, "ssh", "known_hosts");
+		await mkdir(join(dataDir, "ssh"), { recursive: true });
+		await writeFile(knownHosts, `${hostKeyAlias(box)} ${OTHER_KEY}\n`);
+		await apply(record);
+		const after = await stored(box);
+		assert.ok(after?.signIn.kind === "password", "the box takes the carried password");
+		assert.deepEqual(after.hostKeys, [], "untrusted, as it was on the new Pi");
+		const pins = (await readFile(knownHosts, "utf8"))
+			.split("\n")
+			.filter((line) => line.startsWith(hostKeyAlias(box)));
+		assert.deepEqual(pins, [], "the old Pi's pin is cleared: the password waits for a trust check");
+		await apply(record);
+		assert.deepEqual(await stored(box), after, "applied again, nothing changes");
+	});
+
+	it("keeps only the sign-in's tokens of a passphrased key: after a stop between its puts, and on a retry", async () => {
+		const key = newKey("phrase");
+		const pasted = await staging((draft, ctx) => draft.stageKey({ key, passphrase: "phrase" }, ctx));
+		const lab = await make("Lab", LAB, { kind: "pasted", handle: pasted.handle });
+		const record = await asServer(async (ctx) => (await carryOver()).exported(ctx));
+		await restoredAs(lab, LAB);
+		const secrets = await k.host.get(Secrets, {}, context);
+		const stray = () => secrets.put({ thing: lab, value: new TextEncoder().encode(key) }, context);
+		// An earlier try stopped after its first put (the key), before the passphrase and the write.
+		await stray();
+		await apply(record);
+		const after = await stored(lab);
+		assert.ok(after?.signIn.kind === "pasted" && after.signIn.passphrase !== "");
+		const selected = new Set([after.signIn.token, after.signIn.passphrase]);
+		assert.deepEqual(new Set(await bound(lab)), selected, "the stopped try's token leaves");
+		// The sweep after the selection failed: its token is still bound; the next pass holds the sign-in already.
+		await stray();
+		await apply(record);
+		assert.deepEqual(await stored(lab), after, "the host is unchanged");
+		assert.deepEqual(new Set(await bound(lab)), selected, "and only its sign-in's tokens remain");
+	});
+
+	it("drops a connection of an older revision again when the first drop failed, never one of the host's", async () => {
+		const lab = await make("Lab", LAB, { kind: "system" });
+		const record = await asServer(async (ctx) => (await carryOver()).exported(ctx));
+		await restoredAs(lab, LAB);
+		const access = await k.host.get(SshAccess, {}, context);
+		// The keeper's connection, made at the restored host's revision.
+		await access.prepare({ machine: lab, served: true }, context);
+		const uses = {
+			things: await k.host.get(Things, {}, context),
+			store: await k.host.get(SshStore, {}, context),
+			access,
+			secrets: await k.host.get(Secrets, {}, context),
+		};
+		const dropped: string[] = [];
+		const failing = hostsCarryOver({
+			...uses,
+			reconnect: async () => {
+				throw new Error("reconnect failed");
+			},
+		});
+		const recording = hostsCarryOver({ ...uses, reconnect: async (machine) => void dropped.push(machine) });
+		await assert.rejects(
+			asServer((ctx) => failing.apply(record as never, ctx)),
+			/reconnect failed/,
+		);
+		const after = await stored(lab);
+		assert.equal(after?.revision, 8, "the host took the carried keys");
+		await asServer((ctx) => recording.apply(record as never, ctx));
+		assert.deepEqual(dropped, [lab], "the retry drops the old connection");
+		assert.deepEqual(await stored(lab), after, "without replacing the host's new data");
+		// The keeper connected again, at the host's revision: that connection stays.
+		await access.prepare({ machine: lab, served: true }, context);
+		await asServer((ctx) => recording.apply(record as never, ctx));
+		assert.deepEqual(dropped, [lab]);
 	});
 });
 
