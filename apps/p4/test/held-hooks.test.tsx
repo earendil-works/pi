@@ -589,12 +589,13 @@ describe("a refused hold", () => {
 			}
 			page.render(<Steps />);
 			await page.screen.findByText("first failed");
-			assert.equal(attempts, 1);
+			// StrictMode's replayed mount gives the refusal back and attempts it again: a refusal lingers for no one.
+			assert.equal(attempts, 2);
 			flushSync(() => set(1));
 			if (when === "a later turn") await Promise.resolve();
 			if (when !== "a layout effect") flushSync(() => set(2));
 			await page.screen.findByText("second failed");
-			assert.equal(attempts, 2, "the second reader attempted the hold anew");
+			assert.equal(attempts, 4, "the second reader attempted the hold anew, at its mount and its replay");
 		});
 });
 
