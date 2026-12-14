@@ -5497,7 +5497,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   Project, a project Session and Notes, a session Notes (its configuration kinds folded), section 19; a session's pick
   opens the start screen at the place); then the sections `CodingRailSections` gives, in order, a plugin's own under its
   title (nothing drawn that isn't in the registry). The coding plugin's Places (no title) is the tree from the root:
-  per level its sessions newest first (past the first few, "N older" opens the rest in place), then its places by name
+  per level its sessions newest first (past the first few, "N older", a fold line like a group of things', opens the
+  rest below it and folds them again; it opens by itself when the selection moves into them, and a person's close
+  wins until the selection leaves them and comes back), then its places by name
   (an icon, its name as a link, a fold, "+" where its `makes` offers anything), each with its level
   below while expanded; with things on, then its things (living here, in groups by kind as a place's Settings face
   groups them, `groupRows` over the page's `useKindGrouping()`, given to the headless model as `RailInputs.grouping`:
@@ -5507,9 +5509,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   those from above behind one fold, "3 inherited" with a place's fold after it (counting things, not groups), greyed,
   grouped the same inside it; the disabled ones behind another for a Hide holder, "2 disabled", by name, ungrouped
   (every fold line of things drawn as a place's line); a fixed one with the lock; a session folds and lists its things);
-  at the end the root's Archive, a fold opening in place every archived place and session below the root that a restore
-  brings back (`useArchived(root)`, section 14), the newest archived first, a page at a time with More: each its name
-  and, where it isn't right below the root, its place ("Deploy fix · in p3", the place's own hold, one per distinct
+  at the end the root's Archive, a fold line like a group of things' (its icon, "Archive", a place's fold after it)
+  opening in place every archived place and session below the root that a restore brings back (`useArchived(root)`,
+  section 14), the newest archived first, a page at a time with More: each its name and, where it isn't right below the root, its place ("Deploy fix · in p3", the place's own hold, one per distinct
   place among the loaded rows), with Restore and Delete (its one question, `ConfirmSheet`) for a Move holder at that
   place. An inert level is text, expanded by itself. Every row opens something: its link is its target by id from the
   app drawing the rail (`useLinks().href`, an arrival address the page resolves by the target's `Locate` and replaces
