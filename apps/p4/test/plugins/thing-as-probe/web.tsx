@@ -66,7 +66,7 @@ const NAME: RouteShape<string | undefined> = {
 };
 
 /** `useThingAs`'s answer for the asked thing and version. */
-function Answer({ workspace, route }: WorkspaceViewProps<Asked | undefined>) {
+function Answer({ workspace, route }: WorkspaceViewProps<readonly [], Asked | undefined>) {
 	const asked = route.value;
 	if (asked === undefined) return <p data-answer="" />;
 	return asked.version === 1 ? (

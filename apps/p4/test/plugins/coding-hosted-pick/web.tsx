@@ -26,7 +26,7 @@ export default defineFacet((_host, self) => {
 });
 
 /** The view: its page, `list` once it started. */
-function Pick({ route }: WorkspaceViewProps<string | undefined>) {
+function Pick({ route }: WorkspaceViewProps<readonly [], string | undefined>) {
 	useEffect(() => {
 		if (route.value === undefined) route.replace("list");
 	}, [route]);

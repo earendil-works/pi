@@ -17,7 +17,7 @@ import {
 } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInRows } from "@earendil-works/p4/v1/testing/page";
-import { componentOf, useHeld, type ViewRoute } from "@earendil-works/p4/v1/web";
+import { componentOf, useHeld, useWorkspace, type ViewRoute } from "@earendil-works/p4/v1/web";
 import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
 import { type ReactNode, Suspense, startTransition, use } from "react";
@@ -82,6 +82,15 @@ const NEVER = new Promise<never>(() => {});
 /** What reads A's conversations on the page: the reviewer's last activity. */
 const CONVERSATIONS = ["conversations"] as const;
 
+/** The session's view as its host draws it: the session held (reading nothing), the view once that is ready. */
+function Screen({ route }: { readonly route: ViewRoute<ConversationKey | undefined> }) {
+	const hold = useWorkspace(session, NO_READ);
+	return hold.kind === "ready" ? <SessionScreen held={hold.held} route={route} workspace={session} /> : null;
+}
+
+/** A hold reading no member. */
+const NO_READ = [] as const;
+
 /** A reader of A's `conversations` beside the view, showing the reviewer's last activity. */
 function Activity() {
 	const hold = useSessionAgent(sessionOf(session), CONVERSATIONS);
@@ -144,7 +153,7 @@ describe("the session's own view", () => {
 	it("renders not at a change of A's conversations it doesn't show; a reader of them sees it", async () => {
 		page.render(
 			<>
-				<SessionScreen route={ROUTE} workspace={session} />
+				<Screen route={ROUTE} />
 				<Activity />
 			</>,
 		);
@@ -170,7 +179,7 @@ describe("the session's own view", () => {
 		const shown = route("shown");
 		page.render(
 			<Suspense fallback={null}>
-				<SessionScreen route={shown} workspace={session} />
+				<Screen route={shown} />
 			</Suspense>,
 		);
 		await waitFor(() => assert.equal(document.querySelector("[data-shown]")?.textContent, `${main} failed`));
@@ -178,7 +187,7 @@ describe("the session's own view", () => {
 		startTransition(() =>
 			page.render(
 				<Suspense fallback={null}>
-					<SessionScreen route={route("dropped")} workspace={session} />
+					<Screen route={route("dropped")} />
 					<Never />
 				</Suspense>,
 			),

@@ -73,14 +73,12 @@ type HeldGroup = Held<typeof Group, typeof GROUP>;
  * Group `group` as seen from `workspace`: its head (reading its info) and its parts (`GroupParts`, reading its members
  * too), both mounted at once on the page's one reference, so its first hold names the members.
  */
-export function GroupScreen({ workspace, group }: GroupViewProps) {
+export function GroupScreen({ workspace, group, located }: GroupViewProps) {
 	const texts = usePeopleTexts();
 	const held = useHeld(Group, { group }, HEAD);
 	const ready = held.kind === "ready" ? held.held : undefined;
 	const info = ready?.data.info;
 	const change = ready?.can.change;
-	// The page's own answer for the group here (one hold per page): its path names the managing workspace at its home.
-	const located = useLocate({ kind: "group", workspace, group });
 	return (
 		<div className={styles.face} data-things-group={group}>
 			{info === undefined ? null : (
@@ -93,11 +91,7 @@ export function GroupScreen({ workspace, group }: GroupViewProps) {
 							name={info.name}
 							onRename={change === undefined ? undefined : (name, ctx) => change.renameGroup({ name }, ctx)}
 						/>
-						<ManagerLine
-							managedBy={info.managedBy}
-							path={located.kind === "ready" ? located.path : undefined}
-							texts={texts}
-						/>
+						<ManagerLine managedBy={info.managedBy} path={located.path} texts={texts} />
 					</div>
 				</div>
 			)}
@@ -153,13 +147,13 @@ function ManagerLine({
 	texts,
 }: {
 	readonly managedBy: ManagedBy;
-	readonly path: readonly PathRow[] | undefined;
+	readonly path: readonly PathRow[];
 	readonly texts: PeopleTexts;
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
 	const onPath =
-		managedBy.kind === "workspace" ? path?.find((row) => row.workspace === managedBy.workspace) : undefined;
+		managedBy.kind === "workspace" ? path.find((row) => row.workspace === managedBy.workspace) : undefined;
 	const named = onPath === undefined ? undefined : names.place(onPath.kind, onPath.name);
 	return (
 		<span className={styles.line} data-things-group-manager="">

@@ -658,7 +658,7 @@ const APPS: readonly Mutation[] = [
 const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: a kind's view draws nothing while its thing loads",
-		file: "src/things/thing-page.ts",
+		file: "src/things/views.ts",
 		find: 'case "loading":\n\t\t\treturn null;\n\t\tcase "unavailable":',
 		replace: 'case "loading":\n\t\t\treturn createElement("p", { role: "status" });\n\t\tcase "unavailable":',
 		tests: [HOOKS.page],
@@ -666,7 +666,7 @@ const MOVED_IN: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a kind's view shows Not available when its thing is unavailable",
-		file: "src/things/thing-page.ts",
+		file: "src/things/views.ts",
 		find: 'case "unavailable":\n\t\t\treturn createElement(NotAvailable);',
 		replace: 'case "unavailable":\n\t\t\treturn null;',
 		tests: [HOOKS.page],
@@ -674,8 +674,8 @@ const MOVED_IN: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a kind's view gets the live reference when ready",
-		file: "src/things/thing-page.ts",
-		find: "return draw(hold.held);",
+		file: "src/things/views.ts",
+		find: "return draw(answer);",
 		replace: "return draw(undefined as never);",
 		tests: [HOOKS.page],
 		fails: '[data-bell][data-rings=\\"0\\"]") !== null',

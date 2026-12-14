@@ -420,7 +420,7 @@ function Wide({ workspace }: WorkspaceViewProps) {
 }
 
 /** Two nested sheets over the view, and a pick in the inner one that pops both, then goes to `b`. */
-function Sheets({ route }: WorkspaceViewProps<string | undefined>) {
+function Sheets({ route }: WorkspaceViewProps<readonly [], string | undefined>) {
 	const sheet = useSheet();
 	return (
 		<div data-sheets={route.value ?? ""}>
@@ -476,7 +476,7 @@ const ItemsGrid = testAppWeb.pageSlot("items", {
 });
 
 /** A nested pane layout of two panes, the focused one in the route. */
-function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
+function Items({ workspace, route }: WorkspaceViewProps<readonly [], string | undefined>) {
 	const [tree, setTree] = usePageSlot(ItemsGrid, workspace);
 	// p1 with an icon, p2 without: a tab draws both.
 	const panes = ITEMS.map((pane) => ({
@@ -552,7 +552,7 @@ const TabsGrids = testAppWeb.pageSlot<TabsGrid>("tabs", {
 });
 
 /** A host of tabs by target: the focused tab's piece from the address, the others' from the stored grid. */
-function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
+function Tabs({ workspace, route }: WorkspaceViewProps<readonly [], Focus>) {
 	const [grid, setGrid] = usePageSlot(TabsGrids, workspace);
 	// The grid as the last write left it, ahead of the render that reads it: a press in a nested pane writes its tab's
 	// piece, then focuses the tab, in one event.

@@ -46,7 +46,7 @@ const NO_READ = [] as const;
  * A session's own view: its main conversation and the composer. Its host keys it by the session, so what it keeps for
  * one (the newest answer reported, a write's refusal) never shows for another.
  */
-export function SessionScreen({ workspace, route }: WorkspaceViewProps<ConversationKey | undefined>) {
+export function SessionScreen({ workspace, route }: WorkspaceViewProps<readonly [], ConversationKey | undefined>) {
 	// The view of the session workspace kind: its workspace is a session.
 	const session = sessionOf(workspace);
 	const composer = useRef<SessionComposerHandle>(null);

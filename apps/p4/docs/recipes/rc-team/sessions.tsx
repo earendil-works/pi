@@ -17,7 +17,7 @@ import { messages } from "./messages.ts";
 import styles from "./sessions.module.css";
 
 /** The sessions right in `workspace`, each with its marks: the list reads the read mark, it doesn't filter by it. */
-export function Sessions({ workspace }: WorkspaceViewProps<undefined>) {
+export function Sessions({ workspace }: WorkspaceViewProps) {
 	const rows = useSelection(TeamSessions, { workspace });
 	const links = useLinks();
 	const action = useAction();

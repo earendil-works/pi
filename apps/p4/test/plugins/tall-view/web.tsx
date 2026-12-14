@@ -76,7 +76,7 @@ function Go() {
 }
 
 /** The rows, their sticky head, the control after them and the mark. */
-function Tall({ workspace, route }: WorkspaceViewProps<string | undefined>) {
+function Tall({ workspace, route }: WorkspaceViewProps<readonly [], string | undefined>) {
 	const [rows, setRows] = useState(() => Number(document.documentElement.dataset.tallRows ?? 100));
 	const [wide] = useState(() => document.documentElement.dataset.tallSideways !== undefined);
 	const [pane] = useState(() => document.documentElement.dataset.tallWithPane !== undefined);

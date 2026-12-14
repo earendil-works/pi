@@ -32,14 +32,12 @@ import styles from "./thing-settings.module.css";
 import titles from "./thing-title.module.css";
 
 /** Person `person` as seen from `workspace`. */
-export function PersonScreen({ workspace, person }: PersonViewProps) {
+export function PersonScreen({ workspace, person, located }: PersonViewProps) {
 	const { t } = useMessages(page);
 	const href = useLinkHref();
-	const located = useLocate({ kind: "person", workspace, person });
 	const me = useMe();
 	const names = useNames();
 	const fromWords = useFromWords();
-	if (located.kind !== "ready" || located.placement !== "people") return null;
 	const { row, through, path } = located;
 	// Where they come from is a place of the located path: named from it, nothing more asked.
 	const origin = row.from === null ? undefined : path.find((step) => step.workspace === row.from);

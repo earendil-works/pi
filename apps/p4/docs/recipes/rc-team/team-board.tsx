@@ -19,7 +19,7 @@ import { NewNotebook } from "./new-notebook.tsx";
 import styles from "./team-board.module.css";
 
 /** The board: the notebooks linked here or coming down, that the reader is let in on. */
-export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
+export function TeamBoard({ workspace }: WorkspaceViewProps) {
 	const notebooks = useThings(workspace, { kind: NotesKind });
 	const narrow = useNarrowViewport();
 	const links = useLinks();

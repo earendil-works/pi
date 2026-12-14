@@ -33,7 +33,7 @@ import { hubRoute } from "./hub-route.ts";
 import { messages } from "./messages.ts";
 import { MOTD_READ, MotdSettings } from "./motd-settings.tsx";
 import { opensOnBoard } from "./move-board.ts";
-import { Overview, TeamsHome } from "./overview.tsx";
+import { CHILDREN, Overview, TeamsHome } from "./overview.tsx";
 import { teamPlugin } from "./plugin.ts";
 import { SessionChip } from "./session-chip.tsx";
 import { Sessions } from "./sessions.tsx";
@@ -55,7 +55,7 @@ export default defineFacet((_host, self) => {
 		route: hubRoute,
 	});
 	personView(self, { id: BadgeView, title: messages.message("badge"), component: Badge });
-	workspaceView(self, { id: OverviewView, title: messages.message("overview"), component: Overview });
+	workspaceView(self, { id: OverviewView, title: messages.message("overview"), component: Overview, read: CHILDREN });
 	workspaceView(self, {
 		id: SessionsView,
 		title: messages.message("sessions"),

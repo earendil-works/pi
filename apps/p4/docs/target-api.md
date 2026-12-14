@@ -795,8 +795,10 @@ Every page registration names its parts one way: ids are `id`, components `compo
 
 Views and parts get `ThingViewProps<K, R, P>`: `{ workspace, thing, held, route }`, `held` the thing as the person
 reads it with the members its registration's `read` names (`R`), `route` the view's piece of the address (section 21;
-a view without `route` gets one with no segments). Person and group views (`personView`, `groupView`) get `route` the
-same way. `thingPage` holds the thing, keys the view by its target (another thing is another mount, so no state of
+a view without `route` gets one with no segments). Every view gets what its host holds, so none holds its target again
+(section 21): a workspace's view `held` (the workspace with what its registration's `read` names), a person's or a
+group's view `located` (where `Locate` placed them among the place's people, or a group at its home), each with its
+`route` the same way. `thingPage` holds the thing, keys the view by its target (another thing is another mount, so no state of
 the view's reaches it) and draws loading (nothing), unavailable ("Not available") and failed (its words) itself, so a
 view renders only once its hold is ready.
 - **A hold answers a `Hold`:** `{ kind: "loading" }`, `{ kind: "unavailable", why }` (denied, revoked, gone; `why` the
@@ -2470,7 +2472,7 @@ and `private` (private creation in one commit, below); its `made` runs after the
 | `summary` | its rows' summary (`defineSummary`), what every list shows of its workspaces (`SessionSummary`, section 9; section 14) |
 | `making` (server) | before the commit; gets `{ workspace /* the new id */, parent, name /* the make's own */, input, by }`; may answer `{ requires, private, showsThings, opensWith, things }` (below). Without a `deleted` it has nothing to clear when the make doesn't stand, so the workspace part has no `pi.things.making` job (a project's, answering `private` from its input, makes in one commit); with one, it is written down first (section 4). The things it is made with keep their own jobs by their kinds (a session's agent thing, a project's Defaults), and the workspace and its things show together in the make's one commit |
 | `made` (server) | after the commit: work that must come after it; gets `{ workspace /* the new id */, parent, by }`, no input (the make stores none: it reads what it needs from the kind's own store); retried with backoff until it succeeds, rerun after a crash, waits while the kind's plugin is away; the workspace's removal ends it at its cut (a running hook's abort signal fires before the removal answers, which never waits for the hook to settle, and none starts for a workspace no longer on a live path): a hook heeds its signal before any side effect, since no abort takes back a call already sent; safe to repeat. An archive of its subtree waits for it ("still being set up") |
-| `views` (page) | its views in order, the one list of them (no ids declared in `<plugin>Plugin.workspace`), `{ id, title, component, route?, area?, nests? }`, each `component` given `WorkspaceViewProps<R>` (`{ workspace, route }`, section 21). The first is its own view (the default); all-workspace views (`workspaceView`) are offered after them, on every workspace of every workspace kind (kinds installed later included) or, with `kinds`, on those workspace kinds only (section 21). An entry `{ id: "<plugin>.<view>" }` without `component` names an all-workspace view as this workspace kind's own. `route` declares the view's piece of the address. `area`: `"main"` (default) or `"page"`, as for thing views (section 5). Built with [ERNDL-1254 p4: Workspace views, the View menu, routes and the pane grid](https://linear.app/earendil/issue/ERNDL-1254) |
+| `views` (page) | its views in order, the one list of them (no ids declared in `<plugin>Plugin.workspace`), `{ id, title, component, route?, read?, area?, nests? }`, each `component` given `WorkspaceViewProps<R, P>` (`{ workspace, held, route }`, section 21). The first is its own view (the default); all-workspace views (`workspaceView`) are offered after them, on every workspace of every workspace kind (kinds installed later included) or, with `kinds`, on those workspace kinds only (section 21). An entry `{ id: "<plugin>.<view>" }` without `component` names an all-workspace view as this workspace kind's own. `route` declares the view's piece of the address. `area`: `"main"` (default) or `"page"`, as for thing views (section 5). Built with [ERNDL-1254 p4: Workspace views, the View menu, routes and the pane grid](https://linear.app/earendil/issue/ERNDL-1254) |
 
 `making` resolves its one `input` inside itself (the nearest defaults, a start location: section 9) and never answers an
 `input`; the make stores no pending input. Its answer is written in the make's commit: `private`, `showsThings`,
@@ -5990,15 +5992,21 @@ folder path: section 2, "Names"; the app home falls back to is the first listed 
 ### Views and apps
 
 A target's **views** each show one target, registered for its kind:
-- **All-workspace views** register once: `workspaceView(self, { id, title, component, kinds?, route?, nests?, area? })`,
+- **All-workspace views** register once: `workspaceView(self, { id, title, component, read?, kinds?, route?, nests?,
+  area? })`,
   offered on every workspace of every workspace kind (also of ones installed later), or with `kinds` on workspaces of
   those workspace kinds only (a view on other plugins' workspace kinds; the transcript's
   `pi.transcript.session` takes `kinds: [SessionWorkspace]`).
 - **A workspace kind's views** register with its page part (`views`, section 8); an entry may name an all-workspace
   view by id (`{ id: "<plugin>.<view>" }`, no `component`).
 
-Every view gets `WorkspaceViewProps<R>`, `{ workspace, route }` (thing, person and group views get `route` the same way,
-section 5). **The host keys every registered and hosted view by its target** (the page's own view, `HostedView`,
+Every view gets what its host holds, and the host draws loading (nothing), unavailable ("Not available") and failed
+(its words), so a view renders only once that is ready: a workspace's view `WorkspaceViewProps<R, P>`, `{ workspace,
+held, route }` (`held` the workspace as the person reads it with the members its registration's `read` names, as a
+thing's view gets its thing, section 5); a person's view `PersonViewProps<P>`, `{ workspace, person, located, route
+}`, and a group's `GroupViewProps<P>`, `{ workspace, group, located, route }` (`located`: where `Locate` placed them,
+among the place's people, or a group at its home; never the person's or group's own object, which most readers may
+not hold; placed nowhere among the place's people, "Not available"). **The host keys every registered and hosted view by its target** (the page's own view, `HostedView`,
 `thingPage`'s views and Settings parts, interface views): another target is another mount, so a view's state (a draft
 typed into notebook A) never reaches the next target, and a view does nothing for it. App frames are not keyed by their
 focus: an app keeps its own parts across focuses and keys what it shows per target itself. **View ids** are made by `<plugin>Plugin.view(name)`, `<plugin>.<name>` (`pi.notes.notes`,
@@ -6302,7 +6310,8 @@ type RouteShape<R> = {
   format(value: R): readonly string[];                      // never a segment "", "." or "..": the formatters throw
 };
 type OnPiece = (piece: readonly string[], how: "push" | "replace") => void;
-type WorkspaceViewProps<R> = { readonly workspace: string; readonly route: ViewRoute<R> };
+type WorkspaceViewProps<R extends Read<typeof Workspace> = readonly [], P = undefined> =
+  { readonly workspace: WorkspaceId; readonly held: Held<typeof Workspace, R>; readonly route: ViewRoute<P> };
 
 <HostedView target={target} view={viewId} piece={piece} onPiece={onPiece} />   // host a registered view
 const route = useHostedRoute(shape, piece, onPiece);                           // a typed route for a component

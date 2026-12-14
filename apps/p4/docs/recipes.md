@@ -1417,8 +1417,10 @@ import { messages } from "./messages.ts";
   personView(self, { id: BadgeView, title: messages.message("badge"), component: Badge });
 ```
 
-- The badge (`rc-team/badge.tsx`) reads their row with `useLocate({ kind: "person", workspace, person })`; one present only
-  through a group is located through it (`located.through`).
+- A person's view gets them where `Locate` placed them among the place's people (`located`: their row, `through`, the
+  path), and a group's view the group's row there or the group at its home; the host draws loading, Not available
+  (also a person or group placed nowhere among the place's people) and failed. The badge (`rc-team/badge.tsx`) shows
+  `located.row.name`; one present only through a group is located through it (`located.through`).
 - `usePerson(person, read)` is the person's own object (`info`, `groups`, `renamePerson`) for themself and the owners; hold
   it only for them (`useMe()`), as `PersonDetails` does.
 
@@ -1794,7 +1796,7 @@ import { messages } from "./messages.ts";
 import { NewNotebook } from "./new-notebook.tsx";
 import styles from "./team-board.module.css";
 
-export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
+export function TeamBoard({ workspace }: WorkspaceViewProps) {
   const notebooks = useThings(workspace, { kind: NotesKind });
   const narrow = useNarrowViewport();
   const links = useLinks();
@@ -1862,13 +1864,15 @@ See: target [§14](target-api.md#14-lists-finding-things).
 A workspace's hold has its level: `useWorkspace(workspace, ["children"])`'s `held.data.children`, the workspaces right
 below that the reader is present in or on their way through (inert: a level that opens nothing), whole and live; the
 hold reads it from its first answer ([`page.md`](page.md)).
-`useWorkspace(PI_WORKSPACE, ["children"])` holds Pi, whose children are the reader's topmost places. Archived ones are their own list, every
-one below that a restore brings back: `useArchived(workspace)`.
+`useWorkspace(PI_WORKSPACE, ["children"])` holds Pi, whose children are the reader's topmost places. A workspace's view
+needs no hold of its own: registered with `read: ["children"]`, it gets the workspace held (`held`), its host drawing
+loading, unavailable and failed (`Overview` below). Archived ones are their own list, every one below that a restore
+brings back: `useArchived(workspace)`.
 
 ```tsx
 // rc-team/overview.tsx
 import { ButtonLink, Stack, Text } from "@earendil-works/elanor-react";
-import { compareNames, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type ChildRow, compareNames, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
   type AppProps,
   ErrorLine,
@@ -1881,10 +1885,17 @@ import {
 import { useMemo } from "react";
 import { messages } from "./messages.ts";
 
-export function Overview({ workspace }: WorkspaceViewProps<undefined>) {
+/** What the overview and a level read: the children, whole and live, there with the hold's first answer. */
+export const CHILDREN = ["children"] as const;
+
+/**
+ * Every workspace's overview: the workspaces right below that the reader is present in (its host holds the workspace
+ * with its children, `read: CHILDREN`), and who is here.
+ */
+export function Overview({ workspace, held }: WorkspaceViewProps<typeof CHILDREN>) {
   return (
     <Stack gap="medium">
-      <Workspaces workspace={workspace} />
+      <Rows rows={held.data.children.rows} />
       <Share workspace={workspace} />
     </Stack>
   );
@@ -1895,17 +1906,10 @@ export function TeamsHome({ path }: AppProps) {
   return <Workspaces workspace={path.at(-1)?.workspace ?? PI_WORKSPACE} />;
 }
 
-/** What a level reads: its children, whole and live, there with the hold's first answer. */
-const CHILDREN = ["children"] as const;
-
-/** The workspaces right below `workspace` (`PI_WORKSPACE`: Pi), by name; each a link to it in its own view. */
+/** The workspaces right below `workspace` (`PI_WORKSPACE`: Pi), held here with their states said. */
 function Workspaces({ workspace }: { readonly workspace: WorkspaceId }) {
   const hold = useWorkspace(workspace, CHILDREN);
-  const links = useLinks();
   const { t } = useMessages(messages);
-  const level = hold.kind === "ready" ? hold.held.data.children : undefined;
-  // Sorted once per list: a change elsewhere in the page sorts nothing again.
-  const rows = useMemo(() => (level === undefined ? [] : [...level.rows].sort(compareNames)), [level]);
   switch (hold.kind) {
     case "loading":
       return <Text>{t("loading")}</Text>;
@@ -1914,25 +1918,33 @@ function Workspaces({ workspace }: { readonly workspace: WorkspaceId }) {
     case "failed":
       return <ErrorLine text={hold.error} />;
     case "ready":
-      return (
-        <Stack gap="xSmall">
-          {rows.map((row) =>
-            row.presence.kind === "present" ? (
-              <ButtonLink
-                key={row.workspace}
-                hierarchy="tertiary"
-                data-team-workspace={row.workspace}
-                href={links.href({ kind: "workspace", workspace: row.workspace })}
-              >
-                {row.name}
-              </ButtonLink>
-            ) : (
-              <Workspaces key={row.workspace} workspace={row.workspace} /> // inert: the places below it in its stead
-            ),
-          )}
-        </Stack>
-      );
+      return <Rows rows={hold.held.data.children.rows} />;
   }
+}
+
+/** Workspaces by name, each a link to it in its own view; an inert one gives the places below it in its stead. */
+function Rows({ rows }: { readonly rows: readonly ChildRow[] }) {
+  const links = useLinks();
+  // Sorted once per list: a change elsewhere in the page sorts nothing again.
+  const sorted = useMemo(() => [...rows].sort(compareNames), [rows]);
+  return (
+    <Stack gap="xSmall">
+      {sorted.map((row) =>
+        row.presence.kind === "present" ? (
+          <ButtonLink
+            key={row.workspace}
+            hierarchy="tertiary"
+            data-team-workspace={row.workspace}
+            href={links.href({ kind: "workspace", workspace: row.workspace })}
+          >
+            {row.name}
+          </ButtonLink>
+        ) : (
+          <Workspaces key={row.workspace} workspace={row.workspace} /> // inert: the places below it in its stead
+        ),
+      )}
+    </Stack>
+  );
 }
 ```
 
@@ -2069,7 +2081,7 @@ import { TeamSessions } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./sessions.module.css";
 
-export function Sessions({ workspace }: WorkspaceViewProps<undefined>) {
+export function Sessions({ workspace }: WorkspaceViewProps) {
   const rows = useSelection(TeamSessions, { workspace });
   const links = useLinks();
   const action = useAction();
@@ -2715,10 +2727,10 @@ import { Pi } from "@earendil-works/p4/v1";
 import { workspaceView } from "@earendil-works/p4/v1/web";
 import { OverviewView, SessionsView } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { Overview } from "./overview.tsx";
+import { CHILDREN, Overview } from "./overview.tsx";
 import { Sessions } from "./sessions.tsx";
 
-  workspaceView(self, { id: OverviewView, title: messages.message("overview"), component: Overview });
+  workspaceView(self, { id: OverviewView, title: messages.message("overview"), component: Overview, read: CHILDREN });
   workspaceView(self, {
     id: SessionsView,
     title: messages.message("sessions"),

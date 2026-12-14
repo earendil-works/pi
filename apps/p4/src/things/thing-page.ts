@@ -24,17 +24,15 @@ import type {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
-	ErrorLine,
 	type Held,
 	type Hold,
-	NotAvailable,
 	type Read,
 	type RouteShape,
 	useHeld,
 	useRegistry,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, createElement, type ReactNode, useCallback } from "react";
+import { type ComponentType, createElement, useCallback } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
 import { useNamedHeld } from "../api/v1/web/held.ts";
 import { collect } from "./collect.ts";
@@ -44,7 +42,14 @@ import type { AnyKind, IdOf, InputOf, KindInfo } from "./kind.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { KINDS_VIEW, useThingAs } from "./thing-as-page.ts";
-import { type HostedEntry, hostedEntry, type ViewOf, type WorkspaceEntry, type WorkspaceViewProps } from "./views.ts";
+import {
+	drawn,
+	entryOf,
+	type HostedEntry,
+	type WorkspaceEntry,
+	type WorkspaceViewOf,
+	workspaceEntry,
+} from "./views.ts";
 import { Workspace, type WorkspaceKind } from "./workspace.ts";
 
 /**
@@ -318,10 +323,7 @@ export function thingPage<
 		title,
 		icon,
 		views: views.map((view) =>
-			hostedEntry({
-				...view,
-				component: holding(Kind, view.component, view.read ?? NO_READ, `${Kind.name}'s view ${view.id}`),
-			}),
+			entryOf(view, holding(Kind, view.component, view.read ?? NO_READ, `${Kind.name}'s view ${view.id}`)),
 		),
 		...(settings === undefined ? {} : { settings: holdingSettings(Kind, settings, `${Kind.name}'s Settings part`) }),
 		...(status === undefined ? {} : { status: holdingSettings(Kind, status, `${Kind.name}'s status line`) }),
@@ -385,18 +387,19 @@ function holding<K extends AnyKind, P>(
 	View: ComponentType<ThingViewProps<K, Read<K["contract"]>, P>>,
 	read: Read<K["contract"]>,
 	name: string,
-): ComponentType<HostedThingProps & { readonly route: ViewRoute<P> }> {
-	return function HeldThingView({ workspace, thing, route }: HostedThingProps & { readonly route: ViewRoute<P> }) {
-		// The view host draws a kind's view only for a thing of that kind.
+): ComponentType<HostedThingProps> {
+	return function HeldThingView({ workspace, thing, route }: HostedThingProps) {
+		// The view host draws a kind's view only for a thing of that kind, and parses the piece with the view's own shape,
+		// so its route only ever holds values of `P`.
 		const own = thing as IdOf<K>;
 		return drawn(
 			useNamedHeld<K["contract"], Read<K["contract"]>>(name, Kind.contract, paramsOf<K>(workspace, own), read),
-			(held) =>
+			({ held }) =>
 				createElement(View, {
 					workspace,
 					thing: own,
 					held,
-					route,
+					route: route as ViewRoute<P>,
 				}),
 		);
 	};
@@ -420,7 +423,7 @@ function holdingSettings<K extends AnyKind, R extends Read<K["contract"]>>(
 		const own = thing as IdOf<K>;
 		const hold = useNamedHeld<K["contract"], R>(name, Kind.contract, paramsOf<K>(workspace, own), read);
 		if (hold.kind === "unavailable") return null;
-		return drawn(hold, (held) =>
+		return drawn(hold, ({ held }) =>
 			createElement(part.component, {
 				workspace,
 				thing: own,
@@ -430,26 +433,6 @@ function holdingSettings<K extends AnyKind, R extends Read<K["contract"]>>(
 			}),
 		);
 	};
-}
-
-/**
- * What a host draws for `hold`: nothing while it loads, "Not available" when unavailable, the failure's words when
- * failed, else `draw` with its snapshot.
- */
-export function drawn<C extends Contract, R extends Read<C>>(
-	hold: Hold<C, R>,
-	draw: (held: Held<C, R>) => ReactNode,
-): ReactNode {
-	switch (hold.kind) {
-		case "loading":
-			return null;
-		case "unavailable":
-			return createElement(NotAvailable);
-		case "failed":
-			return createElement(ErrorLine, { text: hold.error });
-		case "ready":
-			return draw(hold.held);
-	}
 }
 
 /** The route of a part with no piece of its own: no value, nothing follows, nothing to change. */
@@ -463,21 +446,51 @@ function paramsOf<K extends AnyKind>(workspace: WorkspaceId, thing: ThingId): Pa
 }
 
 /**
- * One of a workspace kind's own views: as an all-workspace view registers (`ViewOf`); or an all-workspace view named by
- * id as this kind's own (`{ id: "<plugin>.<view>" }`).
+ * One of a workspace kind's own views: a workspace view as an all-workspace view registers (`WorkspaceViewOf`: it gets
+ * the workspace held with what it reads); or an all-workspace view named by id as this kind's own (`{ id:
+ * "<plugin>.<view>" }`).
  */
-export type WorkspaceKindView<R = undefined> =
-	| ViewOf<WorkspaceViewProps<R>, R>
-	| { readonly id: ViewId; readonly component?: undefined };
+export type WorkspaceKindView<R extends Read<typeof Workspace> = readonly [], P = undefined> =
+	| WorkspaceViewOf<R, P>
+	| NamedWorkspaceView;
 
-/** A workspace kind's own views, each typed by its own piece `Rs[I]`. */
-type WorkspaceKindViews<Rs extends readonly unknown[]> = { readonly [I in keyof Rs]: WorkspaceKindView<Rs[I]> };
+/** An all-workspace view named by id as a workspace kind's own. */
+type NamedWorkspaceView = { readonly id: ViewId; readonly component?: undefined };
+
+/** A workspace kind's own view as `workspacePage` takes it before its types are checked against its component. */
+export type AnyWorkspaceKindView = {
+	readonly id: ViewId;
+	readonly component?: ComponentType<never>;
+	// biome-ignore lint/suspicious/noExplicitAny: any piece: `WorkspaceKindViews` infers each view's own.
+	readonly route?: RouteShape<any>;
+	readonly read?: readonly string[];
+};
+
+/**
+ * A workspace kind's own views `Vs`, each checked as a `WorkspaceViewOf` of its own piece (its `route`'s) and read set
+ * (its `read`), or named by id.
+ */
+type WorkspaceKindViews<Vs extends readonly AnyWorkspaceKindView[]> = {
+	readonly [I in keyof Vs]: Vs[I] extends { readonly component: ComponentType<never> }
+		? WorkspaceViewOf<WorkspaceViewRead<Vs[I]>, PieceOf<Vs[I]>>
+		: NamedWorkspaceView;
+};
+
+/** The read set of a workspace view entry: its `read` (members `Workspace` doesn't have: refused), none without one. */
+type WorkspaceViewRead<V> = V extends { readonly read: infer R extends readonly string[] }
+	? R extends Read<typeof Workspace>
+		? R
+		: never
+	: readonly [];
 
 /**
  * What `workspacePage` takes: the workspace kind's title and icon, its make step (typed by its input) and its own
  * views (the page's one list of them: the first is its default; none when left out).
  */
-export type WorkspacePageParts<W extends WorkspaceKind, Rs extends readonly unknown[] = readonly unknown[]> = {
+export type WorkspacePageParts<
+	W extends WorkspaceKind,
+	Vs extends readonly AnyWorkspaceKindView[] = readonly AnyWorkspaceKindView[],
+> = {
 	readonly title: MessageData;
 	readonly icon: ComponentType;
 	readonly make?: MakePart<InputOf<W>>;
@@ -494,7 +507,7 @@ export type WorkspacePageParts<W extends WorkspaceKind, Rs extends readonly unkn
 	 * rarely belong (a session: they apply to it from the places above); left out, with the other kinds.
 	 */
 	readonly configuration?: WorkspaceConfiguration;
-	readonly views?: WorkspaceKindViews<Rs>;
+	readonly views?: Vs & WorkspaceKindViews<Vs>;
 };
 
 /** How a workspace kind's "+ New" lists configuration kinds (`WorkspacePageParts`' `configuration`). */
@@ -528,13 +541,14 @@ export const WorkspacePages = thingsPlugin.registry<
  * Settings word why they stay (`fixedLine`), what its Settings face shows (`face`) and how its "+ New" lists
  * configuration kinds (`configuration`).
  */
-export function workspacePage<W extends WorkspaceKind, const Rs extends readonly unknown[]>(
+export function workspacePage<W extends WorkspaceKind, const Vs extends readonly AnyWorkspaceKindView[]>(
 	self: FacetSelf,
 	Kind: W,
-	parts: WorkspacePageParts<W, Rs>,
+	parts: WorkspacePageParts<W, Vs>,
 ): void {
 	const { title, icon, make, fixedLine, face, configuration } = parts;
-	const views = ((parts.views ?? []) as readonly WorkspaceKindView<unknown>[]).map(ownView);
+	// `WorkspaceKindViews` checked each entry against its own piece and read set.
+	const views = ((parts.views ?? []) as readonly WorkspaceKindView<Read<typeof Workspace>, unknown>[]).map(ownView);
 	// The page hands a workspace kind's make step only input of the kind's own schema.
 	const entry: WorkspacePage = {
 		kind: Kind.name,
@@ -550,9 +564,9 @@ export function workspacePage<W extends WorkspaceKind, const Rs extends readonly
 }
 
 /** A workspace kind's view as its page entry keeps it. */
-function ownView(view: WorkspaceKindView<unknown>): OwnView {
+function ownView(view: WorkspaceKindView<Read<typeof Workspace>, unknown>): OwnView {
 	if (view.component === undefined) return { kind: "named", id: view.id };
-	return { kind: "own", entry: { ...hostedEntry(view), kinds: undefined } };
+	return { kind: "own", entry: workspaceEntry(view, undefined) };
 }
 
 /**
@@ -690,7 +704,7 @@ export function interfaceViews<I extends ThingInterface, const Vs extends readon
 ): void {
 	// `InterfaceViewList` checked each entry against its own piece and read set.
 	const held = (views as unknown as readonly InterfaceView<I, unknown>[]).map((view) =>
-		hostedEntry({ ...view, component: holdingAs(Interface, view.component, view.read ?? NO_READ) }),
+		entryOf(view, holdingAs(Interface, view.component, view.read ?? NO_READ)),
 	);
 	collect(self, InterfaceViews, [{ interface: Interface.identity, views: held }]);
 }
@@ -704,16 +718,17 @@ function holdingAs<I extends ThingInterface, P>(
 	Interface: I,
 	View: ComponentType<InterfaceViewProps<I, Read<I["contract"]>, P>>,
 	read: Read<I["contract"]>,
-): ComponentType<HostedThingProps & { readonly route: ViewRoute<P> }> {
-	return function HeldInterfaceView({ workspace, thing, route }: HostedThingProps & { readonly route: ViewRoute<P> }) {
-		// The view host draws an interface's view only for a thing whose kind implements it.
+): ComponentType<HostedThingProps> {
+	return function HeldInterfaceView({ workspace, thing, route }: HostedThingProps) {
+		// The view host draws an interface's view only for a thing whose kind implements it, and parses the piece with
+		// the view's own shape, so its route only ever holds values of `P`.
 		const own = thing as IdOf<I>;
-		return drawn(useThingAs(Interface, workspace, own, read), (held) =>
+		return drawn(useThingAs(Interface, workspace, own, read), ({ held }) =>
 			createElement(View, {
 				workspace,
 				thing: own,
 				held,
-				route,
+				route: route as ViewRoute<P>,
 			}),
 		);
 	};
