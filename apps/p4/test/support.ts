@@ -76,8 +76,8 @@ export async function written(path: string, text: string): Promise<void> {
  * This process's environment with the home `home` and no `XDG_VARIABLES`, for `p4` launched on a temporary home: the
  * machine's own XDG directories are never touched. On Windows the home is `USERPROFILE` (Node's `homedir()`), and a
  * Pi's folders are `APPDATA`'s and `LOCALAPPDATA`'s: those are dropped, so the folders are the home's own, as
- * `piDirsIn` has them (Astra, ERNDL-1693's recheck: the person's Pis were listed, and stopped after the case). Windows
- * reads a variable's name in any case (`LocalAppData` is `LOCALAPPDATA` there): inherited ones go whatever their case.
+ * `piDirsIn` has them (else a case would list, and stop, the person's own Pis). Windows reads a variable's name in any
+ * case (`LocalAppData` is `LOCALAPPDATA` there): inherited ones go whatever their case.
  */
 export function envWithHome(home: string): NodeJS.ProcessEnv {
 	const kept = Object.entries(process.env).filter(([name]) => !HOME_VARIABLES.has(name.toUpperCase()));

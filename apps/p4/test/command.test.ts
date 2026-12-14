@@ -790,13 +790,10 @@ describe("the p4 command", { concurrency: true }, () => {
 		);
 	});
 
-	// Astra, ERNDL-1693's last review round (nit): a holder that could not prove it is this Pi's, of the supervisor's
-	// pipe or of the server's, is said by its code in the JSON, programs' match, and by its label in the text. Windows
-	// only: there another process may hold a channel's pipe name (local-pipe.ts); a POSIX socket is proven by its file.
-	// Skipped elsewhere, it pins nothing on macOS or Linux, and no CI job runs these cases on Windows: there the check is
-	// reading the mapping, the switch in `stateOf` (its codes) and the table `STATE_LABELS` (their labels).
+	// Windows only: there another process may hold a channel's pipe name (local-pipe.ts); a POSIX socket is proven by
+	// its file.
 	it(
-		"says a holder that could not prove it is this Pi's by its code in the JSON, its words in the text",
+		"says a holder that could not prove it is this Pi's by its code in the JSON, its label in the text",
 		{
 			skip: process.platform !== "win32",
 		},
