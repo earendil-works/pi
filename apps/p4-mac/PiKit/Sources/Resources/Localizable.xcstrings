@@ -236,6 +236,18 @@
     "%@ isn't on this Mac any more.": {
       "comment": "The window's cover while it waits for a Pi this Mac no longer lists (removed while the window showed it); %@ is the Pi's name, as dev",
       "extractionState": "manual"
+    },
+    "Pi switcher's value": {
+      "comment": "The Pi switcher's value, for accessibility: the window's Pi's name (%1$@, as dev), then its state's words (%2$@, as Starting)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

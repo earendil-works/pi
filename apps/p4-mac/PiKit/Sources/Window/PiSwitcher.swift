@@ -60,7 +60,9 @@ struct PiSwitcher: View {
 	/// What accessibility says of the switcher, closed: its Pi's name and its state's words, "dev, Starting" (the dots
 	/// of a starting and a running Pi are both green: Astra, ERNDL-1693's last review round).
 	static func value(_ name: String, _ state: Pi.State) -> String {
-		"\(name), \(state.words)"
+		String(
+			localized: "Pi switcher's value", defaultValue: "\(name), \(state.words)", bundle: .module,
+			comment: "The Pi switcher's value: the Pi's name, its state")
 	}
 
 	/// What a pick does.
