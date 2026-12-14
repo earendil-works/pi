@@ -811,11 +811,34 @@ describe("the p4 command", { concurrency: true }, () => {
 
 	// Astra, ERNDL-1693's recheck: on Windows a launched p4 found the person's Pis through USERPROFILE, APPDATA and
 	// LOCALAPPDATA, which the home alone did not move.
-	it("gives a launched p4 its temporary home on every system, Windows's profile and app data folders too", () => {
-		const env = envWithHome("/tmp/p4-home");
+	it("gives a launched p4 its temporary home on every system, Windows's profile and app data folders too", async (t) => {
+		const home = await temporaryHome("p4-home-");
+		const sentinel = await temporaryHome("p4-sentinel-");
+		t.after(() => rm(home, { recursive: true, force: true }));
+		t.after(() => rm(sentinel, { recursive: true, force: true }));
+		// Inherited in any case: Windows reads `LocalAppData` as `LOCALAPPDATA` (Astra, ERNDL-1693's last round).
+		const inherited = {
+			PATH: process.env.PATH,
+			home: sentinel,
+			UserProfile: sentinel,
+			AppData: sentinel,
+			LocalAppData: sentinel,
+		};
+		const env = envWithHome(home, inherited);
+		const named = Object.keys(env).filter((name) => /^(home|userprofile|appdata|localappdata)$/i.test(name));
 		assert.deepEqual(
-			[env.HOME, env.USERPROFILE, env.APPDATA, env.LOCALAPPDATA],
-			["/tmp/p4-home", "/tmp/p4-home", undefined, undefined],
+			named.map((name) => [name, env[name]]),
+			[
+				["HOME", home],
+				["USERPROFILE", home],
+			],
+		);
+		// What a p4 launched with it sees: the home's folders, never the sentinel's.
+		const { stdout } = await run(process.execPath, [...COMMAND, "paths", "--json"], { env, timeout: 60_000 });
+		const paths = Object.values(JSON.parse(stdout) as Record<string, string>);
+		assert.ok(
+			paths.every((path) => !path.startsWith(sentinel)),
+			stdout,
 		);
 	});
 
