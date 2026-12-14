@@ -6158,7 +6158,7 @@ the Radius account does), and the owner's restore of a new Pi (the backup plugin
 this, a new Pi's first start opens with the Pi Roam intro (`intro.tsx`, [ERNDL-1752](https://linear.app/earendil/issue/ERNDL-1752)):
 when home opens for a reader present in Pi while that same list is complete and lists no provider (the first-use flow
 will show), about three seconds of pi.dev's block logo built from the corners into "Pi", which takes the Pi symbol's
-colors and moves left as "ROAM" appears beside it, set as the Pi logo's lockup sets "PI" (the brand's lettering,
+colors and moves left as "Roam" appears beside it, set as the Pi logo's lockup sets "PI" (the brand's lettering,
 outlines drawn from path data in the logo tokens' colors, no font), fading out as the launcher's sections rise in; a
 click or a key skips to the fade; reduced motion shows the last frame alone. Not yet: the app and plugin
 builder, tiles for providers, people and groups, a tour of the tiles.
