@@ -65,9 +65,10 @@ env conformance suite and `test/differential.test.ts` check each rule below.
 - On Windows each command runs in a job object of its own, and timeout, abort, `cleanup()` and a lost connection end
   the job: everything the command started, also processes whose parent already exited (which `taskkill /T` misses),
   and the command's descendants outside the job while their parent runs (a packaged app's children leave every job).
-  The Store's PowerShell (`pwsh.exe` under `WindowsApps`) is started so that its children stay in its package, and so
-  in the job; other packaged apps' children would then run in their package, which may redirect their writes. The
-  command starts suspended and runs once it is in its job, so nothing it starts misses the job.
+  Packaged command-line apps that start other programs and whose manifests disable write virtualization, the Store's
+  PowerShell (`pwsh.exe`, `pwsh-preview.exe`) and WinGet (`winget.exe`) under `WindowsApps`, are started so that their
+  children stay in their package, and so in the job; other packaged apps' children would then run in their package,
+  which may redirect their writes. The command starts suspended and runs once it is in its job, so nothing it starts misses the job.
   Nothing may break away from it either, unlike `setsid` on Unix: Git Bash's runtime starts every child with
   `CREATE_BREAKAWAY_FROM_JOB` where the job allows it, so a program that asks to break away fails to start that child.
   A command whose job cannot be set up runs anyway, without one: a kill reaches only its descendants found from it,
