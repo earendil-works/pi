@@ -15,21 +15,21 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/app-tiles.tsx`,
 		find: ".filter((entry) => entry.app.id !== drawing)",
 		replace: "",
-		tests: [`${C}/test/app-tiles.test.ts`],
+		tests: [`${C}/test/app-tiles.test.tsx`],
 	},
 	{
 		rule: "ERNDL-1409 Pi in the switcher: the frame holds Pi with no app to reach (opening the places sheet sends no hold)",
 		file: `${C}/web.tsx`,
 		find: "\tpageHold(self, PiHold);\n",
 		replace: "",
-		tests: [`${C}/test/page-sheets.test.ts`],
+		tests: [`${C}/test/page-sheets.test.tsx`],
 	},
 	{
 		rule: "the top bar's slot renders only into the open View sheet",
 		file: `${C}/top-bar-slot.tsx`,
 		find: "return hosted || target === null ? null : createPortal(children, target);",
 		replace: "return hosted || target === null ? children : createPortal(children, target);",
-		tests: [`${C}/test/top-bar-slot.test.ts`],
+		tests: [`${C}/test/top-bar-slot.test.tsx`],
 	},
 	{
 		rule: "a person who isn't an owner never holds pi.control.plugins",
@@ -391,7 +391,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/corner-button.tsx`,
 		find: 'render={<IconButton aria-label={t("menu")} hierarchy="secondary" />}',
 		replace: 'render={<IconButton aria-label={t("menu")} />}',
-		tests: [`${C}/test/corner-button.test.ts`],
+		tests: [`${C}/test/corner-button.test.tsx`],
 	},
 	{
 		rule: "the page's holds are keyed by plugin and place",
@@ -519,14 +519,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/top-bar-slot.tsx`,
 		find: "const hosted = useHostedView();",
 		replace: "const hosted = useHostedView() && false;",
-		tests: [`${C}/test/top-bar-slot.test.ts`],
+		tests: [`${C}/test/top-bar-slot.test.tsx`],
 	},
 	{
 		rule: "a hosted view marks what it renders",
 		file: "plugins/things/hosted-view.tsx",
 		find: "<InHostedView>",
 		replace: "<>",
-		tests: [`${C}/test/top-bar-slot.test.ts`],
+		tests: [`${C}/test/top-bar-slot.test.tsx`],
 	},
 	{
 		rule: "the phone's place truncates within the bar",
@@ -556,7 +556,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/switcher.ts`,
 		find: 'return page.kind === "nothing" ? words.home : words.apps;',
 		replace: "return words.home;",
-		tests: [`${C}/test/workspace-switcher.test.ts`],
+		tests: [`${C}/test/workspace-switcher.test.tsx`],
 	},
 	{
 		rule: "the view's boundary reports a view that throws",
@@ -637,15 +637,15 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/switcher.ts`,
 		find: "\t\tentries.push({ app, href: hrefOf(app.id) });",
 		replace: "\t\tentries.unshift({ app, href: hrefOf(app.id) });",
-		tests: [`${C}/test/workspace-switcher.test.ts`],
+		tests: [`${C}/test/workspace-switcher.test.tsx`],
 	},
 	{
 		rule: "ERNDL-1550 the switcher's pick keeps the path, whatever the place opens with",
 		file: `${C}/switcher.ts`,
 		find: 'links.href(target, { kind: "app", app })',
 		replace: "links.href(target)",
-		tests: [`${C}/test/workspace-switcher.test.ts`],
-		fails: "location.pathname + location.search ===",
+		tests: [`${C}/test/workspace-switcher.test.tsx`],
+		fails: "?app=p4-test-home.launcher",
 	},
 	{
 		rule: "a navigation to where the page is makes no entry",
@@ -673,8 +673,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/switcher.ts`,
 		find: "? words.apps : text(page.app.title);",
 		replace: "? words.apps : (page.path.find(({ present }) => present)?.name ?? text(page.app.title));",
-		tests: [`${C}/test/workspace-switcher.test.ts`],
-		fails: '=== "App"',
+		tests: [`${C}/test/workspace-switcher.test.tsx`],
+		fails: 'trigger(), "App"',
 	},
 	{
 		rule: "ERNDL-1409 the desktop switcher's entries are links to their destinations",
@@ -696,7 +696,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/chrome/app-switcher.tsx",
 		find: "{text(entry.app.title)}",
 		replace: "{entry.app.app}",
-		tests: [`${C}/test/workspace-switcher.test.ts`],
+		tests: [`${C}/test/workspace-switcher.test.tsx`],
 		fails: "Global,App,Nested,Launcher",
 	},
 	{
@@ -704,7 +704,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/page-sheets.tsx`,
 		find: "href={entry.href}",
 		replace: 'href="#"',
-		tests: [`${C}/test/page-sheets.test.ts`],
+		tests: [`${C}/test/page-sheets.test.tsx`],
 	},
 	{
 		rule: "ERNDL-1409 the address: both `?app=` and `?view=` are unknown, anywhere",
@@ -1538,7 +1538,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/title-bar-items.tsx`,
 		find: "const target = useTitleBar().targets[slot];",
 		replace: "const target = useTitleBar().targets.trailing;",
-		tests: [`${C}/test/title-bar-items.test.ts`],
+		tests: [`${C}/test/title-bar-items.test.tsx`],
 		fails: "the item in its slot",
 	},
 	{
@@ -1546,7 +1546,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/title-bar-items.tsx`,
 		find: "return hosted || target === null\n\t\t? null",
 		replace: "return target === null\n\t\t? null",
-		tests: [`${C}/test/title-bar-items.test.ts`],
+		tests: [`${C}/test/title-bar-items.test.tsx`],
 		fails: "no item or title of a hosted view in the bar",
 	},
 	{
@@ -1555,7 +1555,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '<div className={styles.item} data-title-bar-item="">\n\t\t\t\t\t{children}\n\t\t\t\t</div>,',
 		// The children straight in the slot, beside a wrapper of their own (non-empty: the slot still shows).
 		replace: "<>\n\t\t\t\t\t<div className={styles.item}> </div>\n\t\t\t\t\t{children}\n\t\t\t\t</>,",
-		tests: [`${C}/test/title-bar-items.test.ts`],
+		tests: [`${C}/test/title-bar-items.test.tsx`],
 		fails: "the first item's new content before the second item",
 	},
 	{
@@ -1563,7 +1563,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/title-bar-items.tsx`,
 		find: "if (hosted || target === null || bar.title !== id) return null;",
 		replace: "if (hosted || target === null) return null;",
-		tests: [`${C}/test/title-bar-items.test.ts`],
+		tests: [`${C}/test/title-bar-items.test.tsx`],
 		fails: "the latest title alone",
 	},
 	{
@@ -1571,7 +1571,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/frame.tsx`,
 		find: "const items = own\n\t\t? undefined",
 		replace: "const items = false\n\t\t? undefined",
-		tests: [`${C}/test/title-bar-items.test.ts`],
+		tests: [`${C}/test/title-bar-items.test.tsx`],
 		fails: "the app's switcher, none of the chrome's",
 	},
 	{
@@ -1639,7 +1639,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/app-tiles.tsx`,
 		find: "render={<a href={href} ",
 		replace: "render={<a href={entry.path} ",
-		tests: [`${C}/test/app-tiles.test.ts`],
+		tests: [`${C}/test/app-tiles.test.tsx`],
 		fails: "a tile's href under the link base",
 	},
 	{
