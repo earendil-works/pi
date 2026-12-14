@@ -8,12 +8,16 @@ import { BRIDGE_CHANNEL } from "./own.ts";
 
 /**
  * The bridge, run before the page's own scripts: errors and the height go to the parent (`own.ts`, `BridgeMessage`),
- * each text cut to 2,000 characters; the height is the document's, measured again whenever it changes size.
+ * each text cut to 2,000 characters; the height is the document's, measured again whenever it changes size. The page's
+ * own address (its one-time token in it, new at every open) reads as `page` in an error's text, so one error is one
+ * text however often the page is opened (the store keeps each text once).
  */
 const BRIDGE_SCRIPT = `(() => {
 	const channel = ${JSON.stringify(BRIDGE_CHANNEL)};
 	const post = (message) => { try { parent.postMessage({ channel, ...message }, "*"); } catch {} };
-	const text = (values) => values.map((value) => { try { return typeof value === "string" ? value : value instanceof Error ? String(value.stack || value) : JSON.stringify(value); } catch { return String(value); } }).join(" ").slice(0, 2000);
+	const here = String(location.href);
+	const unaddressed = (text) => text.split(here).join("page");
+	const text = (values) => unaddressed(values.map((value) => { try { return typeof value === "string" ? value : value instanceof Error ? String(value.stack || value) : JSON.stringify(value); } catch { return String(value); } }).join(" ")).slice(0, 2000);
 	const error = (source, values) => post({ kind: "error", source, text: text(values) });
 	const original = console.error;
 	console.error = (...values) => { error("console", values); original.apply(console, values); };
