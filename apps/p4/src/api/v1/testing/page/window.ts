@@ -5,7 +5,8 @@
 // before anything loads React DOM, which decides at its load whether there is a DOM. What jsdom has no part of is given
 // here: no layout (a no-op `ResizeObserver` and `IntersectionObserver`, which never call back, `scrollIntoView` and an
 // element's `scrollTo`, which move nothing, and empty rects of a range), no animations (`getAnimations`), no target
-// ranges of an input event (`getTargetRanges`); and the DOM's `addEventListener` takes Node's `AbortSignal`
+// ranges of an input event (`getTargetRanges`); a size the test gives elements (`ElementSize`: `clientHeight` and
+// `clientWidth`, no layout); and the DOM's `addEventListener` takes Node's `AbortSignal`
 // (`AbortController` and `AbortSignal` stay Node's), which jsdom alone refuses. The window's own `history`,
 // `navigation` and `matchMedia` come from the caller (`page-stand-ins.ts`).
 
@@ -31,10 +32,21 @@ const WINDOWS_OWN: ReadonlySet<string> = new Set([
 const WINDOW_EVENTS: readonly string[] = ["addEventListener", "removeEventListener", "dispatchEvent"];
 
 /**
+ * A size a test gives the elements `selector` matches (a virtual list's scroller): their `clientHeight` and
+ * `clientWidth` in pixels (0 left out). Nothing is laid out by it: their content, their scroll and every other box stay
+ * as jsdom has them.
+ */
+export type ElementSize = { readonly selector: string; readonly height?: number; readonly width?: number };
+
+/**
  * Opens a window at `address` (a path of `ORIGIN`) with `own` on it (`history`, `navigation`, `matchMedia`), and makes
  * it the process's: every name of the window that Node lacks, and those of `WINDOWS_OWN`, read from it from now on.
  */
-export function openWindow(address: string, own: Readonly<Record<string, unknown>>): JSDOM {
+export function openWindow(
+	address: string,
+	own: Readonly<Record<string, unknown>>,
+	sizes: readonly ElementSize[] = [],
+): JSDOM {
 	const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", {
 		url: new URL(address, ORIGIN).href,
 		pretendToBeVisual: true,
@@ -49,6 +61,19 @@ export function openWindow(address: string, own: Readonly<Record<string, unknown
 	window.InputEvent.prototype.getTargetRanges = () => [];
 	window.Range.prototype.getBoundingClientRect = () => new window.DOMRect(0, 0, 0, 0);
 	window.Range.prototype.getClientRects = noRects;
+	// Sizes only, no layout: an element a test sized (`ElementSize`, the first whose selector it matches) answers its
+	// `clientHeight` and `clientWidth`; every other element 0, as jsdom does.
+	for (const [name, side] of [
+		["clientHeight", "height"],
+		["clientWidth", "width"],
+	] as const) {
+		Object.defineProperty(window.Element.prototype, name, {
+			configurable: true,
+			get(this: Element) {
+				return sizes.find(({ selector }) => this.matches(selector))?.[side] ?? 0;
+			},
+		});
+	}
 	// The bridges of Node's signals end with the window (`window.close()`, a page stand-in's close or a start that
 	// failed): a Node signal that outlives the page keeps nothing of it.
 	const lifetime = new AbortController();

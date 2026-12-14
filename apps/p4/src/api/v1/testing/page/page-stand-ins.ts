@@ -77,7 +77,7 @@ import { standInsPlugin } from "./plugin.ts";
 import { type Move, RecordedWindow } from "./recorded-window.ts";
 import { listen, type Renders } from "./renders.ts";
 import type { StandIn } from "./stand-in.ts";
-import { openWindow } from "./window.ts";
+import { type ElementSize, openWindow } from "./window.ts";
 
 /** What a page stand-in starts with (each left out as its doc says). */
 export type PageStandInsOptions = {
@@ -124,6 +124,11 @@ export type PageStandInsOptions = {
 	readonly language?: string;
 	/** What `localStorage` holds when the page starts (a stored slot's record). */
 	readonly storage?: Readonly<Record<string, string>>;
+	/**
+	 * Sizes of the elements their selectors match (`{ selector, height, width }`: their `clientHeight` and `clientWidth`;
+	 * by default every element's are 0): a virtual list's scroller given a height draws its rows. Sizes only, no layout.
+	 */
+	readonly sizes?: readonly ElementSize[];
 	/**
 	 * Why this test lets the page warn (`reportWarning`): with it, warnings are kept in `warnings` only; without it each
 	 * one is an error too, and `close` throws naming them, one written as the page closes included (a member read and
@@ -226,7 +231,7 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 		closers.push(recording(errors, warnings, options.allowWarnings, renders));
 		MEDIA.set({ viewport: options.viewport ?? DESKTOP, colorScheme: options.colorScheme ?? "light" });
 		closers.push(() => MEDIA.end());
-		const { dom, recorded } = pageWindow(options.address ?? "/", closers);
+		const { dom, recorded } = pageWindow(options.address ?? "/", options.sizes ?? [], closers);
 		for (const [key, value] of Object.entries(options.storage ?? {})) dom.window.localStorage.setItem(key, value);
 		const model = new StandInModel(
 			options.tree ?? { workspace: ids.workspace("pi"), kind: Pi.name, name: "Root" },
@@ -316,16 +321,20 @@ function personOf(options: PageStandInsOptions): StandInPerson {
  * address) and started as the page's entry starts it; their closes added to `closers` (the window's last, after its
  * history let go of every traversal under way).
  */
-function pageWindow(address: string, closers: Closer[]): { readonly dom: JSDOM; readonly recorded: RecordedWindow } {
+function pageWindow(
+	address: string,
+	sizes: readonly ElementSize[],
+	closers: Closer[],
+): { readonly dom: JSDOM; readonly recorded: RecordedWindow } {
 	const opened: { dom?: JSDOM } = {};
 	const recorded = new RecordedWindow([{ url: address }], 0, null, (url) =>
 		opened.dom?.reconfigure({ url: new URL(url, opened.dom.window.location.origin).href }),
 	);
-	const dom = openWindow(address, {
-		history: recorded.history,
-		navigation: recorded.navigation,
-		matchMedia: MEDIA.matchMedia,
-	});
+	const dom = openWindow(
+		address,
+		{ history: recorded.history, navigation: recorded.navigation, matchMedia: MEDIA.matchMedia },
+		sizes,
+	);
 	opened.dom = dom;
 	closers.push(() => dom.window.close());
 	closers.push(() => recorded.end());
