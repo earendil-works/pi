@@ -27,6 +27,8 @@ export const page = thingsPlugin.messages(
 			setHere: "set here",
 			fromNamed: (name: string) => `from ${name}`,
 			fromAbove: "inherited",
+			// An override thing living here that isn't the one in effect (the reader only manages it).
+			notInEffect: "not in effect",
 			showsThings: "Inherit things",
 			showsThingsLine: (place: string) => `Off: nothing from ${place} is inherited here.`,
 			// A workspace's Settings face (`workspace-settings.tsx`).

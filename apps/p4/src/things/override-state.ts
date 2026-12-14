@@ -7,7 +7,9 @@
 // above applies then, the one in effect is the one here or none), and what the reader may do: Override here (none here
 // and the kind in `makes`), Use the one above again (one here, let in or only managed, not fixed, with Move: it
 // deletes it), Show (with Hide); and what applies once the one here goes. One pure function, so the generic Settings,
-// the coding app's sheet and "+ New" never drift. Data only.
+// the coding app's sheet and "+ New" never drift. Settings' Things list shows the one in effect by this rule and, where
+// the one living here isn't it (the reader only manages it, not let in on it), that one too, marked not in effect, so a
+// Move or Hide holder can still manage it. Data only.
 
 import type { KindName, ThingId } from "@earendil-works/p4/v1";
 import type { ThingListRow } from "./lists.ts";

@@ -22,6 +22,7 @@ export const catalog = {
 		setHere: "hier festgelegt",
 		fromNamed: (name: string) => `aus ${name}`,
 		fromAbove: "geerbt",
+		notInEffect: "nicht wirksam",
 		showsThings: "Dinge erben",
 		showsThingsLine: (place: string) => `Aus: Nichts aus ${place} wird hier geerbt.`,
 		searchPeople: "Personen und Agenten suchen",

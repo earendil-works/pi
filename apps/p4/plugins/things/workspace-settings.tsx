@@ -50,6 +50,7 @@ import {
 	LockIcon,
 	type More,
 	MoveDialog,
+	overrideStateOf,
 	PiSettings,
 	type RegisteredApp,
 	type RowData,
@@ -170,8 +171,9 @@ function Face({
 						<KindGroups
 							order="name"
 							origins={origins}
+							idle={shown.idle}
 							place={names.place(info.kind, info.name)}
-							rows={shown}
+							rows={shown.rows}
 							workspace={workspace}
 						/>
 						{ready?.can.make === undefined ? null : (
@@ -211,27 +213,38 @@ function Face({
 }
 
 /**
- * The rows that show: everything not hidden here, but of an `override` kind only the one in effect (the nearest: one
- * here, else the nearest above).
+ * The rows that show: everything not hidden here, but of an `override` kind only the one in effect, as the one rule
+ * says (`overrideStateOf`), and the one living here where it isn't that one (the reader manages it without being let
+ * in on it): listed so a Move or Hide holder can still manage it, marked not in effect (`idle`).
  */
-function inEffect(rows: readonly ManagedRow[], kinds: Readonly<Record<string, KindView>>): readonly ManagedRow[] {
+function inEffect(
+	rows: readonly ManagedRow[],
+	kinds: Readonly<Record<string, KindView>>,
+): { readonly rows: readonly ManagedRow[]; readonly idle: ReadonlySet<ThingId> } {
 	const shown = rows.filter((row) => row.from === null || !row.hidden);
-	// The nearest of each override kind: one here first, else the highest level (the list's rows come nearest last).
-	const nearest = new Map<KindName, ManagedRow>();
-	for (const row of shown) {
-		if (kinds[row.kind]?.override !== true) continue;
-		const best = nearest.get(row.kind);
-		if (best === undefined || closer(row, best)) nearest.set(row.kind, row);
+	const kept = new Set<ThingId>();
+	const idle = new Set<ThingId>();
+	const overrides = new Set(shown.flatMap((row) => (kinds[row.kind]?.override === true ? [row.kind] : [])));
+	for (const kind of overrides) {
+		const { inEffect, mine } = overrideStateOf(rows, kind, NO_MAKES, NO_ACTIONS);
+		if (inEffect !== undefined) kept.add(inEffect.thing);
+		if (mine !== undefined && mine !== inEffect) {
+			kept.add(mine.thing);
+			idle.add(mine.thing);
+		}
 	}
-	return shown.filter((row) => kinds[row.kind]?.override !== true || nearest.get(row.kind) === row);
+	return {
+		rows: shown.filter((row) => kinds[row.kind]?.override !== true || kept.has(row.thing)),
+		idle: idle.size === 0 ? NONE_IDLE : idle,
+	};
 }
 
-/** Whether `a` is nearer the place than `b`: living here, or from a place further down the path. */
-function closer(a: ManagedRow, b: ManagedRow): boolean {
-	if (a.from === null) return b.from !== null;
-	if (b.from === null) return false;
-	return a.level > b.level;
-}
+/** What the rows' rule needs of the reader's offers and actions: none is read for which one is in effect. */
+const NO_MAKES: readonly KindName[] = [];
+const NO_ACTIONS = { move: false, hide: false };
+
+/** No row listed but not in effect. */
+const NONE_IDLE: ReadonlySet<ThingId> = new Set();
 
 /** The head: the workspace kind's icon, its name renamed in place, what it is and where. */
 function Head({ workspace }: { readonly workspace: WorkspaceId }) {
@@ -298,6 +311,7 @@ const KindGroups = memo(function KindGroups({
 	order,
 	place,
 	origins,
+	idle = NONE_IDLE,
 	tap = "settings",
 }: {
 	readonly workspace: WorkspaceId;
@@ -305,6 +319,8 @@ const KindGroups = memo(function KindGroups({
 	readonly order: "name" | "kind";
 	readonly place: string;
 	readonly origins?: ReadonlyMap<WorkspaceId, string>;
+	/** Override things listed though not in effect (the one here the reader only manages): marked so. */
+	readonly idle?: ReadonlySet<ThingId>;
 	readonly tap?: "settings" | "open";
 }) {
 	const { t } = useMessages(page);
@@ -339,13 +355,22 @@ const KindGroups = memo(function KindGroups({
 		});
 	if (grouping === undefined) return null;
 	const selected = chosen === undefined ? undefined : rows.find((row) => row.thing === chosen);
-	const label: RowLabel = (name, from) => {
-		if (from === null) return name;
-		const source = origins?.get(from);
+	const label: RowLabel = (name, row) => {
+		if (idle.has(row.thing))
+			return (
+				<>
+					{name}{" "}
+					<span className={styles.origin} data-things-not-in-effect="">
+						({t("notInEffect")})
+					</span>
+				</>
+			);
+		if (row.from === null) return name;
+		const source = origins?.get(row.from);
 		return (
 			<>
 				{name}{" "}
-				<span className={styles.origin} data-things-from={from}>
+				<span className={styles.origin} data-things-from={row.from}>
 					({source === undefined ? t("fromAbove") : t("fromNamed", source)})
 				</span>
 			</>
@@ -392,7 +417,7 @@ const NO_ROWS: readonly ManagedRow[] = [];
 const NONE_UNFOLDED: ReadonlySet<string> = new Set();
 
 /** A name with its origin when inherited. */
-type RowLabel = (name: string, from: WorkspaceId | null) => ReactNode;
+type RowLabel = (name: string, row: ManagedRow) => ReactNode;
 
 /** A thing's row's ⋯, if it has one. */
 type RowMore = (row: ManagedRow, name: string) => More | undefined;
@@ -510,7 +535,7 @@ function ThingRow({
 			}
 			Icon={icon(row.kind)}
 			more={rowMore}
-			name={label(name, row.from)}
+			name={label(name, row)}
 			onChoose={() => onOpen(row)}
 		/>
 	);

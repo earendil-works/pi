@@ -2,14 +2,15 @@
 // browser, at both widths: kinds implementing an interface with a heading are one group under it (the add sheet's
 // rule), "Machines N" for This device and boxes of a test machine kind at Pi, folding open in place to all of them a
 // step in (each with its kind; no sheet), a pick's ⋯ opening the thing's sheet; one group across places, with the origin
-// only on each inherited item. The fold's rules on page stand-ins: `workspace-settings.test.tsx`. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// only on each inherited item. An override kind shows the one in effect by the one rule (`overrideStateOf`), and the one
+// living here that a manager isn't let in on beside it, marked not in effect. The fold's rules on page stand-ins:
+// `workspace-settings.test.tsx`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { BROWSER_SKIP, pageWorld, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, pageWorld, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
 import { press } from "../../../test/page-tools.ts";
 import { EditBox } from "../../../test/plugins/box-machine/contract.ts";
 
@@ -118,3 +119,29 @@ for (const [form, viewport] of [
 		});
 	});
 }
+
+// Page audit round 2 (things-b A3): Settings took the nearest override row, let in or not, as the one in effect.
+describe("an override kind in a place's Settings", { skip: BROWSER_SKIP }, () => {
+	it("shows the one in effect from above, and the one here its manager isn't let in on, marked not in effect", async () => {
+		const w = await pageWorld({ plugins: ["test/plugins/things-probe"], viewport: DESKTOP });
+		try {
+			const kind = ids.kind("pi.prompt.agents-files");
+			const above = await w.store(
+				async (store, ctx) => (await store.placesIn(w.pi, ctx)).find((each) => each.kind === kind)!.thing,
+			);
+			// An Editor of Team (Move there) with her own None row on the one living in Team: hers to manage only.
+			const here = await w.thing("Team files", { kind, workspace: w.team });
+			await w.role(w.party, "none", { thing: here });
+			await w.probe("settings");
+			await w.shows(`[data-things-list] [data-things-row="${here}"] [data-things-not-in-effect]`);
+			await w.shows(`[data-things-list] [data-things-row="${above}"]`);
+			assert.ok(
+				await w.gone(`[data-things-row="${above}"] [data-things-not-in-effect]`),
+				"the one above is in effect",
+			);
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
