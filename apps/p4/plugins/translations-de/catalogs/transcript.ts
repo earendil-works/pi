@@ -165,6 +165,7 @@ export const catalog = {
 				.map((name) => `${name} ist größer als ${limit}`)
 				.join(", und ")}.`,
 		dropFiles: "Dateien zum Anhängen ablegen",
+		dropMentions: "Zum Erwähnen ablegen",
 		modelRefused: (name: string, reason: string) => `${name} wurde nicht ausgewählt: ${reason}`,
 		levelRefused: (level: string, reason: string) => `Denkstufe ${level} wurde nicht eingestellt: ${reason}`,
 		sentToday: (at: number) => formatTime(at, CLOCK),
