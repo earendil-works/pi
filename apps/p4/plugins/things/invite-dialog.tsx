@@ -520,8 +520,9 @@ function usePreviewed(
 ): Previewed {
 	const [answered, setAnswered] = useState<Answered | undefined>(undefined);
 	const agents = useRef<readonly ThingId[] | undefined>(undefined);
-	const action = useAction();
-	const ask = useEffectEvent(action.run);
+	// The preview of the latest link asked: one asked while another is out goes at once, the one before aborted.
+	const action = useAction(share);
+	const ask = useEffectEvent(action.overlap);
 	// The target by value (a thing's is a new object each render): undecided, this place, or the thing.
 	const undecided = target === undefined;
 	const thing = target?.kind === "thing" ? target.thing : undefined;

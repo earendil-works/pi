@@ -18,10 +18,12 @@
 
 import { Button, ImageViewer, type ImageViewerItem, Text } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
+import type { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
 	type AssistantMessage,
 	type EntryRecord,
 	ErrorLine,
+	type Held,
 	useAction,
 	useMessages,
 	useRegistry,
@@ -126,13 +128,18 @@ function HeldRun(props: {
 		case "failed":
 			return <Failed error={hold.error} />;
 		case "ready":
-			return <Run session={session} spot={spot} model={hold.model} />;
+			return <Run feed={hold.feed} session={session} spot={spot} model={hold.model} />;
 	}
 }
 
 /** The run's steps on the timeline, inside the shared parts its steps read (the model, its live slices, its images). */
-function Run(props: { readonly session: SessionId; readonly spot: StepsSpot; readonly model: ConversationModel }) {
-	const { session, spot, model } = props;
+function Run(props: {
+	readonly session: SessionId;
+	readonly spot: StepsSpot;
+	readonly model: ConversationModel;
+	readonly feed: Held<typeof AgentConversation>;
+}) {
+	const { session, spot, model, feed } = props;
 	// Nothing here reports what shows: a tracker that observes nothing, never listened to.
 	const [shown] = useState(() => new ShownTracker(() => {}));
 	// The steps show whole: nothing is written in here, and no line waits for an answer.
@@ -144,6 +151,7 @@ function Run(props: { readonly session: SessionId; readonly spot: StepsSpot; rea
 	const shared = useMemo<TranscriptShared>(
 		() => ({
 			model,
+			feed,
 			session,
 			conversation: spot.conversation,
 			shown,
@@ -155,15 +163,15 @@ function Run(props: { readonly session: SessionId; readonly spot: StepsSpot; rea
 			pictures,
 			pictureUrls,
 		}),
-		[model, session, spot.conversation, shown, reveals, waiting, pictures, pictureUrls],
+		[model, feed, session, spot.conversation, shown, reveals, waiting, pictures, pictureUrls],
 	);
 	useShowRun(session, spot.conversation, spot.run);
 	const state = useSyncExternalStore(model.subscribe, () => model.state());
 	const { t } = useMessages(messages);
-	const { run } = useAction();
+	const { overlap } = useAction(feed);
 	if (state === "waiting") return <Said text={t("loading")} />;
 	if (state === "missing") return <Said text={t("missing")} />;
-	if (state === "failed") return <Failed error={t("conversationFailed")} onRetry={() => model.retry(run)} />;
+	if (state === "failed") return <Failed error={t("conversationFailed")} onRetry={() => model.retry(overlap)} />;
 	return (
 		<TranscriptContext value={shared}>
 			<PictureViewer handle={pictures} urls={pictureUrls} />
@@ -249,8 +257,8 @@ const NO_STEPS: readonly Step[] = [];
 /** A run further back than the loaded entries: Load earlier, its load going on, or its failure with Retry. */
 function FurtherBack({ earlier }: { readonly earlier: Exclude<Earlier, "start"> }) {
 	const { t } = useMessages(messages);
-	const { model } = useTranscript();
-	const { run } = useAction();
+	const { model, feed } = useTranscript();
+	const { overlap } = useAction(feed);
 	return (
 		<div className={styles.empty} data-transcript-steps="" data-transcript-further={earlier}>
 			<Text className={styles.muted} role={earlier === "failed" ? "alert" : undefined}>
@@ -263,7 +271,7 @@ function FurtherBack({ earlier }: { readonly earlier: Exclude<Earlier, "start"> 
 					data-transcript-load-earlier=""
 					density="compact"
 					hierarchy="secondary"
-					onClick={() => (earlier === "failed" ? model.retryEarlier(run) : model.loadEarlier(run))}
+					onClick={() => (earlier === "failed" ? model.retryEarlier(overlap) : model.loadEarlier(overlap))}
 				>
 					{earlier === "failed" ? t("retry") : t("loadEarlier")}
 				</Button>

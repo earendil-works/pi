@@ -46,10 +46,10 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 	// key row's and the session's own), never in render.
 	const held = useRef(modifiers);
 	// The run of the language now, for an attach the connection loop asks later.
-	const action = useAction();
-	const latestRun = useRef(action.run);
+	const action = useAction(terminals);
+	const latestRun = useRef(action.overlap);
 	useLayoutEffect(() => {
-		latestRun.current = action.run;
+		latestRun.current = action.overlap;
 	});
 	useEffect(() => {
 		const started = new TerminalSession({

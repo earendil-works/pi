@@ -13,15 +13,15 @@ import styles from "./rows.module.css";
 /** The top edge. */
 export function EdgeRow() {
 	const { t } = useMessages(messages);
-	const { model } = useTranscript();
-	const { run } = useAction();
+	const { model, feed } = useTranscript();
+	const { overlap } = useAction(feed);
 	const earlier = useSyncExternalStore(model.subscribe, () => model.earlier());
 	switch (earlier) {
 		case "failed":
 			return (
 				<Failed
 					text={t("earlierFailed")}
-					onRetry={() => model.retryEarlier(run)}
+					onRetry={() => model.retryEarlier(overlap)}
 					data={{ "data-transcript-edge": "failed" }}
 				/>
 			);
@@ -46,17 +46,18 @@ function Edge({ text, value }: { readonly text: string; readonly value: string }
 /** A gap: its entries load when it is drawn; a failed load says so, with Retry. */
 export function GapRow({ gap }: { readonly gap: Gap }) {
 	const { t } = useMessages(messages);
-	const { model } = useTranscript();
-	const action = useAction();
+	const { model, feed } = useTranscript();
+	const action = useAction(feed);
 	const failed = useSyncExternalStore(model.subscribe, () => model.gapFailed(gap));
-	// The run of the language now: a language change loads nothing again.
-	const run = useEffectEvent(action.run);
+	// The run of the language now (a language change loads nothing again); a gap's page loads beside a page or another
+	// gap's (`overlap`).
+	const run = useEffectEvent(action.overlap);
 	useEffect(() => model.fillGap(gap, run), [model, gap]);
 	if (failed)
 		return (
 			<Failed
 				text={t("gapFailed")}
-				onRetry={() => model.retryGap(gap, action.run)}
+				onRetry={() => model.retryGap(gap, action.overlap)}
 				data={{ "data-transcript-gap": "failed" }}
 			/>
 		);

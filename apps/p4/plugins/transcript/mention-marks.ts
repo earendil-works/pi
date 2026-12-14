@@ -9,7 +9,7 @@
 // grant may have changed meanwhile). An answer to an older ask is dropped, and so is an ask under way once the set of
 // chips changes; a failed ask keeps the marks and the answers as they were (a recheck cut short is owed: the next ask
 // asks about every chip). No `check`: nothing is asked, nothing marked. Each ask goes through the composer's latest
-// `useAction` run.
+// `useAction` `overlap` (an ask while one is out goes at once, the one before dropped).
 
 import { Composer } from "@earendil-works/elanor-react";
 import { withAbortSignal } from "@earendil-works/p4/v1";
@@ -44,8 +44,11 @@ export const CHECK_PAUSE_MS = 300;
 
 const NONE: Marks = { unavailable: new Set() };
 
-/** The marks of a composer whose current `check` is `checkOf()`, asked through its current run, `runOf()`. */
-export function mentionMarks(checkOf: () => Check | undefined, runOf: () => Action["run"]): MentionMarks {
+/**
+ * The marks of a composer whose current `check` is `checkOf()`, asked through its current way to run a call, `runOf()`
+ * (`overlap`: a check asked while one is out goes at once, the one before dropped).
+ */
+export function mentionMarks(checkOf: () => Check | undefined, runOf: () => Action["overlap"]): MentionMarks {
 	let marked: Marks = NONE;
 	/** The draft's mention chips, each with its subject's key (`subjectKey`), made once as the chip comes. */
 	let chips: readonly Keyed[] = [];

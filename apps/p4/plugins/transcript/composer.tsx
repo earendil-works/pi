@@ -263,7 +263,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		() =>
 			mentionMarks(
 				() => latest.current.props.check,
-				() => latest.current.run,
+				() => latest.current.overlap,
 			),
 		[],
 	);

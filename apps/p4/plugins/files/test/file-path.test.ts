@@ -64,7 +64,7 @@ describe("a written path", () => {
 			info: async () => ({ name: "A.md", path: "C:\\Work\\A.md", kind: "file", size: 1, modified: 0 }) as FileEntry,
 		};
 		assert.deepEqual(
-			await filePathRead(held, MACHINE, "C:\\Work", "C:\\Users\\anna")("c:/work/a.md"),
+			await filePathRead(held, MACHINE, "C:\\Work", "C:\\Users\\anna", RUN)("c:/work/a.md"),
 			{ machine: MACHINE, path: "C:\\Work\\A.md" },
 			"the machine's spelling",
 		);
@@ -76,13 +76,13 @@ describe("a written path", () => {
 		const held = {
 			info: async () => ({ name: "file.txt", path: long, kind: "file", size: 1, modified: 0 }) as FileEntry,
 		};
-		assert.equal(await filePathRead(held, MACHINE, "C:\\", "C:\\")("C:/link"), undefined, "no invalid subject");
+		assert.equal(await filePathRead(held, MACHINE, "C:\\", "C:\\", RUN)("C:/link"), undefined, "no invalid subject");
 	});
 
 	it("names a file on a Windows machine by its rules: full, relative, `~/` or `~\\` in home", async () => {
 		const home = "C:\\Users\\anna";
 		const held = files(["C:\\work\\src\\app.ts", "C:\\Users\\anna\\notes.md"]);
-		const read = filePathRead(held, MACHINE, "C:\\work", home);
+		const read = filePathRead(held, MACHINE, "C:\\work", home, RUN);
 		const app = { machine: MACHINE, path: "C:\\work\\src\\app.ts" };
 		assert.deepEqual(await read("src\\app.ts"), app);
 		assert.deepEqual(await read("src/app.ts"), app);
@@ -97,7 +97,7 @@ describe("a written path", () => {
 			info: async () => ({ name: "A.md", path: "C:\\Work\\A.md", kind: "file", size: 1, modified: 0 }) as FileEntry,
 		};
 		assert.deepEqual(
-			await filePathRead(held, MACHINE, "C:\\Work", "C:\\Users\\anna")("c:/work/a.md"),
+			await filePathRead(held, MACHINE, "C:\\Work", "C:\\Users\\anna", RUN)("c:/work/a.md"),
 			{ machine: MACHINE, path: "C:\\Work\\A.md" },
 			"the machine's spelling",
 		);
@@ -109,7 +109,7 @@ describe("a written path", () => {
 		const held = {
 			info: async () => ({ name: "file.txt", path: long, kind: "file", size: 1, modified: 0 }) as FileEntry,
 		};
-		assert.equal(await filePathRead(held, MACHINE, "C:\\", "C:\\")("C:/link"), undefined, "no invalid subject");
+		assert.equal(await filePathRead(held, MACHINE, "C:\\", "C:\\", RUN)("C:/link"), undefined, "no invalid subject");
 	});
 
 	it("names nothing the machine says isn't there", async () => {

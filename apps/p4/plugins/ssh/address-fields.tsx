@@ -112,7 +112,7 @@ function useAliases(owner: boolean): readonly Alias[] {
 		undefined,
 	);
 	// The run of the language now: the aliases are asked again for other hosts only.
-	const list = useEffectEvent((from: NonNullable<typeof hosts>) => action.run((ctx) => from.list(ctx)));
+	const list = useEffectEvent((from: NonNullable<typeof hosts>) => action.overlap((ctx) => from.list(ctx)));
 	useEffect(() => {
 		if (hosts === undefined) return;
 		let shown = true;

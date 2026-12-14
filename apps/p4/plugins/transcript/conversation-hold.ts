@@ -2,8 +2,8 @@
 // page reference through `useHeld`), answered in the hold's four states with the page's model of the feed once the
 // reader may read it: one switch at each part, so loading, a refusal (in the host's words where it gave some) and a
 // failure each say their own words. One answer per change of the hold (a memo or a `memo` child may take it). While
-// a part holds the feed ready, the model follows its view through the part's `useAction` (its run of the language when
-// it began: a language change follows nothing again).
+// a part holds the feed ready, the model follows its view through the part's `useAction` of the feed (its `overlap` of
+// the language when it began: a language change follows nothing again).
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
@@ -41,7 +41,7 @@ export function useConversationHold(
 	const reader = hold.kind === "ready" ? hold.held.can.read : undefined;
 	const model = reader === undefined ? undefined : models.of(reader);
 	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
-	const run = useEffectEvent(action.run);
+	const run = useEffectEvent(action.overlap);
 	useEffect(() => model?.follow(run), [model]);
 	return useMemo((): ConversationHold => {
 		if (conversation === undefined) return LOADING;

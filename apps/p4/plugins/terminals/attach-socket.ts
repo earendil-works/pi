@@ -5,7 +5,7 @@
 // gone) is followed by a new socket. An address refused for good (no Use on the terminal's machine, the terminal gone,
 // no sign-in: `forbidden`, `gone`, `invalid`) ends the loop too, its refusal told (`onRefused`); a failure of the link,
 // or the host restarting across an apply or a server restart (`unavailable`), is tried again. Each attempt's call goes
-// through the view's latest `useAction` run and ends with the attempt; an abandoned socket's late close changes
+// through the view's latest `useAction` `overlap` and ends with the attempt; an abandoned socket's late close changes
 // nothing. Each socket starts over: the server sends a snapshot first, and the counts of acknowledged bytes are the
 // socket's own.
 
@@ -64,7 +64,7 @@ type Attached =
 /** One terminal's attach socket, connected from `start` until `stop`. */
 export class AttachSocket {
 	readonly #attach: (context: Context) => Promise<{ readonly url: string }>;
-	readonly #runOf: () => Action["run"];
+	readonly #runOf: () => Action["overlap"];
 	readonly #events: AttachEvents;
 	#loop: { stop(): void } | undefined;
 	#socket: WebSocket | undefined;
@@ -77,7 +77,7 @@ export class AttachSocket {
 	/** `attach` asked through the view's latest run, `runOf()`, at each attempt. */
 	constructor(
 		attach: (context: Context) => Promise<{ readonly url: string }>,
-		runOf: () => Action["run"],
+		runOf: () => Action["overlap"],
 		events: AttachEvents,
 	) {
 		this.#attach = attach;

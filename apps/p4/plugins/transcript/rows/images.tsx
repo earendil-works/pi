@@ -26,10 +26,10 @@ export function Images({ images }: { readonly images: readonly ImageReference[] 
 /** The grid of `images`, each opening the viewer once the whole gallery settled. */
 function Grid({ images }: { readonly images: readonly ImageReference[] }) {
 	const { t } = useMessages(messages);
-	const { pictures: viewer, pictureUrls: urls } = useTranscript();
-	const action = useAction();
-	// The run of the language now: a language change loads nothing again.
-	const run = useEffectEvent(action.run);
+	const { pictures: viewer, pictureUrls: urls, feed } = useTranscript();
+	const action = useAction(feed);
+	// The run of the language now (a language change loads nothing again); the pictures load together (`overlap`).
+	const run = useEffectEvent(action.overlap);
 	useEffect(() => urls.hold(images, run), [urls, images]);
 	const states = useSyncExternalStore(urls.subscribe, () => urls.statesOf(images));
 	// One object per loaded picture while its state is the same: the viewer finds a picture's thumbnail by it.
@@ -52,7 +52,7 @@ function Grid({ images }: { readonly images: readonly ImageReference[] }) {
 	// The gallery the viewer steps through: whole once no picture is still loading (a failed one is left out).
 	const settled = states.every((state) => state.kind !== "loading");
 	const gallery = useMemo(() => pictures.filter((picture) => picture !== undefined), [pictures]);
-	const opening = useCallback(() => urls.showing(images, action.run), [urls, images, action.run]);
+	const opening = useCallback(() => urls.showing(images, action.overlap), [urls, images, action.overlap]);
 	const shown = images.slice(0, CELLS);
 	const more = images.length - shown.length;
 	// Several pictures are squares sized by the grid; only a lone one shows its own shape and needs its size.
@@ -93,7 +93,7 @@ function Grid({ images }: { readonly images: readonly ImageReference[] }) {
 									data-transcript-retry=""
 									density="compact"
 									hierarchy="secondary"
-									onClick={() => urls.retry(image, action.run)}
+									onClick={() => urls.retry(image, action.overlap)}
 								>
 									{t("retry")}
 								</Button>

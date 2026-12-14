@@ -6,7 +6,7 @@
 // one holds is let go after the holds of the current task (a grid drawn again releases and holds in one commit): its
 // load cancelled, its URL released. A picture whose load failed stays failed until `retry` (the reader's Retry on its
 // cell) asks for it again. `close` lets every picture go: the transcript leaves. A picture's bytes are asked through the
-// run of the component that holds it first, or retries it (`useAction`).
+// `overlap` of the component that holds it first, or retries it (`useAction`: the pictures load together).
 
 import { reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import type { ImageReference } from "@earendil-works/p4/v1/sessions";

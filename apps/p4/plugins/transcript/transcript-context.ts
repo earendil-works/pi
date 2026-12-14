@@ -11,6 +11,8 @@
 import type { ImageViewerHandle, ImageViewerItem } from "@earendil-works/elanor-react";
 import type { Context, SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import type { AgentConversation } from "@earendil-works/p4/v1/sessions";
+import type { Held } from "@earendil-works/p4/v1/web";
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import { callStatus } from "./cards.ts";
 import type { CallStatus, Quote } from "./contract.web.ts";
@@ -25,6 +27,8 @@ import type { ShownTracker } from "./shown.ts";
 /** A transcript's shared parts (see the file's head). */
 export type TranscriptShared = {
 	readonly model: ConversationModel;
+	/** The conversation's feed as held: what the rows' calls (earlier pages, gaps, pictures) name (`useAction(feed)`). */
+	readonly feed: Held<typeof AgentConversation>;
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 	readonly shown: ShownTracker;

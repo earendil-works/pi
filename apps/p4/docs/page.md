@@ -177,14 +177,17 @@ const agent = useSessionAgent(session, ["main"]); // the composer: its conversat
   server, worker and test code, and for one-shot page logic outside a component (a `MoveOption`'s offer,
   `docs/recipes/rc-team/move-board.ts`). `test/api-surface.test.ts` refuses it in every `.tsx` and `contract.web.ts`
   file under `src/` and `plugins/` (tests aside).
-- **Page code calls only through `useAction`:** a call, a load, a watch or a mark starts in `action.run((ctx) => …)`,
-  composing `withAbortSignal` or `withCancel` with the context the run gives (`ctx`), never `BACKGROUND_CONTEXT` or a
-  root of its own. A refusal shows through `action.error` where the screen has a place for it; a load the reader never
-  sees fail (a background mark) reports the result's words with `reportError(what, error)`, whose context page code
-  leaves out. A call made after an effect began (a connection loop's next attempt, an upload started later) runs
-  through the component's latest `run`, kept in a ref written in a layout effect; an effect that must not start again
-  for a new language takes `run` through `useEffectEvent`. Long-lived page objects (a conversation's model, a
-  terminal's socket) take the run as a parameter of each call. `test/api-surface.test.ts` refuses the name in every
+- **Page code calls only through `useAction`:** a call, a load, a watch or a mark starts in `action.run((ctx) => …)`
+  or `action.overlap((ctx) => …)` (below: calls meant to overlap), composing `withAbortSignal` or `withCancel` with the
+  context it gives (`ctx`), never `BACKGROUND_CONTEXT` or a root of its own; the action names the held object the call
+  is a method of (`useAction(held)`, any snapshot of it). A refusal shows through `action.error` where the screen has a
+  place for it; a load the reader never sees fail (a background mark) reports the result's words with
+  `reportError(what, error)`, whose context page code leaves out. A call made after an effect began (a connection
+  loop's next attempt, an upload started later) runs through the component's latest `overlap` (or `run`), kept in a
+  ref written in a layout effect; an effect that must not start again for a new language takes it through
+  `useEffectEvent`. Long-lived page objects (a conversation's model, a terminal's socket, a transcript's pictures)
+  take the component's `overlap` as a parameter of each call: their calls (a watch, a page, a gap, a picture, an
+  attach) may be out together. `test/api-surface.test.ts` refuses the name in every
   file a plugin's page facet reaches (its `web.tsx` and `contract.web.ts` and their relative imports, `.ts` helpers
   too, tests aside). The base's own hooks under `src/` (`usePagedHold`'s `more`, the held store, page slots,
   `useAction` itself) are the one exception.

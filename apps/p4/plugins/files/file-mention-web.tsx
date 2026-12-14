@@ -232,9 +232,9 @@ function MachineReader(
 	const home = read?.kind === "found" ? read.home : undefined;
 	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
 	// The run of the language now, for a path asked later: one read while what it reads with stays.
-	const run = useRef(action.run);
+	const run = useRef(action.overlap);
 	useLayoutEffect(() => {
-		run.current = action.run;
+		run.current = action.overlap;
 	});
 	useEffect(
 		() =>

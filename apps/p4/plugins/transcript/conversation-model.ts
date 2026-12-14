@@ -7,8 +7,8 @@
 // they hear of re-renders the others. One model per held feed, kept by the facet's `ConversationModels` while the feed
 // lives; it follows the view while a part holding the feed follows it (`follow`: every part that shows the
 // conversation, through `useConversationHold`, so a part listening to its items or a live slice alone is covered).
-// Every call it makes (the watch, a page, a gap) goes through the run of the component that asked for it
-// (`useAction`): the model has no context of its own.
+// Every call it makes (the watch, a page, a gap) goes through the `overlap` of the component that asked for it
+// (`useAction`; they may be out together, none waits): the model has no context of its own.
 
 import { type Context, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import type { EntriesPage, EntriesQuery, ImageRef } from "@earendil-works/p4/v1/sessions";
@@ -52,8 +52,11 @@ export type ModelState = "waiting" | "missing" | "failed" | "ready";
  */
 export type Earlier = "more" | "loading" | "failed" | "start";
 
-/** A component's run (`useAction`'s), through which the model makes a call. */
-export type Run = Action["run"];
+/**
+ * A component's way to run a call (`useAction`'s `overlap`), through which the model makes one: the watch, a page and a
+ * gap's page may be out together, so none waits for another.
+ */
+export type Run = Action["overlap"];
 
 /** One page of earlier entries or of a gap: as many as `entries` answers at most. */
 const PAGE = 100;

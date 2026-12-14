@@ -61,9 +61,9 @@ function StartedAttacher(props: {
 	const files = hold.kind === "ready" ? hold.held.plain : undefined;
 	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
 	// The run of the language now, for an upload started later: one `Attach` while the machine's files stay.
-	const run = useRef(action.run);
+	const run = useRef(action.overlap);
 	useLayoutEffect(() => {
-		run.current = action.run;
+		run.current = action.overlap;
 	});
 	const why = useWhy();
 	const attach = useMemo(
@@ -98,7 +98,7 @@ function useWhy(): (status: number) => string {
 function uploads(
 	files: FilesAccess,
 	machine: MachineId,
-	runOf: () => Action["run"],
+	runOf: () => Action["overlap"],
 	why: (status: number) => string,
 ): Attach {
 	return {

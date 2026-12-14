@@ -23,8 +23,8 @@ import type { StickyModifiers } from "./typed-change.ts";
 export type TerminalSessionOptions = {
 	/** A fresh single-use address of the terminal's attach socket (`Terminals.attach`). */
 	readonly attach: (context: Context) => Promise<{ readonly url: string }>;
-	/** The view's latest `useAction` run, through which each attach is asked. */
-	readonly runOf: () => Action["run"];
+	/** The view's latest `useAction` `overlap`, through which each attach is asked. */
+	readonly runOf: () => Action["overlap"];
 	/** The screen with the field: it takes the pointer. */
 	readonly area: HTMLElement;
 	/** Where the rows are drawn, in the terminal's font. */

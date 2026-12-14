@@ -126,7 +126,7 @@ type HeldProps = TranscriptProps & {
 function HeldConversation(props: HeldProps) {
 	const { t } = useMessages(messages);
 	const { model } = props;
-	const { run } = useAction(props.feed);
+	const { overlap } = useAction(props.feed);
 	const state = useSyncExternalStore(model.subscribe, () => model.state());
 	// Send's `withdraw`: the reference's own method, one function while Send stays.
 	const taker = props.feed.can.send?.withdraw;
@@ -141,7 +141,7 @@ function HeldConversation(props: HeldProps) {
 				</Text>
 			);
 		case "failed":
-			return <Failed error={t("conversationFailed")} onRetry={() => model.retry(run)} />;
+			return <Failed error={t("conversationFailed")} onRetry={() => model.retry(overlap)} />;
 		case "ready":
 			// One per conversation: a host that shows another one in the same place starts its rows, list and shown
 			// answers over (a newer answer shown elsewhere never hides this one's; Astra, recheck of dd8ebf53b).
@@ -265,6 +265,7 @@ function Conversation(props: HeldProps & { readonly withdraw: TranscriptShared["
 	const shared = useMemo<TranscriptShared>(
 		() => ({
 			model,
+			feed: props.feed,
 			session,
 			conversation,
 			shown,
@@ -276,7 +277,20 @@ function Conversation(props: HeldProps & { readonly withdraw: TranscriptShared["
 			pictures,
 			pictureUrls,
 		}),
-		[model, session, conversation, shown, reveals, waiting, quote, pickModel, withdraw, pictures, pictureUrls],
+		[
+			model,
+			props.feed,
+			session,
+			conversation,
+			shown,
+			reveals,
+			waiting,
+			quote,
+			pickModel,
+			withdraw,
+			pictures,
+			pictureUrls,
+		],
 	);
 	const senders = useSenders(session);
 	const mentions = useKnownMentions(session, conversation, items);
@@ -309,8 +323,8 @@ function Conversation(props: HeldProps & { readonly withdraw: TranscriptShared["
 		[estimator, estimableOf],
 	);
 	const renderRow = useCallback((row: AnyRow) => <RowView row={row} />, []);
-	const { run } = useAction(props.feed);
-	const onEarlier = useCallback(() => model.loadEarlier(run), [model, run]);
+	const { overlap } = useAction(props.feed);
+	const onEarlier = useCallback(() => model.loadEarlier(overlap), [model, overlap]);
 	return (
 		<TranscriptContext value={shared}>
 			<SendersContext value={senders}>

@@ -19,13 +19,7 @@
 // caller's popover or sheet holds it.
 
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
-import {
-	fromHome,
-	isFullPath,
-	matchesWords,
-	type WorkspaceId,
-	withAbortSignal,
-} from "@earendil-works/p4/v1";
+import { fromHome, isFullPath, matchesWords, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	CheckIcon,
@@ -204,18 +198,19 @@ function StartView({
 	readonly onRetry: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const { run } = useAction();
+	// The start's resolve, asked again for each start: one out never holds up the next.
+	const { overlap } = useAction(files);
 	const [failed, setFailed] = useState<string>();
 	useEffect(() => {
 		const ended = new AbortController();
-		void run((ctx) => files.info({ path }, withAbortSignal(ended.signal, ctx))).then((resolved) => {
+		void overlap((ctx) => files.info({ path }, withAbortSignal(ended.signal, ctx))).then((resolved) => {
 			if (ended.signal.aborted) return;
 			if (resolved.kind === "failed") setFailed(resolved.error);
 			else if (resolved.value.kind === "directory") onGo(resolved.value.path);
 			else setFailed(t("notFolder"));
 		});
 		return () => ended.abort();
-	}, [files, path, onGo, t, run]);
+	}, [files, path, onGo, t, overlap]);
 	if (failed === undefined) return <Loading pick={pick} />;
 	return (
 		<PickerStack at="" pick={pick}>
@@ -266,7 +261,8 @@ function FolderView({
 	readonly onGo: (folder: string) => void;
 	readonly onPick: (path: string) => void;
 }) {
-	const { run } = useAction();
+	// A link's lookup, the person's latest pick winning: a pick while one is out goes at once (`overlap`).
+	const { overlap } = useAction(files);
 	const paths = useMemo(() => [folder], [folder]);
 	const [shown] = useListings(workspace, machine, paths, pick === "folder");
 	// The latest link's lookup and its failure.
@@ -284,14 +280,14 @@ function FolderView({
 			// A link: where it leads decides (a folder opens, a file is picked by the file picker).
 			const lookup = new AbortController();
 			latest.current = lookup;
-			void run((ctx) => files.info({ path: row.path }, withAbortSignal(lookup.signal, ctx))).then((target) => {
+			void overlap((ctx) => files.info({ path: row.path }, withAbortSignal(lookup.signal, ctx))).then((target) => {
 				if (lookup.signal.aborted) return;
 				if (target.kind === "failed") setLookupFailed(target.error);
 				else if (target.value.kind === "directory") onGo(target.value.path);
 				else if (pick === "file") onPick(target.value.path);
 			});
 		},
-		[files, pick, onPick, onGo, run],
+		[files, pick, onPick, onGo, overlap],
 	);
 	return (
 		<PickerStack at={shown?.view.kind === "listed" ? folder : ""} pick={pick}>

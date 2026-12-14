@@ -60,8 +60,9 @@ const CHECKING: UploadState = { kind: "checking" };
 /** The uploads of machine `files` (see the file's head). */
 export function useUploads(files: FilesAccess): Uploads {
 	const { t } = useMessages(messages);
-	// Each step's call: its refusal in the reader's words; the uploads keep their own state per upload.
-	const { run } = useAction();
+	// Each step's call: its refusal in the reader's words; the uploads keep their own state per upload, and several go at
+	// once (`overlap`).
+	const { overlap } = useAction(files);
 	const [uploads, setUploads] = useState<readonly Upload[]>([]);
 	const [states, setStates] = useState<ReadonlyMap<number, UploadState>>(new Map());
 	// The uploads by id: what Replace sends, Retry starts again and Cancel aborts.
@@ -92,7 +93,7 @@ export function useUploads(files: FilesAccess): Uploads {
 		async (id: number, { file, folder, cancelled }: Job) => {
 			const { signal } = cancelled;
 			update(id, { kind: "sending", sent: 0 });
-			const sent = await run((ctx) =>
+			const sent = await overlap((ctx) =>
 				sendFile(
 					file,
 					{ files, folder, name: file.name },
@@ -107,7 +108,7 @@ export function useUploads(files: FilesAccess): Uploads {
 				update(id, { kind: "failed", error: t(sent.value === 403 ? "uploadRefused" : "uploadFailed") });
 			else update(id, undefined);
 		},
-		[files, update, run, t],
+		[files, update, overlap, t],
 	);
 	const check = useCallback(
 		async (id: number, job: Job) => {
@@ -119,7 +120,7 @@ export function useUploads(files: FilesAccess): Uploads {
 				return;
 			}
 			update(id, CHECKING);
-			const found = await run((ctx) =>
+			const found = await overlap((ctx) =>
 				files.entry({ folder: job.folder, name: job.file.name }, withAbortSignal(signal, ctx)),
 			);
 			if (signal.aborted) return;
@@ -128,7 +129,7 @@ export function useUploads(files: FilesAccess): Uploads {
 			else if (found.value.kind === "absent") await send(id, job);
 			else update(id, { kind: "asking" });
 		},
-		[files, send, update, run],
+		[files, send, update, overlap],
 	);
 	const start = useCallback(
 		(picked: readonly File[], folder: string) => {

@@ -23,8 +23,9 @@ export function useViewerLoad<T>(
 ): T | undefined {
 	const action = useAction();
 	const [loaded, setLoaded] = useState<{ readonly file: ViewedFile; readonly value: T }>();
-	// The run of the language now, its status said to the latest `onStatus`, without asking the file again.
-	const ask = useEffectEvent(action.run);
+	// The run of the language now, its status said to the latest `onStatus`, without asking the file again; a new file's
+	// load goes at once, the one before aborted (`overlap`).
+	const ask = useEffectEvent(action.overlap);
 	const failed = useEffectEvent((text: string) => onStatus({ kind: "failed", text }));
 	useEffect(() => {
 		const aborted = new AbortController();

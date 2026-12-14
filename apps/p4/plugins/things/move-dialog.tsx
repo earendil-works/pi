@@ -366,8 +366,9 @@ function useMoveRead(
 ): readonly [MoveRead, (chosen: ReadonlySet<MoveOffer>) => void] {
 	const [answered, setAnswered] = useState<Answered | undefined>(undefined);
 	const request = useMemo((): Request | undefined => (to === undefined ? undefined : { to, mover }), [to, mover]);
+	// The read of the latest destination: one asked while another is out goes at once, the one before aborted.
 	const action = useAction();
-	const ask = useEffectEvent(action.run);
+	const ask = useEffectEvent(action.overlap);
 	useEffect(() => {
 		if (request === undefined || !request.mover.ready) return;
 		const abort = new AbortController();

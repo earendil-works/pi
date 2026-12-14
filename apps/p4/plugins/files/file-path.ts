@@ -5,8 +5,8 @@
 // the path the machine answered (its spelling; the label stays as written). The machine's answer that it names nothing
 // (not there, not a folder on its way: `namesNothing`) is a miss; any other failure (the machine unreachable for a
 // moment, Use gone, an I/O failure, a lost link) rejects, so the transcript asks again later and a passing failure
-// never marks a path as naming nothing. Each ask goes through the reader's `useAction` run (its latest, so a language
-// change asks nothing again). The transcript keeps the answers per path (`path-mentions.ts`).
+// never marks a path as naming nothing. Each ask goes through the reader's `useAction` `overlap` (its latest, so a
+// language change asks nothing again; several paths are asked together). The transcript keeps the answers per path (`path-mentions.ts`).
 
 import { checkValue, isFullPath, type Reference } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
@@ -28,7 +28,7 @@ export function filePathRead(
 	machine: MachineId,
 	folder: string | undefined,
 	home: string,
-	runOf: () => Action["run"],
+	runOf: () => Action["overlap"],
 ): PathRead<FileSubject> {
 	return async (path) => {
 		const full = placed(home, folder, path);
