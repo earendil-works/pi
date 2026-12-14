@@ -5,8 +5,17 @@
 // source throws at every attach (a list that never gives a first value); `unlisted`: its models can't be listed
 // (`info.catalog` failed, no models). It counts its attaches and tells when its source's object closed.
 
-import { constant, defineFacet, invalid, type P4Principal, type PluginFacet, plugin } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT,
+	constant,
+	defineFacet,
+	invalid,
+	type P4Principal,
+	type PluginFacet,
+	plugin,
+} from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
+import { within } from "@earendil-works/p4/v1/testing";
 import { FauxModelProvider } from "../../../test/faux-model-provider.ts";
 import type { ModelCatalog, ModelInfo } from "../contract.ts";
 import { messages } from "../messages.ts";
@@ -125,8 +134,8 @@ export function drivenProvider(mode: DrivenMode): DrivenProvider {
 	};
 }
 
-/** The kinds of the calls a watch got, in order, and a wait for the `n`-th. */
-export type Frames = { readonly kinds: string[]; seen(n: number): Promise<void> };
+/** The kinds of the calls a watch got, in order, and a wait for the `n`-th, named `what` (a case that times out names it). */
+export type Frames = { readonly kinds: string[]; seen(n: number, what: string): Promise<void> };
 
 /** Records the calls of `watch` (started here). */
 export function framesOf(watch: { start(listener: (call: { readonly kind: string }) => Promise<void>): void }): Frames {
@@ -138,11 +147,13 @@ export function framesOf(watch: { start(listener: (call: { readonly kind: string
 	});
 	return {
 		kinds,
-		seen: (n) =>
-			kinds.length >= n
+		seen: (n, what) => {
+			within(what, BACKGROUND_CONTEXT);
+			return kinds.length >= n
 				? Promise.resolve()
 				: new Promise<void>((resolve) => {
 						waits.push({ n, done: resolve });
-					}),
+					});
+		},
 	};
 }

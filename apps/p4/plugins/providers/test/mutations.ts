@@ -397,8 +397,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an account whose provider won't load says so as data",
 		file: `${P}/model-provider-account.ts`,
-		find: 'kind === "failed" ? UNLISTED : LISTED',
-		replace: "LISTED",
+		find: "? now.catalog\n\t\t\t\t\t: LISTED;",
+		replace: "? LISTED\n\t\t\t\t\t: LISTED;",
 		tests: [`${P}/test/model-provider-account.test.ts`],
 		fails: "the failed load",
 	},
@@ -424,6 +424,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'const ops = failed ? [["r", next] as const] : sortedSplices(shown, next, ModelRows);',
 		replace: "const ops = sortedSplices(shown, next, ModelRows);",
 		tests: [`${P}/test/model-rows.test.ts`],
+		fails: "the value after the failure",
 	},
 	{
 		rule: "a provider's models after a failure are told whole, also the same rows",
@@ -431,13 +432,33 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'const ops = failed ? [["r", after] as const] : sortedSplices(before, after, ModelRows);',
 		replace: "const ops = sortedSplices(before, after, ModelRows);",
 		tests: [`${P}/test/model-provider-models.test.ts`],
+		fails: "the provider's value after the failure",
 	},
 	{
 		rule: "at most one attach waits for a provider's first models",
 		file: `${P}/model-provider-models.ts`,
-		find: "\t\t\t\twaiting?.();\n",
+		find: "waiting?.();\n\t\t\t\tconst { context: lifetime, cancel } = withCancel(ctx);",
+		replace: "const { context: lifetime, cancel } = withCancel(ctx);",
+		tests: [`${P}/test/model-provider-models.test.ts`],
+		fails: "the waits don't grow",
+	},
+	{
+		rule: "a provider whose place is denied (removed, or archived) lists no models",
+		file: `${P}/model-provider-models.ts`,
+		find: "\t\t\t\t\t\tgiven.set(false);\n",
 		replace: "",
 		tests: [`${P}/test/model-provider-models.test.ts`],
+		fails: "the rows gone with the place archived",
+	},
+	{
+		rule: "a provider given again (restored, or remade under its id) lists its models again",
+		file: `${P}/model-provider-models.ts`,
+		find: "rows: self.ordered(given, async (isGiven, observer, ctx) => {",
+		// The rows no longer attach again when `given` changes: they read it once, at their attach.
+		replace:
+			"rows: self.ordered(self.writable(true), async (_input, observer, ctx) => {\n\t\t\t\tconst isGiven = given.value;",
+		tests: [`${P}/test/model-provider-models.test.ts`],
+		fails: "models restored under the same key",
 	},
 	{
 		rule: "an account is of its kind's provider only",

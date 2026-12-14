@@ -203,7 +203,10 @@ describe("the account", () => {
 			assert.deepEqual(account.catalog.value, { kind: "listed" });
 			await s!.w.reload("test-gated", context, entry(false).facet);
 			const failed = await until(account.catalog, ({ kind }) => kind === "failed", within("the failed load", ctx));
-			assert.ok(failed.kind === "failed" && failed.details.length > 0);
+			assert.ok(
+				failed.kind === "failed" && failed.details.includes("its module won't load"),
+				"the error's own text",
+			);
 			assert.deepEqual(await modelsOf(s!, thing, "test-gated"), [], "no models while it can't load");
 			await s!.w.reload("test-gated", context, entry(true).facet);
 			await until(account.catalog, ({ kind }) => kind === "listed", within("the load again", ctx));

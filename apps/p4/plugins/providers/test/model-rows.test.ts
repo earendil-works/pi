@@ -18,7 +18,7 @@ afterEach(async () => {
 });
 
 describe("modelRows", () => {
-	it("tells the value after a failure whole, also with the same rows", async () => {
+	it("tells the value after a failure whole, also with the same rows", { timeout: 30_000 }, async () => {
 		const driven = drivenProvider("helper");
 		s = await providersServer([], [driven.facet]);
 		const ann = await s.person("Ann");
@@ -28,9 +28,9 @@ describe("modelRows", () => {
 			const watch = await ref.models.watch(ctx);
 			const frames = framesOf(watch);
 			driven.fail();
-			await frames.seen(1);
+			await frames.seen(1, "the failure");
 			driven.heal();
-			await frames.seen(2);
+			await frames.seen(2, "the value after the failure");
 			await watch.stop();
 			assert.deepEqual(frames.kinds, ["failed", "value"]);
 		}, context);

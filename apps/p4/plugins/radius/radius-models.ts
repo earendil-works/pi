@@ -57,26 +57,16 @@ type Shipped = { readonly infos: ModelInfo[]; readonly definitions: ReadonlyMap<
 type Read =
 	| { readonly kind: "unread" }
 	| { readonly kind: "read"; readonly shipped: Shipped }
-	| { readonly kind: "failed" };
+	| { readonly kind: "failed"; readonly catalog: ModelCatalog };
 
 /** Not read yet. */
 const UNREAD: Read = { kind: "unread" };
-
-/** A read that failed. */
-const READ_FAILED: Read = { kind: "failed" };
 
 /** No models offered (signed out, or not read). Never changed. */
 const NO_MODELS: ModelInfo[] = [];
 
 /** The models listed (the rows say which). */
 const LISTED: ModelCatalog = { kind: "listed" };
-
-/** pi-ai's Radius provider couldn't be read. */
-const UNLISTED: ModelCatalog = {
-	kind: "failed",
-	message: messages.message("modelsUnlisted"),
-	details: "radius: pi-ai's Radius provider could not be read (the server's log says why)",
-};
 
 /** The provider's name as people know it. */
 const PROVIDER_NAME = "Radius";
@@ -111,7 +101,11 @@ export function serveRadiusModels(host: FacetHost<P4Principal>): void {
 				});
 			} catch (error) {
 				reportError("radius: Radius's models were not read", error, context);
-				read.set(READ_FAILED);
+				const details = error instanceof Error ? error.message : String(error);
+				read.set({
+					kind: "failed",
+					catalog: { kind: "failed", message: messages.message("modelsUnlisted"), details },
+				});
 			}
 		};
 		self.open(load, () => {});
@@ -125,7 +119,7 @@ export function serveRadiusModels(host: FacetHost<P4Principal>): void {
 				self.derive([login.account, read], ([account, now]) => offeredNow(account, now)?.infos ?? NO_MODELS),
 			),
 			catalog: self.derive([login.account, read], ([account, now]) =>
-				account.status === "signedIn" && now.kind === "failed" ? UNLISTED : LISTED,
+				account.status === "signedIn" && now.kind === "failed" ? now.catalog : LISTED,
 			),
 			definition: async ({ model }) => offeredNow(login.account.value, read.value)?.definitions.get(model) ?? null,
 		};

@@ -92,7 +92,7 @@ export type ModelInfo = Static<typeof ModelInfo>;
 
 /**
  * Whether a model provider's models can be listed now: `listed` (its `models` list says which), or `failed` with why
- * (its provider's module won't load, say: `message` in the reader's words, `details` the server's own text), its
+ * (its provider's module won't load, say: `message` in the reader's words, `details` the error's own text), its
  * `models` list empty while so. A failure is told as data, never as a list that doesn't answer: a session's list
  * doesn't wait for such a provider.
  */

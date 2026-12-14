@@ -1977,7 +1977,7 @@ than becoming eligible merely by implementing the interface.
 (`ModelProviderInfo { providerType, providerName, method: "api_key" | "oauth", status: "signedIn" | "signInAgain",
 catalog }`: `providerType` pi-ai's provider id, a `ProviderTypeId`; `catalog`, a `ModelCatalog`: `{ kind: "listed" }`, or
 `{ kind: "failed", message, details }` while its models can't be listed (its provider's module won't load, say: its
-words and the server's own text), its `models` empty while so: a failure is told as data, never as a list that doesn't
+words, and the error's own text as `details`), its `models` empty while so: a failure is told as data, never as a list that doesn't
 answer, so a session's list never waits for it; the Settings parts show the words), and `models` plain, a list read
 whole (`listOf(ModelInfo)`: the account's models as summaries, by name then id, `ModelRows`' order, the interface's
 promise, which its kit checks; each change sent as the rows it changes, an unchanged model keeping its row, and nothing
@@ -4297,8 +4297,9 @@ Pickers use actor projections, not raw rows:
   - `ModelProviderModels { provider }`: one model provider's summary rows, `{ providerName, models: listOf(ModelInfo) }`
     (`ModelInfo { model, name, reasoning, contextWindow, cost }`, `model` a `ModelId`; a list read whole, by name, so an
     unchanged model keeps its row and sends nothing; the thing's own `models` list as the server reads it, in its order,
-    followed only while this list is read, the value after a failure told whole; none while its thing is removed or
-    archived, also when that came before the list was read), one object per model
+    followed only while this list is read, the value after a failure told whole; none while its thing is removed or its
+    place archived, as the thing's `ThingPlace` held as the server says, also when that came before the list was read,
+    and its models again once the thing is restored or remade under its id), one object per model
     provider thing shared by every session and page, followed only while followed (the model picker's holds name
     `models`). Any signed-in person, session workers and the server are admitted: its rows carry no secret and no
     workspace or thing name (`providerName` is the provider's, "Anthropic").

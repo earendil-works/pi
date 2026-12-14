@@ -1,12 +1,16 @@
 // One model provider's models on the server (`model-provider-models.ts`): its rows follow the thing's own `models`
 // list; after a failure the next value is told whole, also with the same rows; a list that fails before its first
 // value leaves nothing running once its last holder goes, and its waits don't grow while readers come and go (at most
-// one per object); a thing removed before its rows attach lists none without a failure.
+// one per object); a thing removed before its rows attach lists none without a failure; a thing whose place is
+// archived lists none (also read first during the archive) and its models again once restored; a keyed thing remade
+// under its id lists its models again.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/p4/v1";
-import { testModelProvider } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, until, withCancel } from "@earendil-works/p4/v1";
+import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { ids, testModelProvider, within } from "@earendil-works/p4/v1/testing";
+import { FauxModelProvider, fauxServer } from "../../../test/faux-model-provider.ts";
 import { eventually } from "../../../test/until.ts";
 import { BUILT_IN_MODEL_PROVIDERS, SessionModels } from "../contract.ts";
 import { ModelProviderModels } from "../own.ts";
@@ -47,16 +51,16 @@ async function drivenIn(t: TestContext, mode: DrivenMode) {
 }
 
 describe("ModelProviderModels' rows", () => {
-	it("tell the value after a failure whole, also with the same rows", async (t) => {
+	it("tell the value after a failure whole, also with the same rows", { timeout: 30_000 }, async (t) => {
 		const { server, driven, thing } = await drivenIn(t, "rows");
 		await server.host.root(async (ctx) => {
 			const ref = await ctx.get(ModelProviderModels, { provider: thing });
 			const watch = await ref.models.watch(ctx);
 			const frames = framesOf(watch);
 			driven.fail();
-			await frames.seen(1);
+			await frames.seen(1, "the failure");
 			driven.heal();
-			await frames.seen(2);
+			await frames.seen(2, "the provider's value after the failure");
 			await watch.stop();
 			assert.deepEqual(frames.kinds, ["failed", "value"]);
 		}, context);
@@ -90,7 +94,7 @@ describe("ModelProviderModels' rows", () => {
 			}
 			// One wait for the first models, held from the first reader until the next attach, the first value or the
 			// object's end (Chord tells nothing when it lets go of a pending attachment): it doesn't grow.
-			assert.deepEqual(counts, [counts[0], counts[0], counts[0], counts[0]]);
+			assert.deepEqual(counts, [counts[0], counts[0], counts[0], counts[0]], "the waits don't grow");
 		}, context);
 	});
 
@@ -110,6 +114,64 @@ describe("ModelProviderModels' rows", () => {
 				s!.w.errors.filter(({ kind }) => kind === "follow_failed"),
 				[],
 			);
+		}, context);
+	});
+
+	it("of a thing whose place is archived list none, also read first then, and its models again once restored", async () => {
+		s = await providersServer();
+		const ann = await s.person("Ann");
+		const place = await s.workspace("child");
+		const thing = await s.make(ann, place, Anthropic);
+		const archived = (on: boolean) =>
+			s!.things.setArchived({ parent: s!.pi, workspace: place, archived: on }, context);
+		await s.host.root(async (ctx) => {
+			const ref = await ctx.get(ModelProviderModels, { provider: thing });
+			const watch = await ref.models.watch(ctx);
+			const all = (await until(ref.models, ({ rows }) => rows.length > 0, within("the rows", ctx))).rows.length;
+			await archived(true);
+			await until(ref.models, ({ rows }) => rows.length === 0, within("the rows gone with the place archived", ctx));
+			await archived(false);
+			await until(ref.models, ({ rows }) => rows.length === all, within("the rows back with the place", ctx));
+			await watch.stop();
+		}, context);
+		// A list first read while the place is archived lists none, then the models once it is restored.
+		await archived(true);
+		await s.host.root(async (ctx) => {
+			const ref = await ctx.get(ModelProviderModels, { provider: thing });
+			const watch = await ref.models.watch(ctx);
+			assert.deepEqual(watch.value.rows, []);
+			await archived(false);
+			await until(ref.models, ({ rows }) => rows.length > 0, within("the rows once restored", ctx));
+			await watch.stop();
+		}, context);
+	});
+
+	it("of a keyed thing remade under its id list its models again", { timeout: 30_000 }, async () => {
+		s = await providersServer([], [{ name: "pi.test-model-provider", facet: fauxServer }]);
+		await s.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			// Made by a plugin under a key (as Radius's models are): made again, it has the same id.
+			const make = () =>
+				makeThing(
+					things,
+					FauxModelProvider,
+					{
+						workspace: s!.pi,
+						name: "Faux",
+						input: {},
+						by: { kind: "plugin", plugin: ids.plugin("test.maker") },
+						key: "models",
+					},
+					ctx,
+				);
+			const { thing } = await make();
+			const ref = await ctx.get(ModelProviderModels, { provider: thing });
+			await things.remove({ thing }, ctx);
+			const watch = await ref.models.watch(ctx);
+			assert.deepEqual(watch.value.rows, []);
+			assert.equal((await make()).thing, thing);
+			await until(ref.models, ({ rows }) => rows.length === 2, within("models restored under the same key", ctx));
+			await watch.stop();
 		}, context);
 	});
 });

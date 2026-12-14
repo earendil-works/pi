@@ -31,7 +31,7 @@ import { ModelProviderAccount, type ModelProviderRow, ModelProviderStore } from 
 type Loaded =
 	| { readonly kind: "none" }
 	| { readonly kind: "shipped"; readonly shipped: Shipped }
-	| { readonly kind: "failed" };
+	| { readonly kind: "failed"; readonly catalog: ModelCatalog };
 
 /** Serves `ModelProviderAccount` on `host`. */
 export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
@@ -73,9 +73,11 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 					return cut === undefined ? NO_MODELS : cut.shipped.infos(cut.has);
 				}),
 			),
-			catalog: self.derive([row, loaded], ([{ rows }, kind]): ModelCatalog => {
+			catalog: self.derive([row, loaded, models], ([{ rows }, kind, now]): ModelCatalog => {
 				const found = rows[0];
-				return found?.providerType === providerType && kind === "failed" ? UNLISTED : LISTED;
+				return found?.providerType === providerType && kind === "failed" && now.kind === "failed"
+					? now.catalog
+					: LISTED;
 			}),
 			definition: async ({ model }) => {
 				const cut = cutOf(row.value.rows, loaded.value, models.value);
@@ -88,29 +90,23 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 /** No entry for the provider (yet). */
 const NONE: Loaded = { kind: "none" };
 
-/** A provider whose load failed. */
-const FAILED: Loaded = { kind: "failed" };
-
 /** No account, or a provider not loaded: no models. Never changed. */
 const NO_MODELS: ModelInfo[] = [];
 
 /** An account's models listed (its rows say which). */
 const LISTED: ModelCatalog = { kind: "listed" };
 
-/** An account whose provider's module won't load. */
-const UNLISTED: ModelCatalog = {
-	kind: "failed",
-	message: messages.message("modelsUnlisted"),
-	details: "providers: its pi-ai provider could not be loaded (the server's log says why)",
-};
-
-/** `type`'s models, or a failed load (reported in `context`'s work; a new registry entry tries again). */
+/**
+ * `type`'s models, or a failed load with the catalog that says so (the error's own text as its details; reported in
+ * `context`'s work; a new registry entry tries again).
+ */
 async function loadedOf(type: ModelProviderType, context: Context): Promise<Loaded> {
 	try {
 		return { kind: "shipped", shipped: await shippedOf(type) };
 	} catch (error) {
 		reportError(`providers: ${type.name}'s models`, error, context);
-		return FAILED;
+		const details = error instanceof Error ? error.message : String(error);
+		return { kind: "failed", catalog: { kind: "failed", message: messages.message("modelsUnlisted"), details } };
 	}
 }
 
