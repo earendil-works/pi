@@ -1866,8 +1866,9 @@ const Notebook = memo(function Notebook({ row, href }: { readonly row: ThingList
 - A row's `fixed`, `available` and `from` say what to offer: no Remove on a fixed thing, where it comes from with
   `<FromLabel from={row.from} />` (`null`: set here).
 - `kind` takes a kind or an interface token; the hook sends its name.
-- Every state of the list shows: "Loading…" while it loads, the view's own words where the reader may not hold it
-  (`unavailable`), the failure's words in an `ErrorLine` where its hold failed (`failed`: never as a refusal).
+- Every state of the list shows: "Loading…" while it loads, `Unavailable` where the reader may not hold it
+  (`unavailable`: the host's words, else the base's Not available), the failure's words in an `ErrorLine` where its
+  hold failed (`failed`: never as a refusal).
 - The answer is one object per change of the list (page.md, "Identity"): the sort above runs once per change.
 - Each notebook is a link (`useLinks().href(target)`): its address names the target's ids, reads nothing while the
   list renders, and opens in a new tab or copies as any link does; the page finds the path on arrival. Inside an app
@@ -2741,7 +2742,9 @@ See: target [§5](target-api.md#5-a-things-page-side-thingpage),
 
 A workspace kind's own views come with its `workspacePage` ([a workspace kind](#i-want-a-workspace-kind)); a view on
 every workspace of every kind is `workspaceView`, and with `kinds` a view on other plugins' workspace kinds only. Each
-gets `{ workspace, route }`.
+gets `{ workspace, held, route }`: the workspace held with the members its `read` names (`read: CHILDREN`, the
+overview's: `held.data.children` there from the first render; none named, a `held` reading nothing), its host drawing
+loading, unavailable and failed, as `thingPage` does for a kind's view.
 
 ```tsx
 // rc-team/web.tsx
@@ -3115,8 +3118,8 @@ import { TallyKind } from "./contract.ts";
   >
 ```
 
-A row a pointer already drags (a move) can't also drag its mention; a drop target of your own takes mentions with
-`carriesMentions(data, [type.name])` while they are over it and `droppedMentions(data)` at the drop.
+A drop target of your own takes mentions with `carriesMentions(data, [type.name])` while they are over it and
+`droppedMentions(data)` at the drop.
 
 Test: `apps/p4/plugins/mentions/test/things-type.test.ts` (a kind mentionable alone, never held, its agents taken out,
 the hard rule), `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures) and `rc-tally/test/worker.test.ts`
@@ -3294,6 +3297,8 @@ it("counts with Write, shows the count with Read alone, and is gone without a ti
 });
 ```
 
+- `render` draws under React's StrictMode, always: every component renders twice and every mount is replayed, so a
+  write during render or an effect that doesn't clean up fails the case; fix the component, never the test.
 - `tree` is Pi and the places below with the person's ticks, facts, marks and things; `behavior` changes them live
   (`setTicks(thing, ["read"])`: a grant change, re-admitted as on a real server; `setFacts`, `setMark`, `addChild`,
   `setRows`, …).

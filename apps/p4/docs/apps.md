@@ -44,10 +44,11 @@ with still shows it where it is the choice already), and it is never home's firs
 names it (the test app's `p4-test-app.unlisted`, `test/plugins/test-app/web.tsx`).
 
 An app that decides on the chrome itself (a child's game lab) registers with `frame: "app"` and calls
-`useChrome(visible)` (`/v1/web/chrome`) while it renders: the frame (`chrome/frame.tsx`, through `ChromeChoice`) keeps the chrome hidden
-until the first call, so it never flashes, then shows or hides it as the app says, live; unmounted, the app's choice is
-forgotten. While the page's first address loads, no chrome draws for anyone (what draws it isn't known yet). The lab says `useChrome(editor && !viewAsChild)`: its child gets the robot alone, its parent the chrome and
-the switcher out.
+`useChrome(visible)` (`/v1/web/chrome`) while it renders: the frame (`chrome/frame.tsx`, through the chrome's own
+`ChromeChoice`, no export) keeps the chrome hidden until the first call, so it never flashes, then shows or hides it as
+the app says, live; unmounted, the app's choice is forgotten. While the page's first address loads, no chrome draws for
+anyone (what draws it isn't known yet). The lab says `useChrome(editor && !viewAsChild)`: its child gets the robot
+alone, its parent the chrome and the switcher out.
 
 An install's default home app (`DefaultApp`) that is no longer registered (its plugin removed) is passed over: home
 draws the first listed app (`pickHomeApp`); nothing to migrate.
@@ -92,9 +93,10 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
 - **The app decides what the focus shows:** its own screens for the kinds it knows, anything else the focus's own view
   by the order: `<HostedView target={focus} piece={route.inner} onPiece={onPiece} />` with no `view` draws what the
   order picks in a tab, the view, else the generic Settings face where the order ends there (a kind with no view; a test
-  finds it by `[data-things-settings="thing"]`), else "Not available". The base's full-page Settings face is never
-  inside an app. An app drawing its Settings face its own way (the coding app's, titled by its header and with its own
-  Manage rows) reads the order through the kit's `useViewOrder`.
+  finds it by `[data-things-settings="thing"]`), else "Not available"; nothing while the order loads, and its words
+  where it failed. The base's full-page Settings face is never inside an app. An app drawing its Settings face its own
+  way (the coding app's, titled by its header and with its own Manage rows) reads the order through the kit's
+  `useViewOrder`.
 - **Persistent chrome stays mounted** (a rail, a drawer, header data): each component holds what it draws with the
   ordinary hooks, and the chrome is never unmounted while the app shows: a collapsed sidebar hides it, a phone's drawer
   keeps it while closed (`Drawer.Portal keepMounted`, hidden and inert), so its holds, folds and scroll position wait

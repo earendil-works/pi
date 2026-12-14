@@ -127,13 +127,14 @@ of the kind's plugin). `thing-server.ts` serves a kind's object with it and its 
 `Workspace` admits present, inert (on a path to presence: the inert `info`, `children` toward it, nothing else: no
 `makes`, no `activity`) or denied.
 
-**The page's data side** (browser, through `/v1/web`; rendering is [page.md](page.md)'s):
+**The page's data side** (browser, through `/v1/web`, the page host's parts through `/v1/web/kit`; rendering is
+[page.md](page.md)'s):
 
 | Part | Files |
 | --- | --- |
-| List hooks (`WholeHold`, `PagedHold`), `useLocate`, `useSelection`, `useTargetNames` | `lists-page.ts`; rows and orders `lists.ts`; server side `list-objects.ts` |
+| List hooks (`WholeHold`, `PagedHold`: a hold's states, `unavailable` with its `why`, `failed` with its words), `useLocate(target)`, `useSelection`, `useTargetNames` | `lists-page.ts`; rows and orders `lists.ts`; server side `list-objects.ts` |
 | `useThing`, `useWorkspace`, `thingPage`, `workspacePage` | `thing-page.ts`, `kinds-view.ts` |
-| What an address shows (path rows from `Locate`), Not available | `page-view.ts`, `path-rows.ts` |
+| What an address shows (`PageShown`: loading, unavailable ("Not available"), failed, an app, or a target in its face; the path rows from `Locate`) | `page-view.ts`; `useLocate` in `lists-page.ts` |
 | Links and moves to a target (`useLinks`, `Destination`), an arrival address resolved | `view-host.ts`, `destination.ts`; `page-view.ts`, `app-order.ts` (`arrivalOf`) |
 | Which view opens; which app draws; Home's default | `view-order.ts`, `use-view-order.ts`, `views.ts`; `app-order.ts`, `apps.ts`, `default-app.ts` |
 | Hosted views, route pieces, page-lifetime holds | `hosted-view.tsx`, `hosted-route.ts`, `page-holds.ts` |

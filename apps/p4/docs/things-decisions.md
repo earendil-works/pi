@@ -863,7 +863,8 @@ problem and recommendation.
        workspace's id, so a card holds a live thing with `useThing(Kind, call.session, id)` without the tool repeating it
        in `details`; no conversation field (a card renders inside one conversation's transcript).
      - **`useThing` and `useWorkspace`** answer `{ kind: "loading" } | { kind: "denied" } | { kind: "ready", ref }`,
-       like the lists.
+       like the lists (since ERNDL-1789: `unavailable { why }` and `failed { error }` in place of `denied`, the lists
+       alike).
      - **Marking read from page code:** `useSessionRows`' ready answer carries `markRead(session, conversation,
        through, ctx)`, calling the held `SessionRows`' `markRead` with the rail's checks, so a third-party sidebar marks
        read as the coding rail does.
@@ -2499,11 +2500,11 @@ builds it.
        everything before its last dot), never Chord's name of the plugin. Two brands: `PluginName` (declared:
        `plugin().name`, `pluginOfName`; stored sources, kind views, plugin titles) and `PluginPath` (Chord's: its
        folder's path in its root; the Plugins tab, marks, reports; never stored). `pluginTitle` takes the declared name.
-     - **Diagnostics name a plugin as it declares itself:** a binding refusal (`thingAs`, `useThingAs`) and an
-       interface load report say which plugin to update by its declared name (`pluginOfName` of the kind or interface,
-       server and page alike); Chord's name of the folder appears only where it locates one (a load report's
-       parenthesis, the Plugins tab). The things store's index reaches admissions as the one contribution to
-       `AccessHandles` (server code is trusted: no mark tells it apart).
+     - **Diagnostics name a plugin as it declares itself:** a binding refusal (`thingAs`; `useThingAs` on the page,
+       which went with ERNDL-1789) and an interface load report say which plugin to update by its declared name
+       (`pluginOfName` of the kind or interface, server and page alike); Chord's name of the folder appears only where
+       it locates one (a load report's parenthesis, the Plugins tab). The things store's index reaches admissions as the
+       one contribution to `AccessHandles` (server code is trusted: no mark tells it apart).
      - **Plugin order is Chord's** (Mario, 2026-12-06, withdrawing a declared-name order: the built-ins keep their
        order, third parties sort alike under both names): orders and picks across plugins (a registry's first
        contribution winning, the View menu's views, apps and home's first global app, a coding session's parts, move

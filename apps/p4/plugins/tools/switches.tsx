@@ -69,8 +69,8 @@ const OFF = ["disabled"] as const;
 
 /**
  * The make form over the switches `start`: the note and the switches, each turn telling the frame; `source` says how
- * the hold of the thing it overrides stands now (`ready`, or `denied`: the form keeps its first read, or starts all
- * on), for a page test.
+ * the hold of the thing it overrides stands now (`ready`, or `unavailable`: the form keeps its first read, or starts
+ * all on), for a page test.
  */
 function MakeForm({
 	onState,

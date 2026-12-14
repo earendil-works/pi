@@ -339,14 +339,20 @@ self.contribute(Recommended, [{ place: Project, app: CodingApp, kinds: [NotesKin
 A kind whose input needs a form registers it (`thingPage`'s or `workspacePage`'s `make: { component }`): it gets `MakeProps` (whether
 a make is out, the thing it overrides for Override here) and draws only its rows, as its Settings part does; the add
 sheet draws the name (the title, renamed in place) and the one Make. At each change the form tells the sheet how it
-stands through `onState`: ready with its input, missing something (the line shown over Make), or waiting on what it
-reads. A kind without a form is made at once, named by its kind's title:
+stands through `onState`, by `useMakeState(onState, state, deps)` (`/v1/web`: in the change's commit, so a Make
+pressed right after it sends what the form shows): ready with its input, missing something (the line shown over Make),
+or waiting on what it reads; each state may carry a `name` the form proposes from its fields (an SSH host's
+`user@host`), which the sheet shows until the person edits the name. A kind without a form is made at once, named by
+its kind's title:
 
 ```tsx
 function PosterMake({ onState }: MakeProps<{ title: string }>) {
 	const [title, setTitle] = useState("");
-	useEffect(() =>
-		onState(title === "" ? { kind: "missing", line: "Give it a title." } : { kind: "ready", input: { title } }),
+	useMakeState(
+		onState,
+		() =>
+			title === "" ? { kind: "missing", line: "Give it a title." } : { kind: "ready", input: { title }, name: title },
+		[title],
 	);
 	return (
 		<RowList>

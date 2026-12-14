@@ -457,10 +457,11 @@ report: (report, ctx) => store.report({ session, incarnation: ctx.incarnation, r
 ```ts
 // wrong
 useThing(AgentKind, session, session);
-// right (sessions/session-agent.ts, useAgentThing): the session's own row, living right here
+// right (sessions/session-agent.ts, useSessionAgent): the session's own row, living right here
 const listed = useThings(session, { kind: AgentKind });
 const nearest = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
-return nearest?.from === null ? idOf(AgentKind, nearest) : undefined;
+const own = nearest?.from === null ? idOf(AgentKind, nearest) : undefined;
+const hold = useThing(AgentKind, session, own, read);
 // and a caller reads what it shows: useSessionAgent(session, ["settings"])
 ```
 
