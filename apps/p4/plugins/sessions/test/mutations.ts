@@ -993,9 +993,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Browse draws the picker whatever its hold's state, so a withdrawn Use shows its refusal",
 		file: `${S}/location-sheet.tsx`,
-		find: '\t\t\t<Picker\n\t\t\t\tframe="inline"\n\t\t\t\tmachine={machine}\n\t\t\t\tonClose={onBack}\n\t\t\t\t// The picker shows a folder to use only while this same hold is ready; unavailable or failed (Use\n\t\t\t\t// withdrawn), it says why itself.\n\t\t\t\tonPick={(path) => files !== undefined && pick(files, path)}\n\t\t\t\tworkspace={workspace}\n\t\t\t\t{...(start === null ? {} : { start })}\n\t\t\t/>',
-		replace:
-			'\t\t\t{files === undefined ? null : (\n\t\t\t<Picker\n\t\t\t\tframe="inline"\n\t\t\t\tmachine={machine}\n\t\t\t\tonClose={onBack}\n\t\t\t\t// The picker shows a folder to use only while this same hold is ready; unavailable or failed (Use\n\t\t\t\t// withdrawn), it says why itself.\n\t\t\t\tonPick={(path) => files !== undefined && pick(files, path)}\n\t\t\t\tworkspace={workspace}\n\t\t\t\t{...(start === null ? {} : { start })}\n\t\t\t/>\n\t\t\t)}',
+		find: "{row === undefined ? (",
+		replace: "{row === undefined || files === undefined ? (",
 		tests: [`${S}/test/session-location.test.tsx`],
 	},
 ];
