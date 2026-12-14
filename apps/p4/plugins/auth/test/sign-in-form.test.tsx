@@ -12,9 +12,9 @@ import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
+import { OAUTH_CALLBACK_PATH } from "../contract.server.ts";
 import { type Attempt, type AttemptId, CredentialSignIn, type FlowName, type PromptId } from "../contract.ts";
 import { messages } from "../messages.ts";
-import { CALLBACK_PATH } from "../own.ts";
 import { SignInFormView } from "../sign-in-form.tsx";
 
 const FLOW = "pi.providers.anthropic" as FlowName;
@@ -163,7 +163,7 @@ describe("a sign-in whose return this browser reaches", () => {
 		[
 			"a flow returning to the page's own origin",
 			"https://pi.example.test/",
-			`https://pi.example.test${CALLBACK_PATH}`,
+			`https://pi.example.test${OAUTH_CALLBACK_PATH}`,
 		],
 	] as const) {
 		it(`waits for the return in one step, the paste under "Doesn't work?" (${what})`, async () => {

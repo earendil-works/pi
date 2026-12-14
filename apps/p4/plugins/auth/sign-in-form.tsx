@@ -1,24 +1,24 @@
 // The sign-in form (its token is `SignInForm` from `/v1/web/auth`): one flow's sign-in on the person's own page, over
 // `CredentialSignIn`, as rows. It picks the method (one choice row per method the form offers, the chosen one checked)
 // and starts nothing until the person presses Sign in (a button, or a row among rows). The press starts the person's
-// attempt (one for no thing over Auth's HTTP start, so the server learns the page's origin from the request and a
-// browser sign-in comes back to Pi itself; one for a thing through the thing) and, for a browser method, opens the
-// provider's page in a new tab (`provider-tab.ts`). The flow's choice of way (pi-ai's "browser or a code") is answered
-// by one rule, the form's way (`Way`): by its default (the press), by an option the form was asked for ("Doesn't
-// work?"'s other way, `doesnt-work.tsx`; Try again after a failure the same way may survive, an old or wrong paste or
-// time running out, repeating the way this page answered), or asked of the person (Try again after any other failure,
-// and Sign in another way). Where this browser comes back to the flow's address (`browser-return.ts`: Pi's page on a
-// loopback origin for a loopback-only flow, or the address on the page's own origin), the return finishes it and
-// "Doesn't work?" also takes the address the browser ended on; where it can't (a phone or another computer sent to its
-// own `localhost`), pasting that address is a numbered step of its own from the start. Whatever is pasted for an address
-// (the address, its query, `code#state`, a bare code) goes to the flow as that address. The steps (`attempt-steps.tsx`)
-// show what the flow sends, pi-ai's texts in the person's words (`said.ts`); Cancel ends a running attempt. It resumes
-// the person's running attempt of this flow and thing by a method it offers (after a reload or on another device; one
-// by another method its press replaces), and hands the finished attempt's id on. Leaving the form while the attempt
-// runs cancels it. The credential is never in the page.
+// attempt over the page's link (one for no thing through `CredentialSignIn`, one for a thing through the thing; the
+// server reads the page's origin from Chord's admission of the link, so a browser sign-in comes back to Pi itself) and,
+// for a browser method, opens the provider's page in a new tab (`provider-tab.ts`). The flow's choice of way (pi-ai's
+// "browser or a code") is answered by one rule, the form's way (`Way`): by its default (the press), by an option the
+// form was asked for ("Doesn't work?"'s other way, `doesnt-work.tsx`; Try again after a failure the same way may
+// survive, an old or wrong paste or time running out, repeating the way this page answered), or asked of the person
+// (Try again after any other failure, and Sign in another way). Where this browser comes back to the flow's address
+// (`browser-return.ts`: Pi's page on a loopback origin for a loopback-only flow, or the address on the page's own
+// origin), the return finishes it and "Doesn't work?" also takes the address the browser ended on; where it can't (a
+// phone or another computer sent to its own `localhost`), pasting that address is a numbered step of its own from the
+// start. Whatever is pasted for an address (the address, its query, `code#state`, a bare code) goes to the flow as that
+// address. The steps (`attempt-steps.tsx`) show what the flow sends, pi-ai's texts in the person's words (`said.ts`);
+// Cancel ends a running attempt. It resumes the person's running attempt of this flow and thing by a method it offers
+// (after a reload or on another device; one by another method its press replaces), and hands the finished attempt's id
+// on. Leaving the form while the attempt runs cancels it. The credential is never in the page.
 
 import { Button, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type Context, PAGE_SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckIcon,
@@ -38,7 +38,6 @@ import { type AttemptId, CredentialSignIn, type Prompt, type PromptId } from "./
 import type { SignInFormProps } from "./contract.web.ts";
 import { DoesntWork, type OtherOption } from "./doesnt-work.tsx";
 import { messages } from "./messages.ts";
-import { START_PATH } from "./own.ts";
 import { useProviderTab } from "./provider-tab.ts";
 import styles from "./sign-in-form.module.css";
 
@@ -108,23 +107,9 @@ export function SignInFormView({
 	const tab = useProviderTab(shown);
 	const [way, setWay] = useState<Way>(BY_DEFAULT);
 	const [picked, setPicked] = useState<Picked | undefined>(undefined);
-	// A sign-in for a thing starts through the thing. One for none starts over Auth's HTTP start with the page's sign-in
-	// (Chord admits the request, so the attempt gets the page's origin from the server, never from the page); over the
-	// page's link on a page with no sign-in of its own kept.
-	const startBy = async (by: string, context: Context): Promise<AttemptId> => {
-		if (forThing !== undefined) return forThing.start(by, context);
-		const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);
-		if (token === null) return sign!.start({ flow, method: by }, context);
-		const response = await fetch(START_PATH, {
-			method: "POST",
-			headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-			body: JSON.stringify({ flow, method: by }),
-			signal: context.abortSignal,
-		});
-		if (!response.ok) throw new Error(t("startFailed"));
-		// The route answers the attempt's id.
-		return (await response.json()) as AttemptId;
-	};
+	// A sign-in for a thing starts through the thing, one for none through the person's sign-ins.
+	const startBy = (by: string, context: Context): Promise<AttemptId> =>
+		forThing !== undefined ? forThing.start(by, context) : sign!.start({ flow, method: by }, context);
 	// Starts `by`'s attempt; the tab opened for it, if any, follows it.
 	const begin = (by: string) => {
 		setMethod(by);

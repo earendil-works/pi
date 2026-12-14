@@ -9,8 +9,7 @@
 // A reader without Edit sees the status, the problem and the tools. One column, desktop and phone alike.
 
 import { Button, CodeSnippet, Collapsible, CopyButton, Stack, Text } from "@earendil-works/elanor-react";
-import { type Context, PAGE_SIGN_IN_STORAGE, type Problem } from "@earendil-works/p4/v1";
-import type { AttemptId } from "@earendil-works/p4/v1/auth";
+import type { Context, Problem } from "@earendil-works/p4/v1";
 import {
 	type Access,
 	ActionRow,
@@ -35,7 +34,7 @@ import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useMemo, useState } from "react";
 import type { McpServerKind, McpStatus, McpTool, McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { MCP_FLOW, OAUTH, OAUTH_START_PATH, sameTransport, statusProblem } from "./own.ts";
+import { MCP_FLOW, OAUTH, sameTransport, statusProblem } from "./own.ts";
 import styles from "./server-settings.module.css";
 import { checkedTransport, draftOf, nameOf } from "./transport-draft.ts";
 import { TransportFields, TransportRows } from "./transport-fields.tsx";
@@ -75,7 +74,7 @@ export function StatusDot({ status }: { readonly status: McpStatus["kind"] }) {
 const HTTP_PAGE_METHODS = [OAUTH];
 
 /** The Settings part: see the file's head. */
-export function McpServerSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof McpServerKind>) {
+export function McpServerSettings({ thing, held, readOnly }: ThingSettingsProps<typeof McpServerKind>) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
 	const read = held.can.read;
@@ -88,26 +87,14 @@ export function McpServerSettings({ workspace, thing, held, readOnly }: ThingSet
 	const signedIn = useWatch(editing?.signedIn);
 	const edit = readOnly ? undefined : editing;
 	const action = useAction(held);
-	// The HTTPS start is authenticated over HTTP to pick up Pi's admitted origin. Both starts go through Edit.
-	const forThing = useMemo(() => {
-		if (edit === undefined) return undefined;
-		const https = location.protocol === "https:";
-		return {
-			thing,
-			start: async (method: string, context: Context) => {
-				const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);
-				if (!https || method !== OAUTH || token === null) return edit.startSignIn({ method }, context);
-				const path = `${OAUTH_START_PATH}/${encodeURIComponent(workspace)}/${encodeURIComponent(thing)}`;
-				const response = await fetch(path, {
-					method: "POST",
-					headers: { Authorization: `Bearer ${token}` },
-					signal: context.abortSignal,
-				});
-				if (!response.ok) throw new Error(t("signInStartFailed"));
-				return (await response.json()) as AttemptId;
-			},
-		};
-	}, [edit, thing, workspace, t]);
+	// A sign-in starts through the thing (Edit); the server reads the page's origin from Chord's admission of its link.
+	const forThing = useMemo(
+		() =>
+			edit === undefined
+				? undefined
+				: { thing, start: (method: string, context: Context) => edit.startSignIn({ method }, context) },
+		[edit, thing],
+	);
 	if (status === undefined || tools === undefined) return null;
 	const problem = statusProblem(status);
 	const signIn: SignInRow =

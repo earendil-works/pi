@@ -1,12 +1,12 @@
 // Auth's server facet: collects sign-in flows, serves people's attempts, holds pending browser returns, and serves the
-// HTTP start and the browser's return (`sign-in-http.ts`).
+// browser's return (`callback-route.ts`).
 
 import { defineFacet, type TableItem } from "@earendil-works/p4/v1";
+import { serveCallbackRoute } from "./callback-route.ts";
 import { type CredentialFlow, CredentialFlows, OAuthReturnReceiver } from "./contract.server.ts";
 import type { FlowName } from "./contract.ts";
 import { serveCredentialSignIns } from "./credential-sign-ins.ts";
 import { OAuthReturns } from "./oauth-returns.ts";
-import { serveSignInHttp } from "./sign-in-http.ts";
 
 export default defineFacet((host, self) => {
 	host.serve(OAuthReturnReceiver, {
@@ -39,5 +39,5 @@ export default defineFacet((host, self) => {
 		},
 	});
 	serveCredentialSignIns(host, returns);
-	serveSignInHttp(self, returns);
+	serveCallbackRoute(self, returns);
 });

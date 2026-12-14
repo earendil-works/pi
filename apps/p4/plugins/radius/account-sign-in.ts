@@ -18,6 +18,7 @@ import {
 	obj,
 	type P4Principal,
 	PersonId,
+	type Provider,
 	type Reference,
 	reportError,
 	type Static,
@@ -29,7 +30,7 @@ import {
 import { AttemptId } from "@earendil-works/p4/v1/auth";
 import { loadProvider, OneThing, radiusGateway, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns, saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
-import { RadiusCredentials } from "@earendil-works/p4/v1/server/providers";
+import { piAiFlow, RadiusCredentials } from "@earendil-works/p4/v1/server/providers";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import { CommandSignIn, CommandSignInState } from "./command-sign-in.ts";
 import { AccountState, RadiusAccount } from "./contract.ts";
@@ -88,6 +89,26 @@ const Kept = radiusPlugin.document("global-sign-in", {
 	checkpointWhen: () => true,
 });
 
+/** The OAuth method of pi-ai's Radius sign-in: the one way the Pi signs in, and its credential's type. */
+const OAUTH = "oauth";
+
+/**
+ * The Pi's Radius sign-in flow, the page's form's and the commands': pi-ai's Radius OAuth (by browser or device code),
+ * run as providers runs a pi-ai login (`piAiFlow`).
+ */
+export const RADIUS_SIGN_IN = piAiFlow(
+	LOGIN_FLOW,
+	[{ method: OAUTH, label: messages.message("signIn"), browser: true }],
+	loadRadius,
+);
+
+/** pi-ai's Radius provider. */
+async function loadRadius(): Promise<Provider> {
+	const provider = await loadProvider(RADIUS_PROVIDER);
+	if (provider === undefined) throw new Error("radius: pi-ai has no Radius provider");
+	return provider;
+}
+
 /** A choice supersedes every sign-in still verifying its identity, including a command waiting on a device code. */
 export type Claim = { readonly generation: number };
 
@@ -106,6 +127,12 @@ export function serveAccountSignIn(host: FacetHost<P4Principal>): void {
 			const command = new CommandSignIn({
 				state: self.writable<CommandSignInState>({ kind: "none", problem: null }),
 				live: live.promise,
+				// Its scope lasts as long as the flow; the object's end aborts the interaction's signal.
+				run: async (interaction) =>
+					runtime.value.host.root(
+						(ctx) => RADIUS_SIGN_IN.run(interaction, { method: OAUTH, thing: null }, ctx),
+						await live.promise,
+					),
 				begin: () => flow.choose(),
 				signIn: (credential, claim, context) =>
 					runtime.value.host.root(async (ctx) => {
@@ -180,8 +207,6 @@ function configuredGateway(): string | undefined {
 		return undefined;
 	}
 }
-
-const OAUTH = "oauth";
 
 function oauthOnly() {
 	return invalid("args", "radius: only a finished Radius sign-in by browser or code signs this Pi in", {

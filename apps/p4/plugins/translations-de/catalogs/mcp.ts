@@ -51,8 +51,6 @@ export const catalog = {
 		signInAgainNeeded: "Der Server verlangt, dass du dich erneut anmeldest.",
 		signInBrowser: "Im Browser anmelden",
 		signInLoopback: "Stattdessen eine lokale Rücksprungadresse verwenden",
-		signInStartFailed:
-			"Pi konnte das Anmelden nicht starten. Versuche es erneut oder verwende eine lokale Rücksprungadresse.",
 		signInAction: "Anmelden",
 		signInAgainAction: "Erneut anmelden",
 		signOut: "Abmelden",

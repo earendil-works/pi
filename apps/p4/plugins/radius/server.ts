@@ -15,8 +15,7 @@ import { type Connection, ServerCommands } from "@earendil-works/p4/v1/server";
 import { CredentialFlows } from "@earendil-works/p4/v1/server/auth";
 import { type MachineHost, MachineHosts } from "@earendil-works/p4/v1/server/environments";
 import { serveAccount } from "./account.ts";
-import { type AccountAccess, RadiusAccountSignIn, serveAccountSignIn } from "./account-sign-in.ts";
-import { radiusOAuth } from "./command-sign-in.ts";
+import { type AccountAccess, RADIUS_SIGN_IN, RadiusAccountSignIn, serveAccountSignIn } from "./account-sign-in.ts";
 import { RADIUS_COMMANDS, runCommand } from "./commands.ts";
 import { radiusConnector } from "./connector.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
@@ -26,8 +25,6 @@ import { RadiusChannels, serveChannels } from "./machine-channels.ts";
 import { serveMachineForwards } from "./machine-forwards.ts";
 import { serveMachines } from "./machines.ts";
 import { serveMcpSync } from "./mcp-sync.ts";
-import { messages } from "./messages.ts";
-import { LOGIN_FLOW } from "./own.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { serveProviderSync } from "./provider-sync.ts";
 import { serveApi } from "./radius-api.ts";
@@ -37,14 +34,7 @@ import { serveSync } from "./sync.ts";
 import { serveTargets } from "./targets.ts";
 
 export default defineFacet((host, self) => {
-	self.contribute(CredentialFlows, [
-		{
-			flow: LOGIN_FLOW,
-			methods: [{ method: "oauth", label: messages.message("signIn"), browser: true }],
-			failures: "pi-ai",
-			run: radiusOAuth,
-		},
-	]);
+	self.contribute(CredentialFlows, [RADIUS_SIGN_IN]);
 	serveAccountSignIn(host);
 	serveAccount(host);
 	serveApi(host);

@@ -1,20 +1,19 @@
-// Auth's HTTP routes (`sign-in-http.ts`) on the real server, with the redirect probe's flow
-// (`test/plugins/redirect-probe`): the start runs only for a person, with a well-formed body naming a flow and method
-// it offers, refuses another site's request, and gives the attempt the origin Chord admitted (so its flow's catcher
-// returns the browser there: on a loopback page for a loopback flow, on an https host only for one taking any address;
-// a start over the page's link gets no catcher); the callback takes a matching return once, ends the attempt on a
-// denial, and takes nothing once the attempt was cancelled or on a HEAD. Which returns match is `OAuthReturns`'.
+// A page's sign-in over its link and Auth's callback route (`callback-route.ts`) on the real server, with the redirect
+// probe's flow (`test/plugins/redirect-probe`): a start over the page's link gives the attempt the origin Chord
+// admitted the link from (so its flow's catcher returns the browser there: on a loopback page for a loopback flow, on
+// an https host only for one taking any address; a sign-in no page started gets no catcher); the callback takes a
+// matching return once, ends the attempt on a denial, and takes nothing once the attempt was cancelled or on a HEAD.
+// Which returns match is `OAuthReturns`'.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { type IncomingMessage, request } from "node:http";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type P4Principal, until } from "@earendil-works/p4/v1";
-import type { Attempt, AttemptId } from "@earendil-works/p4/v1/auth";
-import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
-import { ids, person, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import { type Attempt, type AttemptId, CredentialSignIn } from "@earendil-works/p4/v1/auth";
+import { CredentialSignIns, OAUTH_CALLBACK_PATH } from "@earendil-works/p4/v1/server/auth";
+import { person, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { PROBE_HOST as HTTPS_HOST, PROBE_FLOW } from "../../../test/plugins/redirect-probe/own.ts";
-import { CALLBACK_PATH, START_PATH } from "../own.ts";
 
 const PROBE = new URL("../../../test/plugins/redirect-probe", import.meta.url).pathname;
 
@@ -33,9 +32,9 @@ type Answer = { readonly status: number; readonly body: string; readonly csp: st
 
 /** A request to the server's listener as `host` (its port by default), keeping the headers as given. */
 async function send(
-	method: "GET" | "HEAD" | "POST",
+	method: "GET" | "HEAD",
 	path: string,
-	{ host, headers = {}, body }: { host?: string; headers?: Record<string, string>; body?: string } = {},
+	{ host, headers = {} }: { host?: string; headers?: Record<string, string> } = {},
 ): Promise<Answer> {
 	const response = await new Promise<IncomingMessage>((resolve, reject) => {
 		request(
@@ -49,20 +48,18 @@ async function send(
 			resolve,
 		)
 			.on("error", reject)
-			.end(body);
+			.end();
 	});
 	let text = "";
 	for await (const chunk of response) text += String(chunk);
 	return { status: response.statusCode ?? 0, body: text, csp: String(response.headers["content-security-policy"]) };
 }
 
-/** Ann's start of the probe's `method` over HTTP as `host`, by `principal` (Ann by default). */
-function start(method: string, { host, principal = ann }: { host?: string; principal?: P4Principal } = {}) {
-	return send("POST", START_PATH, {
-		...(host === undefined ? {} : { host }),
-		headers: { authorization: `Bearer ${pi.token(principal)}`, "content-type": "application/json" },
-		body: JSON.stringify({ flow: PROBE_FLOW, method }),
-	});
+/** Ann's start of the probe's `method` from her page at `host` (the listener's address by default): its attempt. */
+async function start(method: string, { host }: { host?: string } = {}): Promise<AttemptId> {
+	const page = await pi.client(ann, context, host === undefined ? {} : { host });
+	const sign = await page.get(CredentialSignIn, {}, context);
+	return sign.start({ flow: PROBE_FLOW, method }, context);
 }
 
 /** Ann's current attempt once it passes `done`. */
@@ -99,68 +96,25 @@ function back(redirect: URL, query: string) {
 	});
 }
 
-describe("the start", () => {
-	it("starts a person's sign-in and answers its id", async () => {
-		const answer = await start("exact");
-		assert.equal(answer.status, 200);
-		const attempt = JSON.parse(answer.body) as AttemptId;
-		assert.deepEqual(await adopted(attempt), { caught: false });
-	});
-
-	it("runs only for a person", async () => {
-		const anonymous = await send("POST", START_PATH, {
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ flow: PROBE_FLOW, method: "loopback" }),
-		});
-		assert.equal(anonymous.status, 401);
-		const worker = await start("loopback", { principal: { kind: "worker", session: ids.session("s1") } });
-		assert.equal(worker.status, 403);
-	});
-
-	it("refuses a body that isn't a flow and a method it offers", async () => {
-		const headers = { authorization: `Bearer ${pi.token(ann)}`, "content-type": "application/json" };
-		for (const body of ["{", JSON.stringify({ flow: PROBE_FLOW }), JSON.stringify({ flow: 1, method: "any" })]) {
-			assert.equal((await send("POST", START_PATH, { headers, body })).status, 400, body);
-		}
-		const unknown = JSON.stringify({ flow: PROBE_FLOW, method: "carrier-pigeon" });
-		assert.equal((await send("POST", START_PATH, { headers, body: unknown })).status, 400);
-		assert.equal(await attemptOf(() => true), null, "nothing started");
-	});
-
-	it("refuses another site's request", async () => {
-		const answer = await send("POST", START_PATH, {
-			headers: {
-				authorization: `Bearer ${pi.token(ann)}`,
-				"content-type": "application/json",
-				origin: "https://elsewhere.example",
-				"sec-fetch-site": "cross-site",
-			},
-			body: JSON.stringify({ flow: PROBE_FLOW, method: "loopback" }),
-		});
-		// A foreign `Origin` is refused before anyone is signed in.
-		assert.equal(answer.status, 403);
-		assert.equal(await attemptOf(() => true), null, "nothing started");
-	});
-});
-
-describe("the catcher a start gives its flow", () => {
+describe("a start over the page's link", () => {
 	it("returns the browser to a loopback page's own origin", async () => {
 		for (const host of [`127.0.0.1:${pi.port}`, `localhost:${pi.port}`]) {
-			const attempt = JSON.parse((await start("loopback", { host })).body) as AttemptId;
-			const { redirect } = await sentTo(attempt);
-			assert.equal(redirect.href, `http://${host}${CALLBACK_PATH}`);
+			const { redirect } = await sentTo(await start("loopback", { host }));
+			assert.equal(redirect.href, `http://${host}${OAUTH_CALLBACK_PATH}`);
 		}
 	});
 
 	it("leaves a loopback flow to itself on an https host, and returns an `any` flow there", async () => {
-		const loopback = JSON.parse((await start("loopback", { host: HTTPS_HOST })).body) as AttemptId;
-		assert.deepEqual(await adopted(loopback), { caught: false });
-		const any = JSON.parse((await start("any", { host: HTTPS_HOST })).body) as AttemptId;
-		const { redirect } = await sentTo(any);
-		assert.equal(redirect.href, `https://${HTTPS_HOST}${CALLBACK_PATH}`);
+		assert.deepEqual(await adopted(await start("loopback", { host: HTTPS_HOST })), { caught: false });
+		const { redirect } = await sentTo(await start("any", { host: HTTPS_HOST }));
+		assert.equal(redirect.href, `https://${HTTPS_HOST}${OAUTH_CALLBACK_PATH}`);
 	});
 
-	it("is not given to a sign-in started over the page's link", async () => {
+	it("leaves an `exact` flow to itself", async () => {
+		assert.deepEqual(await adopted(await start("exact")), { caught: false });
+	});
+
+	it("is not given to a sign-in no page started", async () => {
 		const attempt = await pi.host.root(async (ctx) => {
 			const signIns = await ctx.get(CredentialSignIns, { person: ann.person });
 			return signIns.start({ flow: PROBE_FLOW, method: "loopback" }, ctx);
@@ -175,7 +129,7 @@ describe("the callback", () => {
 	let state: string;
 
 	beforeEach(async () => {
-		attempt = JSON.parse((await start("loopback")).body) as AttemptId;
+		attempt = await start("loopback");
 		({ redirect, state } = await sentTo(attempt));
 	});
 

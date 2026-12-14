@@ -52,9 +52,10 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the Global Radius flow offers no API key",
-		file: `${R}/server.ts`,
-		find: 'methods: [{ method: "oauth",',
-		replace: 'methods: [{ method: "api_key", label: messages.message("signIn") }, { method: "oauth",',
+		file: `${R}/account-sign-in.ts`,
+		find: '[{ method: OAUTH, label: messages.message("signIn"), browser: true }],',
+		replace:
+			'[{ method: "api_key", label: messages.message("signIn") }, { method: OAUTH, label: messages.message("signIn"), browser: true }],',
 		tests: SERVER,
 		fails: "Global Radius offers only OAuth",
 	},

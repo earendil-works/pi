@@ -6,10 +6,10 @@
 // a cancel, its time running out, or the object's end (a reload, the person's last page gone a while). Server code
 // holds a credential the same way for a model provider it makes (`hold`), perhaps with its source (an environment
 // variable its key follows: the login import's). `CredentialSignIn` forwards a person's page to their own object, for
-// a sign-in for no thing (one for a thing starts through it). An attempt started over HTTP (Auth's start route, an MCP
-// server's) knows the browser's admitted origin: its flow's interaction catches the browser's redirect there
-// (`redirect-catcher.ts`). A flow its plugin replaced or removed (a reload) interrupts the attempt running it, so the
-// old code's work (a listener) stops, and drops its unadopted result.
+// a sign-in for no thing (one for a thing starts through it), with the origin Chord admitted the page's link from
+// (`ctx.admittedOrigin`; an MCP server's `startSignIn` passes its own): its flow's interaction catches the browser's
+// redirect there (`redirect-catcher.ts`). A flow its plugin replaced or removed (a reload) interrupts the attempt
+// running it, so the old code's work (a listener) stops, and drops its unadopted result.
 
 import {
 	type Admission,
@@ -285,7 +285,14 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>, returns: OA
 			return {
 				flows: self.derive([flows], ([offered]) => choices([...offered.values()].map(({ value }) => value))),
 				attempt: own.attempt,
-				start: (args, ctx) => own.start(args, ctx),
+				// The page's origin is Chord's admission of its link, never the page's input.
+				start: (args, ctx) => {
+					const { admittedOrigin } = ctx;
+					return own.start(
+						{ ...args, ...(admittedOrigin === undefined ? {} : { browserOrigin: admittedOrigin }) },
+						ctx,
+					);
+				},
 				answer: (args, ctx) => own.answer(args, ctx),
 				cancel: (args, ctx) => own.cancel(args, ctx),
 			};

@@ -1,9 +1,10 @@
 // The sign-in form (`sign-in-form.tsx`) in a browser at phone and desktop width, over the redirect probe's flow
 // (`test/plugins/redirect-probe`): it offers only the methods its `methods` lists (every method without), and starts
-// the person's sign-in over Auth's HTTP start, so the flow's redirect catcher sends the browser back to the page's own
-// origin; the browser's return there finishes the form. The person's attempt by a method the form doesn't offer is not
-// handed on: the form's own start replaces it. Nothing starts before the press. A choice with a default is answered
-// with it, never shown; one without is asked. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// the person's sign-in over the page's link, so the flow's redirect catcher sends the browser back to the origin Chord
+// admitted that link from, the page's own; the browser's return there finishes the form. The person's attempt by a
+// method the form doesn't offer is not handed on: the form's own start replaces it. Nothing starts before the press. A
+// choice with a default is answered with it, never shown; one without is asked. Skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -12,7 +13,7 @@ import type { Attempt, AttemptId } from "@earendil-works/p4/v1/auth";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { BROWSER_SKIP, DESKTOP, type PageWorld, PHONE, pageWorld, within } from "@earendil-works/p4/v1/testing";
 import { PROBE_FLOW } from "../../../test/plugins/redirect-probe/own.ts";
-import { CALLBACK_PATH } from "../own.ts";
+import { OAUTH_CALLBACK_PATH } from "../contract.server.ts";
 import { loginForm, PROBE, press } from "./form-page.ts";
 
 /** The page's person's finished sign-in of the probe's `method`, started as server code (as another tab would). */
@@ -36,7 +37,7 @@ function current(w: PageWorld): Promise<Attempt | null> {
 
 describe("the sign-in form", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [PHONE, DESKTOP]) {
-		it(`offers only the methods it is given, and starts over HTTP so the browser returns to the page's origin (${viewport.width}px)`, async () => {
+		it(`offers only the methods it is given, and starts over its link so the browser returns to the page's origin (${viewport.width}px)`, async () => {
 			const w = await pageWorld({ plugins: [PROBE], viewport });
 			const b = w.page.browser;
 			try {
@@ -48,7 +49,7 @@ describe("the sign-in form", { skip: BROWSER_SKIP }, () => {
 				const origin = await b.evaluate("location.origin");
 				const open = new URL(String(await b.evaluate(`document.querySelector("[data-providers-open]").href`)));
 				const redirect = new URL(open.searchParams.get("redirect_uri") ?? "");
-				assert.equal(redirect.href, `${origin}${CALLBACK_PATH}`);
+				assert.equal(redirect.href, `${origin}${OAUTH_CALLBACK_PATH}`);
 				const back = await fetch(`${redirect.href}?state=${open.searchParams.get("state")}&code=from-browser`);
 				assert.equal(back.status, 200);
 				await w.shows("[data-providers-done]");

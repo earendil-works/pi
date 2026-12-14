@@ -1,6 +1,7 @@
 // The providers plugin's contract for server code (`@earendil-works/p4/v1/server/providers`): pi-ai's providers
 // the built-in kinds sign in with (`ModelProviderTypes`), where a model provider kind defines its models
-// (`ModelDefinitions`) and whether a list offers a model (`listOffers`).
+// (`ModelDefinitions`), whether a list offers a model (`listOffers`), and the sign-in flow over a pi-ai provider's
+// login (`piAiFlow`).
 // The model providers' store, one provider's account models and the computation of which model providers reach some
 // agents are the plugin's own (`own.server.ts`).
 
@@ -24,6 +25,7 @@ import {
 import { type ModelId, type ProviderId, type ProviderTypeId, RequestAuth } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
 
+export { piAiFlow } from "./credential-flows.ts";
 export { listOffers } from "./list-offers.ts";
 
 /**

@@ -39,6 +39,7 @@ import {
 import type { ApplyResult, ServerRuntime, WorkerState } from "@earendil-works/p4/v1/server";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
+import { WebSocket } from "ws";
 import { callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../../app.ts";
 import { inOneDirectory, type PiDirs } from "../../../files.ts";
 import { idlePluginsView } from "../../../idle-plugins-view.ts";
@@ -332,8 +333,12 @@ export type TestServer = {
 	readonly waiting: readonly string[];
 	/** How long its workers idle before they stop themselves. */
 	readonly idleMs: number;
-	/** A new client over WebSocket, as a browser's page is (closed with the server), signed in as `principal`. */
-	client(principal: P4Principal, context: Context): Promise<Host<P4Principal>>;
+	/**
+	 * A new client over WebSocket, as a browser's page is (closed with the server), signed in as `principal`; at `host`
+	 * (the `Host` it sends; the listener's own address by default), so Chord admits its link from that origin
+	 * (`ctx.admittedOrigin`): a loopback name with the port, or a host a plugin allows (`https://<host>`).
+	 */
+	client(principal: P4Principal, context: Context, options?: { readonly host?: string }): Promise<Host<P4Principal>>;
 	/**
 	 * A new token signed in as `principal`, for a request's `Authorization: Bearer <token>` (an HTTP route's test); its
 	 * tokens and their principals go when the server stops.
@@ -496,8 +501,12 @@ async function startTestServer(
 			errors,
 			waiting,
 			idleMs,
-			client: async (principal, ctx) => {
-				const client = await clientWith({ authorization: `Bearer ${signIns.issue(principal)}` }, server.port, ctx);
+			client: async (principal, ctx, { host } = {}) => {
+				const headers = {
+					authorization: `Bearer ${signIns.issue(principal)}`,
+					...(host === undefined ? {} : { host }),
+				};
+				const client = await clientWith(headers, server.port, ctx);
 				clients.push(client);
 				return client;
 			},
@@ -585,9 +594,8 @@ async function clientWith(
 	port: number,
 	context: Context,
 ): Promise<Host<P4Principal>> {
-	// Node's WebSocket (undici) takes an init object with headers; the DOM type knows only protocols.
-	const init = { headers } as unknown as string[];
-	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, init);
+	// `ws`'s client: Node's own (undici) sends no `Host` but the address's.
+	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, { headers });
 	// A get waits as a page's does (the host's default deadline): a first hold may wait for the worker plugins' first
 	// build and a fork, and no deadline of a test's own races the machine (ERNDL-1412; 10 s, then 30 s, failed under load).
 	const client = createHost<P4Principal>({ onError: (error) => console.error("client:", error) });
