@@ -68,7 +68,7 @@ function lastSegments(folder: string, home: FolderPath | undefined): string {
 	const inHome = home === undefined ? undefined : pathBelow(home, folder);
 	const below = inHome !== undefined && inHome.length < parts.names.length ? inHome : undefined;
 	const names = below ?? parts.names;
-	if (names.length <= KEPT_SEGMENTS) return below === undefined ? folder : [HOME, ...below].join(separator);
+	if (names.length <= KEPT_SEGMENTS) return below === undefined ? folder : [HOME_WORDS, ...below].join(separator);
 	const kept = names.slice(-KEPT_SEGMENTS).join(separator);
 	return below === undefined ? `…${separator}${kept}` : `${HOME_WORDS}${separator}…${separator}${kept}`;
 }

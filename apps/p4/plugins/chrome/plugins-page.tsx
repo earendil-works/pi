@@ -18,7 +18,13 @@
 // failed says why. Pi's "This Pi → Plugins" row is a link to it.
 
 import { Button, Heading, InlineCode, Stack, Text } from "@earendil-works/elanor-react";
-import { type ApplyRecord, appendedPath, type PluginMarks, type PluginPath, type RunningHost } from "@earendil-works/p4/v1";
+import {
+	type ApplyRecord,
+	appendedPath,
+	type PluginMarks,
+	type PluginPath,
+	type RunningHost,
+} from "@earendil-works/p4/v1";
 import type { ControlPlugins, FailingPlugin, ListedPlugin, PluginState } from "@earendil-works/p4/v1/control";
 import {
 	ConfirmSheet,

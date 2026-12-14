@@ -1,13 +1,13 @@
 // Files (`Files`, `contract.ts`) on a page stand-in's server, for the files plugin's page tests on stand-ins: one
 // machine's files as an in-memory tree the test seeds and changes (`set`, `lock`), answering `home` (followed), `info`
-// (through links), `complete`, `search` and `read` as the real `Files` does, a folder's `FolderListing` (folders first,
-// then by name, `FILES_PAGE` at first, More widening it, `refresh` reading it again; through `test/folder-stand-in.ts`)
-// and a shown path's `FileShown`. It refuses as the machine does (`places.ts`): a path not there "This file or folder
-// is not here.", a folder it can't read in the machine's words; a listing's or a shown path's failure as its value
-// (`failureOf`), as the real ones answer it. Every call of `Files` is recorded in the page's `log.calls` as it is made,
-// each folder read in `asked`. The person is admitted unless `denied` (no Use on the machine there), as the machine
-// rule says. What it answers is seeded: the machine's real reading (links, permissions, encodings, a step's ranking and
-// bounds) is `Files`' own tests'.
+// (through links), `folder`, `complete`, `search` and `read` as the real `Files` does, a folder's `FolderListing`
+// (folders first, then by name, `FILES_PAGE` at first, More widening it, `refresh` reading it again; through
+// `test/folder-stand-in.ts`) and a shown path's `FileShown`. It refuses as the machine does (`places.ts`): a path not
+// there "This file or folder is not here.", a folder it can't read in the machine's words; a listing's or a shown
+// path's failure as its value (`failureOf`), as the real ones answer it. Every call of `Files` is recorded in the
+// page's `log.calls` as it is made, each folder read in `asked`. The person is admitted unless `denied` (no Use on the
+// machine there), as the machine rule says. What it answers is seeded: the machine's real reading (links, permissions,
+// encodings, a step's ranking and bounds) is `Files`' own tests'.
 
 import {
 	allow,
@@ -120,7 +120,10 @@ export class FakeFiles implements StandIn {
 					home: constant({ kind: "found" as const, home: this.home as FolderPath }),
 					refresh: async () => null,
 					info: async ({ path }) => this.#entry(this.#resolved(path)),
+					// A stand-in places a folder as its tree resolves it (links followed).
+					folder: async ({ path }) => this.#resolved(path) as FolderPath,
 					complete: async ({ folder, prefix }) => ({
+						folder: this.#resolved(folder) as FolderPath,
 						entries: this.#children(this.#resolved(folder))
 							.filter((entry) => entry.name.startsWith(prefix))
 							.map(({ name, kind }) => ({

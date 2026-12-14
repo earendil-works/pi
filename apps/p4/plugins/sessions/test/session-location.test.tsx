@@ -53,6 +53,7 @@ import { LocationChoices } from "../location-sheet.tsx";
 import { RecentFolders } from "../own.ts";
 import { useSessionAgent } from "../session-agent.ts";
 import { SessionLocationView } from "../session-location.tsx";
+
 const pi = ids.workspace("pi");
 const session = ids.workspace("session");
 const agent = ids.thing("agent", AgentKind);
