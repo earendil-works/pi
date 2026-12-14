@@ -3,14 +3,15 @@
 // The page loads through the Pi's command channel and replaces the cover once the page is ready (that the app waits for
 // `ready` is pinned by PiWindowModelTests, when the page says it by
 // `apps/p4/plugins/host-bridge/test/signed-in.test.ts`); clicks on the page's controls in the top row reach the page,
-// windowed and in full screen, in both full-screen bar modes (set at launch as a user default; in the transparent one in
-// the bar's row, also while the menu bar is shown; below the bar in the opaque one, also with the menu bar away); the
-// empty part of the top bar drags the window, a drag from the page's control there does not; the Edit menu is there;
-// File > New Window opens another window showing the Pi, a window of its own also with tabs preferred; with no Pi
-// the window shows the cover, says it waits for one and, a Debug build carrying no runtime, how to start one, and its
-// covered page is out of the accessibility tree; the Pi switcher switches the window to the home's other Pi, and with
-// ⌥ opens a new window on a Pi. Run with `xcodebuild test -testPlan UITests` or ⌘U (README "Test": it takes the
-// screen; the Mac must be unlocked and in automation mode).
+// windowed and in full screen, in both full-screen bar modes (set at launch as a user default; in the transparent one
+// in the bar's row, also while the menu bar is shown; below the bar in the opaque one, also with the menu bar away);
+// the empty part of the top bar drags the window, a drag from the page's control there does not; the Edit menu is
+// there; File > New Window opens another window showing the Pi, a window of its own also with tabs preferred; with no
+// Pi the window shows the cover, says it waits for one and, a Debug build carrying no runtime, how to start one, and
+// its covered page is out of the accessibility tree; the Pi switcher switches the window to the home's other Pi, and
+// with ⌥ opens a new window on a Pi; a stopped named Pi's cover says so, with the command that starts it and Copy. Run
+// with `xcodebuild test -testPlan UITests` or ⌘U (README "Test": it takes the screen; the Mac must be unlocked and in
+// automation mode).
 
 import XCTest
 
@@ -232,6 +233,36 @@ final class PiUITests: XCTestCase {
 		XCTAssertTrue(app.windows["dev"].exists, "the window on dev stays")
 		XCTAssertTrue(
 			app.windows["default"].groups["loading"].waitForNonExistence(timeout: 60), "the new window shows its page")
+	}
+
+	func testAStoppedNamedPisCoverSaysSoWithTheCommandThatStartsItAndCopy() throws {
+		// ERNDL-1693, decision A2: the app starts only the default Pi; a stopped named Pi's cover shows `p4 --pi`.
+		app.terminate()
+		// A Pi of the home that started once and is stopped: its data directory and its config, as p4 left them.
+		let files = FileManager.default
+		let data = root.appending(path: "Library/Application Support/Pi/Pis/idle", directoryHint: .isDirectory)
+		let config = root.appending(path: ".config/pi/pis/idle", directoryHint: .isDirectory)
+		for folder in [data, config] {
+			try files.createDirectory(
+				at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+		}
+		XCTAssertTrue(
+			files.createFile(
+				atPath: config.appending(path: "pi.json").path, contents: Data(#"{"port":1}"#.utf8),
+				attributes: [.posixPermissions: 0o600]))
+		launch()
+		pageShown()
+		let switcher = window.descendants(matching: .any)["Switch Pi"].firstMatch
+		XCTAssertTrue(switcher.waitForExistence(timeout: 10), "no switcher")
+		switcher.click()
+		let idle = app.menuItems["idle"].firstMatch
+		XCTAssertTrue(idle.waitForExistence(timeout: 30), "idle not listed")
+		idle.click()
+		let cover = app.windows["idle"].groups["loading"]
+		XCTAssertTrue(cover.staticTexts["idle isn't running."].waitForExistence(timeout: 30), "the cover says so")
+		XCTAssertTrue(cover.staticTexts["p4 --pi idle"].exists, "the command that starts it")
+		// Not pressed: it would write the person's clipboard.
+		XCTAssertTrue(cover.buttons["Copy"].exists, "Copy")
 	}
 
 	func testWithTabsPreferredANewWindowIsAWindowOfItsOwn() throws {
