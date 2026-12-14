@@ -7,7 +7,7 @@ import { harnessPlugin } from "./plugin.ts";
 
 /** What the model is told about the sender blocks (English: prompts are never translated). */
 export const SENDERS_TEXT =
-	"p4 starts each input from a person or an agent with a <sender> block: kind (person; agent, another session's " +
+	"Pi starts each input from a person or an agent with a <sender> block: kind (person; agent, another session's " +
 	"agent; subagent, a subagent's report with its outcome; conversation, a message from another agent of this " +
 	"session: the main agent's to a subagent, a subagent's to the main agent or a sibling), a stable id (person: the " +
 	"person's id; session: the session's id; conversation: the agent's conversation) and the name it had when it was " +

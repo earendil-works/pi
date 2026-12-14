@@ -402,7 +402,7 @@ Under `apps/p4/`:
 
 - `reportError` records on telemetry with [ERNDL-715 Telemetry](https://linear.app/earendil/issue/ERNDL-715).
 - Windows, in progress: every command says so first (`WINDOWS_IN_PROGRESS` in `src/bin.ts`), and each refusal of what
-  Windows does not have yet carries the same words, "p4 on Windows is in progress (ERNDL-1059)", so a search finds
+  Windows does not have yet carries the same words, "Pi Roam on Windows is in progress (ERNDL-1059)", so a search finds
   them all: the ssh plugin's SSH hosts (`runtime.ts`: a Unix socket broker, master connections). The secrets plugin's
   built-in key vault works there, its key unencrypted and protected only by the profile's access list
   (`file-vault.ts`, `WINDOWS_KEY_FILES`), which the same first words say; a key wrapped by the system (DPAPI) or an

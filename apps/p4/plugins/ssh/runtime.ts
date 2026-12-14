@@ -44,7 +44,7 @@ export class HostRuntime {
 			throw broken(
 				invalid(
 					"args",
-					"ssh: SSH hosts aren't available on Windows yet: p4 on Windows is in progress (ERNDL-1059)",
+					"ssh: SSH hosts aren't available on Windows yet: Pi Roam on Windows is in progress (ERNDL-1059)",
 					{
 						message: messages.message("notOnWindows"),
 					},

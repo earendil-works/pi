@@ -1,6 +1,7 @@
 // The owner's Plugins page on page stand-ins (`plugins-page.tsx`), the owner's `pi.control.plugins` served by the test:
 // a plugin's sheet is its row's own, so a discovery without that plugin closes the sheet and leaves its history entry
-// (Back then goes where it should, and the plugin found again opens nothing by itself).
+// (Back then goes where it should, and the plugin found again opens nothing by itself); a built-in plugin's row shows
+// the title its page facet gives under its declared name (`pi.<folder>`).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -34,7 +35,7 @@ describe("the owner's Plugins page", () => {
 	const failing = standInRows("failing", FailingOrder, []);
 
 	beforeEach(async () => {
-		plugins.set([row("notes"), row("polls")]);
+		plugins.set([row("notes"), row("polls"), row("identity")]);
 		const served: StandIn = {
 			serve: (host) =>
 				host.serve(
@@ -57,7 +58,7 @@ describe("the owner's Plugins page", () => {
 			{
 				as: { person: ids.person("anna"), name: "Anna", owner: true },
 				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
-				builtIns: ["things"],
+				builtIns: ["things", "identity"],
 				serve: [plugins, problems, failing, served],
 			},
 			context,
@@ -92,6 +93,17 @@ describe("the owner's Plugins page", () => {
 		await new Promise((turn) => setTimeout(turn, 50));
 		assert.ok(sheetOf("polls") === null);
 		assert.equal(page.history.index, at);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("titles a built-in plugin by its declared name's title", async () => {
+		page.render(<PluginsPage />);
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector('[data-chrome-plugin="identity"]')?.textContent?.includes("Pi Identity"),
+				true,
+			),
+		);
 		assert.deepEqual(page.errors, []);
 	});
 });

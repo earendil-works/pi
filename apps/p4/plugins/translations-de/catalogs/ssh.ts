@@ -118,6 +118,7 @@ export const catalog = {
 		duplicateKeyType:
 			"Zwei vertrauenswürdige Schlüssel desselben Typs: Bestätige die Schlüssel, die der Host jetzt präsentiert.",
 		testTimedOut: "Der Test hat zu lange gedauert und wurde angehalten: Teste erneut.",
-		notOnWindows: "SSH-Hosts sind unter Windows noch nicht verfügbar: p4 on Windows is in progress (ERNDL-1059).",
+		notOnWindows:
+			"SSH-Hosts sind unter Windows noch nicht verfügbar: Pi Roam on Windows is in progress (ERNDL-1059).",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;
