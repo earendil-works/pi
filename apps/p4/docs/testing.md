@@ -324,19 +324,19 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   timer), closes both hosts and the window, and lets go of every media query listener; each step runs also when one
   before it threw, what failed thrown together. A start that fails closes what it opened and throws its own error. A
   case closes its page in `afterEach`.
-- **Waits:** Testing Library's `findBy…` and `waitFor`, with no deadline of their own (the register sets it): the
-  case timeout is the guard, and a case that times out prints the waits it still waits for (one that answered or
-  failed is forgotten), as `within` does: each by its line in the test file and that line's source (a wrapped call's
-  next lines too; a helper's wait with its callers' lines: `at x.test.tsx:14: const shows = … \n from
-  x.test.tsx:231: await shows('[data-suggestion="X now"]');`), user-event's calls among them (they run through the same
-  wrapper), so a mutation's `fails` names the wait's expression (`test/timed-out.test.ts`; such a wait runs on until
-  the file ends, as `--test-force-exit` ends it). First among them what the case's page reported so far (`errors`,
-  each in one line: once the case failed, its teardown's check of them is not reported), for the page the case started
-  or rendered on (one opened in a `beforeEach` too). A case gives its page to its teardown as soon as it has it, before
-  rendering or waiting, so a first render that throws still closes the page and its error shows in `errors`. Inside
-  `waitFor` as everywhere, assert on text, counts and `=== null`, never with an element as an operand ("Footguns", "An
-  element in a comparing assertion"): `waitFor` polls, so a check that fails once before it passes runs that failure
-  too.
+- **Waits:** Testing Library's `findBy…` and `waitFor`, with no deadline of their own (the register sets it): the case
+  timeout is the guard, and a case that times out prints the waits it still waits for (one that answered or failed is
+  forgotten, unlike `within`'s, which stay), named as `within` names its waits: each by its line in the test file and
+  that line's source (a wrapped call's next lines too; a helper's wait with its callers' lines: `at x.test.tsx:14: const
+  shows = … \n from x.test.tsx:231: await shows('[data-suggestion="X now"]');`), user-event's calls among them (they run
+  through the same wrapper), so a mutation's `fails` names the wait's expression (`test/timed-out.test.ts`; such a wait
+  runs on until the file ends, as `--test-force-exit` ends it). First among them what the case's page reported so far
+  (`errors`, each in one line: once the case failed, its teardown's check of them is not reported), for the page the
+  case started or rendered on (one opened in a `beforeEach` too). A case gives its page to its teardown as soon as it
+  has it, before rendering or waiting, so a first render that throws still closes the page and its error shows in
+  `errors`. Inside `waitFor` as everywhere, assert on text, counts and `=== null`, never with an element as an operand
+  ("Footguns", "An element in a comparing assertion"): `waitFor` polls, so a check that fails once before it passes runs
+  that failure too.
 - **The identity rule's shape** (page.md, "Identity"): render the component, bump it with nothing changed, the
   hook's answer is the same object (`Object.is`); change the source (`behavior.setFacts`, `setTicks`), the answer is a
   new one. The base runs every exported hook's fixture this way on stand-ins: `test/hook-identity-stand-ins.test.tsx`.
