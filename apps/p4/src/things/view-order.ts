@@ -18,7 +18,7 @@ export type WorkspaceFacts = {
 	readonly kind: KindName;
 	/** The all-workspace views, by kind and for every kind. */
 	readonly wide: RegisteredWorkspaceViews;
-	/** Its workspace kind's own views, in order (names of all-workspace views resolved; none while it registers none). */
+	/** Its workspace kind's own views in order (names of all-workspace views resolved; none while it registers none). */
 	readonly own: readonly WorkspaceEntry[];
 };
 
@@ -55,8 +55,8 @@ export function orderWorkspace(facts: WorkspaceFacts, where: Where): Ordered<Wor
 }
 
 /**
- * The views a workspace offers `where`, each id once, in the order's own order (Opens with's list): its workspace kind's
- * own, the all-workspace views offered on its kind, those offered on every kind.
+ * The views a workspace offers `where`, each id once, in the order's own order (Opens with's list): its workspace
+ * kind's own, the all-workspace views offered on its kind, those offered on every kind.
  */
 export function workspaceChoices(facts: WorkspaceFacts, where: Where): readonly WorkspaceEntry[] {
 	const forKind = facts.wide.byKind.get(facts.kind) ?? NO_ENTRIES;

@@ -295,9 +295,9 @@ class Chain {
 
 	/**
 	 * Method `member`'s mapping for a caller of `from`: its arguments mapped up (in the steps' order) and its result
-	 * down (in the reverse order) step by step,
-	 * until a step that serves the older version by its own replacement (`call`, then wrapped in the mappings below
-	 * it) or refuses it; `undefined` where a step leaves it to each kind (a removed method without a mapping).
+	 * down (in the reverse order) step by step, until a step that serves the older version by its own replacement
+	 * (`call`, then wrapped in the mappings below it) or refuses it; `undefined` where a step leaves it to each kind (a
+	 * removed method without a mapping).
 	 */
 	method(member: string): MethodMapping | undefined {
 		const args: Map1[] = [];

@@ -39,7 +39,7 @@ export type ThingImplementArgs<C extends Contract, T extends ThingId = ThingId> 
 	readonly thing: T;
 	readonly workspace: WorkspaceId;
 	readonly caller: Caller;
-	/** The ticks granted, the ticks those give, and the members they give (Chord's one set, decision 172). */
+	/** The ticks granted, the ticks those give, and the members they give (Chord's one set). */
 	readonly granted: ReadonlySet<GrantedName<C>>;
 	readonly self: Self<P4Principal>;
 };
@@ -52,8 +52,8 @@ export type ThingImplementation<C extends Contract, I, F = undefined> = ServerHo
 	/** The members of one thing for one caller; members a tick gives as builders, run only for a granted caller. */
 	readonly implement: (args: ThingImplementArgs<C, KindId<C, F>>) => Omit<Implementation<C, Ctx<P4Principal>>, "name">;
 	/**
-	 * Its values (`<plugin>Plugin.thingValue` of this kind, target §4 "A value per thing"): each owner served here, and a
-	 * thing's value retired with it, after the kind's own `deleted`.
+	 * Its values (`<plugin>Plugin.thingValue` of this kind, target §4 "A value per thing"): each owner served here, and
+	 * a thing's value retired with it, after the kind's own `deleted`.
 	 */
 	// `NoInfer`: the kind is inferred from `Kind`, so a value of another kind is the error, not the kind.
 	readonly values?: readonly ValueOf<{ readonly contract: NoInfer<C>; readonly "~interface"?: NoInfer<F> }>[];
@@ -116,8 +116,8 @@ export function thingServer<C extends Contract, I, F = undefined>(
 	// The process's restore gate, read the same way: a method of another kind is refused while a restore runs.
 	let restores: NativeWatchable<RestoreGate> | undefined;
 	/**
-	 * The running calls a method of the kind runs counted in, once the restore gate let it: the one entry of every method
-	 * of the object, a current one and an older holder's replacement of a removed one alike.
+	 * The running calls a method of the kind runs counted in, once the restore gate let it: the one entry of every
+	 * method of the object, a current one and an older holder's replacement of a removed one alike.
 	 */
 	const admittedCalls = () => {
 		restores!.value.refuseCall(Kind.name);

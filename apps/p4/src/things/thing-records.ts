@@ -161,9 +161,9 @@ export function refusedRecordWrite(error: unknown): typeof CHANGED {
 }
 
 /**
- * Moves version 1's uncommitted secret writes (`PendingSecretsV1`) into the records as uncommitted (`committed: false`)
- * secrets plugin's records, where later versions keep them, in `tx`; none after the first run (nothing writes the old
- * table).
+ * Moves version 1's uncommitted secret writes (`PendingSecretsV1`) into the records, in `tx`, as the secrets plugin's
+ * uncommitted records (`committed: false`), where later versions keep them; moves none after the first run (nothing
+ * writes the old table).
  */
 export async function movePendingSecrets(
 	records: Tables["records"],

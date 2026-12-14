@@ -242,13 +242,14 @@ export type SettingsPartTarget = ThingTarget & { readonly readOnly: boolean };
 export type HostedThingProps = ThingTarget & { readonly route: ErasedRoute };
 
 /**
- * A kind's page entry as `pi.things.pages` holds it: the kind's data with its version chain (what a
- * holder through an interface selects a binding from), its contract and, where it gives a look, its title, icon, views
- * and Settings parts (holding the thing themselves) with what each view reads (`reads`, by view id), and its make step.
+ * A kind's page entry as `pi.things.pages` holds it. `info` carries the kind's version chain (what a holder through an
+ * interface selects a binding from); title, icon, views and Settings parts only where the kind gives a look, its views
+ * and Settings parts holding the thing themselves.
  */
 export type ThingPage = {
 	readonly kind: KindName;
 	readonly info: KindInfo;
+	/** The kind's contract. */
 	readonly contract: Contract;
 	/** Each view's read set, by view id (a view reading nothing has no entry). */
 	readonly reads: ReadonlyMap<string, readonly string[]>;
@@ -257,6 +258,7 @@ export type ThingPage = {
 	readonly views: readonly HostedEntry<HostedThingProps>[];
 	readonly settings?: ComponentType<SettingsPartTarget>;
 	readonly status?: ComponentType<SettingsPartTarget>;
+	/** The kind's make step, where it gives a look. */
 	readonly make?: ComponentType<MakeProps<unknown>>;
 	readonly hiddenLine?: MessageData;
 	readonly face?: ThingFace;
@@ -381,8 +383,8 @@ function holding<K extends AnyKind, P>(
 	name: string,
 ): ComponentType<HostedThingProps> {
 	return function HeldThingView({ workspace, thing, route }: HostedThingProps) {
-		// The view host draws a kind's view only for a thing of that kind, and parses the piece with the view's own shape,
-		// so its route only ever holds values of `P`.
+		// The view host draws a kind's view only for a thing of that kind, and parses the piece with the view's own
+		// shape, so its route only ever holds values of `P`.
 		const own = thing as IdOf<K>;
 		return drawn(
 			useNamedHeld<K["contract"], Read<K["contract"]>>(name, Kind.contract, paramsOf<K>(workspace, own), read),

@@ -41,7 +41,7 @@ import { higherRole, type Rung } from "./rungs.ts";
 import { type Changes, pathOf, Roles, type Tables } from "./tables.ts";
 import { mustBeLive, type TreeWrites } from "./tree.ts";
 
-/** How long a link is valid unless it says: 7 days (R39). */
+/** How long a link is valid unless it says: 7 days. */
 const DEFAULT_EXPIRES = 7 * 24 * 60 * 60_000;
 
 /** How many expired links one sweep takes, at each new link: bounded, so making a link never runs long. */
@@ -170,17 +170,18 @@ export class InviteWrites {
 
 	/**
 	 * Redeems `link` for `who`: a person signed in, or a new person made with the name they gave. Gives them the link's
-	 * role at its target (a higher row of theirs there kept), and joins them to the link's group. A newcomer who gave no name is asked for one (`asks`, with the
-	 * inviter's note): the link checked as for a redemption, nothing written. A one-use link goes when a signed-in
-	 * person redeems it; redeemed by a new person it is marked with them (`spend` removes it once their sign-in is
-	 * issued), and a link so marked answers that person again to a newcomer without redeeming, whatever name comes.
-	 * Refused, writing nothing, for a link unknown or with a wrong secret (`invalid`: no row to redeem, as a spent link
-	 * leaves none), an expired one (`expired`: it stays until the sweep, so it keeps saying so). One into a workspace
-	 * gone is only cleared (`gone`: it goes; a cleanup no check holds back). Every other refusal is its check's, at the
-	 * write's turn (`redeemable`): the link's maker no longer holding Share there or its group's manager check
-	 * (`inviter`), a signed-in person who doesn't exist (`invalid`), a link expired by then, a link whose group is gone
-	 * (`groupGone`). The body stages the redemption; a refused check takes all of it back (`refusedRedemption` answers
-	 * its reason). A link used up goes (a one-use link redeemed by a new person once spent).
+	 * role at its target (a higher row of theirs there kept), and joins them to the link's group. A newcomer who gave no
+	 * name is asked for one (`asks`, with the inviter's note): the link checked as for a redemption, nothing written.
+	 * A one-use link goes when a signed-in person redeems it; redeemed by a new person it is marked with them (`spend`
+	 * removes it once their sign-in is issued), and a link so marked answers that person again to a newcomer without
+	 * redeeming, whatever name comes. A link used up goes (a one-use link redeemed by a new person once spent).
+	 *
+	 * Refused, writing nothing: `invalid` for a link unknown or with a wrong secret (a spent link leaves no row);
+	 * `expired` (it stays until the sweep, so it keeps saying so); `gone` into a workspace gone (the link is only
+	 * cleared: a cleanup no check holds back). Every other refusal is its check's, at the write's turn (`redeemable`):
+	 * `inviter` for a maker no longer holding Share there or failing its group's manager check, `invalid` for a
+	 * signed-in person who doesn't exist, a link expired by then, `groupGone` for a link whose group is gone. A refused
+	 * check takes back all the body staged (`refusedRedemption` answers its reason).
 	 */
 	async redeem(tx: Tx, link: string, who: Redeemer, check: CheckIn): Promise<Redeemed> {
 		// The row read at the write's turn (the body holds the store's line).

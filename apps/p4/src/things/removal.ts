@@ -79,8 +79,8 @@ export type RemovalStore = {
 	 */
 	clear(workspace: WorkspaceId, kind: KindName | undefined, ctx: Ctx<P4Principal>): Promise<boolean>;
 	/**
-	 * A removal's sweep cleared archived workspaces below the removed one (the caches told nothing of them): told once, at
-	 * its end, to what reads them (a move's report, `pulses.ts`).
+	 * A removal's sweep cleared archived workspaces below the removed one (the caches told nothing of them): told once,
+	 * at its end, to what reads them (a move's report, `pulses.ts`).
 	 */
 	sweptArchived(): void;
 	readonly hooks: HooksRegistry;
@@ -105,10 +105,7 @@ export type Removal = {
 	goneIn(tx: Tx, workspace: WorkspaceId): void;
 };
 
-/**
- * Declares the things store's `pi.things.remove` and `pi.things.gone` jobs on `self`
- * (see the file's head).
- */
+/** Declares the things store's `pi.things.remove` and `pi.things.gone` jobs on `self` (see the file's head). */
 export function serveRemoval(self: StoreSelf<P4Principal>, store: RemovalStore): Removal {
 	const remove: JobHandle<RemoveArgs, unknown, unknown> = self.job(Remove, {
 		run: async ({ workspace, kind, crashedIn }, ctx) => {

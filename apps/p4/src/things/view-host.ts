@@ -84,13 +84,13 @@ export function useDrawingApp(): ViewId | undefined {
 	return drawn ?? bound;
 }
 
-/**
- * What the page's host moves from: the path rows the page still draws, the app drawing it (none: no app), and the
- * registered apps (`undefined` while they load: every move goes by the arrival address then).
- */
+/** What the page's host moves from. */
 type ShownPage = {
+	/** The path rows the page still draws. */
 	readonly path: readonly PathRow[];
+	/** The app drawing it (none: no app). */
 	readonly app: ViewId | undefined;
+	/** The registered apps (`undefined` while they load: every move goes by the arrival address then). */
 	readonly apps: RegisteredApps | undefined;
 };
 

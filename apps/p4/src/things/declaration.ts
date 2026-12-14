@@ -64,7 +64,7 @@ export function chordTicks(
 	);
 }
 
-/** State members: schemas, `listOf`/`whileFollowed` ones followed only while watched (ERNDL-1242). */
+/** State members: schemas, `listOf`/`whileFollowed` ones followed only while watched. */
 export type States = { readonly [member: string]: Schema | Followed };
 /** Event members: the schemas of their values. */
 export type Events = { readonly [member: string]: Schema };

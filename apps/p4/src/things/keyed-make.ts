@@ -41,8 +41,9 @@ export type KeyedRun =
 /** Where a keyed make finds its id's thing on disk: none, a live one, or one an archive took. */
 export type Standing = "none" | "live" | "archived";
 
-/** What keyed makes read of the store: Pi's id, the jobs keyed by a thing's id, and a thing's row on disk. */
+/** What keyed makes read of the store. */
 export type KeyedStore = {
+	/** Pi's id. */
 	pi(): WorkspaceId;
 	/** The unsettled runs of each of the store's jobs keyed by a thing's id (`making`, `made`, `retire`). */
 	readonly runs: readonly Watchable<readonly KeyedRun[]>[];

@@ -5148,8 +5148,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a restore asks the archive lists at and above its parent after its commit",
 		file: "src/things/archive.ts",
-		find: "\t\t// no list at them is open.\n\t\tchanges.archivedUnder.add(args.parent);\n",
-		replace: "\t\t// no list at them is open.\n",
+		find: "\t\t// so no list at them is open.\n\t\tchanges.archivedUnder.add(args.parent);\n",
+		replace: "\t\t// so no list at them is open.\n",
 		tests: ["test/things/archived-lists.test.ts"],
 	},
 	{

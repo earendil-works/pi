@@ -28,7 +28,7 @@ import type { IdOf, ThingKind } from "./kind.ts";
 import type { Deleted } from "./lifecycle.ts";
 import { thingsPlugin } from "./plugin.ts";
 
-/** What `<plugin>Plugin.thingValue` takes: the value's version, schema, its value before the first write, `migrate`. */
+/** What `<plugin>Plugin.thingValue` takes. */
 export type ThingValueOptions<T extends JsonValue> = {
 	/** The stored value's version: a schema change is a higher one with `migrate` (data.md). */
 	readonly version: number;

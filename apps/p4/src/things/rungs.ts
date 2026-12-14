@@ -27,7 +27,9 @@ export const editor = "editor" satisfies Rung;
 /** Admin: shares; has every tick. */
 export const admin = "admin" satisfies Rung;
 
-/** A plugin role (`plugin(...).role(name, { label })`): an extra on a role row, named in its kinds' ticks' `atLeast`. */
+/**
+ * A plugin role (`plugin(...).role(name, { label })`): an extra on a role row, named in its kinds' ticks' `atLeast`.
+ */
 export type PluginRole<N extends string = string> = {
 	readonly kind: "plugin-role";
 	/** `<plugin>.<name>`. */

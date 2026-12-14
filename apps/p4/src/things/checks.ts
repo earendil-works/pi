@@ -217,8 +217,8 @@ export function letInCheck(workspace: WorkspaceId, thing: ThingOrWorkspaceId, ca
 }
 
 /**
- * `caller` holds `Workspace` tick `tick` in `workspace` (Move, Rename, Hide, Share: their rung there reaches it), at the
- * write's turn; refused with `notGiven`.
+ * `caller` holds `Workspace` tick `tick` in `workspace` (Move, Rename, Hide, Share: their rung there reaches it), at
+ * the write's turn; refused with `notGiven`.
  */
 export function tickCheck(workspace: WorkspaceId, tick: string, caller: Caller): Permission {
 	return {
@@ -228,9 +228,9 @@ export function tickCheck(workspace: WorkspaceId, tick: string, caller: Caller):
 }
 
 /**
- * Share's check for a row or an invite (target §10, §11), at the write's turn: Share (Admin) in `workspace`, and for one
- * on `thing` the thing available there and the caller Admin on it as seen from there (rule (c): Admin where it lives,
- * or by a row on it), so nobody hands out more on a thing than they hold. Refused with `notGiven`.
+ * Share's check for a row or an invite (target §10, §11), at the write's turn: Share (Admin) in `workspace`, and for
+ * one on `thing` the thing available there and the caller Admin on it as seen from there (rule (c): Admin where it
+ * lives, or by a row on it), so nobody hands out more on a thing than they hold. Refused with `notGiven`.
  */
 export function shareCheck(
 	{ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing?: ThingId },
@@ -250,7 +250,9 @@ export function shareCheck(
 	};
 }
 
-/** Move in `parent` and in `to` for `caller`, at the write's turn (moving a workspace right below `parent`, target §8). */
+/**
+ * Move in `parent` and in `to` for `caller`, at the write's turn (moving a workspace right below `parent`, target §8).
+ */
 export function moveWorkspaceCheck(
 	{ parent, to }: { readonly parent: WorkspaceId; readonly to: WorkspaceId },
 	caller: Caller,

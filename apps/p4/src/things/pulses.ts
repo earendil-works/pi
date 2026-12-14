@@ -90,8 +90,8 @@ export class Pulses {
 	}
 
 	/**
-	 * Archived lines right below `under` were removed (the store's write, after its commit): no cache tells it. Tells the
-	 * moves' pulses at or above them and every kind's (the kind of a line removed is not known here).
+	 * Archived lines right below `under` were removed (the store's write, after its commit): no cache tells it. Tells
+	 * the moves' pulses at or above them and every kind's (the kind of a line removed is not known here).
 	 */
 	archivedRemoved(under: ReadonlySet<WorkspaceId>): void {
 		for (const [pulse, { workspace }] of this.#moves) if (this.#anyUnder(under, workspace)) this.#tell(pulse);

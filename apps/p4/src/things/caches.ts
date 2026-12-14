@@ -80,7 +80,8 @@ const ROLES = {
 	indexes: { here: byEq("at"), byParty: byEq("partyKey"), bySource: byEq("sourceKey") },
 } as const;
 
-// A workspace's invite links (Share's links list; a place's links are few), every column a row shows (no secret's hash).
+// A workspace's invite links (Share's links list; a place's links are few), every column a row shows (no secret's
+// hash).
 const INVITES = {
 	columns: ["invite", "workspace", "target", "role", "note", "expiresAt", "uses", "used", "group", "by", "redeemedBy"],
 	indexes: { here: byEq("workspace") },

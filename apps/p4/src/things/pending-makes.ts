@@ -190,7 +190,7 @@ export class PendingMakesRun {
 		});
 		this.#made = self.job(MadeJob, {
 			run: async (args, ctx) => {
-				// Started again after a crash loop in this incarnation: only new code may try again (decision 181).
+				// Started again after a crash loop in this incarnation: only new code may try again.
 				await passCrashGate(
 					args.crashedIn,
 					(gate) => this.#waiting(() => this.#store.changed(args, gate), gate),
@@ -383,10 +383,10 @@ export class PendingMakesRun {
 	}
 
 	/**
-	 * One try: the kind's `made`. Before it, what it made is read (gone, or a workspace no longer on a live path: over),
-	 * then the hook is looked up with no wait before the call; while it can't run (absent, or unfit for the stored
-	 * input: reported), it waits for a registration change and reads again. A hook's throw ends the try (`retrying`
-	 * tries again).
+	 * One try of the kind's `made`: over without a call once what it made is gone (or a workspace is off a live path),
+	 * the hook looked up with no wait before the call; while it can't run (absent, or unfit for the stored input:
+	 * reported), it waits for a registration change and checks again. A hook's throw ends the try (`retrying` tries
+	 * again).
 	 */
 	async #madeOnce(make: Committed, ctx: Ctx<P4Principal>): Promise<void> {
 		for (;;) {

@@ -18,9 +18,8 @@ import { messages } from "./messages.ts";
 
 /**
  * What must still hold at a workspace make's commit (target §8): `caller` (or `agents`: the new session's own agents)
- * gets an answer for
- * `thing` in `workspace`, with `tick` in it when named (`answer`); `check` holds: it resolves, as the server, just
- * before the commit (`check`; a throw refuses the make with its error).
+ * gets an answer for `thing` in `workspace`, with `tick` in it when named (`answer`); `check` holds: it resolves, as
+ * the server, just before the commit (`check`; a throw refuses the make with its error).
  */
 export type Requirement =
 	| {
@@ -38,10 +37,7 @@ type AnswerRequirement = Extract<Requirement, { readonly kind: "answer" }>;
 /** Runs `fn` on the server's host as the server, bounded by `context`. */
 export type AsServer = (fn: (ctx: Ctx<P4Principal>) => Promise<void>, context: Context) => Promise<void>;
 
-/**
- * Throws (`forbidden`, `requirementLost`) at the first of `requires` that doesn't hold in `asks` (the commit's
- * step).
- */
+/** Throws (`forbidden`, `requirementLost`) at the first of `requires` not holding in `asks` (the commit's step). */
 export function checkRequirements(asks: Asks, requires: readonly Requirement[]): void {
 	for (const requirement of requires) {
 		switch (requirement.kind) {

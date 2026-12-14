@@ -35,13 +35,11 @@ export type Shows = "things" | "parties" | "workspaces";
  */
 export type RowKey = ThingId | PartyKey | WorkspaceId;
 
-/**
- * A computed list's source: what it is about, its order, how its rows are computed now, and, for one patched by key,
- * what its rows are keyed by and each row's key.
- */
+/** A computed list's source: what it is about (`SourceSpec`), its order and how its rows are computed now. */
 export type RowsSpec<S extends Schema> = SourceSpec & {
 	readonly order: OrderedMember<S>;
 	readonly compute: () => Computed<Static<S>>;
+	/** For a list patched by key: what its rows are keyed by and each row's key. */
 	readonly keyed: Keyed<Static<S>> | undefined;
 };
 

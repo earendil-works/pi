@@ -538,7 +538,6 @@ export class TreeWrites {
 		parent: WorkspaceLine | undefined,
 		shows: { readonly showsThings: boolean; readonly private: boolean },
 	): void {
-		// The path text is made here: the parent's, then this workspace's id and a `/`.
 		const pathText = `${parent?.pathText ?? ""}${made.workspace}/` as WorkspacePath;
 		const now = epochNow();
 		tx.put(this.#t.workspaces, {

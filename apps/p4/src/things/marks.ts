@@ -49,9 +49,9 @@ export type MarkOptions = { readonly rises?: true };
 /**
  * Declares mark `name` (`<plugin>.<mark>`, made by `plugin(...).mark`) of `schema` (a flag, a number or a text:
  * marks are what a person notes about a row, never content), `fallback` when nothing is stored; `options.rises` for a
- * number mark that only rises. Checked here what types can't state: that a rising mark's schema is a number's (`int()`
- * or `num()`: the declaration's policy; that the fallback is a value of the schema is checked where the mark is
- * registered, `serveMarks`: shared code has no validator).
+ * number mark that only rises. Throws for a rising mark whose schema is no number's (`int()` or `num()`: the
+ * declaration's policy). That the fallback is a value of the schema is checked where the mark is registered
+ * (`serveMarks`): shared code has no validator.
  */
 export function defineMark<S extends Schema<MarkValue>>(
 	name: string,

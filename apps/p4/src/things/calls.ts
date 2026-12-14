@@ -6,7 +6,9 @@
 import { awaitWithContext, type Ctx, type P4Principal } from "@earendil-works/p4/v1";
 import { thingsPlugin } from "./plugin.ts";
 
-/** What a cleanup watching an id keeps of it: how many calls started since it watched, its watchers and idle waiters. */
+/**
+ * What a cleanup watching an id keeps of it: how many calls started since it watched, its watchers and idle waiters.
+ */
 type Watched = { starts: number; watchers: number; idle: PromiseWithResolvers<void> | undefined };
 
 /** What a watch reads of its id's calls when a cleanup run starts (`CallWatch.mark`). */

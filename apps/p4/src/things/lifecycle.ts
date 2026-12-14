@@ -73,6 +73,7 @@ export type DeleteOf =
  * calls.
  */
 export type LifecycleStore = {
+	/** The registered hooks. */
 	readonly hooks: HooksRegistry;
 	/** What clears `row` as registered now (see `DeleteOf`). */
 	deleteOf(row: RetireArgs): DeleteOf;

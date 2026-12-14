@@ -135,7 +135,7 @@ export function thingAnswerOf(
 	return { kind, version: kinds.versionOf(kind), ticks, depth, name, implements: kinds.interfaceOf(kind) };
 }
 
-/** Whether two answers say the same: field by field. */
+/** Whether two answers say the same, field by field. */
 export function sameAnswer(a: Answer | undefined, b: Answer | undefined): boolean {
 	if (a === b) return true;
 	if (a === undefined || b === undefined) return false;

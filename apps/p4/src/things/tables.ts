@@ -115,7 +115,7 @@ export const Things = thingsPlugin.table("things", {
  * (`view`: a view, or an app when `opensApp`; `""`: none), who made it and when; its parent (`""`: Pi, the root),
  * whether it is Private (rows from above stop here but Admin's) and whether things from above show here by default, its
  * path from the root as text (each id and a `/`, itself last; `pathOf` reads it as ids): children by parent, a subtree
- * by the text's prefix (decision 107), one statement rewriting a moved subtree's (`replacePrefix`); its row facts (a
+ * by the text's prefix, one statement rewriting a moved subtree's (`replacePrefix`); its row facts (a
  * session's activity and summary); and its archive (see the file's head).
  */
 export const Workspaces = thingsPlugin.table("workspaces", {
@@ -150,7 +150,7 @@ export const Workspaces = thingsPlugin.table("workspaces", {
 	// lines (the cache's load); the lines one archive took under a path (a restore's); whether any archived line lies
 	// under a path (a move's report, and the archive list's seeks past each archived subtree: `archived` an equality, so
 	// the subtree's range seeks); a parent's archived children (read by nothing since the archive list seeks by path;
-	// dropped with the tables' version reset before the release, ERNDL-1192, not by a version of its own).
+	// dropped with the tables' version reset before the release, not by a version of its own).
 	indexes: {
 		live: ["archivedAt", "workspace"],
 		archived_under: ["archivedAt", "pathText"],

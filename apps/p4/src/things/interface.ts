@@ -153,8 +153,8 @@ export type ThingInterface<C extends Contract = Contract> = {
 };
 
 /**
- * An interface's tick as declared: its label, whom it is for (`all` when left out), the lowest rung that has it (Admin's
- * when left out) and what it gives.
+ * An interface's tick as declared: its label, whom it is for (`all` when left out), the lowest rung that has it
+ * (Admin's when left out) and what it gives.
  */
 export type InterfaceTickDeclaration = {
 	readonly label: MessageData;
@@ -204,8 +204,8 @@ export type InterfaceDeclaration<
 /**
  * Declares interface `name` (`<plugin>.<name>`, made by `plugin(...).interface` with Chord's `remote`, which `/v1`
  * doesn't export): its members (`state`, `methods`, `events`; `name` is on every reference and may not be declared),
- * and its `ticks` (each a label, whom it is for, the lowest rung that has it, what it gives). Keyed, `queries` and ordered members are refused: they exist only in local contracts,
- * and a kind's contract is remote.
+ * and its `ticks` (each a label, whom it is for, the lowest rung that has it, what it gives). Keyed, `queries` and
+ * ordered members are refused: they exist only in local contracts, and a kind's contract is remote.
  */
 export function defineInterface<
 	const N extends string,
@@ -414,8 +414,9 @@ function interfaceOf<C extends Contract>(
 /**
  * The identity fingerprint of interface `contract` with `data`: Chord's fingerprint of a local declaration holding the
  * contract's fingerprint (its members and ticks with what they give, in Chord's normal form) and whom each tick is for,
- * so two copies of one wire shape whose ticks' audiences differ are two identities. Labels and each tick's `atLeast` are left out: a consumer relies on none of them (a rung is the things layer's live data, read from
- * the kind its plugin registered).
+ * so two copies of one wire shape whose ticks' audiences differ are two identities. Labels and each tick's `atLeast`
+ * are left out: a consumer relies on none of them (a rung is the things layer's live data, read from the kind its
+ * plugin registered).
  */
 function identityFingerprint(contract: Contract, data: InterfaceData): string {
 	const audiences = Object.fromEntries(Object.entries(data.ticks).map(([tick, { for: of }]) => [tick, lit(of)]));

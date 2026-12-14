@@ -26,7 +26,6 @@ export class RestoreGate {
 				details: { message: messages.message("restoreUnderway") },
 			});
 		}
-		// A restore's id is made here.
 		const restore = uuidv7() as RestoreId;
 		this.#under = { restore, kind };
 		return restore;
