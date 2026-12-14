@@ -89,8 +89,6 @@ describe("a Radius machine's state at Radius", () => {
 								(params, _principal, _admitted, self) => ({
 									listing: listing.watch(self),
 									machines: machines.list(self, "machines").value,
-									enroll: (args, ctx) =>
-										calls.answer({ contract: RadiusMachines.name, params, method: "enroll", args }, ctx),
 									remove: (args, ctx) =>
 										calls.answer({ contract: RadiusMachines.name, params, method: "remove", args }, ctx),
 								}),

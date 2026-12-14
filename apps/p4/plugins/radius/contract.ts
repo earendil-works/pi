@@ -5,8 +5,8 @@
 // (`AccountState`, `Listing` with its `RadiusMachineRow`s, `RemoteStatus`), and the Radius machine (`RadiusMachine`, a machine running
 // `pi-env agent` enrolled with that Radius, implementing `pi.environments.machine`, made only by this plugin's sync),
 // and Radius's models in Pi (`RadiusModels`, a model provider over the Pi's sign-in, made only by this plugin).
-// The owner's machines at Radius (list, enroll, remove) and a session's worker's way to a Radius machine (the server's
-// relay: the worker never gets the bearer) are the plugin's own (`own.ts`).
+// The owner's machines at Radius for a machine's Settings (its listing, remove) and a session's worker's way to a
+// Radius machine (the server's relay: the worker never gets the bearer) are the plugin's own (`own.ts`).
 
 import {
 	arr,
@@ -356,7 +356,7 @@ const RadiusAccountV5 = RadiusAccountV4.evolve((e) =>
  * own (`machines`, every row read whole, an unchanged row keeping its object), and how Radius's listing stands is
  * `listing`. Version 5's holders are refused (a page from before reloads).
  */
-export const RadiusAccount = RadiusAccountV5.evolve((e) =>
+const RadiusAccountV6 = RadiusAccountV5.evolve((e) =>
 	e
 		.state("machines", listOf(RadiusMachineRow))
 		.addState("listing", Listing)
@@ -379,6 +379,44 @@ export const RadiusAccount = RadiusAccountV5.evolve((e) =>
 				"setRemote",
 			],
 		}),
+);
+
+/** An enrollment code, valid once until `expiresAt`, with the commands that install the agent with it. */
+export const Enrollment = obj({
+	code: str(),
+	expiresAt: str(),
+	install: obj({ sh: str(), ps1: str() }),
+});
+
+/** An enrollment code (see `Enrollment`). */
+export type Enrollment = Static<typeof Enrollment>;
+
+/**
+ * The Pi's Radius sign-in (see versions 1 to 6 above), version 7: an owner enrolls a machine at Radius beside adding
+ * one to Pi (`enroll`: a new code with the install commands, the name a hint the agent may override; the sync then
+ * looks at once), so Settings holds the one thing. Version 6's holders are refused (a page from before reloads).
+ */
+export const RadiusAccount = RadiusAccountV6.evolve((e) =>
+	e.addMethod("enroll", obj({ name: opt(str({ min: 1, max: 100 })) }), Enrollment).changeTick("manage", {
+		gives: [
+			"account",
+			"sync",
+			"listing",
+			"machines",
+			"models",
+			"tools",
+			"remote",
+			"remoteStatus",
+			"signIn",
+			"signOut",
+			"setSync",
+			"addMachine",
+			"enroll",
+			"setModels",
+			"setTools",
+			"setRemote",
+		],
+	}),
 );
 
 /** The Radius thing's id: the one thing of `RadiusAccount` in Pi. */

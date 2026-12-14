@@ -8,8 +8,8 @@
 // sync makes a machine Radius lists, deletes one removed there, follows a rename unless renamed in Pi, changes nothing
 // with the sync off, leaves another organization's machines, remembers a hand delete until an owner adds it back (only
 // a machine Radius lists), syncs at once after an enrollment, a removal and the switch turned on, keeps what it knows
-// across a reload; the switch and adding back are an owner's; Radius's answers are wire input, a refused upgrade says
-// why from its own status, no Radius body reaches a problem or the relay's answer and the log holds no bearer, a
+// across a reload; the switch, adding back and enrolling are an owner's; Radius's answers are wire input, a refused
+// upgrade says why from its own status, no Radius body reaches a problem or the relay's answer and the log holds no bearer, a
 // worker's target is the session's agent's only, the relay refuses an unknown or revoked ticket, Work is checked at
 // each open and its loss, a delete and a sign-out close open channels, and each channel's outcome is the machine's last
 // problem. Remote access: it is off until an owner turns it on, an owner's, closed when turned off, its server id
@@ -247,7 +247,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "an enrollment syncs at once",
-		file: `${R}/machines.ts`,
+		file: `${R}/account.ts`,
 		find: "const enrollment = await api.enroll(args, ctx);\n\t\t\t\t\tawait sync.wake({}, ctx);",
 		replace: "const enrollment = await api.enroll(args, ctx);",
 		tests: SYNC,
@@ -284,6 +284,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "return sync.add(args, ctx);",
 		tests: SYNC,
 		fails: "adding back is an owner's",
+	},
+	{
+		rule: "enrolling a machine at Radius is an owner's",
+		file: `${R}/account.ts`,
+		find: "await owner(MACHINES_OWNER_ONLY, ctx);\n\t\t\t\t\tconst enrollment",
+		replace: "const enrollment",
+		tests: SYNC,
+		fails: "enrolling a machine at Radius is an owner's",
 	},
 	{
 		rule: "Radius's answers are wire input",
