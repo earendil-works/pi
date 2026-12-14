@@ -3,18 +3,38 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, ticksOf, until } from "@earendil-works/p4/v1";
-import { type KindServer, kindServer, refused, within } from "@earendil-works/p4/v1/testing";
+import {
+	constant,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	obj,
+	plugin,
+	ticksOf,
+	until,
+} from "@earendil-works/p4/v1";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import { ids, type KindServer, kindServer, refused, within } from "@earendil-works/p4/v1/testing";
 import { GaugeAlarm } from "../alarm.ts";
-import { ManualMeter } from "../contract.ts";
+import { ManualMeter, type MeterId, MeterV1 } from "../contract.ts";
 import { gaugePlugin } from "../plugin.ts";
 import gaugeServer from "../server.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
+/** Another plugin's meter: a weather sensor implementing `acme.gauge.meter`, its level always 70. */
+const Sensor = plugin("acme.weather").thing("sensor", { implements: MeterV1, version: 1, ticks: {}, input: obj({}) });
+
+/** The weather plugin's server facet: a sensor reads 70. */
+const WEATHER = {
+	name: "acme-weather",
+	facet: defineFacet((host) => {
+		thingServer(host, Sensor, { implement: () => ({ level: () => constant(70) }) });
+	}),
+};
+
 let k: KindServer<typeof ManualMeter>;
 beforeEach(async () => {
-	k = await kindServer({ name: gaugePlugin.name, root: ROOT, server: gaugeServer }, ManualMeter, context);
+	k = await kindServer({ name: gaugePlugin.name, root: ROOT, server: gaugeServer }, ManualMeter, context, [WEATHER]);
 });
 afterEach(() => k.close());
 
@@ -53,6 +73,19 @@ describe("a method naming another thing", () => {
 		await k.holding(ann, k.pi, mine, async (ref, ctx) => {
 			await ref.copyFrom!({ meter: other }, ctx);
 			await until(ref.level!, (level) => level === 40, within("the copied level", ctx));
+		});
+	});
+
+	// Page audit round 2 (recipes B1): the level was read from the gauge's own store, so another kind's meter copied 0.
+	it("copies the level of a meter of another kind, read through the interface", async () => {
+		const ann = await k.person("Ann");
+		const mine = await k.thingIn(k.pi);
+		const by = { kind: "plugin", plugin: ids.plugin("acme.weather") } as const;
+		const sensor = await k.things.make({ kind: Sensor.name, name: "Roof", workspace: k.pi, input: {}, by }, context);
+		await k.holding(ann, k.pi, mine, async (ref, ctx) => {
+			// A sensor implements the meter interface: its id is a meter's.
+			await ref.copyFrom!({ meter: sensor as MeterId }, ctx);
+			await until(ref.level!, (level) => level === 70, within("the sensor's level", ctx));
 		});
 	});
 });

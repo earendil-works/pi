@@ -12,6 +12,7 @@ import {
 	useWorkspace,
 	type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { messages } from "./messages.ts";
 
 /** Every workspace's overview: the workspaces right below that the reader is present in, and who is here. */
@@ -37,6 +38,9 @@ function Workspaces({ workspace }: { readonly workspace: WorkspaceId }) {
 	const hold = useWorkspace(workspace, CHILDREN);
 	const links = useLinks();
 	const { t } = useMessages(messages);
+	const level = hold.kind === "ready" ? hold.held.data.children : undefined;
+	// Sorted once per list: a change elsewhere in the page sorts nothing again.
+	const rows = useMemo(() => (level === undefined ? [] : [...level.rows].sort(compareNames)), [level]);
 	switch (hold.kind) {
 		case "loading":
 			return <Text>{t("loading")}</Text>;
@@ -47,7 +51,7 @@ function Workspaces({ workspace }: { readonly workspace: WorkspaceId }) {
 		case "ready":
 			return (
 				<Stack gap="xSmall">
-					{[...hold.held.data.children.rows].sort(compareNames).map((row) =>
+					{rows.map((row) =>
 						row.presence.kind === "present" ? (
 							<ButtonLink
 								key={row.workspace}

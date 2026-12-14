@@ -1,12 +1,11 @@
-// The team plugin in the coding app (its own registries, `/v1/web`): a "Teams" group in the rail listing the teams
-// right below the rail's root (its level held by the section itself through the rail's level source, the rail's own
-// rows for it: the rail stays mounted, also in a phone's closed drawer; refused it says so, failed its words; drawn
-// through `RailRowView`, so each row opens and has the row menu); team rows' look (a group icon, and how many places
-// they hold as the row's line); and a menu item on team rows opening the team's board. The message of the day needs nothing
-// here: a thing kind with a Settings part, it shows on a place's Settings face like any other.
+// The team plugin in the coding app (its own registries, `/v1/web/coding`): a "Teams" group in the rail listing the teams
+// right below the rail's root (the root's level as the rail holds it, `model.source.useLevel`: one hold the tree shares,
+// kept while the rail stays mounted, also in a phone's closed drawer; refused it says so, failed its words; drawn through
+// `RailRowView`, so each row opens and has the row menu); team rows' look (a group icon, and a line from the row's own
+// facts, holding nothing); and a menu item on team rows opening the team's board.
 import { Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
-import { ErrorLine, GroupIcon, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
+import { ErrorLine, GroupIcon, useMessages } from "@earendil-works/p4/v1/web";
 import {
 	type CodingRailRow,
 	type CodingRailSection,
@@ -19,7 +18,7 @@ import { BoardView, Team } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { teamPlugin } from "./plugin.ts";
 
-/** The teams right below the root, each a rail row: the root's level as the rail holds it, its rows the rail's own. */
+/** The teams right below the root, each a rail row (the rail's own rows of its root's level, its full paths). */
 function TeamsSection({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const level = model.source.useLevel(root, model.rootPath);
@@ -38,14 +37,13 @@ function TeamsSection({ root, model }: { readonly root: WorkspaceId; readonly mo
 	}
 }
 
-/** What a team row's line reads of its team: the children, whole and live. */
-const CHILDREN = ["children"] as const;
-
-/** A team row's line: how many places it holds (its own children, held while the row shows). */
+/**
+ * A team row's line, from the row's own facts (a line holding something would hold per row for as long as the rail
+ * shows it): "On the way" for a team the reader is only on the path through, to a team below.
+ */
 function TeamLine({ row }: { readonly row: RailRow }) {
 	const { t } = useMessages(messages);
-	const hold = useWorkspace(row.workspace, CHILDREN);
-	return hold.kind === "ready" ? <span>{t("teamCount", hold.held.data.children.rows.length)}</span> : null;
+	return row.kind === "workspace" && row.presence.kind === "inert" ? <span>{t("onTheWay")}</span> : null;
 }
 
 /** The group in the rail, after Active and before Places. */

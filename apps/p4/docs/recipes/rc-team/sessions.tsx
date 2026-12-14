@@ -2,7 +2,14 @@
 // status mark, bold while unread for the reader.
 import { Button, ButtonLink, Stack } from "@earendil-works/elanor-react";
 import type { SelectionRow } from "@earendil-works/p4/v1";
-import { useAction, useLinks, useMessages, useSelection, type WorkspaceViewProps } from "@earendil-works/p4/v1/web";
+import {
+	ErrorLine,
+	useAction,
+	useLinks,
+	useMessages,
+	useSelection,
+	type WorkspaceViewProps,
+} from "@earendil-works/p4/v1/web";
 import { markOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { memo } from "react";
 import { TeamSessions } from "./contract.ts";
@@ -26,6 +33,7 @@ export function Sessions({ workspace }: WorkspaceViewProps<undefined>) {
 					{t("more")}
 				</Button>
 			)}
+			<ErrorLine text={action.error} />
 		</Stack>
 	);
 }

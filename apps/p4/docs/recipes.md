@@ -109,7 +109,7 @@ export default defineFacet((host) => {
 // texts.
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { AddIcon, type ThingViewProps, thingPage, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { AddIcon, ErrorLine, type ThingViewProps, thingPage, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { CounterKind, CounterView } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -142,7 +142,7 @@ function CounterScreen({ held }: ThingViewProps<typeof CounterKind, ["count"]>) 
           {t("increment")}
         </Button>
       )}
-      {action.error && <Text role="alert">{action.error}</Text>}
+      <ErrorLine text={action.error} />
     </Stack>
   );
 }
@@ -294,11 +294,17 @@ export default defineFacet((host) => {
     implement: ({ thing, self }) => {
       const store = self.get(TallyStore, {});
       const counting = self.get(TallyCounting, { tally: thing });
-      // Builders: each runs only for a caller granted the member (Read gives all three).
-      const row = () => self.liveQuery(store.rows.one, { tally: thing }, { first: 1 });
+      // Builders: each runs only for a caller granted the member (Read gives all three). Both read the tally's one
+      // row: one read, declared by whichever builder runs first.
+      const read = () => self.liveQuery(store.rows.one, { tally: thing }, { first: 1 });
+      let row: ReturnType<typeof read> | undefined;
+      const theRow = () => {
+        row ??= read();
+        return row;
+      };
       return {
-        count: () => self.derive([row()], ([{ rows }]) => rows[0]?.count ?? 0),
-        goal: () => self.derive([row()], ([{ rows }]) => rows[0]?.goal ?? 0),
+        count: () => self.derive([theRow()], ([{ rows }]) => rows[0]?.count ?? 0),
+        goal: () => self.derive([theRow()], ([{ rows }]) => rows[0]?.goal ?? 0),
         counted: () => counting.counted,
         add: ({ by }, ctx) => counting.add({ by }, ctx),
         setGoal: ({ goal }, ctx) => store.setGoal({ tally: thing, goal }, ctx),
@@ -414,7 +420,8 @@ by Edit (people only); the Settings part shows it and offers the field where Edi
 ```tsx
 // rc-tally/tally-settings.tsx
 import { Input, Stack, Text } from "@earendil-works/elanor-react";
-import { type ThingSettingsProps, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { ErrorLine, type ThingSettingsProps, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { useState } from "react";
 import type { TallyKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -427,6 +434,17 @@ export function TallySettings({ held, readOnly }: ThingSettingsProps<typeof Tall
   const edit = readOnly ? undefined : held.can.edit;
   const action = useAction(held);
   const { t } = useMessages(messages);
+  // What the person typed and the server hasn't taken yet; none: the field shows the goal as it is now.
+  const [draft, setDraft] = useState<string>();
+  const save = async () => {
+    if (edit === undefined || draft === undefined) return;
+    // Typed back to the goal: nothing to write, and the field follows the goal again.
+    if (draft === String(goal)) return setDraft(undefined);
+    const sent = draft;
+    const result = await action.run((ctx) => edit.setGoal({ goal: Number(sent) }, ctx));
+    // Taken: the field follows the goal again, unless the person typed on since.
+    if (result.kind === "done") setDraft((now) => (now === sent ? undefined : now));
+  };
   return (
     <Stack gap="xSmall">
       {edit === undefined ? (
@@ -435,15 +453,13 @@ export function TallySettings({ held, readOnly }: ThingSettingsProps<typeof Tall
         <Input
           data-tally-goal
           aria-label={t("goal")}
-          defaultValue={String(goal)}
+          value={draft ?? String(goal)}
           inputMode="numeric"
-          onBlur={(event) => {
-            const next = Number(event.currentTarget.value);
-            action.run((ctx) => edit.setGoal({ goal: next }, ctx));
-          }}
+          onChange={(event) => setDraft(event.currentTarget.value)}
+          onBlur={save}
         />
       )}
-      {action.error && <Text role="alert">{action.error}</Text>}
+      <ErrorLine text={action.error} />
     </Stack>
   );
 }
@@ -460,6 +476,10 @@ import { SETTINGS_READ, TallySettings } from "./tally-settings.tsx";
 - The part gets the thing as the person reads it: `held.data` has what its `read` names, and `held.can.edit` is
   `undefined` without Edit, so no field is drawn. The part draws nothing while it loads or where the reader can't read
   the thing (the Settings face shows its own rows around it), the failure's words when its hold failed.
+- A field that writes on blur keeps what was typed (`draft`) until the server took it: a refusal leaves it to correct,
+  and a value someone else set meanwhile shows once nothing typed is unsent. An uncontrolled field with
+  `defaultValue` would show the old value after another's change and write it back at the next blur (test:
+  `rc-tally/test/tally-page.test.tsx`, "the goal's field").
 - `readOnly` is set where the screen showing the part writes elsewhere (an app's level screen showing a thing from
   above): show the value, offer no write. A form keeping unsaved edits drops them when it turns read-only (key it by
   the mode).
@@ -731,10 +751,21 @@ export const Team = teamPlugin.workspace("team", {
 // rc-team/server.ts
 import { workspaceServer } from "@earendil-works/p4/v1/server";
 import { Team } from "./contract.ts";
+import { TeamStore } from "./store.ts";
 
   workspaceServer(host, Team, {
-    /** Before the team's commit: a quiet team starts with things from above hidden (written in the same commit). */
-    making: async ({ input }) => (input.quiet === true ? { showsThings: false } : {}),
+    /**
+     * Before the team's commit: a quiet team starts with things from above hidden (written in the same commit); asked
+     * neither way, the owners' setting decides (`TeamSettings`).
+     */
+    making: async ({ input }, ctx) => {
+      const store = await ctx.get(TeamStore, {});
+      try {
+        return (input.quiet ?? store.quietByDefault.value) ? { showsThings: false } : {};
+      } finally {
+        store.release();
+      }
+    },
   });
 ```
 ```tsx
@@ -1022,7 +1053,22 @@ opens a sheet or another page carries `PANE_OPENS` in its `data`: a thing's face
 
 ```tsx
 // rc-team/web.tsx
-	thingPage(self, MotdKind); // known to the page; the generic Settings shows it
+	thingPage(self, MotdKind, {
+		title: messages.message("motd"),
+		icon: GroupIcon,
+		views: [], // no view of its own: its face's Settings part shows the text
+		settings: { component: MotdSettings, read: MOTD_READ },
+	});
+// rc-team/motd-settings.tsx
+/** What the part reads: its registration's `read` (`web.tsx`). */
+export const MOTD_READ = ["text"] as const;
+
+/** The text: a field for Edit (unless shown read-only), a line for a reader. */
+export function MotdSettings({ held, readOnly }: ThingSettingsProps<typeof MotdKind, typeof MOTD_READ>) {
+	const { text } = held.data;
+	const edit = readOnly ? undefined : held.can.edit;
+	// … the field, written on blur (`rc-tally/tally-settings.tsx`'s pattern), and `<ErrorLine text={action.error} />`
+}
 ```
 
 - A kind that implements an interface whose owner gives a heading (`interfaceHeading`) groups with its siblings
@@ -1052,8 +1098,9 @@ export const TEAM_ROWS: CodingRailRow = { kind: Team.name, icon: () => <GroupIco
 
 - `icon` and `line` get `{ row }` (a `RailRow`: a workspace, or in the things view a thing); a thing kind's entry styles
   its rows in the things view.
-- A line that holds something holds per row while the row shows: keep it cheap (a session's time is the coding plugin's
-  own entry, from the row's facts, holding nothing).
+- A line that holds something holds per row while the row shows, for the rail's whole life: draw it from the row's own
+  facts (a session's time is the coding plugin's own entry; the teams' line says "On the way" for a team the reader is
+  only on the path through), never from a hold per row (a team's whole children list, to count it).
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding app's own registries").
 
@@ -1091,7 +1138,7 @@ rail to the other groups.
 
 ```tsx
 // rc-team/coding.tsx
-/** The teams right below the root, each a rail row: the root's level as the rail holds it, its rows the rail's own. */
+/** The teams right below the root, each a rail row (the rail's own rows of its root's level, its full paths). */
 function TeamsSection({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const level = model.source.useLevel(root, model.rootPath);
@@ -1239,6 +1286,10 @@ export function NewNotebook({ workspace }: { readonly workspace: WorkspaceId }) 
 - `mayMake(makes, Kind)` decides the button; the commit checks again.
 - The sheet's Make runs `makeIn` through `useAction`, then moves to the new notebook with `useLinks().open({ kind:
   "thing", workspace, thing })`: the page navigates, a host showing targets in its own parts shows it its way.
+- The form is a component inside the open sheet: each opening starts with no name and no old refusal, and a make that
+  answers after its sheet closed (Back) checks it is still shown before it moves or closes anything, so it never acts
+  on a sheet opened since. The make itself commits either way (test: `rc-team/test/team-page.test.tsx`, "New
+  notebook").
 - A workspace kind is made with the parent's `Workspace.makeWorkspace({ kind, name, input })`; what it starts with is
   its kind's `making`'s.
 - The built-in "+ New" is the add sheet, `AddThing { workspace, kind?, start?, opens?, onAdded, onClose }` (`opens`:
@@ -1321,7 +1372,8 @@ after `#`) and the page adds its origin. It is given by Share, so `useWorkspace(
 decides whether to draw anything (`undefined` without Share; a new object when the grant changes), and
 `useAction(held)` runs the invite.
 
-The button, nothing without Share: `rc-team/invite-button.tsx`.
+The button, nothing without Share: `rc-team/invite-button.tsx` (pending while the link is made, so a second press makes
+no second link; a refusal on its `ErrorLine`). Test: `rc-team/test/team-page.test.tsx`, "Invite".
 
 - An invite gives a rung (Viewer, Participant, Editor or Admin; an Admin link of more than one use makes everyone who
   opens it an Admin here: share it with care); a guest is a person with a role, nothing more.
@@ -1374,7 +1426,10 @@ See: target [§10](target-api.md#10-people-persons-groups-invites).
 there, its rung, where its row sits, who set it, what it would have without its row here); `Workspace.setRole` and
 `unsetRole` change a row.
 
-The switches: `rc-team/write-switches.tsx` (a Participant row on the board for each person listed, or none).
+The switches: `rc-team/write-switches.tsx` (a Participant row on the notebook for each person listed, or none). A
+switch changes only the row it writes: where Write comes from elsewhere (a role from above, a higher row of their own
+there) it shows on and is disabled, never an off that changes nothing or takes Edit with it (`switchOf`); one change at a
+time (`action.pending`), a refusal on its `ErrorLine`.
 
 - Draw what the row says (`role`, `from`, `set`, `rowHere`, `inherited`, `whenPrivate`, `by`): the server computes it
   by the World's rules, so a form never works out roles itself. `by` is who set the deciding row (`ShareSetter`), or for
@@ -1383,6 +1438,8 @@ The switches: `rc-team/write-switches.tsx` (a Participant row on the board for e
 - Offer a role on a thing only where its row says `shares` (the reader's per-thing Share, as the write checks).
 - `<Share workspace thing? />` is the built-in one: role menus, Why?, Add people, Invite link, the open links,
   Private.
+
+Test: `rc-team/test/team-page.test.tsx`, "the may write switch".
 
 See: target [§11](target-api.md#11-roles-who-may), [§14](target-api.md#14-lists-and-locate).
 
@@ -1414,6 +1471,8 @@ import { admitOwner } from "@earendil-works/p4/v1/server";
 ```
 
 - No check of who calls inside the factory: admission already decided.
+- Server code that needs the setting reads it where it is kept, the store (the team kind's `making` above reads
+  `TeamStore`'s `quietByDefault`), never through the owners' object, which admits owners only.
 - An install-wide setting everyone reads but owners write is a tick instead (`DefaultApp`'s `set`).
 
 Test: `rc-team/test/server.test.ts`, "the owners' team settings".
@@ -1423,43 +1482,52 @@ See: target [§10 "Owner-only objects"](target-api.md#10-people-persons-groups-i
 ### I want to check a caller's ticks from server code
 
 A kind's method never checks access to its own thing again: what isn't granted isn't on the object. A method that
-names another thing (Files names a machine; here, a meter copying another's level) checks the caller's answer there:
-`givesTo(self, workspace, caller)` live, declared in the factory, or `things.answerOf(...)` once.
+names another thing (Files names a machine; here, a meter copying another's level) holds that thing as the caller
+(the call's `ctx`): its own kind admits them, and what they may read there is what the hold gives. Through an
+interface it reads any implementing kind's member, never its own store's copy. To check without holding, read the
+caller's answer there: `givesTo(self, workspace, caller)` live, declared in the factory, or `things.answerOf(...)` once.
 
 ```ts
 // rc-gauge/server.ts
-import { forbidden } from "@earendil-works/p4/v1";
-import { givesTo } from "@earendil-works/p4/v1/server";
+import { forbidden, isChordError } from "@earendil-works/p4/v1";
+import { thingAs } from "@earendil-works/p4/v1/server";
+import { type MeterId, MeterV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { GaugeStore } from "./store.ts";
 
-    implement: ({ thing, workspace, caller, self }) => {
+    implement: ({ thing, workspace, self }) => {
       const store = self.get(GaugeStore, {});
-      const gives = givesTo(self, workspace, caller); // the caller's answers here, live
+      const asMeter = thingAs(self, MeterV1); // in the factory: the registries are its dependencies
       return {
-        level: () =>
-          self.derive(
-            [self.liveQuery(store.levels.one, { meter: thing }, { first: 1 })],
-            ([{ rows }]) => rows[0]?.level ?? 0,
-          ),
-        setLevel: ({ level }, ctx) => store.setLevel({ meter: thing, level }, ctx),
-        // A method naming another thing checks the caller's answer there; its own thing needs no check.
+        // …
+        // A method naming another thing holds it as the caller (`ctx`), through the interface: its own kind admits
+        // them and serves its level, whatever kind it is. Its own thing needs no check.
         copyFrom: async ({ meter }, ctx) => {
-          if (!(gives.value[meter]?.ticks.includes("read") ?? false)) {
-            throw forbidden(`gauge: you may not read ${meter}`, { message: messages.message("mayNotRead") });
+          const other = await asMeter({ workspace, thing: meter }, ctx).catch((error: unknown) => {
+            throw isChordError(error, "forbidden") ? mayNotRead(meter) : error;
+          });
+          try {
+            const level = other.level?.value; // undefined without Read there
+            if (level === undefined) throw mayNotRead(meter);
+            return await store.setLevel({ meter: thing, level }, ctx);
+          } finally {
+            other.release();
           }
-          const [row] = (await store.levels.one.page({ meter }, 1, ctx)).items;
-          return store.setLevel({ meter: thing, level: row?.level ?? 0 }, ctx);
         },
       };
     },
+
+/** The refusal of a meter the caller may not read: English for logs and agents, a message for people. */
+function mayNotRead(meter: MeterId) {
+  return forbidden(`gauge: you may not read ${meter}`, { message: messages.message("mayNotRead") });
+}
 ```
 
 - A stream that must end when the caller loses a tick holds `abortWhenLost(ref, member, controller, ctx)`.
 - Server code of other plugins reads ticks, never writes them: roles are written by `setRole` (Share).
 - The refusal says it for both: English for logs and agents, a message for people.
 
-Test: `rc-gauge/test/server.test.ts`, "a method naming another thing".
+Test: `rc-gauge/test/server.test.ts`, "a method naming another thing" (a meter of another kind too).
 
 
 See: target [§4](target-api.md#4-a-things-server-side-thingserver-and-the-plugins-store),
@@ -1540,23 +1608,25 @@ import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 ```
 ```tsx
 // rc-team/team-rows.tsx
-import { Stack, Text } from "@earendil-works/elanor-react";
+import { Stack } from "@earendil-works/elanor-react";
 import { type ChildRow, type WorkspaceId } from "@earendil-works/p4/v1";
-import { MoveDialog, useMoveDrop, useWorkspace, useWorkspaceDrag } from "@earendil-works/p4/v1/web";
+import { ErrorLine, MoveDialog, useMoveDrop, useWorkspace, useWorkspaceDrag } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 
 export function TeamRows({ team, path }: { readonly team: WorkspaceId; readonly path: readonly WorkspaceId[] }) {
   const hold = useWorkspace(team, CHILDREN);
-  const rows = hold.kind === "ready" ? hold.held.data.children.rows : NO_ROWS;
   const moves = useMoveDrop();
   const drag = useWorkspaceDrag((item, target) => moves.drop({ ...item, to: target.workspace, toName: target.name }));
   // Move to's dialog is the list's, not the row's: the row leaves when the move commits, and a step after it that
   // fails must still show its refusal.
   const [moving, setMoving] = useState<ChildRow | undefined>(undefined);
+  // A team that can't be read draws nothing (it isn't the reader's); one that failed says why.
+  if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+  if (hold.kind !== "ready") return null;
   return (
     <Stack gap="xSmall">
       {moves.view /* the dialog, or the notice of a move made at once */}
-      {moves.error === undefined ? null : <Text role="alert">{moves.error}</Text>}
+      <ErrorLine text={moves.error} />
       {moving === undefined ? null : (
         <MoveDialog
           kind={moving.kind}
@@ -1566,7 +1636,7 @@ export function TeamRows({ team, path }: { readonly team: WorkspaceId; readonly 
           workspace={moving.workspace}
         />
       )}
-      {rows.map((row) => (
+      {hold.held.data.children.rows.map((row) => (
         <TeamRow drag={drag} key={row.workspace} onMove={setMoving} path={path} row={row} team={team} />
       ))}
     </Stack>
@@ -1574,7 +1644,8 @@ export function TeamRows({ team, path }: { readonly team: WorkspaceId; readonly 
 }
 ```
 
-- A row holds its own workspace to know whether a drop there is a move the reader may make (`held.can.move`).
+- A row holds its own workspace to know whether a drop there is a move the reader may make (`held.can.move`); rows are
+  `memo` components, so a list change renders only the rows it changed.
 - The report names what the caller may see and counts the rest, with each plugin's stored choices naming a lost
   thing (`ThingReferences`); stored choices aren't rewritten (a location there reads as unavailable).
 - An open page follows the new path in place; a cold link to the old path is Not available.
@@ -1590,7 +1661,15 @@ asks it before deciding to move at once; an offer on by default makes a drop ope
 
 ```ts
 // rc-team/move-board.ts
-import { type Context, type Host, type P4Principal, Workspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import {
+  type Context,
+  forbidden,
+  type Host,
+  type P4Principal,
+  Workspace,
+  type WorkspaceId,
+  withTicks,
+} from "@earendil-works/p4/v1";
 import type { MoveOption } from "@earendil-works/p4/v1/web";
 import { BoardView, Team } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -1605,7 +1684,14 @@ export const opensOnBoard: MoveOption = {
       run: async (ctx) => {
         const team = await host.get(Workspace, { workspace }, ctx);
         try {
-          await withTicks(team, "rename")?.setOpensWith({ opensWith: { kind: "view", view: BoardView } }, ctx);
+          // Rename may be gone since the offer: the step then fails, saying so, never passes doing nothing.
+          const rename = withTicks(team, "rename");
+          if (rename === undefined) {
+            throw forbidden(`team: no Rename on ${workspace} any more`, {
+              message: messages.message("noRename"),
+            });
+          }
+          await rename.setOpensWith({ opensWith: { kind: "view", view: BoardView } }, ctx);
         } finally {
           team.release();
         }
@@ -1626,11 +1712,14 @@ async function mayRename(host: Host<P4Principal>, workspace: WorkspaceId, contex
 ```
 
 - Offer only what the mover may do (here Rename on the team), so the line never promises a refused step; a step
-  refused anyway shows its error, and the move stands.
+  refused anyway shows its error, and the move stands. A tick read at the offer may be gone by the step: read it
+  again there and fail with words, never `withTicks(...)?.call()`, which passes doing nothing.
 - An offer is no component: it reads the ticks of a reference it gets for that one question (`host.get`, released at
   once) with `withTicks`, as server code does; a component reads them from its hold's `held.can`.
 - The sessions plugin's (`plugins/sessions/follow-folder.ts`) offers a moved session its new place's folder; its
   browser test is `plugins/things/test/move-dialog.test.ts`.
+
+Test: `rc-team/test/server.test.ts`, "the board line in a move's dialog".
 
 See: target [§19](target-api.md#19-registries-and-extension-points-per-host) (`MoveOptions`).
 
@@ -1787,6 +1876,7 @@ import {
   useWorkspace,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { messages } from "./messages.ts";
 
 export function Overview({ workspace }: WorkspaceViewProps<undefined>) {
@@ -1811,6 +1901,9 @@ function Workspaces({ workspace }: { readonly workspace: WorkspaceId }) {
   const hold = useWorkspace(workspace, CHILDREN);
   const links = useLinks();
   const { t } = useMessages(messages);
+  const level = hold.kind === "ready" ? hold.held.data.children : undefined;
+  // Sorted once per list: a change elsewhere in the page sorts nothing again.
+  const rows = useMemo(() => (level === undefined ? [] : [...level.rows].sort(compareNames)), [level]);
   switch (hold.kind) {
     case "loading":
       return <Text>{t("loading")}</Text>;
@@ -1821,7 +1914,7 @@ function Workspaces({ workspace }: { readonly workspace: WorkspaceId }) {
     case "ready":
       return (
         <Stack gap="xSmall">
-          {[...hold.held.data.children.rows].sort(compareNames).map((row) =>
+          {rows.map((row) =>
             row.presence.kind === "present" ? (
               <ButtonLink
                 key={row.workspace}
@@ -1891,10 +1984,13 @@ import { SeenAt } from "./contract.ts";
 // rc-tally/seen.ts
 import { isChordError, MyMarks, type WorkspaceId } from "@earendil-works/p4/v1";
 import { messageOf, useAction, useHeld } from "@earendil-works/p4/v1/web";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { SeenAt, type TallyId } from "./contract.ts";
 
-export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): (shown: number) => void {
+/** What `useMarkSeen` answers: `onShown` reports a count the person saw; `error`, the last refused write's words. */
+export type MarkSeen = { readonly onShown: (shown: number) => void; readonly error: string | undefined };
+
+export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): MarkSeen {
   const hold = useHeld(MyMarks, {}, NO_READ);
   const marks = hold.kind === "ready" ? hold.held : undefined;
   const action = useAction(marks);
@@ -1913,11 +2009,12 @@ export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): (shown: num
       }
     });
   }, [marks, seen, workspace, tally, action.run]);
-  return useCallback(
+  const onShown = useCallback(
     (shown: number) =>
       setSeen((before) => (before?.tally === tally && before.shown >= shown ? before : { tally, shown })),
     [tally],
   );
+  return useMemo(() => ({ onShown, error: action.error }), [onShown, action.error]);
 }
 ```
 
@@ -1925,7 +2022,9 @@ export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): (shown: num
 - A row with no mark stored is at the fallback; a rising mark can't be set back to it (that is below too).
 - A lower value is refused as `invalid` with the message key `markBelow` (`messageOf`, no text to match): another tab
   saw further, so it is done, not an error. The call catches that one refusal itself; any other ends the run as a
-  refusal (`action.error`).
+  refusal (`action.error`), which the hook hands back as `error` for the caller to show (`<ErrorLine text={error} />`):
+  a hook that makes an action answers its error too, or nobody can draw it (test: `rc-tally/test/tally-page.test.tsx`,
+  "the seen mark").
 - `MyMarks` has no state and no ticks: `useHeld(MyMarks, {}, [])` reads nothing, and its `set` is in `held.plain`.
 
 See: target [§14 "Row facts, summaries and marks"](target-api.md#row-facts-summaries-and-marks).
@@ -1952,7 +2051,14 @@ export const TeamSessions = teamPlugin.selection("sessions", {
 // rc-team/sessions.tsx
 import { Button, ButtonLink, Stack } from "@earendil-works/elanor-react";
 import type { SelectionRow } from "@earendil-works/p4/v1";
-import { useAction, useLinks, useMessages, useSelection, type WorkspaceViewProps } from "@earendil-works/p4/v1/web";
+import {
+  ErrorLine,
+  useAction,
+  useLinks,
+  useMessages,
+  useSelection,
+  type WorkspaceViewProps,
+} from "@earendil-works/p4/v1/web";
 import { markOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { memo } from "react";
 import { TeamSessions } from "./contract.ts";
@@ -1975,6 +2081,7 @@ export function Sessions({ workspace }: WorkspaceViewProps<undefined>) {
           {t("more")}
         </Button>
       )}
+      <ErrorLine text={action.error} />
     </Stack>
   );
 }
@@ -2518,7 +2625,7 @@ export const TallyRoute: RouteShape<TallyMode> = {
 ```tsx
 // rc-tally/tally-view.tsx
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { type ThingViewProps, useAction, useEvents, useMessages } from "@earendil-works/p4/v1/web";
+import { ErrorLine, type ThingViewProps, useAction, useEvents, useMessages } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useState } from "react";
 import type { TallyKind } from "./contract.ts";
@@ -2532,7 +2639,8 @@ export function TallyScreen({ held, route }: ThingViewProps<typeof TallyKind, ty
   const { count, goal } = held.data;
   const write = held.can.write; // undefined without Count
   const [flash, setFlash] = useState(0);
-  useEvents(held.can.read?.counted, ({ value }) => setFlash(value.count)); // someone counted: flash the number
+  // Someone counted: the count they reached, on `data-tally-flash` (what a test reads; a look of yours animates it).
+  useEvents(held.can.read?.counted, ({ value }) => setFlash(value.count));
   const action = useAction(held);
   const { t } = useMessages(messages);
   return (
@@ -2563,7 +2671,7 @@ export function TallyScreen({ held, route }: ThingViewProps<typeof TallyKind, ty
       >
         {t("goal")}
       </Button>
-      {action.error && <Text role="alert">{action.error}</Text>}
+      <ErrorLine text={action.error} />
     </Stack>
   );
 }
@@ -2807,24 +2915,21 @@ import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { ADD_TOOL } from "./contract.ts"; // the add tool's installed name, as nested script calls carry it
 import { messages } from "./messages.ts";
 
+  // Its object names no tally: the arguments hold only its id, which no reader should read ("Counted 01K…"). Its
+  // summary says what happened; a result is for something made for the reader (a file, an artifact): none here.
   toolCard(self, ADD_TOOL, {
-    describe: (call) => ({
-      label: {
-        kind: "edit",
-        verb: messages.message("cardCounted"),
-        object: call.args.kind === "object" ? String(call.args.value.tally) : undefined,
-      },
-    }),
+    describe: () => ({ label: { kind: "edit", verb: messages.message("cardCounted"), object: undefined } }),
     summary: (count) => ({ message: messages.message("cardCountedTimes", count), count }), // "Counted 3 times"
-    hasResult: (call) => (call.status === "done" ? "after" : false),
-    result: ({ call }) => <p>{call.output}</p>,
   });
 ```
 
 - `call.status` is the call's state, live from its slot, then from its result: `parked` while its slot sleeps,
   `interrupted` (a restart cut it) counts as an error. `call.session` is the session, for `useThing` in a card.
 - The first card in plugin order wins a tool name; a second is reported.
-- The transcript draws `result` and `detail` only when the call's activity row is open; keep them cheap.
+- `hasResult` and `result` draw something made for the reader after the turn (a file, a forward with its link), never
+  the tool's text answer, which the model reads. The transcript draws `result` and `detail` only when the call's
+  activity row is open; keep them cheap.
+- An object names what the reader knows: never an id from the arguments.
 - A call people should see without opening anything: `standalone: true`. A script's call of the tool is then also a
   row of its own right after the script's, drawn by `callDetail`; a top-level call is a card row outside the activity.
 - To react when a call ends while someone watches (not on a reload): `arrived(call, { reader, side })`, once per call

@@ -2,6 +2,7 @@
 // there, offered only to a mover with Rename on the team itself (who may set what it opens with). Data only.
 import {
 	type Context,
+	forbidden,
 	type Host,
 	type P4Principal,
 	Workspace,
@@ -23,7 +24,14 @@ export const opensOnBoard: MoveOption = {
 			run: async (ctx) => {
 				const team = await host.get(Workspace, { workspace }, ctx);
 				try {
-					await withTicks(team, "rename")?.setOpensWith({ opensWith: { kind: "view", view: BoardView } }, ctx);
+					// Rename may be gone since the offer: the step then fails, saying so, never passes doing nothing.
+					const rename = withTicks(team, "rename");
+					if (rename === undefined) {
+						throw forbidden(`team: no Rename on ${workspace} any more`, {
+							message: messages.message("noRename"),
+						});
+					}
+					await rename.setOpensWith({ opensWith: { kind: "view", view: BoardView } }, ctx);
 				} finally {
 					team.release();
 				}
