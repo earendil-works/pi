@@ -13,13 +13,15 @@
 // then checks the Pi is new: a session made before it is seen, none can be made after it. The restore runs on its own
 // lifetime, not the caller's: references of its own from the host's root, under no caller's cancellation, with the
 // host and the data directory read before it begins, so a page going away stops waiting, never the restore. Its Cancel
-// (`cancelRestore`), a reload of the plugin, or the process ending stop it before it is staged; its mark is written in a
-// committing phase no stop reaches. A restore failed or stopped before its mark drops what it staged and ends the gate
-// (`Things.endRestore`) on every path, whatever the removal did; one that failed while or after its mark was written
-// takes the mark off first (durably, `unmarkStaged`), and if that fails stays stuck: the Pi stays held, as its next
-// start may take the staged Pi. A refused begin is only its own refusal and touches nothing. How it stands is
+// (`cancelRestore`), a reload of the plugin, or the process ending stop it before it is staged; its mark is written in
+// a committing phase no stop reaches; a reload's stop is told to the restore's caller (`restoreReloaded`). A restore
+// failed or stopped before its mark drops what it staged and ends the gate (`Things.endRestore`) on every path,
+// whatever the removal did; one that failed while or after its mark was written takes the mark off first (durably,
+// `unmarkStaged`), and if that fails is stuck: the Pi stays held, as its next start may take the staged Pi, and why is
+// kept with the things layer's gate (`Things.restoreStuck`), so this plugin's code shows it whenever it runs, one a
+// reload ran since included. A refused begin is only its own refusal and touches nothing. How it stands is
 // `restoring` (pulling with how far it is, staged, failed with why, stuck); a reload ends the object, which then hears
-// nothing more of a restore it started.
+// nothing more of a restore it started, but for its being stuck.
 
 import { rm } from "node:fs/promises";
 import {
@@ -38,6 +40,7 @@ import {
 	reportError,
 	str,
 	type TableItem,
+	untilAborted,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import {
@@ -108,19 +111,30 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 		const tell = (now: RestoreProgress) => {
 			if (!closed) progress.set(now);
 		};
-		// A reload of the plugin stops its restore still pulling: the new code knows nothing of it (it starts idle and
-		// may restore again once the stopped one let go of the Pi). One committing or staged goes on to the restart.
 		self.open(
 			async () => null,
 			() => {
 				closed = true;
-				stop(running, "reload");
 			},
 		);
+		// A reload of the plugin stops its restore still pulling, at the reload's start (the object's live context ends
+		// before its calls drain), so the restore's caller hears why (`restoreReloaded`). The new code knows nothing of
+		// it: it starts idle and may restore again once the stopped one let go of the Pi. One committing or staged goes
+		// on to the restart.
+		self.onLive(async (ctx) => {
+			try {
+				await untilAborted(ctx);
+			} finally {
+				stop(running, "reload");
+			}
+		});
 		return {
 			isNew: async (_args, ctx) => !(await used(things, ctx)),
 			backupsIn: (choice, ctx) => withTarget(choice, targets.value, (target) => backupsAt(target.remote, ctx), ctx),
-			restoring: self.derive([progress], ([now]) => now),
+			// A stuck restore is kept with the things layer's gate: this code shows it, also one a reload ran since.
+			restoring: self.derive([progress, things.stuckRestore], ([now, stuck]) =>
+				stuck === null ? now : { kind: "stuck", problem: stuck },
+			),
 			restore: async ({ target, device }, ctx) => {
 				const { supervised, host: server, dataDir, restart } = runtime.value;
 				// The restore ends in a restart: without a supervisor the server would only stop, and the page wait for a
@@ -226,11 +240,8 @@ async function restoreOn(
 		context.abortSignal?.throwIfAborted();
 		own.phase = "committing";
 	} catch (error) {
-		// Nothing of this restore is marked: what it staged goes (a leftover the next start drops), and the Pi takes
-		// changes again.
-		await rm(stagedDir(dataDir), { recursive: true, force: true }).catch((removing: unknown) =>
-			reportError("backup: what a failed restore staged could not be removed", removing, BACKGROUND_CONTEXT),
-		);
+		// Nothing of this restore is marked: what it staged goes, and the Pi takes changes again.
+		await removeStaged(dataDir);
 		throw await failedOn(things, gate, parts, problemOf(error, own.stop), error);
 	}
 	try {
@@ -242,17 +253,27 @@ async function restoreOn(
 		} catch (unmarking) {
 			reportError("backup: a failed restore's staged Pi could not be unmarked", unmarking, BACKGROUND_CONTEXT);
 			const problem = { message: messages.message("restoreStuck"), details: describe(error) };
-			parts.ended();
-			parts.tell({ kind: "stuck", problem });
+			// Kept with the gate: whichever code of this plugin runs now (one a reload ran since) shows it.
+			try {
+				await things.restoreStuck({ restore: gate, problem }, BACKGROUND_CONTEXT);
+			} finally {
+				parts.ended();
+				parts.tell({ kind: "stuck", problem });
+			}
 			throw invalid("args", `backup: the staged Pi could not be unmarked: ${describe(error)}`, problem);
 		}
-		await rm(stagedDir(dataDir), { recursive: true, force: true }).catch((removing: unknown) =>
-			reportError("backup: what a failed restore staged could not be removed", removing, BACKGROUND_CONTEXT),
-		);
+		await removeStaged(dataDir);
 		throw await failedOn(things, gate, parts, problemOf(error, undefined), error);
 	}
 	own.phase = "staged";
 	parts.tell({ kind: "staged" });
+}
+
+/** Removes what a restore staged in `dataDir`, unmarked; a failure is reported (the next start drops a leftover). */
+async function removeStaged(dataDir: string): Promise<void> {
+	await rm(stagedDir(dataDir), { recursive: true, force: true }).catch((removing: unknown) =>
+		reportError("backup: what a failed restore staged could not be removed", removing, BACKGROUND_CONTEXT),
+	);
 }
 
 /**

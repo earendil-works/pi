@@ -37,6 +37,11 @@ export class RestoreGate {
 		return restore;
 	}
 
+	/** Whether restore `restore` is the one under way. */
+	underWay(restore: RestoreId): boolean {
+		return this.#under?.restore === restore;
+	}
+
 	/** Ends restore `restore`; one ended already, or not the one under way, changes nothing. Whether it ended it. */
 	end(restore: RestoreId): boolean {
 		if (this.#under?.restore !== restore) return false;
@@ -55,13 +60,15 @@ export class RestoreGate {
 	}
 }
 
+/** What a change refused while a restore is under way says. */
+const IN_PROGRESS = messages.message("restoreInProgress");
+
 /** Whether `error` is the refusal of a change while a restore is under way (`refuseWrite`, `refuseCall`). */
 export function isRestoreRefusal(error: unknown): boolean {
 	// The gate's own errors carry their message as their details (`inProgress`).
 	return (
 		isChordError(error, "unavailable") &&
-		(error.details as { readonly message?: { readonly key?: unknown } } | undefined)?.message?.key ===
-			messages.message("restoreInProgress").key
+		(error.details as { readonly message?: { readonly key?: unknown } } | undefined)?.message?.key === IN_PROGRESS.key
 	);
 }
 
@@ -70,7 +77,7 @@ function inProgress(): ChordError {
 	return new ChordError({
 		code: "unavailable",
 		message: "things: a restore is under way: the Pi takes no changes until it is done",
-		details: { message: messages.message("restoreInProgress") },
+		details: { message: IN_PROGRESS },
 	});
 }
 

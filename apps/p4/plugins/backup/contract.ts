@@ -212,8 +212,10 @@ const BackupKindV3 = BackupKindV2.evolve((e) => e.state("server", whileFollowed(
  * How a restore of this Pi stands (`BackupKind.restoring`): none under way (`idle`); pulling the backup, with how many
  * of the sessions the target holds were looked at (`total` is 0 until its server store is in); staged, the server
  * restarting into it; failed (or stopped), with why, the Pi still new; or stuck: it failed once its mark may have been
- * written and the mark couldn't be removed, so the Pi stays held and its next start may become the restored Pi. Nothing else runs meanwhile: the things layer takes no change
- * from the restore's start to its restart or its end (`Things.beginRestore`).
+ * written and the mark couldn't be removed, so the Pi stays held and its next start may become the restored Pi (kept
+ * with the things layer's gate, `Things.stuckRestore`, so it shows after a reload of the plugin too). Nothing else runs
+ * meanwhile: the things layer takes no change from the restore's start to its restart or its end
+ * (`Things.beginRestore`).
  */
 export const RestoreProgress = union([
 	obj({ kind: lit("idle") }),

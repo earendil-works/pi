@@ -48,6 +48,8 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 			hasWorkspaceOfKind: (args, ctx) => store.hasWorkspaceOfKind(args, ctx),
 			beginRestore: (args, ctx) => store.beginRestore(args, ctx),
 			endRestore: (args, ctx) => store.endRestore(args, ctx),
+			restoreStuck: (args, ctx) => store.restoreStuck(args, ctx),
+			stuckRestore: store.stuckRestore,
 			offerDefaultApp: (args, ctx) => store.offerDefaultApp(args, ctx),
 			setFacts: (args, ctx) => store.setFacts(args, ctx),
 			factsOf: (args, ctx) => store.factsOf(args, ctx),

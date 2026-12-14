@@ -5,7 +5,8 @@
 // replacement of a removed method too, and a worker's `Workspace` calls); state and lists stay readable. One restore at
 // a time; ended, writes are taken again and a seeded thing refused meanwhile is made; a late end of one restore never
 // ends the next; a seeded thing whose attempt was still settling its refusal is tried again; an owner's flag waits for
-// it too. Begun on the store's line, deterministically: a write already on the line when it begins is seen once
+// it too, a seed that failed otherwise is never retried by the end; why a stuck restore is stuck is kept with the gate
+// until it ends. Begun on the store's line, deterministically: a write already on the line when it begins is seen once
 // it answers, one queued after it is refused. A begin whose caller is cancelled (queued, or as it answers) leaves no
 // gate up. A crash with a restore under way forgets it: the same data opens taking writes.
 
@@ -34,7 +35,7 @@ import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { OneSeeding } from "../../src/things/one.ts";
 import { PendingMakesRun } from "../../src/things/pending-makes.ts";
-import { RestoreGate } from "../../src/things/restores.ts";
+import { isRestoreRefusal, RestoreGate } from "../../src/things/restores.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { TreeWrites } from "../../src/things/tree.ts";
 import { eventually } from "../until.ts";
@@ -65,12 +66,7 @@ const area = (name: string) =>
 const board = (name = "b") => store.make({ kind: Board.name, name, workspace: pi, input: {}, by: BY }, context);
 
 /** Whether `error` is the refusal of a write while a restore is under way. */
-function restoring(error: unknown): boolean {
-	return (
-		isChordError(error, "unavailable") &&
-		(error.details as { message?: { key?: string } } | undefined)?.message?.key === "restoreInProgress"
-	);
-}
+const restoring = isRestoreRefusal;
 
 /** Runs `fn` with the board `thing` in Pi held by Pi's owner. */
 async function holdingBoard<T>(
@@ -420,6 +416,87 @@ describe("a restore under way", () => {
 			() => w.rows("things").some((row) => row.kind === Pending.name),
 			(made) => made,
 		);
+	});
+
+	it("retries no seed whose hook failed while it ran: the end's pass joins it and leaves it", async (t) => {
+		// Astra's probe (Q6 r3).
+		const Failing = plugin("test.pending").thing("one", {
+			version: 1,
+			seed: { name: "Pending", input: {} },
+			ticks: { use: { label: { namespace: "test", key: "use", params: [] } } },
+		});
+		const started = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		const passes = t.mock.method(OneSeeding.prototype, "afterRestore");
+		let makes = 0;
+		const facet = defineFacet((host) =>
+			thingServer(host, Failing, {
+				implement: () => ({}),
+				making: async () => {
+					makes++;
+					started.resolve();
+					await resume.promise;
+					throw new Error("test: the hook's setup failed");
+				},
+			}),
+		);
+		const reloaded = w.reload(BOARD_PATH, context, facet);
+		try {
+			await started.promise;
+			const { restore } = await things.beginRestore({ kind: Chained.name }, context);
+			await things.endRestore({ restore }, context);
+		} finally {
+			resume.resolve();
+		}
+		await reloaded;
+		await Promise.all(passes.mock.calls.map((call) => call.result));
+		assert.equal(makes, 1, "a real hook failure isn't retried by the restore's end");
+	});
+
+	it("retries no seed that failed before it began", async (t) => {
+		// Astra's probe (Q6 r3): the end reran every failed seed, unrelated ones included.
+		const Failing = plugin("test.failed").thing("one", {
+			version: 1,
+			seed: { name: "Failed", input: {} },
+			ticks: { use: { label: { namespace: "test", key: "use", params: [] } } },
+		});
+		const seedings = t.mock.method(OneSeeding.prototype, "all");
+		const passes = t.mock.method(OneSeeding.prototype, "afterRestore");
+		let makes = 0;
+		const facet = defineFacet((host) =>
+			thingServer(host, Failing, {
+				implement: () => ({}),
+				making: async () => {
+					makes++;
+					throw new Error("test: the hook's setup failed");
+				},
+			}),
+		);
+		await w.reload(BOARD_PATH, context, facet);
+		await eventually(
+			() => seedings.mock.callCount(),
+			(count) => count > 0,
+		);
+		await Promise.all(seedings.mock.calls.map((call) => call.result));
+		const before = makes;
+		const { restore } = await things.beginRestore({ kind: Chained.name }, context);
+		await things.endRestore({ restore }, context);
+		await Promise.all(passes.mock.calls.map((call) => call.result));
+		assert.equal(makes, before, "an unrelated seed failure isn't retried by the restore's end");
+	});
+
+	it("keeps why it is stuck, for whoever reads it, until it ends", async () => {
+		const problem = { message: { namespace: "test", key: "stuck", params: [] }, details: "the mark stays" };
+		assert.equal(things.stuckRestore.value, null);
+		const { restore } = await things.beginRestore({ kind: Chained.name }, context);
+		await things.restoreStuck({ restore, problem }, context);
+		assert.deepEqual(things.stuckRestore.value, problem, "kept with the gate");
+		const other = "not-this-one" as typeof restore;
+		await assert.rejects(things.restoreStuck({ restore: other, problem }, context), (error) =>
+			isChordError(error, "invalid"),
+		);
+		await things.endRestore({ restore }, context);
+		assert.equal(things.stuckRestore.value, null, "ended with it");
 	});
 
 	it("refuses an owner's flag while it runs, and takes it once it ends", async () => {

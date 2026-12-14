@@ -40,6 +40,7 @@ import {
 	PersonId,
 	PI_WORKSPACE,
 	PluginName,
+	Problem,
 	queries,
 	type RefState,
 	type Self,
@@ -314,7 +315,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// records plugins bind to things (`records`, `*Record`), each with its owner, for the secrets' own; no `endSignIns`
 	// (the sign-in plugin's `PeopleSignIns.endSignIns`). 9: `checkRecordThing` (named for what it checks). 10:
 	// `renameGroup` and `removeGroup`. 11: `removeMember` takes the caller, checked at the write's turn. 12: a person's
-	// group row's `home`. 13: `make`'s `key`. 14: `setOwner`. 15: `make`'s `fixed`. 16: `beginRestore` and `endRestore`.
+	// group row's `home`. 13: `make`'s `key`. 14: `setOwner`. 15: `make`'s `fixed`. 16: `beginRestore`, `endRestore`,
+	// `restoreStuck` and `stuckRestore`.
 	version: 16,
 	params: {},
 	members: {
@@ -423,6 +425,10 @@ export const ThingsStore = thingsPlugin.local("store", {
 		beginRestore: method(obj({ kind: KindName }), obj({ restore: RestoreId })),
 		/** Ends restore `restore` (see `Things.endRestore`). */
 		endRestore: method(obj({ restore: RestoreId })),
+		/** Marks restore `restore` stuck with why (see `Things.restoreStuck`). */
+		restoreStuck: method(obj({ restore: RestoreId, problem: Problem })),
+		/** Why the restore under way is stuck; `null` while none is (see `Things.stuckRestore`). */
+		stuckRestore: union([Problem, nul()]),
 		/**
 		 * The committed makes whose `made` has not succeeded yet (target §4): per thing, how often its hooks failed and
 		 * the last error.
@@ -691,7 +697,7 @@ export const ThingRecords = thingsPlugin.local("thing-records", {
  */
 export const Things = thingsPlugin.local("things", {
 	// 2: `remove`, `rename`, `nameOf`, `owner`. 3: `makeWorkspace` takes no starter things. 4: `kindOf`. 5: `make`'s
-	// `key`. 6: `make`'s `fixed`. 7: `beginRestore` and `endRestore`.
+	// `key`. 6: `make`'s `fixed`. 7: `beginRestore`, `endRestore`, `restoreStuck` and `stuckRestore`.
 	version: 7,
 	params: {},
 	members: {
@@ -753,6 +759,16 @@ export const Things = thingsPlugin.local("things", {
 		 * meanwhile are made. One not under way changes nothing.
 		 */
 		endRestore: method(obj({ restore: RestoreId })),
+		/**
+		 * Marks restore `restore` stuck, with why (`problem`, the restoring plugin's words): it failed in a way that
+		 * leaves the Pi as it can't be undone (the backup's staged Pi marked, the mark not removable), so it is never
+		 * ended and its gate stays until the restart. Kept with the gate, in memory, for whichever code of the restoring
+		 * plugin runs now (one reloaded since included): `stuckRestore`. Refused for a restore not under way. Server
+		 * code only.
+		 */
+		restoreStuck: method(obj({ restore: RestoreId, problem: Problem })),
+		/** Why the restore under way is stuck (`restoreStuck`); `null` while none is under way or it isn't stuck. */
+		stuckRestore: union([Problem, nul()]),
 		/**
 		 * Makes `app` the install's default app (target §21, "Home") only while none is set, in one write: a plugin's
 		 * first start offering its app as home (the home plugin's `pi.home.app`). An owner's choice is

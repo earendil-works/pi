@@ -28,6 +28,7 @@ import {
 	type PartyKey,
 	type PersonId,
 	type PluginName,
+	type Problem,
 	query,
 	type SourceKey,
 	type Static,
@@ -205,6 +206,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const calls = () => runningCalls.value;
 		// The process's restore under way, if any: every write refused meanwhile (`restores.ts`).
 		const restores = self.registry(ThingRestores);
+		// Why the restore under way is stuck, if it is: kept here, beside the gate, for the restoring plugin's code now.
+		const stuck = self.writable<Problem | null>(null);
 		// The machine's user names the owner's person at the first start.
 		const runtime = self.registry(ServerRuntime);
 		// Pi's id, for a group row's home: the queries run once the store is live, when `open` has made the World.
@@ -673,10 +676,18 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			hasWorkspaceOfKind: ({ kind }, ctx) => hasWorkspaceOfKind(q, kind, ctx),
 			beginRestore: ({ kind }, ctx) => beginRestore(kind, ctx),
 			endRestore: async ({ restore }) => {
+				if (!restores.value.end(restore)) return null;
+				stuck.set(null);
 				// The seeded things a restore refused are made now (a kind loaded meanwhile is usable at once).
-				if (restores.value.end(restore) && live !== undefined) void seeding.afterRestore(live);
+				if (live !== undefined) void seeding.afterRestore(live);
 				return null;
 			},
+			restoreStuck: async ({ restore, problem }) => {
+				if (!restores.value.underWay(restore)) throw invalid("args", `things: restore ${restore} is not under way`);
+				stuck.set(problem);
+				return null;
+			},
+			stuckRestore: self.derive([stuck], ([now]) => now),
 			madePending: pendingRun.madePending(self),
 			rename: ({ thing, name, from }, ctx) =>
 				write((tx) => tree.rename(tx, thing, name), ctx, renameChecked(thing, from)),

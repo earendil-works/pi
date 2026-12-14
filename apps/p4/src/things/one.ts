@@ -38,6 +38,11 @@ export class OneSeeding {
 	readonly #seeding = new Map<string, Promise<string>>();
 	/** The kinds' registrations (`#registration`) whose seeded thing failed and was reported. */
 	readonly #failed = new WeakSet<object>();
+	/**
+	 * The kinds' registrations whose last attempt a restore refused (not reported: expected), each tried once more when
+	 * the restore ends (`afterRestore`).
+	 */
+	readonly #refused = new WeakSet<object>();
 
 	constructor(store: SeedingStore) {
 		this.#store = store;
@@ -71,16 +76,17 @@ export class OneSeeding {
 	}
 
 	/**
-	 * Every seeded kind's thing once a restore ended (`ThingsStore.endRestore`): an attempt still under way is let
-	 * settle first, and one the restore refused is tried again, once, with the kind's registration now. Any other
-	 * failure stays as it was (reported once, tried again at the next start or change).
+	 * The seeded things a restore refused, once it ended (`ThingsStore.endRestore`): each kind's attempt still under way
+	 * is let settle first; then a registration whose attempt the restore refused (that one, or an earlier one settled
+	 * already) is tried once more. A registration whose seed failed otherwise is left as it was (reported once, tried
+	 * again at the next start or registry change), and a refusal never keeps a later real failure from being reported.
 	 */
 	async afterRestore(ctx: Ctx<P4Principal>): Promise<void> {
 		for (const [kind, { value }] of this.#store.kinds()) {
 			if (value.seed === undefined) continue;
-			const running = this.#seeding.get(kind);
-			if (running !== undefined && !(await running.then(() => false, isRestoreRefusal))) continue;
-			await this.thing(kind, ctx).catch(() => {});
+			await this.#seeding.get(kind)?.catch(() => {});
+			const registered = this.#registration(kind);
+			if (registered !== undefined && this.#refused.delete(registered)) await this.thing(kind, ctx).catch(() => {});
 		}
 	}
 
@@ -113,6 +119,11 @@ export class OneSeeding {
 				});
 			} catch (error) {
 				if (!unchanged()) continue;
+				// A restore's refusal is expected: kept for the restore's end, never reported (nor counted as reported).
+				if (isRestoreRefusal(error)) {
+					this.#refused.add(registered);
+					throw error;
+				}
 				// Reported here only, once per registration whose attempt failed; every waiter (a seeding pass, a
 				// server code's ask) gets the rejection.
 				if (!this.#failed.has(registered)) {

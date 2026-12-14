@@ -6596,8 +6596,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Q6: a seed attempt still settling a restore's refusal is tried again once it ends",
 		file: "src/things/one.ts",
-		find: "if (running !== undefined && !(await running.then(() => false, isRestoreRefusal))) continue;",
-		replace: "if (running !== undefined) continue;",
+		find: "\t\t\tawait this.#seeding.get(kind)?.catch(() => {});\n",
+		replace: "",
 		tests: [RESTORES],
 		fails: "eventually: false did not pass",
 	},
@@ -6610,6 +6610,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the staging folder flushed after the mark went",
 	},
 	{
+		rule: "Q6: a restore's end retries only the seeds it refused",
+		file: "src/things/one.ts",
+		find: "if (registered !== undefined && this.#refused.delete(registered))",
+		replace: "if (registered !== undefined)",
+		tests: [RESTORES],
+		fails: "an unrelated seed failure isn't retried by the restore's end",
+	},
+	{
+		rule: "Q6: why a restore is stuck is kept with the gate",
+		file: "src/things/store.ts",
+		find: "\t\t\t\tstuck.set(problem);\n",
+		replace: "",
+		tests: [RESTORES],
+		fails: "kept with the gate",
+	},
+	{
 		rule: "Q6: a thing's method of another kind is refused while a restore runs, a replacement too",
 		file: "src/things/thing-server.ts",
 		find: "\t\trestores!.value.refuseCall(Kind.name);\n",
@@ -6620,8 +6636,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Q6: the seeded things a restore refused are made once it ends",
 		file: "src/things/store.ts",
-		find: "if (restores.value.end(restore) && live !== undefined) void seeding.afterRestore(live);",
-		replace: "restores.value.end(restore);",
+		find: "if (live !== undefined) void seeding.afterRestore(live);",
+		replace: "",
 		tests: [RESTORES],
 		// The wait for the seeded thing on disk never passes: the case's waits name it.
 		fails: "eventually: false did not pass",

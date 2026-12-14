@@ -142,6 +142,23 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "backup: the staged Pi could not be unmarked: mark sync failed",
 	},
 	{
+		rule: "Q6: a stuck restore stays shown across a reload",
+		file: `${B}/onboarding.ts`,
+		find: "\t\t\t\tawait things.restoreStuck({ restore: gate, problem }, BACKGROUND_CONTEXT);\n",
+		replace: "",
+		tests: [`${B}/test/onboarding.test.ts`],
+		fails: "the new code still says why the Pi is held",
+	},
+	{
+		rule: "Q6: a reload's stop is told to the restore's caller",
+		file: `${B}/onboarding.ts`,
+		find: '\t\t\t\tstop(running, "reload");\n',
+		replace: "",
+		tests: [`${B}/test/onboarding.test.ts`],
+		// The caller hears Chord's own end of the call instead of the backup's words.
+		fails: "replaced by a reload",
+	},
+	{
 		rule: "ERNDL-1160: a restore marks what it staged complete",
 		file: `${B}/onboarding.ts`,
 		find: "await completeStaged(dataDir);",
