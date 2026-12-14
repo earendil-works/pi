@@ -307,7 +307,13 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
 - **What to assert:** `log.moves` (the page's own moves, each `push`, `replace` or `traverse` with its address: the
   exact history steps; it starts with the page's start, a `replace` keying the first entry, so a test slices from a
   length it took; the person's `back()` and `forward()` are not the page's and are not in it), `log.calls` (contract,
-  params, method, arguments), `rendered(name)` (the renders of a component by its function's name since the last
+  params, method, arguments), `frames` (what the page sent its server, frame by frame, as its socket would carry it:
+  `sent()` and `holds()`, each hold with its id, contract and params, a release, call or follow with its id; from the
+  page's start, so a test slices from a length it took; and the gate: `gate(text)` holds back every frame from the
+  first naming `text` (`""` every one) until `release(count?)`, `held()` reads them, so an answer stays outstanding
+  for as long as the case needs: the browser's `recordFrames`, `sentHolds`, `gateFrames`, `heldFrames`,
+  `releaseFrames`; `test/stand-in-frames.test.tsx`; waves of one round trip stay a browser case's, `open-request-waves`),
+  `rendered(name)` (the renders of a component by its function's name since the last
   read, each its key: a `memo` row that didn't render isn't counted; a `memo` with a comparison counts under its key),
   and `errors` empty at the end (the hosts', React's and every `console.error`, `reportError` among them, and every
   `reportWarning`: a member a component reads and never uses, page.md "Holds"; `close` throws on one written as the

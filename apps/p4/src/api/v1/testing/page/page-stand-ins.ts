@@ -56,6 +56,7 @@ import { ids } from "../test-ids.ts";
 import { begin } from "../waits.ts";
 import { WARNING_LINE } from "../warning-line.ts";
 import { type StandInAnswers, type StandInCall, StandInCalls } from "./calls.ts";
+import { recordedLink, type StandInFrames } from "./frames.ts";
 import { StandInMedia } from "./media.ts";
 import {
 	type StandInFacts,
@@ -157,6 +158,11 @@ export type PageStandIns = {
 	 * person's `back` and `forward` are not the page's) and the calls it made, each as it was made.
 	 */
 	readonly log: { readonly moves: readonly Move[]; readonly calls: readonly StandInCall[] };
+	/**
+	 * What the page sent its server, frame by frame, as a socket carries it (holds, releases, calls, follows; from its
+	 * start on), and a gate holding frames back until the test lets them go (`frames.ts`).
+	 */
+	readonly frames: StandInFrames;
 	/** The page's history now: its entries' addresses, the current one's place among them. */
 	readonly history: { readonly index: number; readonly url: string; urls(): readonly string[] };
 	/**
@@ -211,7 +217,7 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 			options.defaultApp ?? null,
 		);
 		const calls = new StandInCalls(options.answers ?? NO_ANSWERS);
-		const { server, host } = await hosts(
+		const { server, host, frames } = await hosts(
 			options,
 			{ model, person: personOf(options), calls },
 			errors,
@@ -242,6 +248,7 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 			user: userEvent.setup({ document: dom.window.document }),
 			behavior: behaviorOf(model, language),
 			log: { moves: recorded.moves, calls: calls.log },
+			frames,
 			history: historyOf(recorded),
 			errors,
 			warnings,
@@ -318,7 +325,7 @@ async function hosts(
 	errors: unknown[],
 	closers: Closer[],
 	context: Context,
-): Promise<{ readonly server: Host<P4Principal>; readonly host: Host<P4Principal> }> {
+): Promise<{ readonly server: Host<P4Principal>; readonly host: Host<P4Principal>; readonly frames: StandInFrames }> {
 	const onError = (error: HostError) => void errors.push(error);
 	const server = createHost<P4Principal>({ address: Server(), principal: SERVER, principalKey: callerKey, onError });
 	closers.push((ctx) => server.close(ctx));
@@ -331,7 +338,9 @@ async function hosts(
 	throwFailed(await server.load([{ name: standInsPlugin.name, facet: served }], context));
 	const [toServer, fromPage] = memoryLinkPair();
 	server.accept(fromPage, { principal: { kind: "person", person: person.person, name: person.name } }, context);
-	host.connect(toServer, { principal: SERVER }, context);
+	// The page's end records and gates what the page sends (`frames.ts`).
+	const { link, frames } = recordedLink(toServer);
+	host.connect(link, { principal: SERVER }, context);
 	const builtIns = await Promise.all(
 		(options.builtIns ?? []).map((name) => builtFacet(builtInPlugin(name), "web", WEB_MODULES, context)),
 	);
@@ -349,7 +358,7 @@ async function hosts(
 			context,
 		),
 	);
-	return { server, host };
+	return { server, host, frames };
 }
 
 /** The page's React root in `dom`'s body, its errors (uncaught, caught by a boundary, recovered) pushed to `errors`. */
