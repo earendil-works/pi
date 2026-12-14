@@ -49,6 +49,7 @@ import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { type ComponentType, createElement, memo, useMemo, useState } from "react";
 import { AddPeople } from "./add-people.tsx";
 import { ErrorLine } from "./error-line.tsx";
+import { useFromWords } from "./from-label.tsx";
 import { LinkRows } from "./link-rows.tsx";
 import { MakeGroup } from "./make-group.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
@@ -105,11 +106,7 @@ export const ShareRows = memo(function ShareRows({
 		() => new Map(path?.map((step) => [step.workspace, placeNames.place(step.kind, step.name)]) ?? []),
 		[path, placeNames],
 	);
-	const fromText = (from: WorkspaceId | null) => {
-		if (from === null) return undefined;
-		const named = origins.get(from);
-		return named === undefined ? t("fromAbove") : t("fromNamed", named);
-	};
+	const fromWords = useFromWords();
 	const me = useMe();
 	const reader = here !== undefined && me?.kind === "person" ? me.person : undefined;
 	const label = usePartyLabel();
@@ -169,7 +166,7 @@ export const ShareRows = memo(function ShareRows({
 					<RowList data={{ "data-things-share": thing ?? workspace }}>
 						{found?.map((row) => (
 							<PartyRow
-								from={fromText(row.from)}
+								from={row.from === null ? undefined : fromWords(origins.get(row.from))}
 								here={here !== undefined && isHere(row, here)}
 								key={row.partyKey}
 								onOpen={setParty}
@@ -329,19 +326,13 @@ function PartySheet({
 	const label = usePartyLabel();
 	const links = useLinks();
 	const action = useAction();
-	// Where a role comes from, named from the path ("from Global"); "inherited" while it loads.
-	const fromText = (at: WorkspaceId | null) => {
-		const named = at === null ? undefined : origins.get(at);
-		return named === undefined ? t("fromAbove") : t("fromNamed", named);
-	};
-	const from = fromText(row.from);
+	const fromWords = useFromWords();
 	// The place above a role comes from, by name ("keeps Global"), and this place's.
 	const aboveName = (row.from === null ? undefined : origins.get(row.from)) ?? "";
 	const placeName = origins.get(workspace) ?? "";
 	const name = label(row.party, row.name);
 	const offered = row.party.kind === "agent" ? roles.agents : roles.people;
 	const inherit = inheritedChoice(row);
-	const inheritFrom = fromText(inherit?.from ?? null);
 	const target = row.opens ? targetOf(row.party, workspace) : undefined;
 	const editable = share !== undefined && !row.owner;
 	// One write at a time: each is built from the row as last drawn, so a second one sent before the first's answer
@@ -350,7 +341,7 @@ function PartySheet({
 		share === undefined || action.pending ? undefined : action.run((ctx) => write(share, row, choice, thing, ctx));
 	const labels = labelsOf(roles);
 	const role = row.owner ? t("owner") : roleText(row, labels, t(RUNG_WORD[row.role]), text);
-	const line = row.from === null ? t("roleIn", role, placeName) : `${role} · ${from}`;
+	const line = row.from === null ? t("roleIn", role, placeName) : `${role} · ${fromWords(origins.get(row.from))}`;
 	const removal = !editable ? undefined : row.from === null ? "remove" : "notHere";
 	const me = useMe();
 	// An owner reading another person's row (on their own nothing is offered, so nothing is held).
@@ -404,7 +395,11 @@ function PartySheet({
 										: [
 												{
 													value: INHERIT,
-													label: t("useInherited", t(RUNG_WORD[inherit.role]), inheritFrom),
+													label: t(
+														"useInherited",
+														t(RUNG_WORD[inherit.role]),
+														fromWords(origins.get(inherit.from)),
+													),
 												},
 											]),
 								]}
