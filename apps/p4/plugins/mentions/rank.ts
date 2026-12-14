@@ -1,10 +1,8 @@
-// How a source ranks a label against a query (target §18), one scale for every source, the server's searches
-// included: exact 100, a prefix 80, every word of the query starting a word of the label 60 (`matchesWords`, as the
-// page's lists filter; only for a query with a letter or digit: one of punctuation alone has no words, which every label
-// would match), a substring 50, its characters in order 1 to 20 (the closer together, the higher), else 0 (left out).
-// Case and accents are folded first. A query holding a `/` (a path) matches only labels holding one. Lengths and places are UTF-16 code units throughout, so a character outside the
-// Basic Multilingual Plane (an emoji) counts as its two units on both sides. Pure, on every host: `/v1` and `/v1/web`
-// export `rankLabel` (a server's search ranks with it); `matchesWords` comes from the things layer's file, which is.
+// How a source ranks a label against a query (target §18): one scale for every source, the server's searches included.
+// Exact 100, a prefix 80, every query word starting a label word 60 (only for a query with a letter or digit: one of
+// punctuation alone has no words, so every label would match), a substring 50, its characters in order 1 to 20, else 0.
+// Case and accents are folded first; a query holding a `/` (a path) matches only labels holding one. Lengths are UTF-16
+// code units on both sides. Pure, on every host: a server's search ranks with it.
 
 import type { JsonValue } from "@earendil-works/p4/v1";
 import { matchesWords } from "@earendil-works/p4/v1";

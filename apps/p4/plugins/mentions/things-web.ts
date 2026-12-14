@@ -1,12 +1,7 @@
-// Thing kinds as mention types on the page (target §18, "Thing kinds"): a kind opts in with `thingMention(self, Kind,
-// { title, Icon })` beside its `thingPage`, and its things join the suggestions' "Things here" group: the things linked
-// in the place the source looks in (the composer's workspace, or a place a chip added; a thing two places list shows
-// once, keyed by its id) or coming down to it that the person is let in on (`useThings`: held whole, once per page,
-// filtered by words at each keystroke: no request), each labelled by its name, its hint the kind's title and, for a
-// thing coming down from above or living in a place a chip added, that workspace (two notebooks named alike told
-// apart). The list is split by kind once per list value (`rowsOfKind`), so a keystroke walks only the kind's own
-// things. Its chip is the kind's icon and the thing's name, the kind's title in the tooltip; a click opens the thing. A
-// failed list says why in the suggestions; a refused one is nothing found.
+// Thing kinds as mention types on the page (target §18, "Thing kinds"): the suggestions' "Things here" group.
+// The things list is held whole, once per page, and filtered by words at each keystroke: no request. It is split by
+// kind once per list value, so a keystroke walks only the kind's own things. A thing from above or from a place a chip
+// added names that workspace in its hint, so two notebooks named alike are told apart. A refused list is nothing found.
 
 import type { FacetSelf, MessageData, ThingKind, ThingListRow, WorkspaceId } from "@earendil-works/p4/v1";
 import {

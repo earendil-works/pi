@@ -1,12 +1,5 @@
-// The mentions plugin's contract for web facets (`@earendil-works/p4/v1/web/mentions`, target §18, §19): how the page
-// finds, shows and opens a mention type. A type's page side (`mentionType`) gives its group's heading and icon, a
-// `Source` (a component the composer's `@` and cmd+K render while a query is typed, which reports what it found per
-// query, never returns it), the chip a sent or composed mention of it shows, where a click on that chip goes, how a
-// path an answer wrote is read as a mention of it (`PathReader`), and the place a chip of it adds to where the
-// composer's sources look (`scope`: a workspace, a folder). `MentionTypes` holds them by type name, each with its
-// group: people and agents, things here (every kind opted in with `thingMention`, one group), or a group of its own. A
-// mention as the composer holds it (`MentionChip`, in drafts). Types, schemas and registrations only; mentions on a
-// drag (`mention-drag.ts`) and a source's search (`mention-search.ts`) come from their own files.
+// The mentions plugin's web contract (`@earendil-works/p4/v1/web/mentions`): how the page finds, shows, opens mentions.
+// A `Source` is a component rendered while a query is typed: it reports what it found per query, never returns it.
 
 import {
 	arr,
