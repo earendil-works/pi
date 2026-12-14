@@ -10,9 +10,7 @@
 // `navigation` and `matchMedia` come from the caller (`page-stand-ins.ts`).
 
 import { JSDOM } from "jsdom";
-
-/** The origin of a page stand-in's addresses. */
-export const ORIGIN = "http://pi.test";
+import { ORIGIN } from "./origin.ts";
 
 /** Node's own globals before any window: a window's name among them stays Node's, but those of `WINDOWS_OWN`. */
 const NODE_GLOBALS: ReadonlySet<string> = new Set(Object.getOwnPropertyNames(globalThis));

@@ -87,15 +87,12 @@ describe("the page stand-ins' window as a page's code reads it", () => {
 	it("names the Navigation API's entries as a browser does: in full, an id each, the entry left told", async (t) => {
 		const page = await pageStandIns({ address: "/start" }, context);
 		t.after(() => page.close(context));
-		const changes: { readonly type: unknown; readonly from: unknown }[] = [];
-		const navigation = (window as unknown as { navigation: EventTarget & { currentEntry: Record<string, unknown> } })
-			.navigation;
+		type Named = { readonly key: string; readonly id: string; readonly index: number; readonly url: string };
+		const changes: { readonly type: unknown; readonly from: Named }[] = [];
+		const navigation = (window as unknown as { navigation: EventTarget & { currentEntry: Named } }).navigation;
 		navigation.addEventListener("currententrychange", (event) => {
-			const { navigationType, from } = event as unknown as {
-				navigationType: unknown;
-				from: { url: unknown; id: unknown };
-			};
-			changes.push({ type: navigationType, from: { url: from.url, id: from.id } });
+			const { navigationType, from } = event as unknown as { navigationType: unknown; from: Named };
+			changes.push({ type: navigationType, from: { ...from } });
 		});
 		const first = { ...navigation.currentEntry };
 		assert.equal(first.url, "http://pi.test/start", "the address in full");
@@ -103,13 +100,25 @@ describe("the page stand-ins' window as a page's code reads it", () => {
 		const pushed = { ...navigation.currentEntry };
 		assert.equal(pushed.url, "http://pi.test/next");
 		assert.notEqual(pushed.key, first.key, "a push: a slot of its own");
-		history.replaceState(null, "", "/next?again");
+		assert.notEqual(pushed.id, first.id, "a push: an entry of its own");
+		history.pushState(null, "", "/third");
+		const third = { ...navigation.currentEntry };
+		assert.ok(third.id !== first.id && third.id !== pushed.id, "each push's id unlike every earlier entry's");
+		history.replaceState(null, "", "/third?again");
 		const replaced = { ...navigation.currentEntry };
-		assert.equal(replaced.key, pushed.key, "a replace keeps the slot's key");
-		assert.notEqual(replaced.id, pushed.id, "a replace: an entry of its own");
-		assert.deepEqual(changes, [
-			{ type: "push", from: { url: first.url, id: first.id } },
-			{ type: "replace", from: { url: pushed.url, id: pushed.id } },
-		]);
+		assert.equal(replaced.key, third.key, "a replace keeps the slot's key");
+		assert.ok(
+			replaced.id !== third.id && replaced.id !== pushed.id && replaced.id !== first.id,
+			"a replace: an entry of its own, its id unlike every earlier one's",
+		);
+		assert.deepEqual(
+			changes.map(({ type, from }) => ({ type, url: from.url, id: from.id, index: from.index })),
+			[
+				{ type: "push", url: first.url, id: first.id, index: 0 },
+				{ type: "push", url: pushed.url, id: pushed.id, index: 1 },
+				// The entry a replace leaves is out of the list, as a browser's: its index -1.
+				{ type: "replace", url: third.url, id: third.id, index: -1 },
+			],
+		);
 	});
 });

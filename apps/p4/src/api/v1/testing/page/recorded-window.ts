@@ -1,9 +1,10 @@
 // A browser's window as the page's history owner sees it (`src/api/v1/web/page-history.ts`), recorded for the tests of
 // the owner and the sheets and for a page stand-in's history (`page-stand-ins.ts`): entries with a URL, a state, a key
 // and an id (a new one at each replace), the Navigation API's entries and its `currententrychange`'s `from` naming each
-// with its address in full, as a browser's do; `pushState` and `replaceState` as the History API makes them (a
-// `navigate` event, then `currententrychange`, both at once); `navigation.traverseTo` in a later task, as a browser
-// traverses, aborted by the person's own traversal (`back`, `forward`, `traverse`); other page code's
+// with its address in full (an entry's address a path of `ORIGIN`, resolved against it), a replaced entry out of the
+// list (its index -1), as a browser's do; `pushState` and `replaceState` as the History API makes them (a `navigate`
+// event, then `currententrychange`, both at once); `navigation.traverseTo` in a later task, as a browser traverses,
+// aborted by the person's own traversal (`back`, `forward`, `traverse`); other page code's
 // `navigation.updateCurrentEntry` (`updateNavigationState`: `currententrychange` alone, of no navigation type); the
 // navigation that loaded the document (`navigation.activation`), as the test gives it. Every move the page made is
 // recorded twice: as the call (`calls`) and as where it went (`moves`); each landing is told to `landed`, which a page
@@ -11,7 +12,7 @@
 // lands (its promises rejected as the person's own Back rejects them), and nothing moves the history any more.
 
 import type { EntryChange, HistoryNavigation, HistoryWindow, NavigationEvent } from "../../web/page-history.ts";
-import { ORIGIN } from "./window.ts";
+import { ORIGIN } from "./origin.ts";
 
 /** One history entry: its address, its state, its slot's key and its own id (a new one at each replace). */
 export type Entry = { url: string; state: unknown; readonly key: string; id: string };
@@ -63,7 +64,8 @@ export class RecordedWindow implements HistoryWindow {
 			if (this.#ended) return;
 			this.calls.push("replaceState");
 			this.#fire({ navigationType: "replace", info: undefined });
-			const left = this.#current();
+			// The entry replaced leaves the list, as a browser's does: its index is -1 from now on.
+			const left = { ...this.#current(), index: -1 };
 			const entry = this.entries[this.index]!;
 			entry.state = state;
 			entry.url = url ?? entry.url;
@@ -211,7 +213,7 @@ export class RecordedWindow implements HistoryWindow {
 	#land(navigationType: EntryChange["navigationType"], left: NavigationEntry): void {
 		this.#sync();
 		this.#landed(this.url);
-		const change: EntryChange & { readonly from: NavigationEntry } = { navigationType, from: left };
+		const change = { navigationType, from: left };
 		for (const listener of this.#changed) listener(change);
 	}
 
