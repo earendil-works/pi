@@ -13,12 +13,24 @@ import { waitFor } from "@testing-library/dom";
 import { StrictMode, startTransition, useEffect, useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-/** A component handing its sheets up, as an async handler keeps them past its await; `gone` runs after its cleanup. */
-function Opener({ kept, gone }: { readonly kept: (sheet: Sheet) => void; readonly gone: () => void }) {
+/**
+ * A component handing its sheets up, as an async handler keeps them past its await; `living` told it is mounted, and
+ * not, after its sheets' cleanup.
+ */
+function Opener({
+	kept,
+	living,
+}: {
+	readonly kept: (sheet: Sheet) => void;
+	readonly living: (alive: boolean) => void;
+}) {
 	const sheet = useSheet();
 	useEffect(() => kept(sheet), [kept, sheet]);
-	// Declared after `useSheet`'s: its cleanup runs after the sheets' release.
-	useEffect(() => gone, [gone]);
+	// Declared after `useSheet`'s: its cleanup runs after the sheets'. Told mounted again at StrictMode's replayed mount.
+	useEffect(() => {
+		living(true);
+		return () => living(false);
+	}, [living]);
 	return sheet.isOpen("late") ? <p data-case="open">open</p> : null;
 }
 
@@ -33,10 +45,10 @@ describe("useSheet's open", () => {
 			const kept = (each: Sheet) => {
 				sheet = each;
 			};
-			const gone = () => {
-				unmounted = true;
+			const living = (alive: boolean) => {
+				unmounted = !alive;
 			};
-			page.render(<Opener kept={kept} gone={gone} />);
+			page.render(<Opener kept={kept} living={living} />);
 			await waitFor(() => assert.ok(sheet !== undefined));
 			const open = sheet!.open;
 			open("late");
@@ -65,12 +77,16 @@ describe("useSheet's open", () => {
 		try {
 			let open: Sheet["open"] | undefined;
 			let end: (() => void) | undefined;
+			let ending = false;
 			const left = Promise.withResolvers<void>();
 			function Owner() {
 				const sheet = useSheet();
 				useLayoutEffect(() => {
 					open = sheet.open;
-					return () => left.resolve();
+					// The unmount's layout cleanup, not StrictMode's replayed one at the mount.
+					return () => {
+						if (ending) left.resolve();
+					};
 				}, [sheet.open]);
 				return null;
 			}
@@ -83,6 +99,7 @@ describe("useSheet's open", () => {
 			await waitFor(() => assert.ok(open !== undefined));
 			const moves = page.log.moves.length;
 			let ended = 0;
+			ending = true;
 			end!();
 			await left.promise;
 			open!("late", { ended: () => ended++ });
