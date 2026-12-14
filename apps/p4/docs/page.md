@@ -118,7 +118,8 @@ if (hold.kind !== "ready") return <Status hold={hold} />;
 const { held } = hold;
 held.data.list; // the members `read` names, all there
 held.can.write?.add; // a tick's snapshot: its members and methods, undefined without the tick
-held.plain.more; // what no tick gives, for anyone let in
+held.plain.more; // what no tick gives, for anyone let in (state, method and event members: a local contract's keyed,
+// queries and ordered members are never on a snapshot)
 ```
 
 - **One reference per object per page**, shared by every component that holds it through the same contract:

@@ -810,7 +810,8 @@ view renders only once its hold is ready.
   also while it lingers after its last reader left (`useHeld`'s linger, section 18), so Back shows it with no message.
 - **`held.can.<tick>` is a snapshot per grant:** the tick's members (watchables, events) and its methods bound to the
   reference, never the reference itself; `undefined` without the tick, typed by what the tick gives. `held.plain` has
-  what no tick gives. A grant change makes new snapshots and a new `held`, so a `memo` child given `held` or
+  what no tick gives. A snapshot carries state, method and event members only, and its type says so: a local
+  contract's keyed, `queries`, ordered and cached members are its implementation's, never on a snapshot. A grant change makes new snapshots and a new `held`, so a `memo` child given `held` or
   `held.can.write` renders again when Write goes; a method taken from a snapshot reaches the reference's binding at its
   call, so the server refuses it once the tick is withdrawn. Narrowing Read and Write apart gives a reader the list
   and no add box. A tick that gives no member reads as `held.can.send !== undefined`.

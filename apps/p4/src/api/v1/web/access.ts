@@ -10,6 +10,7 @@
 
 import {
 	type Contract,
+	type EventMember,
 	memberNames,
 	type Reference,
 	type TickName,
@@ -27,8 +28,16 @@ type MembersOf<R> = Omit<R, LifecycleName>;
 /** The keys of `T` that are not optional. */
 type RequiredKeys<T> = { [K in keyof T]-?: object extends Pick<T, K> ? never : K }[keyof T];
 
-/** `R`'s members always there: as `R` types them, made required. */
-type Present<R> = { readonly [M in RequiredKeys<MembersOf<R>>]: MembersOf<R>[M] };
+/**
+ * What a snapshot carries of a member (`shapeOf`): a state member's `Watchable`, a method, an event member. A local
+ * contract's keyed, `queries`, ordered and cached members are its implementation's, never on a snapshot.
+ */
+type SnapshotMember = Watchable<unknown> | ((...args: never[]) => unknown) | EventMember<unknown>;
+
+/** `R`'s members always there that a snapshot carries: as `R` types them, made required. */
+type Present<R> = {
+	readonly [M in RequiredKeys<MembersOf<R>> as MembersOf<R>[M] extends SnapshotMember ? M : never]: MembersOf<R>[M];
+};
 
 /** The members of `C` no tick gives (D1044: callable by anyone admitted), as `plain` has them. */
 export type PlainAccess<C extends Contract> = Present<Reference<C>>;
