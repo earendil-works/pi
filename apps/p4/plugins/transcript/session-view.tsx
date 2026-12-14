@@ -17,6 +17,8 @@ import { checkValue, type EpochMs, MyMarks, type SessionId, sessionOf } from "@e
 import { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
+	ErrorLine,
+	NotAvailable,
 	type RouteShape,
 	useAction,
 	useHeld,
@@ -50,7 +52,8 @@ export function SessionScreen({ workspace, route }: WorkspaceViewProps<Conversat
 	const composer = useRef<SessionComposerHandle>(null);
 	// The session's main conversation (A's `main`; the transcript loads until A answers it): a switch of the session's
 	// tree moves it, and the view draws the new one.
-	const main = useMainConversation(session);
+	const mainHold = useMainConversation(session);
+	const main = mainHold.kind === "ready" ? mainHold.main : undefined;
 	// The conversation shown: the subagent's the piece names, else the main one.
 	const shown = route.value ?? main;
 	const subagent = shown !== undefined && shown !== main;
@@ -69,6 +72,9 @@ export function SessionScreen({ workspace, route }: WorkspaceViewProps<Conversat
 							<Notice.Title>{error}</Notice.Title>
 						</Notice.Root>
 					)}
+					{/* The session's agent thing refused or failed: no main conversation to show, said so. */}
+					{route.value === undefined && mainHold.kind === "failed" ? <ErrorLine text={mainHold.error} /> : null}
+					{route.value === undefined && mainHold.kind === "unavailable" ? <NotAvailable /> : null}
 					{subagent ? (
 						<div className={styles.subagent} data-transcript-subagent={shown}>
 							<SubagentTitle conversation={shown} session={session} />

@@ -6,11 +6,13 @@
 // a reader the machine rule keeps out), and before it the machine's name ("slayer · ~/code/webshop"), on This device the
 // folder alone; one line, truncating. With Configure on the agent thing it is the folder picker (`look: "line"`): a
 // pick moves the session's default and its main conversation (`moveLocation`, the server's checks; a person's recent
-// folder), a subagent's conversation alone, from the next run, so while a run under way still works elsewhere (the main conversation busy, its
-// reported location another), a muted "from the next run" follows it; a refused move says why under it. Without
+// folder), a subagent's conversation alone, from the next run, so while a run under way still works elsewhere (the
+// conversation busy, its reported location another, or none), a muted "from the next run" follows it; a refused move
+// says why under it, for the conversation it moved only. Without
 // Configure a press opens it whole, read only, in the one picker frame (`PickerShell`: its title, a popover on a
 // desktop, a sheet on a phone that Back closes first): the machine and the folder as settings rows, the full path
-// under them. Nothing while it loads, for a session working nowhere, or a reader not let in on its agent thing.
+// under them. Nothing while it loads, for a session working nowhere, or a reader not let in on its agent thing; a
+// failed read says why.
 
 import type { FolderPath, SessionId } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -35,7 +37,7 @@ import { useConversationLocation } from "./conversation-location.ts";
 import { HOME, shortened, useHome } from "./location-words.tsx";
 import { messages } from "./messages.ts";
 import { moveWork } from "./move-work.ts";
-import { useSessionAgent } from "./session-agent.ts";
+import { type SessionAgent, useSessionAgent } from "./session-agent.ts";
 import styles from "./session-location.module.css";
 
 const NO_READ = [] as const;
@@ -53,33 +55,26 @@ export function SessionLocationView({
 	const agent = useSessionAgent(session, NO_READ);
 	const held = agent.kind === "ready" ? agent.held : undefined;
 	const configure = held?.can.configure;
-	const machines = useMachines(session);
-	const devices = useThings(session, { kind: ThisDevice });
-	const home = useHome(session, where?.chosen?.machine);
-	const action = useAction(held);
-	const { run } = action;
-	const key = where?.key;
-	// As the move dialog's folder option: the main conversation's moves the session's default (new conversations) with
-	// it; a subagent's moves alone. A refusal shows under it (`action.error`). One function while Configure, the
-	// conversation and the action stay, so the memo picker renders not at another conversation's activity.
-	const move = useMemo(
-		() =>
-			configure === undefined || key === undefined
-				? undefined
-				: (location: Location) => void run((ctx) => moveWork(configure, key, location, ctx)),
-		[configure, key, run],
-	);
-	if (where === undefined || where.chosen === null || machines === undefined || devices.kind !== "ready") return null;
-	const { chosen, running } = where;
-	if (move !== undefined) {
-		// A run under way keeps where it started: the chosen place applies from the next.
-		const later = running !== undefined && !sameLocation(running, chosen);
-		return <Movable error={action.error} later={later} move={move} session={session} value={chosen} />;
+	if (where.kind === "failed") return <ErrorLine text={where.error} />;
+	if (where.kind !== "ready" || where.chosen === null) return null;
+	const { key, chosen, running } = where;
+	if (held !== undefined && configure !== undefined) {
+		// A run under way keeps where it started (`null`: nowhere): the chosen place applies from the next.
+		const later = running !== undefined && (running === null || !sameLocation(running, chosen));
+		// Keyed by its conversation: a move's pending state and refusal belong to the conversation it moved, never the next.
+		return (
+			<Movable
+				configure={configure}
+				conversation={key}
+				held={held}
+				key={key}
+				later={later}
+				session={session}
+				value={chosen}
+			/>
+		);
 	}
-	const machine = machines.find((row) => row.machine === chosen.machine)?.name ?? chosen.machine;
-	// This device is where p4 runs: its folder alone says where.
-	const here = devices.rows.some((row) => row.thing === chosen.machine);
-	return <Line folder={chosen.folder} here={here} home={home} machine={machine} />;
+	return <ReadOnly session={session} value={chosen} />;
 }
 
 /**
@@ -88,18 +83,28 @@ export function SessionLocationView({
  */
 const Movable = memo(function Movable({
 	session,
+	held,
+	configure,
+	conversation,
 	value,
 	later,
-	move,
-	error,
 }: {
 	readonly session: SessionId;
+	/** The calls' resource: the agent thing. */
+	readonly held: SessionAgent;
+	readonly configure: NonNullable<SessionAgent["can"]["configure"]>;
+	readonly conversation: ConversationKey;
 	readonly value: Location;
 	readonly later: boolean;
-	readonly move: (location: Location) => void;
-	readonly error: string | undefined;
 }) {
 	const { t } = useMessages(messages);
+	const { run, error } = useAction(held);
+	// As the move dialog's folder option: the main conversation's moves the session's default (new conversations) with
+	// it; a subagent's moves alone. One function while Configure, the conversation and the action stay.
+	const move = useMemo(
+		() => (location: Location) => void run((ctx) => moveWork(configure, conversation, location, ctx)),
+		[configure, conversation, run],
+	);
 	return (
 		<div className={styles.picked}>
 			<span className={styles.where}>
@@ -114,6 +119,18 @@ const Movable = memo(function Movable({
 		</div>
 	);
 });
+
+/** The line without Configure: the machine's name (This device's folder alone) and the folder, a press opening them. */
+function ReadOnly({ session, value }: { readonly session: SessionId; readonly value: Location }) {
+	const machines = useMachines(session);
+	const devices = useThings(session, { kind: ThisDevice });
+	const home = useHome(session, value.machine);
+	if (machines === undefined || devices.kind !== "ready") return null;
+	const machine = machines.find((row) => row.machine === value.machine)?.name ?? value.machine;
+	// This device is where p4 runs: its folder alone says where.
+	const here = devices.rows.some((row) => row.thing === value.machine);
+	return <Line folder={value.folder} here={here} home={home} machine={machine} />;
+}
 
 /** Whether two locations are the same folder on the same machine. */
 function sameLocation(a: Location, b: Location): boolean {

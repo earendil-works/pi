@@ -60,7 +60,8 @@ export function StartComposerImpl({ place, onStarted }: StartComposerProps) {
 	const [where, setWhere] = useState(place);
 	const held = useWorkspace(where, NO_READ);
 	const models = useSessionModels(where, "new");
-	const { defaults, known } = useNearestDefaults(where);
+	const nearest = useNearestDefaults(where);
+	const defaults = nearest.kind === "ready" ? nearest.defaults : undefined;
 	// Untouched, the model shows the nearest readable Defaults' one, else the first one the nearest provider offers, and
 	// that is what the make sends.
 	const [model, setModel] = useState<ModelChoice | null | undefined>(undefined);
@@ -73,18 +74,21 @@ export function StartComposerImpl({ place, onStarted }: StartComposerProps) {
 	// What a send starts the session with, as this render knows it: `undefined` while the place, its Defaults or the
 	// models it gets still load, so a send made at once waits for them instead of being refused.
 	const start =
-		held.kind === "loading" || !known || models === undefined
+		held.kind === "loading" || nearest.kind === "loading" || models === undefined
 			? undefined
 			: {
 					make: held.kind === "ready" ? held.held.can.make : undefined,
 					model: shownModel,
 					shared: defaults?.shared !== false,
 					location,
+					// The Defaults failed: their privacy is unknown, so nothing is made (the message stays).
+					refused: nearest.kind === "failed" ? nearest.error : undefined,
 				};
 	const whenKnown = useWhenKnown(start);
 	// A session not made yet has no run to steer or wait for: `whenBusy` means nothing here.
 	const send = async (parts: readonly SendPart[], _whenBusy: WhenBusy, context: Context) => {
-		const { make, model, shared, location } = await whenKnown(context);
+		const { make, model, shared, location, refused } = await whenKnown(context);
+		if (refused !== undefined) throw new Error(refused);
 		if (make === undefined) throw new Error(t("cantStartHere"));
 		// A session with no model could only fail its first run: the message stays, the picker is right there.
 		if (model === null) throw new Error(t("chooseModelFirst"));
@@ -196,7 +200,7 @@ function FirstSend({
 	const main = useMainConversation(first.session);
 	const feed = useHeld(
 		AgentConversation,
-		main === undefined ? undefined : { session: first.session, conversation: main },
+		main.kind === "ready" ? { session: first.session, conversation: main.main } : undefined,
 		NO_READ,
 	);
 	const sender = feed.kind === "ready" ? feed.held.can.send : undefined;

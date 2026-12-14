@@ -14,9 +14,15 @@ import type { RowStatus } from "./status.ts";
 /** Where a session's conversation works, on the page (`conversation-location.ts`). */
 export { useConversationLocation } from "./conversation-location.ts";
 /** The nearest session defaults at or above a workspace on the page (`nearest-defaults.ts`). */
-export { useNearestDefaults } from "./nearest-defaults.ts";
+export { type NearestDefaults, useNearestDefaults } from "./nearest-defaults.ts";
 /** A session's agent thing and its main conversation on the page (`session-agent.ts`). */
-export { type SessionAgent, useMainConversation, useSessionAgent } from "./session-agent.ts";
+export {
+	type MainConversation,
+	type NotReady,
+	type SessionAgent,
+	useMainConversation,
+	useSessionAgent,
+} from "./session-agent.ts";
 export { markOf, type RowStatus, type SessionStatus } from "./status.ts";
 /** How long ago something happened, as session lists show it (`time-ago.ts`). */
 export { TimeAgo } from "./time-ago.ts";

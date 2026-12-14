@@ -49,13 +49,28 @@ export function DefaultsMake({ overrides, ...props }: MakeProps<{ readonly defau
 /**
  * The make form starting from the nearest defaults (else the first ones): their first value known is the form's start
  * and stays, also while the nearest change under the open sheet (another page's Defaults made here, which refuses this
- * make), so the form never leaves under the person's pointer and Make shows the refusal.
+ * make), so the form never leaves under the person's pointer and Make shows the refusal. Defaults that failed are no
+ * start: their words, and Make held, until they are read (never the first ones in their place, which share what a
+ * private place above keeps).
  */
 function FromNearest(props: MakeProps<{ readonly defaults: SessionDefaults }>) {
-	const { defaults, known } = useNearestDefaults(props.workspace);
+	const nearest = useNearestDefaults(props.workspace);
 	const [start, setStart] = useState<SessionDefaults>();
-	if (start === undefined && known) setStart(defaults ?? FIRST_DEFAULTS);
-	return start === undefined ? null : <MakeForm {...props} value={start} />;
+	if (start === undefined && nearest.kind === "ready") setStart(nearest.defaults ?? FIRST_DEFAULTS);
+	if (start !== undefined) return <MakeForm {...props} value={start} />;
+	return nearest.kind === "failed" ? <NoStart error={nearest.error} onState={props.onState} /> : null;
+}
+
+/** Defaults that failed to read: their words, Make held saying them. */
+function NoStart({
+	error,
+	onState,
+}: {
+	readonly error: string;
+	readonly onState: MakeProps<{ readonly defaults: SessionDefaults }>["onState"];
+}) {
+	useMakeState(onState, () => ({ kind: "missing", line: error }), [error]);
+	return <ErrorLine text={error} />;
 }
 
 /**

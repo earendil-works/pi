@@ -108,7 +108,8 @@ export function RoutedSessionFrame({
 	const parts = useMemo(() => (entries === undefined ? undefined : frameParts(entries)), [entries]);
 	// The session's main conversation (A's `main`; the transcript loads until A answers it): a switch of the session's
 	// tree moves it, and the frame draws the new one.
-	const main = useMainConversation(session);
+	const mainHold = useMainConversation(session);
+	const main = mainHold.kind === "ready" ? mainHold.main : undefined;
 	// The conversation the view is bound to: a subagent's the address names (`null`: the main one, named or not).
 	const named = conversationOf(route.value);
 	const bound = named === main ? null : named;
@@ -122,6 +123,9 @@ export function RoutedSessionFrame({
 	}, [denied, drop]);
 	if (denied) return <NotAvailable />;
 	if (held.kind === "failed") return <ErrorLine text={held.error} />;
+	// The session's agent thing refused or failed: no conversation to show, said so instead of loading for good.
+	if (mainHold.kind === "unavailable") return <NotAvailable />;
+	if (mainHold.kind === "failed") return <ErrorLine text={mainHold.error} />;
 	if (parts === undefined) return <Skeleton data-coding-frame-loading="" />;
 	return (
 		<FrameBody

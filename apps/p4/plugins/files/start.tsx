@@ -69,12 +69,13 @@ export function useHomeStart(workspace: WorkspaceId): FilesStart {
  * the nearest session defaults' location (`null`, none, or none the reader may read: This device at its home).
  */
 export function usePlaceStart(workspace: WorkspaceId): FilesStart {
-	const { defaults, known } = useNearestDefaults(workspace);
+	const nearest = useNearestDefaults(workspace);
 	// Held beside the defaults, not after them: one wave either way.
 	const devices = useThings(workspace, { kind: ThisDevice });
-	const location = defaults?.location ?? null;
+	// Defaults that failed say no location: This device at its home (`FilesStart` has no failure to show).
+	const location = (nearest.kind === "ready" ? nearest.defaults?.location : undefined) ?? null;
 	return useKept(
-		!known
+		nearest.kind === "loading"
 			? LOADING
 			: location !== null
 				? { kind: "at", machine: location.machine, folder: location.folder }
@@ -122,9 +123,10 @@ export function ConversationStart({
 	readonly children: StartChildren;
 }) {
 	const main = useMainConversation(session);
-	if (main !== undefined && main !== conversation)
+	if (main.kind === "ready" && main.main !== conversation)
 		return <SubagentStart conversation={conversation} session={session} start={children} />;
-	return <MainStart known={main !== undefined} session={session} start={children} />;
+	// A's hold refused or failed: the session's start, which says so the same way (no location).
+	return <MainStart known={main.kind !== "loading"} session={session} start={children} />;
 }
 
 /** The main conversation's start: the session's (loading while `known` is false: the main one is not known yet). */
@@ -153,10 +155,12 @@ function SubagentStart({
 }) {
 	const where = useConversationLocation(session, conversation);
 	const sessions = useFilesStart(session);
-	const at = where === undefined ? undefined : (where.running ?? where.chosen);
+	// Where it works now: its run's place (`null`: nowhere) while one is under way, else its chosen one.
+	const at = where.kind !== "ready" ? undefined : where.running === undefined ? where.chosen : where.running;
 	return start(
 		useKept(
-			where === undefined
+			// A's hold refused or failed: the session's start, which says so the same way (no location).
+			where.kind === "loading"
 				? LOADING
 				: at === null || at === undefined
 					? sessions
