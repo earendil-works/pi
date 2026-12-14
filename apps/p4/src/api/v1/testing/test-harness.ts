@@ -80,8 +80,8 @@ export type TestHarnessOptions = {
 	readonly plugins: readonly string[];
 	/**
 	 * Where the worker's settings come from: the fixture (the default: the faux model, `location` or none, no
-	 * conversation's own choices), or the session's agent thing (`"agent thing"`: its main conversation and each conversation's own
-	 * choices, as the sessions plugin follows them; its model set to the faux model at the setup).
+	 * conversation's own choices), or the session's agent thing (`"agent thing"`: its main conversation and each
+	 * conversation's own choices, as the sessions plugin follows them; its model set to the faux model at the setup).
 	 */
 	readonly settings?: "fixture" | "agent thing";
 	/**
@@ -425,7 +425,8 @@ async function agentModel(
 
 /**
  * The fixture on the worker: the sessions plugin's holding (the agent's things, held as the worker), the session's
- * settings (the fixture's, or followed from the agent thing as the sessions plugin follows them), and the test model provider's part giving the faux provider while its thing is held.
+ * settings (the fixture's, or followed from the agent thing as the sessions plugin follows them), and the test model
+ * provider's part giving the faux provider while its thing is held.
  */
 function fixtureFacet(model: RecordingModel, settings: SessionSettings | "followed"): Facet<P4Principal> {
 	const providers = [model.provider];

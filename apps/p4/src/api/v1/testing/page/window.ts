@@ -82,8 +82,8 @@ export function openWindow(
 	for (const [name, value] of Object.entries(given)) {
 		Object.defineProperty(window, name, { value, configurable: true, writable: true });
 	}
-	// The window's names as the process's: a page's code reads them bare (`document`, `history.state`, `navigation`), and
-	// calls the window's own listening methods bare too (`addEventListener("pagehide", leave)`), which it inherits.
+	// The window's names as the process's: a page's code reads them bare (`document`, `history.state`, `navigation`),
+	// and calls the window's own listening methods bare too (`addEventListener("pagehide", leave)`), which it inherits.
 	const named = window as unknown as Record<string, unknown>;
 	for (const name of [...Object.getOwnPropertyNames(window), ...WINDOW_EVENTS]) {
 		if (NODE_GLOBALS.has(name) && !WINDOWS_OWN.has(name)) continue;

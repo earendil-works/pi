@@ -389,7 +389,7 @@ async function homeIn(root: string): Promise<FolderPath> {
 }
 
 /**
- * The process's build memo (Chord's `BuildMemo`, ERNDL-1586): the page base built by the process's first test server
+ * The process's build memo (Chord's `BuildMemo`): the page base built by the process's first test server
  * serves every later one, for the life of the process. Its contract: a test process never edits the checkout (tests
  * edit copies). A developer's edit made during a run reaches the test processes started after it, and fails the ones
  * then running whose base read the file (at their exit, by the check below: their results may come from the old base);
@@ -602,7 +602,7 @@ async function clientWith(
 	// `ws`'s client: Node's own (undici) sends no `Host` but the address's.
 	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, { headers });
 	// A get waits as a page's does (the host's default deadline): a first hold may wait for the worker plugins' first
-	// build and a fork, and no deadline of a test's own races the machine (ERNDL-1412; 10 s, then 30 s, failed under load).
+	// build and a fork, and no deadline of a test's own races the machine (a fixed one failed under load).
 	const client = createHost<P4Principal>({ onError: (error) => console.error("client:", error) });
 	client.connect(webSocketLink(socket), { principal: { kind: "server" } }, context);
 	await client.load([], context);

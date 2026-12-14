@@ -46,8 +46,8 @@ function callSite(stack: string): string {
 
 /**
  * The source at line `number` of `path`: that line, and the lines after it while its brackets stay open (a call the
- * formatter wrapped: `await waitFor(() =>` and its assertion), at most five, joined and cut at 200 characters (`""` when
- * the file can't be read).
+ * formatter wrapped: `await waitFor(() =>` and its assertion), at most five, joined and cut at 200 characters (`""`
+ * when the file can't be read).
  */
 function sourceLine(path: string, number: number): string {
 	let lines: string[];

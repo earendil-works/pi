@@ -63,7 +63,7 @@ type Present<R> = {
 	readonly [M in RequiredKeys<MembersOf<R>> as MembersOf<R>[M] extends SnapshotMember ? M : never]: MembersOf<R>[M];
 };
 
-/** The members of `C` no tick gives (D1044: callable by anyone admitted), as `plain` has them. */
+/** The members of `C` no tick gives (callable by anyone admitted), as `plain` has them. */
 export type PlainAccess<C extends Contract> = Present<Reference<C>> & Owned;
 
 /** Tick `T` of `C`: the members it gives (through the ticks it gives) and the plain ones, as `can.<tick>` has them. */

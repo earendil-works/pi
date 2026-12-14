@@ -71,8 +71,8 @@ export const PluginName = str<PluginName>();
 
 /**
  * Chord's name of a plugin: its folder's path inside its root (`notes`, `acme-suite/polls`), never stored. Made where
- * Chord's plugins component hands the base its plugins: the discovery's rows, the marks, a report's failures, a worker's
- * report, a registry row's contributor.
+ * Chord's plugins component hands the base its plugins: the discovery's rows, the marks, a report's failures, a
+ * worker's report, a registry row's contributor.
  */
 export type PluginPath = Brand<string, "pluginPath">;
 export const PluginPath = str<PluginPath>();
@@ -149,9 +149,9 @@ export const WorkspacePath = str<WorkspacePath>();
 
 /**
  * A view's or an app's id, as a pattern: a plugin name and a short name (`<plugin>.<short>`, made by `plugin(...).view`
- * and `.app`), dot-separated kebab-case parts each starting with a letter, at most 256 characters. They appear in addresses as they are: in
- * `?view=` and `?app=`, and inside a path segment (they hold no `/` or `~`). The one rule the page's `VIEW_ID` and
- * `DefaultApp.setApp` check.
+ * and `.app`), dot-separated kebab-case parts each starting with a letter, at most 256 characters. They appear in
+ * addresses as they are: in `?view=` and `?app=`, and inside a path segment (they hold no `/` or `~`). The one rule the
+ * page's `VIEW_ID` and `DefaultApp.setApp` check.
  */
 export const VIEW_ID_PATTERN = "^(?=.{1,256}$)[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$";
 

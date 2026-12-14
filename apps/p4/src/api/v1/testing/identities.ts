@@ -33,8 +33,7 @@ const TEST = { kind: "plugin", plugin: "pi.testing" as PluginName } as const;
 
 /**
  * A new person named `name`, given `role` (Editor by default) in each workspace of `in` (none by default), as the owner
- * would by hand;
- * a workspace that doesn't exist rejects with the store's refusal (the person made stays).
+ * would by hand; a workspace that doesn't exist rejects with the store's refusal (the person made stays).
  */
 export function person(
 	server: Pick<TestServer, "host">,
@@ -53,8 +52,9 @@ export function person(
 	}, context);
 }
 
-/** A test server's sign-ins: the facet it loads, how a test gets a token for a principal, and their end. */
+/** A test server's sign-ins. */
 export type TestSignIns = {
+	/** The facet the test server loads. */
 	readonly facet: Facet<P4Principal>;
 	/** A new token that authenticates as `principal` for the server's life; none once it stopped. */
 	issue(principal: P4Principal): string;

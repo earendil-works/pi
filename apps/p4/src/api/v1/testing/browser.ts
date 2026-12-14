@@ -54,9 +54,9 @@ const waits = new CaseWaits<Wait>();
  */
 let stopping: Promise<unknown> = Promise.resolve();
 
-// Under the test runner (`node --test` runs each file with NODE_TEST_CONTEXT set): a case that timed out prints the waits
-// it stopped in, each with what the page showed then. A process a test starts inherits the variable: one importing
-// `/v1/testing` that is no test file clears it, else these hooks make it report to the runner on its stdout.
+// Under the test runner (`node --test` runs each file with NODE_TEST_CONTEXT set): a case that timed out prints the
+// waits it stopped in, each with what the page showed then. A process a test starts inherits the variable: one
+// importing `/v1/testing` that is no test file clears it, else these hooks make it report to the runner on its stdout.
 if (process.env.NODE_TEST_CONTEXT !== undefined) {
 	beforeEach((context) => {
 		// A hook before each case: its context is the case's. Its signal aborts when the case ended: a timeout's before
@@ -182,8 +182,8 @@ export class Browser {
 
 	/**
 	 * Sizes the page as `viewport` (a phone with touch emulated), in a window whose page area is at least the viewport:
-	 * the emulated viewport alone leaves the window at headless Chromium's 780x580, and a wheel turn outside the window's
-	 * real page area reaches the page as an event but scrolls nothing (one low on a desktop page did nothing).
+	 * the emulated viewport alone leaves the window at headless Chromium's 780x580, and a wheel turn outside the
+	 * window's real page area reaches the page as an event but scrolls nothing.
 	 */
 	async size(viewport: Viewport): Promise<void> {
 		const { windowId } = (await this.call("Browser.getWindowForTarget")) as { readonly windowId: number };
@@ -280,8 +280,8 @@ export class Browser {
 	}
 
 	/**
-	 * Waits until `expression` is truthy in the page. No deadline: a case that times out while it waits names it, the page's
-	 * address, its console and a screenshot.
+	 * Waits until `expression` is truthy in the page. No deadline: a case that times out while it waits names it, the
+	 * page's address, its console and a screenshot.
 	 */
 	async wait(expression: string): Promise<void> {
 		await this.#waiting(expression, (signal) =>

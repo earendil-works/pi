@@ -95,7 +95,7 @@ export class ReadTracker {
 		}
 	}
 
-	/** `hold` as this tracker answers it: a ready one with a recording `data` (made once per answer), the rest as they are. */
+	/** `hold` as this tracker answers it: a ready one with a recording `data` (made once per answer), the rest as is. */
 	#wrapOne(hold: AnyHold): AnyHold {
 		if (hold.kind !== "ready") return hold;
 		const known = this.#wrappers.get(hold);
@@ -145,8 +145,8 @@ function nameOf(holder: Holder): string {
 }
 
 /**
- * One frame of a V8 stack: its function's name (`""` for none), its file (no `file://`) and where in it, line and column
- * (a minified bundle's lines are long: the column finds the code).
+ * One frame of a V8 stack: its function's name (`""` for none), its file (no `file://`) and where in it, line and
+ * column (a minified bundle's lines are long: the column finds the code).
  */
 function frameOf(stackLine: string): { readonly fn: string; readonly file: string; readonly at: string } {
 	const line = stackLine.replace("file://", "");

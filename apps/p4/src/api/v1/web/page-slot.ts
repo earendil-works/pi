@@ -93,16 +93,17 @@ export type PageSlot<in out T extends SlotValue> = {
  */
 export type PageSlotOptions<in out T extends SlotValue> = { readonly initial: T; readonly stored?: StorageOf<T> };
 
-/**
- * A slot's value at one part, outside React: read it, set it (a value or a change of it; answers whether browser
- * storage kept it: `false` when the slot is stored and the value lives in page state alone, storage refused, full or
- * absent; before the page knows its person, `true` means queued, not saved, with no later answer: a caller that must
- * know waits for `Me`), follow it, and remove it (back to `initial`, its stored record removed).
- */
+/** A slot's value at one part, outside React: read, set, follow and remove it. */
 export type SlotHandle<T> = {
 	readonly read: () => T;
+	/**
+	 * Sets a value or a change of it; answers whether browser storage kept it: `false` when the slot is stored and the
+	 * value lives in page state alone (storage refused, full or absent). Before the page knows its person, `true` means
+	 * queued, not saved, with no later answer: a caller that must know waits for `Me`.
+	 */
 	readonly set: (next: T | ((before: T) => T)) => boolean;
 	readonly subscribe: (changed: () => void) => () => void;
+	/** Back to `initial`, its stored record removed. */
 	readonly remove: () => void;
 };
 
@@ -122,7 +123,8 @@ export function definePageSlot<T extends SlotValue>(name: string, options: PageS
 
 /**
  * `slot`'s value at `part` (none: the slot's one value) and its setter, as `useState`'s: kept for the page's life (and
- * in browser storage with `stored`). The pair is the same while the value is; the setter one function per slot and part.
+ * in browser storage with `stored`). The pair is the same while the value is; the setter is one function per slot and
+ * part.
  */
 export function usePageSlot<T extends SlotValue>(
 	slot: PageSlot<T>,
@@ -181,15 +183,18 @@ const RECORD = "pi.page-slot";
 /** `Me`'s params: none. */
 const NO_PARAMS = {} as const;
 
-/**
- * A slot name's live values: the stored version they were made for (none: not stored), the place of the newest
- * declaration of that version met (it only rises: a declaration of another version older than it is old code's), the
- * place below which every declaration is retired (set only when the version changes), and each part's value.
- */
+/** A slot name's live values. */
 type Named = {
+	/** The stored version they were made for (none: not stored). */
 	readonly version: number | undefined;
+	/**
+	 * The place of the newest declaration of that version met; it only rises: a declaration of another version older
+	 * than it is old code's.
+	 */
 	newest: number;
+	/** The place below which every declaration is retired (set only when the version changes). */
 	readonly retiredBelow: number;
+	/** Each part's value. */
 	readonly parts: Map<string, Part<SlotValue>>;
 };
 
@@ -379,8 +384,8 @@ export class Slots {
 	}
 
 	/**
-	 * Writes `value` as `name`'s record at `part`, its latest use (see the file's head); answers whether storage kept it.
-	 * Before the person is known it is written once they are (`#meet`): queued, unless storage is known absent.
+	 * Writes `value` as `name`'s record at `part`, its latest use (see the file's head); answers whether storage kept
+	 * it. Before the person is known it is written once they are (`#meet`): queued, unless storage is known absent.
 	 */
 	#write(name: string, part: string, stored: SlotStorage<StoredSlotValue>, value: unknown): boolean {
 		const person = this.#person;

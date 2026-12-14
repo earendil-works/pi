@@ -34,9 +34,10 @@ export type Sheet = {
 /**
  * One component's sheets on the page's coordinator; they close when the component unmounts (still mounted but
  * disconnected, as by StrictMode's replayed mount, at the end of that turn unless it connects again). `open` and
- * `close` are one function each for the component's life; the object is new only when this component's open sheets change (another
- * component's don't change it), so a memo keyed on it reads `isOpen` again exactly then. `isOpen` asks the coordinator
- * at the call: an `ended` callback or an async handler reads the sheets as they are then, not as at the render.
+ * `close` are one function each for the component's life; the object is new only when this component's open sheets
+ * change (another component's don't change it), so a memo keyed on it reads `isOpen` again exactly then. `isOpen`
+ * asks the coordinator at the call: an `ended` callback or an async handler reads the sheets as they are then, not as
+ * at the render.
  */
 export function useSheet(): Sheet {
 	const owner = useId();
@@ -50,8 +51,8 @@ export function useSheet(): Sheet {
 	});
 	// Whether the component is mounted: an `open` an async continuation calls after it went opens nothing no one would
 	// draw. True from the first render (a child may open its parent's sheet in its own mount effect, which runs first);
-	// cleared as its DOM leaves (an insertion effect's cleanup: before any layout cleanup or continuation of the unmount's
-	// commit can run), never by StrictMode's replayed mount, which leaves insertion effects alone.
+	// cleared as its DOM leaves (an insertion effect's cleanup: before any layout cleanup or continuation of the
+	// unmount's commit can run), never by StrictMode's replayed mount, which leaves insertion effects alone.
 	const live = useRef(true);
 	useInsertionEffect(() => {
 		live.current = true;
@@ -59,9 +60,9 @@ export function useSheet(): Sheet {
 			live.current = false;
 		};
 	}, []);
-	// A component gone while its sheets are open or opening takes them with it: at once when its DOM left (`live` cleared,
-	// so the components leaving in one commit release in the order they go), else (still mounted: StrictMode's replayed
-	// mount, a hidden `Activity`) at the end of the turn unless it connects again first.
+	// A component gone while its sheets are open or opening takes them with it: at once when its DOM left (`live`
+	// cleared, so the components leaving in one commit release in the order they go), else (still mounted: StrictMode's
+	// replayed mount, a hidden `Activity`) at the end of the turn unless it connects again first.
 	useEffect(() => {
 		sheets.keep(owner);
 		return () => {
@@ -119,7 +120,7 @@ export class SheetCoordinator {
 	 * `popstate`) is taken once, and one told by `popstate` alone (WebKit's cross-origin frame) comes from there.
 	 */
 	#seen: { readonly key: string; readonly index: number };
-	/** The owners disconnected this turn while still mounted, in the order they left: released at its end unless kept. */
+	/** The owners disconnected this turn while still mounted, in leaving order: released at its end unless kept. */
 	readonly #leaving = new Set<string>();
 
 	constructor(window: HistoryWindow) {
@@ -132,7 +133,8 @@ export class SheetCoordinator {
 			this.#history.operation(() => this.#landed(event)),
 		);
 		// `popstate` follows every traversal, after its entry change (taken already: a second landing would pass a
-		// stack's entry from where the first left it); it alone tells one where the frame's browser withholds that change.
+		// stack's entry from where the first left it); it alone tells one where the frame's browser withholds that
+		// change.
 		window.addEventListener("popstate", () =>
 			this.#history.operation(() => {
 				if (this.#isSeen()) return;

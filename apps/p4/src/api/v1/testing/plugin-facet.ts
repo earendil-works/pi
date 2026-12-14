@@ -15,7 +15,7 @@ import { WORKER_MODULES } from "../../../worker.ts";
 /** The API modules each facet kind's process has. */
 const MODULES = { server: SERVER_MODULES, worker: WORKER_MODULES } as const;
 
-/** The folder of built-in plugin `name` (`"environments"`, its folder's name): what `pluginFacet` and `testPlugin` take. */
+/** The folder of built-in plugin `name` (`"environments"`, its folder's name), for `pluginFacet` and `testPlugin`. */
 export function builtInPlugin(name: string): string {
 	return join(PLUGINS, name);
 }
@@ -118,7 +118,7 @@ async function discovered<T>(
 	}
 }
 
-/** Discovers `root`, then runs `withPlugin` with the plugin in `real` there; rejects naming the problem when none is. */
+/** Discovers `root` and runs `withPlugin` with the plugin in `real` there; rejects naming the problem when none is. */
 async function foundIn<T>(
 	real: string,
 	root: string,

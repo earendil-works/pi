@@ -172,8 +172,8 @@ export type Plugin<P extends string> = {
 	/** A personal preference (target §16). */
 	preference<T extends JsonValue>(short: string, declaration: Omit<Preference<T>, "name">): Preference<T>;
 	/**
-	 * A Selection (target §14), its rows keyed by its kinds' ids: a workspace's over workspace kinds only, a thing's over
-	 * thing kinds only, either otherwise.
+	 * A Selection (target §14), its rows keyed by its kinds' ids: a workspace's over workspace kinds only, a thing's
+	 * over thing kinds only, either otherwise.
 	 */
 	selection<const K extends SelectionKinds>(
 		short: string,
@@ -301,8 +301,9 @@ function viewIdOf(name: string, id: string): string {
 /**
  * Whether `part` follows the grammar of every part of a plugin's name and of every short name it makes: kebab case,
  * lowercase letters and digits in words joined by single `-`, starting with a letter (a name starting with a digit
- * makes no JS identifier in code mode). An agent sees a kind's name as a JS identifier, `.` written `__` and `-` written `_`
- * (`pi.environments.this-device` as `pi__environments__this_device`): reversible only when no name holds `_` or `--`.
+ * makes no JS identifier in code mode). An agent sees a kind's name as a JS identifier, `.` written `__` and `-`
+ * written `_` (`pi.environments.this-device` as `pi__environments__this_device`): reversible only when no name holds
+ * `_` or `--`.
  */
 function kebab(part: string): boolean {
 	// A function, not a constant: the things layer calls `plugin()` while this module is still loading.
@@ -310,8 +311,8 @@ function kebab(part: string): boolean {
 }
 
 /**
- * Throws unless `name` is a plugin name (dot-separated kebab-case parts, each starting with a letter: `acme.polls`), not
- * the base's `p4`, and not starting with `mcp` (its agent forms would read `mcp__…`: MCP servers' tools, names.md).
+ * Throws unless `name` is a plugin name (dot-separated kebab-case parts, each starting with a letter: `acme.polls`),
+ * not the base's `p4`, and not starting with `mcp` (its agent forms would read `mcp__…`: MCP servers' tools, names.md).
  */
 function checkName(name: string): void {
 	// Declaration policy: JavaScript callers reach this check.

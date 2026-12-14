@@ -253,11 +253,10 @@ export type ServerRuntime = {
 	/**
 	 * The base's one apply path (the control plugin's `apply` command and `ControlPlugins`' `apply()`): builds the
 	 * changed plugins and rolls them out (the server, the running workers through the runner's step, then the page),
-	 * records the outcome and answers both (`ApplyResult`: Chord's rollout, the base files changed since the start,
-	 * `restartNeeded`, which `p4 restart` applies, whether every base was compared, and the record). It first waits for
-	 * the bases' records (a release records none), bounded by `context` and the server's close. Applies run one at a
-	 * time: a call waits for the previous one; one whose context aborts before its rollout's first step builds or rolls
-	 * out nothing, and one aborted later stops waiting while its rollout runs to its end and is recorded.
+	 * records the outcome and answers it (`ApplyResult`). It first waits for the bases' records (a release records
+	 * none), bounded by `context` and the server's close. Applies run one at a time: a call waits for the previous one;
+	 * one whose context aborts before its rollout's first step builds or rolls out nothing, and one aborted later stops
+	 * waiting while its rollout runs to its end and is recorded.
 	 */
 	apply(context: Context): Promise<ApplyResult>;
 	/** The base's live view of plugins, for the control plugin's `ControlPlugins` (target §21). */
@@ -359,7 +358,6 @@ export type WorkerPluginsReport =
 	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
-// 2: `home` replaced `workRoot`. 3: `stateDir` and `cacheDir`. 4: `modelCatalogOrigin`.
 export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 4 });
 
 /**
@@ -482,7 +480,7 @@ export const SignedOutPageScripts = defineRegistry<SignedOutPageScript, string>(
 /**
  * A command the owner's `p4` runs on the server over the data directory's socket (`server.sock`: the control plugin's
  * `stop` and `apply`, the sign-in plugin's `owner-link`). Only the owner's OS user can reach that socket (the directory
- * is private; POSIX only, Windows: ERNDL-1059): a command runs for the owner, without a sign-in, for every process of
+ * is private; POSIX only): a command runs for the owner, without a sign-in, for every process of
  * that user (an agent's tools included). `args` are what the command line passed, as JSON (wire input: a command
  * checks them); its answer is sent as JSON.
  */

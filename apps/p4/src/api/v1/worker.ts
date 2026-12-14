@@ -124,10 +124,7 @@ export type WorkerRuntime = {
 	 * between always waits for it.
 	 */
 	atEnd(step: (context: Context) => Promise<void>): () => void;
-	/**
-	 * Whether the worker is ending (`end` was called): it starts nothing new, and its next session runs on a new one.
-	 *
-	 */
+	/** Whether the worker is ending (`end` was called): it starts nothing new; its next session runs on a new one. */
 	readonly ending: boolean;
 };
 
