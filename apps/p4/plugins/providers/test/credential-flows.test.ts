@@ -13,7 +13,7 @@ import { loadProvider } from "@earendil-works/p4/v1/server";
 import { type CredentialFlow, CredentialFlows } from "@earendil-works/p4/v1/server/auth";
 import { within } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
-import { modelProviderFlow } from "../credential-flows.ts";
+import { labelsOf, piAiFlow } from "../credential-flows.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
@@ -58,9 +58,9 @@ describe("a model provider kind's flow", () => {
 	const interaction = { signal: new AbortController().signal, prompt: async () => "", notify: () => {} };
 
 	it("offers OAuth first, then the API key, labelled with the provider's own text", () => {
-		const flow = modelProviderFlow(
+		const flow = piAiFlow(
 			own.flow("test.kind"),
-			{ oauth: "Sign in with Test", apiKey: "Test API key" },
+			labelsOf({ oauth: "Sign in with Test", apiKey: "Test API key" }),
 			async () => {
 				throw new Error("not loaded to list its methods");
 			},
@@ -72,12 +72,12 @@ describe("a model provider kind's flow", () => {
 				["api_key", "Test API key"],
 			],
 		);
-		assert.deepEqual(modelProviderFlow(own.flow("test.kind"), {}, async () => provider).methods, []);
+		assert.deepEqual(piAiFlow(own.flow("test.kind"), labelsOf({}), async () => provider).methods, []);
 	});
 
 	it("loads its provider only when a sign-in runs, and runs that provider's login", async () => {
 		let loads = 0;
-		const flow = modelProviderFlow(own.flow("test.kind"), { apiKey: "Test API key" }, async () => {
+		const flow = piAiFlow(own.flow("test.kind"), labelsOf({ apiKey: "Test API key" }), async () => {
 			loads++;
 			return provider;
 		});
@@ -108,7 +108,7 @@ describe("a model provider kind's flow", () => {
 				},
 			},
 		};
-		const flow = modelProviderFlow(own.flow("test.gated"), { apiKey: "Test API key" }, async () => {
+		const flow = piAiFlow(own.flow("test.gated"), labelsOf({ apiKey: "Test API key" }), async () => {
 			entered.resolve();
 			await release.promise;
 			return recording;
@@ -132,7 +132,7 @@ describe("a model provider kind's flow", () => {
 describe("a model provider kind's failed login", () => {
 	/** How the sign-in of a flow loading `load` ends (its questions answered blank): the message's key and params. */
 	async function ending(load: () => Promise<Provider>): Promise<readonly [string, readonly unknown[]]> {
-		const flow = modelProviderFlow(own.flow("test.failing"), { oauth: "Sign in with Test" }, load);
+		const flow = piAiFlow(own.flow("test.failing"), labelsOf({ oauth: "Sign in with Test" }), load);
 		s = await providersServer(
 			[],
 			[{ name: "test-failing", facet: defineFacet((_host, self) => self.contribute(CredentialFlows, [flow])) }],
@@ -180,7 +180,7 @@ describe("a model provider kind's failed login", () => {
 	});
 
 	it("says its failures are pi-ai's", () => {
-		assert.equal(modelProviderFlow(own.flow("test.kind"), {}, async () => throwing("")).failures, "pi-ai");
+		assert.equal(piAiFlow(own.flow("test.kind"), labelsOf({}), async () => throwing("")).failures, "pi-ai");
 	});
 
 	it("ends with pi-ai's failure as far as Auth's table passes it", async () => {

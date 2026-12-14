@@ -1,6 +1,7 @@
 // Auth's callback route (`OAUTH_CALLBACK_PATH`): the browser's return from a provider's sign-in page, a public
 // navigation from another site, delivered only to the matching, still-running attempt, once (`OAuthReturnReceiver`:
-// Auth's own and every other flow's that returns the browser to Pi), answered with a static page.
+// Auth's own and every other flow's that returns the browser to Pi), answered with a static page that says Pi received
+// the reply (the flow's exchange is still ahead), or that it couldn't finish.
 
 import { createHash } from "node:crypto";
 import type { FacetSelf } from "@earendil-works/p4/v1";
@@ -40,9 +41,10 @@ const STYLE_HASH = `sha256-${createHash("sha256").update(STYLE).digest("base64")
  * centred in the system font, light or dark as the system is, from one inline stylesheet its CSP allows by hash.
  */
 function page(result: "invalid" | "denied" | "received"): HttpResponse {
+	// Received is no sign-in yet: the flow still exchanges the code (and an MCP server's Settings keeps it), and may fail.
 	const message =
 		result === "received"
-			? "Signed in. You can close this tab and go back to Pi."
+			? "Pi received the reply. You can close this tab and go back to Pi to finish signing in."
 			: "Pi couldn't finish signing in. Go back to Pi and try again.";
 	return {
 		kind: "html",

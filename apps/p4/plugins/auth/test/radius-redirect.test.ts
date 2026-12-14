@@ -78,7 +78,7 @@ describe("Radius's browser sign-in through Pi's redirect catcher", () => {
 		assert.equal(`${back.origin}${back.pathname}`, `${origin}${OAUTH_CALLBACK_PATH}`);
 		const page = await fetch(back);
 		assert.equal(page.status, 200);
-		assert.match(await page.text(), /Signed in\. You can close this tab/);
+		assert.match(await page.text(), /Pi received the reply\. You can close this tab/);
 
 		await attemptOf((a) => a?.attempt === attempt && a.status === "done");
 		const credential = await pi.host.root(async (ctx) => {

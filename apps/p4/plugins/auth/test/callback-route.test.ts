@@ -136,7 +136,10 @@ describe("the callback", () => {
 	it("hands the matching return to its attempt once, with a static page", async () => {
 		const answer = await back(redirect, `state=${state}&code=the-code`);
 		assert.equal(answer.status, 200);
-		assert.match(answer.body, /<p>Signed in\. You can close this tab and go back to Pi\.<\/p>/);
+		assert.match(
+			answer.body,
+			/<p>Pi received the reply\. You can close this tab and go back to Pi to finish signing in\.<\/p>/,
+		);
 		assert.doesNotMatch(answer.body, /the-code|<a |<script|<link|url\(|@import/);
 		// One inline stylesheet (the system font, light and dark), and the CSP allows only it, by its hash.
 		const style = /<style>(.*)<\/style>/.exec(answer.body)?.[1] ?? "";

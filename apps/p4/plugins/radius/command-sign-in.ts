@@ -46,13 +46,13 @@ export type CommandSignInState = Static<typeof CommandSignInState>;
 
 /**
  * What the sign-in works with: its state, the object's own context once live (its end stops the sign-in), running the
- * Pi's Radius sign-in flow with an interaction, a new choice's claim, and signing the Pi in with the credential it got
+ * Pi's Radius sign-in flow with an interaction under that context, a new choice's claim, and signing the Pi in with the credential it got
  * as that claim allows.
  */
 type CommandSignInParts = {
 	readonly state: Writable<CommandSignInState>;
 	readonly live: Promise<Context>;
-	readonly run: (interaction: CredentialInteraction) => Promise<JsonValue>;
+	readonly run: (interaction: CredentialInteraction, context: Context) => Promise<JsonValue>;
 	readonly begin: () => Claim;
 	readonly signIn: (credential: JsonValue, claim: Claim, context: Context) => Promise<void>;
 };
@@ -83,7 +83,8 @@ export class CommandSignIn {
 		const controller = new AbortController();
 		this.#running = controller;
 		const claim = this.#parts.begin();
-		const life = (await this.#parts.live).abortSignal;
+		const live = await this.#parts.live;
+		const life = live.abortSignal;
 		// Its lifetime: ended by a stop, another start or the object's end (after which nothing is written).
 		const signal = life === undefined ? controller.signal : AbortSignal.any([controller.signal, life]);
 		const current = () => this.#running === controller && !signal.aborted;
@@ -96,7 +97,7 @@ export class CommandSignIn {
 					: epochPlus(epochNow(), Math.round(event.expiresInSeconds * 1000));
 			code.resolve({ kind: "code", code: event.userCode, uri: event.verificationUri, expiresAt });
 		};
-		const credential = this.#parts.run({ signal, prompt: deviceCode, notify });
+		const credential = this.#parts.run({ signal, prompt: deviceCode, notify }, live);
 		try {
 			// The flow ending before it showed a code is a failure too.
 			const shown = await Promise.race([code.promise, credential.then(() => undefined)]);

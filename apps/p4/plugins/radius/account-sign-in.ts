@@ -96,11 +96,7 @@ const OAUTH = "oauth";
  * The Pi's Radius sign-in flow, the page's form's and the commands': pi-ai's Radius OAuth (by browser or device code),
  * run as providers runs a pi-ai login (`piAiFlow`).
  */
-export const RADIUS_SIGN_IN = piAiFlow(
-	LOGIN_FLOW,
-	[{ method: OAUTH, label: messages.message("signIn"), browser: true }],
-	loadRadius,
-);
+export const RADIUS_SIGN_IN = piAiFlow(LOGIN_FLOW, { oauth: messages.message("signIn") }, loadRadius);
 
 /** pi-ai's Radius provider. */
 async function loadRadius(): Promise<Provider> {
@@ -128,10 +124,10 @@ export function serveAccountSignIn(host: FacetHost<P4Principal>): void {
 				state: self.writable<CommandSignInState>({ kind: "none", problem: null }),
 				live: live.promise,
 				// Its scope lasts as long as the flow; the object's end aborts the interaction's signal.
-				run: async (interaction) =>
+				run: (interaction, context) =>
 					runtime.value.host.root(
 						(ctx) => RADIUS_SIGN_IN.run(interaction, { method: OAUTH, thing: null }, ctx),
-						await live.promise,
+						context,
 					),
 				begin: () => flow.choose(),
 				signIn: (credential, claim, context) =>

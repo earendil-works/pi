@@ -1947,49 +1947,49 @@ flow in `CredentialFlows` (`/v1/server/auth`; named as the kind, `flowOf`): `{ f
 run(interaction, { method, thing, browserOrigin? }, ctx) }`, its methods each with a label (a browser login, a device
 code, an API key), `run` asking and telling the person through `interaction` (pi-ai's prompts and events: a question, a
 secret, an address to open, a device code, progress) and answering the credential. A flow over a pi-ai provider's own
-login is `piAiFlow(flow, methods, load)` (`/v1/server/providers`: its `"oauth"` and `"api_key"` methods, the provider
-loaded when a sign-in starts, pi-ai's failures), each model provider kind's and the Pi's Radius sign-in's (the page's
-form and the `radius-login` command run the same flow). `thing` is the thing this attempt signs in for (an MCP server's
-sign-in, its OAuth at the server's address), else `null`. A page starts a sign-in one way, over its link: one for no
-thing through `CredentialSignIn.start({ flow, method })` (a person only), one for a thing through the thing, whose
-kind's server code starts it behind the thing's own tick (`CredentialSignIns.start({ flow, method, thing })`: the MCP
-server's `startSignIn`, Edit), so a flow checks no person. Either passes the origin Chord admitted the page's link from
-(the call's `ctx.admittedOrigin`: `http://127.0.0.1:<port>` or `http://localhost:<port>` on Pi's machine,
-`https://<host>` for an allowed host, a relay's verified origin) as the attempt's `browserOrigin`, never an origin from
-the page's input; an attempt no page started has none. An attempt is adopted with the flow and thing it must be
-(`adopt({ attempt, flow, thing })`: another is refused and left in place). The attempt makes nothing: whoever adopts it
-checks (a make's Make, a tick). A flow its plugin replaced or removed (a reload) interrupts its running attempt and
-drops its unadopted result. Another plugin's page shows the sign-in with `SignInForm` (`/v1/web/auth`; `methods` narrows
-the methods it offers, the Pi's Radius connection's OAuth only; `label` and `press` its press, a button or a row;
-`forThing` starts it through the thing). Nothing starts until the person presses Sign in: the press starts the attempt
-and, for a method whose sign-in starts at the provider's page (`CredentialMethod.browser`), opens that page in a new tab
-(a blank tab opened in the click, pointed at the address when it comes, closed when the flow shows anything else first;
-the address's link row stays for a browser that refuses the tab). A choice the flow asks with a default (pi-ai's
-`select` prompt's `default`: a browser login over a headless one) is answered with it, never shown. Once the sign-in
-waits in the browser, the form asks whether this browser comes back to the address the flow waits on (the redirect
-address its pasted-code question gives as placeholder; `plugins/auth/browser-return.ts`, the redirect catcher's rule):
-an address on the page's own origin, or a loopback one (`localhost`, `127.0.0.1`) from a page on a loopback origin, the
-browser being on Pi's machine. Where it does, the return finishes the sign-in in one step ("Waiting for you to sign
-in…"). Where it can't (a loopback-only flow, Anthropic's among them, on a phone or another computer reaching Pi's public
-address: the browser lands on its own `localhost`, a page that can't load), pasting that page's address is step 2 from
-the start, saying which page to copy it from, with Sign in. What is pasted for an address (the address, its query,
-`code#state`, a bare code) goes to the flow as that address, which checks its state. "Doesn't work?" opens a sheet: the
-address the browser ended on, pasted (where it isn't a step already), and the choice's other way in the person's words
-("Use a code on another device", "Paste a code instead": the attempt started again on it, its pasted code then asked in
-place). The form answers the choice of way by one rule: by its default after the press, by the way asked for after
-"Doesn't work?", and after a failure by what the failure allows: Try again repeats the way this page answered where the
-same way may work again (an old or wrong paste, time running out), Sign in another way beside it, which, as Try again
-after any other failure, asks the person the way. The first in plugin order wins a flow, so a plugin adds its own or
-stands in for a built-in kind's (a test's scripted flow, `test/plugins/flows-probe`). A flow that throws ends the
-attempt; its `failures` says whose words the error's text is. `"own"` (the MCP server's): written for the person, it is
-the person's message as it is ("Signing in failed." when it has none). `"pi-ai"`, the default (the model providers'
-flows): pi-ai's login's, written for a terminal and possibly holding what a provider's server answered (a token
-endpoint's body may hold tokens), so Auth's server passes on only what its table of pi-ai's failures keeps
-(`plugins/auth/pi-ai-texts.ts`: pi-ai's words and at most a status or an OAuth error code; every failure pi-ai's OAuth
-flows make pinned to a rule by its test), and a failure no rule takes (a request's, a parser's, a text of pi-ai's no
-rule has yet) as "Signing in to <provider> failed." with at most its HTTP status. The default fails closed: a flow that
-doesn't say loses its wording, never leaks a provider's answer. The form says pi-ai's questions, notes and failures in
-the person's words.
+login is `piAiFlow(flow, { oauth?, apiKey?, deviceCode? }, load)` (`/v1/server/providers`: the labels of the methods it
+offers, OAuth first, the provider loaded when a sign-in starts, pi-ai's failures), each model provider kind's and the
+Pi's Radius sign-in's (the page's form and the `radius-login` command run the same flow). `thing` is the thing this
+attempt signs in for (an MCP server's sign-in, its OAuth at the server's address), else `null`. A page starts a sign-in
+one way, over its link: one for no thing through `CredentialSignIn.start({ flow, method })` (a person only), one for a
+thing through the thing, whose kind's server code starts it behind the thing's own tick (`CredentialSignIns.start({
+flow, method, thing })`: the MCP server's `startSignIn`, Edit), so a flow checks no person. Either passes the origin
+Chord admitted the page's link from (the call's `ctx.admittedOrigin`: `http://127.0.0.1:<port>` or
+`http://localhost:<port>` on Pi's machine, `https://<host>` for an allowed host, a relay's verified origin) as the
+attempt's `browserOrigin`, never an origin from the page's input; an attempt no page started has none. An attempt is
+adopted with the flow and thing it must be (`adopt({ attempt, flow, thing })`: another is refused and left in place).
+The attempt makes nothing: whoever adopts it checks (a make's Make, a tick). A flow its plugin replaced or removed (a
+reload) interrupts its running attempt and drops its unadopted result. Another plugin's page shows the sign-in with
+`SignInForm` (`/v1/web/auth`; `methods` narrows the methods it offers, the Pi's Radius connection's OAuth only; `label`
+and `press` its press, a button or a row; `forThing` starts it through the thing). Nothing starts until the person
+presses Sign in: the press starts the attempt and, for a method whose sign-in starts at the provider's page
+(`CredentialMethod.browser`), opens that page in a new tab (a blank tab opened in the click, pointed at the address when
+it comes, closed when the flow shows anything else first; the address's link row stays for a browser that refuses the
+tab). A choice the flow asks with a default (pi-ai's `select` prompt's `default`: a browser login over a headless one)
+is answered with it, never shown. Once the sign-in waits in the browser, the form asks whether this browser comes back
+to the address the flow waits on (the redirect address its pasted-code question gives as placeholder;
+`plugins/auth/browser-return.ts`, the redirect catcher's rule): an address on the page's own origin, or a loopback one
+(`localhost`, `127.0.0.1`) from a page on a loopback origin, the browser being on Pi's machine. Where it does, the
+return finishes the sign-in in one step ("Waiting for you to sign in…"). Where it can't (a loopback-only flow,
+Anthropic's among them, on a phone or another computer reaching Pi's public address: the browser lands on its own
+`localhost`, a page that can't load), pasting that page's address is step 2 from the start, saying which page to copy it
+from, with Sign in. What is pasted for an address (the address, its query, `code#state`, a bare code) goes to the flow
+as that address, which checks its state. "Doesn't work?" opens a sheet: the address the browser ended on, pasted (where
+it isn't a step already), and the choice's other way in the person's words ("Use a code on another device", "Paste a
+code instead": the attempt started again on it, its pasted code then asked in place). The form answers the choice of way
+by one rule: by its default after the press, by the way asked for after "Doesn't work?", and after a failure by what the
+failure allows: Try again repeats the way this page answered where the same way may work again (an old or wrong paste,
+time running out), Sign in another way beside it, which, as Try again after any other failure, asks the person the way.
+The first in plugin order wins a flow, so a plugin adds its own or stands in for a built-in kind's (a test's scripted
+flow, `test/plugins/flows-probe`). A flow that throws ends the attempt; its `failures` says whose words the error's text
+is. `"own"` (the MCP server's): written for the person, it is the person's message as it is ("Signing in failed." when
+it has none). `"pi-ai"`, the default (the model providers' flows): pi-ai's login's, written for a terminal and possibly
+holding what a provider's server answered (a token endpoint's body may hold tokens), so Auth's server passes on only
+what its table of pi-ai's failures keeps (`plugins/auth/pi-ai-texts.ts`: pi-ai's words and at most a status or an OAuth
+error code; every failure pi-ai's OAuth flows make pinned to a rule by its test), and a failure no rule takes (a
+request's, a parser's, a text of pi-ai's no rule has yet) as "Signing in to <provider> failed." with at most its HTTP
+status. The default fails closed: a flow that doesn't say loses its wording, never leaks a provider's answer. The form
+says pi-ai's questions, notes and failures in the person's words.
 
 `saveSignInCredential` (`/v1/server/auth`) takes a finished attempt and writes a candidate credential through Secrets.
 The consumer must first authorize the destination. For Connect before Make, keep the attempt ID and call the helper
@@ -2020,9 +2020,10 @@ names one, an `any` flow there or on an `https:` origin, an `exact` address neve
 catcher is planned, [ERNDL-1689 OAuth redirects back to a remote Pi](https://linear.app/earendil/issue/ERNDL-1689)), and
 a flow sending no `state` never (the return is routed by it); else it answers undefined and the flow listens itself,
 pasting the address working either way. The callback is public (another site's navigation, never signed in) and answers
-a static page, no links, `no-store`: it hands the matching return (`OAuthReturnReceiver`, by state, origin and path) to
-its still-running attempt once, as the address the browser reached; a denial ends the attempt; the flow's abort, the
-attempt's end or a reload of Auth closes it.
+a static page, no links, `no-store`, saying Pi received the reply (not that it signed in: the flow's exchange is still
+ahead and may fail) or that it couldn't finish: it hands the matching return (`OAuthReturnReceiver`, by state, origin
+and path) to its still-running attempt once, as the address the browser reached; a denial ends the attempt; the flow's
+abort, the attempt's end or a reload of Auth closes it.
 
 **MCP OAuth in Settings.** The page starts it through the MCP server Thing's Edit method (`startSignIn`), which passes
 the origin Chord admitted the page's link from as the attempt's `browserOrigin`. On an `https:` origin the flow uses

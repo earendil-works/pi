@@ -17,7 +17,7 @@ import {
 	ModelProviderTypes,
 } from "./contract.server.ts";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, type ProviderTypeId } from "./contract.ts";
-import { modelProviderFlow } from "./credential-flows.ts";
+import { labelsOf, piAiFlow } from "./credential-flows.ts";
 import { serveEnvFollow } from "./env-follow.ts";
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, providerTypeOf } from "./kinds.ts";
 import { serveBuiltInKind } from "./model-provider.ts";
@@ -49,7 +49,7 @@ export default defineFacet((host, self) => {
 		const type: ModelProviderType = { providerType, name: provider.name, load: loaderOf(providerType) };
 		serveBuiltInKind(host, Kind, type);
 		types.push(type);
-		flows.push(modelProviderFlow(flowOf(Kind), provider, type.load));
+		flows.push(piAiFlow(flowOf(Kind), labelsOf(provider), type.load));
 		definitions.push({
 			kind: Kind.name,
 			definition: (thing, model, ctx) => accountDefinition(providerType, thing, model, ctx),

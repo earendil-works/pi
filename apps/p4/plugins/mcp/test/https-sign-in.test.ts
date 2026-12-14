@@ -356,6 +356,33 @@ describe("managed MCP HTTPS sign-in", () => {
 		);
 	});
 
+	it("says Pi received the reply, not that it signed in, when the exchange after it fails", async (test) => {
+		const w = await setup(test);
+		await w.pi.host.root(
+			async (ctx) => {
+				const { sign } = await editing(w, ctx);
+				const { back, attempt } = await authorize(w, sign, await startHttps(w), ctx);
+				// The provider is gone before the code is exchanged.
+				await w.fake.close();
+				const answer = await callback(w, back);
+				assert.equal(answer.status, 200);
+				assert.match(
+					answer.body,
+					/Pi received the reply\. You can close this tab and go back to Pi to finish signing in\./,
+				);
+				assert.doesNotMatch(answer.body, /Signed in/);
+				const ended = await until(
+					sign.attempt,
+					(each) => each?.attempt === attempt && each.status !== "working",
+					within("the exchange's end", ctx),
+				);
+				assert.equal(ended?.status, "ended");
+			},
+			context,
+			{ principal: w.editor },
+		);
+	});
+
 	it(
 		"drops pending returns across MCP and Auth reloads and accepts a fresh sign-in",
 		{ timeout: 120_000 },
@@ -404,7 +431,10 @@ describe("managed MCP HTTPS sign-in", () => {
 				assert.equal(w.fake.registrationRequests(), 1);
 				assert.equal(w.fake.registrations(), 0, "the HTTPS client could not register");
 
-				const attempt = await edit.startSignIn({ method: OAUTH_LOOPBACK }, ctx);
+				// The person's page on Pi's HTTPS name picks the loopback return.
+				const page = await pageEdit(w, w.editor, new URL(ORIGIN).host);
+				assert.ok(page);
+				const attempt = await page.startSignIn({ method: OAUTH_LOOPBACK }, ctx);
 				const { redirect, back, prompt } = await authorize(w, sign, attempt, ctx);
 				const local = new URL(redirect);
 				assert.equal(local.protocol, "http:");
