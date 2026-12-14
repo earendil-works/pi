@@ -79,7 +79,7 @@ import { GroupMemberOrder, PersonGroupOrder } from "./people-orders.ts";
 import { StandInRows, StandInValue } from "./sources.ts";
 
 /** A group's info (`Group.info`). */
-type GroupInfoRow = Static<typeof GroupInfo>;
+export type GroupInfoRow = Static<typeof GroupInfo>;
 
 /**
  * The Workspace ticks a person may hold at a place, besides the internal ones the admission gives (`present`, to whoever

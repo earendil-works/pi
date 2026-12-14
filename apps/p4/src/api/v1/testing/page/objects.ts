@@ -131,26 +131,21 @@ type AdmitAt = (
  * admissions follow it; `PI_WORKSPACE` stands for Pi, as the things layer's standing resolves it.
  */
 export function admitAt(model: StandInModel, admits: (grant: PlaceGrant) => boolean): AdmitAt {
-	return ({ workspace }, _principal, self) => admitStanding(model, model.resolved(workspace), admits, self);
+	return ({ workspace }, _principal, self) => admitStanding(model.resolved(workspace), admits, self);
 }
 
 /**
  * `admitAt` for an object whose real admission looks its place up among the places' grants by the id as given:
  * `PI_WORKSPACE` names no place there, so it is refused.
  */
-export function admitAtId(model: StandInModel, admits: (grant: PlaceGrant) => boolean): AdmitAt {
+export function admitAtId(admits: (grant: PlaceGrant) => boolean): AdmitAt {
 	return ({ workspace }, _principal, self) =>
-		workspace === PI_WORKSPACE ? constant(DENIED) : admitStanding(model, workspace, admits, self);
+		workspace === PI_WORKSPACE ? constant(DENIED) : admitStanding(workspace, admits, self);
 }
 
-/** The admission of a person standing at `workspace` as `admits` says, live. */
-function admitStanding(
-	model: StandInModel,
-	workspace: WorkspaceId,
-	admits: (grant: PlaceGrant) => boolean,
-	self: AdmitSelf,
-) {
-	return self.derive([self.get(PlaceGrants, { workspace: model.resolved(workspace) }).grant], ([grant]) =>
+/** The admission of a person standing at `workspace` (an id the model has, not `PI_WORKSPACE`) as `admits` says, live. */
+function admitStanding(workspace: WorkspaceId, admits: (grant: PlaceGrant) => boolean, self: AdmitSelf) {
+	return self.derive([self.get(PlaceGrants, { workspace }).grant], ([grant]) =>
 		// The grant's ticks are the Workspace's (`StandInModel.grant`).
 		admits(grant as PlaceGrant) ? PRESENT : DENIED,
 	);

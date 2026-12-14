@@ -25,7 +25,6 @@ import {
 	type P4Principal,
 	Person,
 	PersonId,
-	type Static,
 	str,
 	ThingId,
 	WorkspaceId,
@@ -52,7 +51,7 @@ import {
 } from "../../../../things/lists.ts";
 import { PersonInfo } from "../../../../things/person.ts";
 import type { StandInCalls } from "./calls.ts";
-import type { StandInModel } from "./model.ts";
+import type { GroupInfoRow, StandInModel } from "./model.ts";
 import { admitAt, admitAtId, admitOwner } from "./objects.ts";
 import { GroupMemberOrder, PersonGroupOrder } from "./people-orders.ts";
 import { standInsPlugin } from "./plugin.ts";
@@ -120,9 +119,6 @@ const PersonSeeds = standInsPlugin.local("person-seeds", {
 	members: { access: oneOf("self", "owner", "none"), info: PersonInfo },
 });
 
-/** A group's info (`Group.info`). */
-type GroupInfoRow = Static<typeof GroupInfo>;
-
 /** A group of the Pi: what `Group` admits it with and shows of it. */
 const GroupSeeds = standInsPlugin.local("group-seeds", {
 	version: 1,
@@ -134,8 +130,8 @@ const GroupSeeds = standInsPlugin.local("group-seeds", {
 export function servePeople(host: FacetHost<P4Principal>, model: StandInModel, calls: StandInCalls): void {
 	serveSources(host, model);
 	// Share's list and the pickers look the place up by the id as given; the archive and `RolePlaces` by standing.
-	const present = admitAtId(model, ({ standing }) => standing === "present");
-	const sharer = admitAtId(model, ({ standing, ticks }) => standing === "present" && ticks.includes("share"));
+	const present = admitAtId(({ standing }) => standing === "present");
+	const sharer = admitAtId(({ standing, ticks }) => standing === "present" && ticks.includes("share"));
 	const reached = admitAt(model, ({ standing }) => standing !== "none");
 	host.serve(
 		ShareList,
