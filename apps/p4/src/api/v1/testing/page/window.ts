@@ -5,7 +5,8 @@
 // before anything loads React DOM, which decides at its load whether there is a DOM. What jsdom has no part of is given
 // here: no layout (a no-op `ResizeObserver` and `IntersectionObserver`, which never call back, `scrollIntoView` and an
 // element's `scrollTo`, which move nothing, and empty rects of a range), no animations (`getAnimations`), no target
-// ranges of an input event (`getTargetRanges`); a size the test gives elements (`ElementSize`: `clientHeight` and
+// ranges of an input event (`getTargetRanges`), no hit testing to redirect a captured pointer (`setPointerCapture`
+// keeps the record, nothing retargeted); a size the test gives elements (`ElementSize`: `clientHeight` and
 // `clientWidth`, no layout); and the DOM's `addEventListener` takes Node's `AbortSignal`
 // (`AbortController` and `AbortSignal` stay Node's), which jsdom alone refuses. The window's own `history`,
 // `navigation` and `matchMedia` come from the caller (`page-stand-ins.ts`).
@@ -61,6 +62,7 @@ export function openWindow(
 	window.InputEvent.prototype.getTargetRanges = () => [];
 	window.Range.prototype.getBoundingClientRect = () => new window.DOMRect(0, 0, 0, 0);
 	window.Range.prototype.getClientRects = noRects;
+	capturePointers(window);
 	// Sizes only, no layout: an element a test sized (`ElementSize`, the first whose selector it matches) answers its
 	// `clientHeight` and `clientWidth`; every other element 0, as jsdom does.
 	for (const [name, side] of [
@@ -144,6 +146,31 @@ function acceptNodeSignals(window: JSDOM["window"], lifetime: AbortSignal): void
 		}
 		add.call(this, type, listener, { ...options, signal: bridgeOf(options.signal) });
 	};
+}
+
+/**
+ * Pointer capture as a browser keeps its record, with no hit testing to redirect: an element's `setPointerCapture(id)`
+ * makes it the one element capturing pointer `id` (taking it from another), `releasePointerCapture(id)` ends its
+ * capture, `hasPointerCapture(id)` answers whether it holds it, and a `pointerup` or `pointercancel` of that pointer
+ * releases it, as a browser does after either. Nothing is retargeted (events go where the test dispatches them: there is
+ * no layout to leave), no `gotpointercapture` or `lostpointercapture` is fired, and an id is taken as given (a browser
+ * refuses one of no active pointer).
+ */
+function capturePointers(window: JSDOM["window"]): void {
+	const captured = new Map<number, Element>();
+	const proto = window.Element.prototype;
+	proto.setPointerCapture = function (this: Element, pointerId: number): void {
+		captured.set(pointerId, this);
+	};
+	proto.releasePointerCapture = function (this: Element, pointerId: number): void {
+		if (captured.get(pointerId) === this) captured.delete(pointerId);
+	};
+	proto.hasPointerCapture = function (this: Element, pointerId: number): boolean {
+		return captured.get(pointerId) === this;
+	};
+	// After the pointer's up or cancel has gone to its listeners: the capture ends (the window's bubbling listener, last).
+	for (const type of ["pointerup", "pointercancel"])
+		window.addEventListener(type, (event) => void captured.delete((event as PointerEvent).pointerId));
 }
 
 /** An empty list of rects, as a range with no layout has (`Range.getClientRects`). */

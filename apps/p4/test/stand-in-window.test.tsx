@@ -8,7 +8,8 @@
 // process's, called bare as a page's code calls them; the Navigation API's entries are named as a browser names them
 // (their addresses in full, an id each, a replace making a new entry in the same slot, `currententrychange` telling
 // the entry left), as the chrome's entry positions read them. An element a test sized answers its `clientHeight` and
-// `clientWidth`; nothing else is laid out by it.
+// `clientWidth`; nothing else is laid out by it. Pointer capture is kept as a browser records it: one element a pointer,
+// another's capture taking it, released by a release or the pointer's up or cancel (after the up's listeners).
 
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
@@ -91,6 +92,35 @@ describe("the page stand-ins' window as a page's code reads it", () => {
 		assert.deepEqual([wide.clientHeight, wide.clientWidth], [0, 300], "a side left out is 0");
 		assert.deepEqual([row.clientHeight, row.getBoundingClientRect().height], [0, 0], "nothing laid out by it");
 		assert.equal(scroller.scrollHeight, 0, "its scroll as jsdom has it");
+	});
+
+	it("keeps pointer capture as a browser records it: one element a pointer, released by its up or cancel", async (t) => {
+		const page = await pageStandIns({}, context);
+		t.after(() => page.close(context));
+		const [divider, frame] = [document.createElement("div"), document.createElement("div")];
+		document.body.append(divider, frame);
+		// Seen by the divider's own up listener: still captured while its listeners run.
+		let duringUp: boolean | undefined;
+		divider.addEventListener("pointerup", () => {
+			duringUp = divider.hasPointerCapture(1);
+		});
+		divider.setPointerCapture(1);
+		assert.deepEqual(
+			[divider.hasPointerCapture(1), divider.hasPointerCapture(2), frame.hasPointerCapture(1)],
+			[true, false, false],
+		);
+		// Another element's capture takes the pointer; a release by one not holding it changes nothing.
+		frame.setPointerCapture(1);
+		divider.releasePointerCapture(1);
+		assert.deepEqual([divider.hasPointerCapture(1), frame.hasPointerCapture(1)], [false, true], "taken by the frame");
+		frame.releasePointerCapture(1);
+		assert.equal(frame.hasPointerCapture(1), false, "released");
+		for (const type of ["pointerup", "pointercancel"]) {
+			divider.setPointerCapture(1);
+			divider.dispatchEvent(new window.PointerEvent(type, { pointerId: 1, bubbles: true }));
+			assert.equal(divider.hasPointerCapture(1), false, `released by its ${type}`);
+		}
+		assert.equal(duringUp, true, "captured while the up's listeners run");
 	});
 
 	it("takes the window's own listeners bare: addEventListener and dispatchEvent of the window", async (t) => {
