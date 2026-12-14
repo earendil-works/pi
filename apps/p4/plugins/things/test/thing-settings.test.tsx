@@ -3,7 +3,8 @@
 // (the thing comes into the place later) still shows: its wait starts with the face (page audit, things.md React 2:
 // it stayed hidden for good, its wait never started). The people list (Share's) is not served here, so Share never
 // draws and the face shows at its deadline. Delete's question ended by Back while the delete is out (page audit round 2,
-// things-b P1): the delete's answer then moves the page nowhere.
+// things-b P1): the delete's answer then moves the page nowhere; a delete that takes the face with it (the thing gone)
+// still ends on the place's Settings.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -94,10 +95,13 @@ describe("a thing's Delete", () => {
 					things: [{ thing: plan, kind: PLAIN, name: "Plan", ticks: ["read"] }],
 				},
 				builtIns: ["things"],
-				// Plan's delete waits for the test; Ping's answers at once.
+				// Plan's delete waits for the test, then removes it from the place (the face goes with it); Ping's answers
+				// at once.
 				answers: async ({ method, args }) => {
 					if (method !== "removeThing") return undefined;
-					if ((args as { readonly thing: string }).thing === plan) await first;
+					if ((args as { readonly thing: string }).thing !== plan) return null;
+					await first;
+					page.behavior.setThings(pi, []);
 					return null;
 				},
 			},
@@ -121,6 +125,21 @@ describe("a thing's Delete", () => {
 		page.screen.getByRole("button", { name: "Ping", hidden: true }).click();
 		await waitFor(() => assert.ok(page.screen.queryByText("pinged") !== null));
 		assert.deepEqual(page.log.moves.slice(before), [], "nothing opened after Back");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("taking the face with it, ends on the place's Settings", async () => {
+		page.render(<WithPing />);
+		await waitFor(() => assert.ok(document.querySelector("[data-things-delete]") !== null));
+		await page.user.click(document.querySelector("[data-things-delete]")!);
+		await waitFor(() => assert.ok(document.querySelector("[data-things-confirm-go]") !== null));
+		const before = page.log.moves.length;
+		await page.user.click(document.querySelector("[data-things-confirm-go]")!);
+		answer();
+		// The question leaves its entry as the face goes, then the place's Settings open.
+		const opened = () =>
+			page.log.moves.slice(before).some((move) => move.kind === "push" && move.to.endsWith("/settings"));
+		await waitFor(() => assert.ok(opened(), "the place's Settings"));
 		assert.deepEqual(page.errors, []);
 	});
 });
