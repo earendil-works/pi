@@ -36,7 +36,7 @@
 # What this does not stop: whoever controls the build job (this commit's code, its npm dependencies, the runner image)
 # controls what the app does, and release signs and notarizes that. It checks the app's shape (sign-app.sh: no links,
 # the bundle id, the pinned Node, only the listed Mach-O files), not its JavaScript. Notarization is Apple's automated
-# scan, not a review.
+# scan, not a review. p4-release runs the picked commit's code too, without any secret or key.
 #
 # The environment (owner, 2026-12-08), with deployments from the branch main only (no tags), the keys as its secrets
 # only: release and publish both run in p2-mac's p2-mac-release, which holds MACOS_CERTIFICATE_P12 (base64 of the
@@ -60,7 +60,6 @@ on:
     inputs:
       sha:
         description: "Full commit SHA to sign, on main and passed by CI and Mac CI (default: the newest such commit)"
-        required: false
         type: string
       channel:
         description: "The update channel to publish to (test: to try the publishing and an update before nightly)"
@@ -72,14 +71,17 @@ on:
 permissions: {}
 
 concurrency:
-  group: p4-mac-release-${{ github.event_name }}
-  # A signed run is never cut off halfway.
+  # One run on main at a time, whatever started it, so a nightly and a dispatch never notarize the same commit twice; a
+  # dispatch from another branch (which pick refuses) never takes main's pending place. A signed run is never cut off
+  # halfway.
+  group: p4-mac-release-${{ github.ref }}
   cancel-in-progress: false
 
 env:
   # Xcode 27.2 (27B52), the one the app is developed with, on the runner image `xcode-27` (actions/runner-images'
   # xcode-27-arm64 image); xcrun and xcodebuild follow DEVELOPER_DIR. Every macOS job runs on macOS 27 only; a second
-  # runner on macOS 26.2, the deployment target, to run the tests on too is a follow-up (ERNDL-1746).
+  # runner on macOS 26.2, the deployment target, to run the tests on too is a follow-up (ERNDL-1746). p4-mac-build.yml
+  # names its own, the same.
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
   # The Apple team a release is signed by and verified against, and the kind of its certificate (ERNDL-1089): Armin's
   # team for now, Earendil's once it exists (ERNDL-1611). The steps that need them set them as DEVELOPMENT_TEAM and
@@ -103,11 +105,13 @@ defaults:
 jobs:
   # The commit this run builds, by its SHA, which every checkout takes: a branch name would build whatever the branch
   # holds by then. It is the newest commit whose ci.yml run for a push to main and whose p4-mac-ci.yml run both
-  # succeeded, or the dispatch's input if both succeeded for it (the ci.yml run also says it is on main). The Mac CI
-  # run may be of any event and branch: until its automatic triggers are on, a dispatch checks the commit by hand. Then
-  # the channel; it signs only a commit newer than the channel's, by git's history and by its version
-  # (scripts/channel.sh): a scheduled run with nothing newer stops here, and a dispatch of a commit not newer fails, so
-  # no notarization is spent on a build that is not published (ERNDL-1089, decision 2; owner, 2026-12-10).
+  # succeeded, or the dispatch's input if both succeeded for it, and it must be main's tip or behind it now (a past push
+  # run does not say main still holds it). A Mac CI run of a push or a dispatch counts from any branch, as its
+  # `head_sha` fixes the tree and the workflow file it ran; a pull request's does not, as it tests the merge commit but
+  # reports the pull request's head. Then the channel; it signs only a commit newer than the channel's, by git's
+  # history and by its version (scripts/channel.sh): a scheduled run with nothing newer stops here, and a dispatch of a
+  # commit not newer fails, so no notarization is spent on a build that is not published (ERNDL-1089, decision 2;
+  # owner, 2026-12-10).
   pick:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -151,11 +155,16 @@ jobs:
           passed="$(gh api "$workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=100$filter" \
             --jq '.workflow_runs[].head_sha')"
           tested="$(gh api "$workflows/p4-mac-ci.yml/runs?status=success&per_page=100$filter" \
-            --jq '.workflow_runs[].head_sha')"
+            --jq '.workflow_runs[] | select(.event != "pull_request") | .head_sha')"
           # The newest of ci.yml's commits that p4-mac-ci.yml passed too.
           sha="$(grep -m 1 -Fxf <(echo "$tested") <<<"$passed" || true)"
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]] ||
             { echo "::error::No commit ${INPUT_SHA:-on main} whose CI and Mac CI succeeded"; exit 1; }
+          # main as the branch: in compare, a tag named `main` would win over a bare `main`.
+          main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          on_main="$(gh api "repos/$GITHUB_REPOSITORY/compare/$main...$sha" --jq .status)"
+          [[ "$on_main" =~ ^(identical|behind)$ ]] ||
+            { echo "::error::$sha is no longer on main ($on_main against $main)"; exit 1; }
           channel="${INPUT_CHANNEL:-nightly}"
           [[ "$channel" =~ ^(nightly|test)$ ]] || { echo "::error::No channel $channel"; exit 1; }
           state="$(apps/p4-mac/scripts/channel.sh "$DL_APP/$channel" "$sha")"
@@ -185,8 +194,6 @@ jobs:
     uses: ./.github/workflows/p4-mac-build.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ needs.pick.outputs.sha }}
-      # As env.DEVELOPER_DIR above: a job's `with` cannot read `env`.
-      developer-dir: /Applications/Xcode_27.2.app/Contents/Developer
       feed: ${{ needs.pick.outputs.feed }}
       public-key: ${{ needs.pick.outputs.public-key }}
     permissions:
@@ -431,7 +438,8 @@ jobs:
   # environment (the token's `workflow_ref` and `environment` claims). It holds the channel's Sparkle key (one step
   # reads it) and GitHub's OIDC token for dl (no stored upload token); it runs Sparkle's tools of the pinned version,
   # Apple's tools and this workflow revision's scripts, on the DMG release made (checked by its sha256) and on the
-  # channel's builds (checked by their EdDSA signatures). One publish per channel at a time, never cut off: dl's guarantees assume it.
+  # channel's builds (checked by their EdDSA signatures). One publish per channel at a time, never cut off: dl's
+  # guarantees assume it.
   publish:
     needs: [pick, release, verify]
     runs-on: xcode-27

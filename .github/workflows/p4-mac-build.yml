@@ -7,8 +7,8 @@
 #          (`archive: false`).
 #          No key, no environment, no secret.
 #
-# The caller decides what differs: the commit (never a branch, which could move before the job starts), the Xcode, and
-# for a build that is to be signed the update channel's feed and Sparkle key, which build-app.sh writes into the app and
+# The caller decides what differs: the commit (never a branch, which could move before the job starts), and for a build
+# that is to be signed the update channel's feed and Sparkle key, which build-app.sh writes into the app and
 # sign-app.sh checks later; without them the app has no updater. A caller grants the build job `contents: read` and
 # `actions: read` at least: a called workflow can't have more than its caller gave.
 
@@ -21,32 +21,28 @@ on:
         description: Full SHA of the commit to build
         required: true
         type: string
-      developer-dir:
-        description: The Xcode to build with, as DEVELOPER_DIR
-        required: true
-        type: string
       feed:
         description: "The update channel's feed the app follows (default: none, no updater)"
-        required: false
         type: string
-        default: ""
       public-key:
         description: "The public half of the channel's Sparkle key the app trusts (default: none)"
-        required: false
         type: string
-        default: ""
     outputs:
       sha256:
         description: The sha256 of the app's zip, which a job checks before it unpacks it (scripts/app-zip.sh)
         value: ${{ jobs.build.outputs.sha256 }}
       artifact:
         description: The name of the artifact that holds the app's zip
-        value: ${{ jobs.build.outputs.artifact }}
+        # The file's name, as `archive: false` names the artifact after it.
+        value: Pi-unsigned.zip
 
 permissions: {}
 
 env:
-  DEVELOPER_DIR: ${{ inputs.developer-dir }}
+  # Xcode 27.2 (27B52), the one the app is developed with, on the runner image `xcode-27` (actions/runner-images'
+  # xcode-27-arm64 image); xcrun and xcodebuild follow DEVELOPER_DIR. The build runs on macOS 27 only; a second runner
+  # on macOS 26.2, the deployment target, is a follow-up (ERNDL-1746).
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 defaults:
   run:
@@ -62,7 +58,6 @@ jobs:
       actions: read # the newest signed nightly's contents report
     outputs:
       sha256: ${{ steps.pack.outputs.sha256 }}
-      artifact: ${{ steps.pack.outputs.artifact }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -130,12 +125,11 @@ jobs:
           retention-days: 90
           if-no-files-found: warn
 
-      # The artifact is named after the file (`archive: false`).
       - name: Pack the app
         id: pack
         run: |
           sha256="$(./scripts/app-zip.sh pack build/Pi.app "$RUNNER_TEMP/out/Pi-unsigned.zip")"
-          { echo "sha256=$sha256"; echo "artifact=Pi-unsigned.zip"; } >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
 
       - name: Upload the app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -30,13 +30,15 @@ permissions: {}
 
 concurrency:
   group: p4-mac-ci-${{ github.event_name }}-${{ github.ref }}
-  # Pull requests and pushes check their newest commit only.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  # A pull request checks its newest commit only. A push run is never cancelled: its success is what lets
+  # p4-mac-release.yml sign that commit.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Xcode 27.2 (27B52), the one the app is developed with, on the runner image `xcode-27` (actions/runner-images'
   # xcode-27-arm64 image); xcrun and xcodebuild follow DEVELOPER_DIR. Every macOS job runs on macOS 27 only; a second
-  # runner on macOS 26.2, the deployment target, to run the tests on too is a follow-up (ERNDL-1746).
+  # runner on macOS 26.2, the deployment target, to run the tests on too is a follow-up (ERNDL-1746). p4-mac-build.yml
+  # names its own, the same.
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 defaults:
@@ -122,8 +124,6 @@ jobs:
     uses: ./.github/workflows/p4-mac-build.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ github.sha }}
-      # As env.DEVELOPER_DIR above: a job's `with` cannot read `env`.
-      developer-dir: /Applications/Xcode_27.2.app/Contents/Developer
     permissions:
       contents: read
       actions: read # the newest signed nightly's contents report
@@ -170,7 +170,8 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
 
-      # As in p4-mac-release.yml's verify: the release test needs the packages' `dist/`, built offline so the checkout stays unchanged.
+      # As in p4-mac-release.yml's verify: the release test needs the packages' `dist/`, built offline so the checkout
+      # stays unchanged.
       - name: Install and build the checkout
         working-directory: .
         run: |
