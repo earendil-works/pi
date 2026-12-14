@@ -86,8 +86,9 @@ function HostSettings({
 	const { t } = useMessages(messages);
 	const drafting = useHeld(SshDraft, { workspace, machine: thing }, DRAFT);
 	const draft = drafting.kind === "ready" ? drafting.held : undefined;
-	// One per act, so each says its own: a test, saving the Connection, saving or staging a sign-in.
-	const testing = useAction(edit);
+	// One per act, so each says its own: a test (the draft's calls: one out keeps the draft held), saving the
+	// Connection, saving or staging a sign-in.
+	const testing = useAction(draft);
 	const saving = useAction(edit);
 	const signing = useAction(edit);
 	// One act at a time: each stages the sign-in being replaced, or saves what another tests.

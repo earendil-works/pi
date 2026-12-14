@@ -89,7 +89,7 @@ const Entries = memo(function Entries({
 	const { t } = useMessages(messages);
 	const { path, view } = shown;
 	// The listing's calls, More and Retry: pending while out, a refusal shown.
-	const action = useAction();
+	const action = useAction(view.kind === "loading" ? undefined : view.calls);
 	const refusal =
 		action.error === undefined ? null : (
 			<Text className={styles.error} role="alert">

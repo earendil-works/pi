@@ -11,6 +11,7 @@ import { formatTime } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	ErrorLine,
+	type Result,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -40,8 +41,9 @@ export function AccountMachines({ manage, owner }: { readonly manage: Managed; r
 	const adding = useAction(manage);
 	const enrolling = useAction(manage);
 	const sheet = useSheet();
-	const [enrollment, setEnrollment] = useState<Enrollment | undefined>(undefined);
-	// Each ask of a code: an answer shows only while its ask is the last (a code works once: every opening asks anew).
+	// The latest ask's code, or its refusal: an answer (a code or why not) shows only while its ask is the last (a code
+	// works once: every opening asks anew), so a closed opening's late refusal never lands on a newer one.
+	const [asked, setAsked] = useState<Result<Enrollment> | undefined>(undefined);
 	const asking = useRef(0);
 	// Built once, so a changed listing draws only the changed rows.
 	const add = useMemo(
@@ -54,10 +56,10 @@ export function AccountMachines({ manage, owner }: { readonly manage: Managed; r
 	if (sync === undefined || listing === undefined || machines === undefined) return null;
 	const enroll = async () => {
 		const mine = ++asking.current;
-		setEnrollment(undefined);
-		// Each opening asks anew, an earlier one's ask still out or not (`overlap`): the last opening's code shows.
-		const asked = await enrolling.overlap((ctx) => manage.enroll({}, ctx));
-		if (asked.kind === "done" && mine === asking.current) setEnrollment(asked.value);
+		setAsked(undefined);
+		// Each opening asks anew, an earlier one's ask still out or not (`overlap`): the last opening's answer shows.
+		const answer = await enrolling.overlap((ctx) => manage.enroll({}, ctx));
+		if (mine === asking.current) setAsked(answer);
 	};
 	return (
 		<>
@@ -96,8 +98,8 @@ export function AccountMachines({ manage, owner }: { readonly manage: Managed; r
 			<ErrorLine text={adding.error} />
 			{sheet.isOpen(ENROLL) ? (
 				<EnrollmentSheet
-					enrollment={enrollment}
-					error={enrolling.error}
+					enrollment={asked?.kind === "done" ? asked.value : undefined}
+					error={asked?.kind === "failed" ? asked.error : undefined}
 					onClose={sheet.close}
 					onNewCode={enroll}
 					pending={enrolling.pending}

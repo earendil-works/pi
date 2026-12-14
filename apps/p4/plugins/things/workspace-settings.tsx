@@ -683,7 +683,7 @@ function StartAppSheet({
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const { sheet, open } = useDialog(onClose);
-	const action = useAction();
+	const action = useAction(setter);
 	if (!open) return null;
 	const pick = async (app: ViewId) => {
 		const result = await action.run((ctx) => setter.setApp({ app }, ctx));

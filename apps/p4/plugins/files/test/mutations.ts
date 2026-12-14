@@ -395,8 +395,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: More widens a folder's list",
 		file: `${F}/files-tree.tsx`,
-		find: "if (!pending) void action.run((ctx) => calls.more({}, ctx));",
-		replace: "void calls;",
+		find: "onClick={() => void action.run((ctx) => calls.more({}, ctx))}",
+		replace: "onClick={() => void calls}",
 		tests: PANE_STAND_INS,
 		fails: "the next page listed after More",
 	},

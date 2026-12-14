@@ -15,6 +15,7 @@ import {
 	type FolderPath,
 	formatTime,
 	Translations,
+	withTicks,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -285,9 +286,10 @@ function TwoFolders({ onChange }: LocationPickerProps) {
 }
 
 // ERNDL-1793: a place picked while the last one's look is out looks too (`overlap`), as a pick does.
-it("looks in a second folder picked while the first one's look is out: both go, in order", async (t) => {
+// Astra and Opus, ERNDL-1793 round 1: the earlier look answering last replaced the later pick's backups.
+it("looks in a second folder picked while the first one's look is out, and offers only its backups", async (t) => {
 	const looked: string[] = [];
-	const answers: (() => void)[] = [];
+	const answers: ((backups: PiBackup[]) => void)[] = [];
 	const page = await pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
@@ -315,7 +317,7 @@ it("looks in a second folder picked while the first one's look is out: both go, 
 					backupsIn: (target) =>
 						new Promise<PiBackup[]>((resolve) => {
 							looked.push(JSON.stringify(target.settings));
-							answers.push(() => resolve([]));
+							answers.push(resolve);
 						}),
 				})),
 			],
@@ -329,6 +331,24 @@ it("looks in a second folder picked while the first one's look is out: both go, 
 	await page.user.click(page.screen.getByRole("button", { name: "b" }));
 	await waitFor(() => assert.equal(looked.length, 2, "the second look went with the first still out"));
 	assert.ok(looked[0]!.includes("~/a") && looked[1]!.includes("~/b"), "in order");
-	for (const answer of answers) answer();
+	// The later pick answers first, the earlier one last.
+	const backup = (device: string): PiBackup => ({ device, name: device, backedUpAt: NEWER, sessions: 1 });
+	answers[1]!([backup("in-b")]);
+	await waitFor(() => assert.ok(document.querySelector('[data-backup-restore-device="in-b"]') !== null));
+	answers[0]!([backup("in-a")]);
+	// A round trip on the same link: the earlier answer, sent before it, has reached the page; React renders what it set
+	// on its scheduler's next turn.
+	const probe = page.host.hold(
+		BackupKind.contract,
+		{ workspace: ids.workspace("pi"), thing: ids.thing("backup", BackupKind) },
+		context,
+	);
+	await withTicks(probe, "manage")!.isNew({}, context);
+	probe.release();
+	await new Promise((resolve) => setImmediate(resolve));
+	const offered = [...document.querySelectorAll("[data-backup-restore-device]")].map((button) =>
+		button.getAttribute("data-backup-restore-device"),
+	);
+	assert.deepEqual(offered, ["in-b"], "the latest pick's backups are offered");
 	assert.deepEqual(page.errors, []);
 });

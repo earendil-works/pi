@@ -35,7 +35,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import styles from "./backup.module.css";
 import type { BackupId, BackupKind, BackupNow, BackupState, BackupTargetId, ChosenTarget, Counts } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -60,15 +60,29 @@ export function BackupSettings({
 	const { enabled, target, counts } = held.data;
 	const action = useAction(held);
 	const { t } = useMessages(messages);
+	// The newest pick of where backups go: an older one's refusal (the store refuses a pick a newer one overtook) is no
+	// one's to read.
+	const latestPick = useRef(0);
 	const manage = held.can.manage;
 	// The reads are Manage's: a holder without it has no part (its hold is refused before it draws).
 	if (manage === undefined) return null;
 	const folder = folderOf(target);
-	// A pick while the one before is out goes too (`overlap`): the latest wins.
-	const choose = (location: Location) =>
-		action.overlap((ctx) =>
-			manage.setTarget({ type: "folder", settings: { machine: location.machine, path: location.folder } }, ctx),
-		);
+	// A pick while the one before is out goes too (`overlap`); the latest wins: the store orders the saves, the part drops
+	// an overtaken pick's answer.
+	const choose = (location: Location) => {
+		const pick = ++latestPick.current;
+		return action.overlap(async (ctx) => {
+			try {
+				await manage.setTarget(
+					{ type: "folder", settings: { machine: location.machine, path: location.folder } },
+					ctx,
+				);
+			} catch (error) {
+				if (pick !== latestPick.current) return;
+				throw error;
+			}
+		});
+	};
 	return (
 		<div className={styles.part} data-backup-settings="">
 			<RowList>

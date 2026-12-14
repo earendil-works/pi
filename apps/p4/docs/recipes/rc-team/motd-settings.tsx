@@ -23,7 +23,8 @@ export function MotdSettings({ held, readOnly }: ThingSettingsProps<typeof MotdK
 		// Typed back to the text: nothing to write, and the field follows the text again.
 		if (draft === text) return setDraft(undefined);
 		const sent = draft;
-		const result = await action.run((ctx) => edit.setText({ text: sent }, ctx));
+		// A save while the last one is out goes too (`overlap`): each text typed counts.
+		const result = await action.overlap((ctx) => edit.setText({ text: sent }, ctx));
 		if (result.kind === "done") setDraft((now) => (now === sent ? undefined : now));
 	};
 	return (

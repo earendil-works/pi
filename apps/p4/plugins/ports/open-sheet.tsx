@@ -22,7 +22,7 @@ export function OpenSheet({
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const action = useAction(manage);
 	const [port, setPort] = useState("");
 	const [name, setName] = useState("");
 	const [open, setOpen] = useState(false);

@@ -24,7 +24,8 @@ export function TallySettings({ held, readOnly }: ThingSettingsProps<typeof Tall
 		// Typed back to the goal: nothing to write, and the field follows the goal again.
 		if (draft === String(goal)) return setDraft(undefined);
 		const sent = draft;
-		const result = await action.run((ctx) => edit.setGoal({ goal: Number(sent) }, ctx));
+		// A save while the last one is out goes too (`overlap`): each text typed counts.
+		const result = await action.overlap((ctx) => edit.setGoal({ goal: Number(sent) }, ctx));
 		// Taken: the field follows the goal again, unless the person typed on since.
 		if (result.kind === "done") setDraft((now) => (now === sent ? undefined : now));
 	};

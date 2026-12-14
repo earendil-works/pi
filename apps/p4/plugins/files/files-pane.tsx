@@ -147,7 +147,7 @@ function Homed({
 	readonly children: (home: string) => ReactNode;
 }) {
 	const failureText = useFailureText();
-	const action = useAction();
+	const action = useAction(files);
 	if (home.kind === "found") return children(home.home);
 	return (
 		<Failure

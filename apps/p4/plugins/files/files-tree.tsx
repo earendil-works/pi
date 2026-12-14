@@ -365,15 +365,14 @@ function FailedRow({ calls, text }: { readonly calls: ListingCalls | undefined; 
 /** A folder's More: widens its list by a page (pending while the call is out). */
 function MoreRow({ folder, calls }: { readonly folder: string; readonly calls: ListingCalls }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const action = useAction(calls);
 	const { pending } = action;
 	return (
 		<FileTree.Item
 			aria-disabled={pending || undefined}
 			data-files-more={folder}
-			onClick={() => {
-				if (!pending) void action.run((ctx) => calls.more({}, ctx));
-			}}
+			// One page at a time: a press while one is out is busy (it would ask for the page after it too).
+			onClick={() => void action.run((ctx) => calls.more({}, ctx))}
 		>
 			<FileTree.ItemIcon>
 				<MoreHorizIcon />

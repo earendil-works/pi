@@ -192,6 +192,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const rows = self.table(Sessions);
 		const counts = self.document(StateCounts);
 		const things = self.get(Things, {});
+		// Where-backups-go picks, numbered as they come in, and the newest one committed: a pick checked after a newer
+		// one was saved (its target opened slower) is refused at its commit, so the place stored is the latest pick's.
+		const picks = { asked: 0, saved: 0 };
 		/**
 		 * Whether a workspace of session `session`'s id exists, live or archived (a report comes from that session's own
 		 * worker, so its kind needs no check).
@@ -224,11 +227,17 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					: { target: row.target, type: row.type, settings: row.settings as JsonValue };
 			}),
 			setTarget: async (asked, ctx) => {
+				const pick = ++picks.asked;
 				const choice = asked === null ? null : await completeChoice(targets.value, asked, ctx);
 				if (choice !== null) await checkTarget(targets.value, choice, ctx);
 				// Checked: installed, its settings of its schema.
 				const type = choice === null ? undefined : targets.value.get(choice.type)?.value;
 				await self.tx(async (tx) => {
+					if (pick < picks.saved)
+						throw invalid("args", "backup: a newer pick of where backups go was saved first", {
+							message: messages.message("targetSuperseded"),
+						});
+					picks.saved = pick;
 					if (choice === null) {
 						// No target: no session has a state anywhere.
 						if ((await tx.get(targetRows, PI)) !== undefined) Object.assign(await tx.draft(counts), NONE_COUNTED);

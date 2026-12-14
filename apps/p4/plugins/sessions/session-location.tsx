@@ -51,27 +51,18 @@ export function SessionLocationView({
 	readonly conversation?: ConversationKey | undefined;
 }) {
 	const where = useConversationLocation(session, conversation);
-	// Configure's, and the calls' resource: no member read (the location is `useConversationLocation`'s).
+	// Configure's, which the moves are calls of: no member read (the location is `useConversationLocation`'s).
 	const agent = useSessionAgent(session, NO_READ);
-	const held = agent.kind === "ready" ? agent.held : undefined;
-	const configure = held?.can.configure;
+	const configure = agent.kind === "ready" ? agent.held.can.configure : undefined;
 	if (where.kind === "failed") return <ErrorLine text={where.error} />;
 	if (where.kind !== "ready" || where.chosen === null) return null;
 	const { key, chosen, running } = where;
-	if (held !== undefined && configure !== undefined) {
+	if (configure !== undefined) {
 		// A run under way keeps where it started (`null`: nowhere): the chosen place applies from the next.
 		const later = running !== undefined && (running === null || !sameLocation(running, chosen));
 		// Keyed by its conversation: a move's pending state and refusal belong to the conversation it moved, never the next.
 		return (
-			<Movable
-				configure={configure}
-				conversation={key}
-				held={held}
-				key={key}
-				later={later}
-				session={session}
-				value={chosen}
-			/>
+			<Movable configure={configure} conversation={key} key={key} later={later} session={session} value={chosen} />
 		);
 	}
 	return <ReadOnly session={session} value={chosen} />;
@@ -83,22 +74,19 @@ export function SessionLocationView({
  */
 const Movable = memo(function Movable({
 	session,
-	held,
 	configure,
 	conversation,
 	value,
 	later,
 }: {
 	readonly session: SessionId;
-	/** The calls' resource: the agent thing. */
-	readonly held: SessionAgent;
 	readonly configure: NonNullable<SessionAgent["can"]["configure"]>;
 	readonly conversation: ConversationKey;
 	readonly value: Location;
 	readonly later: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const { overlap, error } = useAction(held);
+	const { overlap, error } = useAction(configure);
 	// As the move dialog's folder option: the main conversation's moves the session's default (new conversations) with
 	// it; a subagent's moves alone. A pick while the one before is out goes too (the latest wins). One function while
 	// Configure, the conversation and the action stay.

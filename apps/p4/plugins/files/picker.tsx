@@ -126,7 +126,8 @@ function PickerBody({
 	const [tries, setTries] = useState(0);
 	const go = useCallback((folder: string) => setPlace({ kind: "at", folder }), []);
 	const retry = useCallback(() => setTries((count) => count + 1), []);
-	const homeAction = useAction();
+	// The home's Retry, on the machine's `Files` (its object while held).
+	const homeAction = useAction(hold.kind === "ready" ? hold.held.plain : undefined);
 	const body =
 		hold.kind === "unavailable" ? (
 			// Use withheld or withdrawn while open: the machine rule's words.
@@ -350,9 +351,9 @@ function Listing({
 }) {
 	const { t } = useMessages(messages);
 	const [filter, setFilter] = useState("");
-	// The listing's calls (More, Retry): pending while out, a refusal shown.
-	const action = useAction();
 	const { path, view } = shown;
+	// The listing's calls (More, Retry), on its object: pending while out, a refusal shown.
+	const action = useAction(view.kind === "loading" ? undefined : view.calls);
 	const words = filter.trim();
 	switch (view.kind) {
 		case "loading":

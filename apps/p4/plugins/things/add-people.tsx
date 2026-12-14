@@ -54,7 +54,7 @@ export function AddPeople({
 	const label = usePartyLabel();
 	const narrow = useNarrowViewport();
 	const { sheet, open } = useDialog(onClose);
-	const action = useAction();
+	const action = useAction(share);
 	const [among, setAmong] = useState<"people" | "agents">("people");
 	const [picked, setPicked] = useState<PickerRow | undefined>(undefined);
 	const [role, setRole] = useState<Rung>("viewer");

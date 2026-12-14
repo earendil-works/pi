@@ -323,7 +323,7 @@ function PartySheet({
 	const text = useMessageText();
 	const label = usePartyLabel();
 	const links = useLinks();
-	const action = useAction();
+	const action = useAction(share);
 	const fromWords = useFromWords();
 	// The place above a role comes from, by name ("keeps Global"), and this place's.
 	const aboveName = (row.from === null ? undefined : origins.get(row.from)) ?? "";
@@ -333,10 +333,10 @@ function PartySheet({
 	const inherit = inheritedChoice(row);
 	const target = row.opens ? targetOf(row.party, workspace) : undefined;
 	const editable = share !== undefined && !row.owner;
-	// One write at a time: each is built from the row as last drawn, so a second one sent before the first's answer
-	// would undo it (a second extra role dropping the first).
+	// One write at a time (`run`: a second is busy): each is built from the row as last drawn, so a second one sent before
+	// the first's answer would undo it (a second extra role dropping the first).
 	const choose = (choice: RoleChoice) =>
-		share === undefined || action.pending ? undefined : action.run((ctx) => write(share, row, choice, thing, ctx));
+		share === undefined ? undefined : action.run((ctx) => write(share, row, choice, thing, ctx));
 	const labels = labelsOf(roles);
 	const role = row.owner ? t("owner") : roleText(row, labels, t(RUNG_WORD[row.role]), text);
 	const line = row.from === null ? t("roleIn", role, placeName) : `${role} · ${fromWords(origins.get(row.from))}`;

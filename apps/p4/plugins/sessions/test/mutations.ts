@@ -644,9 +644,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: the Defaults Settings form saves only the fields changed, merged in the store's commit",
 		file: `${S}/defaults-form.tsx`,
-		find: "(changed) => void action.run((ctx) => edit.setFields(changed, ctx))",
+		find: "(changed) => void action.overlap((ctx) => edit.setFields(changed, ctx))",
 		// The whole value as the page saw it, as a whole-value setter would write it.
-		replace: "(changed) => void action.run((ctx) => edit.setFields({ ...held.data.defaults, ...changed }, ctx))",
+		replace: "(changed) => void action.overlap((ctx) => edit.setFields({ ...held.data.defaults, ...changed }, ctx))",
 		tests: [`${S}/test/web.test.ts`],
 	},
 	{
@@ -940,6 +940,14 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const others = count - 1;",
 		replace: "const others = count;",
 		tests: ["plugins/coding/test/session-here.test.ts"],
+	},
+	{
+		rule: "ERNDL-1793: a defaults pick while the last one's write is out goes too (overlap)",
+		file: `${S}/defaults-form.tsx`,
+		find: "(changed) => void action.overlap((ctx) => edit.setFields(changed, ctx))",
+		replace: "(changed) => void action.run((ctx) => edit.setFields(changed, ctx))",
+		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		fails: "the second pick went with the first still out",
 	},
 ];
 

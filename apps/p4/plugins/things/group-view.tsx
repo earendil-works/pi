@@ -343,7 +343,7 @@ function UsedIn({ group, workspace }: { readonly group: GroupId; readonly worksp
 	const names = useNames();
 	const place = info === undefined ? "" : names.place(info.kind, info.name);
 	const share = ready?.can.share;
-	const action = useAction();
+	const action = useAction(share);
 	// Nothing guessed before the answer; nothing for a reader not present there.
 	if (located.kind === "loading" || (located.kind === "ready" && located.path.at(-1)?.present === false)) return null;
 	const row = located.kind === "ready" && located.placement === "people" ? located.row : undefined;
