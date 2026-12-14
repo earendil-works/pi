@@ -3,9 +3,27 @@
 // A session is found once for all its callers (`SessionOf`). It reads only the World and the stores: it never wakes a
 // worker. An archived or removed session gives nobody anything, so it answers `null` for everyone.
 
-import { type CallerKey, type FacetHost, forbidden, type P4Principal, SessionId } from "@earendil-works/p4/v1";
+import {
+	type Admission,
+	type Admit,
+	allow,
+	type CallerKey,
+	constant,
+	deny,
+	type FacetHost,
+	forbidden,
+	type P4Principal,
+	SessionId,
+} from "@earendil-works/p4/v1";
 import { callerKey, Gives, SessionAccess, WorkspaceKindOf } from "@earendil-works/p4/v1/server";
-import { AgentKind, AgentThingId, SessionWorkspace } from "./contract.ts";
+import {
+	AgentKind,
+	AgentThingId,
+	type ConversationChoice,
+	type SessionHere,
+	type SessionPresence,
+	SessionWorkspace,
+} from "./contract.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import { AgentStore } from "./store.ts";
 
@@ -75,3 +93,29 @@ function mayAsk(principal: P4Principal, session: SessionId, caller: CallerKey): 
 			throw forbidden("sessions: a session's worker asks only about its own session");
 	}
 }
+
+/**
+ * Admits a person let in on session `session`'s agent thing (its `SessionAccess` answer, live: a person losing it is
+ * refused at once) and the server; never a worker: what people's pages hold of a session (who is here, a
+ * conversation's choice).
+ */
+export const admitLetIn: Admit<typeof SessionPresence | typeof SessionHere | typeof ConversationChoice, P4Principal> = (
+	{ session },
+	principal,
+	self,
+) => {
+	switch (principal.kind) {
+		case "server":
+			return constant(LET_IN);
+		case "worker":
+			return constant(NOT_LET_IN);
+		case "person": {
+			const { answer } = self.get(SessionAccess, { session, callerKey: callerKey(principal) });
+			return self.derive([answer], ([given]) => (given === null ? NOT_LET_IN : LET_IN));
+		}
+	}
+};
+
+const LET_IN: Admission<Record<string, never>> = allow({});
+
+const NOT_LET_IN: Admission<never> = deny("sessions: no access to this session");

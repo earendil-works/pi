@@ -13,6 +13,7 @@ import {
 	int,
 	json,
 	lit,
+	ne,
 	nul,
 	obj,
 	opt,
@@ -244,7 +245,8 @@ export const ConversationsV3 = evolveTable(ConversationsV2, (t) =>
  * main conversation (`forked`, 1: its registration's `forkedAt`), indexed (`by_subagents`, newest first) so the agent
  * thing's `subagents` and `archivedSubagents` each read their own range, with no join of the registry on the page.
  *
- * The data step reads only the row itself (a table's step sees no other table, so not `Settings`' registry):
+ * The data step reads only the row itself (a table's step sees no other table, so not `Settings`' registry), as one
+ * update:
  * - `subagent` is 1 for every row not named `MAIN_NAME`. Exact for every row the writers make: the main conversation's
  *   row is named `MAIN_NAME` (`setMain` puts it so, the reporter reports main so from its first version); a registered
  *   subagent's row has its registry name (`addAgent` puts it, reports keep it, archived or not), and no subagent takes
@@ -261,8 +263,8 @@ export const Conversations = evolveTable(ConversationsV3, (t) =>
 	t
 		.add("subagent", int({ default: 0 }))
 		.add("forked", int({ default: 0 }))
-		// `MAIN_NAME` as this version stored it: a shipped step never changes.
-		.rows((row) => ({ subagent: row.name === "main" ? 0 : 1 }))
+		// `MAIN_NAME` as this version stored it: a shipped step never changes. One statement, no row read into memory.
+		.update({ where: (row) => ne(row.name, "main"), set: { subagent: 1 } })
 		.index("by_subagents", ["agentThing", "archived", "subagent", "lastActivityAt", "conversation"]),
 );
 

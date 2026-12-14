@@ -684,7 +684,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an older use arriving late evicts no newer recent folder",
 		file: `${S}/store.ts`,
-		find: "if (at < oldest.usedAt || (at === oldest.usedAt && folder <= oldest.folder)) return;",
+		find: "if (at < oldest.usedAt || (at === oldest.usedAt && compareText(folder, oldest.folder) <= 0)) return;",
 		replace: "",
 		tests: STORE,
 		fails: "an older make arriving late evicts nothing",
@@ -692,15 +692,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a use in the oldest kept one's millisecond, ranked above it, is kept in its place",
 		file: `${S}/store.ts`,
-		find: "(at === oldest.usedAt && folder <= oldest.folder)",
+		find: "(at === oldest.usedAt && compareText(folder, oldest.folder) <= 0)",
 		replace: "at === oldest.usedAt",
 		tests: STORE,
 	},
 	{
 		rule: "Conversations 4: a row named as the main conversation is no subagent",
 		file: `${S}/tables.ts`,
-		find: '.rows((row) => ({ subagent: row.name === "main" ? 0 : 1 }))',
-		replace: ".rows(() => ({ subagent: 1 }))",
+		find: '.update({ where: (row) => ne(row.name, "main"), set: { subagent: 1 } })',
+		replace: ".update({ set: { subagent: 1 } })",
 		tests: STORE,
 	},
 	{
@@ -709,6 +709,30 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (row !== undefined && row.main === conversation) return row.model;",
 		replace: "",
 		tests: [`${S}/test/conversation-choice.test.ts`],
+	},
+	{
+		rule: "a conversation's choice and the session's presence admit no worker",
+		file: `${S}/session-access.ts`,
+		find: 'case "worker":\n\t\t\treturn constant(NOT_LET_IN);',
+		replace: 'case "worker":\n\t\t\treturn constant(LET_IN);',
+		tests: [`${S}/test/conversation-choice.test.ts`],
+		fails: "the worker of its own session refused",
+	},
+	{
+		rule: "a holder of version 4 keeps its archived conversations while the archived subagents stay",
+		file: `${S}/agent-thing.ts`,
+		find: "ARCHIVED_V4.set(list, mapped);",
+		replace: "",
+		tests: THING,
+		fails: "the same mapped list",
+	},
+	{
+		rule: "a use in the oldest kept one's millisecond ranks by code point",
+		file: `${S}/store.ts`,
+		find: "compareText(folder, oldest.folder) <= 0",
+		replace: "folder <= oldest.folder",
+		tests: STORE,
+		fails: "the use ranked above the oldest kept, the oldest out",
 	},
 	{
 		rule: "a report reads none of A's desired state again (the narrow read)",

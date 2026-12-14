@@ -255,6 +255,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "third unsent",
 	},
 	{
+		rule: "the session's composer waits for the session's agent thing",
+		file: `${T}/session-composer.tsx`,
+		find: 'if (hold.kind !== "ready" || restore === undefined) return null;',
+		replace: "if (restore === undefined) return null;",
+		tests: COMPOSER_STAND_INS,
+		fails: "no composer while it loads",
+	},
+	{
 		rule: "refusals answered out of order come back by send order",
 		file: `${T}/draft.ts`,
 		find: "const at = restored.findIndex((each) => each.send > send);",

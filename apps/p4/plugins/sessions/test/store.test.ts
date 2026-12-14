@@ -1,23 +1,25 @@
 // The agent thing's store (target §9; ERNDL-1250 tests 6 and 7): A's row written by its `making` with the resolved
 // location (nothing made on disk; nowhere is none), a person's recent folders (the sessions they made or moved, per
-// machine, newest first, five kept), its removal with its session through the hook, after the worker's data went (a
-// failing removal keeps its rows, so the hook's retry finds the session), and the worker's reports through the fence:
-// an older worker's or an applied `seq` is stale (also when the worker is replaced between the body and the commit's
-// step), a new worker starts whole, the same one applies only the next change, a whole report replaces what it no
-// longer names, a report writes only the fence and the observed columns (the worker's count as given; pending while at
-// work or a wake is set), the times only move forward, an ended conversation's row and choices go, and a report after A
-// went is `gone`; the things a stored choice names (a location's machine, a model's provider) follow every write of
-// either and go with their rows, read by the thing and by the session; a store written before home was the default
-// (frozen version 1 definitions of the defaults' and A's tables) opens with today's code, its rows read as written; and
-// one written before Windows folders (the location columns' version 1) reads its POSIX folders as written and stores a
-// Windows folder beside them.
+// machine, newest first, five kept, a tie by code point), its removal with its session through the hook, after the
+// worker's data went (a failing removal keeps its rows, so the hook's retry finds the session), and the worker's
+// reports through the fence: an older worker's or an applied `seq` is stale (also when the worker is replaced between
+// the body and the commit's step), a new worker starts whole, the same one applies only the next change, a whole report
+// replaces what it no longer names, a report writes only the fence and the observed columns (the worker's count as
+// given; pending while at work or a wake is set), the times only move forward, an ended conversation's row and choices
+// go, and a report after A went is `gone`; the things a stored choice names (a location's machine, a model's provider)
+// follow every write of either and go with their rows, read by the thing and by the session; a store written before
+// home was the default (frozen version 1 definitions of the defaults' and A's tables) opens with today's code, its rows
+// read as written; and one written before Windows folders (the location columns' version 1) reads its POSIX folders as
+// written and stores a Windows folder beside them; one written before the subagents list (conversations at version 3)
+// lists its subagents by each row's own name, also when restored from a backup taken before.
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StatementSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { encodeSnapshot } from "@earendil-works/chord/sync";
 import {
 	bool,
 	BACKGROUND_CONTEXT as context,
@@ -42,9 +44,17 @@ import {
 import { type MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
 import { type ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
 import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
-import { callerKey, openNodeSqliteDatabase, ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
+import {
+	callerKey,
+	FileSystemSyncRemote,
+	NodeExecutionEnv,
+	openNodeSqliteDatabase,
+	ServerRuntime,
+	WorkerRunners,
+} from "@earendil-works/p4/v1/server";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import type { EntryId } from "@earendil-works/pi-durable";
+import { restoreServerStore } from "../../../test/server-restore.ts";
 import { THINGS } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
 import {
@@ -246,6 +256,19 @@ describe("a person's recent folders", () => {
 		assert.deepEqual(await recent(), ["/e", "/d", "/c", "/b", "/z"]);
 		await s.store.remember({ agentThing: first.agentThing, person: ANN, location: at("0") }, context);
 		assert.deepEqual(await recent(), ["/e", "/d", "/c", "/b", "/z"], "ranked below the oldest: not kept");
+	});
+
+	// SQLite orders text by code point, JavaScript's `<` by UTF-16 unit: a folder past the Basic Plane sorts the other
+	// way.
+	it("rank a tie in the oldest's millisecond by code point, as the read orders them", async () => {
+		const { agentThing } = await insert(null);
+		const used = (folder: string) => s.store.moveLocation({ agentThing, location: at(folder), person: ANN }, context);
+		for (const name of ["\uf900", "\u{20004}", "\u{20003}", "\u{20002}", "\u{20001}", "\u{20000}"]) await used(name);
+		assert.deepEqual(
+			await recent(),
+			["/\u{20004}", "/\u{20003}", "/\u{20002}", "/\u{20001}", "/\u{20000}"],
+			"the use ranked above the oldest kept, the oldest out",
+		);
 	});
 
 	// Astra, round 2: the make's `made` read the session's location then, so a move meanwhile replaced the folder made in.
@@ -720,10 +743,7 @@ describe("a subagent's tools and archive", () => {
 			/no conversation 9/,
 		);
 		await s.store.archive({ agentThing: agent, conversation: sub, archived: true }, context);
-		const archived = async () =>
-			(await s.store.conversations.archivedOf.page({ agentThing: agent }, 10, context)).items.map(
-				(c) => c.conversation,
-			);
+		const archived = async () => (await s.store.archivedKeys.of.page({ agentThing: agent }, 10, context)).items;
 		assert.deepEqual(await archived(), [sub]);
 		assert.deepEqual(await conversations(agent), [ROOT_CONVERSATION]);
 		await report(
@@ -1236,6 +1256,8 @@ describe("a store written before the subagents list (conversations at version 3)
 						conversation(ROOT_CONVERSATION, "main", 3);
 						// Reported while the subagents plugin kept the registry itself: no registry row names it.
 						conversation("9", "legacy", 5);
+						// An odd row: an empty name (no writer makes one; the step reads the name alone).
+						conversation("11", "", 6);
 						tx.put(rows, {
 							agentThing: thing,
 							session: ids.session(session),
@@ -1261,14 +1283,15 @@ describe("a store written before the subagents list (conversations at version 3)
 		});
 	});
 
-	it("lists the registered subagents, a stale unregistered row until a whole report removes it; none forked", async (t) => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-subagents-"));
-		t.after(() => rm(dir, { recursive: true, force: true }));
-		const path = join(dir, "store.sqlite");
-		await on(path, [{ name: SESSIONS, facet: old }], async (host) => {
+	/** Writes the old rows into a store at `path` (made there). */
+	const written = (path: string) =>
+		on(path, [{ name: SESSIONS, facet: old }], async (host) => {
 			await (await host.get(OldAgents, {}, context)).put({ agentThing: "a-old", session: "s-old" }, context);
 		});
-		await on(path, [THINGS, WORKER_W1, { name: SESSIONS, facet: sessionsFacet }], async (host) => {
+
+	/** Opens the store at `path` with the sessions plugin: it lists them as the data step says, the registry kept. */
+	const migrated = (path: string) =>
+		on(path, [THINGS, WORKER_W1, { name: SESSIONS, facet: sessionsFacet }], async (host) => {
 			const agentThing = ids.thing("a-old", AgentKind);
 			const agents = await host.get(AgentStore, {}, context);
 			const listed = async (archived: boolean) =>
@@ -1278,12 +1301,15 @@ describe("a store written before the subagents list (conversations at version 3)
 			assert.deepEqual(
 				await listed(false),
 				[
+					["11", "", false],
 					["9", "legacy", false],
 					["7", "helper", false],
 				],
-				"the registered subagent (no ⑂ for an older row) and the stale row, never main or a former main",
+				"the registered subagent (no ⑂ for an older row) and the stale rows, never main or a former main",
 			);
 			assert.deepEqual(await listed(true), [["8", "tests", false]], "the archived subagent");
+			const fork = await agents.settings.one.page({ agentThing, conversation: ids.conversation("7") }, 1, context);
+			assert.equal(fork.items[0]?.forkedAt, 3, "the registry keeps the fork");
 			// The worker's next whole report (its first is whole) removes the row no registry names, as before.
 			const report: Report = {
 				kind: "whole",
@@ -1299,8 +1325,37 @@ describe("a store written before the subagents list (conversations at version 3)
 				(await agents.report({ session: ids.session("s-old"), incarnation: "w1", report }, context)).kind,
 				"applied",
 			);
-			assert.deepEqual(await listed(false), [["7", "helper", false]], "the stale row is gone");
+			assert.deepEqual(await listed(false), [["7", "helper", false]], "the stale rows are gone");
 		});
+
+	it("lists the registered subagents, a stale unregistered row until a whole report removes it; none forked", async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-subagents-"));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const path = join(dir, "store.sqlite");
+		await written(path);
+		await migrated(path);
+	});
+
+	// A backup taken before the change restores the old rows: the restored store's first open migrates them alike.
+	it("migrates a store restored from a backup taken before", async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-subagents-"));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const path = join(dir, "store.sqlite");
+		await written(path);
+		const env = new NodeExecutionEnv({ cwd: dir });
+		const folder = join(dir, "backup");
+		await mkdir(folder, { mode: 0o700 });
+		const remote = new FileSystemSyncRemote(env, folder);
+		const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
+		try {
+			await remote.putBatch("server-old", 0, store.lastSeq, "old", encodeSnapshot(store.export(context)), context, {
+				archive: true,
+			});
+		} finally {
+			await store.close(context);
+		}
+		await restoreServerStore(join(dir, "restored"), remote, env, "server-old", context);
+		await migrated(join(dir, "restored", "server", "store.sqlite"));
 	});
 });
 

@@ -1,7 +1,8 @@
 // The subagents' list rows and bar pills (`agent-list.tsx`, `subagents-bar.tsx`) on page stand-ins, with 20
 // subagents: one subagent starting renders its row and its pill alone; the main conversation starting renders the main
-// row alone, no subagent's row or pill (the bar reads A's subagents list alone); a subagent's breadcrumb
-// (`subagent-title.tsx`, its own `ConversationChoice`) renders not at another subagent's activity.
+// row alone, no subagent's row or pill (the bar reads A's subagents list alone), nor the bar itself; a subagent's
+// breadcrumb (`subagent-title.tsx`, its own `ConversationChoice`) renders not at another subagent's activity, and at
+// the main conversation's its reader renders once (its `useAction` over A), its crumb not.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -96,6 +97,36 @@ describe("the subagents' rows and pills", () => {
 		assert.deepEqual(page.rendered("AgentRow"), [null], "the main row alone");
 		assert.deepEqual(page.rendered("SubagentChip"), [], "no pill");
 		assert.deepEqual(page.rendered("ArchiveMenu"), [], "no subagent's menu");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("the main conversation's activity renders neither the bar nor a breadcrumb's crumb", async () => {
+		page.render(
+			<>
+				<Listed />
+				<SubagentsBarView session={sessionOf(session)} />
+				<SubagentTitleView conversation={first} session={sessionOf(session)} />
+			</>,
+		);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-subagents-chip]").length, 20));
+		await waitFor(() => assert.equal(document.querySelector("[data-subagent-name]")?.textContent, "agent-1"));
+		const PARTS = ["SubagentsBarView", "Bar", "SubagentChip", "SubagentTitleView", "Crumb"];
+		for (const name of PARTS) page.rendered(name);
+		lists.report(
+			ROWS.map((row) =>
+				row.conversation === main
+					? { ...row, run: { kind: "busy" as const }, lastActivityAt: ids.epochMs(100) }
+					: row,
+			),
+		);
+		await waitFor(() => assert.equal(document.querySelectorAll('[data-subagents-state="busy"]').length, 1));
+		assert.deepEqual(
+			Object.fromEntries(PARTS.map((name) => [name, page.rendered(name).length])),
+			// The breadcrumb's reader renders once: its `useAction` over A, keyed by the held object's resource (the
+			// base's), renders it at a change of A that another reader on the page reads (the list's `conversations`). Its
+			// crumb, a memo, renders not.
+			{ SubagentsBarView: 0, Bar: 0, SubagentChip: 0, SubagentTitleView: 1, Crumb: 0 },
+		);
 		assert.deepEqual(page.errors, []);
 	});
 

@@ -52,7 +52,9 @@ ticks are the per-session rights over the agents, each at the lowest rung that h
 | `read` | all | Viewer | see the transcripts (no member) |
 | `send` | people | Participant | every message: a turn, a steer, a queued follow-up, and taking back one's own queued one; includes Read |
 | `stop` | people | Participant | stop a run; includes Read |
-| `configure` | all | Editor | `setModel`, `moveLocation`, `setCompaction`; includes Read |
+| `configure` | all | Editor | `setModel`, `moveLocation`, `setCompaction`, `setMain`; includes Read |
+| `archive` | all | Participant | `archiveAgent` (archive or restore a subagent); includes Read |
+| `spawn` | agents | Editor | `addAgent`, `setTools` (register a subagent, choose its tools); includes Read |
 
 A session's own agents are Editor of it (written with the session), so an agent may switch its own model; its maker is
 Admin of it; whoever has a role at or above it has the ticks of their rung (target §11): `(P, G, Editor)` on a project
@@ -66,9 +68,9 @@ parent (`archiveWorkspace`), never a tick on A.
   shows the model and run state of dozens of sessions for free.
 - **Desired and observed stay apart.** `model`, `location`, `settings` (per conversation) are what people and agents
   chose. `conversations` is what the worker reported. A report never writes a choice.
-- **Whole lists:** `conversations` and `settings` are `listOf` members read whole (`self.list` without options),
-  followed only while watched: a holder names them in its `read` (`useSessionAgent`'s), so its first answer carries
-  them.
+- **Whole lists:** `conversations`, `subagents`, `archivedSubagents` and `settings` are `listOf` members read whole
+  (`self.list` without options), followed only while watched: a holder names them in its `read` (`useSessionAgent`'s),
+  so its first answer carries them.
 - **One store, keyed by thing** (`store.ts`): A's row, each conversation's choices, each reported conversation. A's
   `making` writes its row; `deleted` stops the worker, then the rows. A person's make (A's `made`, after the commit,
   from the make's own values: a refused make writes none, a retry nothing new) or move also writes their recent folder
@@ -280,14 +282,14 @@ press and a release once there.
   below it. Both call `withdraw`; Edit then puts the message's words and mentions back into the composer's draft
   (`DraftStore.takenBack`: before what is written there, the focus in the field), Cancel drops it. One the run
   already took (`gone`) stays as it is, and the composer says so above the field.
-- `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over A
-  in its footer (the ghost look; plain text without Configure), and `check` over the mentions plugin's `Mentions` (held
-  beside the feed: the same worker, never a start of its own). Renders nothing without Send, and nothing while A loads;
-  a refused or failed A (or, for a subagent, A's lists) says so where the composer goes. A pick and a send go out
-  at once, unordered: a send right after a pick may go to the previous model. No model to answer (none offered here,
-  or the chosen model not offered: `useModelNotice`) is said above the field; so is an archived subagent's "Sending
-  restores this subagent" to a reader with Archive (whose send calls `archiveAgent` first; without Archive, no
-  composer there). At the footer's end the conversation's
+- `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over its
+  conversation's choice (`ConversationChoice`) in its footer (the ghost look; plain text without Configure on A), and
+  `check` over the mentions plugin's `Mentions` (held beside the feed: the same worker, never a start of its own).
+  Renders nothing without Send, and nothing while A or the choice loads; a refused or failed A or choice says so where
+  the composer goes. A pick and a send go out at once, unordered: a send right after a pick may go to the previous
+  model. No model to answer (none offered here, or the chosen model not offered: `useModelNotice`) is said above the
+  field; so is an archived subagent's "Sending restores this subagent" to a reader with Archive (whose send calls
+  `archiveAgent` first; without Archive, no composer there). At the footer's end the conversation's
   figures (`ConversationFigures`, `figures.tsx`), always there: how full the context is (Elanor's `Meter` and
   "9.3K/128K" against the chosen model's `contextWindow`; a narrow composer leaves "/128K" out), the newest request's
   cache hit rate ("CH 99%") and what the conversation cost in whole dollars ("$0", "<$1", "$12"); empty before the

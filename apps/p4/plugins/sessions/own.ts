@@ -79,6 +79,12 @@ export const ReportAnswer = union([
 export type ReportAnswer = Static<typeof ReportAnswer>;
 
 /**
+ * The name the main conversation's row has (`ConversationInfo`'s `name`): `setMain`'s, and the worker's reports'; no
+ * subagent takes it (`addAgent` refuses it).
+ */
+export const MAIN_NAME = "main";
+
+/**
  * The session's settings the worker follows: its main conversation, and the model and location new top-level
  * conversations get.
  */
@@ -117,13 +123,12 @@ export const OwnAgent = sessionsPlugin.remote("own-agent", {
 	},
 });
 
-/** One thing the session's agent party is given: its id, kind, the interface its kind implements, how far above. */
-export const GivenThing = obj({ thing: ThingId, kind: KindName, implements: KindName, depth: int({ min: 0 }) });
-
-/** One thing the session's agent party is given (see `GivenThing`). */
-export type GivenThing = Static<typeof GivenThing>;
-
-/** A given thing as `AgentThings` lists it: `GivenThing` with its place in the order (`level`, `-depth`). */
+/**
+ * One thing the session's agent party is given, as `AgentThings` lists it: its id, kind, the interface its kind
+ * implements, how far above (`depth`), and its place in the list's order (`level`, `-depth`: an ordered member sorts
+ * ascending only, and no step maps its rows before the list, so the one fact crosses twice; the list is the worker's,
+ * a few rows).
+ */
 export const GivenRow = obj({
 	thing: ThingId,
 	kind: KindName,

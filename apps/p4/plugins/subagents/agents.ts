@@ -1,7 +1,5 @@
-// A session's subagents on the page (target §9 "Subagents"): its agent thing A's own lists of them (`subagents`, the
-// archived ones `archivedSubagents`), held once per page with each reader's read set, so the main conversation's
-// activity changes none of them. Their order (running first, then by last activity) is every view's. Nothing here wakes
-// the session's worker.
+// The subagents' order on the page (target §9 "Subagents"), every view's (the bar's pills, the list): the running ones
+// first, then by last activity, newest first, over a row of A's own subagents lists.
 
 import type { SubagentRow } from "@earendil-works/p4/v1/sessions";
 

@@ -4,10 +4,17 @@
 // machine spells it. Its `deleted` also runs when the session's make was refused after A's `making`: it stops the
 // session's worker and deletes what it kept, then A's rows.
 
-import { type Caller, type FacetHost, type P4Principal, type PersonId, sessionOf } from "@earendil-works/p4/v1";
+import {
+	type Caller,
+	type FacetHost,
+	type ListOf,
+	type P4Principal,
+	type PersonId,
+	sessionOf,
+} from "@earendil-works/p4/v1";
 import { ServerRuntime, thingServer } from "@earendil-works/p4/v1/server";
 import { checkModel, placedMove } from "./choice-checks.ts";
-import { AgentKind } from "./contract.ts";
+import { AgentKind, type ConversationInfo, type SubagentRow } from "./contract.ts";
 import { withPlacedLocation } from "./placed-fields.ts";
 import { AgentStore } from "./store.ts";
 
@@ -85,17 +92,26 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 			1: {},
 			2: {},
 			3: {},
-			4: {
-				state: {
-					archivedConversations: ({ archivedSubagents: { rows, moreAfter } }) => ({
-						rows: rows.map(({ forked: _forked, ...row }) => row),
-						moreAfter,
-					}),
-				},
-			},
+			4: { state: { archivedConversations: ({ archivedSubagents }) => archivedConversationsOf(archivedSubagents) } },
 		},
 	});
 }
+
+/**
+ * Version 4's archived conversations made of a value of `archivedSubagents`: the rows without `forked`, made once per
+ * value (the mapping gets A's whole state at each change, a main conversation's report too, and keeps the list then).
+ */
+function archivedConversationsOf(list: ListOf<SubagentRow>): ListOf<ConversationInfo> {
+	let mapped = ARCHIVED_V4.get(list);
+	if (mapped === undefined) {
+		mapped = { rows: list.rows.map(({ forked: _forked, ...row }) => row), moreAfter: list.moreAfter };
+		ARCHIVED_V4.set(list, mapped);
+	}
+	return mapped;
+}
+
+/** Each `archivedSubagents` value's mapping for version 4, held only as long as the value is. */
+const ARCHIVED_V4 = new WeakMap<ListOf<SubagentRow>, ListOf<ConversationInfo>>();
 
 /** The person whose recent folders a move by `caller` writes: theirs when it is a person's, else none. */
 function personOf(caller: Caller): { readonly person?: PersonId } {

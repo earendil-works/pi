@@ -71,7 +71,7 @@ export function SessionComposerView(props: SessionComposerProps & { readonly mod
 
 /**
  * The field over a feed granted Send (`sender`; and Read), with the session's agent thing's pickers in its footer,
- * once the agent thing (and for a subagent A's lists) is held: one composer from then on (a remount would lose the
+ * once the agent thing and the conversation's choice are held: one composer from then on (a remount would lose the
  * focus).
  */
 function Wired(
@@ -179,7 +179,8 @@ function Wired(
 	const missing = hold.kind === "ready" ? own : hold;
 	if (missing?.kind === "failed") return <ErrorLine text={missing.error} />;
 	if (missing?.kind === "unavailable") return <ErrorLine text={missing.why ?? t("composerUnavailable")} />;
-	if (restore === undefined) return null;
+	// Both held first: the field never shows before what the reader may do there is known (Configure, Archive).
+	if (hold.kind !== "ready" || restore === undefined) return null;
 	return (
 		<Composer
 			draft={conversationDraft(session, conversation)}

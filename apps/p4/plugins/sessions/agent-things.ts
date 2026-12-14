@@ -75,7 +75,7 @@ export function serveAgentThings(host: FacetHost<P4Principal>): void {
 /** The things session `session`'s answers give (`Gives`' answers by key), as rows in the holding's order. */
 function rowsOf(
 	session: SessionId,
-	given: Readonly<Record<string, { readonly kind: string; readonly implements: string; readonly depth: number }>>,
+	given: Readonly<Record<string, Pick<GivenRow, "kind" | "implements" | "depth">>>,
 ): GivenRow[] {
 	const rows: GivenRow[] = [];
 	for (const [thing, answer] of Object.entries(given)) {
@@ -85,8 +85,8 @@ function rowsOf(
 		const id = thing as ThingId;
 		rows.push({
 			thing: id,
-			kind: answer.kind as GivenRow["kind"],
-			implements: answer.implements as GivenRow["implements"],
+			kind: answer.kind,
+			implements: answer.implements,
 			depth: answer.depth,
 			level: -answer.depth,
 		});

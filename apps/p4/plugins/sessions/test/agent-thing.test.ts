@@ -17,10 +17,18 @@ import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { MachineConnections } from "@earendil-works/p4/v1/server/environments";
 import { ids, ROOT_CONVERSATION, refused, testModelProvider, within } from "@earendil-works/p4/v1/testing";
+import type { EntryId } from "@earendil-works/pi-durable";
 import { TestBox } from "../../../test/test-machine.ts";
 import { collected } from "../../../test/until.ts";
-import { AgentKind, AgentKindV1, AgentKindV2, AgentKindV4, type ConversationInfo } from "../contract.ts";
-import type { Report } from "../own.ts";
+import {
+	AgentKind,
+	AgentKindV1,
+	AgentKindV2,
+	AgentKindV4,
+	ConversationChoice,
+	type ConversationInfo,
+} from "../contract.ts";
+import { OwnAgent, type Report } from "../own.ts";
 import { AgentStore } from "../store.ts";
 import { SESSIONS, type SessionsServer, sessionsServer, withMachines, withModels } from "./sessions.ts";
 
@@ -133,7 +141,7 @@ describe("the kind", () => {
 // Version 5 removed `archivedConversations` (the archived subagents are their own list now): a holder of version 4
 // reads it from `archivedSubagents`, without whether one was forked.
 describe("a holder of version 4", () => {
-	it("reads the archived subagents as its archived conversations", async () => {
+	it("reads the archived subagents as its archived conversations, the same list while they stay", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const ann = await s.n.person("Ann");
@@ -141,11 +149,24 @@ describe("a holder of version 4", () => {
 		const sub = ids.conversation("7");
 		await s.store.addAgent({ agentThing: agent, agent: { conversation: sub, name: "reviewer" } }, context);
 		await s.store.archive({ agentThing: agent, conversation: sub, archived: true }, context);
+		s.current.set(session, "w1");
+		const report = (value: Report) => s.store.report({ session, incarnation: "w1", report: value }, context);
 		const rows = await s.n.host.root(
 			async (ctx) => {
 				const held = await ctx.get(AgentKindV4.contract, { workspace: session, thing: agent });
-				return (await until(held.archivedConversations, (list) => list.rows.length > 0, within("the fold", ctx)))
-					.rows;
+				const watch = await held.archivedConversations.watch(ctx);
+				const before = await until(
+					held.archivedConversations,
+					(list) => list.rows.length > 0,
+					within("the fold", ctx),
+				);
+				// The main conversation's report changes A's state, not its archived subagents: the mapped list stays.
+				const conversations = await held.conversations.watch(ctx);
+				await report(wholeWith([conversation(ROOT_CONVERSATION, 4)]));
+				await until(held.conversations, (list) => list.rows[0]?.lastActivityAt === 4, within("the report", ctx));
+				assert.ok(held.archivedConversations.value === before, "the same mapped list");
+				await Promise.all([watch.stop(), conversations.stop()]);
+				return before.rows;
 			},
 			context,
 			{ principal: ann },
@@ -153,6 +174,60 @@ describe("a holder of version 4", () => {
 		assert.deepEqual(
 			rows.map((row) => [row.conversation, row.name, "forked" in row]),
 			[[sub, "reviewer", false]],
+		);
+	});
+
+	// Spawn is version 5's: a holder of version 4 has its methods under Configure, granted to the session's agents
+	// alone.
+	it("gives the worker's Configure registering and tools, a person's neither; the fold follows archive and restore", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const ann = await s.n.person("Ann");
+		s.current.set(session, "w1");
+		const sub = ids.conversation("7");
+		const place = { workspace: session, thing: agent };
+		await s.n.host.root(
+			async (ctx) => {
+				const held = await ctx.get(AgentKindV4.contract, place);
+				assert.ok(held.addAgent === undefined && held.setTools === undefined, "no person's");
+				assert.ok(held.setModel !== undefined, "a person's Configure");
+				const fold = await held.archivedConversations.watch(ctx);
+				await s.n.host.root(
+					async (worker) => {
+						const own = await worker.get(AgentKindV4.contract, place);
+						await own.addAgent!({ conversation: sub, name: "reviewer", forkedAt: 1 as EntryId }, worker);
+						await own.setTools!({ conversation: sub, tools: ["read"] }, worker);
+					},
+					context,
+					{ principal: { kind: "worker", session } },
+				);
+				await s.store.archive({ agentThing: agent, conversation: sub, archived: true }, context);
+				const archived = await until(
+					held.archivedConversations,
+					(list) => list.rows.length === 1,
+					within("archived", ctx),
+				);
+				assert.equal("forked" in archived.rows[0]!, false, "no fork flag at version 4");
+				await s.store.report({ session, incarnation: "w1", report: wholeWith([conversation(sub, 55)]) }, context);
+				await until(
+					held.archivedConversations,
+					(list) => list.rows[0]?.lastActivityAt === 55,
+					within("its activity", ctx),
+				);
+				await s.store.archive({ agentThing: agent, conversation: sub, archived: false }, context);
+				await until(held.archivedConversations, (list) => list.rows.length === 0, within("restored", ctx));
+				await fold.stop();
+			},
+			context,
+			{ principal: ann },
+		);
+		assert.deepEqual(
+			(await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items.map((row) => [
+				row.conversation,
+				row.name,
+				row.tools,
+			]),
+			[[sub, "reviewer", ["read"]]],
 		);
 	});
 });
@@ -275,6 +350,37 @@ describe("reading it", () => {
 			);
 			await report({ kind: "changes", seq: 5, ended: [ids.conversation("9")] });
 			await until(ref.conversations, (value) => keys(value) === `7,${ROOT_CONVERSATION}`, within("its end", ctx));
+		});
+	});
+});
+
+describe("the subagents list", () => {
+	// A row changes only when its subagent's does: a holder rendering a row per subagent renders that row alone.
+	it("orders a tie in activity by key, newest first; keeps an unchanged row's instance", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const ann = await s.n.person("Ann");
+		s.current.set(session, "w1");
+		const [seven, eight] = [ids.conversation("7"), ids.conversation("8")];
+		for (const sub of [seven, eight])
+			await s.store.addAgent({ agentThing: agent, agent: { conversation: sub, name: sub } }, context);
+		const report = (value: Report) => s.store.report({ session, incarnation: "w1", report: value }, context);
+		await report(wholeWith([conversation(ROOT_CONVERSATION, 1), conversation(seven, 2), conversation(eight, 2)]));
+		await s.n.holding(ann, session, agent, async (ref, ctx) => {
+			const watch = await ref.subagents.watch(ctx);
+			const before = await until(ref.subagents, (list) => list.rows.length === 2, within("the subagents", ctx));
+			assert.deepEqual(
+				before.rows.map((row) => row.conversation),
+				[eight, seven],
+			);
+			const conversations = await ref.conversations.watch(ctx);
+			await report({ kind: "changes", seq: 2, conversations: [conversation(ROOT_CONVERSATION, 3)] });
+			await until(ref.conversations, (list) => list.rows[0]?.lastActivityAt === 3, within("main's report", ctx));
+			assert.ok(ref.subagents.value === before, "main's activity changes not the list");
+			await report({ kind: "changes", seq: 3, conversations: [conversation(seven, 4)] });
+			const after = await until(ref.subagents, (list) => list.rows[0]?.lastActivityAt === 4, within("seven's", ctx));
+			assert.ok(after.rows[1] === before.rows[0], "eight's row the same instance");
+			await Promise.all([watch.stop(), conversations.stop()]);
 		});
 	});
 });
@@ -525,6 +631,77 @@ describe("cost and memory", () => {
 		assert.equal(probes() - before, 0, "no probe and no run of a desired read");
 		reported.resolve();
 		await holder;
+	});
+
+	// A subagent's activity is the busiest report: what follows the desired state (A's, the worker's settings, a
+	// conversation's choice) runs no read again and is told nothing, until a choice changes.
+	it("a subagent's reports tell no desired reader anything; the next choice reaches them all", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const ann = await s.n.person("Ann");
+		s.current.set(session, "w1");
+		const sub = ids.conversation("7");
+		await s.store.addAgent({ agentThing: agent, agent: { conversation: sub, name: "reviewer" } }, context);
+		await s.store.report(
+			{ session, incarnation: "w1", report: wholeWith([conversation(ROOT_CONVERSATION, 1), conversation(sub, 2)]) },
+			context,
+		);
+		const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("now"), thinking: "off" } as const;
+		await s.n.host.root(
+			async (worker) => {
+				const own = await worker.get(OwnAgent, { session });
+				await s.n.host.root(
+					async (ctx) => {
+						const held = await ctx.get(AgentKind.contract, { workspace: session, thing: agent });
+						const choice = await ctx.get(ConversationChoice, { session, conversation: ROOT_CONVERSATION });
+						const watches = await Promise.all(
+							[
+								held.model,
+								held.location,
+								held.main,
+								own.settings,
+								own.naming,
+								choice.model,
+								choice.name,
+								choice.archived,
+							].map((member) => member.watch(ctx)),
+						);
+						let told = 0;
+						for (const watch of watches)
+							watch.start(async () => {
+								told++;
+							});
+						const counts = () => s.n.world.count("chord.query.probes") + s.n.world.count("chord.query.runs");
+						const before = counts();
+						// Applied through the host (its context counts the commit's work, as a worker's report is).
+						await s.n.host.root(async (root) => {
+							const store = await root.get(AgentStore, {});
+							for (const seq of [2, 3])
+								await store.report(
+									{
+										session,
+										incarnation: "w1",
+										report: { kind: "changes", seq, conversations: [conversation(sub, seq + 20)] },
+									},
+									root,
+								);
+						}, context);
+						assert.equal(counts() - before, 0, "no probe and no run of a desired read");
+						assert.equal(told, 0, "nothing told");
+						await s.store.setModel({ agentThing: agent, model }, context);
+						await until(choice.model, (value) => value?.model === "now", within("the choice", ctx));
+						await until(held.model, (value) => value?.model === "now", within("A's model", ctx));
+						await until(own.settings, (value) => value?.model?.model === "now", within("the settings", ctx));
+						assert.ok(told > 0, "the watches tell a change");
+						await Promise.all(watches.map((watch) => watch.stop()));
+					},
+					context,
+					{ principal: ann },
+				);
+			},
+			context,
+			{ principal: { kind: "worker", session } },
+		);
 	});
 
 	it("a report reaching 30 holders of the agent thing runs no query per holder; a released hold is collected", async () => {
