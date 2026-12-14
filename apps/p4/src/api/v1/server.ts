@@ -166,6 +166,7 @@ export {
 	type PersonsRemovedStep,
 	Redeemed,
 	RefusalReason,
+	RestoreId,
 	Spent,
 	type ThingCleanup,
 	ThingCleanups,

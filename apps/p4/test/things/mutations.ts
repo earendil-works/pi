@@ -11,6 +11,9 @@ const KEYED = "test/things/keyed-make.test.ts";
 /** The children, inert ancestors and paths to presence held through `Workspace` (ERNDL-1410). */
 const WORKSPACE_OBJECT = "test/things/workspace-object.test.ts";
 
+/** A restore under way: the things layer takes no change (`restores.ts`, page audit Q6). */
+const RESTORES = "test/things/restores.test.ts";
+
 /** The page hooks' identity: each the same answer while nothing changed, the next one when something did. */
 const IDENTITY = "test/hook-identity.test.ts";
 
@@ -6541,6 +6544,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'return "live";',
 		tests: [KEYED],
 		fails: "an archived thing of the id refuses a keyed make",
+	},
+	{
+		rule: "Q6: the things store takes no write while a restore runs",
+		file: "src/things/store.ts",
+		find: "\t\t\t\trestores.value.refuse();\n",
+		replace: "",
+		tests: [RESTORES],
+		fails: "a write refused while a restore runs",
+	},
+	{
+		rule: "Q6: a thing's method of another kind is refused while a restore runs",
+		file: "src/things/thing-server.ts",
+		find: "\t\t\t\t\trestores!.value.refuse(Kind.name);\n",
+		replace: "",
+		tests: [RESTORES],
+		fails: "another kind's method refused while a restore runs",
 	},
 ];
 

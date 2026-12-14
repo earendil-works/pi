@@ -116,6 +116,7 @@ import {
 import { servePersonsRemoved } from "./persons-removed.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
+import { ThingRestores } from "./restores.ts";
 import { openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
 import { Summaries } from "./summaries.ts";
@@ -200,6 +201,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const cleanups = self.registry(ThingCleanups);
 		const runningCalls = self.registry(ThingCalls);
 		const calls = () => runningCalls.value;
+		// The process's restore under way, if any: every write refused meanwhile (`restores.ts`).
+		const restores = self.registry(ThingRestores);
 		// The machine's user names the owner's person at the first start.
 		const runtime = self.registry(ServerRuntime);
 		// Pi's id, for a group row's home: the queries run once the store is live, when `open` has made the World.
@@ -380,6 +383,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			const archivedUnder = new Set<WorkspaceId>();
 			const cut = new Set<WorkspaceId>();
 			const result = await self.tx(async (tx) => {
+				// At the write's turn on the line: one that began before a restore has committed; none after it runs.
+				restores.value.refuse();
 				if (checked !== undefined) checks.put(tx, checked);
 				const retiring: Retiring = {
 					sources: new Set(),
@@ -620,6 +625,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			},
 			archivedOf: ({ workspaces }, ctx) => archivedOf(q, workspaces, ctx),
 			hasWorkspaceOfKind: ({ kind }, ctx) => hasWorkspaceOfKind(q, kind, ctx),
+			// On the line: every write before it has committed, and every write after it refuses (`write`).
+			beginRestore: ({ kind }, ctx) => self.tx(async () => ({ restore: restores.value.begin(kind) }), ctx),
+			endRestore: async ({ restore }) => {
+				restores.value.end(restore);
+				return null;
+			},
 			madePending: pendingRun.madePending(self),
 			rename: ({ thing, name, from }, ctx) =>
 				write((tx) => tree.rename(tx, thing, name), ctx, renameChecked(thing, from)),

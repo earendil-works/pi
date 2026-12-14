@@ -13,6 +13,8 @@ export const catalog = {
 		selectionOwners: "Nur Eigentümer dürfen diese Liste sehen.",
 		targetNamesTooMany: "Zu viele Namen auf einmal angefragt.",
 		catchingUp: "Dies wurde gerade aktualisiert. Versuche es gleich noch einmal.",
+		restoreInProgress: "Eine Wiederherstellung läuft: Pi nimmt keine Änderungen an, bis sie fertig ist.",
+		restoreUnderway: "Eine Wiederherstellung läuft bereits.",
 		notReachable: "Dies ist von hier aus nicht erreichbar.",
 		tickPresent: "Anwesend",
 		tickMake: "Erstellen",

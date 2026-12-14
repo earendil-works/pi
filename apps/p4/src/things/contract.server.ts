@@ -12,6 +12,7 @@
 import {
 	type AdmitSelf,
 	arr,
+	type Brand,
 	bool,
 	CallerKey,
 	type Context,
@@ -303,14 +304,18 @@ export const WorldFacts = obj({
 /** A row's facts as the World holds them (see `WorldFacts`). */
 export type WorldFacts = Static<typeof WorldFacts>;
 
+/** A restore's id (`Things.beginRestore`): what ends it, so a late end of one never ends the next. */
+export type RestoreId = Brand<string, "pi.things.restore">;
+export const RestoreId = str<RestoreId>();
+
 /** The things layer's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
 	// 6: `makeWorkspace` takes no starter things. 7: a group member row says whether `removeMember` takes it. 8: the
 	// records plugins bind to things (`records`, `*Record`), each with its owner, for the secrets' own; no `endSignIns`
 	// (the sign-in plugin's `PeopleSignIns.endSignIns`). 9: `checkRecordThing` (named for what it checks). 10:
 	// `renameGroup` and `removeGroup`. 11: `removeMember` takes the caller, checked at the write's turn. 12: a person's
-	// group row's `home`. 13: `make`'s `key`. 14: `setOwner`. 15: `make`'s `fixed`.
-	version: 15,
+	// group row's `home`. 13: `make`'s `key`. 14: `setOwner`. 15: `make`'s `fixed`. 16: `beginRestore` and `endRestore`.
+	version: 16,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -414,6 +419,10 @@ export const ThingsStore = thingsPlugin.local("store", {
 		archivedOf: method(obj({ workspaces: arr(WorkspaceId) }), arr(ArchivedOf)),
 		/** Whether a workspace of workspace kind `kind` exists, not removed (see `Things.hasWorkspaceOfKind`). */
 		hasWorkspaceOfKind: method(obj({ kind: KindName }), bool()),
+		/** Begins a restore by thing kind `kind`, on the store's line (see `Things.beginRestore`); answers its id. */
+		beginRestore: method(obj({ kind: KindName }), obj({ restore: RestoreId })),
+		/** Ends restore `restore` (see `Things.endRestore`). */
+		endRestore: method(obj({ restore: RestoreId })),
 		/**
 		 * The committed makes whose `made` has not succeeded yet (target §4): per thing, how often its hooks failed and
 		 * the last error.
@@ -682,8 +691,8 @@ export const ThingRecords = thingsPlugin.local("thing-records", {
  */
 export const Things = thingsPlugin.local("things", {
 	// 2: `remove`, `rename`, `nameOf`, `owner`. 3: `makeWorkspace` takes no starter things. 4: `kindOf`. 5: `make`'s
-	// `key`. 6: `make`'s `fixed`.
-	version: 6,
+	// `key`. 6: `make`'s `fixed`. 7: `beginRestore` and `endRestore`.
+	version: 7,
 	params: {},
 	members: {
 		/**
@@ -727,6 +736,17 @@ export const Things = thingsPlugin.local("things", {
 		 * first that stands: in practice one page and one read. Server code only.
 		 */
 		hasWorkspaceOfKind: method(obj({ kind: KindName }), bool()),
+		/**
+		 * Puts the Pi in a restore by the plugin of thing kind `kind` (target §19, "Restoring a new Pi"): until
+		 * `endRestore`, the things layer refuses every write (makes, removes, moves, renames, roles, people, marks) and
+		 * every method of a thing but those of kind `kind`, saying a restore is in progress; reads go on. Begun on the
+		 * store's transaction line: every write before it has committed (what a check read after it sees), every one
+		 * after it is refused. Answers the restore's id; refused while another is under way. A restore that ends in a
+		 * restart is never ended: the process goes with it. Server code only.
+		 */
+		beginRestore: method(obj({ kind: KindName }), obj({ restore: RestoreId })),
+		/** Ends restore `restore` (a cancelled or failed one): writes are taken again. One not under way changes nothing. */
+		endRestore: method(obj({ restore: RestoreId })),
 		/**
 		 * Makes `app` the install's default app (target §21, "Home") only while none is set, in one write: a plugin's
 		 * first start offering its app as home (the home plugin's `pi.home.app`). An owner's choice is
