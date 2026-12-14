@@ -737,15 +737,21 @@ export const Things = thingsPlugin.local("things", {
 		 */
 		hasWorkspaceOfKind: method(obj({ kind: KindName }), bool()),
 		/**
-		 * Puts the Pi in a restore by the plugin of thing kind `kind` (target §19, "Restoring a new Pi"): until
-		 * `endRestore`, the things layer refuses every write (makes, removes, moves, renames, roles, people, marks) and
-		 * every method of a thing but those of kind `kind`, saying a restore is in progress; reads go on. Begun on the
-		 * store's transaction line: every write before it has committed (what a check read after it sees), every one
-		 * after it is refused. Answers the restore's id; refused while another is under way. A restore that ends in a
-		 * restart is never ended: the process goes with it. Server code only.
+		 * Puts the Pi in a restore by the plugin of thing kind `kind` (target §20, "The backup restores only a new Pi"):
+		 * until `endRestore`, the things layer refuses every write of the things store (makes, before anything of
+		 * theirs runs; removes, moves, renames, roles, people, marks, facts, the records plugins bind to things) and
+		 * every method of a thing but those of kind `kind`, one that only reads too, saying a restore is in progress.
+		 * State and lists stay readable. Begun on the store's transaction line: every write before it has committed
+		 * (what a check read after it sees), every one after it is refused. Answers the restore's id; refused while
+		 * another is under way. Ask it under a context nobody cancels (a caller cancelled before the answer gets the
+		 * gate ended, but an answer lost after it would leave the gate up until the restart), and end it on every path
+		 * but a restart: a restore that ends in a restart is never ended, the process goes with it. Server code only.
 		 */
 		beginRestore: method(obj({ kind: KindName }), obj({ restore: RestoreId })),
-		/** Ends restore `restore` (a cancelled or failed one): writes are taken again. One not under way changes nothing. */
+		/**
+		 * Ends restore `restore` (a cancelled or failed one): writes are taken again, and the seeded things refused
+		 * meanwhile are made. One not under way changes nothing.
+		 */
 		endRestore: method(obj({ restore: RestoreId })),
 		/**
 		 * Makes `app` the install's default app (target §21, "Home") only while none is set, in one write: a plugin's

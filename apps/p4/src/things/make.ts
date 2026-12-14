@@ -69,6 +69,8 @@ export type MakeStore = {
 	workspaceKinds(): ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>;
 	hooks(): ReadonlyMap<KindName, TableItem<KindHook>>;
 	write<R>(fn: (tx: Tx, changes: Changes) => Promise<R>, ctx: Ctx<P4Principal>, checked?: Checked): Promise<R>;
+	/** Refuses while a restore is under way (`restores.ts`): a make's entry, before anything is prepared. */
+	refuseWrite(): void;
 	/** Why `caller` may not make kind `kind` in `workspace` now (one question of the World, not live): none, they may. */
 	makeRefusal(
 		workspace: WorkspaceId,
@@ -145,6 +147,8 @@ export async function make<O extends "thing" | "workspace">(
 	// The kind as its plugin registered it, read before the first wait: its data (`target`) and its hooks contribution,
 	// the registration the make keeps to (a kind's data and hooks come from one contributor, so a reload or an
 	// uninstall replaces the contribution; another plugin's reload leaves it, as `one.ts` keys).
+	// Nothing of a make runs while a restore is under way (its `making`, its pending job); the commit checks again.
+	store.refuseWrite();
 	const target = targetOf(store, request);
 	checkInput(target.info.input, request.input, request.kind);
 	const thing = request.thing ?? newId(target);

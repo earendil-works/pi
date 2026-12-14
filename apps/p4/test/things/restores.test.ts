@@ -1,27 +1,42 @@
-// A restore under way (`restores.ts`, `Things.beginRestore`, target §19 "Restoring a new Pi"): the things layer takes
-// no change until it ends. Every write of the things store (a make, a remove, a rename, a role, a person) is refused
-// with "a restore is in progress", so is every method of a thing but those of the restoring kind; reads go on. One
-// restore at a time; ended, writes are taken again; a late end of one restore never ends the next. Begun on the store's
-// line: a make racing a restore's start either committed before it (and a check read after the start sees it) or is
-// refused.
+// A restore under way (`restores.ts`, `Things.beginRestore`, target §20 "The backup restores only a new Pi"): the things
+// layer takes no change until it ends. Every write of the things store (a make, before its `making` runs; a remove, a
+// rename, a move, an archive, a role, a person, a mark, facts, the records plugins bind to things) is refused with "a
+// restore is in progress", so is every method of a thing but those of the restoring kind (an older holder's
+// replacement of a removed method too, and a worker's `Workspace` calls); state and lists stay readable. One restore at
+// a time; ended, writes are taken again and a seeded thing refused meanwhile is made; a late end of one restore never
+// ends the next. Begun on the store's line, deterministically: a write already on the line when it begins is seen once
+// it answers, one queued after it is refused. A begin whose caller is cancelled (queued, or as it answers) leaves no
+// gate up. A crash with a restore under way forgets it: the same data opens taking writes.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	bool,
 	type Ctx,
+	constant,
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
 	isChordError,
 	type P4Principal,
+	plugin,
 	type Reference,
 	type Source,
+	sessionOf,
 	type ThingId,
+	until,
+	Workspace,
 	type WorkspaceId,
+	withCancel,
 } from "@earendil-works/p4/v1";
-import { Things } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { serveMarks, ThingRecords, Things, thingServer } from "@earendil-works/p4/v1/server";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
+import { OneSeeding } from "../../src/things/one.ts";
+import { RestoreGate } from "../../src/things/restores.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { Board, Chained, TestArea } from "./kinds.ts";
+import { TreeWrites } from "../../src/things/tree.ts";
+import { eventually } from "../until.ts";
+import { BOARD_PATH, Board, Chained, HOOKS, MADE, TestArea, TestSession } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -125,27 +140,252 @@ describe("a restore under way", () => {
 		await things.endRestore({ restore: second.restore }, context);
 	});
 
-	it("is begun on the store's line: a make racing its start either committed before it, seen by a check after, or is refused", async () => {
-		for (let round = 0; round < 20; round++) {
-			// The make and the restore's start asked in one turn, the make first on half the rounds.
-			const made = round % 2 === 0 ? area(`race-${round}`) : Promise.resolve().then(() => area(`race-${round}`));
-			const begun = things.beginRestore({ kind: Board.name }, context);
-			// The restore's check, read right after its start, before the make's answer: the make is there exactly when
-			// it went through.
-			const { restore } = await begun;
-			const seen = await things.hasWorkspaceOfKind({ kind: TestArea.name }, context);
-			const outcome = await made.then(
-				() => "made" as const,
-				(error: unknown) => {
-					assert.ok(restoring(error), String(error));
-					return "refused" as const;
-				},
+	it("is begun on the store's line: a write on the line before it is seen once it answers, one queued after it is refused", async (t) => {
+		// Astra's deterministic probe (Q6 r1): the first make holds the line after its rows are staged.
+		const entered = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		const real = TreeWrites.prototype.makeWorkspace;
+		t.mock.method(
+			TreeWrites.prototype,
+			"makeWorkspace",
+			async function (this: TreeWrites, ...args: Parameters<typeof real>) {
+				const result = await real.call(this, ...args);
+				entered.resolve();
+				await resume.promise;
+				return result;
+			},
+		);
+		const made = area("first");
+		await entered.promise;
+		const begin = store.beginRestore({ kind: Chained.name }, context);
+		const later = store.createPerson({ name: "second", madeBy: BY }, context).then(() => false, restoring);
+		const seenWhileHeld = await store.hasWorkspaceOfKind({ kind: TestArea.name }, context);
+		resume.resolve();
+		const { restore } = await begin;
+		assert.equal(seenWhileHeld, false);
+		assert.equal(
+			await things.hasWorkspaceOfKind({ kind: TestArea.name }, context),
+			true,
+			"the first make is visible as soon as begin resolves",
+		);
+		await made;
+		assert.equal(await later, true, "a write queued after begin is refused");
+		await things.endRestore({ restore }, context);
+	});
+
+	it("leaves no gate up when its caller is cancelled while it waits on the line", async (t) => {
+		const entered = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		const real = TreeWrites.prototype.makeWorkspace;
+		t.mock.method(
+			TreeWrites.prototype,
+			"makeWorkspace",
+			async function (this: TreeWrites, ...args: Parameters<typeof real>) {
+				const result = await real.call(this, ...args);
+				entered.resolve();
+				await resume.promise;
+				return result;
+			},
+		);
+		const made = area("first");
+		await entered.promise;
+		const caller = withCancel(context);
+		const begin = things.beginRestore({ kind: Chained.name }, caller.context).then(
+			() => "begun",
+			() => "refused",
+		);
+		await store.hasWorkspaceOfKind({ kind: TestArea.name }, context);
+		caller.cancel();
+		resume.resolve();
+		await made;
+		assert.equal(await begin, "refused", "the cancelled caller gets no restore");
+		await area("taken");
+	});
+
+	it("leaves no gate up when its caller is cancelled as it answers", async (t) => {
+		const caller = withCancel(context);
+		const real = RestoreGate.prototype.begin;
+		t.mock.method(RestoreGate.prototype, "begin", function (this: RestoreGate, ...args: Parameters<typeof real>) {
+			const begun = real.call(this, ...args);
+			caller.cancel();
+			return begun;
+		});
+		await assert.rejects(things.beginRestore({ kind: Board.name }, caller.context));
+		await area("taken");
+	});
+
+	it("refuses a make before its making runs, a keyed one and a workspace's too", async () => {
+		HOOKS.length = 0;
+		MADE.making.length = 0;
+		const { restore } = await things.beginRestore({ kind: Chained.name }, context);
+		await assert.rejects(board("during"), restoring);
+		await assert.rejects(
+			store.makeWorkspace({ kind: TestSession.name, workspace: pi, name: "during", input: {}, by: BY }, context),
+			restoring,
+		);
+		assert.deepEqual(MADE.making, [], "no workspace's making ran");
+		await assert.rejects(
+			things.make({ kind: Board.name, name: "keyed", workspace: pi, input: {}, by: BY, key: "k" }, context),
+			restoring,
+		);
+		assert.deepEqual(
+			HOOKS.filter((hook) => hook.startsWith("making")),
+			[],
+			"no making ran",
+		);
+		await things.endRestore({ restore }, context);
+	});
+
+	it("refuses the records plugins bind to things: reserve, commit, cancel and remove; they stay readable", async () => {
+		const thing = await board();
+		const records = await w.host.get(ThingRecords, {}, context);
+		const owner = ids.plugin("test.record");
+		const [pending, cancel, kept] = ["pending", "cancel", "kept"].map((token) => ({ owner, thing, token }));
+		for (const row of [pending!, cancel!, kept!]) await records.reserve(row, context);
+		await records.commit(kept!, context);
+		const { restore } = await things.beginRestore({ kind: Chained.name }, context);
+		try {
+			const outcomes = await Promise.all(
+				[
+					records.reserve({ owner, thing, token: "new" }, context),
+					records.commit(pending!, context),
+					records.cancelPending(cancel!, context),
+					records.remove(kept!, context),
+				].map((call) => call.then(() => false, restoring)),
 			);
-			assert.equal(seen, outcome === "made", `round ${round}: ${outcome}, seen ${seen}`);
+			assert.deepEqual(outcomes, [true, true, true, true], "every record write refused");
+			assert.equal(await records.isBound(kept!, context), true, "still readable");
+		} finally {
+			records.release();
 			await things.endRestore({ restore }, context);
-			// Each round starts from no area: one made is removed.
-			for (const { workspace } of (await store.workspaces.ofKind.page({ kind: TestArea.name }, 10, context)).items)
-				await store.removeWorkspace({ workspace, parent: pi }, context);
+		}
+	});
+
+	it("refuses an older holder's replacement of a removed method", async () => {
+		const thing = await board();
+		const old = await w.host.get(Board.contract, { workspace: pi, thing }, context);
+		const BoardV2 = Board.evolve((e) => e.removeMethod("doLook").changeTick("look", { gives: ["doRead"] }));
+		let ran = 0;
+		const v2 = defineFacet((host) =>
+			thingServer(host, BoardV2, {
+				implement: () => ({
+					title: constant(""),
+					notes: () => constant({ text: "" }),
+					doRead: async () => "v2",
+					doWrite: async () => null,
+					doDraw: async () => null,
+					doModerate: async () => null,
+					doBash: async () => null,
+				}),
+				accepts: {
+					1: {
+						methods: {
+							doLook: {
+								call: async () => {
+									ran++;
+									return null;
+								},
+							},
+						},
+					},
+				},
+			}),
+		);
+		await w.reload(BOARD_PATH, context, v2);
+		await until(old.state, (state) => state.kind === "live", within("the old holder bound again", context));
+		const { restore } = await things.beginRestore({ kind: Chained.name }, context);
+		try {
+			await assert.rejects(old.doLook!(context), restoring, "the replacement refused");
+			assert.equal(ran, 0);
+		} finally {
+			old.release();
+			await things.endRestore({ restore }, context);
+		}
+	});
+
+	it("refuses a worker's Workspace calls, facts, marks, moves and archives; state and facts stay readable", async () => {
+		const flag = plugin("test.mark").mark("flag", bool(), false);
+		const owner = await store.machineOwner({}, context);
+		const thing = await board();
+		const dest = await area("dest");
+		const session = await store.makeWorkspace(
+			{ workspace: pi, kind: TestSession.name, name: "session", by: BY, input: {} },
+			context,
+		);
+		await w.reload(
+			BOARD_PATH,
+			context,
+			defineFacet((host) => serveMarks(host, [flag])),
+		);
+		const { restore } = await things.beginRestore({ kind: Chained.name }, context);
+		try {
+			await assert.rejects(
+				store.setMark({ person: owner.person, workspace: pi, row: pi, mark: flag.name, value: true }, context),
+				restoring,
+			);
+			await assert.rejects(store.move({ thing, from: pi, workspace: dest }, context), restoring);
+			await assert.rejects(store.moveWorkspace({ parent: pi, workspace: session, to: dest }, context), restoring);
+			await assert.rejects(store.setArchived({ parent: pi, workspace: dest, archived: true }, context), restoring);
+			await assert.rejects(
+				things.setFacts({ row: dest, kind: TestArea.name, touchedAt: ids.epochMs(42) }, context),
+				restoring,
+			);
+			assert.equal((await things.factsOf({ rows: [dest] }, context)).length, 1, "facts stay readable");
+			await w.host.root(
+				async (ctx) => {
+					const held = await ctx.get(Workspace, { workspace: session });
+					assert.ok(held.info.value.present, "state stays readable");
+					await assert.rejects(held.setName!({ name: "renamed" }, ctx), restoring);
+				},
+				context,
+				{ principal: { kind: "worker", session: sessionOf(session) } },
+			);
+		} finally {
+			await things.endRestore({ restore }, context);
+		}
+	});
+
+	it("makes a seeded thing refused during a restore once it ends", async (t) => {
+		const Seeded = plugin("test.new").thing("one", {
+			version: 1,
+			seed: { name: "New", input: {} },
+			ticks: { use: { label: { namespace: "test", key: "use", params: [] } } },
+		});
+		const asked = t.mock.method(OneSeeding.prototype, "thing");
+		const { restore } = await things.beginRestore({ kind: Chained.name }, context);
+		await w.reload(
+			BOARD_PATH,
+			context,
+			defineFacet((host) => thingServer(host, Seeded, { implement: () => ({}) })),
+		);
+		// The seeding pass of the reload ran, and the restore refused it.
+		const refused = await eventually(
+			() => asked.mock.calls.find((call) => call.arguments[0] === Seeded.name),
+			(call) => call !== undefined,
+		);
+		await assert.rejects(refused!.result!, restoring);
+		// Read on disk, not through `OneThing` (a holder of it asks for the seeded thing itself).
+		const seeded = () => w.rows("things").some((row) => row.kind === Seeded.name);
+		assert.equal(seeded(), false, "no seeded thing while the restore runs");
+		await things.endRestore({ restore }, context);
+		await eventually(seeded, (made) => made);
+	});
+
+	it("is forgotten by a crash: the same data opens taking writes", async () => {
+		await things.beginRestore({ kind: Chained.name }, context);
+		await assert.rejects(area("before"), restoring);
+		await w.crash(context);
+		const other = await world(context, [], { at: w.path });
+		try {
+			const reopened = await other.host.get(Things, {}, context);
+			assert.equal(await reopened.pi({}, context), pi);
+			await reopened.makeWorkspace(
+				{ kind: TestArea.name, workspace: pi, name: "after", input: {}, by: BY },
+				context,
+			);
+			reopened.release();
+		} finally {
+			await other.close(context);
 		}
 	});
 });

@@ -449,6 +449,14 @@ export async function completeStaged(dataDir: string): Promise<void> {
 }
 
 /**
+ * Takes the mark off the data staged in `dataDir` (a restore cancelled or failed after `completeStaged`, or while it
+ * ran): the next start drops it instead of taking it. None there: nothing to do.
+ */
+export async function unmarkStaged(dataDir: string): Promise<void> {
+	await rm(join(stagedDir(dataDir), COMPLETE), { force: true });
+}
+
+/**
  * At a start, before anything is opened: staged data marked complete replaces the data directory's entries of the same
  * names, one by one; unmarked staged data is dropped. A crash in between leaves the mark, so the next start goes on (an
  * entry already moved is no longer staged).

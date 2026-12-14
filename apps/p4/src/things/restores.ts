@@ -1,10 +1,14 @@
-// A restore of the Pi under way (target §19, "Restoring a new Pi"): from the moment a restore begins until it ends, the
-// things layer takes no change, so the Pi a restore replaces at its restart is the one it checked. Every write of the
-// things store (makes, removes, moves, renames, roles, people, marks) is refused, and so is every method of a thing but
-// those of the restoring kind (the backup thing: its progress and its cancel); reads go on. One restore at a time, in
-// memory: a restore that ends in a restart never ends it here, the process goes with it. The things store begins one on
-// its transaction line (`ThingsStore.beginRestore`), so every write before it has committed and every one after it is
-// refused; its facet holds the one gate of the process and serves it base-internal (`ThingRestores`).
+// A restore of the Pi under way (target §20, "The backup restores only a new Pi"): from the moment a restore begins until
+// it ends, the things layer takes no change, so the Pi a restore replaces at its restart is the one it checked. Refused
+// meanwhile (`refuseWrite`): every write of the things store, the records plugins bind to things included (makes,
+// removes, moves, renames, roles, people, marks, facts, records), and a make before its preparation runs; and
+// (`refuseCall`) every method of a thing but those of the restoring kind (the backup thing: its progress and its
+// cancel), also one that only reads, also an older holder's replacement of a removed method. State and lists stay
+// readable. Not refused: the store's own bookkeeping of what plugins register (a kind's recorded forms) and the cleanup
+// of work begun before the restore. One restore at a time, in memory: a restore that ends in a restart never ends it
+// here, the process goes with it. The things store begins one on its transaction line (`ThingsStore.beginRestore`), so
+// every write before it has committed and every one after it is refused; its facet holds the one gate of the process
+// and serves it base-internal (`ThingRestores`).
 
 import { ChordError, type KindName, uuidv7 } from "@earendil-works/p4/v1";
 import type { RestoreId } from "./contract.server.ts";
@@ -33,21 +37,31 @@ export class RestoreGate {
 		return restore;
 	}
 
-	/** Ends restore `restore`; one ended already, or not the one under way, changes nothing. */
-	end(restore: RestoreId): void {
-		if (this.#under?.restore === restore) this.#under = undefined;
+	/** Ends restore `restore`; one ended already, or not the one under way, changes nothing. Whether it ended it. */
+	end(restore: RestoreId): boolean {
+		if (this.#under?.restore !== restore) return false;
+		this.#under = undefined;
+		return true;
 	}
 
-	/** Refuses while a restore is under way, unless `kind` is the restoring kind (a thing's method of that kind). */
-	refuse(kind?: KindName): void {
-		const under = this.#under;
-		if (under === undefined || kind === under.kind) return;
-		throw new ChordError({
-			code: "unavailable",
-			message: "things: a restore is under way: the Pi takes no changes until it is done",
-			details: { message: messages.message("restoreInProgress") },
-		});
+	/** Refuses a write of the things store while a restore is under way. */
+	refuseWrite(): void {
+		if (this.#under !== undefined) throw inProgress();
 	}
+
+	/** Refuses a method of a thing of kind `kind` while a restore is under way, unless `kind` is the restoring kind. */
+	refuseCall(kind: KindName): void {
+		if (this.#under !== undefined && this.#under.kind !== kind) throw inProgress();
+	}
+}
+
+/** The refusal of a change while a restore is under way. */
+function inProgress(): ChordError {
+	return new ChordError({
+		code: "unavailable",
+		message: "things: a restore is under way: the Pi takes no changes until it is done",
+		details: { message: messages.message("restoreInProgress") },
+	});
 }
 
 /** The things layer's one `RestoreGate` for the process, served by its facet; no plugin reads it (target §19). */
