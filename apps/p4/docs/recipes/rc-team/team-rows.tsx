@@ -2,9 +2,10 @@
 // offered only where the reader has Move on the team (a move is the parent's method).
 import { Button, Stack } from "@earendil-works/elanor-react";
 import type { ChildRow, WorkspaceId } from "@earendil-works/p4/v1";
-import { ErrorLine, MoveDialog, NotAvailable, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
+import { ErrorLine, MoveDialog, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { messages } from "./messages.ts";
+import { Unavailable } from "./unavailable.tsx";
 
 /** The workspaces right below `team`, each with its Move to. */
 export function TeamRows({ team }: { readonly team: WorkspaceId }) {
@@ -17,7 +18,7 @@ export function TeamRows({ team }: { readonly team: WorkspaceId }) {
 		case "loading":
 			return null;
 		case "unavailable":
-			return <NotAvailable />;
+			return <Unavailable why={hold.why} />;
 		case "failed":
 			return <ErrorLine text={hold.error} />;
 		case "ready":

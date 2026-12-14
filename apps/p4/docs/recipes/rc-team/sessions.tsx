@@ -1,10 +1,9 @@
 // The sessions view on Pi: the sessions right in it, newest first, a page at a time, each a link to it with its
 // status mark, bold while unread for the reader.
-import { Button, ButtonLink, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, ButtonLink, Stack } from "@earendil-works/elanor-react";
 import type { SelectionRow } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
-	NotAvailable,
 	useAction,
 	useLinks,
 	useMessages,
@@ -16,6 +15,7 @@ import { memo } from "react";
 import { TeamSessions } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./sessions.module.css";
+import { Unavailable } from "./unavailable.tsx";
 
 /** The sessions right in `workspace`, each with its marks: the list reads the read mark, it doesn't filter by it. */
 export function Sessions({ workspace }: WorkspaceViewProps) {
@@ -24,7 +24,7 @@ export function Sessions({ workspace }: WorkspaceViewProps) {
 	const action = useAction();
 	const { t } = useMessages(messages);
 	if (rows.kind === "loading") return null;
-	if (rows.kind === "unavailable") return rows.why === undefined ? <NotAvailable /> : <Text>{rows.why}</Text>;
+	if (rows.kind === "unavailable") return <Unavailable why={rows.why} />;
 	if (rows.kind === "failed") return <ErrorLine text={rows.error} />;
 	return (
 		<Stack gap="xSmall">

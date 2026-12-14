@@ -1140,7 +1140,7 @@ function TeamsSection({ root, model }: { readonly root: WorkspaceId; readonly mo
 		case "loading":
 			return null;
 		case "unavailable":
-			return level.why === undefined ? <NotAvailable /> : <Text>{level.why}</Text>;
+			return <Unavailable why={level.why} />;
 		case "failed":
 			return <ErrorLine text={level.error} />;
 		case "ready":
@@ -1158,14 +1158,19 @@ export const TEAMS_SECTION: CodingRailSection = {
 };
 // rc-team/web.tsx
 	self.contribute(CodingRailSections, [TEAMS_SECTION]);
+// rc-team/unavailable.tsx
+/** An unavailable answer: `why` where the host gave it, else the base's Not available. */
+export function Unavailable({ why }: { readonly why: string | undefined }) {
+	return why === undefined ? <NotAvailable /> : <Text>{why}</Text>;
+}
 ```
 
 - The section holds what it draws: the rail stays mounted for the app's life (a phone's drawer keeps it while closed),
   so its hold stays and a drawer reopened sends nothing. `model.source.useLevel(root, model.rootPath)` holds the root's
   level as the rail's own tree does (one reference for both) and answers its states: draw nothing while it loads, a
   refusal's words where the host gave some, else the base's `NotAvailable` (the words every host draws for unavailable),
-  a failure's line (`ErrorLine`), so a failure never looks like no teams. The board, the overview and the sessions view
-  draw an unavailable answer the same way.
+  a failure's line (`ErrorLine`), so a failure never looks like no teams. The plugin says unavailable in one small
+  component of its own (`Unavailable`), which its board, overview, sessions view and team rows draw too.
 - `model.level(held)` gives the level's rows as the rail draws them (the same objects while they stay, each with its
   path from Pi): draw yours through `RailRowView` with the model, for the row look, the link (Opens with included) and
   the menu.
@@ -1607,9 +1612,10 @@ import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 // rc-team/team-rows.tsx
 import { Button, Stack } from "@earendil-works/elanor-react";
 import type { ChildRow, WorkspaceId } from "@earendil-works/p4/v1";
-import { ErrorLine, MoveDialog, NotAvailable, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
+import { ErrorLine, MoveDialog, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { messages } from "./messages.ts";
+import { Unavailable } from "./unavailable.tsx";
 
 /** The workspaces right below `team`, each with its Move to. */
 export function TeamRows({ team }: { readonly team: WorkspaceId }) {
@@ -1622,7 +1628,7 @@ export function TeamRows({ team }: { readonly team: WorkspaceId }) {
     case "loading":
       return null;
     case "unavailable":
-      return <NotAvailable />;
+      return <Unavailable why={hold.why} />;
     case "failed":
       return <ErrorLine text={hold.error} />;
     case "ready":
@@ -1788,7 +1794,6 @@ import { compareNames, type ThingListRow } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
   ErrorLine,
-  NotAvailable,
   SettingsIcon,
   useLinks,
   useMessages,
@@ -1801,13 +1806,15 @@ import { InviteButton } from "./invite-button.tsx";
 import { messages } from "./messages.ts";
 import { NewNotebook } from "./new-notebook.tsx";
 import styles from "./team-board.module.css";
+import { Unavailable } from "./unavailable.tsx";
 
+/** The board: the notebooks linked here or coming down, that the reader is let in on. */
 export function TeamBoard({ workspace }: WorkspaceViewProps) {
   const notebooks = useThings(workspace, { kind: NotesKind });
   const narrow = useNarrowViewport();
   const links = useLinks();
   const { t } = useMessages(messages);
-  // Sorted once per change of the list: an unchanged row keeps its props (its row and its address, a string) and doesn't render.
+  // Sorted once per list: an unchanged row keeps its props (its row and its address, a string) and doesn't render.
   const rows = useMemo(() => (notebooks.kind === "ready" ? [...notebooks.rows].sort(compareNames) : []), [notebooks]);
   return (
     <Stack gap="medium" data-team-board={narrow ? "phone" : "desktop"}>
@@ -1823,11 +1830,7 @@ export function TeamBoard({ workspace }: WorkspaceViewProps) {
         </IconButton>
       </Stack>
       {notebooks.kind === "unavailable" ? (
-        notebooks.why === undefined ? (
-          <NotAvailable />
-        ) : (
-          <Text>{notebooks.why}</Text>
-        )
+        <Unavailable why={notebooks.why} />
       ) : notebooks.kind === "failed" ? (
         <ErrorLine text={notebooks.error} />
       ) : notebooks.kind === "loading" ? (
@@ -1890,7 +1893,6 @@ import { type ChildRow, compareNames, PI_WORKSPACE, type WorkspaceId } from "@ea
 import {
   type AppProps,
   ErrorLine,
-  NotAvailable,
   Share,
   useLinks,
   useMessages,
@@ -1899,6 +1901,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { messages } from "./messages.ts";
+import { Unavailable } from "./unavailable.tsx";
 
 /** What the overview and a level read: the children, whole and live, there with the hold's first answer. */
 export const CHILDREN = ["children"] as const;
@@ -1929,7 +1932,7 @@ function Workspaces({ workspace }: { readonly workspace: WorkspaceId }) {
     case "loading":
       return <Text>{t("loading")}</Text>;
     case "unavailable":
-      return hold.why === undefined ? <NotAvailable /> : <Text>{hold.why}</Text>;
+      return <Unavailable why={hold.why} />;
     case "failed":
       return <ErrorLine text={hold.error} />;
     case "ready":
@@ -2080,11 +2083,10 @@ export const TeamSessions = teamPlugin.selection("sessions", {
 ```
 ```tsx
 // rc-team/sessions.tsx
-import { Button, ButtonLink, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, ButtonLink, Stack } from "@earendil-works/elanor-react";
 import type { SelectionRow } from "@earendil-works/p4/v1";
 import {
   ErrorLine,
-  NotAvailable,
   useAction,
   useLinks,
   useMessages,
@@ -2096,14 +2098,16 @@ import { memo } from "react";
 import { TeamSessions } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./sessions.module.css";
+import { Unavailable } from "./unavailable.tsx";
 
+/** The sessions right in `workspace`, each with its marks: the list reads the read mark, it doesn't filter by it. */
 export function Sessions({ workspace }: WorkspaceViewProps) {
   const rows = useSelection(TeamSessions, { workspace });
   const links = useLinks();
   const action = useAction();
   const { t } = useMessages(messages);
   if (rows.kind === "loading") return null;
-  if (rows.kind === "unavailable") return rows.why === undefined ? <NotAvailable /> : <Text>{rows.why}</Text>;
+  if (rows.kind === "unavailable") return <Unavailable why={rows.why} />;
   if (rows.kind === "failed") return <ErrorLine text={rows.error} />;
   return (
     <Stack gap="xSmall">

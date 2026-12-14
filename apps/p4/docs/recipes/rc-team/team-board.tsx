@@ -6,7 +6,6 @@ import { compareNames, type ThingListRow } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
 	ErrorLine,
-	NotAvailable,
 	SettingsIcon,
 	useLinks,
 	useMessages,
@@ -19,6 +18,7 @@ import { InviteButton } from "./invite-button.tsx";
 import { messages } from "./messages.ts";
 import { NewNotebook } from "./new-notebook.tsx";
 import styles from "./team-board.module.css";
+import { Unavailable } from "./unavailable.tsx";
 
 /** The board: the notebooks linked here or coming down, that the reader is let in on. */
 export function TeamBoard({ workspace }: WorkspaceViewProps) {
@@ -42,11 +42,7 @@ export function TeamBoard({ workspace }: WorkspaceViewProps) {
 				</IconButton>
 			</Stack>
 			{notebooks.kind === "unavailable" ? (
-				notebooks.why === undefined ? (
-					<NotAvailable />
-				) : (
-					<Text>{notebooks.why}</Text>
-				)
+				<Unavailable why={notebooks.why} />
 			) : notebooks.kind === "failed" ? (
 				<ErrorLine text={notebooks.error} />
 			) : notebooks.kind === "loading" ? (

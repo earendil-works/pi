@@ -6,7 +6,6 @@ import { type ChildRow, compareNames, PI_WORKSPACE, type WorkspaceId } from "@ea
 import {
 	type AppProps,
 	ErrorLine,
-	NotAvailable,
 	Share,
 	useLinks,
 	useMessages,
@@ -15,6 +14,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { messages } from "./messages.ts";
+import { Unavailable } from "./unavailable.tsx";
 
 /** What the overview and a level read: the children, whole and live, there with the hold's first answer. */
 export const CHILDREN = ["children"] as const;
@@ -45,7 +45,7 @@ function Workspaces({ workspace }: { readonly workspace: WorkspaceId }) {
 		case "loading":
 			return <Text>{t("loading")}</Text>;
 		case "unavailable":
-			return hold.why === undefined ? <NotAvailable /> : <Text>{hold.why}</Text>;
+			return <Unavailable why={hold.why} />;
 		case "failed":
 			return <ErrorLine text={hold.error} />;
 		case "ready":
