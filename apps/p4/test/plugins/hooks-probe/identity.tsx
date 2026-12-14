@@ -24,7 +24,6 @@ import {
 	PageView,
 	plugin,
 	useAction,
-	useAgentName,
 	useArchived,
 	useCodeColors,
 	useComponent,
@@ -194,7 +193,6 @@ const SLOT = plugin("p4-test-hooks-probe").pageSlot("identity", { initial: 0 });
 /** Each exported hook that answers something, by name, called with inputs that stay the same. */
 const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useAction: () => useAction(),
-	useAgentName: ({ session }) => useAgentName(session),
 	useAgentsPicker: ({ w }) => useAgentsPicker(w, { query: "" }),
 	useAllGroups: () => useAllGroups(),
 	useAllInviteLinks: () => useAllInviteLinks(),

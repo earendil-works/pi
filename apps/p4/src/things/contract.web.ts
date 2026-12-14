@@ -74,7 +74,7 @@ export {
 export { MakeElsewhere, type MakeElsewhereEntry } from "./make-elsewhere.ts";
 export { useMakeState } from "./make-state.ts";
 export { type MoveOffer, type MoveOfferArgs, type MoveOption, MoveOptions, moveOption } from "./move-options.ts";
-export { type Names, useAgentName, useKindIcon, useNames } from "./names.ts";
+export { type Names, useKindIcon, useNames } from "./names.ts";
 export { type OverriddenStart, useOverriddenStart } from "./overridden-start.ts";
 export { type OverrideState, overrideStateOf } from "./override-state.ts";
 export { type PageHoldEntry, PageHolds, pageHold } from "./page-holds.ts";

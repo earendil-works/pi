@@ -550,6 +550,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/agent-tool-names.test.ts"],
 	},
 	{
+		rule: "ERNDL-1789: a note's agent author the reader may not hold shows as an agent (the hidden-names rule)",
+		file: "plugins/notes/notes-view.tsx",
+		find: '(agent ?? t("anAgent"))',
+		replace: "(agent ?? author.session)",
+		tests: ["plugins/notes/test/notes-view.stand-ins.test.tsx"],
+		fails: '"an agent"',
+	},
+	{
 		rule: "ERNDL-1547: hold releases its reference when its context aborts",
 		file: "src/api/v1/worker/chord-scope.ts",
 		find: 'signal.addEventListener("abort", () => ref.release(), { once: true });',

@@ -713,23 +713,6 @@ const MOVED_IN: readonly Mutation[] = [
 		fails: "dataset.names ===",
 	},
 	{
-		rule: "ERNDL-1271 moved-in: useAgentName says an agent while loading, denied or ended",
-		file: "src/things/names.ts",
-		find: 'return hold.kind === "ready" ? hold.held.data.info.name : t("anAgent");',
-		replace: 'return hold.kind === "ready" ? hold.held.data.info.name : session;',
-		tests: [HOOKS.names],
-		fails: 'textContent === "an agent"',
-	},
-	{
-		rule: "ERNDL-1271 moved-in: useAgentName keeps the name while the session loads again",
-		file: "src/things/names.ts",
-		find: 'return hold.kind === "ready" ? hold.held.data.info.name : t("anAgent");',
-		replace:
-			'return hold.kind === "ready" && hold.connection === "current" ? hold.held.data.info.name : t("anAgent");',
-		tests: [HOOKS.names],
-		fails: "the name stayed while the session loaded again",
-	},
-	{
 		rule: "ERNDL-1271 moved-in: the session's hold is released with the last component naming it",
 		file: "src/api/v1/web/held-store.ts",
 		find: "entry.users -= 1;",

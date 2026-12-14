@@ -567,7 +567,6 @@ describe("the entry points", () => {
 				"slotOf",
 				"thingPage",
 				"useAction",
-				"useAgentName",
 				"useArchived",
 				"useCodeColors",
 				"useComponent",

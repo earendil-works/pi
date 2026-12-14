@@ -171,7 +171,6 @@ export {
 	type ThingViewProps,
 	TitleRow,
 	thingPage,
-	useAgentName,
 	useArchived,
 	useErrorText,
 	useHostedRoute,

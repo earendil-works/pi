@@ -2,7 +2,7 @@
 // and the page's one slot showing one hook, chosen by the address's `?probe=`: `view` (thing `t` in `w` through
 // `ThingPart` with `part=`: its kind's registered view as its holder draws it, the kind from `Locate`), `thing`
 // (`useThing` of the bell `t` in `w`), `workspace` (`useWorkspace(w)`), `names` (`useNames`), `agent` (`n` components
-// naming session `s` with `useAgentName`, and with `watch` that session's `useWorkspace` beside them), `action`
+// naming session `s` through its own hold, `useWorkspace(s)`, "an agent" until it is ready), `action`
 // (`useAction` on the bell), `texts` (`useMessageText` and `useErrorText`), `events` (`useEvents` on the bell's
 // `rang`: a listener that can re-render and unmount, and a control that stays), and the identity probes `identity`,
 // `loops` and `fresh` (`identity.tsx`, with the bell `t` in `w`; `identity` with the session `s` too). With `lazy` the hook mounts only on a
@@ -31,7 +31,6 @@ import {
 	type ThingViewProps,
 	thingPage,
 	useAction,
-	useAgentName,
 	useErrorText,
 	useEvents,
 	useMessages,
@@ -124,13 +123,7 @@ function Probe({ query }: { readonly query: URLSearchParams }) {
 		case "names":
 			return <NamesProbe />;
 		case "agent":
-			return (
-				<AgentProbe
-					session={(query.get("s") ?? "") as SessionId}
-					count={Number(query.get("n") ?? "1")}
-					watch={query.has("watch")}
-				/>
-			);
+			return <AgentProbe session={(query.get("s") ?? "") as SessionId} count={Number(query.get("n") ?? "1")} />;
 		case "action":
 			return <HeldBell workspace={w} thing={t} render={(ref) => <ActionProbe bell={ref} />} />;
 		case "texts":
@@ -209,16 +202,8 @@ function NamesProbe() {
 	return <p data-names={JSON.stringify(shown)} />;
 }
 
-/** `count` components naming session `session`, one fewer on a click; with `watch` its `useWorkspace` beside them. */
-function AgentProbe({
-	session,
-	count,
-	watch,
-}: {
-	readonly session: SessionId;
-	readonly count: number;
-	readonly watch: boolean;
-}) {
+/** `count` components naming session `session`, one fewer on a click. */
+function AgentProbe({ session, count }: { readonly session: SessionId; readonly count: number }) {
 	const [shown, setShown] = useState(count);
 	return (
 		<section data-agents={shown}>
@@ -229,14 +214,14 @@ function AgentProbe({
 				// biome-ignore lint/suspicious/noArrayIndexKey: the components are alike; the last goes first.
 				<AgentName key={i} session={session} />
 			))}
-			{watch && <WorkspaceState workspace={session} />}
 		</section>
 	);
 }
 
-/** One component naming an agent. */
+/** One component naming an agent: its session's name through the session's hold, "an agent" until it is ready. */
 function AgentName({ session }: { readonly session: SessionId }) {
-	return <span data-agent>{useAgentName(session)}</span>;
+	const hold = useWorkspace(session, INFO);
+	return <span data-agent>{hold.kind === "ready" ? hold.held.data.info.name : "an agent"}</span>;
 }
 
 /** `render` with the bell held (`useThing`) once it is ready. */

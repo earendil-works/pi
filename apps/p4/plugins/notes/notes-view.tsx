@@ -1,10 +1,11 @@
 // The notes kind's view (target §5, §24): a notebook's notes for every caller (each holds Read, which Write includes),
 // and for a writer an add box and each note's Edit and Delete, offered by tick (`held.can.write`). The view reads its
 // list (`read: ["list"]` on its registration), so its host draws it once the rows are in.
-// Authors show by name: a person's comes with the note, a session's agent is named under the hidden-names rule
-// (`useAgentName`, where an agent wrote it). A row renders again only when its note or the writer changes: the server
-// keeps an unchanged note's object, so a note added renders one row. Each control runs its own calls (`useAction` of
-// the Write tick: the add box, each row, More), its refusal under it.
+// Authors show by name: a person's comes with the note, a session's agent by its session's name where the reader may
+// hold that session, else "an agent" (the hidden-names rule): the sessions of the shown notes' agents are named
+// together, in one `useTargetNames` for the view, never a hold per author. A row renders again only when its note, its
+// agent's name or the writer changes: the server keeps an unchanged note's object, so a note added renders one row.
+// Each control runs its own calls (`useAction` of the Write tick: the add box, each row, More), its refusal under it.
 
 import { Button, Form, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
 import type { EpochMs, SessionId } from "@earendil-works/p4/v1";
@@ -15,10 +16,10 @@ import {
 	ErrorLine,
 	type ThingViewProps,
 	useAction,
-	useAgentName,
 	useMessages,
+	useTargetNames,
 } from "@earendil-works/p4/v1/web";
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type { Author, Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./notes.module.css";
@@ -37,6 +38,8 @@ export function NotesScreen({ held }: ThingViewProps<typeof NotesKind, typeof NO
 	// delete is out is a write of its own, never busy).
 	const paging = useAction(held);
 	const { t } = useMessages(messages);
+	const sessions = useMemo(() => agentSessions(list.rows), [list.rows]);
+	const agents = useTargetNames({ workspaces: sessions }).workspaces;
 	return (
 		<section className={styles.part}>
 			{write && <AddNote write={write} />}
@@ -45,7 +48,12 @@ export function NotesScreen({ held }: ThingViewProps<typeof NotesKind, typeof NO
 			) : (
 				<ul className={styles.rows}>
 					{list.rows.map((note) => (
-						<NoteRow key={note.note} note={note} write={write} />
+						<NoteRow
+							agent={note.author.kind === "agent" ? agents.get(note.author.session)?.name : undefined}
+							key={note.note}
+							note={note}
+							write={write}
+						/>
 					))}
 				</ul>
 			)}
@@ -69,8 +77,24 @@ export function NotesScreen({ held }: ThingViewProps<typeof NotesKind, typeof NO
 /** What a writer calls: the notebook's Write tick. */
 type Write = Access<typeof NotesKind.contract, "write">;
 
-/** One note: its text and author, with Edit and Delete for a writer, its refusals under it. */
-const NoteRow = memo(function NoteRow({ note, write }: { readonly note: Note; readonly write: Write | undefined }) {
+/** The sessions whose agents wrote `notes`, each once. */
+function agentSessions(notes: readonly Note[]): SessionId[] {
+	return [...new Set(notes.flatMap(({ author }) => (author.kind === "agent" ? [author.session] : [])))];
+}
+
+/**
+ * One note: its text and author (`agent`: an agent author's session's name, where the reader may hold that session),
+ * with Edit and Delete for a writer, its refusals under it.
+ */
+const NoteRow = memo(function NoteRow({
+	note,
+	agent,
+	write,
+}: {
+	readonly note: Note;
+	readonly agent: string | undefined;
+	readonly write: Write | undefined;
+}) {
 	const [editing, setEditing] = useState<string | undefined>(undefined);
 	// The row's calls: a second Delete or Save while one is out is busy (it would remove a note gone already).
 	const action = useAction(write);
@@ -99,7 +123,7 @@ const NoteRow = memo(function NoteRow({ note, write }: { readonly note: Note; re
 		<li className={styles.row}>
 			<div className={styles.body}>
 				<Text className={styles.text}>{note.text}</Text>
-				<Written author={note.author} writtenAt={note.writtenAt} />
+				<Written author={note.author} agent={agent} writtenAt={note.writtenAt} />
 				<ErrorLine text={action.error} />
 			</div>
 			{write === undefined ? null : (
@@ -126,21 +150,19 @@ const NoteRow = memo(function NoteRow({ note, write }: { readonly note: Note; re
 	);
 });
 
-/** Who wrote a note and when: a person by name, Pi's server code as Pi, an agent by its session's name. */
-function Written({ author, writtenAt }: { readonly author: Author; readonly writtenAt: EpochMs }) {
+/** Who wrote a note and when: a person by name, Pi's server code as Pi, an agent by `agent`, else "an agent". */
+function Written({
+	author,
+	agent,
+	writtenAt,
+}: {
+	readonly author: Author;
+	readonly agent: string | undefined;
+	readonly writtenAt: EpochMs;
+}) {
 	const { t } = useMessages(messages);
-	if (author.kind === "agent") return <AgentWritten session={author.session} writtenAt={writtenAt} />;
-	return (
-		<span className={styles.written}>
-			{t("written", author.kind === "person" ? author.name : t("byPi"), writtenAt)}
-		</span>
-	);
-}
-
-/** A note an agent wrote: its session's name for a reader present in that session, else "an agent". */
-function AgentWritten({ session, writtenAt }: { readonly session: SessionId; readonly writtenAt: EpochMs }) {
-	const { t } = useMessages(messages);
-	return <span className={styles.written}>{t("written", useAgentName(session), writtenAt)}</span>;
+	const name = author.kind === "person" ? author.name : author.kind === "agent" ? (agent ?? t("anAgent")) : t("byPi");
+	return <span className={styles.written}>{t("written", name, writtenAt)}</span>;
 }
 
 /**

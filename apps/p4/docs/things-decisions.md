@@ -895,7 +895,7 @@ problem and recommendation.
        there is no `notHeld` answer.
      - **Agent author names:** `useNames().agent(session)` is the session's name for readers present in that session,
        else "an agent" (decision 96; was "an agent from another session"; `useAgentName(session)` since T1's polish,
-       item 178).
+       item 178; `useTargetNames` over the authors' sessions since ERNDL-1789).
      - **Reference items:** what no tutorial chapter teaches is marked *(reference)* in the doc's tables, nothing else
        changes.
      - **Still open, linked:** a remote machine's worker part ([ERNDL-731 pi-env and devices](https://linear.app/earendil/issue/ERNDL-731)),
@@ -1093,7 +1093,8 @@ problem and recommendation.
      request, in the transaction that writes what the check makes due (its last use at most once a minute, or its end:
      concurrent uses write once; first kept in memory by id: T1's polish dropped the mirror); the owner provider's route
      sits under `/_p4/sign-in/owner/`; an agent is named by `useAgentName(session)`, a plain hold of the session's
-     `Workspace` (first a page cache of holds behind `useNames().agent`); an admission builds its decision as it is,
+     `Workspace` (first a page cache of holds behind `useNames().agent`; since ERNDL-1789 by `useTargetNames` over the
+     authors' sessions, one hold for a view); an admission builds its decision as it is,
      with no cache per answer (Chord reads an equal decision as equal and rebuilds nothing; the cost, measured in
      performance.md, is a new decision per holder on a rare event such as a member's uninstall); main's list probes,
      `@open`, settings and `ticksVersion` are not carried; `Group.members` lists one row per source that put a person

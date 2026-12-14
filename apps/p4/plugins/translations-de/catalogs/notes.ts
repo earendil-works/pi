@@ -26,6 +26,7 @@ export const catalog = {
 		save: "Speichern",
 		cancel: "Abbrechen",
 		byPi: "Pi",
+		anAgent: "ein Agent",
 		noNote: "Diese Notiz ist nicht mehr vorhanden.",
 		orderChanged: "Die Reihenfolge im Notizbuch hat sich geändert; lies es erneut von Anfang an.",
 		written: (author: string, at: number) => `${author} · ${formatTime(at, WRITTEN)}`,

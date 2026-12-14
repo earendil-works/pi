@@ -6,7 +6,9 @@
 // (`notes-view.test.ts`) counts the same renders in the page's production build, at both widths, light and dark.
 // An add or an edit keeps the writer's text until the server took it: a refusal keeps it to correct, with its words,
 // and text typed while the add was out stays (contexts report C9). Delete and More take one press while their call is
-// out (page audit round 2); two rows' Deletes one after the other both go (each row runs its own calls).
+// out (page audit round 2); two rows' Deletes one after the other both go (each row runs its own calls). An agent author
+// shows its session's name where the reader may hold the session, else "an agent", the sessions named together in one
+// names hold for the view, live (a rename renders only that agent's rows).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -17,6 +19,8 @@ import {
 	epochNow,
 	type ListHandle,
 	ordered,
+	TargetNames,
+	Workspace,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
@@ -267,3 +271,92 @@ describe("the notes page's rows", () => {
 		assert.deepEqual(page.errors, []);
 	});
 });
+
+describe("the notes' agent authors", () => {
+	let page: PageStandIns;
+	afterEach(() => page.close(context));
+
+	it("an agent shows its session's name where the reader may hold it, else an agent; one names hold, live", async () => {
+		const at = epochNow();
+		const note = (n: number, author: Note["author"]): Note => ({
+			note: `n${n}` as NoteId,
+			text: `note ${n}`,
+			writtenAt: (at - n * 1000) as EpochMs,
+			author,
+		});
+		const agent = (session: string) => ({ kind: "agent", session: ids.session(session) }) as const;
+		const notes = standInRows("notes", NoteOrder, [
+			note(0, agent("s1")),
+			note(1, agent("s2")),
+			note(2, agent("s1")),
+			note(3, { kind: "person", person: ids.person("ada"), name: "Ada" }),
+			note(4, { kind: "server" }),
+		]);
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					// A reader: no add box, no Edit or Delete, so a row's text is its note and its author.
+					things: [{ thing: notebook, kind: NotesKind.name, name: "Plans", ticks: ["read"] }],
+					children: [
+						{ workspace: ids.workspace("s1"), kind: ids.kind("pi.sessions.session"), name: "Deploy fix" },
+						// A session the reader may not hold: its name never reaches the page.
+						{
+							workspace: ids.workspace("s2"),
+							kind: ids.kind("pi.sessions.session"),
+							name: "Secret run",
+							ticks: "none",
+						},
+					],
+				},
+				serve: [
+					notes,
+					standIn(NotesKind, ({ self, answer }) => ({
+						order: () => constant("newest"),
+						list: () => notes.list(self, "list", { first: 50 }).value,
+						// Every note fits the first page: nothing to page.
+						more: async () => null,
+						page: (args, ctx) => answer("page", args, ctx),
+						add: (args, ctx) => answer("add", args, ctx),
+						edit: (args, ctx) => answer("edit", args, ctx),
+						remove: (args, ctx) => answer("remove", args, ctx),
+						setOrder: (args, ctx) => answer("setOrder", args, ctx),
+					})),
+				],
+			},
+			context,
+		);
+		// Every hold the page takes, by contract name (the held store takes each through its host's `hold`).
+		const held: string[] = [];
+		const hold = page.host.hold.bind(page.host);
+		Object.assign(page.host, {
+			hold: (...args: Parameters<typeof hold>) => {
+				held.push(args[0].name);
+				return hold(...args);
+			},
+		});
+		page.render(<Notebook />);
+		await waitFor(() => assert.deepEqual(authors(), ["Deploy fix", "an agent", "Deploy fix", "Ada", "Pi"]));
+		assert.equal(held.filter((name) => name === TargetNames.name).length, 1, "one names hold for the view");
+		assert.equal(held.filter((name) => name === Workspace.name).length, 0, "no session held per author");
+		// A rename of the session renders only its agent's rows.
+		page.rendered("NoteRow");
+		page.behavior.rename(ids.workspace("s1"), "Deploy hotfix");
+		await waitFor(() => assert.deepEqual(authors(), ["Deploy hotfix", "an agent", "Deploy hotfix", "Ada", "Pi"]));
+		assert.deepEqual([...page.rendered("NoteRow")].sort(), ["n0", "n2"]);
+		// Once the reader may no longer hold the session, its name goes.
+		page.behavior.setTicks(ids.workspace("s1"), "none");
+		await waitFor(() => assert.deepEqual(authors(), ["an agent", "an agent", "an agent", "Ada", "Pi"]));
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+/** Each row's author as it shows, top first: its text after the note's, before the time. */
+function authors(): string[] {
+	return [...document.querySelectorAll("li")].map((row) => {
+		const text = row.querySelector("p")?.textContent ?? "";
+		return (row.textContent ?? "").slice(text.length).split(" · ")[0] ?? "";
+	});
+}
