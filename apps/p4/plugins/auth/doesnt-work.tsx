@@ -56,7 +56,8 @@ export function DoesntWork({
 		const sent = await onAnswer(prompt, value);
 		if (mine !== opening.current || !sheet.isOpen(SHEET)) return;
 		if (sent.kind === "done") sheet.close();
-		else setRefused(sent.error);
+		// Busy: the answer sent before is still out, and its own outcome closes the sheet or says why.
+		else if (sent.kind === "failed") setRefused(sent.error);
 	};
 	return (
 		<>

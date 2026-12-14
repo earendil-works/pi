@@ -152,7 +152,7 @@ function useMarkRead(session: SessionId): {
 } {
 	const hold = useHeld(MyMarks, {}, NO_READ);
 	const marks = hold.kind === "ready" ? hold.held : undefined;
-	const { run, error } = useAction(marks);
+	const { overlap, error } = useAction(marks);
 	// The newest answer reported, with the session it was reported for (the view may show another one since).
 	const [shown, setShown] = useState<{ readonly session: SessionId; readonly answeredAt: EpochMs }>();
 	const onShown = useCallback(
@@ -165,7 +165,7 @@ function useMarkRead(session: SessionId): {
 	// A new report, or the marks' arrival, writes; a write again of the same value changes nothing (the mark only rises).
 	useEffect(() => {
 		if (marks === undefined || shown?.session !== session) return;
-		void run((ctx) => markRead(marks, session, shown.answeredAt, ctx));
-	}, [marks, shown, session, run]);
+		void overlap((ctx) => markRead(marks.plain, session, shown.answeredAt, ctx));
+	}, [marks, shown, session, overlap]);
 	return { onShown, error };
 }

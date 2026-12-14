@@ -1999,7 +1999,7 @@ export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): MarkSeen {
   useEffect(() => {
     if (marks === undefined || seen?.tally !== tally) return;
     const { shown } = seen;
-    action.run(async (ctx) => {
+    action.overlap(async (ctx) => {
       try {
         await marks.plain.set({ workspace, row: tally, mark: SeenAt.name, value: shown }, ctx);
       } catch (error) {
@@ -2007,7 +2007,7 @@ export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): MarkSeen {
         if (!(isChordError(error, "invalid") && messageOf(error)?.key === "markBelow")) throw error;
       }
     });
-  }, [marks, seen, workspace, tally, action.run]);
+  }, [marks, seen, workspace, tally, action.overlap]);
   const onShown = useCallback(
     (shown: number) =>
       setSeen((before) => (before?.tally === tally && before.shown >= shown ? before : { tally, shown })),

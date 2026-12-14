@@ -15,6 +15,7 @@ export const catalog = {
 		catchingUp: "Dies wurde gerade aktualisiert. Versuche es gleich noch einmal.",
 		restoreInProgress: "Eine Wiederherstellung läuft: Pi nimmt keine Änderungen an, bis sie fertig ist.",
 		restoreUnderway: "Eine Wiederherstellung läuft bereits.",
+		unknownError: "Etwas ist schiefgelaufen.",
 		notReachable: "Dies ist von hier aus nicht erreichbar.",
 		tickPresent: "Anwesend",
 		tickMake: "Erstellen",

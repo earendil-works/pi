@@ -2,9 +2,10 @@
 // so a member a component reads and never uses costs it a render at each change of it. Each hook call (`useHeldEach`,
 // and `useHeld`, `useThing`, `useWorkspace` over it) answers its ready holds through a `ReadTracker`: a wrapper per
 // answer whose `held.data` is a `Proxy` over the shared data, recording each member got (in render, in an effect or a
-// handler, in a child given `held` or `held.data`) and answering its value as it is; `can` and `plain` are the shared
-// objects. The wrapper is made once per answer (kept by the answer, wherever it moves in the list), so it is new
-// exactly when the answer is, and the array is new exactly when an element is: the identity rule holds per hook call.
+// handler, in a child given `held` or `held.data`) and answering its value as it is; `can`, `plain` and the snapshot's
+// `Resource` are the shared objects. The wrapper is made once per answer (kept by the answer, wherever it moves in the
+// list), so it is new exactly when the answer is, and the array is new exactly when an element is: the identity rule
+// holds per hook call.
 // When the component unmounts (checked a microtask later, so a remount in the same commit checks nothing), and for
 // every component still mounted when the page hides (`pagehide`), each member some ready answer offered and nothing
 // got is reported once per page, component and member (`reportWarning`). The component is named by its registration
@@ -17,7 +18,7 @@
 
 import { type ComponentType, createContext, createElement } from "react";
 import { BACKGROUND_CONTEXT, type Contract, reportWarning } from "../index.ts";
-import { type Read, registerResource } from "./access.ts";
+import { RESOURCE, type Read } from "./access.ts";
 import type { Hold } from "./held.ts";
 
 /** A hold of any contract as the tracker wraps it: a ready one's `held` gets a recording `data`. */
@@ -113,8 +114,8 @@ export class ReadTracker {
 		if (known !== undefined) return known;
 		const { data, can, plain } = hold.held;
 		for (const member of Object.keys(data)) this.#offered.add(member);
-		const held = { data: new Proxy<typeof data>(data, this.#record), can, plain };
-		registerResource(held, hold.held);
+		// The snapshot's `Resource` with it: the wrapper names the same object (`useAction`).
+		const held = { data: new Proxy<typeof data>(data, this.#record), can, plain, [RESOURCE]: hold.held[RESOURCE] };
 		const wrapper: AnyHold = { kind: "ready", held, connection: hold.connection };
 		this.#wrappers.set(hold, wrapper);
 		return wrapper;

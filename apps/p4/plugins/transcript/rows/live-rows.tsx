@@ -101,6 +101,8 @@ function OwnQueued(props: {
 	const { message, item, withdraw } = props;
 	const takeBack = async (kind: "edit" | "cancel") => {
 		const result = await action.run((ctx) => withdraw(item, ctx));
+		// Busy: the take-back pressed before is still out (its buttons show it), and its outcome is what counts.
+		if (result.kind === "busy") return;
 		if (result.kind === "failed") draft.failed(result.error);
 		else if (result.value === "gone") draft.failed(t("queuedGone"));
 		else if (kind === "edit") draft.takenBack(saidValue(message.text, message.mentions ?? NO_MENTIONS));
