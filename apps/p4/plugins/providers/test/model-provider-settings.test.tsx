@@ -453,7 +453,7 @@ describe("a provider's prompt cache settings", () => {
 		page = await opened(OpenAI, ["manage", "read"]);
 		page.render(<ThingPart part="Settings" thing={ids.thing("cached", OpenAI)} workspace={pi} />);
 		await waitFor(() => assert.ok(document.querySelector("[data-providers-settings]") !== null));
-		assert.equal(page.screen.queryByText("Prompt cache"), null);
+		assert.ok(page.screen.queryByText("Prompt cache") === null, "no Prompt cache row");
 		assert.deepEqual(page.errors, []);
 	});
 });
