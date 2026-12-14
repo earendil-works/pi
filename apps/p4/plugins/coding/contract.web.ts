@@ -1,13 +1,8 @@
-// The coding app's own registries and view tokens (`@earendil-works/p4/v1/web/coding`, target §19 "an app's own
-// registries", §20). Page-only: entries carry components. Any plugin contributes:
-// - `CodingRailSections`: the groups of the rail, in order (Active and Places are the coding plugin's own entries);
-// - `CodingRailRows`: how rows of one kind look in the rail and what their menu adds;
-// - `CodingRailActions`: menu items on rows of any kind.
-// The rail's look is two component tokens (`RailView`, `RailRowView`) that only render a headless model
-// (`rail-model.ts`): a plugin replaces one through `Components`, the first in plugin order winning. Every rule lives in
-// the model. A place's settings are its Settings face (the things layer's `Settings`), shown in the main area. The
-// start composer is a token too (`StartComposer`), so another app starts sessions the way the coding app does, and so
-// is the session frame (`SessionFrame`), so another app shows a session the way the coding app does.
+// The coding app's own registries and view tokens (`@earendil-works/p4/v1/web/coding`, target §19, §20).
+// Page-only: entries carry components. The rail's look is two component tokens that only render a headless model
+// (`rail-model.ts`), so every rule lives in the model; a plugin replaces one through `Components`, the first in plugin
+// order winning. The start composer and the session frame are tokens too, so another app starts and shows sessions
+// the way the coding app does.
 
 import type {
 	ChildPresence,

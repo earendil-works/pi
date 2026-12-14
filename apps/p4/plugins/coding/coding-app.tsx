@@ -1,18 +1,5 @@
-// The coding app (`pi.coding.app`, target §20): a global app, drawn where an Opens with names it (Pi's, set by the
-// plugin's starter pass: Pi and everything below unless a place says otherwise) or where the address does (`?app=`;
-// the rail's links move from it, `CodingApp`). Its rail is rooted at `AppProps.root` (the highest row of the
-// nearest run of path rows naming it), else at Pi (named by the address where no Opens with names it; at home, with no
-// path, Pi's own hold). Its frame keeps the rail's state for its whole life and makes its model (`useRailModel`,
-// `rail-data.tsx`), and draws the rail (`RailView`, holding what it draws) beside the main area, which follows the
-// focus: the app's start (no focus: the path ends at the rail's root), a session's frame, anything else (a project: its
-// kind's own view; a plain workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of
-// the app's piece. With its piece `~settings` (`app-route.ts`, the app's declared Settings piece: every Settings face
-// opened in the app, by a link or a move to a target's Settings from it, shows here) the focused place's Settings face (the rail's
-// root at the start) in the main area, a thing's too (Back returns to its view; its Rename row starts the edit of the
-// name in the Settings path, the two in one `ThingTitleScope`); with `~new/<workspace>`, the start
-// screen with its Where preset there (every "new session" in the app: the add sheet's Session row opens it,
-// `StartOpener`); with `~side/<part>` or `~thing/<thing>`, the focused view of a session's area (any other focus falls
-// back to the main area).
+// The coding app (`pi.coding.app`, target §20): a global app drawing the rail beside the main area, which follows the
+// focus. Its frame keeps the rail's state for its whole life.
 
 import { type PathRow, PI_WORKSPACE, Pi, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";

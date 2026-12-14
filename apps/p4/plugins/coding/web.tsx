@@ -1,11 +1,5 @@
-// The coding plugin's web facet (target §5, §20): the project kind's look (its make step `ProjectMake`, its view
-// `ProjectView`); the coding app, a global app (`appView` with no root; Pi opens with it from the plugin's starter
-// pass), its piece `codingRoute` with its Settings piece (a Settings face opened in the app shows in its main area);
-// the app's own registries (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), composed (`registries.ts`),
-// with the plugin's own contributions: Places in the rail (no title), the session rows' look; the default views of the
-// rail as its two component tokens' implementations, and the start composer's (`StartComposer`) and the session
-// frame's (`SessionFrame`) as other apps place them; what "+ New" recommends; a new session's start elsewhere (the
-// app's start screen at the place, `MakeElsewhere`); its texts.
+// The coding plugin's web facet (target §5, §20): the project kind's look and the coding app, a global app.
+// Pi opens with the app from the plugin's starter pass.
 
 import { defineFacet, Pi, Translations } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";

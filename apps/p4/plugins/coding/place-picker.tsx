@@ -1,12 +1,6 @@
-// Where a new session is made (the start screen's Where): its trigger in the model picker's ghost look (the place's
-// kind icon, its name, ▾), opening one searchable list of the places at and below the rail's root where the person may
-// make a session (`useRolePlaces` with the session kind's make rule over their role there, inherited too), each a row
-// with its kind's icon, its name and its path above it (the root, Global, named but left out of the paths: every path
-// starts there), the chosen one ✓; in the one picker frame (`PickerShell`: a
-// popover on a desktop, a sheet on a phone, Back closing it first). A pick hands the place on and closes the list. The
-// trigger reads only the chosen place (its hold's info; "Not available" or the failure's words when it can't be read);
-// the list is held only while it shows, so the places below the root and their changes reach the page only then; a list
-// refused or failed says so in place of its rows.
+// Where a new session is made (the start screen's Where): a searchable list of the places at and below the rail's root
+// where the person may make a session. The trigger reads only the chosen place; the list is held only while it shows,
+// so the places below the root and their changes reach the page only then.
 
 import { Button, Stack } from "@earendil-works/elanor-react";
 import { type KindName, matchesWords, Pi, type WorkspaceId } from "@earendil-works/p4/v1";

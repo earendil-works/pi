@@ -1,10 +1,7 @@
-// Where a thing opened in a session's area is seen from (target §14, `Locate`, `ThingPlace`): the area names a thing by
-// its id alone (`useSessionSide().open(thing)`, `~thing/<thing>`), and shows it where it lives when the reader's
-// `Locate` there gives a usable row (let in, not hidden); only where that refuses, from the session where a usable row
-// lets them in (a guest of the session has no role where a thing from above lives); followed live (a move takes the
-// view along; a move where the reader isn't let in makes it unavailable); answered in a hold's words, a failed lookup
-// in its own (never the session's in its place). The `open` card places its Open by the same rule
-// (`plugins/harness/open-card.tsx`).
+// Where a thing opened in a session's area is seen from (target §14, `Locate`, `ThingPlace`): where it lives when the
+// reader's `Locate` there gives a usable row; only where that refuses, from the session (a guest of the session has no
+// role where a thing from above lives). Followed live, so a move takes the view along. A failed lookup answers in its
+// own words, never the session's in its place. The `open` card places its Open by the same rule.
 
 import type { ManagedRow, SessionId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ThingPlace } from "@earendil-works/p4/v1";

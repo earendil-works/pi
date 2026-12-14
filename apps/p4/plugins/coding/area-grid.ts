@@ -1,16 +1,7 @@
-// A session's area as the coding app keeps it (target §20, "The session frame"; §21, "The pane grid"): the pane tree of
-// the layout plugin's grid, holding the transcript (`TRANSCRIPT`, never closed) and the views the person or the agent
-// opened (a side entry of `SessionParts`, a thing by its id), each view's last piece, the group that last took a view
-// other than the transcript (`lastThing`) and the views new to the person (`unseen`). A session's area is bound to one
-// of its conversations (the main one, or a subagent's: target §9 "Subagents"), whose transcript it shows; each has its
-// own, stored per person, device, session and conversation (the stored page slot `Areas`, a part per `areaPart`) and
-// read back by `parseAreaGrid`, a trust boundary. A side entry placed `below` (the terminals) opens the first time in a
-// group split under the transcript's, the transcript keeping `TRANSCRIPT_ABOVE_SHARE` of the height; one placed `apart`
-// (an open file) in a group split under the group that last took a view, halving it; every other view beside the
-// transcript. Where the person moves a view afterwards is kept. Plain data and pure functions: where a view opens
-// (`openView`, the placement rule), what the layout's edit changes (`arranged`, applied to the whole stored tree,
-// views whose entry the registry lacks included), what a close leaves (`closeViews`), what the address's focused view
-// makes of the grid (`withFocused`).
+// A session's area as the coding app keeps it (target §20, §21 "The pane grid"): plain data and pure functions.
+// Each of a session's conversations has its own area, stored per person, device, session and conversation (the page
+// slot `Areas`) and read back by `parseAreaGrid`, a trust boundary. Where the person moves a view is kept: the layout's
+// edit applies to the whole stored tree, views whose entry the registry lacks included.
 
 import type { SessionId, ThingId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";

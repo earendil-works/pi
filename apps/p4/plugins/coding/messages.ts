@@ -1,6 +1,4 @@
-// The coding plugin's texts people see (decision 65): the project kind's titles, the app's screens (start, project,
-// session frame and its area, rail, its menu and dialogs) and the refusals a person can cause. Imported by the kinds,
-// the server and the page.
+// The coding plugin's texts people see: the project kind's titles, the app's screens and the refusals people cause.
 
 import { codingPlugin } from "./plugin.ts";
 

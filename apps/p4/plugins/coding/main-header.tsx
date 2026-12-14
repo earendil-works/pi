@@ -1,5 +1,4 @@
 // An ordinary screen's title and actions, in the window's title bar or a placed session frame's own row.
-// Settings has a separate title with a path and a close action (settings-header.tsx).
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { SettingsIcon, TitleRow, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";

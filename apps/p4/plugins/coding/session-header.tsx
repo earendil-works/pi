@@ -1,15 +1,7 @@
-// The session frame's header (`MainHeader`): the session's name (from `info`, held here) after its status mark in a slot
-// of its own, as the rail's rows have it (the icon column and its gap; an idle session its own icon, an empty slot until
-// its facts are in, so the name never moves), from its row facts (`activity`, held by the mark alone: a turn renders
-// the mark, not the header, its actions or the frame); bound to a subagent, its breadcrumb instead ("‹ session ›
-// subagent", `SubagentTitle`: ‹ back to the main conversation); beside it where the conversation runs (under it on a
-// phone) (`SessionLocation`: its machine and folder); then who else is here (`session-here.tsx`: their initials, the
-// Share sheet with Here now); then Things · N on a desktop (the things living in the session: `session-things.tsx`; on
-// a phone the area's strip ends with it); then the plugins' hook points (target §20, "The session frame"): the header
-// items of `SessionParts` in plugin order, each given the conversation the view is bound to (none until the main one is
-// known), then a toggle per side entry opened by one (`opens`: its plugin's icon, named by its title, its tooltip,
-// pressed while the entry is open in the session's area): a press opens it there with the focus, or closes it when
-// open; then Session settings. No model chip: the composer's pickers are the one place to see and set the model.
+// The session frame's header (`MainHeader`; target §20, "The session frame").
+// The status mark has a slot of its own (empty until its facts are in), so the name never moves; its row facts are held
+// by the mark alone, so a turn renders the mark, not the header, its actions or the frame. No model chip: the
+// composer's pickers are the one place to see and set the model.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";

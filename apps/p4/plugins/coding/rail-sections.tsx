@@ -1,21 +1,9 @@
-// The coding plugin's own rail section (target §20, "The rail"), a contribution to `CodingRailSections` like any
-// plugin's: Places (order 50, no title), the tree from the rail's root: per level its sessions newest first (past the
-// model's first few, "N older" opens the rest in place, open by itself while the selected session is among them), then
-// its places by name, each with its level below while expanded; then with things on its things (living here, in groups
-// by kind as the model makes them: a group of one its row, a group of more a line like a place's, its kind's or
-// heading's icon and title with the place's fold after it (no count), opening its rows in place below it, each with its
-// ⋯; those from above behind one fold line drawn the same way, "3 inherited ▾", opening their groups in place, greyed;
-// the hidden ones behind another for a Hide holder, "2 disabled ▾", by name; every such line is `FoldLine`, its fold
-// `RowFold`, a place's; with things on a session folds, its things below it); at the end the root's Archive, a fold
-// opening in place every archived place and session below the root that a restore brings back, the newest archived
-// first, each "in <place>" where it isn't right below the root and with Restore and Delete for a Move holder at its
-// place (through that place's own hold: one per distinct place among the loaded rows, shared by the rows and with the
-// tree), read only while open, as the app's list (its screen the app's, not the history entry's: switching sessions
-// keeps what More loaded and opens no new list); a refused or failed list, and a refused More, say so. Rows draw
-// through `RailRowView`, so a replaced row look applies here too. The tree is plain recursion: each open level is a
-// component holding what it draws through the model's level source (the root and an inert level their `Workspace` with
-// its children, a present place the one its row holds), so a fold unmounts it and lets go of it; a level refused says
-// "Not available", one failed its words; with things on, an open level's things are a component holding its listing.
+// The coding plugin's own rail section, Places (target §20, "The rail"): a contribution to `CodingRailSections` like
+// any plugin's. Rows draw through `RailRowView`, so a replaced row look applies here too.
+// The tree is plain recursion: each open level is a component holding what it draws, so a fold unmounts it and lets go
+// of it. The root's Archive is read only while open, as the app's list (its screen the app's, not the history entry's:
+// switching sessions keeps what More loaded and opens no new list); its rows' Restore and Delete go through one hold
+// per distinct place among the loaded rows, shared with the tree.
 
 import { Button, IconButton, SideNavigation, Text } from "@earendil-works/elanor-react";
 import type { ArchivedRow, WorkspaceId } from "@earendil-works/p4/v1";

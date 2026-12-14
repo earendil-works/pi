@@ -1,31 +1,9 @@
 // The coding rail's headless model (target §20, "The rail"): every rule the rail draws by, as pure functions of plain
 // inputs, so a redesign replaces views and CSS only, and each rule is one test over the fixtures (`fixtures/rail.ts`).
 // No React, no markup: the inputs are plain data and callbacks. What the rail shows of each level comes from the
-// model's level source (`LevelSource`): hooks the views call where they draw (a level while it is open, a place row's
-// own facts while it shows, an open menu's levels), each holding what it reads (`rail-data.tsx`), or a fixture's named
-// state; the model's per-level functions (`level`, `things`, `menus.menu`) turn their answers into rows and items.
-// - Sections: `CodingRailSections` as composed.
-// - Levels: a held level's sessions (newest activity first; past the first `RECENT`, folded behind "N older" by the
-//   view), then its places (by name); with things on, its things after them: living here, then from above, each in
-//   groups by kind as a place's Settings face groups them (`groupRows` over the page's `KindGrouping`: a kind, or the
-//   kinds implementing an interface under its heading; `override` kinds first, then the rest, by title; a group's rows
-//   by name); the hidden ones, a Hide holder's only, apart and ungrouped, folded by the view.
-// - Links (`linkOf`): a row's link to its target by id from the app drawing the rail (`Links.href`: the page resolves
-//   it on arrival, so a link reads nothing): a place whose own Opens with names a registered app opens in that app,
-//   anything else stays in the drawing app. A thing the reader only manages opens its Settings face in the app.
-//   `opensIn` names the other app a place's tap opens (the row draws its icon), from the place's own facts.
-// - "Open in Coding" in the menu, only where it does something the tap doesn't: on a row whose tap leaves the coding
-//   app, a view of it in the coding app (`?app=`, a push).
-// - The row menu (`RailMenus.menu`, apart from the model, so a memoized row takes it): the base items by the roles
-//   rules (a session: Rename, Copy link, Share, Move, Archive; a place: New, Settings, then the session's; a thing:
-//   Open settings, Rename, Move, Hide or Show; "Open in Coding" first where it applies), then the row kind's
-//   `CodingRailRows` actions and every `CodingRailActions` item that applies, by `order`, then Delete (target §20's
-//   table); each item with its icon, Delete the one destructive item. Its ticks come from the levels the open menu
-//   holds (`MenuLevels`: a workspace row's own and its parent's, a thing row's level), `loading` until they are in,
-//   `unavailable` or `failed` when the row's own level is (a parent refused gives no Move); each item's call is the
-//   granted tick's own.
-// - The source answers a hold's states (`LevelAnswer`): only a level still on its way draws as loading; one refused or
-//   failed says so.
+// model's level source (`LevelSource`): hooks the views call where they draw, each holding what it reads, or a
+// fixture's named state. A row's link names its target by id: the page resolves it on arrival, so a link reads
+// nothing. The row menu is apart from the model, so a memoized row takes it.
 
 import type {
 	ChildRow,

@@ -1,32 +1,15 @@
-// The coding app's start (target §20; Mario, 2026-12-08: "p2 shows 'what do you want to do' and lets me type a message
-// which starts a new session"; the start screen mock 2, its pickers moved under the question): one block centred in the
-// main area (at most 620 px wide): the Pi mark, "What do you want to do?", and right under it, centred, each on a line
-// of its own, where the session is made and where it works, in the model picker's ghost look, each truncating: Where
-// (`PlacePicker`: the place it is made in, preset to the screen's place, any place at or below the rail's root, or the
-// screen's place outside the app) and its machine and folder (the sessions plugin's `LocationPicker` as a pill, starting
-// from the Defaults in effect at the chosen place, again from them when the place changes; a pick is this session's
-// only). Then the first-login ask while no model reaches a new session there, and the session composer's own layout:
-// the field (its draft the screen's own) and its footer with the model and thinking level (the model picker, as in a
-// session: the models a new session there gets, prefilled from the nearest Defaults the person reads, else the first
-// model the nearest provider offers). Nothing under it. The composer's `@` looks at the chosen place, working where the
-// session would (the composer's `location`: its files there), and in the places its chips add, as a session's composer
-// does; a chip naming another place moves nothing (the agent moves itself if asked). Send makes the session in the
-// chosen place as the session kind's make does (the model and the location; its privacy by the rule "never shared
-// against any Defaults": `shared: false` when the Defaults the person reads keep sessions Private, else no `shared`,
-// so the server takes the real nearest Defaults': never `shared: true`, which unreadable, refused or since changed
-// Defaults would turn into sharing against them; named by the kind's title, a stand-in its first message replaces:
-// `nameFromFirstMessage`), then sends the message as its first input through the new session's conversation, and opens
-// the session in the app (a push: Back returns to the start), or hands it to the placing view's `onStarted` (another app
-// showing it in place: `StartComposer`, `contract.web.ts`). A send made before the place, its Defaults and the models it
-// gets have loaded waits for them; a place that can't be reached or makes no session for the reader (the session kind
-// not among what it offers), or whose Defaults failed, refuses at once, and says why under Where. A failed make or
-// send gives the message back to the field with its reason: also a new session whose agent thing or conversation is
-// refused, or sends nothing for the reader, and a start screen closed before the message went. A message that failed
-// after its session was made, sent again at the same place, goes into that session (one session per start, no empty
-// leftovers), kept for the page's life so the screen closing keeps it; a new session is made only once that one takes
-// no message from the reader (gone, archived, no longer theirs). Several sends may be on their way at once, each into
-// the session it made or tried again. The implementation is keyed by its place, so a host moving it to
-// another place starts it afresh.
+// The coding app's start composer (target §20): "What do you want to do?"; Send makes a new session in the chosen place
+// and sends the message as its first input.
+//
+// Its privacy follows "never shared against any Defaults": `shared: false` when the Defaults the person reads keep
+// sessions Private, else no `shared`, so the server takes the real nearest Defaults'. Never `shared: true`: unreadable,
+// refused or since changed Defaults would turn it into sharing against them.
+//
+// One session per start, no empty leftovers: a message that failed after its session was made, sent again at the same
+// place, goes into that session (kept for the page's life, so the screen closing keeps it); a new one is made only once
+// that one takes no message from the reader. Several sends may be on their way at once. A chip naming another place
+// moves nothing (the agent moves itself if asked). Keyed by its place, so a host moving it to another place starts it
+// afresh.
 
 import { Heading } from "@earendil-works/elanor-react";
 import {

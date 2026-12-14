@@ -1,7 +1,5 @@
-// The width of the desktop's sidebar as the person drags its border (or steps it with the arrow keys), kept per person
-// on this device in a stored page slot (set once a drag ends, not at every move; a full storage keeps it for this page
-// only, which the slot store handles); none kept: the sidebar's own default (its stylesheet's). The border is a
-// splitter, as the Terminals pane's list has (`plugins/terminals/list-width.ts`).
+// The desktop sidebar's width as the person drags its border, kept per person on this device in a stored page slot.
+// Set once a drag ends, not at every move; none kept: the sidebar's own default (its stylesheet's).
 
 import { nullable, num } from "@earendil-works/p4/v1";
 import { usePageSlot } from "@earendil-works/p4/v1/web";

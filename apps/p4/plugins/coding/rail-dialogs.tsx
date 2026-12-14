@@ -1,9 +1,5 @@
-// The dialogs a rail row's menu opens (target §20, "The rail"), each a sheet (`useDialog`: Back closes it first; a
-// modal on a desktop, a drawer on a phone): New in a place (the add sheet, what it made opening in the app), Rename (on
-// a desktop: the row's sheet with its name a field in place, `RowSheet`'s rename-only form; a phone's renames in the
-// menu's own sheet), Delete (the one question, `ConfirmSheet`, naming no counts), Share (`ManageDialog`'s Share of the
-// workspace or the thing), Move (`MoveDialog`, a workspace or a thing). Each ends with the model's call; a refusal
-// shows as the server words it, the sheet staying open.
+// The dialogs a rail row's menu opens (target §20, "The rail"), each a sheet that Back closes first.
+// A refusal shows as the server words it, the sheet staying open.
 
 import { AddThing, ConfirmSheet, ManageDialog, MoveDialog, RowSheet, useMessages } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";

@@ -1,6 +1,5 @@
-// The rail's things switch (target §20, "The rail"): whether the tree shows each level's things too (off at first),
-// per person on this device, a stored page slot. It moves into the person's `pi.coding.sidebar` preference with
-// ERNDL-1283.
+// The rail's things switch (target §20, "The rail"): whether the tree shows each level's things too (off at first).
+// Kept per person on this device, in a stored page slot.
 
 import { bool, obj } from "@earendil-works/p4/v1";
 import { usePageSlot } from "@earendil-works/p4/v1/web";

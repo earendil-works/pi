@@ -1,16 +1,9 @@
-// The rail's data (target §20, "The rail"): the app's frame keeps what outlives the rail's components (the things
-// switch, which levels are open, the composed registries) and makes the rail's model of it (`useRailModel`,
-// `railModelOf`); the rail's components hold what they draw, through the model's level source, the frame's here
-// (`FRAME_LEVELS`): a level while it is open (the root's and an inert level's `Workspace` reading its `children`; a
-// present place's, which its row holds already, watching them, so a fold stops them; an open level reads only what it
-// draws: whether the reader is present there, and its children), a present place row's own `Workspace` while the row
-// shows (its `info` and `makes`: its "+" and the app it opens in), with things on an open level's management listing
-// and the kinds' data their groups are made from, and an open menu's levels; each answers its hold's states, so a
-// refused or failed level says so. The rail stays mounted (the phone's drawer keeps it while closed), so closing and
-// reopening the drawer sends nothing. Expansion is page state (a page slot per rail root and level, so it outlives a
-// reload of the coding plugin): a level on the address's path opens when the path first reaches it, then only the
-// person's folds and expansions decide. What the main area shows is matched
-// to the rows as a workspace, or as a thing at the place it is shown in (`RailSelection`).
+// The rail's data (target §20, "The rail"): the app's frame keeps what outlives the rail's components and makes the
+// rail's model of it; the rail's components hold what they draw through the model's level source.
+// A level is held only while open and reads only what it draws, so a fold stops it. The rail stays mounted (the phone's
+// drawer keeps it while closed), so closing and reopening the drawer sends nothing. Expansion is page state (a page
+// slot per rail root and level, so it outlives a reload of the coding plugin): a level on the address's path opens when
+// the path first reaches it, then only the person's folds and expansions decide.
 
 import type { KindName, PathRow, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
 import {

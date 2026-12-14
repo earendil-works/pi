@@ -1,7 +1,6 @@
-// Settings replaces the main area. Keep the last ordinary screen, including a session's focused tab or subagent,
-// across moves within Settings. Close returns there; Back still undoes one move at a time. The Manage rows the app's
-// Settings faces offer (`codingManage`): a place's without Move, Archive and Delete (its rail row's ⋯ has them), a
-// thing's with Move and Delete.
+// The coding app's Settings route: Settings replaces the main area.
+// It keeps the last ordinary screen, a session's focused tab or subagent included, across moves within Settings: Close
+// returns there; Back still undoes one move at a time.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {

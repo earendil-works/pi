@@ -1,9 +1,5 @@
-// The coding app's default `RailView` (target §20, "The rail"): its top row, "+ New" at the rail's root where the reader
-// may make anything there (the add sheet there at Recommended, a session first, then More: everything it offers, places
-// too; what it made opens in the app); then the sections the model gives, in order, a plugin's own under its title (the
-// coding plugin's Places has none). The things switch is the rail's foot's (`rail-foot.tsx`). The same on a desktop's
-// sidebar and in a phone's drawer; on a phone "+ New" is a row's height, 40 px. A plugin wanting another rail replaces
-// this view (`componentOf(RailView, MyRail, { replaces: true })`).
+// The coding app's default `RailView` (target §20, "The rail"), the same on a desktop sidebar and in a phone's drawer.
+// A plugin wanting another rail replaces this view (`componentOf(RailView, MyRail, { replaces: true })`).
 
 import { Heading } from "@earendil-works/elanor-react";
 import { AddIcon, AddThing, useMessages, useMessageText, useNarrowViewport } from "@earendil-works/p4/v1/web";

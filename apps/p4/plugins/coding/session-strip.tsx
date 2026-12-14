@@ -1,12 +1,6 @@
-// A session's area on a phone (target §20, "The session frame"): one view full screen under the session's strip: Chat
-// (the transcript) pinned at the start, Things · N (what the frame ends it with) pinned at the end, and every open view
-// between them in the area's order, a row that scrolls sideways (no scrollbar, the platform's momentum, its edges
-// fading) of Elanor chips that keep a readable width (a name cut at about twelve characters, its dot while unseen and
-// its × inside); a strip only while there is more than Chat to show. The shown chip scrolls into view when it changes,
-// and a view opened unseen scrolls its chip into view, so its dot is seen. A chip focuses its view (`act.focus`: from
-// Chat or back to it a step, between two views a replace, so Back from a view lands on Chat); × closes its view (the
-// shown one: Chat shows, in place). The transcript stays mounted while a view shows. The same stored area as the
-// desktop's grid, read flat.
+// A session's area on a phone (target §20, "The session frame"): one view full screen under the session's strip.
+// A chip's focus from Chat or back to it is a step, between two views a replace, so Back from a view lands on Chat. The
+// transcript stays mounted while a view shows. The same stored area as the desktop's grid, read flat.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/p4/v1/web";

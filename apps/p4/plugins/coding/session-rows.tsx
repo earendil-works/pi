@@ -1,6 +1,4 @@
-// The coding plugin's look for session rows in the rail (its `CodingRailRows` entry, target §20): the session's status
-// mark as the row's icon (`SessionMark` over the row's presence; an idle one the session's own icon) and its last
-// activity as the row's line (`TimeAgo`: "2m", "1h", "3d", in the reader's language, kept current once a minute).
+// The coding plugin's look for session rows in the rail (its `CodingRailRows` entry, target §20).
 
 import { ChatBubbleIcon } from "@earendil-works/p4/v1/web";
 import { markOf, reasonOf, SessionMark, TimeAgo } from "@earendil-works/p4/v1/web/sessions";

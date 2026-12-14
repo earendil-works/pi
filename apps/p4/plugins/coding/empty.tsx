@@ -1,5 +1,4 @@
-// The coding app's empty states: one line of text on Elanor's `EmptyState`, with optional actions below it ("Pick a
-// project or a session"); "Not available" is the things plugin's `NotAvailable`.
+// The coding app's empty states: one line of text on Elanor's `EmptyState`, with optional actions below it.
 
 import { EmptyState } from "@earendil-works/elanor-react";
 import type { ReactNode } from "react";

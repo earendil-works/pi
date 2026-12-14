@@ -1,12 +1,6 @@
-// The rail's foot (target §20, "The rail"; on a phone the drawer's foot): the person at the start (the chrome's
-// `Account`, the app placing the account itself: their account menu on a desktop, the account sheet with its status
-// lines on a phone), then at the end the things switch and ⚙. The things switch is an icon toggle, pressed while the
-// tree shows each level's things too, named and tipped by what a press does ("Show things" / "Hide things"), as the
-// sidebar's collapse control is; it writes the rail's stored switch (`rail-switches.ts`) through the model. ⚙ opens Pi's
-// Settings face in the app (`useLinks().open` with the Settings face, as the session's settings button: the app's
-// `~settings` at Pi, a history entry; Pi is on every path the app shows, so no read) for anyone present at Pi, pressed
-// while it is open; pressing again closes it. In the collapsed sidebar compact: the person's initial over ⚙, each named
-// in a tooltip, and no things switch (the list it would fill is hidden).
+// The rail's foot (target §20, "The rail"; on a phone the drawer's foot): the person, the things switch and ⚙.
+// ⚙ opens Pi's Settings face with no read: Pi is on every path the app shows. The collapsed sidebar has no things
+// switch: the list it would fill is hidden.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE } from "@earendil-works/p4/v1";

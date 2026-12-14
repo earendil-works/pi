@@ -1,18 +1,8 @@
-// A rail row's menu (target §20, "The rail"): on a desktop its right click and its ⋯ (Elanor's `ContextMenu` and
-// `Menu`, each root with `usePopup`, so Back closes it); on a phone its ⋯ (only: no long press) opens it as the row's
-// sheet (the things plugin's `RowSheet`, the one bottom sheet of every row: sized to its items, the row's icon, name
-// and kind above them under a drag handle; one history entry: Back, a tap outside or a swipe down closes it). Each item
-// has its icon, on a phone an `ActionRow` on the settings rows' grid; Delete comes last, apart, in the danger colour; a
-// move to a target (Settings, "Open in") is a link item (`Menu.LinkItem`, a linked `ActionRow`), so it can be copied or
-// opened elsewhere, and on a phone it goes with the sheet open (the page takes its entry).
-// The items are the model's (`RailMenus.menu`: loading until the levels it reads are in, "You can't do that here any
-// more" when the row's level went for the reader, its words when it failed): while the menu, or a dialog it opened, is
-// open, the row holds those levels through the model's level source (`RailMenus.levelsOf`), so what an item's call goes
-// through stays held until the dialog closes; closed, it holds nothing. An item that runs keeps the menu open while it
-// runs and shows a refusal above the items, closing once it is done, and only the opening it ran in: a call answering
-// after that menu closed (Escape, Back) closes no menu opened since. One that opens a dialog closes the menu and draws
-// the dialog (`rail-dialogs.tsx`). The menus are the ones its `RailRowView` was given
-// (`RailModel.menus`), never the app frame's: a view over a fixture has its menus too.
+// A rail row's menu (target §20, "The rail"): right click and ⋯ on a desktop, the row's sheet from ⋯ on a phone.
+// A move to a target is a link item, so it can be copied or opened elsewhere. While the menu, or a dialog it opened, is
+// open, the row holds the levels its items read, so what an item's call goes through stays held until the dialog
+// closes; closed, it holds nothing. A call answering after its menu closed closes no menu opened since. The menus are
+// the ones its `RailRowView` was given, never the app frame's: a view over a fixture has its menus too.
 
 import { ContextMenu, IconButton, Menu, Text } from "@earendil-works/elanor-react";
 import {

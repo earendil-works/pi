@@ -1,22 +1,14 @@
-// The moves of a session's area (target §20 "The session frame", §21 "Back, reload, links"): the stored area
-// (`area-grid.ts`) with the address's focused view in it, and every move that opens, focuses, arranges, closes or moves
-// inside a view. The area is the one of the conversation the session view is bound to (the main one, or a subagent's
-// after `~c/<conversation>`: each has its own); the focused view and its piece are the coding app's piece
-// (`~side/<part>/<entry piece…>`, `~thing/<thing>/<view piece…>`, none for the transcript, each after the subagent's
-// `~c/<conversation>`), so a link, a reload or Back lands on them; the other views keep their last piece in the stored
-// area. Showing a subagent's area is a step; going back to the main one's a replace (a Back when the entry below shows
-// it).
+// The moves of a session's area (target §20 "The session frame", §21 "Back, reload, links"): every move that opens,
+// focuses, arranges, closes or moves inside a view. The focused view and its piece are in the address, so a link, a
+// reload or Back lands on them; the other views keep their last piece in the stored area.
 //
-// On a desktop focusing a view (its tab, a toggle, an open with the focus, an entry's `go`) is a history step, but a
-// press inside a view focuses it in place (a replace; a press on a control, a link or a button among them, focuses
-// nothing: an open's step is the one step);
-// closing one is a replace (the focus goes to its neighbour, else the transcript); the agent's open without the focus,
-// drags, splits and resizes write the stored area only. On a phone one view shows at a time: from the transcript to a
-// view, or back to it, is a step; from one view to another a replace, so Back from any view lands on the transcript;
-// closing the shown view shows the transcript. A close whose replace repeats the entry below goes back to it (the
-// history owner's rule), so no Back after a close lands on the same screen again.
-// A side entry the address names that the registry doesn't have (its plugin went, a typo in a link) falls back to the
-// transcript in place; a stored view of such an entry stays stored but isn't shown, so it comes back with its plugin.
+// On a desktop focusing a view is a history step, a press inside a view focuses it in place (a replace), closing one
+// is a replace; the agent's open without the focus, drags, splits and resizes write the stored area only. On a phone,
+// from the transcript to a view or back is a step, from one view to another a replace, so Back from any view lands on
+// the transcript. Showing a subagent's area is a step, going back to the main one's a replace. A close whose replace
+// repeats the entry below goes back to it, so no Back after a close lands on the same screen again.
+// A side entry the registry lacks (its plugin went, a typo in a link) falls back to the transcript in place; a stored
+// view of it stays stored, so it comes back with its plugin.
 
 import type { ThingId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
