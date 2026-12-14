@@ -7,6 +7,12 @@
 // scripts/package-app.sh (`xcodebuild test -testPlan PackagedApp`); it takes the screen, as the UI tests do, and
 // refuses to run while another app with its bundle id runs.
 //
+// `testLaunchPerformance()` measures the launch time and memory, as a person runs the app (S10): a first launch, not
+// measured, starts the Pi; each measured launch starts in a new empty home and attaches to that Pi. XCTest's default 5
+// measured launches, after one it discards: on an idle Mac their deviation stays within a few percent. The
+// `Performance` test plan, run by hand, never in CI. The window's saved frame is not reset: user defaults stay in the
+// app's real user defaults domain, not the home.
+//
 // XCTest, not Swift Testing: Xcode builds a UI testing bundle with `Testing` aliased to `_Testing_Unavailable`.
 
 import XCTest
@@ -69,6 +75,40 @@ final class LaunchTests: XCTestCase {
 		print(
 			"launch: the second launch used the running Pi, the page shown "
 				+ "\(seconds(secondShown.timeIntervalSince(secondLaunch))) after it")
+	}
+
+	func testLaunchPerformance() throws {
+		let packaged = try XCTUnwrap(packaged)
+		let app = packaged.application()
+		launched.insert(try packaged.launch(app))
+		// A new Pi builds its page at its first request: up to minutes on a loaded machine.
+		XCTAssertTrue(app.showsPage(within: 300), "the first launch showed no page")
+		let server = try packaged.server()
+		app.terminate()
+
+		let options = XCTMeasureOptions()
+		// Each launch starts with no instance running: the one before quit after its measure stopped. The quit comes
+		// after `stopMeasuring()` because the memory metric reads the app's process then, as the page is first shown.
+		options.invocationOptions = .manuallyStop
+		let metrics: [any XCTMetric] = [
+			XCTApplicationLaunchMetric(waitUntilResponsive: true), XCTMemoryMetric(application: app),
+		]
+		measure(metrics: metrics, options: options) {
+			let home: URL
+			do {
+				home = try packaged.newHome(for: app)
+				launched.insert(try packaged.launch(app))
+			} catch {
+				return XCTFail("\(error)")
+			}
+			XCTAssertTrue(app.showsPage(within: 120), "a measured launch showed no page")
+			stopMeasuring()
+			// No runtime copy in its home: the launch attached to the running Pi, it started none.
+			let runtime = home.appending(path: "Library/Application Support/Pi/Runtime").path
+			XCTAssertFalse(FileManager.default.fileExists(atPath: runtime), "a measured launch copied the runtime")
+			app.terminate()
+		}
+		XCTAssertEqual(try packaged.server(), server, "the measured launches kept the Pi's server")
 	}
 
 	/// Waits until the instance `pid` shows the page, and returns when it logged that it did (`window: shown`), the

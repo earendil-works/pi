@@ -15,7 +15,7 @@
   "testTargets" : [
     {
       "selectedTests" : [
-        "MeasureTests"
+        "LaunchTests/testLaunchPerformance()"
       ],
       "target" : {
         "containerPath" : "container:Pi.xcodeproj",

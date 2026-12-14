@@ -104,19 +104,19 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the Windows app fol
   why).
 - Every rule is mutation-checked: undo it, and a test must fail (`apps/p4/docs/testing.md`, rule 12).
 
-## Measure
+## Performance
 
 ```sh
-xcodebuild test -scheme Pi -testPlan Measure -derivedDataPath build/apptests   # launch time and memory of build/Pi.app (else TEST_RUNNER_PI_APP=<app>)
+xcodebuild test -scheme Pi -testPlan Performance -derivedDataPath build/apptests   # launch time and memory of build/Pi.app (else TEST_RUNNER_PI_APP=<app>)
 ```
 
-It needs `build/Pi.app` (`scripts/package-app.sh`) or the app `TEST_RUNNER_PI_APP` names, and an idle Mac
-(`AppTests/MeasureTests.swift` says how it runs). XCTest prints each metric's average, relative standard deviation and
-values over 5 launches that attach to a running Pi: `Duration (ApplicationFirstFramePresentationResponsive)` ends
-when the app answers events, before the page is shown; `Memory Physical` and `Memory Peak Physical` (kB) are the
-app's process alone, read as the page is first shown, not once settled. The page's memory (WebKit's processes) is not
-measured here. Until the page-shown signpost comes, `LaunchTests` prints one page-shown time for a launch that
-attaches.
+It needs `build/Pi.app` (`scripts/package-app.sh`) or the app `TEST_RUNNER_PI_APP` names, and an idle Mac. The plan
+runs only `testLaunchPerformance()` of `AppTests/LaunchTests.swift`, which says how it runs; the `PackagedApp` plan
+runs only the start test beside it. XCTest prints each metric's average, relative standard deviation and values over 5
+launches that attach to a running Pi: `Duration (ApplicationFirstFramePresentationResponsive)` ends when the app
+answers events, before the page is shown; `Memory Physical` and `Memory Peak Physical` (kB) are the app's process
+alone, read as the page is first shown, not once settled. The page's memory (WebKit's processes) is not measured here.
+Until the page-shown signpost comes, the start test prints one page-shown time for a launch that attaches.
 
 ## Package
 
