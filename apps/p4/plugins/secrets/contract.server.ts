@@ -50,9 +50,8 @@ export type Sealed = Static<typeof Sealed>;
  * cannot hold this contract.
  */
 export const Secrets = secretsPlugin.local("secrets", {
-	// 2: `keepOnly`; `retire` is the plugin's own (its cleanup of a deleted thing). 3: `seal`, `unseal`. 4: `keepOnly`'s
-	// `tokens`.
-	version: 4,
+	// 2: `keepOnly`; `retire` is the plugin's own. 3: `seal`, `unseal`, and `keepOnly` keeps several (`tokens`).
+	version: 3,
 	params: {},
 	members: {
 		/** Stores `value` for `thing` using Pi's primary key vault and returns its opaque token. */
@@ -64,11 +63,11 @@ export const Secrets = secretsPlugin.local("secrets", {
 		/** Removes the value and its binding without a key lookup; safe to repeat. */
 		remove: method(obj({ thing: ThingId, token: SecretToken })),
 		/**
-		 * Removes every secret of `thing` but `token` and `tokens` (none given: every one), without a key lookup, once the writes
+		 * Removes every secret of `thing` but `tokens` (none given: every one), without a key lookup, once the writes
 		 * already queued on the things store have landed (a put whose caller went meanwhile); safe to repeat. What a
-		 * plugin keeping one current secret per thing runs as it starts, for the ones it replaced or never kept.
+		 * plugin keeping its current secrets per thing runs as it starts, for the ones it replaced or never kept.
 		 */
-		keepOnly: method(obj({ thing: ThingId, token: opt(SecretToken), tokens: opt(arr(SecretToken)) })),
+		keepOnly: method(obj({ thing: ThingId, tokens: opt(arr(SecretToken)) })),
 		/**
 		 * Seals `value` with the primary vault's key, for bytes kept outside Secrets (a file a restart reads again). The
 		 * caller keeps the sealed value where no backup reaches it.

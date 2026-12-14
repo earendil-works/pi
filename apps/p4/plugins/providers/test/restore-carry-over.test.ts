@@ -28,6 +28,7 @@ import { holdProviderSignIn, type ProvidersServer, providersServer, storedProvid
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
 const OpenAI = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.openai")!;
 const Bedrock = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.amazon-bedrock")!;
+const OpenRouter = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.openrouter")!;
 
 /** The carry-over registry, served as the backup plugin serves it. */
 const CarryOvers = defineFacet((host) => {
@@ -78,7 +79,10 @@ const unreadable = (provider: ThingId) =>
 async function made(
 	Kind: typeof Anthropic,
 	name: string,
-	key: string | { readonly type: "api_key"; readonly env: Record<string, string> },
+	key:
+		| string
+		| { readonly type: "api_key"; readonly env: Record<string, string> }
+		| { readonly type: "oauth"; readonly access: string; readonly refresh: string; readonly expires: number },
 	variable?: string,
 	workspace: WorkspaceId = s.pi,
 ): Promise<ProviderId> {
@@ -202,6 +206,26 @@ describe("the apply", () => {
 		assert.deepEqual(after.get(work), { type: "api_key", env: { AWS_PROFILE: "work" } }, "the working one is kept");
 		await apply();
 		assert.equal((await providers()).size, 2, "a second run finds it held");
+	});
+
+	it("tells two OpenRouter accounts without a refresh token apart by their access key", async () => {
+		const account = (access: string) =>
+			({ type: "oauth", access, refresh: "", expires: Number.MAX_SAFE_INTEGER }) as const;
+		const first = await made(OpenRouter, "First account", account("or-first"));
+		const second = await made(OpenRouter, "Second account", account("or-second"));
+		const exported = await asServer(async (ctx) => (await carryOver()).exported(ctx));
+		await s.things.remove({ workspace: s.pi, thing: second }, context);
+		const apply = () => asServer(async (ctx) => (await carryOver()).apply(exported!, ctx));
+		await apply();
+		const after = await providers();
+		assert.deepEqual(
+			[...after.values()].map((credential) => (credential as { access: string }).access).sort(),
+			["or-first", "or-second"],
+			"the replay keeps both accounts",
+		);
+		assert.deepEqual(after.get(first), account("or-first"), "the first account is held as it was");
+		await apply();
+		assert.equal((await providers()).size, 2, "a second run finds both held");
 	});
 
 	it("gives a model provider holding the same key the carried login's source", async () => {

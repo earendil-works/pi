@@ -13,12 +13,13 @@
 // browser is signed in again as soon as the restored Pi is live). A restore replaces the server store, and with it this
 // table: the token the owner's browser keeps names a sign-in only the new Pi had. The new Pi's owner's rows are carried
 // as they are (the secret only as its hash) and written again for the restored Pi's owner: the browser's token then
-// signs in as the restored owner.
+// signs in as the restored owner. Until they are, a request whose sign-in is unknown waits for them
+// (`carried-wait.ts`).
 
 import {
 	and,
 	arr,
-	awaitWithContext,
+	BACKGROUND_CONTEXT,
 	type Context,
 	EpochMs,
 	epochNow,
@@ -40,6 +41,7 @@ import {
 	str,
 	TOKEN_PROTOCOL,
 	until,
+	uuidv7,
 } from "@earendil-works/p4/v1";
 import {
 	Authenticators,
@@ -53,6 +55,7 @@ import {
 	ServerRuntime,
 } from "@earendil-works/p4/v1/server";
 import { carryOverPending, RestoreCarryOvers, restoreCarryOver } from "@earendil-works/p4/v1/server/backup";
+import { carriedWait } from "./carried-wait.ts";
 import { SignIns, type UrlTokenLasts } from "./contract.server.ts";
 import { signInOf } from "./contract.ts";
 import { OWNER } from "./owner.ts";
@@ -63,13 +66,6 @@ const SIGN_IN_IDLE_MS = 400 * 24 * 60 * 60_000;
 
 /** The owner's sign-ins' carry-over's name (`RestoreCarryOvers`). */
 const CARRY_OVER_NAME = signInPlugin.id("owner-sign-ins");
-
-/**
- * How often a request whose sign-in is unknown looks whether a restore's carried sign-ins are still on their way (their
- * record still in the carry-over file) while it waits for them: every 200 ms, a decided interval (they apply first, at
- * the restart; their apply here ends the wait at once).
- */
-const CARRIED_LOOK_MS = 200;
 
 /** How often a sign-in's `lastUsedAt` is written at most: once a minute. */
 const TOUCH_MS = 60_000;
@@ -115,8 +111,8 @@ export const SignInsTable = signInPlugin.table("sign-ins", {
 });
 
 /**
- * The restores' imports of the owner's sign-ins done here, each by its record's hash (`RestoreCarryOvers`): one row per
- * restore, kept (a few hashes), so a pass run again never writes a carried sign-in again.
+ * The restores' imports of the owner's sign-ins done here, each by its record's id (`RestoreCarryOvers`): one row per
+ * restore, kept (a few ids), so a pass run again never writes a carried sign-in again.
  */
 export const CarriedImportsTable = signInPlugin.table("carried-imports", {
 	version: 1,
@@ -150,8 +146,11 @@ const CarriedSignIn = obj({
 /** One carried sign-in. */
 type CarriedSignIn = Static<typeof CarriedSignIn>;
 
-/** The carry-over's record: the new Pi's owner's sign-ins. */
-const CarriedSignIns = arr(CarriedSignIn);
+/**
+ * The carry-over's record: its id, made at its export (a UUIDv7: one per export), which marks its import here, and the
+ * new Pi's owner's sign-ins.
+ */
+const CarriedSignIns = obj({ id: str({ min: 1 }), signIns: arr(CarriedSignIn) });
 
 /**
  * Carried sign-in `row` as the restored Pi's owner `owner`'s: their person and principal; the owner link's identity is
@@ -231,64 +230,11 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				closeLinks(ended);
 			}
 		};
-		// The restore's import of the owner's sign-ins, one state for every request: `imported` once they are written
-		// here (this object's apply committed them) or a look finds their record no longer in the carry-over file (applied
-		// and checkpointed, or dropped: the file never comes back while the process runs). Until then a request whose
-		// sign-in is unknown waits (`imported`), and reads its row again: a miss read before the import's commit is no
-		// answer.
-		let imported = false;
-		// The look in progress while requests wait (one for all of them), the requests waiting, and what ends a look's nap
-		// at once (set while it naps).
-		let looking: Promise<void> | undefined;
-		let waiting = 0;
-		let wake: (() => void) | undefined;
-		/** Marks the import done and ends a nap (this object's apply committed the carried sign-ins). */
-		const importDone = (): void => {
-			imported = true;
-			wake?.();
-		};
-		/**
-		 * Looks whether the record is still in the carry-over file every `CARRIED_LOOK_MS`, while a request waits, until
-		 * the import is done. No bound in time: the record may wait long (its key not here yet), and nothing refuses a token
-		 * while it may still be carried (a 401 makes the browser forget it for good); a request waits until it ends.
-		 */
-		const look = async (): Promise<void> => {
-			try {
-				while (!imported && waiting > 0) {
-					if (!(await carryOverPending(runtime.value.dataDir, CARRY_OVER_NAME))) imported = true;
-					else
-						await new Promise<void>((resolve) => {
-							const timer = setTimeout(resolve, CARRIED_LOOK_MS);
-							wake = () => {
-								clearTimeout(timer);
-								resolve();
-							};
-						});
-				}
-			} finally {
-				wake = undefined;
-				looking = undefined;
-			}
-		};
-		/**
-		 * Waits until the import is done (see `imported`), or `context` ends (`false`: nobody waits for the answer).
-		 */
-		const carried = async (context: Context): Promise<boolean> => {
-			waiting++;
-			try {
-				while (!imported) {
-					looking ??= look();
-					await awaitWithContext(looking, context);
-				}
-				return true;
-			} catch (error) {
-				// The request ended meanwhile: nobody waits for its answer.
-				if (context.abortSignal?.aborted === true) return false;
-				throw error;
-			} finally {
-				waiting--;
-			}
-		};
+		// The wait for the restore's carried sign-ins (`carried-wait.ts`): a miss read before their import is read again.
+		const carried = carriedWait(
+			() => carryOverPending(runtime.value.dataDir, CARRY_OVER_NAME),
+			(error) => reportError("sign-in: looking for the carried sign-ins", error, live ?? BACKGROUND_CONTEXT),
+		);
 		/**
 		 * The principal `token` signs in, or `undefined`. Its sign-in's row is read by key, and what the read makes due
 		 * written in the same transaction: its last use (at most once a minute), or its end when it was unused too long
@@ -308,10 +254,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 					if (use.kind === "signed-in" && use.touch) tx.update(table, { signIn }, { lastUsedAt: now });
 					return use;
 				}, context);
-			// Taken before the read: the import done before it, the read sees its rows.
-			const settled = imported;
-			let found = await read();
-			if (found.kind === "none" && !settled && (await carried(context))) found = await read();
+			const found = await carried.wait(read, (use) => use.kind === "none", context);
 			if (found.kind === "idle") closeLinks([signIn]);
 			return found.kind === "signed-in" ? found.principal : undefined;
 		};
@@ -379,25 +322,24 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 						const { signIn, hash, provider, subject, label, kind, createdAt, lastUsedAt } = row;
 						rows.push({ signIn, hash, provider, subject, label, kind, createdAt, lastUsedAt });
 					}
-					return rows.length === 0 ? null : rows;
+					return rows.length === 0 ? null : { id: uuidv7(), signIns: rows };
 				},
-				apply: async (carried, ctx) => {
+				apply: async (record, ctx) => {
 					const owner = await (await ctx.get(People, {})).owner({}, ctx);
-					// This import's mark: the record's hash. Written with its rows, in their transaction: a pass run again
+					// This import's mark: the record's id. Written with its rows, in their transaction: a pass run again
 					// (the file's checkpoint failed after the commit) finds it and writes nothing, so a carried sign-in
 					// revoked on the restored Pi in between stays revoked.
-					const record = hashToken(JSON.stringify(carried));
 					await self.tx(async (tx) => {
-						if ((await tx.get(imports, { record })) !== undefined) return;
-						tx.put(imports, { record });
-						for (const row of carried) {
+						if ((await tx.get(imports, { record: record.id })) !== undefined) return;
+						tx.put(imports, { record: record.id });
+						for (const row of record.signIns) {
 							const held = await tx.get(table, { signIn: row.signIn });
 							// An id another person's sign-in holds is theirs: never taken over. The same row written
 							// again is the same row: an apply run again after a crash changes nothing.
 							if (held === undefined || held.person === owner.person) tx.put(table, restored(row, owner));
 						}
 					}, ctx);
-					importDone();
+					carried.done();
 				},
 			}),
 		]);

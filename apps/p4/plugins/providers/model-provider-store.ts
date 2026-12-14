@@ -145,7 +145,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					const noLogins: ProviderId[] = [];
 					for await (const { provider, token } of rows.rows(query(Rows), ctx)) {
 						if (token === "") noLogins.push(provider);
-						else await secrets.keepOnly({ thing: provider, token }, ctx);
+						else await secrets.keepOnly({ thing: provider, tokens: [token] }, ctx);
 					}
 					if (noLogins.length > 0) {
 						await self.tx(async (tx) => {
@@ -406,14 +406,18 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					}, ctx),
 				logins: async ({ among }, ctx) => {
 					const found: CarriedLogin[] = [];
-					for await (const { provider, providerType, token, variable } of rows.rows(query(Rows), ctx)) {
-						if (!among.includes(provider)) continue;
-						const credential = token === "" ? undefined : await readable(provider, token, ctx);
-						if (credential !== undefined) found.push({ provider, providerType, variable, credential });
+					for (const provider of among) {
+						const row = await read(provider, ctx);
+						if (row === undefined || row.token === "") continue;
+						const credential = await readable(provider, row.token, ctx);
+						if (credential === undefined) continue;
+						found.push({ provider, providerType: row.providerType, variable: row.variable, credential });
 					}
 					return found;
 				},
 				placeOf: async ({ providerType, variable, credential, among }, ctx) => {
+					// `logins` of the old Pi answered it: a credential its vault held, so pi-ai's (the carry-over sealed it
+					// on the way, the schema only says JSON).
 					const carried = credential as Credential;
 					let place: LoginPlace = { kind: "none" };
 					let sameLogin: ProviderId | undefined;
@@ -449,11 +453,14 @@ function variableOf(source: LoginSource | undefined): string {
 /**
  * Whether two credentials are the same login: the same API key with the same provider-scoped settings (`env`: an AWS
  * profile, a Cloudflare account; Bedrock's profiles hold no key), or the same OAuth refresh token (an OAuth login's
- * access token changes at each refresh). Field by field, never serialized.
+ * access token changes at each refresh). An OAuth credential without a refresh token (OpenRouter's: its access token
+ * is a lasting key) compares by its access token. Field by field, never serialized.
  */
 function sameCredential(a: Credential, b: Credential): boolean {
 	if (a.type === "api_key") return b.type === "api_key" && a.key === b.key && sameEnv(a.env ?? {}, b.env ?? {});
-	return b.type === "oauth" && a.refresh === b.refresh;
+	if (b.type !== "oauth") return false;
+	if (a.refresh !== "" || b.refresh !== "") return a.refresh === b.refresh;
+	return a.access === b.access;
 }
 
 /** Whether two credentials' provider-scoped settings hold the same values under the same names. */

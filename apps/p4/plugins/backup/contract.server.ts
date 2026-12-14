@@ -4,21 +4,8 @@
 // sign-in) would be gone after the restart. Each plugin with such a step exports what it set up before the restore is
 // staged, and applies it on top of the restored Pi after the restart (`carry-over.ts`).
 
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import {
-	arr,
-	type Ctx,
-	checkValue,
-	obj,
-	oneOf,
-	type P4Principal,
-	type Schema,
-	type Static,
-	str,
-	type TableItem,
-} from "@earendil-works/p4/v1";
-import { Sealed } from "@earendil-works/p4/v1/server/secrets";
+import type { Ctx, P4Principal, Schema, Static, TableItem } from "@earendil-works/p4/v1";
+import { readCarryOverFile } from "./own.server.ts";
 import { backupPlugin } from "./plugin.ts";
 
 /** The carry-over file's name, in the staging folder and then in the data directory. */
@@ -30,10 +17,7 @@ export const CARRY_OVER_FILE = "restore-carry-over.json";
  * so the rest can keep secrets), `sign-ins` (accounts and logins: Radius, model providers), then `machines` (what may
  * need a sign-in to reach).
  */
-export const CARRY_OVER_STAGES = ["browser", "vault", "sign-ins", "machines"] as const;
-
-/** When a carried record applies after the restart (`CARRY_OVER_STAGES`). */
-export type CarryOverStage = (typeof CARRY_OVER_STAGES)[number];
+export type CarryOverStage = "browser" | "vault" | "sign-ins" | "machines";
 
 /**
  * One plugin's part of a restore's carry-over (made with `restoreCarryOver`): its name (unique: what the record is
@@ -41,19 +25,24 @@ export type CarryOverStage = (typeof CARRY_OVER_STAGES)[number];
  * before the restore is staged and answers what its step set up (`null`: nothing to carry); a throw refuses the restore,
  * nothing staged. The record is JSON (`null`, booleans, finite numbers, strings, arrays and plain objects of these; no
  * bytes, `undefined` or class instance) and of `schema` once through JSON: one that isn't refuses the restore at the
- * export, nothing staged, never dropped after the Pi was replaced. The record may hold secrets and has no size bound: it is sealed with the new Pi's vault key and kept
- * in the data directory, never uploaded. `apply` runs on the restored Pi after the restart, once per record, given the
- * record checked against `schema` (one that fails is reported and dropped, as a damaged one is), and puts it on top of
- * what was restored: it matches what is there first (the restored model provider of the same type and account, the host
- * at the same address) and changes that, adding only what has no match, so it may run again after a crash with the same
- * result. A throw leaves the record for the next try; a record waits until its carry-over is contributed, and the
- * records after it with it.
+ * export, nothing staged, never dropped after the Pi was replaced. The record may hold secrets and has no size bound:
+ * it is sealed with the new Pi's vault key and kept in the data directory, never uploaded. `apply` runs on the
+ * restored Pi after the restart, once per record, given the record checked against `schema` (one that fails is
+ * reported and dropped, as a damaged one is), and puts it on top of what was restored: it matches what is there first
+ * (the restored model provider of the same type and account, the host at the same address) and changes that, adding
+ * only what has no match, so it may run again after a crash with the same result. A throw leaves the record for the
+ * next try; a record waits until its carry-over is contributed, and the records after it with it. `refreshed`
+ * (optional) is for a record the restore's own pull can make stale (a refreshing token): it runs on the new Pi once the
+ * pull is done, for a carry-over that exported a record, and its record, checked as the export's, replaces the exported
+ * one (`null`: the exported one stays); the export still runs first, before the pull. A throw refuses the restore,
+ * nothing marked.
  */
 export type RestoreCarryOver<S extends Schema = Schema> = {
 	readonly name: string;
 	readonly stage: CarryOverStage;
 	readonly schema: S;
 	exported(ctx: Ctx<P4Principal>): Promise<Static<S> | null>;
+	refreshed?(ctx: Ctx<P4Principal>): Promise<Static<S> | null>;
 	apply(record: Static<S>, ctx: Ctx<P4Principal>): Promise<void>;
 };
 
@@ -80,45 +69,4 @@ export const RestoreCarryOvers = backupPlugin.registry<
 export async function carryOverPending(dataDir: string, name: string): Promise<boolean> {
 	const file = await readCarryOverFile(dataDir);
 	return file?.records.some((record) => record.name === name) ?? false;
-}
-
-/** One carried record: whose (the carry-over's name), when it applies, and the record's JSON sealed, chunk by chunk. */
-const CarriedRecord = obj({
-	name: str({ min: 1 }),
-	stage: oneOf(...CARRY_OVER_STAGES),
-	sealed: arr(Sealed, { min: 1 }),
-});
-
-/** The carry-over file: its format's version and the records still to apply. */
-const CarryOverFile = obj({ version: oneOf(1), records: arr(CarriedRecord) });
-
-/** The carry-over file: its format's version and the records still to apply. */
-export type CarryOverFile = Static<typeof CarryOverFile>;
-
-/**
- * Data directory `dataDir`'s carry-over file, checked against `CarryOverFile` (a trust boundary: a file on disk);
- * `undefined` when there is none or it is not one a restore wrote, which `wrong` (if given) is told with why.
- */
-export async function readCarryOverFile(
-	dataDir: string,
-	wrong?: (why: string) => Promise<void>,
-): Promise<CarryOverFile | undefined> {
-	let text: string;
-	try {
-		text = await readFile(join(dataDir, CARRY_OVER_FILE), "utf8");
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-		throw error;
-	}
-	let file: unknown;
-	try {
-		file = JSON.parse(text);
-	} catch {
-		file = undefined;
-	}
-	const why = checkValue(CarryOverFile, file);
-	// `checkValue` is no type guard: `file` has `CarryOverFile`'s shape once it passed.
-	if (why === undefined) return file as CarryOverFile;
-	await wrong?.(why);
-	return undefined;
 }

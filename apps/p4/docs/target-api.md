@@ -178,7 +178,7 @@ The contracts' names now (each described in its section):
 | Plugin | `/v1/<plugin>` (every host) | `/v1/server/<plugin>` | `/v1/worker/<plugin>` | `/v1/web/<plugin>` |
 |---|---|---|---|---|
 | auth | `Attempt`, `AttemptId`, `CredentialSignIn`, `FlowName`, `flowOf`, `LoginSource`, `messages`, `Notice`, `Prompt`, `PromptId` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
-| backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `RestoreProgress`, `TargetChoice` | `CARRY_OVER_FILE`, `CARRY_OVER_STAGES`, `CarryOverFile`, `CarryOverStage`, `carryOverPending`, `readCarryOverFile`, `RestoreCarryOver`, `restoreCarryOver`, `RestoreCarryOvers` |  | `RestoreBackup` |
+| backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `RestoreProgress`, `TargetChoice` | `CARRY_OVER_FILE`, `CarryOverStage`, `carryOverPending`, `RestoreCarryOver`, `restoreCarryOver`, `RestoreCarryOvers` |  | `RestoreBackup` |
 | chrome |  |  |  | `Account`, `AppSwitcher`, `AppTiles`, `ChromeChoice`, `ChromeMenu`, `ChromeVariant`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TitleBarItem`, `TitleBarSlotName`, `TitleBarTitle`, `TopBarSlot`, `useChrome` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `RailModel`, `RailRow`, `RailRowView`, `RailView` |
 | control | `ControlPlugins`, `ControlPluginsV1`, `failingPlugins`, `messages`, `PluginState`, `pluginState` |  |  |  |
@@ -4304,10 +4304,11 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   after `put` follows the same retirement path; owner retirement wins over an in-flight pending secret write.
 - **Stable token:** replacement uses the same token, thing and fixed vault, with a fresh nonce. The calling plugin
   coordinates concurrent replacements.
-- **One current secret per thing:** `Secrets.keepOnly({ thing, token? })` removes every secret of `thing` but `token`
-  (none given: every one), without a key lookup, once the puts already queued on the things store landed; a plugin
-  keeping one current secret per thing (an MCP server's sign-in, a model provider's credential)
-  runs it as it starts, for the secrets it replaced or a sign-in cancelled meanwhile left.
+- **Only the current secrets of a thing:** `Secrets.keepOnly({ thing, tokens? })` removes every secret of `thing` but
+  `tokens` (none given: every one), without a key lookup, once the puts already queued on the things store landed; a
+  plugin keeping its current secrets per thing (an MCP server's sign-in, a model provider's credential, a machine's
+  sign-in with its retired ones still leaving) runs it as it starts, for the secrets it replaced or a sign-in
+  cancelled meanwhile left.
 - **Providers cross the boundary safely:** a model provider serializes its adopted credential into a temporary byte
   buffer, puts it in Secrets, clears the buffer, and stores only the opaque token and safe account metadata.
   Signing in again commits a new token and its metadata together, then removes the displaced secret. A model
@@ -4395,29 +4396,42 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   thing here records (the file vault's key path, as for a seed interrupted before its thing). Nothing is stored.
 - **A restore's carry-over** (the backup plugin's `RestoreCarryOvers`, section 19): a restore replaces the new Pi whole
   and restarts into it; what the new Pi's first start set up would be gone. A carry-over is made with
-  `restoreCarryOver(schema, { name, stage, exported, apply })`: its record's schema types both halves. Before the
-  restore marks its staged data complete, each contributed carry-over exports its record (`null`: nothing to carry),
-  under the restore's cancellation (its Cancel or a reload stops a blocked export; the page shows the restore under way
-  meanwhile). Each record's JSON is sealed with the new Pi's key in chunks of at most `MAX_SECRET_VALUE_BYTES` (a
-  record has no size bound) into `restore-carry-over.json` in the staging folder (a carry-over that throws refuses the
-  restore, nothing marked); the start moves it into the data directory with the stores (never uploaded: a backup sends
-  stores only). Once live, the restored Pi applies the records in stage order: `browser` (the owner's browser
-  sign-ins, first so the owner is signed in again as early as possible), `vault`, `sign-ins`, `machines`. Each is
-  opened with `unseal` (the new Pi's key lives outside the data directory and survives), its chunks put together,
+  `restoreCarryOver(schema, { name, stage, exported, refreshed?, apply })`: its record's schema types every part.
+  As the restore's first step, before anything is pulled, each contributed carry-over exports its record (`null`:
+  nothing to carry), under the restore's cancellation (its Cancel or a reload stops a blocked export; the page shows the
+  restore under way meanwhile). A carry-over with an empty name or a stage of none of these is refused before any export
+  runs. A record must be JSON and of its schema once through JSON; one that isn't refuses the restore, reported with the
+  carry-over's name and a fixed reason, never where in the record (its keys may be secrets). Once the pull is done, a
+  carry-over with `refreshed` that exported a record reads it again (a refreshing token the pull may have made stale):
+  its record, checked the same way, replaces the exported one (`null` keeps that). Each record's JSON is sealed with the
+  new Pi's key in chunks of at most `MAX_SECRET_VALUE_BYTES` (a record has no size bound) into
+  `restore-carry-over.json` in the staging folder (any of these throwing refuses the restore, nothing marked); the start
+  moves it into the data directory with the stores (never uploaded: a backup sends stores only). Each write of the file
+  is a temporary file renamed over it; a failed write removes the temporary file and leaves the file as it was.
+- **Applying the carry-over:** once live, the restored Pi applies the records in stage order: `browser` (the owner's
+  browser sign-ins, first so the owner is signed in again as early as possible), `vault`, `sign-ins`, `machines`. Each
+  is opened with `unseal` (the new Pi's key lives outside the data directory and survives), its chunks put together,
   checked once against its carry-over's schema (the file is the trust boundary: `apply` gets the typed record), and
   dropped from the file once applied, the file with the last. A record whose carry-over is not contributed yet waits,
   the ones after it with it, until the registry changes; one whose apply throws stays for the next pass, as does one
-  whose key isn't here (`key-missing`); one damaged (`item-unreadable`, not JSON) or failing its schema is reported and
-  dropped; a damaged file is dropped. `apply` matches what the restored Pi has first (the model provider of the same
-  type and account, the host at the same address) and changes it, adding only what has no match, so a rerun after a
-  crash ends the same. The secrets plugin's own record is the new Pi's vault selection: a restored Pi whose own key is
-  here (restored on its old machine, or the key copied over first) keeps its vault and its values; one whose key isn't
-  adopts the new Pi's vault (no migration) and drops every value of another vault, unreadable here anyway, so their
-  things see `item-missing` and ask to sign in again. That drop is final: a key copied over later can't bring back
-  what was dropped. The owner's choice before it and a recovery key are planned
-  ([ERNDL-1812](https://linear.app/earendil/issue/ERNDL-1812)); until then the adopt-and-drop is automatic. A
-  plugin tells whether a secret can't be had here with the secrets contract's `valueUnavailable(error)`
-  (`item-missing`, `item-unreadable`, `key-missing`, `access-denied`); `vault-failed` passes on.
+  whose key isn't here (`key-missing`); one damaged (`item-unreadable`, not JSON) or failing its schema is reported by a
+  fixed reason and dropped; a damaged file is dropped. `apply` matches what the restored Pi has first (the model
+  provider of the same type and account, the host at the same address) and changes it, adding only what has no match,
+  so a rerun after a crash ends the same.
+- **The vault over a restore, ordinarily:** the secrets plugin's own record is the new Pi's vault selection. A restored
+  Pi whose own key is here (restored on its old machine, or the key copied over first) keeps its vault and its values;
+  one whose key isn't adopts the new Pi's vault (no migration) and drops every value of another vault, unreadable here
+  anyway, so their things see `item-missing` and ask to sign in again. That drop is final: a key copied over later
+  can't bring back what was dropped. The owner's choice before it and a recovery key are planned
+  ([ERNDL-1812](https://linear.app/earendil/issue/ERNDL-1812)); until then the adopt-and-drop is automatic. A plugin
+  tells whether a secret can't be had here with the secrets contract's `valueUnavailable(error)` (`item-missing`,
+  `item-unreadable`, `key-missing`, `access-denied`); `vault-failed` passes on.
+- **The vault over a restore, from a backup taken mid-migration:** a backup taken after a vault migration's switch and
+  before its `finish` holds values of two vaults: the migration's source and its target. When the restored Pi's
+  primary key isn't here but the source's is, the adopt keeps that source as the migration's source, its values with
+  it, beside the adopted vault (`EncryptedValueStore.adopt({ primary, source })`); `finish` then moves them to the
+  adopted vault as any migration's would. Only values of vaults whose keys aren't here are dropped. A source whose key
+  isn't here either is dropped like any other vault's values.
 - **Deferred pluggability:** changing custody is a whole-Pi migration problem, not plugin registration or workspace
   selection. Key transfer, re-encryption, crash recovery and retirement are tracked in
   [ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521).
@@ -5116,7 +5130,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server | `MachineHosts` (`pi.environments.hosts`) | a machine kind's connector to a machine's host (`{ kind, connect }`, answering `{ host, close }`), read only by the keeper | kept, fed by each machine kind's connector |
 | server | `MachineConnections` (`pi.environments.connections`) | the environments plugin's keeper alone (`MachineKeep`: a machine's kept host, its status), read through `reachMachine` by the backup's folder target, Files and Terminals, and through `machineStatus` by machine kinds (new) | |
 | server | `BackupTargets` (`pi.backup.targets`, the backup plugin's) | a backup target type: its name, its settings' schema, how to open a target with them, and whether two settings name the same place (another place is another target, its sessions uploaded whole); the folder first, one Pi's alone (two Pis never share a backup folder: a folder is on a machine's own disk, and a Pi restored on a new machine backs up to its own); the first in plugin order wins a name (not in the backup plugin's contract yet: a `contract.server.ts` exports it with its first other contributor) | kept |
-| server | `RestoreCarryOvers` (`pi.backup.restore-carry-overs`, the backup plugin's, `/v1/server/backup`) | what a plugin's first-start step set up, carried over a restore: its name, its stage (`browser`, `vault`, `sign-ins`, `machines`), its record's schema (checked once by the backup plugin; `restoreCarryOver` types both halves by it), `exported` (on the new Pi before the restore is staged, under its cancellation; a throw refuses the restore) and `apply` (on the restored Pi after the restart, matching what was restored first; idempotent); the owner's browser sign-ins, then the secrets plugin's vault, then the sign-ins and logins, then the machines (section 15, "A restore's carry-over") (new) | |
+| server | `RestoreCarryOvers` (`pi.backup.restore-carry-overs`, the backup plugin's, `/v1/server/backup`) | what a plugin's first-start step set up, carried over a restore: its name, its stage (`browser`, `vault`, `sign-ins`, `machines`), its record's schema (checked once by the backup plugin; `restoreCarryOver` types both halves by it), `exported` (on the new Pi before the restore is staged, under its cancellation; a throw refuses the restore), `refreshed` (optional: read again once the pull is done, for a record the pull can make stale) and `apply` (on the restored Pi after the restart, matching what was restored first; idempotent); the owner's browser sign-ins, then the secrets plugin's vault, then the sign-ins and logins, then the machines (section 15, "A restore's carry-over") (new) | |
 | web | `MachineSettingsParts` (`pi.environments.machine-settings-parts`) | what other plugins add at the end of every machine's Settings part (`MachineSettingsExtras` draws them; the terminals plugin's running terminals) | new |
 | server | `SignInProviders` (`pi.sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_p4/sign-in/<name>/` (new) | |
 | server | `Authenticators` (`chord.http.authenticators`) | how a request is signed in; the sign-in plugin's reads its tokens | kept |
@@ -5225,9 +5239,10 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   plugin's code shows it whenever it runs, one reloaded since included, also when the restore got stuck after its
   caller and its code had gone. A staged restore is never ended: the restart replaces the Pi, so the store it checked is
   the one replaced. Changes made elsewhere during the restore, in a plugin's own data outside the things layer (a
-  preference, a sign-out), are not kept: the restored Pi replaces them, and the restore card says so. What the first start set up before the restore (a provider's login, the Radius sign-in, a machine,
-  the owner's browser sign-in) is read and sealed first, staged with the restore, and applied on top of the restored Pi
-  (section 15, "A restore's carry-over").
+  preference, a sign-out), are not kept: the restored Pi replaces them, and the restore card says so. What the first
+  start set up before the restore (a provider's login, the Radius sign-in, a machine, the owner's browser sign-in) is
+  read and sealed first, staged with the restore, and applied on top of the restored Pi (section 15, "A restore's
+  carry-over").
 - **An app's persistent chrome stays mounted for the app's whole life, each part holding what it draws:** whatever
   stays on screen across the app's navigations (the coding app's rail, on the desktop's sidebar or in the phone's
   drawer) is never unmounted while the app shows: a collapsed sidebar hides it, the phone's drawer keeps it while closed

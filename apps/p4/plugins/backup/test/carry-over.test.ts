@@ -6,19 +6,23 @@
 //   and applies once it is; a throwing apply keeps its record and the ones after it for the next pass; a damaged file
 //   is dropped, nothing applied; a record past one secret's size is sealed in chunks and comes back whole; a record
 //   whose seal is damaged, or not of its carry-over's schema, is dropped and the ones after it apply; one whose key
-//   isn't here stays for the next pass; the opened plaintext, joined, is cleared, and one not JSON is reported without
-//   any of it;
-// - exporting: a record JSON can't carry (bytes, `undefined`) refuses the restore at the export, nothing staged, even
-//   beside a valid one;
+//   isn't here stays for the next pass; the opened plaintext, joined, is cleared, and one not JSON or with an unexpected
+//   key is reported without any of it; a failed rewrite of the file leaves no temporary file, the file as it was;
+// - exporting: a record JSON can't carry (bytes, `undefined`) or not of its schema refuses the restore at the export,
+//   nothing staged, even beside a valid one, reported by a fixed reason, never where in the record; so does a
+//   carry-over with an empty name or no stage, before any export runs;
+// - refreshing: a carry-over's refreshed record, read once the pull is done, is the one applied (`null` keeps the
+//   exported one; one not of its schema refuses);
 // - plugin tier, through the backup thing: a carry-over whose export throws refuses the restore, nothing marked
-//   complete and no restart; one whose export blocks is stopped by the restore's Cancel, which shows meanwhile.
+//   complete and no restart, and so does one whose refresh throws; one refreshing its record has the refreshed one
+//   staged, read after the export; one whose export blocks is stopped by the restore's Cancel, which shows meanwhile.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, describe, it } from "node:test";
+import { after, before, describe, it, type Mock, type TestContext } from "node:test";
 import {
 	bytes,
 	type Ctx,
@@ -26,6 +30,7 @@ import {
 	contribute,
 	defineFacet,
 	int,
+	obj,
 	type P4Principal,
 	type TableItem,
 	unknown,
@@ -43,19 +48,19 @@ import {
 	uploadSession,
 } from "@earendil-works/p4/v1/server";
 import { MAX_SECRET_VALUE_BYTES, Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, pluginFacet, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { storeWithWriter } from "../../../test/store-with-writer.ts";
 import { eventually } from "../../../test/until.ts";
-import { applyCarryOver, exportCarryOver, stageCarryOver } from "../carry-over.ts";
+import { applyCarryOver, exportCarryOver, refreshCarryOver, stageCarryOver } from "../carry-over.ts";
 import {
 	CARRY_OVER_FILE,
-	type CarryOverFile,
 	type CarryOverStage,
 	type RestoreCarryOver,
 	RestoreCarryOvers,
 	restoreCarryOver,
 } from "../contract.server.ts";
-import { asOwner, folderChoice, newSession, withBackup } from "./backup-world.ts";
+import type { CarryOverFile } from "../own.server.ts";
+import { asOwner, type BackupWorld, folderChoice, newSession, withBackup } from "./backup-world.ts";
 
 /** What the carry-overs a case makes did, in order: `<name> <record>` per apply. */
 type Log = string[];
@@ -311,14 +316,24 @@ describe("a restore's carry-over", () => {
 	it("reports an opened record that is not JSON without any of its plaintext", async (t) => {
 		await inFolder(async (ctx) => {
 			const log: Log = [];
-			const all = registry(carryOver("keys", "vault", 1, log), carryOver("machines", "machines", 3, log));
+			const strict = restoreCarryOver(obj({ n: int() }), {
+				name: "strict",
+				stage: "sign-ins",
+				exported: async () => ({ n: 2 }),
+				apply: async (value) => {
+					log.push(`strict ${JSON.stringify(value)}`);
+				},
+			});
+			const all = registry(carryOver("keys", "vault", 1, log), strict, carryOver("machines", "machines", 3, log));
 			await stageCarryOver(dir, await exportCarryOver(all, ctx));
-			// The first record replaced by plaintext that is not JSON, sealed with the same key.
+			// The first record replaced by plaintext that is not JSON, the second by JSON with the marker as an unexpected
+			// key, each sealed with the same key.
 			const secrets = await ctx.get(Secrets, {});
 			const marker = "CARRIED-PLAINTEXT-MARKER";
-			const sealed = await secrets.seal({ value: new TextEncoder().encode(`{"token": ${marker}`) }, ctx);
+			const seal = (text: string) => secrets.seal({ value: new TextEncoder().encode(text) }, ctx);
 			const file = await fileIn(dir);
-			file.records[0] = { ...file.records[0]!, sealed: [sealed] };
+			file.records[0] = { ...file.records[0]!, sealed: [await seal(`{"token": ${marker}`)] };
+			file.records[1] = { ...file.records[1]!, sealed: [await seal(`{"n": 2, "${marker}": 1}`)] };
 			await writeFile(join(dir, CARRY_OVER_FILE), JSON.stringify(file));
 			const lines: string[] = [];
 			t.mock.method(console, "error", (...args: unknown[]) => {
@@ -329,10 +344,14 @@ describe("a restore's carry-over", () => {
 			});
 			await applyCarryOver(dir, all, ctx);
 			t.mock.restoreAll();
-			assert.deepEqual(log, ["machines 3"], "the damaged one dropped, the next applied");
+			assert.deepEqual(log, ["machines 3"], "the damaged and the wrong one dropped, the next applied");
 			assert.ok(
 				lines.some((line) => line.includes("keys is damaged")),
 				"the damaged record is reported",
+			);
+			assert.ok(
+				lines.some((line) => line.includes("strict is not its carry-over's")),
+				"the wrong record is reported",
 			);
 			assert.equal(lines.join("\n").includes(marker), false, "no plaintext in the report");
 		});
@@ -349,10 +368,25 @@ describe("a restore's carry-over", () => {
 			});
 			const nothing = carryOver("nothing", "sign-ins", undefined, []);
 			const inside = carryOver("inside", "sign-ins", { at: [1, new Uint8Array([1])] }, []);
+			// A key the schema doesn't know, named in the check's reason: never in the error.
+			const marker = "CARRIED-PLAINTEXT-MARKER";
+			const unexpected = restoreCarryOver(obj({ n: int() }), {
+				name: "unexpected",
+				stage: "sign-ins",
+				exported: async () => ({ n: 1, [marker]: 1 }),
+				apply: async () => {},
+			});
 			for (const [wrong, why] of [
-				[raw, /carry-over raw .*not JSON .*Uint8Array/],
-				[nothing, /carry-over nothing .*not JSON .*undefined/],
-				[inside, /carry-over inside .*not JSON \(\/at\/1: a Uint8Array\)/],
+				[raw, /^Error: backup: carry-over raw exported a record that is not JSON \(an object that is not plain\)$/],
+				[
+					nothing,
+					/^Error: backup: carry-over nothing exported a record that is not JSON \(a value of type undefined\)$/,
+				],
+				[
+					inside,
+					/^Error: backup: carry-over inside exported a record that is not JSON \(an object that is not plain\)$/,
+				],
+				[unexpected, /^Error: backup: carry-over unexpected exported a record not of its schema$/],
 			] as const) {
 				await assert.rejects(
 					(async () => stageCarryOver(dir, await exportCarryOver(registry(valid, wrong), ctx)))(),
@@ -369,6 +403,79 @@ describe("a restore's carry-over", () => {
 		});
 	});
 
+	it("refuses a carry-over with an empty name or no stage before any export runs, nothing staged", async () => {
+		await inFolder(async (ctx) => {
+			const exported: string[] = [];
+			const named = (name: string, stage: CarryOverStage) =>
+				restoreCarryOver(unknown(), {
+					name,
+					stage,
+					exported: async () => {
+						exported.push(name);
+						return 1;
+					},
+					apply: async () => {},
+				});
+			for (const wrong of [named("", "vault"), named("nowhere", "nowhere" as CarryOverStage)]) {
+				await assert.rejects(
+					(async () => stageCarryOver(dir, await exportCarryOver(registry(wrong), ctx)))(),
+					/^Error: backup: plugin p4-test contributed a carry-over with an invalid name or stage$/,
+				);
+				assert.deepEqual(await readdir(dir), [], "nothing staged");
+			}
+			assert.deepEqual(exported, [], "no export ran");
+		});
+	});
+
+	it("keeps the file as it was and no temporary file when a rewrite fails", async (t) => {
+		await inFolder(async (ctx) => {
+			const log: Log = [];
+			const all = registry(carryOver("keys", "vault", 1, log), carryOver("machines", "machines", 3, log));
+			await stageCarryOver(dir, await exportCarryOver(all, ctx));
+			const before = await readFile(join(dir, CARRY_OVER_FILE), "utf8");
+			// Every file handle's flush fails: the rewrite after the first record applied.
+			const probe = await open(join(dir, "probe"), "w");
+			await probe.close();
+			await rm(join(dir, "probe"));
+			t.mock.method(Object.getPrototypeOf(probe), "sync", async () => {
+				throw new Error("carry-over test: no flush");
+			});
+			await assert.rejects(applyCarryOver(dir, all, ctx), /no flush/);
+			t.mock.restoreAll();
+			assert.deepEqual(await readdir(dir), [CARRY_OVER_FILE], "no temporary file");
+			assert.equal(await readFile(join(dir, CARRY_OVER_FILE), "utf8"), before, "the file as it was");
+		});
+	});
+
+	it("applies a refreshed record over the exported one; `null` keeps the exported; a wrong one refuses", async () => {
+		await inFolder(async (ctx) => {
+			const log: Log = [];
+			const refreshing = (name: string, refreshed: unknown) =>
+				restoreCarryOver(obj({ n: int() }), {
+					name,
+					stage: "sign-ins",
+					exported: async () => ({ n: 1 }),
+					refreshed: async () => refreshed as { n: number } | null,
+					apply: async (value) => {
+						log.push(`${name} ${JSON.stringify(value)}`);
+					},
+				});
+			const all = registry(
+				refreshing("fresh", { n: 2 }),
+				refreshing("kept", null),
+				carryOver("plain", "machines", 3, log),
+			);
+			await stageCarryOver(dir, await refreshCarryOver(all, await exportCarryOver(all, ctx), ctx));
+			await applyCarryOver(dir, all, ctx);
+			assert.deepEqual(log, ['fresh {"n":2}', 'kept {"n":1}', "plain 3"]);
+			const wrong = registry(refreshing("wrong", { n: "two" }));
+			await assert.rejects(
+				refreshCarryOver(wrong, await exportCarryOver(wrong, ctx), ctx),
+				/^Error: backup: carry-over wrong exported a record not of its schema$/,
+			);
+		});
+	});
+
 	it("drops a damaged file, applying nothing", async () => {
 		await inFolder(async (ctx) => {
 			const log: Log = [];
@@ -379,6 +486,37 @@ describe("a restore's carry-over", () => {
 		});
 	});
 });
+
+/** The refreshing carry-over's name. */
+const REFRESHING_NAME = "p4-test-carry-over-refreshing.refreshing";
+
+/** What the refreshing carry-over did, in order, and whether its refresh throws. */
+const refreshing = { calls: [] as string[], fail: false };
+
+/** A plugin whose carry-over exports `"exported"` and refreshes it to `"refreshed"` (or throws, `refreshing.fail`). */
+const REFRESHING = {
+	name: "p4-test-carry-over-refreshing",
+	facet: defineFacet((host) => {
+		contribute(host, REFRESHING_NAME, (self) => {
+			self.contribute(RestoreCarryOvers, [
+				restoreCarryOver(unknown(), {
+					name: REFRESHING_NAME,
+					stage: "sign-ins",
+					exported: async () => {
+						refreshing.calls.push("exported");
+						return "exported";
+					},
+					refreshed: async () => {
+						refreshing.calls.push("refreshed");
+						if (refreshing.fail) throw new Error("carry-over test: no refresh");
+						return "refreshed";
+					},
+					apply: async () => {},
+				}),
+			]);
+		});
+	}),
+};
 
 /** A plugin whose carry-over's export throws. */
 const THROWING = {
@@ -419,37 +557,41 @@ const BLOCKING = {
 	}),
 };
 
+/** Puts a backup of device "a" in `world`'s folder (a server store of one commit), on a server a supervisor runs. */
+async function backedUp(world: BackupWorld, t: TestContext): Promise<{ restart: Mock<() => void> }> {
+	const opened = await storeWithWriter();
+	const state = await mkdtemp(join(tmpdir(), "p4-carry-over-state-"));
+	try {
+		await opened.add(1);
+		const files = new NodeExecutionEnv({ cwd: world.folder });
+		await uploadSession({
+			sessionId: "server-a",
+			device: "a",
+			source: opened.store,
+			store: new FileSystemSyncRemote(files, world.folder),
+			state: new FileSyncStateStore(files, state),
+			context,
+		});
+	} finally {
+		await opened.close();
+		await rm(state, { recursive: true, force: true });
+	}
+	const runtime = (await world.t.host.registry(ServerRuntime, context)).value;
+	// A server a supervisor runs (`p4 start`): the only one a restore goes on for.
+	const supervised = runtime as { supervised: boolean };
+	const was = supervised.supervised;
+	supervised.supervised = true;
+	t.after(() => {
+		supervised.supervised = was;
+	});
+	return { restart: t.mock.method(runtime, "restart", () => {}) };
+}
+
 describe("a restore whose carry-over can't export", () => {
 	it("is refused, nothing marked complete and no restart", async (t) => {
 		await withBackup(
 			async (world) => {
-				// A backup of device "a" in the world's folder: a server store of one commit.
-				const opened = await storeWithWriter();
-				const state = await mkdtemp(join(tmpdir(), "p4-carry-over-state-"));
-				try {
-					await opened.add(1);
-					const files = new NodeExecutionEnv({ cwd: world.folder });
-					await uploadSession({
-						sessionId: "server-a",
-						device: "a",
-						source: opened.store,
-						store: new FileSystemSyncRemote(files, world.folder),
-						state: new FileSyncStateStore(files, state),
-						context,
-					});
-				} finally {
-					await opened.close();
-					await rm(state, { recursive: true, force: true });
-				}
-				const runtime = (await world.t.host.registry(ServerRuntime, context)).value;
-				// A server a supervisor runs (`p4 start`): the only one a restore goes on for.
-				const supervised = runtime as { supervised: boolean };
-				const was = supervised.supervised;
-				supervised.supervised = true;
-				t.after(() => {
-					supervised.supervised = was;
-				});
-				const restart = t.mock.method(runtime, "restart", () => {});
+				const { restart } = await backedUp(world, t);
 				await assert.rejects(
 					asOwner(world, (backup, ctx) => backup.restore({ target: folderChoice(world), device: "a" }, ctx)),
 					/no export/,
@@ -466,6 +608,48 @@ describe("a restore whose carry-over can't export", () => {
 				);
 			},
 			[THROWING],
+		);
+	});
+});
+
+describe("a restore whose carry-over refreshes its record", () => {
+	it("is refused when the refresh throws, nothing marked complete and no restart", async (t) => {
+		await withBackup(
+			async (world) => {
+				const { restart } = await backedUp(world, t);
+				refreshing.fail = true;
+				t.after(() => {
+					refreshing.fail = false;
+				});
+				await assert.rejects(
+					asOwner(world, (backup, ctx) => backup.restore({ target: folderChoice(world), device: "a" }, ctx)),
+					/no refresh/,
+				);
+				const staged = stagedDir(world.dataDir);
+				assert.equal(existsSync(join(staged, ".complete")), false, "nothing is marked complete");
+				assert.equal(existsSync(join(staged, CARRY_OVER_FILE)), false, "no carry-over file");
+				assert.equal(restart.mock.callCount(), 0, "no restart");
+			},
+			[REFRESHING, await pluginFacet(builtInPlugin("secrets"), "server", context)],
+		);
+	});
+
+	it("stages the refreshed record, read after the export", async (t) => {
+		await withBackup(
+			async (world) => {
+				await backedUp(world, t);
+				refreshing.calls.length = 0;
+				await asOwner(world, (backup, ctx) => backup.restore({ target: folderChoice(world), device: "a" }, ctx));
+				assert.deepEqual(refreshing.calls, ["exported", "refreshed"]);
+				const log: Log = [];
+				const staged = stagedDir(world.dataDir);
+				// The secrets plugin's record (its vault custody) first, applied here as nothing.
+				const vault = carryOver("pi.secrets.vault", "vault", null, log, async () => {});
+				const mine = carryOver(REFRESHING_NAME, "sign-ins", null, log);
+				await world.t.host.root((ctx) => applyCarryOver(staged, registry(vault, mine), ctx), context);
+				assert.deepEqual(log, [`${REFRESHING_NAME} "refreshed"`], "the refreshed record applies");
+			},
+			[REFRESHING, await pluginFacet(builtInPlugin("secrets"), "server", context)],
 		);
 	});
 });

@@ -55,8 +55,8 @@ const InsertResult = union([
 
 /** Local encrypted-value storage. Neither plaintext nor encryption keys are accepted by this contract. */
 export const EncryptedValueStore = secretsPlugin.local("encrypted-value-store", {
-	// 2: `adopt`. 3: `adopt` keeps a readable migration source.
-	version: 3,
+	// 2: `adopt`, which keeps a readable migration source.
+	version: 2,
 	params: {},
 	members: {
 		rows: queries(EncryptedValue, { all: obj({}) }),

@@ -57,10 +57,11 @@ import {
 	unmarkStaged,
 } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { exportCarryOver, stageCarryOver } from "./carry-over.ts";
-import { type CarryOverFile, RestoreCarryOvers } from "./contract.server.ts";
+import { exportCarryOver, refreshCarryOver, stageCarryOver } from "./carry-over.ts";
+import { RestoreCarryOvers } from "./contract.server.ts";
 import { BackupKind, PiBackup, RestoreProgress, TargetChoice } from "./contract.ts";
 import { messages, ownMessage } from "./messages.ts";
+import type { CarryOverFile } from "./own.server.ts";
 import { backupPlugin } from "./plugin.ts";
 import { backupsAt, type Pulled, RestoreRefused, restorePi } from "./restore.ts";
 import { BackupTargets, type BackupTargetType, type OpenTarget } from "./targets.ts";
@@ -158,6 +159,7 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 					targets: targets.value,
 					// A root of its own, under `context`: the restore's cancellation reaches the exporters.
 					exportCarried: (context) => server.root((ctx) => exportCarryOver(carrying, ctx), context),
+					refreshCarried: (file, context) => server.root((ctx) => refreshCarryOver(carrying, file, ctx), context),
 					dataDir,
 					own,
 					tell,
@@ -204,6 +206,8 @@ type RestoreParts = {
 	readonly targets: ReadonlyMap<string, TableItem<BackupTargetType>>;
 	/** Exports the carry-overs read before it began (what the new Pi set up, carried over the restore) under `context`. */
 	readonly exportCarried: (context: Context) => Promise<CarryOverFile | undefined>;
+	/** Reads again, once the pull is done, the exported records whose carry-overs refresh them (`refreshCarryOver`). */
+	readonly refreshCarried: (file: CarryOverFile | undefined, context: Context) => Promise<CarryOverFile | undefined>;
 	readonly dataDir: string;
 	readonly own: Running;
 	/** Tells the restore's object how it stands (nobody, once a reload ended that object). */
@@ -216,8 +220,9 @@ type RestoreParts = {
  * Restores device `device`'s Pi from the target `target` through `things` (a reference of the restore's own; see the
  * file's head): the Pi held still first (a refusal there is only that), then the check that it is new, the carry-overs'
  * export (under the restore's cancellation, told as the pull's start so its Cancel shows), the pull into staging with
- * the exported records beside it, and its mark, in a committing phase no stop reaches. A failure or a stop ends in
- * `failed` (`failedOn`); a mark written stands once it is in, whatever is told after it.
+ * the exported records beside it (those that refresh read again), and its mark, in a committing phase no stop
+ * reaches. A failure or a stop ends in `failed` (`failedOn`); a mark written stands once it is in, whatever is told
+ * after it.
  */
 async function restoreOn(
 	things: Reference<typeof Things>,
@@ -248,7 +253,8 @@ async function restoreOn(
 		await pullStaged(target, device, parts.targets, dataDir, context, (done, total) =>
 			parts.tell({ kind: "pulling", done, total }),
 		);
-		await stageCarryOver(stagedDir(dataDir), carried);
+		// A record the pull may have made stale (a refreshing token) read again; a failure refuses the restore.
+		await stageCarryOver(stagedDir(dataDir), await parts.refreshCarried(carried, context));
 		// A stop up to here ends it; from here the mark is written, which no stop may race.
 		context.abortSignal?.throwIfAborted();
 		own.phase = "committing";

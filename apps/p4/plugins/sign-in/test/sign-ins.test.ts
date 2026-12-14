@@ -9,7 +9,8 @@
 //
 // Their part of a restore's carry-over, on p4's real servers: a new Pi (its owner signed in by the owner link and
 // through Radius, another person signed in too) and a restored Pi, whose owner is another person:
-// - the new Pi exports its owner's sign-ins only, each without its token; with none it exports nothing;
+// - the new Pi exports its owner's sign-ins only, each without its token, under an id made at each export; with none
+//   it exports nothing;
 // - applied on the restored Pi, the browser's token signs in as the restored owner, under their name; the owner link's
 //   identity is the restored owner's, Radius's stays; another person's sign-in is not carried;
 // - applying again changes nothing; an id another person's sign-in holds on the restored Pi stays theirs;
@@ -17,10 +18,11 @@
 //   plugin drops it);
 // - the browser's reconnect right after the restart (`/_p4/signed-in`, with its token from before the restore) signs in
 //   as the restored owner, however it races the carry-over's apply; while the record waits in the carry-over file, a
-//   request with an unknown token waits for it to apply instead of being refused, past any bound in time; a miss read
-//   before the apply's commit is read again also when the record is gone from the file by the request's look;
-// - a pass run again after its apply committed (the file's checkpoint failed) writes nothing: a carried sign-in revoked
-//   in between stays revoked.
+//   request with an unknown token waits for it to apply instead of being refused, past any bound in time and through a
+//   look at the file that failed (reported, tried again); a miss read before the apply's commit is read again also when
+//   the record is gone from the file by the request's look;
+// - a pass run again after its apply committed (the file's checkpoint failed) writes nothing (the record's id marks
+//   its import): a carried sign-in revoked in between stays revoked.
 
 import assert from "node:assert/strict";
 import { createHook } from "node:async_hooks";
@@ -435,10 +437,11 @@ describe("the owner's sign-ins carried over a restore", () => {
 			const browser = await issueOn(fresh, owner.person, owner.name, OWNER, owner.person);
 			const other = await person(fresh, { name: "Bea" }, context);
 			await issueOn(fresh, other.person, "Bea", "invite", "bea");
-			const record = await exported(fresh);
-			assert.ok(Array.isArray(record));
+			const record = (await exported(fresh)) as { id: string; signIns: { signIn: string }[] };
+			assert.match(record.id, /^[0-9a-f]{8}-[0-9a-f]{4}-7/, "the record's id, a UUIDv7 made at the export");
+			assert.notEqual(((await exported(fresh)) as { id: string }).id, record.id, "one id per export");
 			assert.deepEqual(
-				record.map((row) => (row as { signIn: string }).signIn),
+				record.signIns.map((row) => row.signIn),
 				[browser.signIn],
 				"the owner's sign-in only",
 			);
@@ -484,18 +487,21 @@ describe("the owner's sign-ins carried over a restore", () => {
 			const other = await person(restored, { name: "Bea" }, context);
 			const theirs = await issueOn(restored, other.person, "Bea", "invite", "bea");
 			const owner = await ownerOf(fresh);
-			const record = [
-				{
-					signIn: theirs.signIn,
-					hash: "0".repeat(64),
-					provider: OWNER,
-					subject: owner.person,
-					label: "a browser",
-					kind: "browser",
-					createdAt: 1,
-					lastUsedAt: 1,
-				},
-			];
+			const record = {
+				id: "a-restore",
+				signIns: [
+					{
+						signIn: theirs.signIn,
+						hash: "0".repeat(64),
+						provider: OWNER,
+						subject: owner.person,
+						label: "a browser",
+						kind: "browser",
+						createdAt: 1,
+						lastUsedAt: 1,
+					},
+				],
+			};
 			await apply(restored, record);
 			const signIns = await restored.host.get(SignIns, {}, context);
 			const verified = await signIns.verify(theirs.token, context);
@@ -503,12 +509,13 @@ describe("the owner's sign-ins carried over a restore", () => {
 		});
 	});
 
-	it("apply first, and refuse a record that is no list of sign-ins: their schema, checked before any apply", async () => {
+	it("apply first, and refuse a record that is no sign-ins under an id: their schema, checked before any apply", async () => {
 		await withPis(async (_fresh, restored) => {
 			const entry = (await restored.host.registry(RestoreCarryOvers, context)).value.get(NAME)?.value;
 			assert.ok(entry !== undefined);
 			assert.equal(entry.stage, "browser", "the owner's browser signed in again first");
 			assert.notEqual(checkValue(entry.schema, { signIn: "x" }), undefined);
+			assert.notEqual(checkValue(entry.schema, []), undefined, "a list without the record's id");
 		});
 	});
 
@@ -536,7 +543,7 @@ describe("the owner's sign-ins carried over a restore", () => {
 		}
 	});
 
-	it("keep a request with an unknown token waiting while the record waits, then sign it in", async () => {
+	it("keep a request with an unknown token waiting through a failed look at the file, then sign it in", async (t: TestContext) => {
 		await withPis(async (fresh, restored) => {
 			const owner = await ownerOf(fresh);
 			const browser = await issueOn(fresh, owner.person, owner.name, OWNER, owner.person);
@@ -544,19 +551,43 @@ describe("the owner's sign-ins carried over a restore", () => {
 			// Live first: the carry-overs are contributed, so no pass of the backup plugin reads the file written next.
 			await restored.host.get(SignIns, {}, context);
 			await carry(restored, record);
-			let status: number | undefined;
-			const checking = reconnectStatus(restored, browser.token).then((answered) => {
-				status = answered;
+			const path = join(restored.dataDir, CARRY_OVER_FILE);
+			const readFile = fsPromises.readFile;
+			let reads = 0;
+			// The request's first look fails as a process out of file descriptors does; the next ones read the file.
+			t.mock.method(fsPromises, "readFile", async (...args: Parameters<typeof readFile>) => {
+				if (args[0] === path && reads++ === 0)
+					throw Object.assign(new Error("EMFILE: too many open files"), { code: "EMFILE" });
+				return readFile(...args);
 			});
-			await new Promise((resolve) => setTimeout(resolve, 300));
-			assert.equal(status, undefined, "not refused while the record waits");
-			await apply(restored, record);
-			await checking;
-			assert.equal(status, 200, "signed in once the record applied");
+			syncBuiltinESMExports();
+			const reported: string[] = [];
+			t.mock.method(console, "error", (line: string) => void reported.push(line));
+			try {
+				let status: number | undefined;
+				const checking = reconnectStatus(restored, browser.token).then((answered) => {
+					status = answered;
+				});
+				await eventually(
+					() => reads,
+					(n) => n >= 2,
+				);
+				assert.equal(status, undefined, "not refused after the failed look: the record still waits");
+				assert.ok(
+					reported.some((line) => line.includes("the carried sign-ins") && line.includes("EMFILE")),
+					"the failed look reported",
+				);
+				await apply(restored, record);
+				await checking;
+				assert.equal(status, 200, "signed in once the record applied");
+			} finally {
+				t.mock.restoreAll();
+				syncBuiltinESMExports();
+			}
 		});
 	});
 
-	it("read a miss again when the record applied and left the file between the read and the look (Astra)", async (t: TestContext) => {
+	it("read a miss again when the record applied and left the file between the read and the look", async (t: TestContext) => {
 		await withPis(async (fresh, restored) => {
 			const owner = await ownerOf(fresh);
 			const browser = await issueOn(fresh, owner.person, owner.name, OWNER, owner.person);
@@ -586,7 +617,7 @@ describe("the owner's sign-ins carried over a restore", () => {
 		});
 	});
 
-	it("keep a request waiting past 30 s while the record waits (its key not here yet), never refused (Astra)", async (t: TestContext) => {
+	it("keep a request waiting past 30 s while the record waits (its key not here yet), never refused", async (t: TestContext) => {
 		await withPis(async (fresh, restored) => {
 			const owner = await ownerOf(fresh);
 			const browser = await issueOn(fresh, owner.person, owner.name, OWNER, owner.person);
@@ -618,7 +649,7 @@ describe("the owner's sign-ins carried over a restore", () => {
 		});
 	});
 
-	it("never write again a sign-in revoked after the apply's commit when the pass runs again (Astra)", async () => {
+	it("never write again a sign-in revoked after the apply's commit when the pass runs again", async () => {
 		await withPis(async (fresh, restored) => {
 			const owner = await ownerOf(fresh);
 			const browser = await issueOn(fresh, owner.person, owner.name, OWNER, owner.person);

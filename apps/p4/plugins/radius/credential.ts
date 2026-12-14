@@ -5,7 +5,7 @@
 // answered. As it opens, every secret of the Radius thing but the selected one goes (a replacement or a sign-in a stop
 // interrupted put one); with none selected, the sign-in removes them all. Server code of this plugin only, after the
 // owner's check; `current` never carries a token, and only a restore's carry-over reads the credential itself
-// (`credential`).
+// (`credential`, and `credentialHeld` after the restore's pull: no refresh may rotate the grant it carries away).
 
 import {
 	BACKGROUND_CONTEXT,
@@ -42,8 +42,7 @@ import { radiusProviderLoader } from "./radius-provider.ts";
 
 /** The Pi's Radius credential, server-only: see the file's head. */
 export const RadiusCredential = radiusPlugin.local("credential", {
-	// 2: `credential`.
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		/** The selected sign-in's id and whether its credential needs a sign-in again; `null`: none selected. */
@@ -61,6 +60,12 @@ export const RadiusCredential = radiusPlugin.local("credential", {
 		 * once it is not current or its secret can't be read here (a restored Pi's, sealed with the old machine's key).
 		 */
 		credential: method(obj({ signIn: str({ min: 1 }) }), union([unknown(), nul()])),
+		/**
+		 * `credential` as a restore's last read, after its pull: the grant as the pull's refreshes left it, then every
+		 * authorization and refresh here waits `CARRIED_HOLD_MS` (or until the object ends): the restart comes first, and
+		 * no later refresh rotates the carried refresh token away.
+		 */
+		credentialHeld: method(obj({ signIn: str({ min: 1 }) }), union([unknown(), nul()])),
 	},
 });
 
@@ -77,6 +82,9 @@ const Credentials = radiusPlugin.table("credential", {
 
 /** The one row's slot. */
 const PI_SLOT = "pi";
+
+/** How long `credentialHeld` holds the credential's line: well past a staged restore's restart. */
+const CARRIED_HOLD_MS = 30_000;
 
 /** Serves `RadiusCredential` on `host`. */
 export function serveCredential(host: FacetHost<P4Principal>): void {
@@ -97,10 +105,14 @@ export function serveCredential(host: FacetHost<P4Principal>): void {
 			self.open(
 				async (ctx) => {
 					const row = await read(ctx);
-					if (row !== undefined) await secrets.keepOnly({ thing: row.thing, token: row.token }, ctx);
+					if (row !== undefined) await secrets.keepOnly({ thing: row.thing, tokens: [row.token] }, ctx);
 				},
-				() => {},
+				() => {
+					for (const release of holds) release();
+				},
 			);
+			// The holds `credentialHeld` put in line: released by their timers, or at once as the object ends.
+			const holds = new Set<() => void>();
 			const credentialRow = (): CredentialRow => {
 				const { host } = runtime.value;
 				return {
@@ -142,6 +154,23 @@ export function serveCredential(host: FacetHost<P4Principal>): void {
 				);
 				return run;
 			};
+			/** Sign-in `signIn`'s credential, plaintext; `null` once not current or unreadable here (run in line). */
+			const credentialOf = async (signIn: string, context: Context): Promise<unknown> => {
+				const row = await read(context);
+				if (row?.signIn !== signIn) return null;
+				try {
+					// Decoded from the vault's bytes themselves (a view): no copy of the plaintext outlives `withSecret`.
+					return await withSecret(
+						secrets,
+						{ thing: row.thing, token: row.token },
+						(bytes) => JSON.parse(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("utf8")),
+						context,
+					);
+				} catch (error) {
+					if (unreadable(error)) return null;
+					throw error;
+				}
+			};
 			return {
 				current: self.derive([selected], ([found]) => {
 					const row = found[0];
@@ -176,24 +205,25 @@ export function serveCredential(host: FacetHost<P4Principal>): void {
 						return authorizeStored(storedOf(row), await radius(), credentialRow(), ctx);
 					}),
 				settle: ({ token, change }, ctx) => settleStored(credentialRow(), token, change, ctx),
-				credential: ({ signIn }, ctx) =>
-					inLine(async () => {
-						const row = await read(ctx);
-						if (row?.signIn !== signIn) return null;
-						try {
-							// Decoded from the vault's bytes themselves (a view): no copy of the plaintext outlives `withSecret`.
-							return await withSecret(
-								secrets,
-								{ thing: row.thing, token: row.token },
-								(bytes) =>
-									JSON.parse(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("utf8")),
-								ctx,
-							);
-						} catch (error) {
-							if (unreadable(error)) return null;
-							throw error;
-						}
-					}),
+				credential: ({ signIn }, ctx) => inLine(() => credentialOf(signIn, ctx)),
+				credentialHeld: ({ signIn }, ctx) => {
+					const answer = inLine(() => credentialOf(signIn, ctx));
+					// Queued right behind the read: whatever comes in line after it waits.
+					tail = tail.then(
+						() =>
+							new Promise<void>((resolve) => {
+								const release = () => {
+									clearTimeout(timer);
+									holds.delete(release);
+									resolve();
+								};
+								const timer = setTimeout(release, CARRIED_HOLD_MS);
+								timer.unref();
+								holds.add(release);
+							}),
+					);
+					return answer;
+				},
 			};
 		},
 		{ untraced: true },

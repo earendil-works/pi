@@ -420,7 +420,7 @@ describe("applied, its edges", () => {
 		await restoredAs(lab, LAB);
 		const access = await k.host.get(SshAccess, {}, context);
 		// The keeper's connection, made at the restored host's revision.
-		await access.prepare({ machine: lab, served: true }, context);
+		await access.prepareServed({ machine: lab }, context);
 		const uses = {
 			things: await k.host.get(Things, {}, context),
 			store: await k.host.get(SshStore, {}, context),
@@ -445,7 +445,7 @@ describe("applied, its edges", () => {
 		assert.deepEqual(dropped, [lab], "the retry drops the old connection");
 		assert.deepEqual(await stored(lab), after, "without replacing the host's new data");
 		// The keeper connected again, at the host's revision: that connection stays.
-		await access.prepare({ machine: lab, served: true }, context);
+		await access.prepareServed({ machine: lab }, context);
 		await asServer((ctx) => recording.apply(record as never, ctx));
 		assert.deepEqual(dropped, [lab]);
 	});

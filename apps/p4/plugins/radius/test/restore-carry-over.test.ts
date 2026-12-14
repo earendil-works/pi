@@ -2,10 +2,10 @@
 // Radius's sign-in side: a signed-in Pi exports its sign-in with its credential, a signed-out one nothing; applied on
 // another Pi (the restored one), it signs that Pi's Radius thing in as the same person, with the carried credential's
 // access token and its vault holding one credential, also when applied again or over a sign-in the restored Pi had (of
-// another person, or of the same one with a grant revoked since); a sign-in of another gateway is reported and dropped,
-// the restore going on; a carried access token that expired is refreshed, and a refresh naming another organization
-// than the carried pin leaves the Pi asking for a sign-in again; a record this plugin did not export fails its schema
-// (the backup plugin drops it).
+// another person, or of the same one with a grant revoked since) and never over a sign-out or another sign-in made
+// after it; a sign-in of another gateway is reported and dropped, the restore going on; a carried access token that
+// expired is refreshed, and a refresh naming another organization than the carried pin leaves the Pi asking for a
+// sign-in again; a record this plugin did not export fails its schema (the backup plugin drops it).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
@@ -183,6 +183,47 @@ describe("the Radius sign-in carried over a restore", () => {
 		await apply(restored, record);
 		assert.equal((await restored.host.registry(RadiusAccess, context)).value, access, "applied again: kept as it is");
 		assert.equal(radius.oauth.refreshes(), 0);
+	});
+
+	it("leaves a sign-out after the apply as it is when the same record is applied again", async () => {
+		await signIn(fresh);
+		const record = (await exported(fresh))!;
+		await apply(restored, record);
+		await accountUntil(restored, (a) => a.status === "signedIn", "the restored Pi signed in");
+		await asOwner(restored, (account, ctx) => account.signOut({}, ctx));
+		await apply(restored, record);
+		assert.deepEqual(await accountUntil(restored, () => true, "the account"), { status: "signedOut" });
+		assert.equal(await credentials(restored), 0, "nothing kept");
+	});
+
+	it("leaves another account chosen after the apply as it is when the same record is applied again", async () => {
+		await signIn(fresh);
+		const record = (await exported(fresh))!;
+		await apply(restored, record);
+		const adopted = await accessOf(restored);
+		radius.oauth.principal = "principal-0";
+		await signIn(restored);
+		const chosen = await accessOtherThan(restored, adopted);
+		assert.equal(chosen.principal, "principal-0");
+		await apply(restored, record);
+		assert.equal((await restored.host.registry(RadiusAccess, context)).value, chosen, "the chosen sign-in stays");
+	});
+
+	it("carries the grant as a refresh during the restore's pull left it: the restored Pi uses it, no sign-in again", async () => {
+		radius.oauth.expiresIn = 0;
+		await signIn(fresh);
+		const record = (await exported(fresh))!;
+		await (await accessOf(fresh)).token(context);
+		const refreshes = radius.oauth.refreshes();
+		assert.ok(refreshes > 0, "the pull's request refreshed the grant, its refresh token rotated");
+		const last = await fresh.host.root(async (ctx) => (await carryOver(fresh)).refreshed!(ctx), context);
+		assert.notEqual(last, null);
+		assert.notDeepEqual(last, record);
+		radius.oauth.expiresIn = 3600;
+		await apply(restored, last);
+		await accountUntil(restored, (a) => a.status === "signedIn", "the restored Pi signed in");
+		assert.match(await (await accessOf(restored)).token(context), /^access-/, "a working bearer");
+		assert.equal(radius.oauth.refreshes(), refreshes + 1, "refreshed with the carried, newest refresh token");
 	});
 
 	it("refreshes a carried access token that expired, with its refresh token", async () => {

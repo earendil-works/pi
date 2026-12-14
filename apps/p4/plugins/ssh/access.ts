@@ -99,7 +99,7 @@ export type CarriedSignIn = Static<typeof CarriedSignIn>;
 
 /** The SSH hosts' one writer: see the file's head. */
 export const SshAccess = sshPlugin.local("access", {
-	// 4: `adopt`, `stageCarried`, `dropStaged`. 5: `prepare`'s `served`, `stale`.
+	// 5: `adopt`, `stageCarried`, `dropStaged`, `prepareServed`, `stale`.
 	version: 5,
 	params: {},
 	members: {
@@ -156,10 +156,12 @@ export const SshAccess = sshPlugin.local("access", {
 		/** Drops `person`'s staged secret under `handle`: whether it was still there (no make or change took it). */
 		dropStaged: method(obj({ person: PersonId, handle: SecretHandle }), bool()),
 		/** Prepares SSH host `machine` for a connection and answers what the connection needs. */
-		prepare: method(obj({ machine: SshHostId, served: opt(bool()) }), SshTarget),
+		prepare: method(obj({ machine: SshHostId }), SshTarget),
+		/** `prepare` for the server's connection of SSH host `machine` (the keeper's connector): `stale` checks it. */
+		prepareServed: method(obj({ machine: SshHostId }), SshTarget),
 		/**
-		 * Whether the server's connection of SSH host `machine` (the keeper's: its connector prepares with `served`) was
-		 * prepared at a revision older than the host's: one to drop. None prepared since this server started: none held.
+		 * Whether the server's connection of SSH host `machine` (prepared by `prepareServed`) was prepared at a revision
+		 * older than the host's: one to drop. None prepared since this server started: none held.
 		 */
 		stale: method(obj({ machine: SshHostId }), bool()),
 		/** Records SSH host `machine`'s last connection problem (`null`: it worked). */
@@ -231,7 +233,7 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 		// The pins and routes this object's life wrote, by host: a new life writes each host's once more at its first
 		// preparation; a route again for each new address (a stored value is a new object after each write).
 		const trusted = new Map<SshHostId, readonly string[]>();
-		// The revision each host's server connection was last prepared at (`prepare`'s `served`), in memory: a restart
+		// The revision each host's server connection was last prepared at (`prepareServed`), in memory: a restart
 		// holds no connection.
 		const served = new Map<SshHostId, number>();
 		const routed = new Map<SshHostId, SshAddress>();
@@ -340,6 +342,52 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 			}
 		};
 		/** Refuses `person` this machine's own SSH setup unless they are an owner. */
+		/** Stored SSH host `machine`; an error if there is none. */
+		const hostOf = async (machine: SshHostId, ctx: Ctx<P4Principal>): Promise<StoredHost> => {
+			const found = await store.hosts.get(machine, ctx);
+			if (found === undefined) throw new Error(`ssh: no SSH host ${machine}`);
+			return found;
+		};
+		/** Prepares host `machine`, stored as `found`, for a connection (`prepare`, `prepareServed`), in its lock. */
+		const prepared = async (machine: SshHostId, found: StoredHost, ctx: Ctx<P4Principal>): Promise<SshTarget> => {
+			const stored = await cleanUp(machine, found, ctx);
+			if (!sameKeys(trusted.get(machine), stored.hostKeys)) await trust(machine, stored.address, stored.hostKeys);
+			const base = {
+				...addressOf(stored.address),
+				knownHostsFile: files.knownHosts,
+				hostKeyAlias: hostKeyAlias(machine),
+				revision: stored.revision,
+			};
+			const { signIn } = stored;
+			switch (signIn.kind) {
+				case "system":
+					return signIn.identityFile === undefined ? base : { ...base, identityFile: signIn.identityFile };
+				case "password": {
+					if (!mastersSupported()) throw noPasswordHere();
+					const routed = await route(machine, stored.address, "password");
+					const password = () =>
+						withSecret(secrets, { thing: machine, token: signIn.token }, (bytes) => Buffer.from(bytes), ctx);
+					const target = { ...base, configFile: routed };
+					const master = await runtime.value.master(machine, stored.revision, target, password);
+					return { ...target, controlPath: master.controlPath };
+				}
+				case "managed":
+				case "pasted": {
+					const socket = await agent.value.socket();
+					if (!(await agent.value.holds(machine, signIn.publicKey))) {
+						await mkdir(files.keys, { recursive: true, mode: 0o700 });
+						await writeFile(files.publicKey(machine), `${signIn.publicKey}\n`, { mode: 0o600 });
+						await loadKey(secrets, runtime.value, agent.value, machine, signIn, ctx);
+					}
+					return {
+						...base,
+						identityFile: files.publicKey(machine),
+						identityAgent: socket,
+						configFile: await route(machine, stored.address, "key"),
+					};
+				}
+			}
+		};
 		const ownerOnly = async (person: PersonId, ctx: Ctx<P4Principal>): Promise<void> => {
 			// A caller key reads the person's id alone (the name is no part of it).
 			const access = await ctx.get(OwnerAccess, { callerKey: callerKey({ kind: "person", person, name: "" }) });
@@ -433,23 +481,22 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 					if (signIn.kind === "password" && !mastersSupported()) throw noPasswordHere();
 					// The carried keys alone: none carried leaves the host untrusted (its pins cleared), never the restored
 					// host's pins approving the carried secret.
-					const pins = hostKeys;
 					// Every token but the host's sign-in's (and its retired ones still leaving) goes.
 					const reconcile = async (host: StoredHost) =>
 						secrets.keepOnly(
 							{ thing: machine, tokens: [...retiredOf(host.signIn), ...host.retired].map(({ token }) => token) },
 							ctx,
 						);
-					if (await holds(secrets, machine, old, { address, hostKeys: pins, signIn }, ctx)) {
+					if (await holds(secrets, machine, old, { address, hostKeys, signIn }, ctx)) {
 						await reconcile(await cleanUp(machine, old, ctx));
 						return false;
 					}
 					// Trusted before the secrets go in: a trust that fails leaves no token behind.
-					await trust(machine, address, pins);
+					await trust(machine, address, hostKeys);
 					const stored = await carried(secrets, machine, signIn, ctx);
 					const next: StoredHost = {
 						address,
-						hostKeys: pins,
+						hostKeys,
 						signIn: stored,
 						revision: old.revision + 1,
 						retired: [...old.retired, ...retiredOf(old.signIn)],
@@ -489,54 +536,12 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 				}
 			},
 			dropStaged: async ({ person, handle }) => staging.drop(person, handle),
-			prepare: ({ machine, served: server }, ctx) =>
+			prepare: ({ machine }, ctx) => locked(machine, async () => prepared(machine, await hostOf(machine, ctx), ctx)),
+			prepareServed: ({ machine }, ctx) =>
 				locked(machine, async () => {
-					const found = await store.hosts.get(machine, ctx);
-					if (found === undefined) throw new Error(`ssh: no SSH host ${machine}`);
-					if (server === true) served.set(machine, found.revision);
-					const stored = await cleanUp(machine, found, ctx);
-					if (!sameKeys(trusted.get(machine), stored.hostKeys))
-						await trust(machine, stored.address, stored.hostKeys);
-					const base = {
-						...addressOf(stored.address),
-						knownHostsFile: files.knownHosts,
-						hostKeyAlias: hostKeyAlias(machine),
-						revision: stored.revision,
-					};
-					const { signIn } = stored;
-					switch (signIn.kind) {
-						case "system":
-							return signIn.identityFile === undefined ? base : { ...base, identityFile: signIn.identityFile };
-						case "password": {
-							if (!mastersSupported()) throw noPasswordHere();
-							const routed = await route(machine, stored.address, "password");
-							const password = () =>
-								withSecret(
-									secrets,
-									{ thing: machine, token: signIn.token },
-									(bytes) => Buffer.from(bytes),
-									ctx,
-								);
-							const target = { ...base, configFile: routed };
-							const master = await runtime.value.master(machine, stored.revision, target, password);
-							return { ...target, controlPath: master.controlPath };
-						}
-						case "managed":
-						case "pasted": {
-							const socket = await agent.value.socket();
-							if (!(await agent.value.holds(machine, signIn.publicKey))) {
-								await mkdir(files.keys, { recursive: true, mode: 0o700 });
-								await writeFile(files.publicKey(machine), `${signIn.publicKey}\n`, { mode: 0o600 });
-								await loadKey(secrets, runtime.value, agent.value, machine, signIn, ctx);
-							}
-							return {
-								...base,
-								identityFile: files.publicKey(machine),
-								identityAgent: socket,
-								configFile: await route(machine, stored.address, "key"),
-							};
-						}
-					}
+					const found = await hostOf(machine, ctx);
+					served.set(machine, found.revision);
+					return prepared(machine, found, ctx);
 				}),
 			stale: ({ machine }, ctx) =>
 				locked(machine, async () => {

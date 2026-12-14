@@ -5,8 +5,9 @@
 // joined by the sign-in's fresh id; a start finds them disagreeing only after a stop between the two commits.
 // A restore carries the sign-in, credential included (`carried`), and the restored Pi signs in with it again (`adopt`):
 // the restored credential was sealed with the old machine's key. Adopting restores the carried pin with the credential
-// and verifies it as any bearer is (`token`): refreshed when it expired, refused when it names another account. It
-// records which carried credential made the sign-in (`Kept.adopted`), so the same record applied again changes nothing.
+// and verifies it as any bearer is (`token`): refreshed when it expired, refused when it names another account. Each
+// carried record has an id given at export; the last one adopted is kept (`Kept.consumed`) through a sign-out or
+// another sign-in, so the same record applied again changes nothing.
 
 import { createHash } from "node:crypto";
 import {
@@ -56,10 +57,12 @@ const Access = obj({ signIn: str(), gateway: str(), principal: str(), organizati
 export type AccountAccess = Static<typeof Access> | null;
 
 /**
- * A sign-in as a restore carries it: whom it is (as `/v1/context` named them at sign-in) and pi-ai's credential, the
- * token set. A file brings it back (a trust boundary): the credential is checked again as a sign-in's is.
+ * A sign-in as a restore carries it: the record's id (a fresh one at each export, what marks it adopted), whom it is
+ * (as `/v1/context` named them at sign-in) and pi-ai's credential, the token set. A file brings it back (a trust
+ * boundary): the credential is checked again as a sign-in's is.
  */
 export const CarriedSignIn = obj({
+	id: str({ min: 1 }),
 	gateway: str({ min: 1 }),
 	principal: str(),
 	organization: str(),
@@ -72,12 +75,12 @@ export const CarriedSignIn = obj({
 export type CarriedSignIn = Static<typeof CarriedSignIn>;
 
 /**
- * Server-only. The Radius thing checks ownership before forwarding a page's call. `carried` and `adopt` are a
- * restore's carry-over (`restore-carry-over.ts`).
+ * Server-only. The Radius thing checks ownership before forwarding a page's call. `carried`, `carriedHeld` and `adopt`
+ * are a restore's carry-over (`restore-carry-over.ts`).
  */
 export const RadiusAccountSignIn = radiusPlugin.local("account-sign-in", {
-	// 3: `carried`, `adopt`.
-	version: 3,
+	// 2: `carried`, `carriedHeld`, `adopt`.
+	version: 2,
 	params: {},
 	members: {
 		account: AccountState,
@@ -90,9 +93,14 @@ export const RadiusAccountSignIn = radiusPlugin.local("account-sign-in", {
 		/** The current sign-in with its credential; `null` signed out, asked to sign in again, or unreadable here. */
 		carried: method(obj({}), union([CarriedSignIn, nul()])),
 		/**
+		 * `carried` as the restore's last read, after its pull: the grant as the pull's refreshes left it, and no refresh
+		 * on this Pi for a while after it (`RadiusCredential.credentialHeld`), so the carried grant stays the newest.
+		 */
+		carriedHeld: method(obj({}), union([CarriedSignIn, nul()])),
+		/**
 		 * Signs the Pi in with the carried sign-in as its owner, its pin (gateway, principal, organization) with its
-		 * credential, in place of the one it has, then verifies it as every bearer is; nothing when adopting this same
-		 * record made the current sign-in. One that names another account shows as such (sign in again).
+		 * credential, in place of the one it has, then verifies it as every bearer is; nothing when this record (by its
+		 * id) was adopted before, whatever was chosen since. One that names another account shows as such.
 		 */
 		adopt: method(CarriedSignIn),
 	},
@@ -119,18 +127,16 @@ const State = union([
 type State = Static<typeof State>;
 
 /**
- * The sign-in `signIn` that adopting a carried credential made, by that credential's hash (`of`, see `adoptionOf`):
- * a restore applying the same record again finds it and changes nothing. A credential the restored Pi can read under
- * the same pin is no such mark: a restore may bring back a grant Radius revoked since.
+ * `consumed`: the id of the last carried record adopted (`CarriedSignIn.id`), kept through a sign-out or another
+ * sign-in: a restore applying the same record again changes nothing. A credential the restored Pi can read under the
+ * same pin is no such mark: a restore may bring back a grant Radius revoked since.
  */
-const Adopted = obj({ signIn: str(), of: str() });
-
 const Kept = radiusPlugin.document("global-sign-in", {
-	schema: obj({ state: State, adopted: union([Adopted, nul()]) }),
-	// 2: `adopted`. Version 1's sign-in was made by no adoption.
+	schema: obj({ state: State, consumed: union([str(), nul()]) }),
+	// 2: `consumed`.
 	version: 2,
-	migrate: (old) => ({ state: (old as { state: State }).state, adopted: null }),
-	initial: () => ({ state: { kind: "signedOut" as const }, adopted: null }),
+	migrate: (old) => ({ state: (old as { state: State }).state, consumed: null }),
+	initial: () => ({ state: { kind: "signedOut" as const }, consumed: null }),
 	persist: true,
 	checkpointWhen: () => true,
 });
@@ -153,6 +159,9 @@ async function loadRadius(): Promise<Provider> {
 
 /** A choice supersedes every sign-in still verifying its identity, including a command waiting on a device code. */
 export type Claim = { readonly generation: number };
+
+/** How a new sign-in was made: verified already (its bearer's hash), or by adopting carried record `of` (its id). */
+type Made = { readonly kind: "verified"; readonly hash: string } | { readonly kind: "adopted"; readonly of: string };
 
 /** Serves the global sign-in, its command interaction and the common verified bearer for all consumers. */
 export function serveAccountSignIn(host: FacetHost<P4Principal>): void {
@@ -234,9 +243,10 @@ export function serveAccountSignIn(host: FacetHost<P4Principal>): void {
 					return null;
 				},
 				token: ({ signIn }, ctx) => flow.token(signIn, ctx),
-				carried: (_args, ctx) => flow.carried(ctx),
+				carried: (_args, ctx) => flow.carried((signIn) => credentials.credential({ signIn }, ctx)),
+				carriedHeld: (_args, ctx) => flow.carried((signIn) => credentials.credentialHeld({ signIn }, ctx)),
 				adopt: async (carried, ctx) => {
-					if (flow.adopted(carried)) return null;
+					if (kept.value.consumed === carried.id) return null;
 					await flow.adopt(carried, () => command.stop(), ctx);
 					return null;
 				},
@@ -323,19 +333,8 @@ class SignInFlow {
 			},
 			ctx,
 		);
-		await this.#commit(thing, token, { gateway, ...metadata.who }, metadata.hash, null, claim, ctx);
-	}
-
-	/** Whether the current sign-in is the one adopting `carried` made (an apply again of the same record). */
-	adopted(carried: CarriedSignIn): boolean {
-		const { state, adopted } = this.#kept.value;
-		return (
-			adopted !== null &&
-			state.kind !== "signedOut" &&
-			state.identity.signIn === adopted.signIn &&
-			this.#credentials.current.value?.signIn === adopted.signIn &&
-			adopted.of === adoptionOf(carried)
-		);
+		const made = { kind: "verified" as const, hash: metadata.hash };
+		await this.#commit(thing, token, { gateway, ...metadata.who }, made, claim, ctx);
 	}
 
 	/**
@@ -347,7 +346,7 @@ class SignInFlow {
 	 * nothing changed: the owner signs in again by hand, and the restore's other carry-overs go on.
 	 */
 	async adopt(carried: CarriedSignIn, stopCommand: () => void, ctx: Ctx<P4Principal>): Promise<void> {
-		const { credential, ...pin } = carried;
+		const { id, credential, ...pin } = carried;
 		const gateway = this.#gateway;
 		if (gateway === undefined || pin.gateway !== gateway) {
 			const why = new Error(`signed in at ${pin.gateway}; this Pi's gateway: ${gateway ?? "none"}`);
@@ -369,7 +368,7 @@ class SignInFlow {
 			},
 			ctx,
 		);
-		const signIn = await this.#commit(thing, token, pin, undefined, adoptionOf(carried), claim, ctx);
+		const signIn = await this.#commit(thing, token, pin, { kind: "adopted", of: id }, claim, ctx);
 		if (signIn === undefined) return;
 		await until(this.#credentials.current, (current) => current?.signIn === signIn, ctx);
 		// The account shows a refusal (another account, a session ended); a failure now is retried by the next use.
@@ -377,16 +376,15 @@ class SignInFlow {
 	}
 
 	/**
-	 * Selects credential `token` under `thing` as a new sign-in pinned to `identity`, verified already when `hash` (its
-	 * bearer's) is given, made by adopting the carried credential of hash `adopted` when not `null`; its id, or
-	 * `undefined` (and the credential removed) once another choice superseded `claim`.
+	 * Selects credential `token` under `thing` as a new sign-in pinned to `identity`, `made` as it says (an adopted
+	 * record's id kept as consumed); its id, or `undefined` (and the credential removed) once another choice superseded
+	 * `claim`.
 	 */
 	#commit(
 		thing: ThingId,
 		token: string,
 		identity: Omit<Identity, "signIn">,
-		hash: string | undefined,
-		adopted: string | null,
+		made: Made,
 		claim: Claim,
 		ctx: Ctx<P4Principal>,
 	): Promise<string | undefined> {
@@ -399,23 +397,23 @@ class SignInFlow {
 			await this.#credentials.signIn({ thing, token, signIn }, ctx);
 			await this.#kept.change((draft) => {
 				draft.state = { kind: "signedIn", identity: { signIn, ...identity } };
-				draft.adopted = adopted === null ? null : { signIn, of: adopted };
+				if (made.kind === "adopted") draft.consumed = made.of;
 			}, ctx);
-			this.#verified = hash === undefined ? undefined : { signIn, hash };
+			this.#verified = made.kind === "verified" ? { signIn, hash: made.hash } : undefined;
 			return signIn;
 		});
 	}
 
-	/** The current sign-in with its credential (see `RadiusAccountSignIn.carried`). */
-	async carried(ctx: Ctx<P4Principal>): Promise<CarriedSignIn | null> {
+	/** The current sign-in with its credential as `read` reads it, under a fresh id (`RadiusAccountSignIn.carried`). */
+	async carried(read: (signIn: string) => Promise<unknown>): Promise<CarriedSignIn | null> {
 		const { state } = this.#kept.value;
 		const current = this.#credentials.current.value;
 		if (state.kind !== "signedIn" || current?.status !== "signedIn" || state.identity.signIn !== current.signIn)
 			return null;
-		const credential = await this.#credentials.credential({ signIn: current.signIn }, ctx);
+		const credential = await read(current.signIn);
 		if (credential === null) return null;
 		const { signIn: _signIn, ...who } = state.identity;
-		return { ...who, credential };
+		return { id: uuidv7(), ...who, credential };
 	}
 
 	signOut(context: Context): Promise<void> {
@@ -424,7 +422,6 @@ class SignInFlow {
 			await this.#credentials.signOut({}, context);
 			await this.#kept.change((draft) => {
 				draft.state = { kind: "signedOut" };
-				draft.adopted = null;
 			}, context);
 		});
 	}
@@ -508,14 +505,6 @@ function oauthOf(credential: Credential, gateway: string): Extract<Credential, {
 	if (credential.type !== OAUTH) throw oauthOnly();
 	if (credential.gateway !== gateway) throw radiusError(messages.message("accountFailed"), "wrong issuing gateway");
 	return credential;
-}
-
-/**
- * The hash marking an adoption of `carried` (`Kept.adopted`): of its whole record, credential included, as the file
- * brought it; the same record applied again has the same hash, another grant for the same account another.
- */
-function adoptionOf(carried: CarriedSignIn): string {
-	return hashOf(JSON.stringify(carried));
 }
 
 /** Only the hash, never the verified bearer, survives the request. */

@@ -174,16 +174,10 @@ export default defineFacet((host) => {
 					if (binding !== undefined) await removeValue(things, values, binding, context);
 					return null;
 				},
-				keepOnly: async ({ thing, token, tokens }, context) => {
+				keepOnly: async ({ thing, tokens }, context) => {
 					// Puts queued on the things store's line (a caller gone meanwhile) land first, so none outlives this.
 					await things.pending({ owner: SECRETS_OWNER }, context);
-					await removeAllBut(
-						things,
-						values,
-						thing,
-						new Set([...(token === undefined ? [] : [token]), ...(tokens ?? [])]),
-						context,
-					);
+					await removeAllBut(things, values, thing, new Set(tokens), context);
 					return null;
 				},
 				seal: async ({ value }, context) => {
