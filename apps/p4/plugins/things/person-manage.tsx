@@ -25,16 +25,37 @@ import {
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useMemo, useState } from "react";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { INFO } from "./workspace-info.ts";
 
-/** Every person's sign-ins by person (`PeopleSignIns`, live, owners only); empty until it is there. */
-export function useSignInsByPerson(): ReadonlyMap<PersonId, PersonSignIns> {
+/** Every person's sign-ins (`PeopleSignIns`, live, owners only): loading, its refusal in words, or by person. */
+export type SignInsByPerson =
+	| { readonly kind: "loading" }
+	| { readonly kind: "failed"; readonly error: string }
+	| { readonly kind: "ready"; readonly byPerson: ReadonlyMap<PersonId, PersonSignIns> };
+
+/** Every person's sign-ins (see `SignInsByPerson`): one answer per change of the list. */
+export function useSignInsByPerson(): SignInsByPerson {
 	const hold = useHeld(PeopleSignIns, {}, PEOPLE);
 	const people = hold.kind === "ready" ? hold.held.data.people : undefined;
-	return useMemo(() => new Map((people ?? []).map((each) => [each.person, each])), [people]);
+	const error = hold.kind === "failed" ? hold.error : hold.kind === "unavailable" ? (hold.why ?? "") : undefined;
+	return useMemo((): SignInsByPerson => {
+		if (people !== undefined) return { kind: "ready", byPerson: new Map(people.map((each) => [each.person, each])) };
+		return error === undefined ? SIGN_INS_LOADING : { kind: "failed", error };
+	}, [people, error]);
+}
+
+const SIGN_INS_LOADING: SignInsByPerson = { kind: "loading" };
+
+/**
+ * `person`'s sign-ins as `answer` tells them: theirs, `null` for none, `undefined` while not known (loading or refused:
+ * never shown as "Not signed in").
+ */
+export function signInsOf(answer: SignInsByPerson, person: PersonId): PersonSignIns | null | undefined {
+	return answer.kind === "ready" ? (answer.byPerson.get(person) ?? null) : undefined;
 }
 
 /** What the sign-ins' overview reads. */
@@ -59,8 +80,8 @@ export function PersonManageRows(props: PersonPartProps) {
 	);
 }
 
-/** What the person's parts draw: their row of `AllPeople` and their sign-ins (`undefined`: none). */
-type PersonPartProps = { readonly row: PiPersonRow; readonly signIns: PersonSignIns | undefined };
+/** What the person's parts draw: their row of `AllPeople` and their sign-ins (`null`: none; `undefined`: not known). */
+type PersonPartProps = { readonly row: PiPersonRow; readonly signIns: PersonSignIns | null | undefined };
 
 /**
  * The person's roles by place (under the caller's heading), by place's name; each removable there for a person who is
@@ -144,12 +165,18 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 				<ValueRow
 					data={{ "data-things-person-sign-ins": String(signIns?.count ?? 0) }}
 					label={t("signIns")}
-					value={signIns === undefined ? t("noSignIns") : t("signInsLine", signIns.count, signIns.lastUsedAt)}
+					value={
+						signIns === null
+							? t("noSignIns")
+							: signIns === undefined
+								? undefined
+								: t("signInsLine", signIns.count, signIns.lastUsedAt)
+					}
 				/>
 				{people === undefined || row.machineOwner ? null : <OwnerAct people={people} row={row} />}
-				{manage === undefined || signIns === undefined ? null : (
+				{manage === undefined || signIns === undefined || signIns === null ? null : (
 					<ActionRow
-						data={{ "data-things-person-end": row.person }}
+						data={{ ...PANE_OPENS, "data-things-person-end": row.person }}
 						label={`${t("endSignIns")}…`}
 						onChoose={() => setAsking("end")}
 					/>
@@ -157,7 +184,7 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 				{manage === undefined ? null : (
 					<ActionRow
 						danger
-						data={{ "data-things-person-remove": row.person }}
+						data={{ ...PANE_OPENS, "data-things-person-remove": row.person }}
 						label={`${t("removeFromPi")}…`}
 						onChoose={() => setAsking("remove")}
 					/>
@@ -261,7 +288,7 @@ function RoleValueRow({
 	return (
 		<>
 			<ValueRow
-				data={{ "data-things-person-role": `${role.workspace}/${thing ?? ""}` }}
+				data={{ ...PANE_OPENS, "data-things-person-role": `${role.workspace}/${thing ?? ""}` }}
 				label={place}
 				onChoose={removable ? () => setAsking(true) : undefined}
 				value={role.role === "none" ? t("roleNone") : t(RUNG_WORD[role.role])}

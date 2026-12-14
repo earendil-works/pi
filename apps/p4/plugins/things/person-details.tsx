@@ -24,10 +24,12 @@ import {
 	usePerson,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { createContext, memo, type ReactNode, useContext, useMemo } from "react";
+import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
 import { type Joined, joinedBy, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
-import { PersonActs, PersonRoles, useSignInsByPerson } from "./person-manage.tsx";
+import { PersonActs, PersonRoles, signInsOf, useSignInsByPerson } from "./person-manage.tsx";
 import { TitleInPlace } from "./title-in-place.tsx";
 
 /** What the person's hold reads: their info and groups (the first answer carries them). */
@@ -54,6 +56,7 @@ export function PersonDetails({ person }: { readonly person: PersonId }) {
 	const shared = usePageHold(person);
 	const own = usePerson(useAdmitted(shared === undefined ? person : undefined), GROUPS);
 	const hold = shared ?? own;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	return hold.kind === "ready" ? <Details person={hold.held} /> : null;
 }
 
@@ -100,6 +103,8 @@ function Details({ person }: { readonly person: Held<typeof Person, typeof GROUP
 	const texts = usePeopleTexts();
 	const me = useMe();
 	const { info, groups } = person.data;
+	// Joined once per change of the groups, not at every render.
+	const joined = useMemo(() => joinedBy(groups.rows, (row) => row.group), [groups.rows]);
 	const groupsPart = (
 		<>
 			<RowHeading>{t("groups")}</RowHeading>
@@ -107,7 +112,7 @@ function Details({ person }: { readonly person: Held<typeof Person, typeof GROUP
 				<RowNote data={{ "data-things-person-groups": "" }}>{t("noGroups")}</RowNote>
 			) : (
 				<RowList data={{ "data-things-person-groups": "" }}>
-					{joinedBy(groups.rows, (row) => row.group).map((joined) => (
+					{joined.map((joined) => (
 						<GroupRow joined={joined} key={joined.row.group} texts={texts} />
 					))}
 				</RowList>
@@ -134,6 +139,9 @@ function Managed({ id, groups }: { readonly id: PersonId; readonly groups: React
 	const row = listed.kind === "ready" ? listed.rows.find((each) => each.person === id) : undefined;
 	return (
 		<>
+			{/* Their row or their sign-ins refused: why, where the roles and acts would be. */}
+			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={signIns.kind === "failed" ? signIns.error : undefined} />
 			{row === undefined ? null : (
 				<div data-things-person-manage={id}>
 					<RowHeading>{t("roles")}</RowHeading>
@@ -143,7 +151,7 @@ function Managed({ id, groups }: { readonly id: PersonId; readonly groups: React
 			{groups}
 			{row === undefined ? null : (
 				<div data-things-person-acts={id}>
-					<PersonActs row={row} signIns={signIns.get(id)} />
+					<PersonActs row={row} signIns={signInsOf(signIns, id)} />
 				</div>
 			)}
 		</>
@@ -157,7 +165,7 @@ function GroupRow({ joined, texts }: { readonly joined: Joined<PersonGroup>; rea
 	const { group, home } = joined.row;
 	return (
 		<ValueRow
-			data={{ "data-things-person-group": group }}
+			data={{ ...PANE_OPENS, "data-things-person-group": group }}
 			Icon={GroupIcon}
 			label={joined.row.name}
 			onChoose={() => links.open({ kind: "group", workspace: home, group })}
