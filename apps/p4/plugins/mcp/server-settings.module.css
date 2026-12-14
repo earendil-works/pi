@@ -1,4 +1,5 @@
-/* The MCP server's status line and Settings part. Elanor's tokens only. */
+/* The MCP server's status line and Settings part. Elanor's tokens only. What went wrong and the server's tools (their
+ * names and descriptions) are selectable (the page's default is none, reset.css); a problem's details are code. */
 
 /* The status line's dot: green when connected, the warning colour otherwise, muted while connecting. */
 .dot {
@@ -21,6 +22,9 @@
 .problem {
 	color: var(--semantic-color-text-negative);
 	overflow-wrap: anywhere;
+	cursor: auto;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .muted {
@@ -42,6 +46,9 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-xx-small);
+	cursor: auto;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .name {

@@ -1,5 +1,6 @@
-/* The pickers' look (picker.tsx), the sessions plugin's folder picker's (location-picker.module.css): notes muted;
-   its own sheet's padding. Elanor's tokens only; the rows are the choice rows' own, the crumbs crumbs.module.css's. */
+/* The pickers' look (picker.tsx), the sessions plugin's folder picker's (location-picker.module.css): notes muted and
+   selectable (a failure's words among them; the page's default is none, reset.css); its own sheet's padding. Elanor's
+   tokens only; the rows are the choice rows' own, the crumbs crumbs.module.css's. */
 
 .picker {
 	min-inline-size: 0;
@@ -12,4 +13,7 @@
 .note {
 	padding: var(--semantic-dimension-space-padding-small);
 	color: var(--semantic-color-text-secondary);
+	cursor: auto;
+	-webkit-user-select: text;
+	user-select: text;
 }

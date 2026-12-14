@@ -13,6 +13,7 @@ import { useMessages } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { messages } from "../messages.ts";
 import { useTranscript } from "../transcript-context.ts";
+import styles from "./images.module.css";
 
 /** The cells a grid shows (Elanor's `ImageGrid`: four, the rest counted on the last). */
 const CELLS = 4;
@@ -54,7 +55,7 @@ function Grid({ images }: { readonly images: readonly ImageReference[] }) {
 	// Several pictures are squares sized by the grid; only a lone one shows its own shape and needs its size.
 	const lone = images.length === 1;
 	return (
-		<ImageGrid.Root data-transcript-images="">
+		<ImageGrid.Root className={styles.grid} data-transcript-images="">
 			{shown.map((image, index) => {
 				const picture = pictures[index];
 				return (

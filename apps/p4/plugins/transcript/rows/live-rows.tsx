@@ -24,6 +24,7 @@ import { messages } from "../messages.ts";
 import { SendersContext, SOMEONE, sameAuthor, senderOf } from "../senders.ts";
 import { type TranscriptShared, useLiveSelection, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
+import styles from "./rows.module.css";
 import { type MessageAction, UserMessage } from "./user-row.tsx";
 
 /**
@@ -153,8 +154,9 @@ export function FailedRow({ entry }: { readonly entry: EntryRecord }) {
 }
 
 /**
- * A row's failure: negative, its detail shown below it, and the way out when there is one (`action`). Never live: rows
- * mount and unmount as the reader scrolls, and each would be announced again.
+ * A row's failure: negative, its detail shown below it (selectable: a provider's error is copied into a report), and
+ * the way out when there is one (`action`). Never live: rows mount and unmount as the reader scrolls, and each would be
+ * announced again.
  */
 function FailureNotice({
 	text,
@@ -166,7 +168,7 @@ function FailureNotice({
 	readonly action: { readonly label: string; readonly onPress: () => void } | undefined;
 }) {
 	return (
-		<Notice.Root data-notice="negative" defaultOpen live={false} semantic="negative">
+		<Notice.Root className={styles.failure} data-notice="negative" defaultOpen live={false} semantic="negative">
 			<Notice.Icon />
 			<Notice.Title>{text}</Notice.Title>
 			{action === undefined ? null : (

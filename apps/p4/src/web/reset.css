@@ -1,6 +1,14 @@
 /*
- * The page's reset: box sizing, the canvas and the text in the brand's tokens, and the root filling the window. Base
- * UI's scrollbar hiding, whose inline `<style>` page.tsx turns off for the CSP, is Elanor's own CSS.
+ * The page's reset: box sizing, the canvas and the text in the brand's tokens, the root filling the window, and what
+ * can be selected. Base UI's scrollbar hiding, whose inline `<style>` page.tsx turns off for the CSP, is Elanor's own
+ * CSS.
+ *
+ * Selection is off by default, as in a native app: the chrome (bars, tabs, labels, buttons) is never caught by a drag
+ * or a long press, and its text shows the arrow, not the text cursor. Content opts in where it is drawn, in its own
+ * CSS module (docs/page.md, "The look"); fields and code are selectable here. Every rule writes both properties:
+ * Safari (macOS and iOS) reads only `-webkit-user-select`, and Chord's build adds no prefixes. Elanor's layers and the
+ * plugins' unlayered modules win over these rules by layer order. `:where` keeps the selection rules here at no
+ * specificity: among themselves they compete by order, never by how much a selector happens to name.
  */
 
 *,
@@ -24,12 +32,52 @@ html {
 	background: var(--semantic-color-background-canvas);
 }
 
+/* `body`, not `html`: portals (menus, sheets) render outside the root but inside the body. */
 body {
 	height: 100%;
 	margin: 0;
 	background: var(--semantic-color-background-canvas);
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-primary);
+	cursor: default;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+/* Fields take text again (WebKit can refuse to edit or place the caret inside `user-select: none`): the inputs that
+ * take text, text areas, editable elements, read-only ones among them (Elanor's read-only composer prompt is
+ * `contenteditable="false"`, and is copied from), and a custom text box. Elanor's composer chips are
+ * `contenteditable="false"` too and select whole: its `user-select: all` wins over this rule by layer order. */
+:where(
+		input:not(
+				[type="checkbox"],
+				[type="radio"],
+				[type="range"],
+				[type="file"],
+				[type="submit"],
+				[type="button"],
+				[type="reset"],
+				[type="color"],
+				[type="image"],
+				[type="hidden"]
+			),
+		textarea,
+		[contenteditable],
+		[role="textbox"]
+	) {
+	cursor: auto;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* Code and program output are values people copy (a path, a command, an id, a fingerprint), wherever they show;
+ * inside a control (a link, a button, a label, a menu's item, an option, a tab) they are its label, and follow it. */
+:where(pre, code, samp):not(
+		:where(a, button, label, summary, [role="button"], [role="menuitem"], [role="option"], [role="tab"]) *
+	) {
+	cursor: auto;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 /* Portals render outside the root, which isolates its stacking context. */
