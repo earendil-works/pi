@@ -170,6 +170,9 @@ function mergeHeaders(
 	return merged;
 }
 
+/** Bound on one coalesced background pass, so a stalled pass cannot starve the queued re-run (#7301). */
+const REGISTRATION_REFRESH_TIMEOUT_MS = 10_000;
+
 /** Configured pi-ai Models collection used by coding-agent and SDK consumers. */
 export class ModelRuntime implements Models {
 	private readonly models: MutableModels;
@@ -193,6 +196,10 @@ export class ModelRuntime implements Models {
 	};
 	private availabilityRefreshSeq = 0;
 	private availabilityErrorSeq = 0;
+	/** A registration asked for a full pass that has not started yet. */
+	private refreshScheduled = false;
+	/** The background pass loop, while it is running. It owns `refreshScheduled`. */
+	private refreshLoop: Promise<void> | undefined;
 	private readonly providerAvailabilitySeq = new Map<string, number>();
 	private availabilityError: string | undefined;
 	private readonly credentialOperations = new Map<string, Promise<unknown>>();
@@ -887,7 +894,62 @@ export class ModelRuntime implements Models {
 		});
 	}
 
+	/**
+	 * Coalesce a burst of registrations into one full pass (#12807). Each registration has already
+	 * updated the runtime's maps synchronously, so the last pass computes the same state as the last
+	 * of N passes.
+	 */
+	private scheduleRegistrationRefresh(): void {
+		this.refreshScheduled = true;
+		if (this.refreshLoop) return;
+		this.refreshLoop = this.runScheduledRefreshLoop().finally(() => {
+			this.refreshLoop = undefined;
+			// A registration that landed between the loop's last check and this reset would
+			// otherwise be dropped.
+			if (this.refreshScheduled) this.scheduleRegistrationRefresh();
+		});
+	}
+
+	private async runScheduledRefreshLoop(): Promise<void> {
+		// Yield so a synchronous burst registers before the pass reads the maps.
+		await Promise.resolve();
+		while (this.refreshScheduled) {
+			this.refreshScheduled = false;
+			// A queued re-run must not wait on one stalled pass forever (#7301). The signal stops the
+			// pass, but a stalled input need not observe it, so waiting is bounded here instead.
+			const controller = new AbortController();
+			const timeout = setTimeout(() => controller.abort(), REGISTRATION_REFRESH_TIMEOUT_MS);
+			timeout.unref();
+			try {
+				await raceWithAbortSignal(
+					this.runFullRefresh({ allowNetwork: false, signal: controller.signal }),
+					controller.signal,
+				);
+			} catch {
+				// A later registration's pass retries; the maps were updated synchronously.
+			} finally {
+				clearTimeout(timeout);
+			}
+		}
+	}
+
 	async refresh(options: ModelsRefreshOptions = {}): Promise<ModelsRefreshResult> {
+		// A full pass covers every scheduled registration, so it makes the queued background pass
+		// redundant. Re-arm it when this pass is aborted, since it computed nothing.
+		const disarmed = !options.providers && this.refreshScheduled;
+		if (disarmed) this.refreshScheduled = false;
+		let result: ModelsRefreshResult;
+		try {
+			result = await this.runFullRefresh(options);
+		} catch (error) {
+			if (disarmed) this.scheduleRegistrationRefresh();
+			throw error;
+		}
+		if (disarmed && result.aborted) this.scheduleRegistrationRefresh();
+		return result;
+	}
+
+	private async runFullRefresh(options: ModelsRefreshOptions): Promise<ModelsRefreshResult> {
 		this.config = await ModelConfig.load(this.modelsPath);
 		this.configureRadiusProviders();
 		if (options.providers) {
@@ -941,7 +1003,7 @@ export class ModelRuntime implements Models {
 			configuredRequestAuthStatus(this.config.getProvider(provider.id), undefined),
 			provider.auth.oauth && !provider.auth.apiKey ? "oauth" : "api_key",
 		);
-		void this.refresh({ allowNetwork: false });
+		this.scheduleRegistrationRefresh();
 	}
 
 	/**
@@ -987,7 +1049,7 @@ export class ModelRuntime implements Models {
 			configuredRequestAuthStatus(this.config.getProvider(providerId), effective),
 			effective.oauth && !effective.apiKey ? "oauth" : "api_key",
 		);
-		void this.refresh({ allowNetwork: false });
+		this.scheduleRegistrationRefresh();
 	}
 
 	unregisterProvider(providerId: string): void {
@@ -995,7 +1057,7 @@ export class ModelRuntime implements Models {
 		this.nativeExtensionProviders.delete(providerId);
 		this.recomposeProvider(providerId);
 		this.updateModelSnapshot();
-		void this.refresh({ allowNetwork: false });
+		this.scheduleRegistrationRefresh();
 	}
 
 	/**
@@ -1021,7 +1083,7 @@ export class ModelRuntime implements Models {
 			this.snapshot = { ...this.snapshot, auth, configuredProviders };
 		}
 		this.updateModelSnapshot();
-		void this.refresh({ allowNetwork: false });
+		this.scheduleRegistrationRefresh();
 	}
 
 	unregisterVirtualModel(providerId: string, id: string): void {
@@ -1030,7 +1092,7 @@ export class ModelRuntime implements Models {
 		if (models.size === 0) this.virtualModels.delete(providerId);
 		this.recomposeProvider(providerId);
 		this.updateModelSnapshot();
-		void this.refresh({ allowNetwork: false });
+		this.scheduleRegistrationRefresh();
 	}
 
 	/**
