@@ -966,8 +966,8 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1273: Add member only for the group's manager (in a browser)",
 		file: "plugins/things/group-view.tsx",
-		find: '{change === undefined ? null : (\n\t\t\t\t\t<ActionRow\n\t\t\t\t\t\tdata={{ "data-things-add-member": "" }}',
-		replace: '{false ? null : (\n\t\t\t\t\t<ActionRow\n\t\t\t\t\t\tdata={{ "data-things-add-member": "" }}',
+		find: '{change === undefined ? null : (\n\t\t\t\t\t<ActionRow\n\t\t\t\t\t\tdata={{ ...PANE_OPENS, "data-things-add-member": "" }}',
+		replace: '{false ? null : (\n\t\t\t\t\t<ActionRow\n\t\t\t\t\t\tdata={{ ...PANE_OPENS, "data-things-add-member": "" }}',
 		tests: ["plugins/things/test/group-members.test.ts"],
 		fails: "Add member only for the group's manager",
 	},
@@ -2319,8 +2319,8 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: no preview while the target is undecided",
 		file: "plugins/things/invite-dialog.tsx",
-		find: "if (share === undefined || undecided) return;",
-		replace: "if (share === undefined) return;",
+		find: "(share === undefined || undecided ? undefined : { share, role, thing, group })",
+		replace: "(share === undefined ? undefined : { share, role, thing, group })",
 		tests: ["plugins/things/test/share-invite-target.test.ts"],
 		fails: "previews asked: One's alone",
 	},
@@ -2335,7 +2335,7 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: a row from above says where it is set",
 		file: "plugins/things/share-rows.tsx",
-		find: "return <>{row.from === null ? role : `",
+		find: "return <>{from === undefined ? role : `",
 		replace: "return <>{true ? role : `",
 		tests: ["plugins/things/test/share-menu.test.ts"],
 		fails: "Editor · from Global",
@@ -3190,7 +3190,7 @@ const PEOPLE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1607 Revoke's question names who leaves the Pi with the link",
 		file: "plugins/things/link-rows.tsx",
-		find: "{go.length === 0 ? null : (",
+		find: "{!remove || go.length === 0 ? null : (",
 		replace: "{true ? null : (",
 		tests: ["plugins/things/test/pi-overviews.test.ts"],
 		fails: "[data-things-revoke-goes]",
@@ -6190,7 +6190,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1249: a fixed thing's Settings line is worded by its workspace kind (in a browser)",
-		file: "plugins/things/thing-settings.tsx",
+		file: "plugins/things/thing-row-sheet.tsx",
 		find: "const line = pages.get(info.kind)?.value.fixedLine;",
 		replace: "const line = undefined;",
 		tests: ["plugins/things/test/settings-fixed.test.ts"],
@@ -6220,9 +6220,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1249 r1: Settings' fixed line waits for its workspace kind (in a browser)",
-		file: "plugins/things/thing-settings.tsx",
-		find: "\tif (info === undefined || pages === undefined) return null;\n\tconst line = pages.get(info.kind)?.value.fixedLine;",
-		replace: "\tconst line = info === undefined ? undefined : pages?.get(info.kind)?.value.fixedLine;",
+		file: "plugins/things/thing-row-sheet.tsx",
+		find: "\tif (info === undefined || pages === undefined) return undefined;\n",
+		replace: "\tif (info === undefined) return undefined;\n",
 		tests: ["plugins/things/test/settings-fixed.test.ts"],
 	},
 	{
