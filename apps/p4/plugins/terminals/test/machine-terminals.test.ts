@@ -9,9 +9,11 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	isChordError,
 	type P4Principal,
 	type Reference,
 	until,
+	withCancel,
 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { openTerminal } from "@earendil-works/p4/v1/server";
@@ -19,6 +21,7 @@ import { MachineConnections } from "@earendil-works/p4/v1/server/environments";
 import { ids, person, refused, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { daemonConnection } from "../../../test/kept-terminals.ts";
 import { BY, type Person } from "../../../test/things/kind-server.ts";
+import { eventually } from "../../../test/until.ts";
 import { type MachineTerminalRow, MachineTerminals } from "../own.ts";
 import { keptOf, scopeOf } from "./kept-terminals.ts";
 import { as, done, here, type World, world } from "./server-world.ts";
@@ -52,6 +55,16 @@ async function onDeviceRole(who: Person, role: "participant" | "viewer"): Promis
 			ctx,
 		);
 	}, context);
+}
+
+/** What reading the list throws once its read failed; `undefined` while it has rows or hasn't been read yet. */
+function failureOf(terminals: Reference<typeof MachineTerminals>): unknown {
+	try {
+		void terminals.terminals.value;
+		return undefined;
+	} catch (error) {
+		return isChordError(error) && error.code === "not_ready" ? undefined : error;
+	}
 }
 
 /** The listed rows once `done` holds for them. */
@@ -174,7 +187,23 @@ describe("the list", () => {
 			throw Object.assign(new Error("refused"), { code: "EIO" });
 		});
 		await onDevice(w.owner, async (terminals, ctx) => {
-			await assert.rejects(until(terminals.terminals, (value) => value !== undefined, within("the list", ctx)));
+			// A watch waits through a failure before the first value (Chord, ERNDL-1797) and keeps the list followed;
+			// meanwhile no rows come (never an empty list) and a read throws the machine's failure.
+			const waiting = withCancel(ctx);
+			const watched = terminals.terminals.watch(waiting.context).then(
+				() => "opened",
+				() => "ended",
+			);
+			const failure = await eventually(
+				() => failureOf(terminals),
+				(error) => error !== undefined,
+			);
+			assert.ok(
+				failure instanceof Error && failure.message === "refused",
+				`the machine's words: ${String(failure)}`,
+			);
+			waiting.cancel(new Error("seen"));
+			assert.equal(await watched, "ended", "no rows came");
 		});
 		list.mock.restore();
 		// The source's failure is the server's to report, once per episode: the one error this case expects.

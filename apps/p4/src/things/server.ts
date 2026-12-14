@@ -6,7 +6,8 @@
 // data), `WorkspaceKinds` (each workspace kind's), `KindHooks` (their hooks), `ThingInterfaces` (each interface's owner
 // registration), `AccessHandles` (the store's index, decision 84), `PersonsRemoved` (the plugins' steps for removed
 // persons), `ThingCleanups` (the records' owners' steps for a deleted thing), `ThingValueWriters` (each thing
-// value's owner's writer, `thing-value.ts`) and `ThingCalls` (the process's one count of running calls, `calls.ts`);
+// value's owner's writer, `thing-value.ts`), `ThingCalls` (the process's one count of running calls, `calls.ts`) and
+// `ThingRestores` (its one restore gate, `restores.ts`);
 // and the things layer's workspace kind `pi.things.pi`, the root.
 
 import { defineFacet, type KindName, keyedEntries, type TableItem } from "@earendil-works/p4/v1";
@@ -35,6 +36,7 @@ import { serveOne } from "./one.ts";
 import { serveOwnerAccess } from "./owner-access.ts";
 import { servePerson } from "./person-object.ts";
 import { stepsByContributor } from "./persons-removed.ts";
+import { RestoreGate, ThingRestores } from "./restores.ts";
 import { serveSelectionList } from "./selection-list.ts";
 import { serveStore } from "./store.ts";
 import { serveInterfaceReports } from "./thing-interface.ts";
@@ -50,6 +52,9 @@ export default defineFacet((host) => {
 	// The one count of running calls for the process (target §22): `pi.things` is the base's, never reloaded live.
 	const calls = new RunningCalls();
 	host.serve(ThingCalls, { compose: () => calls });
+	// The one restore gate for the process (`restores.ts`): the store's writes and every thing's methods read it.
+	const restores = new RestoreGate();
+	host.serve(ThingRestores, { compose: () => restores });
 	host.serve(ThingKinds, {
 		compose: (table, { report }) => byKind(keyedEntries(table, (info) => ({ [info.name]: info }), report)),
 	});

@@ -24,7 +24,6 @@ import { serveBuiltInKind } from "./model-provider.ts";
 import { accountDefinition, serveModelProviderAccount } from "./model-provider-account.ts";
 import { serveModelProviderModels } from "./model-provider-models.ts";
 import { serveModelProviderStore } from "./model-provider-store.ts";
-import { serveRadiusCredentials } from "./radius-credentials.ts";
 import { firstByKey } from "./registries.ts";
 import { contributeCarryOver } from "./restore-carry-over.ts";
 import { serveSessionModels } from "./session-models.ts";
@@ -35,7 +34,6 @@ export default defineFacet((host, self) => {
 	host.serve(ModelDefinitions, { compose: firstByKey((source: ModelDefinitionSource) => source.kind) });
 	serveModelProviderStore(host);
 	serveEnvFollow(host);
-	serveRadiusCredentials(host);
 	serveModelProviderAccount(host);
 	serveModelProviderModels(host);
 	serveSessionModels(host);

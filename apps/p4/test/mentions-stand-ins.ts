@@ -2,8 +2,8 @@
 // Anna in Team, Leo beside her, a session "Deploy fix" in Team with its agent, a card in Team; the mentions plugin's
 // and the providers' real page facets, the mention probes' (`test/plugins/mention-probe`, `-2`, `mention-kind`), under
 // their folders' names so the groups take the plugin order they take there. Served for the composer's sources: the
-// session's people (`ShareList`), the places Anna has a role in (`RolePlaces`), the session's models (none); and a
-// people list that fails, for the sources' own cases.
+// session's people (`ShareList`), the places Anna has a role in (`RolePlaces`), the session's models (none unless a
+// case gives them, `sessionModels`); and a people list that fails, for the sources' own cases.
 
 import {
 	allow,
@@ -25,6 +25,7 @@ import {
 	type PageStandInsOptions,
 	pageStandIns,
 	type StandIn,
+	type StandInThing,
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
 import { Place } from "../src/api/v1/testing/places/contract.ts";
@@ -80,7 +81,7 @@ const People = ordered(ShareRow, { key: ["partyKey"] });
 /** The places list's order: by workspace. */
 const Places = ordered(RolePlaceRow, { key: ["workspace"] });
 
-/** The composer's sources' lists: the session's people and agents, Anna's places, the session's models (none). */
+/** The composer's sources' lists: the session's people and agents, Anna's places. */
 function served(): StandIn[] {
 	const people = standInRows("mention-people", People, [person(ANNA, "Anna"), person(LEO, "Leo"), AGENTS]);
 	const places = standInRows("mention-places", Places, [
@@ -107,23 +108,26 @@ function served(): StandIn[] {
 				);
 			},
 		},
-		{
-			serve: (host, calls) =>
-				host.serve(
-					SessionModels,
-					(params) => ({
-						providers: constant([]),
-						names: constant({}),
-						complete: constant(true),
-						definition: (args, ctx) =>
-							calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),
-						list: (args, ctx) =>
-							calls.answer({ contract: SessionModels.name, params, method: "list", args }, ctx),
-					}),
-					{ admit: () => constant(allow({})) },
-				),
-		},
 	];
+}
+
+/** The session's models when a case gives none: no provider. */
+function noModels(): StandIn {
+	return {
+		serve: (host, calls) =>
+			host.serve(
+				SessionModels,
+				(params) => ({
+					providers: constant([]),
+					names: constant({}),
+					complete: constant(true),
+					definition: (args, ctx) =>
+						calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),
+					list: (args, ctx) => calls.answer({ contract: SessionModels.name, params, method: "list", args }, ctx),
+				}),
+				{ admit: () => constant(allow({})) },
+			),
+	};
 }
 
 /** The session's people list, failing: its factory throws (`plugins/mentions/test/sources.test.tsx`). */
@@ -138,11 +142,30 @@ export const FAILING_PEOPLE: StandIn = {
 		),
 };
 
-/** The page of a case: Anna in the session's composer place, at `viewport`, with `options` added. */
+/**
+ * What a plugin's composer cases add to the world: built-ins whose page facets load beside the composer's (a mention
+ * type's plugin), things at Pi (This device), in Team (its Session defaults) and in the session (its agent thing), and
+ * the stand-ins they serve;
+ * `probes: false` leaves out the mention probes (their groups answer every query).
+ */
+export type MentionsWorldAdds = {
+	readonly builtIns?: readonly string[];
+	readonly facets?: NonNullable<PageStandInsOptions["facets"]>;
+	readonly piThings?: readonly StandInThing[];
+	readonly teamThings?: readonly StandInThing[];
+	readonly sessionThings?: readonly StandInThing[];
+	readonly serve?: readonly StandIn[];
+	/** The session's models (`SessionModels` and what it names), by default none. */
+	readonly sessionModels?: StandIn;
+	readonly probes?: false;
+};
+
+/** The page of a case: Anna in the session's composer place, at `viewport`, with `options` and `adds` added. */
 export function mentionsStandIns(
 	viewport: Viewport,
 	context: Context,
 	options: Pick<PageStandInsOptions, "storage" | "answers"> = {},
+	adds: MentionsWorldAdds = {},
 ): Promise<PageStandIns> {
 	return pageStandIns(
 		{
@@ -151,23 +174,39 @@ export function mentionsStandIns(
 				workspace: PI,
 				kind: Pi.name,
 				name: "Root",
+				things: adds.piThings ?? [],
 				children: [
 					{
 						workspace: TEAM,
 						kind: Place.name,
 						name: "Team",
-						things: [{ thing: CARD, kind: CardKind.name, name: "Card", ticks: ["read"] }],
-						children: [{ workspace: SESSION_PLACE, kind: SessionWorkspace.name, name: "Deploy fix" }],
+						things: [
+							{ thing: CARD, kind: CardKind.name, name: "Card", ticks: ["read"] },
+							...(adds.teamThings ?? []),
+						],
+						children: [
+							{
+								workspace: SESSION_PLACE,
+								kind: SessionWorkspace.name,
+								name: "Deploy fix",
+								things: adds.sessionThings ?? [],
+							},
+						],
 					},
 				],
 			},
-			builtIns: ["things", "preferences", "transcript", "mentions", "providers"],
+			builtIns: ["things", "preferences", "transcript", "mentions", "providers", ...(adds.builtIns ?? [])],
 			facets: [
-				{ name: "mention-kind", facet: mentionKind },
-				{ name: "mention-probe", facet: mentionProbe },
-				{ name: "mention-probe-2", facet: mentionProbe2 },
+				...(adds.probes === false
+					? []
+					: [
+							{ name: "mention-kind", facet: mentionKind },
+							{ name: "mention-probe", facet: mentionProbe },
+							{ name: "mention-probe-2", facet: mentionProbe2 },
+						]),
+				...(adds.facets ?? []),
 			],
-			serve: served(),
+			serve: [...served(), adds.sessionModels ?? noModels(), ...(adds.serve ?? [])],
 			viewport,
 			...options,
 		},

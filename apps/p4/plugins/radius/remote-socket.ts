@@ -1,9 +1,10 @@
 // A relayed WebSocket channel on a socket of its own (relay protocol v5): first the loopback WebSocket (to p4, or to a
 // forward's program: `LoopbackTarget`) with the browser's subprotocols (a refused upgrade refuses the channel: 1008 for
 // 401 and 403, which the browser sees as 403, else 1011), then the channel's socket to the relay
-// (`/v1/servers/<id>/channels/<connection>`, `pi-server.channel.v1`, the owner's bearer); once both are open, messages
-// pass between them unchanged (text stays text) and a close of either closes the other with its code. Until the
-// channel's socket is open the relay still waits for it, so a channel that ends before is refused on the host socket,
+// (`/v1/servers/<id>/channels/<connection>`, `pi-server.channel.v1`, the channel's ticket or, without one, the owner's
+// bearer). A gateway that predates tickets can refuse the ticketed upgrade during rollout: try once with the bearer.
+// Once both are open, messages pass unchanged (text stays text) and each socket passes on the other's close
+// code. Until the channel's socket opens the relay still waits for it, so an earlier end is refused on the host socket,
 // and the browser's upgrade fails at once. Each direction holds back its source while its destination has more than
 // 256 KiB unsent (resumed under 64 KiB, as sends complete), so a slow reader slows only its own channel and nothing
 // buffers here without bound.
@@ -21,7 +22,9 @@ export type SocketOpen = {
 	readonly target: LoopbackTarget;
 	/** The channel's socket at the relay. */
 	readonly url: URL;
-	/** A fresh bearer for it. */
+	/** The relay's single-use ticket, absent on older relays. */
+	readonly ticket: string | undefined;
+	/** A fresh bearer only when there is no ticket or the gateway refused the ticketed upgrade. */
 	bearer(context: Context): Promise<string>;
 };
 
@@ -73,29 +76,49 @@ export function socketChannel(open: SocketOpen, sink: ChannelSink, context: Cont
 	loopback.on("open", () => {
 		loopback.pause();
 		loopback.on("message", hold);
-		open.bearer(context).then(
-			(bearer) => {
-				if (over) return;
-				const channel = connectRelay(open.url, bearer);
-				relay = channel;
-				channel.on("error", () => end(1011, "", 1011));
-				channel.on("close", (code, reason) => end(code, reason, 1011));
-				channel.on("unexpected-response", (_request, response) => {
-					response.resume();
-					end(1011, "", 1011);
-				});
-				channel.on("open", () => {
-					paired = true;
-					loopback.off("message", hold);
-					loopback.resume();
-					pipe(loopback, channel, early);
-					pipe(channel, loopback, []);
-				});
-			},
-			// Disconnected or refused meanwhile: the link ends with it.
-			() => end(1011, "", 1011),
-		);
+		void pair(open.ticket);
 	});
+	async function pair(ticket: string | undefined): Promise<void> {
+		let channel: WebSocket;
+		try {
+			const headers: Record<string, string> =
+				ticket === undefined
+					? { authorization: `Bearer ${await open.bearer(context)}` }
+					: { "x-radius-channel-ticket": ticket };
+			if (over) return;
+			channel = connectRelay(open.url, headers);
+		} catch {
+			// The bearer failed or the relay's ticket isn't a valid header. Never log the credential or retry it.
+			end(1011, "", 1011);
+			return;
+		}
+		relay = channel;
+		channel.on("error", () => {
+			if (channel === relay) end(1011, "", 1011);
+		});
+		channel.on("close", (code, reason) => {
+			if (channel === relay) end(code, reason, 1011);
+		});
+		channel.once("unexpected-response", (_request, response) => {
+			response.resume();
+			if (over || paired) return;
+			if (ticket === undefined) {
+				end(1011, "", 1011);
+				return;
+			}
+			// `ws` leaves a refused upgrade open. Its termination emits error and close, not the retry's.
+			relay = undefined;
+			channel.terminate();
+			void pair(undefined);
+		});
+		channel.on("open", () => {
+			paired = true;
+			loopback.off("message", hold);
+			loopback.resume();
+			pipe(loopback, channel, early);
+			pipe(channel, loopback, []);
+		});
+	}
 	return {
 		data: () => {},
 		credit: () => {},
@@ -103,10 +126,10 @@ export function socketChannel(open: SocketOpen, sink: ChannelSink, context: Cont
 	};
 }
 
-/** The channel's socket at `url`, with `bearer`. */
-function connectRelay(url: URL, bearer: string): WebSocket {
+/** The channel's socket at `url`, authenticated by `headers`. */
+function connectRelay(url: URL, headers: Record<string, string>): WebSocket {
 	return new WebSocket(url, CHANNEL_SUBPROTOCOL, {
-		headers: { authorization: `Bearer ${bearer}` },
+		headers,
 		maxPayload: MESSAGE_MAX_BYTES,
 		perMessageDeflate: false,
 		followRedirects: false,

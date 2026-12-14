@@ -1,4 +1,4 @@
-// Global → Radius and the linked model provider on the real server, against a stand-in Radius. Sign-in, sign-out,
+// Global → Radius and Radius's models in Pi on the real server, against a stand-in Radius. Sign-in, sign-out,
 // the two independent switches, machines, and the read-only settings for non-owners and inherited accounts. In a
 // session's area, the sign-in's "Doesn't work?" sheet is that open alone, also with another pane focused.
 
@@ -13,6 +13,7 @@ import {
 	Workspace,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { builtInKindOf } from "@earendil-works/p4/v1/providers";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import {
 	BROWSER_SKIP,
@@ -30,8 +31,7 @@ import { at, historyMoves, LOOKS, THINGS_PROBE } from "../../../test/page-tools.
 import { ORGANIZATION_NAME, signInRadius, USER, USER_CODE, vaultSeeded } from "../../../test/radius-stand-in.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { RadiusAccount } from "../contract.ts";
-import { RadiusLogin } from "../own.ts";
+import { RadiusAccount, RadiusModels } from "../contract.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
 import { machinesIn, syncNow } from "./radius-world.ts";
 
@@ -70,7 +70,8 @@ describe("Global → Radius", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await w.gone("[data-providers-method-item]"), true, "OAuth only");
 				assert.ok(
 					!(await w.holds()).some(
-						({ contract, params }) => contract === ThingsList.name && params.includes(RadiusLogin.name),
+						({ contract, params }) =>
+							contract === ThingsList.name && params.includes(builtInKindOf("radius")!.name),
 					),
 					"no model provider list for sign-in",
 				);
@@ -109,7 +110,7 @@ describe("Global → Radius", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	it("switches the linked provider off and on without affecting tools or signing out", async () => {
+	it("switches Radius's models off and on without affecting tools or signing out", async () => {
 		radius.oauth.approveAtOnce = true;
 		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", ...LOOKS[0]! });
 		try {
@@ -117,23 +118,24 @@ describe("Global → Radius", { skip: BROWSER_SKIP }, () => {
 			await signInRadius(server.host, context);
 			await w.probe("settings-thing", { w: w.pi, t: await account(w) });
 			const store = await thingsStore(server.host, context);
-			const linked = async () =>
-				(await store.placesIn(w.pi, context)).find((place) => place.kind === RadiusLogin.name);
-			await eventually(linked, (provider) => provider !== undefined);
+			const models = async () =>
+				(await store.placesIn(w.pi, context)).find((place) => place.kind === RadiusModels.name);
+			await eventually(models, (provider) => provider !== undefined);
 			await w.shows('[data-radius-models][aria-checked="true"]');
 			await browser.click("[data-radius-models]");
 			await w.shows('[data-radius-models][aria-checked="false"]');
-			await eventually(linked, (provider) => provider === undefined);
+			await eventually(models, (provider) => provider === undefined);
 			await w.shows('[data-radius-account="signedIn"] [data-radius-tools][aria-checked="true"]');
 			await browser.click("[data-radius-models]");
 			await w.shows('[data-radius-models][aria-checked="true"]');
-			const provider = await eventually(linked, (provider) => provider !== undefined);
+			const provider = await eventually(models, (provider) => provider !== undefined);
 			await w.probe("settings-thing", { w: w.pi, t: provider!.thing });
-			await w.shows('[data-providers-source="radius"]');
-			assert.equal(await browser.text("[data-providers-status]"), "Linked to Global Radius");
-			await browser.settled("[data-providers-open-radius]");
+			await w.shows('[data-radius-models-status="signedIn"]');
+			assert.equal(await browser.text("[data-radius-models-status]"), "Signed in through Global → Radius");
+			await w.shows("[data-providers-models-open]");
+			await browser.settled("[data-radius-open-account]");
 			assert.equal(await w.gone("[data-providers-sign-in-again]"), true);
-			await browser.click("[data-providers-open-radius]");
+			await browser.click("[data-radius-open-account]");
 			await at(w.page, `/at/w/${w.pi}/t/${await account(w)}/settings`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(server.errors, []);

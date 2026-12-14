@@ -21,6 +21,9 @@ export const messages = thingsPlugin.messages({
 		// A `TargetNames` chunk past its bound: the page's hook never sends one.
 		targetNamesTooMany: "Too many names asked at once.",
 		catchingUp: "This was just updated. Try again in a moment.",
+		// A restore under way (`restores.ts`): the Pi takes no change until it is done.
+		restoreInProgress: "A restore is in progress: Pi takes no changes until it is done.",
+		restoreUnderway: "A restore is already under way.",
 		// A thing an agent's tool can't open by id: gone, of another kind, or no role where it is (one text for all).
 		notReachable: "This can't be reached from here.",
 		tickPresent: "Present",

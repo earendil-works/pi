@@ -73,11 +73,16 @@ export class PageRoute {
 
 	#tell(entry: RouteEntry): void {
 		const key = current();
+		// A route of the page's own never fails the rule; an address longer than a key may be is not reported, and the
+		// host's view of the page is no longer the route told last: coming back to that is news again.
+		if (!isRouteKey(key)) {
+			this.#last = undefined;
+			return;
+		}
 		const at = this.#navigation?.currentEntry?.key;
-		// A route of the page's own never fails the rule; an address longer than a key may be is not reported. A push
-		// of the same address is a new entry all the same; where both events fire, the second finds this entry told.
-		const told = this.#last?.key === key && this.#last.entry === at;
-		if ((told && entry === "replace") || !isRouteKey(key)) return;
+		// A push of the same address is a new entry all the same; where both events fire, the second finds this entry
+		// told.
+		if (this.#last?.key === key && this.#last.entry === at && entry === "replace") return;
 		this.#last = { key, entry: at };
 		// p4's page sets no title of its own: the document's at the entry change is the one that goes with it.
 		const title = document.title;

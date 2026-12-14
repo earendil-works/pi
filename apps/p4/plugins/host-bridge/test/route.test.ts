@@ -151,6 +151,22 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await shell.inFrame("history.length"), length, "no new entry");
 		});
 
+		it("acknowledges the shell's way back to the route told last after the page stood at an address too long to report", async () => {
+			await browser.evaluate("__hello()");
+			await shell.posted(`m.kind === "ready"`);
+			// The page's own move, in place, to an address no key may be: not reported.
+			await shell.inFrame(`history.replaceState(history.state, "", "/me?q=" + "a".repeat(2100))`);
+			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me?", entry: "replace" })`);
+			await shell.frameWait(`location.search === ""`);
+			// A later move's report comes after the one owed for the way back.
+			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me?tab=next", entry: "push" })`);
+			await shell.posted(`m.kind === "route" && m.key === "/me?tab=next"`);
+			const routes = (await shell.got()).flatMap(({ message }) =>
+				message.kind === "route" ? [`${message.key} ${message.entry}`] : [],
+			);
+			assert.deepEqual(routes, ["/me replace", "/me replace", "/me?tab=next push"]);
+		});
+
 		it("reports Back off an entry at the same address (a sheet's), and no state written in place", async () => {
 			await browser.evaluate("__hello()");
 			await shell.posted(`m.kind === "ready"`);

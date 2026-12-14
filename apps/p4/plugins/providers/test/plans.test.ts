@@ -1,5 +1,5 @@
-// The model provider store reads one provider by key, the Pi's sign-in by `by_sign_in` and logins following a
-// variable by `by_variable`, without sorting. Explain the statements the store prepares on a read-only connection.
+// The model provider store reads one provider by key and logins following a variable by `by_variable`, without
+// sorting. Explain the statements the store prepares on a read-only connection.
 
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -37,17 +37,11 @@ afterEach(async () => {
 });
 
 describe("the plans of the provider store's reads", () => {
-	it("searches the key for one provider and by_sign_in for the Pi's own sign-in", async () => {
+	it("searches the key for one provider", async () => {
 		const provider = await login("sk-a");
 		const before = prepared.length;
 		await store.rows.one.page({ provider }, 1, context);
 		assertSearch(prepared.slice(before), "provider=?");
-		// The live queries already prepared their first page during activation.
-		await store.rows.radius.page({}, 1, context);
-		assertSearch(
-			prepared.filter((sql) => sql.includes('WHERE t."signIn" > ? ORDER BY')),
-			`INDEX ${T}:by_sign_in`,
-		);
 	});
 
 	it("search by_variable, first page and the page after a bookmark, and never sort", async () => {

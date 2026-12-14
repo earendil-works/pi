@@ -54,7 +54,9 @@ registration unchanged (a reload of its plugin refuses the make), the tree's rul
 the commit. A refusal or a `making` throw runs `deleted` for every part whose `making` started. `made` waits while
 the kind's plugin is away or its code can't read the stored input, and retries with backoff (`madePending` shows
 attempts and the last error). `makes.ts` computes offers from each kind's `make` and the caller's rung; `one.ts` makes a
-kind's seeded thing in Pi through the same path.
+kind's seeded thing in Pi through the same path. A server make (`Things.make`, `makeThing`) can set `fixed: true` for a
+new thing directly in Pi, without a `key` (`store.ts`). `make.ts` writes the mark in the first commit, so Move and Delete
+already refuse it before the make answers.
 
 **Keyed makes** (`keyed-make.ts`): server code keeping a thing that mirrors something outside p4 (the Radius plugin's
 model provider, a Radius machine) passes `key` to `makeThing`; the id derives from it (`thingIdFor`: a UUIDv5 of Pi's

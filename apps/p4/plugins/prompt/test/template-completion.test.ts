@@ -1,27 +1,19 @@
 // The prompt templates' `/` completion on the page (`template-completion.tsx`). Its ranking (`matchingTemplates`): a
 // bare query lists every template the switches turn on, each hinted by its argument hint and description and inserting
 // `/<name> `; a switch off leaves its templates out; of a name both folders have, the project's, or the user's while the
-// project switch is off. In a browser, in the coding app at the phone's and the desktop's
-// widths, a project's session working in a folder of the case's own holding the project template `review` (argument
-// hint `[focus]`), the user's template `revise` in This device's home: `/` at the very start of a message lists it with
-// its hint and description; `/` after text, or after a leading space, offers nothing; a pick inserts `/review ` as plain
-// text, the caret after it; the project's start screen, before any session, offers it too; with the project switch off
-// it is not offered; with no prompt templates thing in effect nothing is. Browser cases skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// project switch is off. In a browser, in the coding app on a phone, a project's session working in a folder of the
+// case's own holding the project template `review` (argument hint `[focus]`), the user's template `revise` in This
+// device's home: `/` at the very start of a message lists it with its hint and description; a pick inserts `/review `
+// as plain text, the caret after it; with the project switch off it is not offered. The desktop's runs, `/` after text
+// or a leading space, the start screen and no templates thing in effect are `template-completion.test.tsx`'s
+// (ERNDL-1768). Browser cases skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	sessionOf,
-	until,
-	Workspace,
-	type WorkspaceId,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, sessionOf, until, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
@@ -32,7 +24,6 @@ import {
 	ids,
 	type OpenedPage,
 	openPage,
-	owner,
 	PHONE,
 	TEST_MODEL_PROVIDER,
 	type Viewport,
@@ -182,9 +173,8 @@ async function templateWorld(
 	};
 }
 
-/** The session's composer, and the start screen's. */
+/** The session's composer. */
 const SESSION_FIELD = "[data-coding-session] [data-message]";
-const START_FIELD = "[data-coding-start-composer] [data-message]";
 
 /** The template's item in the list, once the list answers. */
 const ITEM = `[data-suggestions]:not([data-stale]) [data-suggestion="review"]`;
@@ -227,31 +217,6 @@ async function pickTemplate(w: TemplateWorld): Promise<void> {
 	await browser.click(ITEM);
 }
 
-/** Types `text` into the session's composer and asserts no list opened for it. */
-async function offersNothing(w: TemplateWorld, text: string): Promise<void> {
-	await typeIn(w, SESSION_FIELD, text);
-	await fieldReads(w, SESSION_FIELD, text);
-	// The trigger's match is read in the render that shows the text: a list for it would be there now.
-	assert.equal(await w.page.browser.evaluate<boolean>(`document.querySelector("[data-suggestions]") === null`), true);
-}
-
-/** Turns the seeded prompt templates thing off at the project: no templates thing is in effect there and below. */
-async function disableTemplates(w: TemplateWorld): Promise<void> {
-	const server = w.page.server;
-	const one = await server.host.get(OneThing, { kind: TemplatesKind.name }, context);
-	// The seeded thing of the prompt templates kind.
-	const thing = (await until(one.thing, (id) => id !== "", within("Pi's templates", context))) as TemplatesId;
-	const principal = await owner(server, context);
-	await server.host.root(
-		async (ctx) => {
-			const project = await ctx.get(Workspace, { workspace: w.path[1]! });
-			await withTicks(project, "hide")!.hideThing({ thing, shown: false }, ctx);
-		},
-		context,
-		{ principal },
-	);
-}
-
 /** Ends a case: nothing failed on the page or the server. */
 function noErrors(w: TemplateWorld): void {
 	assert.deepEqual(w.page.browser.errors, []);
@@ -263,34 +228,16 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport }[] =
 	{ name: "phone", viewport: PHONE },
 ];
 
+// The phone's runs: the desktop's and the cases a component decides are `template-completion.test.tsx`'s
+// (ERNDL-1768).
 describe("the prompt templates' `/` completion", { skip: BROWSER_SKIP }, () => {
-	for (const look of LOOKS) {
+	for (const look of LOOKS.filter((each) => each.viewport.phone)) {
 		it(`lists the templates at the very start of a message, with hint and description (${look.name})`, async () => {
 			const w = await templateWorld(look.viewport, address, SESSION_FIELD);
 			try {
 				await typeIn(w, SESSION_FIELD, "/rev");
 				await w.page.browser.wait(shown(ITEM));
 				assert.match(await w.page.browser.text(ITEM), /\[focus\] · Review the staged changes/);
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-
-		it(`offers nothing for a / after text (${look.name})`, async () => {
-			const w = await templateWorld(look.viewport, address, SESSION_FIELD);
-			try {
-				await offersNothing(w, "use /rev");
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-
-		it(`offers nothing for a / after a leading space (${look.name})`, async () => {
-			const w = await templateWorld(look.viewport, address, SESSION_FIELD);
-			try {
-				await offersNothing(w, " /rev");
 				noErrors(w);
 			} finally {
 				await w.close();
@@ -318,17 +265,6 @@ describe("the prompt templates' `/` completion", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`lists the templates on the start screen, before any session (${look.name})`, async () => {
-			const w = await templateWorld(look.viewport, (path) => `/-/~new/${path[1]}?app=pi.coding.app`, START_FIELD);
-			try {
-				await typeIn(w, START_FIELD, "/rev");
-				await w.page.browser.wait(shown(ITEM));
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-
 		it(`leaves out the project's templates while the project switch is off (${look.name})`, async () => {
 			const w = await templateWorld(look.viewport, address, SESSION_FIELD);
 			try {
@@ -342,24 +278,6 @@ describe("the prompt templates' `/` completion", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.wait(shown(`[data-suggestions]:not([data-stale]) [data-suggestion="revise"]`));
 				assert.equal(
 					await w.page.browser.evaluate<boolean>(`document.querySelector(${JSON.stringify(ITEM)}) === null`),
-					true,
-				);
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-
-		it(`offers no templates where no prompt templates setting is in effect (${look.name})`, async () => {
-			const w = await templateWorld(look.viewport, address, SESSION_FIELD);
-			try {
-				await disableTemplates(w);
-				await typeIn(w, SESSION_FIELD, "/re");
-				await w.page.browser.wait(
-					`document.querySelector("[data-suggestions]:not([data-stale])")?.textContent.includes("Nothing found") === true`,
-				);
-				assert.equal(
-					await w.page.browser.evaluate<boolean>(`document.querySelector("[data-suggestion]") === null`),
 					true,
 				);
 				noErrors(w);

@@ -4,7 +4,8 @@
 // initials on a desktop, a people icon and "2" on a phone, named "Kim and Leo are here"; its press opens the Share
 // sheet, one list with the people here first and marked (the owner first, "(you)"), Ann, not here, after them (then the
 // session's own agents); Leo's tab closing (its link dropped) takes him out, and Kim losing her role takes her out and
-// hides it. Share for 30 people: the actions on top, a filter by name, the people here first then by role and name, the
+// hides it. The last other person leaving while Share is open leaves the sheet open, Back closing it. Share for 30
+// people: the actions on top, a filter by name, the people here first then by role and name, the
 // list's own scroll. With 1, 3 and 300 others (each with a tab of theirs): a desktop's initials at most three and "+N"
 // (two and "+N" in a narrow frame, at 900 px), a phone's count, the label naming two and "N more". Shots of each,
 // looked at.
@@ -169,6 +170,39 @@ for (const { name, viewport, phone } of LOOKS) {
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await Promise.all(tabs.map((each) => each.close(context)));
+				await w.close();
+			}
+		});
+
+		// Page audit round 2 (coding-2 P1): the sheet was drawn only while someone else was here, so it vanished under the
+		// reader with its history entry kept, and the next Back closed an invisible sheet.
+		it("keeps the Share sheet open, with its entry, when the last other person leaves", async () => {
+			const w = await codingWorld(viewport);
+			let leos: ReturnType<typeof createHost<P4Principal>> | undefined;
+			try {
+				const { browser } = w.page;
+				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+				await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
+				leos = await tab(w, await guest(w, "Leo"), w.deployFix);
+				await browser.wait(`document.querySelector("[data-coding-here]")?.dataset.codingHere === "1"`);
+				await browser.click("[data-coding-here]");
+				await browser.wait(`document.querySelector("[data-things-share]") !== null`);
+				await leos.close(context);
+				leos = undefined;
+				await browser.wait(`document.querySelector("[data-coding-here]") === null`);
+				assert.equal(
+					await browser.evaluate<boolean>(`document.querySelector("[data-things-share]") !== null`),
+					true,
+					"the Share sheet stays open once nobody else is here",
+				);
+				// Back closes the sheet it shows, and nothing else.
+				const path = await browser.evaluate<string>("location.pathname + location.search");
+				await browser.back();
+				await browser.wait(`document.querySelector("[data-things-share]") === null`);
+				assert.equal(await browser.evaluate<string>("location.pathname + location.search"), path);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await leos?.close(context);
 				await w.close();
 			}
 		});

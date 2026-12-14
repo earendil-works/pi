@@ -10,10 +10,12 @@
 // opening in place every archived place and session below the root that a restore brings back, the newest archived
 // first, each "in <place>" where it isn't right below the root and with Restore and Delete for a Move holder at its
 // place (through that place's own hold: one per distinct place among the loaded rows, shared by the rows and with the
-// tree), read only while open. Rows draw through `RailRowView`, so a replaced row look applies here too. The tree is
-// plain recursion: each open level is a component holding what it draws through the model's level source (the root and
-// an inert level their `Workspace` with its children, a present place the one its row holds), so a fold unmounts it and
-// lets go of it; with things on, an open level's things are a component holding its listing.
+// tree), read only while open, as the app's list (its screen the app's, not the history entry's: switching sessions
+// keeps what More loaded and opens no new list); a refused or failed list, and a refused More, say so. Rows draw
+// through `RailRowView`, so a replaced row look applies here too. The tree is plain recursion: each open level is a
+// component holding what it draws through the model's level source (the root and an inert level their `Workspace` with
+// its children, a present place the one its row holds), so a fold unmounts it and lets go of it; a level refused says
+// "Not available", one failed its words; with things on, an open level's things are a component holding its listing.
 
 import { Button, IconButton, SideNavigation, Text } from "@earendil-works/elanor-react";
 import type { ArchivedRow, WorkspaceId } from "@earendil-works/p4/v1";
@@ -37,8 +39,9 @@ import {
 import { type ComponentType, memo, type ReactNode, useState } from "react";
 import { type RailRow, RailRowView } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { CodingApp } from "./plugin.ts";
 import styles from "./rail.module.css";
-import type { HeldLevel, LevelThings, RailModel, ThingGroup, ThingRow } from "./rail-model.ts";
+import type { HeldLevel, LevelAnswer, LevelThings, RailModel, ThingGroup, ThingRow } from "./rail-model.ts";
 import { RowFold } from "./rail-row-view.tsx";
 
 /** The Places section: the tree from the rail's root. */
@@ -75,12 +78,17 @@ function ArchiveFold({ root }: { readonly root: WorkspaceId }) {
 	);
 }
 
+/** The archive is the app's list: the rail outlives navigation, so its list does too (one per app, not per entry). */
+const APP_SCREEN = { screen: CodingApp } as const;
+
 /** The archived workspaces below the root, the newest archived first, a page at a time (see the file's head). */
 function ArchivedRows({ root }: { readonly root: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const action = useAction();
-	const archived = useArchived(root);
-	if (archived.kind !== "ready") return null;
+	const archived = useArchived(root, APP_SCREEN);
+	if (archived.kind === "loading") return null;
+	if (archived.kind === "denied") return <Text className={styles.quiet}>{t("notAvailable")}</Text>;
+	if (archived.kind === "failed") return <ErrorLine failure={archived.error} />;
 	if (archived.rows.length === 0) return <Text className={styles.quiet}>{t("nothingArchived")}</Text>;
 	return (
 		<SideNavigation.Root data-coding-archived={root}>
@@ -97,6 +105,7 @@ function ArchivedRows({ root }: { readonly root: WorkspaceId }) {
 						>
 							{t("moreArchived")}
 						</Button>
+						<ErrorLine text={action.error} />
 					</SideNavigation.Item>
 				) : null}
 			</SideNavigation.List>
@@ -186,8 +195,7 @@ function OwnLevel({
 	readonly path: readonly WorkspaceId[];
 	readonly model: RailModel;
 }) {
-	const held = model.source.useLevel(workspace, path);
-	return held === undefined ? null : <LevelView held={held} model={model} />;
+	return <LevelOf answer={model.source.useLevel(workspace, path)} model={model} />;
 }
 
 /** An open present place the person opened: its row holds its `Workspace` already; this watches its children. */
@@ -198,8 +206,7 @@ function RowLevel({
 	readonly row: RailRow & { readonly kind: "workspace" };
 	readonly model: RailModel;
 }) {
-	const held = model.source.useRowLevel(row.workspace, row.path);
-	return held === undefined ? null : <LevelView held={held} model={model} />;
+	return <LevelOf answer={model.source.useRowLevel(row.workspace, row.path)} model={model} />;
 }
 
 /** An open present place the address's path opened: its children read, so its first answer carries them. */
@@ -210,17 +217,32 @@ function PathLevel({
 	readonly row: RailRow & { readonly kind: "workspace" };
 	readonly model: RailModel;
 }) {
-	const held = model.source.usePathLevel(row.workspace, row.path);
-	return held === undefined ? null : <LevelView held={held} model={model} />;
+	return <LevelOf answer={model.source.usePathLevel(row.workspace, row.path)} model={model} />;
 }
 
-/** The rows of a held level (see the file's head). */
-function LevelView({ held, model }: { readonly held: HeldLevel; readonly model: RailModel }) {
+/** An open level as its source answers it: nothing while on its way, "Not available" refused, its words failed. */
+function LevelOf({ answer, model }: { readonly answer: LevelAnswer<HeldLevel>; readonly model: RailModel }) {
+	const { t } = useMessages(messages);
+	switch (answer.kind) {
+		case "loading":
+			return null;
+		case "unavailable":
+			return <Text className={styles.quiet}>{answer.why ?? t("notAvailable")}</Text>;
+		case "failed":
+			return <ErrorLine text={answer.error} />;
+		case "ready":
+			return <LevelView held={answer.value} model={model} />;
+	}
+}
+
+/** The rows of a held level (see the file's head): rendered again only for its own level's change. */
+const LevelView = memo(function LevelView({ held, model }: { readonly held: HeldLevel; readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const [olderShown, setOlderShown] = useState(false);
 	const level = model.level(held);
-	const selection = model.state.useSelection();
-	const older = olderShown || level.older.some((row) => rowKey(row) === selection);
+	// One answer for the level: a click elsewhere renders it only when the selection enters or leaves its older ones.
+	const olderSelected = model.state.useSelectedAmong(level.older);
+	const older = olderShown || olderSelected;
 	return (
 		<SideNavigation.Root data-coding-level={level.workspace}>
 			<SideNavigation.List>
@@ -249,7 +271,7 @@ function LevelView({ held, model }: { readonly held: HeldLevel; readonly model: 
 			</SideNavigation.List>
 		</SideNavigation.Root>
 	);
-}
+});
 
 /** An open level's things (things on): it holds the level's listing and the kinds' data they group by. */
 function LevelThingRows({
@@ -351,28 +373,18 @@ function ThingRows({ things, model }: { readonly things: LevelThings; readonly m
 				<GroupItems group={group} key={group.group.key} model={model} />
 			))}
 			{things.aboveCount === 0 ? null : (
-				<Fold
-					fold="above"
-					label={t("fromAboveCount", things.aboveCount)}
-					open={(open) =>
-						open
-							? things.above.map((group) => (
-									<GroupItems folded="above" group={group} key={group.group.key} model={model} />
-								))
-							: null
-					}
-				/>
+				<Fold fold="above" label={t("fromAboveCount", things.aboveCount)}>
+					{things.above.map((group) => (
+						<GroupItems folded="above" group={group} key={group.group.key} model={model} />
+					))}
+				</Fold>
 			)}
 			{things.hidden.length === 0 ? null : (
-				<Fold
-					fold="hidden"
-					label={t("hiddenCount", things.hidden.length)}
-					open={(open) =>
-						open
-							? things.hidden.map((row) => <ThingItem folded="hidden" key={row.thing} model={model} row={row} />)
-							: null
-					}
-				/>
+				<Fold fold="hidden" label={t("hiddenCount", things.hidden.length)}>
+					{things.hidden.map((row) => (
+						<ThingItem folded="hidden" key={row.thing} model={model} row={row} />
+					))}
+				</Fold>
 			)}
 		</>
 	);
@@ -393,7 +405,9 @@ function GroupItems({
 }) {
 	const [open, setOpen] = useState(false);
 	const [only] = rows;
-	if (rows.length === 1 && only !== undefined) return <ThingItem folded={folded} model={model} row={only} />;
+	// Keyed by its thing: another thing alone in the group is another item (no menu or dialog state of the first).
+	if (rows.length === 1 && only !== undefined)
+		return <ThingItem folded={folded} key={only.thing} model={model} row={only} />;
 	return (
 		<SideNavigation.Item data-coding-folded={folded} data-coding-group-item={group.key}>
 			<FoldLine
@@ -438,17 +452,17 @@ function ThingItem({
 }
 
 /**
- * One fold, "<label> ▾" (a line like a place's, `FoldLine`), drawing what `open` gives below it (its state's own: open
- * or not); `fold` names it for tests (`data-coding-things-fold` on its fold button).
+ * One fold, "<label> ▾" (a line like a place's, `FoldLine`), drawing `children` below it while open; `fold` names it
+ * for tests (`data-coding-things-fold` on its fold button).
  */
 function Fold({
 	fold,
 	label,
-	open: below,
+	children,
 }: {
 	readonly fold: "above" | "hidden";
 	readonly label: string;
-	readonly open: (open: boolean) => ReactNode;
+	readonly children: ReactNode;
 }) {
 	const [open, setOpen] = useState(false);
 	return (
@@ -463,7 +477,7 @@ function Fold({
 					title={label}
 				/>
 			</SideNavigation.Item>
-			{below(open)}
+			{open ? children : null}
 		</>
 	);
 }

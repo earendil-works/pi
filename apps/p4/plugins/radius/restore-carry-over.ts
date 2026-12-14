@@ -3,8 +3,9 @@
 // credential the restored Pi can't read (its vault key stayed on the old machine): the restored Pi would be signed out
 // of the account it was just restored from. So the new Pi's sign-in is carried, credential included, and the restored Pi
 // signs in with it as the commands' sign-in does (its credential checked, kept under the Radius thing restored with
-// Pi), in place of whatever was restored; a Pi signed in with that credential already is left as it is. The Radius machines need nothing: the sync lists them from the account once signed in, and makes each
-// under its Radius server id, so the restored machines are the ones it finds.
+// Pi), in place of whatever was restored; a Pi signed in with that credential already is left as it is. The Radius
+// machines need nothing: the sync lists them from the account once signed in, and makes each under its Radius server
+// id, so the restored machines are the ones it finds.
 
 import {
 	checkValue,

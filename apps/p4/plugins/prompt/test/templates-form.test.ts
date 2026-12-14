@@ -1,11 +1,10 @@
-// The prompt templates' Settings part in a browser (`templates-form.tsx`), in the coding app, at the phone's and the
-// desktop's widths, Pi's prompt templates opened from a place's Settings. From a session: the templates offered where
-// it works, under the switches, under "This session offers:", each its name, description, argument hint and file's
-// full path, project ones first; a template file whose name a project template has listed as left out, naming that
-// template's file, and offered once the project switch is off. From a project: those new sessions there offer,
-// where its defaults start them. From Global: those of This device's home, and a switch turned off there takes its
-// templates out. The session works on This device in a folder of the case's own, the user's templates in This
-// device's home. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The prompt templates' Settings part in a browser (`templates-form.tsx`), in the coding app on a phone, Pi's prompt
+// templates opened from a session's Settings: the templates offered where it works, under the switches, under "This
+// session offers:", each its name, description, argument hint and file's full path, project ones first; a template
+// file whose name a project template has listed as left out, naming that template's file, and offered once the
+// project switch is off; as the real server finds them, the session working on This device in a folder of the case's
+// own, the user's templates in This device's home. The desktop's runs and the project's and Global's lists are
+// `templates-form.test.tsx`'s (ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -19,7 +18,6 @@ import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
-	DESKTOP,
 	ids,
 	type OpenedPage,
 	openPage,
@@ -179,10 +177,9 @@ function noErrors(w: TemplatesWorld): void {
 }
 
 describe("the prompt templates a place's Settings list", { skip: BROWSER_SKIP }, () => {
-	for (const [form, viewport] of [
-		["desktop", DESKTOP],
-		["phone", PHONE],
-	] as const) {
+	// The phone's runs, as the real server finds the files: the desktop's and the other places' are
+	// `templates-form.test.tsx`'s (ERNDL-1768).
+	for (const [form, viewport] of [["phone", PHONE]] as const) {
 		it(`lists the session's templates under the switches: name, description, argument hint, file; then those left out (${form})`, async () => {
 			const w = await templatesWorld(viewport);
 			try {
@@ -230,32 +227,6 @@ describe("the prompt templates a place's Settings list", { skip: BROWSER_SKIP },
 					"The user's review.",
 					w.taken,
 				]);
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-
-		it(`at Global, lists the home's templates and takes the user's out once their switch is turned off (${form})`, async () => {
-			const w = await templatesWorld(viewport);
-			try {
-				await openFromSettings(w, 0);
-				await rowLines(w, `[data-templates-template="commit"]`);
-				assert.equal(await heading(w), "New sessions here offer:");
-				await press(w.page, `[data-templates-switch="user"]`);
-				assert.deepEqual(await rowLines(w, `[data-templates-state="none"]`), ["No prompt templates apply here."]);
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-
-		it(`lists what new sessions offer at a project, where its defaults start them (${form})`, async () => {
-			const w = await templatesWorld(viewport);
-			try {
-				await openFromSettings(w, 1);
-				await rowLines(w, `[data-templates-template="review"]`);
-				assert.equal(await heading(w), "New sessions here offer:");
 				noErrors(w);
 			} finally {
 				await w.close();

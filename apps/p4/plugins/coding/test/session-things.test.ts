@@ -3,8 +3,9 @@
 // `test/plugins/transcript-answer`) shows its card as a row of its own after the script's, while it runs and once it
 // settled (a file card: "Plan", "shown to Anna", Open), at the same row; a guest of the session, not let in on a
 // notebook made in another session, sees "Showed something", "Not available" and no Open; one made above the session
-// (coming down to it) is shown to them, and Open shows it in the session's area. Things · N in the session's
-// header counts the session's things but its fixed parts (its agent thing; `session-things-rows.test.ts` for another
+// (coming down to it) is shown to them, and Open shows it in the session's area; one hidden in the session opens for
+// the owner from its home, where they read it (a hidden row is no way in). Things · N in the session's
+// header counts the session's things but its fixed parts (its agent thing; `session-things.test.tsx` for another
 // kind's) and lists them as Settings does, a popover on a desktop and a sheet on a phone; Settings, its own
 // path, lists a place's fixed part of another kind (a crew's badge, `test/plugins/fixed-probe`). Shots of each, looked
 // at.
@@ -44,21 +45,17 @@ function notebook(w: CodingWorld, workspace: WorkspaceId, name: string): Promise
 	);
 }
 
-/** Writes step `step` of script `call`'s `open` of `thing` (living in `workspace`) for `to` into Deploy fix. */
+/** Writes step `step` of script `call`'s `open` of `thing` for `to` into Deploy fix. */
 function shown(
 	w: CodingWorld,
 	call: string,
 	thing: ThingId,
-	workspace: WorkspaceId,
 	to: InputAuthor,
 	step: "start" | "end" | "settle",
 ): Promise<unknown> {
 	return w.page.server.host.root(
 		async (ctx) =>
-			(await ctx.get(TranscriptAnswer, { session: w.deployFix })).shown(
-				{ call, things: [thing], workspace, to, step },
-				ctx,
-			),
+			(await ctx.get(TranscriptAnswer, { session: w.deployFix })).shown({ call, things: [thing], to, step }, ctx),
 		context,
 	);
 }
@@ -73,17 +70,17 @@ for (const { name, viewport } of LOOKS) {
 				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 				await browser.wait(`document.querySelector("[data-transcript]") !== null`);
 				const anna = { kind: "person", person: w.page.as.person, name: "Anna" } as const;
-				await shown(w, "s1", plan, w.deployFix, anna, "start");
+				await shown(w, "s1", plan, anna, "start");
 				// Running: the live row, its card not drawn until the call is done.
 				await browser.wait(`document.querySelector("[data-transcript-shown]") !== null`);
-				await shown(w, "s1", plan, w.deployFix, anna, "end");
+				await shown(w, "s1", plan, anna, "end");
 				const card = `document.querySelector("[data-things-shown='${plan}']")`;
 				await browser.wait(
 					`${card}?.textContent.includes("shown to Anna") === true && ${card}.textContent.startsWith("Plan")`,
 				);
 				await browser.wait(`${card}.querySelector("[data-things-shown-open]") !== null`);
 				const row = await browser.evaluate(`${card}.closest("[data-row-key]")?.dataset.rowKey ?? ""`);
-				await shown(w, "s1", plan, w.deployFix, anna, "settle");
+				await shown(w, "s1", plan, anna, "settle");
 				// Settled: the same row, named from its arguments and its turn's author.
 				await browser.wait(
 					`document.querySelector("[data-transcript-shown]")?.closest("[data-row-key]")?.dataset.rowKey === ${JSON.stringify(row)} && ${card}?.textContent.includes("shown to Anna") === true && ${card}.textContent.startsWith("Plan")`,
@@ -105,7 +102,7 @@ for (const { name, viewport } of LOOKS) {
 				await browser.wait(`document.querySelector("[data-transcript]") !== null`);
 				const owner = await machineOwner(w.page.server, context).then(({ person }) => person);
 				const anna = { kind: "person", person: owner, name: "Anna" } as const;
-				for (const step of ["start", "end", "settle"] as const) await shown(w, "s2", secret, w.loose, anna, step);
+				for (const step of ["start", "end", "settle"] as const) await shown(w, "s2", secret, anna, step);
 				await browser.wait(`document.querySelector("[data-things-shown-unavailable]") !== null`);
 				const unavailable = await browser.evaluate<string>(
 					`document.querySelector("[data-things-shown-unavailable]").textContent`,
@@ -128,11 +125,40 @@ for (const { name, viewport } of LOOKS) {
 				await browser.wait(`document.querySelector("[data-transcript]") !== null`);
 				const owner = await machineOwner(w.page.server, context).then(({ person }) => person);
 				const anna = { kind: "person", person: owner, name: "Anna" } as const;
-				for (const step of ["start", "end", "settle"] as const) await shown(w, "s3", plan, w.p3, anna, step);
+				for (const step of ["start", "end", "settle"] as const) await shown(w, "s3", plan, anna, step);
 				const card = `document.querySelector("[data-things-shown='${plan}']")`;
 				await browser.wait(`${card}?.textContent.startsWith("Plan") === true`);
 				await browser.click(`[data-things-shown='${plan}'] [data-things-shown-open]`);
 				// The notebook's own view (Kim reads it: no add box), drawn in the area, not "Not available".
+				await browser.wait(
+					`[...document.querySelectorAll("[data-coding-view]")].some((view) => view.textContent.includes("No notes yet.") && view.checkVisibility())`,
+				);
+				assert.equal(
+					await browser.evaluate(`document.querySelector("[data-things-not-available]") === null`),
+					true,
+				);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("opens a thing hidden in the session from its home, where the owner reads it", async () => {
+			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
+			try {
+				const { browser } = w.page;
+				// Plan lives in p3 and is hidden in Deploy fix: Anna holds Hide there, so her row there is no way in.
+				const plan = await notebook(w, w.p3, "Plan");
+				await w.store((store, ctx) =>
+					store.setSwitch({ workspace: w.deployFix, item: { kind: "thing", thing: plan }, shown: false }, ctx),
+				);
+				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+				await browser.wait(`document.querySelector("[data-transcript]") !== null`);
+				const anna = { kind: "person", person: w.page.as.person, name: "Anna" } as const;
+				for (const step of ["start", "end", "settle"] as const) await shown(w, "s4", plan, anna, step);
+				const card = `document.querySelector("[data-things-shown='${plan}']")`;
+				await browser.wait(`${card}?.textContent.startsWith("Plan") === true`);
+				await browser.click(`[data-things-shown='${plan}'] [data-things-shown-open]`);
 				await browser.wait(
 					`[...document.querySelectorAll("[data-coding-view]")].some((view) => view.textContent.includes("No notes yet.") && view.checkVisibility())`,
 				);

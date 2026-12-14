@@ -42,13 +42,23 @@ type Entry = {
 /** No tool names. */
 const NO_NAMES: ReadonlySet<string> = new Set();
 
-/** Reports why an extension of `source` named `name` is not installed (once per source, name and reason). */
-export type InstallReport = (source: Source, name: string, why: "install" | "name" | "tool", error: unknown) => void;
+/**
+ * What `Installs` tells of an extension of `source` named `name`: why it is not installed as wanted (`failed`, at each
+ * change while it isn't: Durable refused it, another source owns its name, or it went in without tool names another
+ * extension owns), and that it is again (`worked`: installed, or with every tool it brings).
+ */
+export type InstallReports = {
+	readonly failed: (source: Source, name: string, why: InstallWhy, error: unknown) => void;
+	readonly worked: (source: Source, name: string, why: InstallWhy) => void;
+};
+
+/** Why an extension is not installed as wanted (see `InstallReports`). */
+export type InstallWhy = "install" | "name" | "withheld";
 
 /** The harness's registry: what each source wants, the names' owners, and what waits. */
 export class Installs {
 	readonly #registry: Registry;
-	readonly #report: InstallReport;
+	readonly #reports: InstallReports;
 	/** The harness's own names: never another source's. */
 	readonly #own: ReadonlySet<string>;
 	/** The harness's own extensions kept after every other (image fitting, an `afterTool` hook). */
@@ -69,11 +79,11 @@ export class Installs {
 	 * The installs of `registry`, `own` being the harness's own extensions (installed by `change("own", ...)`), its
 	 * `after` ones kept after every other.
 	 */
-	constructor(registry: Registry, own: Own, report: InstallReport) {
+	constructor(registry: Registry, own: Own, reports: InstallReports) {
 		this.#registry = registry;
 		this.#own = new Set([...own.before, ...own.after].map(({ name }) => name));
 		this.#last = own.after;
-		this.#report = report;
+		this.#reports = reports;
 	}
 
 	/** What `source` has installed under `name` now (`undefined`: nothing, it waits or wants nothing). */
@@ -133,14 +143,14 @@ export class Installs {
 		this.#trail();
 		for (const entry of this.#waiting) {
 			const why = this.#owners.get(entry.name) === entry ? "install" : "name";
-			this.#report(entry.source, entry.name, why, entry.refused);
+			this.#reports.failed(entry.source, entry.name, why, entry.refused);
 		}
 		for (const entry of this.#short) {
 			const tools = [...entry.withheld].map((tool) => `${tool} (${this.#tools.get(tool)?.name})`);
-			this.#report(
+			this.#reports.failed(
 				entry.source,
 				entry.name,
-				"tool",
+				"withheld",
 				new Error(`installed without tools other extensions own: ${tools}`),
 			);
 		}
@@ -191,7 +201,7 @@ export class Installs {
 		entry.owned = owned;
 		entry.withheld = withheld;
 		if (withheld.size > 0) this.#short.add(entry);
-		else this.#short.delete(entry);
+		else if (this.#short.delete(entry)) this.#reports.worked(entry.source, entry.name, "withheld");
 	}
 
 	/**
@@ -231,6 +241,10 @@ export class Installs {
 		entry.refused = undefined;
 		this.#ownTools(entry, new Set(tools?.map(({ name }) => name)), withheld);
 		this.#waiting.delete(entry);
+		// Installed: whatever refused this source's extension of that name before (this entry waiting, or an earlier one
+		// that left while it waited) is over.
+		this.#reports.worked(entry.source, entry.name, "install");
+		this.#reports.worked(entry.source, entry.name, "name");
 		return true;
 	}
 }

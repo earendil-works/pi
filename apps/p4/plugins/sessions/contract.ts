@@ -555,14 +555,15 @@ export const SessionPresence = sessionsPlugin.remote("presence", {
 });
 
 /**
- * Everyone who has session `session` open now, by name, a page at a time (`more`), live: held only while someone looks
- * at the list (the Share sheet's Here now). Admitted as `SessionPresence`.
+ * Everyone who has session `session` open now, by name, one whole list, live: held only while someone looks at it (the
+ * Share sheet's Here now, which shows it whole: the people here are at most the people let in). Admitted as
+ * `SessionPresence`.
  */
 export const SessionHere = sessionsPlugin.remote("here", {
-	version: 1,
+	// 2: one whole list, no `more` (a page from before reloads).
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(PresentPerson) },
-	methods: { more: method() },
 });

@@ -1,6 +1,8 @@
 // Global Radius owns the Pi's OAuth credential. Auth hands the same pi-ai login to a browser and the commands;
-// Secrets binds it to the seeded Radius thing. The providers plugin refreshes it even with no model provider.
-// A sign-in pins the gateway, principal and organization. Every new bearer is checked against them before use.
+// Secrets binds it to the seeded Radius thing, and the plugin's own store keeps and refreshes it (`credential.ts`).
+// A sign-in pins the gateway, principal and organization. Every new bearer is checked against them before use. The
+// identity (`Kept`, a document) and the credential (a table, its refresh lease a row's) are two stores of the plugin,
+// joined by the sign-in's fresh id; a start finds them disagreeing only after a stop between the two commits.
 // A restore carries the sign-in, credential included (`carried`), and the restored Pi signs in with it again (`adopt`):
 // the restored credential was sealed with the old machine's key.
 
@@ -33,10 +35,11 @@ import {
 import { AttemptId } from "@earendil-works/p4/v1/auth";
 import { loadProvider, OneThing, radiusGateway, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns, saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
-import { piAiFlow, RadiusCredentials } from "@earendil-works/p4/v1/server/providers";
+import { piAiFlow } from "@earendil-works/p4/v1/server/providers";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import { CommandSignIn, CommandSignInState } from "./command-sign-in.ts";
 import { AccountState, RadiusAccount } from "./contract.ts";
+import { RadiusCredential } from "./credential.ts";
 import { identityOf } from "./identity.ts";
 import { messages } from "./messages.ts";
 import { LOGIN_FLOW, RADIUS_PROVIDER } from "./own.ts";
@@ -144,7 +147,7 @@ export function serveAccountSignIn(host: FacetHost<P4Principal>): void {
 		RadiusAccountSignIn,
 		(_params, self) => {
 			const kept = self.document(Kept);
-			const credentials = self.get(RadiusCredentials, {});
+			const credentials = self.get(RadiusCredential, {});
 			const secrets = self.get(Secrets, {});
 			const account = self.get(OneThing, { kind: RadiusAccount.name });
 			const runtime = self.registry(ServerRuntime);
@@ -255,7 +258,7 @@ function oauthOnly() {
 /** Only commits queue behind one another. A blocked identity request never holds up a sign-out or a new login. */
 class SignInFlow {
 	readonly #kept: HandleOf<typeof Kept>;
-	readonly #credentials: Reference<typeof RadiusCredentials>;
+	readonly #credentials: Reference<typeof RadiusCredential>;
 	readonly #gateway: string | undefined;
 	#generation = 0;
 	#line: Promise<unknown> = Promise.resolve();
@@ -264,7 +267,7 @@ class SignInFlow {
 
 	constructor(
 		kept: HandleOf<typeof Kept>,
-		credentials: Reference<typeof RadiusCredentials>,
+		credentials: Reference<typeof RadiusCredential>,
 		gateway: string | undefined,
 	) {
 		this.#kept = kept;
@@ -281,7 +284,7 @@ class SignInFlow {
 		return claim.generation === this.#generation;
 	}
 
-	shown(state: State, current: Reference<typeof RadiusCredentials>["current"]["value"]): AccountState {
+	shown(state: State, current: Reference<typeof RadiusCredential>["current"]["value"]): AccountState {
 		if (state.kind === "signedOut" || state.identity.signIn !== current?.signIn) return { status: "signedOut" };
 		const { gateway, organizationName: organization, user } = state.identity;
 		const shown = { gateway, organization, user };

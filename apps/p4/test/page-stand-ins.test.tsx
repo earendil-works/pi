@@ -39,10 +39,11 @@ import {
 	RolePlaces,
 	SelectionList,
 	type SelectionRow,
+	ThingKindsView,
 	Translations,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { DESKTOP, ids, PHONE, Place } from "@earendil-works/p4/v1/testing";
 import * as testingPage from "@earendil-works/p4/v1/testing/page";
 import {
 	type PageStandIns,
@@ -52,6 +53,7 @@ import {
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
 import {
+	AddThing,
 	componentOf,
 	navigate,
 	redirect,
@@ -498,6 +500,57 @@ describe("page stand-ins: components, kinds, languages", () => {
 		await page.screen.findByText("Big bell rings 3, no pull");
 		page.behavior.setTicks(bell, []);
 		await page.screen.findByText("unavailable");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("names in ThingKindsView the kinds the test gives, as the server registers them, and an add sheet offers them", async () => {
+		page = await pageStandIns(
+			{
+				tree: { ...TREE, makes: [BellKind.name] },
+				// The add sheet's registries (the kinds' pages) are the things plugin's page facet's.
+				builtIns: ["things"],
+				kinds: [BellKind],
+				workspaceKinds: [Place],
+			},
+			context,
+		);
+		const KINDS = ["kinds", "workspaceKinds"] as const;
+		function Kinds() {
+			const view = useHeld(ThingKindsView, {}, KINDS);
+			if (view.kind !== "ready") return <p>{view.kind}</p>;
+			const bellView = view.held.data.kinds[BellKind.name];
+			const place = view.held.data.workspaceKinds[Place.name];
+			return (
+				<p data-kinds="">
+					{[
+						Object.keys(view.held.data.kinds).join(","),
+						bellView?.ticks.map((tick) => `${tick.name}:${tick.gives.join("+")}`).join(" "),
+						`override ${bellView?.override}`,
+						`served ${bellView?.served.map((each) => each.version).join(",")}`,
+						`${place?.name} leaf ${place?.leaf}`,
+					].join("; ")}
+				</p>
+			);
+		}
+		page.render(
+			<>
+				<Kinds />
+				<AddThing onAdded={() => {}} onClose={() => {}} workspace={TREE.workspace} />
+			</>,
+		);
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector("[data-kinds]")?.textContent,
+				`${BellKind.name}; hear:rang+rings pull:ring; override false; served 1; ${Place.name} leaf false`,
+				"the kinds named, viewed as the server views them",
+			),
+		);
+		await waitFor(() =>
+			assert.ok(
+				document.querySelector(`[data-things-make="${BellKind.name}"]`) !== null,
+				"the add sheet offers the kind",
+			),
+		);
 		assert.deepEqual(page.errors, []);
 	});
 

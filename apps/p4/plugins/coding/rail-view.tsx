@@ -25,7 +25,7 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 	const root = model.source.useFacts(model.root);
 	return (
 		<nav aria-label={t("rail")} className={styles.rail} data-coding-rail={model.root}>
-			{model.offersAny(root) ? (
+			{model.offersAny(root.kind === "ready" ? root.value : undefined) ? (
 				<div className={styles.top}>
 					<button
 						className={styles.plainRow}

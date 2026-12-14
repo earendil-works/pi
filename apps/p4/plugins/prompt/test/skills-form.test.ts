@@ -1,9 +1,9 @@
-// The skills' Settings part in a browser (`skills-form.tsx`), in the coding app, at the phone's and the desktop's widths,
-// Pi's skills opened from a place's Settings. From a session: the skills its agent gets under the switches, under
-// "This session's agent gets:", each its name, its description and its file's full path, project ones first; a skill
-// file left out listed with why. From a project: the skills new sessions there get, where its defaults start them. From
-// Global: those of This device's home, and a switch turned off there takes its skills out. The session works on This device in a folder of the case's own, the user's
-// skills in This device's home. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The skills' Settings part in a browser (`skills-form.tsx`), in the coding app on a phone, Pi's skills opened from a
+// session's Settings: the skills its agent gets under the switches, under "This session's agent gets:", each its name,
+// its description and its file's full path, project ones first; a skill file left out listed with why; as the real
+// server finds them, the session working on This device in a folder of the case's own, the user's skills in This
+// device's home. The desktop's run and the project's and Global's lists are `skills-form.test.tsx`'s (ERNDL-1768).
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -17,7 +17,6 @@ import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
-	DESKTOP,
 	ids,
 	type OpenedPage,
 	openPage,
@@ -176,10 +175,9 @@ function noErrors(w: SkillsWorld): void {
 }
 
 describe("the skills a place's Settings list", { skip: BROWSER_SKIP }, () => {
-	for (const [form, viewport] of [
-		["desktop", DESKTOP],
-		["phone", PHONE],
-	] as const) {
+	// One run, the phone's, as the real server finds the files: the desktop's and the other places' are
+	// `skills-form.test.tsx`'s (ERNDL-1768).
+	for (const [form, viewport] of [["phone", PHONE]] as const) {
 		it(`lists the session's skills under the switches: name, description, file; then those left out (${form})`, async () => {
 			const w = await skillsWorld(viewport);
 			try {
@@ -197,32 +195,6 @@ describe("the skills a place's Settings list", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.deepEqual(order, ["review", "commit"], "project skills first");
 				await w.page.browser.screenshot(join(SHOTS, `prompt-skills-session-${form}.png`));
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-
-		it(`at Global, lists the home's skills and takes the user's out once their switch is turned off (${form})`, async () => {
-			const w = await skillsWorld(viewport);
-			try {
-				await openFromSettings(w, 0);
-				await rowLines(w, `[data-skills-skill="commit"]`);
-				assert.equal(await heading(w), "New sessions here get:");
-				await press(w.page, `[data-skills-switch="user"]`);
-				assert.deepEqual(await rowLines(w, `[data-skills-state="none"]`), ["No skills apply here."]);
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-
-		it(`lists what new sessions get at a project, where its defaults start them (${form})`, async () => {
-			const w = await skillsWorld(viewport);
-			try {
-				await openFromSettings(w, 1);
-				await rowLines(w, `[data-skills-skill="review"]`);
-				assert.equal(await heading(w), "New sessions here get:");
 				noErrors(w);
 			} finally {
 				await w.close();

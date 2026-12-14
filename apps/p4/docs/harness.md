@@ -178,10 +178,11 @@ with none. It is given only while the session's objects are live.
   every host. `thingHarness(self, Interface, part)` gives one part over every kind implementing it (`InterfaceHeld`).
 - **A part needing a registry** is set up inside an object:
   `contribute(host, toolsPlugin.id("coding-part"), (self) => ...)`.
-- **A part that throws** gives its kind no part (no tools, hooks or sections of the part), reported once; other kinds
-  keep theirs, and a kind with tools of its own as well (coding tools) keeps its declaration's acting tools. `given`
-  sees no give of it. Its answer is typed exactly
-  (`ExactPart`): a field a part has not (an old `namespace`) is a type error.
+- **A part that throws** gives its kind no part (no tools, hooks or sections of the part), reported once while it
+  keeps throwing and again if it throws after giving in between (the same for `ready`, an effect, `env`, the stop of
+  what it follows, the kind's tools' declaration and a refused install: `plugins/harness/reports.ts`); other kinds keep
+  theirs, and a kind with tools of its own as well (coding tools) keeps its declaration's acting tools. `given` sees no
+  give of it. Its answer is typed exactly (`ExactPart`): a field a part has not (an old `namespace`) is a type error.
 
 What a part returns (all optional):
 
@@ -244,8 +245,10 @@ with a note after it.
   `<noun>__<verb>` ([names.md](names.md)). The one exception: a part's tool in a namespace of its own (Durable's
   `ToolRegistration.namespace`) is named under that namespace, which must be an MCP server's: the MCP server kind's
   tools are named as pi names them, `mcp__<server>__<tool>` in `mcp__<server>`, as are those of the stdio servers of
-  `mcp.json` files the mcp plugin runs where the agents work (the things' first, names.md). A name that fails the harness's checks is left out and reported once; the
-  first extension with a tool name keeps it. Many actions: one tool per verb, never a flag parameter.
+  `mcp.json` files the mcp plugin runs where the agents work (the things' first, names.md). A name that fails the
+  harness's checks is left out and reported once while it is given so (given right in between, or not at all, and
+  wrong again: reported again; a refused provider id alike); the first extension with a tool name keeps it. Many
+  actions: one tool per verb, never a flag parameter.
 - **Ids** come from `pi__things__workspace__things`, `__workspaces` or a make's answer; each description names the
   source of every id it takes (the table above).
 - **Describe every field the model reads.** Chord's schema builders take no annotations; wrap a parameter's or an

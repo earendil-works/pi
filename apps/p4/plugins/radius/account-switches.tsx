@@ -1,4 +1,4 @@
-// What the Pi adds on sign-in: the linked model provider and the MCP server. Only the owner turns either switch.
+// What the Pi adds on sign-in: Radius's models and the MCP server. Only the owner turns either switch.
 
 import { ErrorLine, RowHeading, RowList, SwitchRow, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import type { HeldAccount, Managed } from "./account-settings.tsx";

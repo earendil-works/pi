@@ -1,8 +1,10 @@
-// The instructions' Settings part (`instructions-settings.tsx`) on page stand-ins, for Anna with Edit: the editor saves
+// The instructions' Settings part (`instructions-settings.tsx`) on page stand-ins. For Anna with Edit: the editor saves
 // in order, the last text the person left the field with landing last. A save under way, the edit undone back to the
 // saved text, the sheet closed: the undo goes after the save, so the text stays as the person left it. The queue is the
 // thing's on the page, not the editor's: closed with a save out and opened again, the editor starts from the text still
-// being saved, and its new edit lands last.
+// being saved, and its new edit lands last. Empty and editable, the editor opens by itself and saves the text as she
+// types ("Saved"); her draft stays with its own thing when another thing's Settings opens in place; a reader sees the
+// text and no editor (the browser's `web.test.ts`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -124,6 +126,108 @@ describe("the instructions' editor", () => {
 		landing.shift()!();
 		await waitFor(() => assert.equal(text.value, "Be brief. Really. More. Last."));
 		assert.deepEqual(sets, ["Be brief. Really.", "Be brief. Really. More. Last."], "the latest edit lands last");
+		assert.deepEqual(on.errors, []);
+	});
+});
+
+/** A second instructions thing, at Pi too. */
+const rules = ids.thing("rules", InstructionsKind);
+
+/** The part of whichever thing `shown` names now, as a face opened in place shows it: one component, its thing changed. */
+function Shown({ thing }: { readonly thing: typeof notes }) {
+	const hold = useThing(InstructionsKind, pi, thing, []);
+	return hold.kind === "ready" ? (
+		<InstructionsSettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={thing} workspace={pi} />
+	) : null;
+}
+
+/**
+ * A page with `notes` (its text `notesText`) and `rules` (`rulesText`), Anna's ticks on each `ticks`; each save lands at
+ * once, recorded in `sets` as `thing: text`.
+ */
+async function things(
+	notesText: string,
+	rulesText: string,
+	ticks: readonly string[],
+): Promise<{ readonly on: PageStandIns; readonly sets: string[] }> {
+	const texts = new Map([
+		[notes as string, standInValue<string>(notesText)],
+		[rules as string, standInValue<string>(rulesText)],
+	]);
+	const sets: string[] = [];
+	const on = await pageStandIns(
+		{
+			builtIns: ["things"],
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Pi",
+				things: [
+					{ thing: notes, kind: InstructionsKind.name, name: "Base instructions", ticks },
+					{ thing: rules, kind: InstructionsKind.name, name: "Project rules", ticks },
+				],
+			},
+			serve: [
+				standIn(InstructionsKind, ({ self, thing }) => ({
+					text: () => texts.get(thing)!.watch(self),
+					set: async ({ text: next }) => {
+						sets.push(`${thing}: ${next}`);
+						texts.get(thing)!.set(next);
+						return null;
+					},
+				})),
+			],
+		},
+		context,
+	);
+	page = on;
+	return { on, sets };
+}
+
+// The browser's `web.test.ts` keeps one run of it, the phone's, with the text stored on the real server.
+describe("the instructions' part on stand-ins", () => {
+	it("saves the text Anna writes with Edit, the editor open by itself on an empty text", async () => {
+		const { on, sets } = await things("", "", ["read", "edit"]);
+		on.render(<Shown thing={notes} />);
+		const editor = await waitFor(() => {
+			const found = document.querySelector<HTMLTextAreaElement>("textarea[data-instructions-editor]");
+			assert.ok(found !== null, "the editor opens by itself on an empty text");
+			return found;
+		});
+		await on.user.type(editor, "Use pnpm.");
+		await waitFor(() => assert.deepEqual(sets, [`${notes}: Use pnpm.`], "saved as she types, no Save"));
+		await waitFor(() =>
+			assert.ok(document.querySelector('[data-instructions-saving="saved"]') !== null, "Saved once it is in"),
+		);
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("keeps Anna's draft to its own thing: another thing's Settings opened in place shows that thing's text", async () => {
+		const { on, sets } = await things("Use npm.", "Use pnpm.", ["read", "edit"]);
+		on.render(<Shown thing={notes} />);
+		const editor = await openEditor(on, "Use npm.");
+		await on.user.type(editor, " Draft.");
+		assert.equal(editor.value, "Use npm. Draft.");
+		on.render(<Shown thing={rules} />);
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector("[data-instructions-text]")?.textContent,
+				"Use pnpm.",
+				"Project rules show their own text, not the draft",
+			),
+		);
+		const field = document.querySelector<HTMLTextAreaElement>("textarea[data-instructions-editor]")?.value ?? null;
+		assert.ok(field === null || field === "Use pnpm.", `no draft of another thing: ${field}`);
+		assert.ok(!sets.some((set) => set.startsWith(`${rules}:`)), "nothing saved to Project rules");
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("shows a reader the text, and no editor", async () => {
+		const { on } = await things("Use pnpm.", "", ["read"]);
+		on.render(<Shown thing={notes} />);
+		await waitFor(() => assert.equal(document.querySelector("[data-instructions-text]")?.textContent, "Use pnpm."));
+		await on.user.click(document.querySelector<HTMLElement>("[data-instructions-text]")!);
+		assert.ok(document.querySelector("textarea[data-instructions-editor]") === null, "no editor for a reader");
 		assert.deepEqual(on.errors, []);
 	});
 });

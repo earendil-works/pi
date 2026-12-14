@@ -1,13 +1,13 @@
 // Files (`Files`, `contract.ts`) on a page stand-in's server, for the files plugin's page tests on stand-ins: one
 // machine's files as an in-memory tree the test seeds and changes (`set`, `lock`), answering `home` (followed), `info`
-// (through links), `complete` and `read` as the real `Files` does, a folder's `FolderListing` (folders first, then by
-// name, `FILES_PAGE` at first, More widening it, `refresh` reading it again; through `test/folder-stand-in.ts`) and a
-// shown path's `FileShown`. It refuses as the machine does (`places.ts`): a path not there "This file or folder is not
-// here.", a folder it can't read in the machine's words; a listing's or a shown path's failure as its value
+// (through links), `complete`, `search` and `read` as the real `Files` does, a folder's `FolderListing` (folders first,
+// then by name, `FILES_PAGE` at first, More widening it, `refresh` reading it again; through `test/folder-stand-in.ts`)
+// and a shown path's `FileShown`. It refuses as the machine does (`places.ts`): a path not there "This file or folder
+// is not here.", a folder it can't read in the machine's words; a listing's or a shown path's failure as its value
 // (`failureOf`), as the real ones answer it. Every call of `Files` is recorded in the page's `log.calls` as it is made,
 // each folder read in `asked`. The person is admitted unless `denied` (no Use on the machine there), as the machine
-// rule says. What it answers is seeded: the machine's real reading (links, permissions, encodings, a step's ranking
-// and bounds) is `Files`' own tests'.
+// rule says. What it answers is seeded: the machine's real reading (links, permissions, encodings, a step's ranking and
+// bounds) is `Files`' own tests'.
 
 import {
 	allow,
@@ -20,9 +20,10 @@ import {
 	memberNames,
 	Translations,
 } from "@earendil-works/p4/v1";
+import { rankLabel } from "@earendil-works/p4/v1/mentions";
 import type { StandIn, StandInCall } from "@earendil-works/p4/v1/testing/page";
 import { servedFolders } from "../../../test/folder-stand-in.ts";
-import { type FileEntry, FileShown, Files, type ShownEntry } from "../contract.ts";
+import { type FileEntry, FileShown, Files, type FilesFound, type ShownEntry } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { failureOf } from "../places.ts";
 
@@ -134,7 +135,10 @@ export class FakeFiles implements StandIn {
 							throw invalid("args", `files: ${path} is no file`, { message: messages.message("notFile") });
 						return { kind: "text" as const, text: node.text ?? "", size: (node.text ?? "").length };
 					},
-					search: async () => ({ files: [], partial: false }),
+					search: async ({ folder, query }) => ({
+						files: this.#search(this.#resolved(folder), query),
+						partial: false,
+					}),
 					download: async () => ({ url: "/stand-in/download" }),
 					page: async () => ({ url: "/stand-in/page" }),
 					upload: async () => ({ url: "/stand-in/upload" }),
@@ -201,6 +205,27 @@ export class FakeFiles implements StandIn {
 				Number(b.kind === "directory") - Number(a.kind === "directory") ||
 				(a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
 		);
+	}
+
+	/**
+	 * What a search below `folder` finds for `query`: every entry below it whose path relative to it ranks above 0 on
+	 * the composer's scale (`rankLabel`), best first, then by path, each scored by its rank (the real search's walk, its
+	 * bounds and dotted paths are `search.ts`' tests').
+	 */
+	#search(folder: string, query: string): FilesFound["files"] {
+		const prefix = folder === "/" ? "/" : `${folder}/`;
+		return [...this.#nodes.entries()]
+			.filter(([path]) => path.startsWith(prefix) && path.length > prefix.length)
+			.map(([path, node]) => {
+				const relative = path.slice(prefix.length);
+				return {
+					path: relative,
+					kind: node.kind === "directory" ? ("directory" as const) : ("file" as const),
+					score: rankLabel(query, relative),
+				};
+			})
+			.filter((found) => found.score > 0)
+			.sort((a, b) => b.score - a.score || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 	}
 
 	/** Makes folder `path` readable, or unreadable (`locked`). */
