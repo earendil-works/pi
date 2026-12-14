@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
@@ -32,6 +33,7 @@ import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { person, refused, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { RELAY_HEADER, SECRET, SHELL } from "../../../test/plugins/relay-probe/server.ts";
 import { BY, type Person } from "../../../test/things/kind-server.ts";
 import {
 	FILES_PAGE,
@@ -45,6 +47,9 @@ import {
 } from "../contract.ts";
 import { downloadPath, pagePath } from "../own.ts";
 
+/** A test relay framed by a shell, as the Radius plugin's relay is (`test/plugins/relay-probe`). */
+const RELAY_PROBE = fileURLToPath(new URL("../../../test/plugins/relay-probe/", import.meta.url));
+
 let server: TestServer;
 /** Pi's workspace. */
 let pi: WorkspaceId;
@@ -54,7 +59,7 @@ let device: MachineId;
 let dir: string;
 
 beforeEach(async () => {
-	server = await testServer({}, context);
+	server = await testServer({ plugins: [RELAY_PROBE] }, context);
 	await server.host.root(async (ctx) => {
 		const things = await thingsStore(server.host, ctx);
 		pi = things.pi;
@@ -533,6 +538,17 @@ describe("the page route", () => {
 		assert.equal(shown.headers.get("x-frame-options"), "SAMEORIGIN");
 		assert.equal(shown.headers.get("x-content-type-options"), "nosniff");
 		assert.equal((await get(url)).status, 200, "a frame loads it again when it moves");
+	});
+
+	it("names a relay's shell in frame-ancestors, since every ancestor is checked; no X-Frame-Options then", async () => {
+		await writeFile(join(dir, "page.html"), "<p>hi</p>");
+		const ann = await signedIn(await someone());
+		const { url } = await as(ann, (files, ctx) => files.page({ path: join(dir, "page.html") }, ctx));
+		const relayed = await get(url, { "x-forwarded-for": "203.0.113.9", [RELAY_HEADER]: SECRET });
+		assert.equal(relayed.status, 200);
+		const csp = relayed.headers.get("content-security-policy") ?? "";
+		assert.match(csp, new RegExp(`(^|; )frame-ancestors 'self' ${SHELL}(;|$)`));
+		assert.equal(relayed.headers.get("x-frame-options"), null, "frame-ancestors alone speaks");
 	});
 
 	it("is refused for a file that isn't HTML, by `page` and by the route", async () => {

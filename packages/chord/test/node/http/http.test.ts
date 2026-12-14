@@ -22,6 +22,10 @@ const whoami = contributing({
 			public: true,
 			handler: async (_request, ctx) => ({ kind: "json", value: ctx.principal ?? null }),
 		},
+		"GET /framer": {
+			public: true,
+			handler: async (request) => ({ kind: "json", value: request.framer ?? null }),
+		},
 	},
 });
 
@@ -296,7 +300,7 @@ describe("default headers", () => {
 		await plain.close();
 	});
 
-	it("lets a relay's verified request through with its framer", async () => {
+	it("lets a relay's verified request through with its framer, which routes read", async () => {
 		const server = await served({
 			"@app/who": whoami,
 			"@app/relay": contributing({
@@ -316,6 +320,10 @@ describe("default headers", () => {
 		const relayed = await send(server.port, "GET", "/whoami", { headers: { ...forwarded, "x-relay": "secret" } });
 		expect(relayed.status).toBe(200);
 		expect(relayed.headers["content-security-policy"]).toContain("frame-ancestors https://relay.example");
+		// A route with a CSP of its own reads the framer, to name it in its own frame-ancestors.
+		const framer = await send(server.port, "GET", "/framer", { headers: { ...forwarded, "x-relay": "secret" } });
+		expect(framer.body.toString()).toBe('"https://relay.example"');
+		expect((await send(server.port, "GET", "/framer")).body.toString()).toBe("null");
 		await server.close();
 	});
 });

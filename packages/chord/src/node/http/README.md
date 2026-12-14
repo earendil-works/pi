@@ -109,9 +109,10 @@ await http.close(ctx);   // before host.close
   object it calls acts as its handler is written: a local helper calling remote types runs them as the host. A socket
   handler's scope lasts until its socket closes.
 - **`HttpRequest`:** `method`, `path` (dot segments resolved), `params`, `query`, `headers` (Web `Headers`), `origin`,
-  `provenance`, `nonce` (fresh for every response), `remoteAddress` (the peer's address as the listener knows it, a
-  relay's for a relayed request, none through `fetch` without a connection: for limits per client, never an
-  identity), `json(limit?)` (1 MiB; malformed 400, too large 413),
+  `provenance`, `framer` (the origin allowed to frame its page, a relay's shell, as admission took it; a route with a
+  CSP of its own names it in `frame-ancestors`), `nonce` (fresh for every response), `remoteAddress` (the peer's
+  address as the listener knows it, a relay's for a relayed request, none through `fetch` without a connection: for
+  limits per client, never an identity), `json(limit?)` (1 MiB; malformed 400, too large 413),
   `body(limit?)` (chunks, 413 past the limit; a body cut short, by a disconnect or a broken stream, is a 400: a prefix
   never parses as the whole). An `HttpFailure` escaping a route answers its status. Chord's listener drains a body
   nobody read after the response up to 64 KiB, else closes the connection.
