@@ -2,9 +2,11 @@
 // migration, a second one in the vault it switched to) and backs its server store up; a new Pi exports its vault
 // record, seals a value, and is handed the backup's server store in a staging folder, as the backup plugin's restore
 // pulls it (`stage`: where the owner's recovery key is checked and written, `Secrets.stageRecoveryKey`); then it stops,
-// its server store is replaced by the old Pi's, and it starts again, restored. With the helpers its cases share.
+// its server store is replaced by the old Pi's (with the staged decision on the key), and it starts again, restored.
+// With the helpers its cases share.
 
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,6 +28,7 @@ import { FileVaultKind, VaultRecovery } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { fileVaultKeyPath } from "../file-vault.ts";
 import { secretsPlugin } from "../plugin.ts";
+import { STAGED_KEY_FILE } from "../staged-recovery-key.ts";
 import { VaultMigration } from "../vault-migration.ts";
 
 /** The vault carry-over's name. */
@@ -121,14 +124,18 @@ export async function withRestore(
 					sealed: await secrets.seal({ value: Uint8Array.of(1, 2, 3) }, ctx),
 				};
 			}, context);
+			const staged = join(root, "staged");
 			if (stage !== undefined) {
-				const staged = join(root, "staged");
 				await restoreServerStore(staged, remote, env, "server-device", context);
 				await stage(newPi, staged, old);
 			}
 			await newPi.stop(context);
 			await rm(join(newPi.dataDir, "server"), { recursive: true, force: true });
 			await restoreServerStore(newPi.dataDir, remote, env, "server-device", context);
+			// The restore's decision on the key moves into the data directory with the stores, as the base's start does.
+			if (existsSync(join(staged, STAGED_KEY_FILE))) {
+				await copyFile(join(staged, STAGED_KEY_FILE), join(newPi.dataDir, STAGED_KEY_FILE));
+			}
 			await beforeStart?.(old, newPi.dataDir);
 			const server = await newPi.restart(context);
 			fresh = server;

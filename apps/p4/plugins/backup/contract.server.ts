@@ -9,9 +9,9 @@ import { backupPlugin } from "./plugin.ts";
 
 /**
  * When a carried record applies after the restart, in this order: `browser` (the owner's browser sign-in, which keeps
- * no secret, so the owner can answer what a later stage asks), `vault` (the secrets plugin's key custody, which may wait
- * for the owner's choice, so the rest can keep secrets), `sign-ins` (accounts and logins: Radius, model providers),
- * then `machines` (what may need a sign-in to reach).
+ * no secret: the browser is signed in from its first reconnect to the restored Pi), `vault` (the secrets plugin's key
+ * custody, decided at the restore, so the rest can keep secrets), `sign-ins` (accounts and logins: Radius, model
+ * providers), then `machines` (what may need a sign-in to reach). Nothing waits for anyone after the restart.
  */
 export const CARRY_OVER_STAGES = ["browser", "vault", "sign-ins", "machines"] as const;
 

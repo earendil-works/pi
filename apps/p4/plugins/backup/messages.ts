@@ -66,7 +66,10 @@ export const messages = backupPlugin.messages({
 							: `last backed up ${formatTime(at, WHEN)}`
 			} · ${sessions === 1 ? "1 session" : `${sessions} sessions`}`,
 		restoreUnnamed: "A Pi",
-		restoreKey: "Recovery key of the old Pi (optional: without it, its logins aren't kept)",
+		restoreKey: "Recovery key",
+		restoreKeyNote: "Optional: the old Pi's recovery key keeps its logins. Without it, you sign in to each again.",
+		restoreKeyShow: "Show",
+		restoreKeyHide: "Hide",
 		restoreKeyWrong: "That key doesn't open this backup's logins. Nothing changed: this Pi is still new.",
 		restoreBack: "Back",
 		restoreDone: "Restoring your Pi… This page reloads once it's ready.",

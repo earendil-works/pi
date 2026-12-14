@@ -4,8 +4,7 @@
 // - applying: records apply in stage order whatever order they were contributed in, each leaving the file once applied
 //   and the file going with the last; a record whose carry-over is not contributed waits, the ones after it with it,
 //   and applies once it is; a throwing apply keeps its record and the ones after it for the next pass; a damaged file
-//   is dropped, nothing applied; a file written before records were marked applied applies; an apply that throws
-//   after its carry-over was replaced (its plugin reloaded) ends the pass quietly, its record kept for the new code;
+//   is dropped, nothing applied; a file written before records were marked applied applies;
 // - finishing, once every record applied: every finishing record's checkpoint written in one write, in reverse stage
 //   order, before any cleanup runs, each cleanup leaving the file once it ran; a cleanup that threw runs again at the
 //   next pass from its checkpoint; a file holding only checkpoints (a crash after they were written) runs them;
@@ -40,13 +39,7 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { storeWithWriter } from "../../../test/store-with-writer.ts";
-import {
-	applyCarryOver,
-	CARRY_OVER_FILE,
-	type CarryOverRegistry,
-	exportCarryOver,
-	stageCarryOver,
-} from "../carry-over.ts";
+import { applyCarryOver, CARRY_OVER_FILE, exportCarryOver, stageCarryOver } from "../carry-over.ts";
 import { type CarryOverStage, type RestoreCarryOver, RestoreCarryOvers } from "../contract.server.ts";
 import { asOwner, folderChoice, withBackup } from "./backup-world.ts";
 
@@ -76,11 +69,6 @@ function carryOver(
 /** The carry-overs as the registry composes them, by name. */
 function registry(...carryOvers: RestoreCarryOver[]): ReadonlyMap<string, TableItem<RestoreCarryOver>> {
 	return new Map(carryOvers.map((value) => [value.name, { value, plugin: "p4-test" }]));
-}
-
-/** The carry-overs as the registry holds them, for a pass. */
-function live(...carryOvers: RestoreCarryOver[]): CarryOverRegistry {
-	return { value: registry(...carryOvers) };
 }
 
 /** `dir`'s carry-over file as written; `undefined` without one. */
@@ -181,7 +169,7 @@ describe("a restore's carry-over", () => {
 				watching("keys", "vault"),
 			);
 			await stageCarryOver(dir, await exportCarryOver(all, ctx));
-			await applyCarryOver(dir, { value: all }, ctx);
+			await applyCarryOver(dir, all, ctx);
 			assert.deepEqual(log, ['keys {"n":"keys"}', 'signs {"n":"signs"}', 'machines {"n":"machines"}']);
 			assert.deepEqual(
 				seen,
@@ -199,10 +187,10 @@ describe("a restore's carry-over", () => {
 			const signs = carryOver("signs", "sign-ins", 2, log);
 			const machines = carryOver("machines", "machines", 3, log);
 			await stageCarryOver(dir, await exportCarryOver(registry(keys, signs, machines), ctx));
-			await applyCarryOver(dir, live(keys, machines), ctx);
+			await applyCarryOver(dir, registry(keys, machines), ctx);
 			assert.deepEqual(log, ["keys 1"], "machines waits behind the sign-ins");
 			assert.deepEqual(await left(dir), ["signs", "machines"]);
-			await applyCarryOver(dir, live(keys, signs, machines), ctx);
+			await applyCarryOver(dir, registry(keys, signs, machines), ctx);
 			assert.deepEqual(log, ["keys 1", "signs 2", "machines 3"]);
 			assert.equal(await left(dir), undefined);
 		});
@@ -218,30 +206,12 @@ describe("a restore's carry-over", () => {
 			});
 			const all = registry(carryOver("keys", "vault", 1, log), signs, carryOver("machines", "machines", 3, log));
 			await stageCarryOver(dir, await exportCarryOver(all, ctx));
-			await assert.rejects(applyCarryOver(dir, { value: all }, ctx), /not yet/);
+			await assert.rejects(applyCarryOver(dir, all, ctx), /not yet/);
 			assert.deepEqual(log, ["keys 1"]);
 			assert.deepEqual(await left(dir), ["signs", "machines"]);
 			fail = false;
-			await applyCarryOver(dir, { value: all }, ctx);
+			await applyCarryOver(dir, all, ctx);
 			assert.deepEqual(log, ["keys 1", "signs 2", "machines 3"], "the applied record is not applied again");
-			assert.equal(await left(dir), undefined);
-		});
-	});
-
-	it("ends a pass quietly, keeping the record, when its carry-over was replaced while it applied (a reload)", async () => {
-		await inFolder(async (ctx) => {
-			const log: Log = [];
-			const carryOvers: { value: ReadonlyMap<string, TableItem<RestoreCarryOver>> } = { value: registry() };
-			const replaced = carryOver("keys", "vault", 1, log, async () => {
-				carryOvers.value = registry(carryOver("keys", "vault", 1, log));
-				throw new Error("released");
-			});
-			await stageCarryOver(dir, await exportCarryOver(registry(replaced), ctx));
-			carryOvers.value = registry(replaced);
-			await applyCarryOver(dir, carryOvers, ctx);
-			assert.deepEqual(await left(dir), ["keys"], "kept for the pass the new code runs");
-			await applyCarryOver(dir, carryOvers, ctx);
-			assert.deepEqual(log, ["keys 1"]);
 			assert.equal(await left(dir), undefined);
 		});
 	});
@@ -253,10 +223,10 @@ describe("a restore's carry-over", () => {
 			const signs = carryOver("signs", "sign-ins", 2, log);
 			const machines = finishing("machines", "machines", log);
 			await stageCarryOver(dir, await exportCarryOver(registry(keys, signs, machines), ctx));
-			await applyCarryOver(dir, live(keys, machines), ctx);
+			await applyCarryOver(dir, registry(keys, machines), ctx);
 			assert.deepEqual(log, ['keys {"n":"keys"}'], "nothing finishes while a record waits");
 			assert.deepEqual(await left(dir), ["keys", "signs", "machines"], "the applied record stays, marked applied");
-			await applyCarryOver(dir, live(keys, signs, machines), ctx);
+			await applyCarryOver(dir, registry(keys, signs, machines), ctx);
 			assert.deepEqual(log, [
 				'keys {"n":"keys"}',
 				"signs 2",
@@ -278,10 +248,10 @@ describe("a restore's carry-over", () => {
 				if (fail) throw new Error("not removed");
 			});
 			await stageCarryOver(dir, await exportCarryOver(registry(keys), ctx));
-			await assert.rejects(applyCarryOver(dir, live(keys), ctx), /not removed/);
+			await assert.rejects(applyCarryOver(dir, registry(keys), ctx), /not removed/);
 			assert.deepEqual(await cleanupsLeft(dir), ["keys"], "the checkpoint stays");
 			fail = false;
-			await applyCarryOver(dir, live(keys), ctx);
+			await applyCarryOver(dir, registry(keys), ctx);
 			assert.deepEqual(log, [
 				'keys {"n":"keys"}',
 				'checkpoint keys {"n":"keys"}',
@@ -297,7 +267,7 @@ describe("a restore's carry-over", () => {
 			const log: Log = [];
 			const file = { version: 1, records: [], cleanups: [{ name: "keys", checkpoint: "keys" }] };
 			await writeFile(join(dir, CARRY_OVER_FILE), JSON.stringify(file));
-			await applyCarryOver(dir, live(finishing("keys", "vault", log)), ctx);
+			await applyCarryOver(dir, registry(finishing("keys", "vault", log)), ctx);
 			assert.deepEqual(log, ['run keys "keys" records [] cleanups ["keys"]']);
 			assert.equal(await left(dir), undefined);
 		});
@@ -312,7 +282,7 @@ describe("a restore's carry-over", () => {
 			const file = JSON.parse(await readFile(path, "utf8")) as { records: { applied?: boolean }[] };
 			for (const record of file.records) delete record.applied;
 			await writeFile(path, JSON.stringify(file));
-			await applyCarryOver(dir, live(keys), ctx);
+			await applyCarryOver(dir, registry(keys), ctx);
 			assert.deepEqual(log, ["keys 1"]);
 			assert.equal(await left(dir), undefined);
 		});
@@ -322,7 +292,7 @@ describe("a restore's carry-over", () => {
 		await inFolder(async (ctx) => {
 			const log: Log = [];
 			await writeFile(join(dir, CARRY_OVER_FILE), '{"version":1,"records":[{"name":"keys"}]}');
-			await applyCarryOver(dir, live(carryOver("keys", "vault", 1, log)), ctx);
+			await applyCarryOver(dir, registry(carryOver("keys", "vault", 1, log)), ctx);
 			assert.deepEqual(log, []);
 			assert.equal(existsSync(join(dir, CARRY_OVER_FILE)), false, "the damaged file is dropped");
 		});

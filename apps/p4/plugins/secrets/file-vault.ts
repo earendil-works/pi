@@ -7,7 +7,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { constants, type Stats } from "node:fs";
-import { chmod, type FileHandle, link, lstat, mkdtemp, open, rename, rm } from "node:fs/promises";
+import { chmod, type FileHandle, link, lstat, mkdtemp, open, rename, rm, rmdir } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { Context, ThingId } from "@earendil-works/p4/v1";
 import { FileVaultKind } from "./contract.ts";
@@ -24,7 +24,7 @@ export type FileVaultBackend = VaultBackend & {
 	 * never replaced, and answers `key-missing` when it is another one.
 	 */
 	restoreKey(vault: ThingId, fingerprint: string, key: Uint8Array, context: Context): Promise<void>;
-	/** Durably removes vault `vault`'s key and its folder, once no vault here uses it; safe to repeat. */
+	/** Durably removes vault `vault`'s key file and its folder if nothing else is in it; safe to repeat. */
 	removeKey(vault: ThingId, context: Context): Promise<void>;
 };
 
@@ -75,11 +75,24 @@ export class FileVaults {
 		if ((await writeKey(this.#dataDir(), vault, key)) !== fingerprint) throw secretError("key-missing");
 	}
 
-	/** See `FileVaultBackend.removeKey`. */
+	/**
+	 * See `FileVaultBackend.removeKey`: only the key file the vault published, then its folder if nothing else is in it
+	 * (a file someone put beside the key stays, its folder with it).
+	 */
 	async removeKey(vault: ThingId, _context: Context): Promise<void> {
 		const dataDir = this.#dataDir();
+		const path = fileVaultKeyPath(dataDir, vault);
 		try {
-			await rm(dirname(fileVaultKeyPath(dataDir, vault)), { recursive: true, force: true });
+			await rm(path, { force: true });
+			await keyFileRules()
+				.syncDirectory(dirname(path))
+				.catch((error: unknown) => {
+					// The folder gone too: nothing to sync in it.
+					if (fsCode(error) !== "ENOENT") throw error;
+				});
+			await rmdir(dirname(path)).catch((error: unknown) => {
+				if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(String(fsCode(error)))) throw error;
+			});
 			await keyFileRules().syncDirectory(dirname(dataDir));
 		} catch (error) {
 			throw sanitizeVaultError(error);

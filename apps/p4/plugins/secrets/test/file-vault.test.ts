@@ -1,7 +1,7 @@
 // The file vault's key file: private provisioning (also into a key folder left without its key), exact lookup and
-// refusal of unsafe filesystem entries, a typed key restored only for its fingerprint and a key removed, by POSIX's
-// rules (an owner and modes) and by Windows' (no modes; real entries only), the latter on every system, Windows
-// stood in for by `process.platform`.
+// refusal of unsafe filesystem entries, a typed key restored only for its fingerprint and a key removed (its file only,
+// its folder when empty), by POSIX's rules (an owner and modes) and by Windows' (no modes; real entries only), the
+// latter on every system, Windows stood in for by `process.platform`.
 
 import assert from "node:assert/strict";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -192,6 +192,17 @@ describe("the file vault key store", { skip: ON_WINDOWS }, () => {
 		await backend.removeKey(VAULT, context);
 		await backend.removeKey(VAULT, context);
 		await assert.rejects(lstat(dirname(path)), { code: "ENOENT" }, "removed, and again with nothing to remove");
+	});
+
+	it("removes only the key file it published, keeping a file beside it and its folder", async (t) => {
+		const { dataDir, path } = await setup(t);
+		const backend = fileVaultBackend(() => dataDir);
+		await provisionFileVaultKey(dataDir, VAULT);
+		const beside = join(dirname(path), "notes");
+		await writeFile(beside, "kept", { mode: 0o600 });
+		await backend.removeKey(VAULT, context);
+		await assert.rejects(lstat(path), { code: "ENOENT" }, "the key file goes");
+		assert.equal(await readFile(beside, "utf8"), "kept", "the file beside it stays, its folder with it");
 	});
 
 	it("sanitizes provisioning failures without exposing filesystem diagnostics", async (t) => {

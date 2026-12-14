@@ -67,8 +67,11 @@ export const catalog = {
 							: `zuletzt gesichert ${formatTime(at, WHEN)}`
 			} · ${sessions === 1 ? "1 Sitzung" : `${sessions} Sitzungen`}`,
 		restoreUnnamed: "Ein Pi",
-		restoreKey:
-			"Wiederherstellungsschlüssel des alten Pi (optional: ohne ihn werden seine Anmeldungen nicht behalten)",
+		restoreKey: "Wiederherstellungsschlüssel",
+		restoreKeyNote:
+			"Optional: Mit dem Wiederherstellungsschlüssel des alten Pi bleiben seine Anmeldungen. Ohne ihn meldest du dich bei jeder erneut an.",
+		restoreKeyShow: "Anzeigen",
+		restoreKeyHide: "Ausblenden",
 		restoreKeyWrong:
 			"Dieser Schlüssel öffnet die Anmeldungen dieser Sicherung nicht. Nichts wurde geändert: Dieses Pi ist noch neu.",
 		restoreBack: "Zurück",

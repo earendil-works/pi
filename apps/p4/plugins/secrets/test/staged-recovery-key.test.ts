@@ -4,8 +4,11 @@
 //   answered (none when that key was here already);
 // - a restore that failed before its mark removes the key file it wrote, again safely; never the new Pi's own key;
 // - another Pi's key, or text that is no key, opens none: refused (`recovery-key-wrong`), nothing written;
-// - a backup taken during a migration: the key Settings showed then (the switched-to vault's) is written for that vault;
-// - a staged Pi that keeps no secret: nothing to check, nothing written.
+// - a backup taken during a migration: the key Settings showed then (the switched-to vault's, its primary) is written
+//   for that vault; the source vault's key is refused;
+// - the primary vault's values are tried until one opens (a damaged one before it is no refusal); none opening refuses
+//   even the right key;
+// - a staged Pi that keeps no secret (no table, or an empty one): nothing to check, nothing written.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -68,6 +71,70 @@ it("writes the switched-to vault's key of a backup taken during a migration", as
 		},
 	});
 });
+
+it("refuses the key of a migration's source vault: only the primary vault's is kept", async () => {
+	await withRestore(async () => {}, {
+		midMigration: true,
+		stage: async (newPi, staged, old) => {
+			await assert.rejects(stageKey(newPi, staged, old.recoveryKey), {
+				code: secretsPlugin.id("recovery-key-wrong"),
+			});
+			assert.equal(existsSync(dirname(fileVaultKeyPath(newPi.dataDir, old.vault))), false, "nothing written");
+		},
+	});
+});
+
+it("tries the primary vault's values until one opens: a damaged one before it is no refusal", async () => {
+	await withRestore(async () => {}, {
+		stage: async (newPi, staged, old) => {
+			// A copy of its one value, sorted first, its tag damaged; Chord's own columns (`$v`) copied as they are.
+			damage(staged, (database, table) => {
+				const columns = database
+					.prepare(`PRAGMA table_info(${table})`)
+					.all()
+					.map((column) => `"${String(column.name)}"`);
+				const copied = columns.map((column) =>
+					column === '"token"' ? "'!'" : column === '"tag"' ? "'AAAAAAAAAAAAAAAAAAAAAA=='" : column,
+				);
+				database.prepare(`INSERT INTO ${table} SELECT ${copied.join(", ")} FROM ${table} LIMIT 1`).run();
+			});
+			assert.equal(await stageKey(newPi, staged, old.recoveryKey), old.vault);
+		},
+	});
+});
+
+it("refuses the right key when none of the primary vault's values opens with it", async () => {
+	await withRestore(async () => {}, {
+		stage: async (newPi, staged, old) => {
+			damage(staged, (database, table) =>
+				database.prepare(`UPDATE ${table} SET tag = 'AAAAAAAAAAAAAAAAAAAAAA=='`).run(),
+			);
+			await assert.rejects(stageKey(newPi, staged, old.recoveryKey), {
+				code: secretsPlugin.id("recovery-key-wrong"),
+			});
+			assert.equal(existsSync(dirname(fileVaultKeyPath(newPi.dataDir, old.vault))), false, "nothing written");
+		},
+	});
+});
+
+it("checks nothing for a staged Pi whose secrets table is empty", async () => {
+	await withRestore(async () => {}, {
+		stage: async (newPi, staged) => {
+			damage(staged, (database, table) => database.prepare(`DELETE FROM ${table}`).run());
+			assert.equal(await stageKey(newPi, staged, "not a key"), null);
+		},
+	});
+});
+
+/** Changes the secrets table of the server store staged in `staged` with `change` (a backup damaged on its way). */
+function damage(staged: string, change: (database: DatabaseSync, table: string) => unknown): void {
+	const database = new DatabaseSync(join(staged, "server", "store.sqlite"));
+	try {
+		change(database, `"${secretsPlugin.id("encrypted-value-store")}:${secretsPlugin.id("encrypted-values")}"`);
+	} finally {
+		database.close();
+	}
+}
 
 it("checks nothing for a staged Pi that keeps no secret", async () => {
 	const staged = await mkdtemp(join(tmpdir(), "p4-staged-"));

@@ -3,8 +3,8 @@
 // device id shown; one of today or yesterday says so with the time of day; a backup the target kept no time for says
 // so; the backup thing's hold failing says why on the card instead of drawing nothing; a restore under way shows how far
 // it is, that changes made elsewhere are not kept, and Cancel, and a cancelled one says so above the steps; a stuck one
-// says the Pi stays held, with no steps; Restore sends the old Pi's recovery key when typed (trimmed), none when the
-// field is empty. The browser twin
+// says the Pi stays held, with no steps; the old Pi's recovery key's field is hidden until Show, Restore sends the key
+// when typed (trimmed) and none when the field is empty, and leaving the step forgets it. The browser twin
 // (`restore-card.test.ts`) shows the card on a fresh Pi's home, at both widths.
 
 import assert from "node:assert/strict";
@@ -134,6 +134,9 @@ it("restores with the old Pi's recovery key when typed, and without one when the
 	const button = buttons[0]!;
 	const field = document.querySelector<HTMLInputElement>("[data-backup-restore-key]");
 	assert.ok(field !== null, "the recovery key's field shows before Restore");
+	assert.equal(field.type, "password", "hidden as a credential's field is");
+	await page.user.click(document.querySelector<HTMLElement>("[data-backup-restore-key-show]")!);
+	assert.equal(field.type, "text", "shown on Show");
 	await page.user.type(field, " 7K2M-Q9XD ");
 	await page.user.click(button);
 	await waitFor(() => assert.equal(restores.length, 1));
@@ -142,6 +145,16 @@ it("restores with the old Pi's recovery key when typed, and without one when the
 	await page.user.click(button);
 	await waitFor(() => assert.equal(restores.length, 2));
 	assert.deepEqual(restores[1], { target: { type: "radius", settings: {} }, device: LATER }, "no key: none sent");
+	await page.user.type(field, "7K2M");
+	await page.user.click(page.screen.getByRole("button", { name: "Back" }));
+	await page.user.click(document.querySelector<HTMLElement>("[data-backup-restore-radius]")!);
+	const again = await waitFor(() => {
+		const found = document.querySelector<HTMLInputElement>("[data-backup-restore-key]");
+		assert.ok(found !== null);
+		return found;
+	});
+	assert.equal(again.value, "", "leaving the step forgot the key");
+	assert.equal(again.type, "password", "and hides it again");
 });
 
 it("says a backup's last time is not known where the target kept none", async (t) => {

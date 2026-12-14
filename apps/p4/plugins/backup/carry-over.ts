@@ -79,15 +79,11 @@ export function serveCarryOvers(host: FacetHost<P4Principal>): void {
 		const runtime = self.registry(ServerRuntime);
 		const carryOvers = self.registry(RestoreCarryOvers);
 		// At the start and at each change of the carry-overs (plugins contribute theirs as their objects go live, also
-		// after this one); a record whose apply throws stays in the file, and the pass runs again after the backoff. An
-		// apply may wait (the vault's, for the owner's choice): the records after it wait with it.
-		self.on(carryOvers, (_change, ctx) => applyCarryOver(runtime.value.dataDir, carryOvers, ctx));
+		// after this one); a record whose apply throws stays in the file, and the pass runs again after the backoff.
+		self.on(carryOvers, ({ value }, ctx) => applyCarryOver(runtime.value.dataDir, value, ctx));
 		return {};
 	});
 }
-
-/** The carry-overs as the registry composes them, by name, read live (`value`). */
-export type CarryOverRegistry = { readonly value: ReadonlyMap<string, TableItem<RestoreCarryOver>> };
 
 /** A contribution's carry-overs by name (one plugin may contribute several). */
 function byName(entries: readonly RestoreCarryOver[]): Record<string, RestoreCarryOver> {
@@ -131,7 +127,7 @@ export async function stageCarryOver(staged: string, file: CarryOverFile | undef
  */
 export async function applyCarryOver(
 	dataDir: string,
-	carryOvers: CarryOverRegistry,
+	carryOvers: ReadonlyMap<string, TableItem<RestoreCarryOver>>,
 	ctx: Ctx<P4Principal>,
 ): Promise<void> {
 	const path = join(dataDir, CARRY_OVER_FILE);
@@ -152,7 +148,7 @@ export async function applyCarryOver(
 		},
 	};
 	if (!(await applyRecords(pass, carryOvers, ctx))) return;
-	if (await checkpointRecords(pass, carryOvers.value, ctx)) await runCleanups(pass, carryOvers.value, ctx);
+	if (await checkpointRecords(pass, carryOvers, ctx)) await runCleanups(pass, carryOvers, ctx);
 }
 
 /**
@@ -167,23 +163,19 @@ type Pass = {
 };
 
 /**
- * Applies `pass`'s records not applied yet, in order, each by the carry-over `carryOvers` has now; each leaves the file
- * once applied (the file with the last), or stays marked applied when its carry-over finishes later. Whether every
- * record is applied now.
+ * Applies `pass`'s records not applied yet, in order; each leaves the file once applied (the file with the last), or
+ * stays marked applied when its carry-over finishes later. Whether every record is applied now.
  */
-async function applyRecords(pass: Pass, carryOvers: CarryOverRegistry, ctx: Ctx<P4Principal>): Promise<boolean> {
+async function applyRecords(
+	pass: Pass,
+	carryOvers: ReadonlyMap<string, TableItem<RestoreCarryOver>>,
+	ctx: Ctx<P4Principal>,
+): Promise<boolean> {
 	for (const record of pass.left) {
 		if (record.applied === true) continue;
-		const carryOver = carryOvers.value.get(record.name)?.value;
+		const carryOver = carryOvers.get(record.name)?.value;
 		if (carryOver === undefined) return false;
-		try {
-			await carryOver.apply(await pass.open(record), ctx);
-		} catch (error) {
-			// Its plugin reloaded while it applied (the vault's waits for the owner), its objects gone with the old code:
-			// the registry's change runs the pass again with the new one. Nothing failed.
-			if (carryOvers.value.get(record.name)?.value !== carryOver) return false;
-			throw error;
-		}
+		await carryOver.apply(await pass.open(record), ctx);
 		await keep(
 			pass,
 			carryOver.finish === undefined

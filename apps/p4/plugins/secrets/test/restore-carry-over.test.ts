@@ -5,6 +5,8 @@
 // - the old key not here (no recovery key typed at the restore): the carried vault is adopted, the restored values
 //   dropped (missing, so their things ask to sign in again), new secrets kept; applying again changes nothing;
 //   finishing keeps its key;
+// - a key file of the restored vault left by another restore, this one given no key: the old values are dropped and
+//   the file removed (a file's presence is no decision);
 // - the old key written at the restore (`stageRecoveryKey`): the restored vault is kept, the old secret opens, what
 //   the new Pi sealed still opens, new secrets go into it; finishing removes the new Pi's key, unused now, and finishing
 //   again changes nothing;
@@ -80,6 +82,21 @@ it("keeps the restored vault with the key written at the restore, and removes th
 			assert.deepEqual(await roundTrip(server, Uint8Array.of(6)), [6]);
 		},
 		{ stage: (newPi, staged, old) => stageKey(newPi, staged, old.recoveryKey) },
+	);
+});
+
+it("drops the old values of a restore given no key, and removes a key file another restore left", async () => {
+	await withRestore(
+		async ({ server, old, carried }) => {
+			await apply(server, carried);
+			assert.deepEqual((await selection(server)).primaryVault, carried, "the carried vault is adopted");
+			await assert.rejects(read(server, old.thing, old.token), { code: secretsPlugin.id("item-missing") });
+			assert.equal(existsSync(fileVaultKeyPath(server.dataDir, old.vault)), false, "the stale key file goes");
+		},
+		{
+			// A key file of the restored vault left here (a restore cut off after writing it): no decision of this one.
+			beforeStart: (old, newDataDir) => copyKey(old.dataDir, newDataDir, old.vault),
+		},
 	);
 });
 

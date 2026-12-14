@@ -3,8 +3,9 @@
 // refuses otherwise, and the card says why); then whose backup, the Pis found there newest first, each by the machine
 // it ran on, when it last backed up (today and yesterday by the time of day) and how many sessions a restore of it
 // takes (`backupsIn`): what a person tells two Pis of one machine apart by, where a device id would be a random string;
-// then, with the old Pi's recovery key typed when the owner has it (optional; checked before anything is marked: a key
-// that opens none of the backup's logins refuses the restore, and without one the logins are not kept), Restore
+// then, with the old Pi's recovery key typed when the owner has it (optional, a note says why; hidden as a credential's
+// field is, with Show; forgotten when the owner leaves the step; checked before anything is marked: a key that opens
+// none of the backup's logins refuses the restore, and without one the logins are not kept), Restore
 // (`restore`): the server stages that Pi and restarts into it. Meanwhile the card shows how far the restore
 // is (`restoring`: how many of the sessions are in), that changes made elsewhere meanwhile are not kept, and Cancel
 // (`cancelRestore`). The restore runs on the server whether or not the page stays: its Cancel, a reload of the backup
@@ -30,6 +31,7 @@ import {
 	type Held,
 	PageConnection,
 	RowList,
+	RowNote,
 	useAction,
 	useMe,
 	useMessages,
@@ -136,9 +138,16 @@ function Steps({
 	const restoring = useAction(held);
 	const { run } = action;
 	const [isNew, setIsNew] = useState<boolean>();
-	const [step, setStep] = useState<Step>({ kind: "where" });
-	// The old Pi's recovery key, typed before Restore; empty: none.
+	const [step, setStepTo] = useState<Step>({ kind: "where" });
+	// The old Pi's recovery key, typed before Restore (empty: none), hidden unless shown, as a credential's field is.
 	const [key, setKey] = useState("");
+	const [keyShown, setKeyShown] = useState(false);
+	// Leaving the step (Back, another target) forgets the key typed there.
+	const setStep = (next: Step) => {
+		setKey("");
+		setKeyShown(false);
+		setStepTo(next);
+	};
 	// Asked once per grant: whether the Pi is new does not change while the card shows (a session made elsewhere is
 	// caught by `restore`, which asks again).
 	useEffect(() => {
@@ -198,15 +207,28 @@ function Steps({
 				) : (
 					<>
 						<Text>{t("restoreWhose")}</Text>
-						<Input
-							aria-label={t("restoreKey")}
-							autoComplete="off"
-							data-backup-restore-key=""
-							onChange={(event) => setKey(event.currentTarget.value)}
-							placeholder={t("restoreKey")}
-							spellCheck={false}
-							value={key}
-						/>
+						<Stack align="center" direction="row" gap="small">
+							<Input
+								aria-label={t("restoreKey")}
+								autoComplete="off"
+								data-backup-restore-key=""
+								onChange={(event) => setKey(event.currentTarget.value)}
+								placeholder={t("restoreKey")}
+								spellCheck={false}
+								type={keyShown ? "text" : "password"}
+								value={key}
+							/>
+							<Button
+								data-backup-restore-key-show=""
+								density="compact"
+								hierarchy="tertiary"
+								onClick={() => setKeyShown(!keyShown)}
+								type="button"
+							>
+								{keyShown ? t("restoreKeyHide") : t("restoreKeyShow")}
+							</Button>
+						</Stack>
+						<RowNote>{t("restoreKeyNote")}</RowNote>
 						<Stack align="start" gap="small">
 							{step.backups.map(({ device, name, backedUpAt, sessions }) => (
 								<Button

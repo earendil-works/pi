@@ -4401,35 +4401,41 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   restored Pi applies the records in stage order, `browser`, `vault`, `sign-ins`, `machines`, each opened with `unseal`
   (the new Pi's key lives outside the data directory and survives) and dropped from the file once applied, the file with
   the last. A record whose carry-over is not contributed yet waits, the ones after it with it, until the registry
-  changes; one whose apply throws stays for the next pass, and one whose carry-over was replaced while it applied (its
-  plugin reloaded) ends the pass quietly for the new code's; a damaged file is dropped. `apply` matches what the
-  restored Pi has first (the model provider of the same type and account, the host at the same address) and changes it,
-  adding only what has no match, so a rerun after a crash ends the same. The sign-in plugin's record, at `browser`,
-  first, keeps no secret: the owner's browser signs in on the restored Pi before anything else applies. A
-  carry-over may clean up after every record applied (`finish`, a `CarryOverFinish`): until then its record stays in
-  the file marked `applied` (a file written without the mark reads as not applied); then, in one durable write (the
-  folder synced), every finishing record is replaced by its `checkpoint` (no secret: no key is needed to read it), in
-  reverse stage order, and each cleanup `run`s from its checkpoint, which leaves the file once it ran: a throw or a
-  crash runs it again, so `run` gives the same result twice. The secrets plugin's own record, at `vault`, is the new
-  Pi's vault selection. The old Pi's key is decided once, at the restore: the restore card takes the old Pi's recovery
-  key (optional) before Restore (`BackupKind.restore`'s `key`), and after the pull, before the restore is marked, the
-  secrets plugin checks it (`Secrets.stageRecoveryKey`): it reads its own table of the staged server store (read-only,
-  by Chord's naming of a plugin's tables) and tries one value of each vault there with the key (AES-GCM with the row's
-  binding); a key that opens none refuses the restore ("That key doesn't open this backup's logins"), nothing staged;
-  one that opens a vault's value is written as that vault's key beside the data directory (the file vault's
-  `restoreKey`) as the restore's last step before its mark (a restore that fails or is cancelled before the mark removes
-  it again with what it staged, `Secrets.unstageRecoveryKey`; a stuck one keeps it, as its next start may take the
-  staged Pi); a staged Pi with no secret checks nothing. After the restart nothing asks: a restored Pi whose own key is
-  here (typed at the restore, restored on its old machine, or the key copied over first) keeps its vault and its values,
-  and what the later carry-overs store goes into it; a backup taken during a migration keeps its source vault's values
-  only if that key is here too, else drops them and ends the migration (`EncryptedValueStore.dropSource`). One whose key
-  isn't here adopts the new Pi's vault (no migration) and drops every value of another vault, unreadable here anyway, so
-  their things see `item-missing` and ask to sign in again. Its `finish` removes the new Pi's key file once no vault
-  uses it (the restored vault kept): no backup needs it, as a new Pi uploads none before its restore, and the old key
-  was checked at the restore, the one place it is entered. The recovery key is the built-in file vault's 32 key bytes in
-  Crockford base32, groups of four joined by `-` (separators, spaces and case ignored as typed, I and L read as 1, O as
-  0), shown to the owner in Settings' This Pi (`RecoveryKeyRow`, `VaultRecovery.recoveryKey`, also beside the backup
-  settings' note while backups are on); a vault that keeps its own key, or no vault, has none (`no-recovery-key`).
+  changes; one whose apply throws stays for the next pass; a damaged file is dropped. Nothing waits for anyone after the
+  restart. `apply` matches what the restored Pi has first (the model provider of the same type and account, the host at
+  the same address) and changes it, adding only what has no match, so a rerun after a crash ends the same. The sign-in
+  plugin's record, at `browser`, first, keeps no secret: the owner's browser is signed in from its first reconnect to
+  the restored Pi. A carry-over may clean up after every record applied (`finish`, a `CarryOverFinish`): until then its
+  record stays in the file marked `applied` (a file written without the mark reads as not applied); then, in one durable
+  write (the folder synced), every finishing record is replaced by its `checkpoint` (no secret: no key is needed to read
+  it), in reverse stage order, and each cleanup `run`s from its checkpoint, which leaves the file once it ran: a throw
+  or a crash runs it again, so `run` gives the same result twice. The secrets plugin's own record, at `vault`, is the
+  new Pi's vault selection. The old Pi's key is decided once, at the restore: the restore card takes the old Pi's
+  recovery key (optional, hidden as a credential's field is) before Restore (`BackupKind.restore`'s `key`), and after
+  the pull, before the restore is marked, the secrets plugin checks it (`Secrets.stageRecoveryKey`) on the staged server
+  store, read-only: the key must be its primary vault's (its fingerprint the staged vault selection's, read through
+  Chord's document reads; a migration's source vault's key is refused, as only one key is typed), and one of that
+  vault's values must authenticate with it (AES-GCM with the row's binding; each tried until one opens, so a damaged row
+  is no refusal). A key that is not, or opens none, refuses the restore ("That key doesn't open this backup's logins"),
+  nothing staged; a staged Pi with no value (no table, or an empty one) checks nothing. The key is then written as that
+  vault's key beside the data directory (the file vault's `restoreKey`) as the restore's last step before its mark, and
+  the decision staged beside the restored stores (`secrets-restore-key.json`: the vault and its fingerprint, no secret),
+  which the start moves into the data directory with them; a restore that fails or is cancelled before the mark removes
+  the key file it wrote with what it staged (`Secrets.unstageRecoveryKey`); a stuck one keeps it, as its next start may
+  take the staged Pi. After the restart nothing waits. The restored primary file vault is kept only for the key this
+  restore was given (the staged decision names it); a vault that keeps its own key is kept whenever it is readable; what
+  the later carry-overs store goes into the kept vault, and a backup taken during a migration keeps its source vault's
+  values only if that key is here too, else drops them and ends the migration (`EncryptedValueStore.dropSource`).
+  Otherwise the new Pi's vault is adopted (no migration), every value of another vault dropped, unreadable here anyway,
+  so their things see `item-missing` and ask to sign in again, and a key file of the restored vault left here (a restore
+  cut off after writing it) is removed: a file's presence is no decision. Its `finish` removes the staged decision and
+  the new Pi's key file once no vault uses it (the restored vault kept): no backup needs it, as a new Pi uploads none
+  before its restore, and the old key was checked at the restore, the one place it is entered. A key's removal unlinks
+  its file only, and its folder only when nothing else is in it. The recovery key is the built-in file vault's 32 key
+  bytes in Crockford base32, groups of four joined by `-` (separators, spaces and case ignored as typed, I and L read as
+  1, O as 0), shown to the owner in Settings' This Pi (`RecoveryKeyRow`, `VaultRecovery.recoveryKey`, also beside the
+  backup settings' note while backups are on); a vault that keeps its own key, or no vault, has none
+  (`no-recovery-key`).
 - **Deferred pluggability:** changing custody is a whole-Pi migration problem, not plugin registration or workspace
   selection. Key transfer, re-encryption, crash recovery and retirement are tracked in
   [ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521).
