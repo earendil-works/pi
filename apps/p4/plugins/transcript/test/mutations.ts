@@ -15,6 +15,7 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 
 const T = "plugins/transcript";
 const PAGE = [`${T}/test/transcript-view.test.ts`];
+const PAGE_STAND_INS = [`${T}/test/transcript-view.stand-ins.test.tsx`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -345,7 +346,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/user-row.tsx`,
 		find: 'if (!parts.some((part) => part.kind === "quote")) return',
 		replace: "if (true) return",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "the quote in plain text",
 	},
 	{
@@ -353,7 +354,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/transcript-view.tsx`,
 		find: 'role="progressbar"',
 		replace: 'role="status"',
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "the skeleton: a progress bar of three questions and answers",
 	},
 	{
@@ -361,7 +362,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/answer-row.tsx`,
 		find: 'data-transcript-answer={props.final ? "final" : "note"}',
 		replace: 'aria-roledescription="message"\n\t\t\tdata-transcript-answer={props.final ? "final" : "note"}',
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "an answer is no Message",
 	},
 	{
@@ -425,7 +426,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/conversation-model.ts`,
 		find: '#state: ModelState = "waiting";',
 		replace: '#state: ModelState = "ready";',
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 	},
 	{
 		rule: "ERNDL-1485: the reader's own message is theirs, by the author's id",
@@ -448,7 +449,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/content.ts`,
 		find: "return { author, content: saidParts(content as Exclude<Content, string>, entry), mentions };",
 		replace: "return { author, content: content as Content, mentions };",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "each message by its sender, the sender block never shown",
 	},
 	{
@@ -464,7 +465,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/user-row.tsx`,
 		find: "{own ? <Message.Status /> : null}",
 		replace: "<Message.Status />",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "nobody else's has it",
 	},
 	{
@@ -472,7 +473,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/live-rows.tsx`,
 		find: "\treturn sameAuthor(saidOf(queued.entry, queued.content).author, inputAuthor(next.entry));",
 		replace: "\treturn true;",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "a note at the end of each sender's run",
 	},
 	{
@@ -488,7 +489,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/entry-row.tsx`,
 		find: "<UserMessage sender={SOMEONE}",
 		replace: '<UserMessage sender={{ kind: "reader" }}',
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "each by a person the transcript does not know",
 	},
 	{
@@ -496,7 +497,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/live-rows.tsx`,
 		find: "queued.entry !== undefined && author === undefined ? SOMEONE : ",
 		replace: "",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "each by a person the transcript does not know",
 	},
 	{
@@ -616,7 +617,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows.ts`,
 		find: 'const key = afterKey("cmp", rows.at(-1)!.key);',
 		replace: 'const key = "m:" + String(entry.id);',
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "the same element",
 	},
 	{
