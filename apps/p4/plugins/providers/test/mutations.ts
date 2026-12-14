@@ -15,7 +15,7 @@ const SELECT_SIGN_IN = `				if (!allowed(await read(provider, context))) throw r
 					// The matched provider flow supplies pi-ai's credential, including account-specific fields.
 					async (credential) => ({
 						value: credential,
-						metadata: await signedIn(providerType, credential as Credential),
+						metadata: await signedIn(providerType, credential as Credential, context),
 					}),
 					context,
 				);
