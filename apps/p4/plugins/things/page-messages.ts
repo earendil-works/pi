@@ -8,9 +8,6 @@ import { thingsPlugin } from "./plugin.ts";
 /** How `linkUntil` shows a link's expiry: one options object, so Chord keeps one formatter per reader's language. */
 const UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
-/** How a link's later expiry shows in its row: "15 Dec". */
-const DAY_MONTH: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
-
 /** The page components' messages, by key. */
 export const page = thingsPlugin.messages(
 	{
@@ -154,10 +151,7 @@ export const page = thingsPlugin.messages(
 			linkUsed: (used: number, uses: number) => `${used} of ${uses}`,
 			linkUnlimited: "unlimited",
 			linkUsedUnlimited: (used: number) => `${used} of unlimited`,
-			linkExpiresHours: (hours: number) => (hours === 1 ? "expires within the hour" : `expires in ${hours} hours`),
-			linkExpiresTomorrow: "expires tomorrow",
-			linkExpiresDays: (days: number) => `expires in ${days} days`,
-			linkExpiresOn: (at: number) => `expires ${formatTime(at, DAY_MONTH)}`,
+			linkExpiresOn: (at: number) => `expires ${formatTime(at, UNTIL)}`,
 			linkSheetLine: (target: string) => `Invite link · ${target}`,
 			linkPointsTo: "Points to",
 			linkExpires: "Expires",
@@ -174,9 +168,10 @@ export const page = thingsPlugin.messages(
 				count === 1
 					? "Also remove the person who came through it?"
 					: `Also remove the ${count} people who came through it?`,
-			revokePeopleLine: (names: string) => `${names} lose the role the link gave.`,
+			revokePeopleLine: (names: string) =>
+				`${names} lose only what this link added: a role they have otherwise stays.`,
 			revokePeopleGroupLine: (names: string, group: string) =>
-				`${names} lose the role and the ${group} membership the link gave.`,
+				`${names} lose only what this link added (its role, the ${group} membership): what they have otherwise stays.`,
 			revokeGoesLine: (names: string, count: number) =>
 				`${names} came in only through this link and ${count === 1 ? "is" : "are"} removed from this Pi, ${count === 1 ? "their" : "with their"} sign-ins ended.`,
 			// A row's sheet on a place's Settings face (`thing-row-sheet.tsx`, `share-rows.tsx`).
@@ -257,6 +252,9 @@ export const page = thingsPlugin.messages(
 			removeFromGroup: (group: string) => `Remove from ${group}`,
 			removeMemberNote: (name: string, group: string) =>
 				`Removes ${name} from ${group}; they keep whatever they have elsewhere.`,
+			// A member another source (a provider, a thing's share) keeps in: the removal takes only what was added here.
+			removeMemberKeptNote: (name: string, group: string) =>
+				`Takes out the membership added by hand; ${name} stays in ${group} through another source.`,
 			// A member's sheet with nothing to do: their page isn't located from the place the group is seen from.
 			memberNoPage: "Their page opens from a place you share with them.",
 			usedIn: "Used in",

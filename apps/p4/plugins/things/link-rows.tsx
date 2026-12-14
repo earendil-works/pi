@@ -27,6 +27,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ErrorLine } from "./error-line.tsx";
 import styles from "./link-rows.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PersonRow } from "./person-row.tsx";
@@ -64,6 +65,14 @@ export function LinkRows({
 	);
 	// The link whose sheet is open, by its id (its row read live from the list).
 	const [open, setOpen] = useState<LinkRow["invite"] | undefined>(undefined);
+	// The links refused: why, under their heading, never as if there were none.
+	if (links.kind === "failed")
+		return (
+			<>
+				<RowHeading>{t("openLinks")}</RowHeading>
+				<ErrorLine failure={links.error} />
+			</>
+		);
 	if (shown === undefined || shown.length === 0) return null;
 	const link = shown.find((row) => row.invite === open);
 	return (
@@ -96,32 +105,22 @@ export function useLinkName(): (link: LinkRow) => string {
 	);
 }
 
-/** A link's role, uses and expiry in a few words: "Participant · 1 of 1 · expires in 6 days". */
+/**
+ * A link's role, uses and expiry in a few words: "Participant · 1 of 1 · expires 21 Dec 2026, 15:00". The expiry is
+ * its date and time, not a count from now: a count read at a render goes stale with no clock to render it again.
+ */
 export function useLinkLine(): (link: LinkRow) => string {
 	const { t } = useMessages(page);
 	return useCallback(
-		(link: LinkRow) => {
-			// When it expires, from now: in hours within a day, "tomorrow", in days within a week, else its date.
-			const expiry = (at: number, now: number) => {
-				const hours = Math.ceil((at - now) / HOUR);
-				if (hours < 24) return t("linkExpiresHours", Math.max(1, hours));
-				const days = Math.round((at - now) / DAY);
-				if (days <= 1) return t("linkExpiresTomorrow");
-				if (days <= 7) return t("linkExpiresDays", days);
-				return t("linkExpiresOn", at);
-			};
-			return [
+		(link: LinkRow) =>
+			[
 				t(RUNG_WORD[link.role]),
 				link.uses === "unlimited" ? t("linkUnlimited") : t("linkUsed", link.used, link.uses),
-				expiry(link.expiresAt, Date.now()),
-			].join(" · ");
-		},
+				t("linkExpiresOn", link.expiresAt),
+			].join(" · "),
 		[t],
 	);
 }
-
-const HOUR = 60 * 60 * 1000;
-const DAY = 24 * HOUR;
 
 /** One link's row: its name, its line under it; pressing it opens its sheet. */
 export function LinkRowView({ link, onOpen }: { readonly link: LinkRow; readonly onOpen: () => void }) {
@@ -300,7 +299,8 @@ function RevokeConfirm({
 							onChange={setRemove}
 						/>
 					</RowList>
-					{stay.length === 0 ? null : (
+					{/* What the removal does, only while it is asked for. */}
+					{!remove || stay.length === 0 ? null : (
 						<RowNote>
 							{t(
 								link.group === null ? "revokePeopleLine" : "revokePeopleGroupLine",
@@ -309,7 +309,7 @@ function RevokeConfirm({
 							)}
 						</RowNote>
 					)}
-					{go.length === 0 ? null : (
+					{!remove || go.length === 0 ? null : (
 						<RowNote data={{ "data-things-revoke-goes": String(go.length) }}>
 							{t("revokeGoesLine", go.join(t("and")), go.length)}
 						</RowNote>
