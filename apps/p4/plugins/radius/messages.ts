@@ -14,6 +14,7 @@ export const messages = radiusPlugin.messages({
 		signedOutHint:
 			"Sign this Pi in to Radius to use Radius models, tools, machines and remote access. Radius bills your organization for usage.",
 		signIn: "Sign in to Radius",
+		signingIn: "Signing in to Radius…",
 		signedInAs: "Signed in as",
 		lastSignedInAs: "Last signed in as",
 		sessionEnded: "Sign in to Radius again: your session ended.",

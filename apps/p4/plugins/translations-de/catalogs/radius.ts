@@ -16,6 +16,7 @@ export const catalog = {
 		signedOutHint:
 			"Melde dieses Pi bei Radius an, um Radius-Modelle, Werkzeuge, Rechner und den Fernzugriff zu nutzen. Radius rechnet die Nutzung mit deiner Organisation ab.",
 		signIn: "Bei Radius anmelden",
+		signingIn: "Anmeldung bei Radius…",
 		signedInAs: "Angemeldet als",
 		lastSignedInAs: "Zuletzt angemeldet als",
 		sessionEnded: "Melde dich erneut bei Radius an: Deine Sitzung ist abgelaufen.",

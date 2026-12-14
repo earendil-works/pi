@@ -1,5 +1,9 @@
-// The Pi's own Radius sign-in, shared by Global → Radius and Home. Auth keeps the credential off the page.
+// The Pi's own Radius sign-in, shared by Global → Radius and Home. Auth keeps the credential off the page. Once Auth's
+// attempt is done the Radius thing takes it over (`signIn`: it verifies who signed in); meanwhile the form is replaced
+// by a line saying so, with nothing to press (Auth's form, its attempt adopted, would offer Sign in again, and Home's
+// Not now beside it).
 
+import { Text } from "@earendil-works/elanor-react";
 import { ErrorLine, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
 import type { ReactNode } from "react";
@@ -25,15 +29,19 @@ export function RadiusSignIn({
 	const action = useAction(held);
 	return (
 		<>
-			<SignInForm
-				flow={LOGIN_FLOW}
-				label={t("signIn")}
-				methods={OAUTH}
-				name={t("plugin")}
-				onDone={(attempt) => action.run((ctx) => manage.signIn({ attempt }, ctx))}
-				press={press}
-				secondary={secondary}
-			/>
+			{action.pending ? (
+				<Text data-radius-signing-in="">{t("signingIn")}</Text>
+			) : (
+				<SignInForm
+					flow={LOGIN_FLOW}
+					label={t("signIn")}
+					methods={OAUTH}
+					name={t("plugin")}
+					onDone={(attempt) => action.run((ctx) => manage.signIn({ attempt }, ctx))}
+					press={press}
+					secondary={secondary}
+				/>
+			)}
 			<ErrorLine text={action.error} />
 		</>
 	);
