@@ -347,6 +347,12 @@ export function thingItemKey(thing: ThingId): ItemKey {
 	return `${THING_ITEM}${thing}` as ItemKey;
 }
 
+/** The thing of item key `key` (`thingItemKey`'s inverse: every item is a thing). */
+export function thingOfItemKey(key: ItemKey): ThingId {
+	// An item key is `thing/` and the thing's id (`thingItemKey`).
+	return key.slice(THING_ITEM.length) as ThingId;
+}
+
 /** The key of `by`: as `sourceKey` for a thing, a provider and a plugin, so a source's cleanup finds its groups. */
 export function managedByKey(by: ManagedBy): ManagedByKey {
 	switch (by.kind) {

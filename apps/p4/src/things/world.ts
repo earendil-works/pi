@@ -62,9 +62,18 @@ import {
 	type Who,
 } from "./access-rules.ts";
 import type { ArchivedRead, ArchivedSource } from "./archived-lists.ts";
-import type { Caches, PlaceLine, RoleLine, ThingLine, WorkspaceLine } from "./caches.ts";
+import type { Caches, PlaceLine, RoleLine, SwitchLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
-import { asThing, asWorkspace, type Caller, callerKeyOf, partyKey, partyOf, sessionOf } from "./contract.ts";
+import {
+	asThing,
+	asWorkspace,
+	type Caller,
+	callerKeyOf,
+	partyKey,
+	partyOf,
+	sessionOf,
+	thingOfItemKey,
+} from "./contract.ts";
 import { personOf } from "./entries.ts";
 import { Expiries, type WorldClock } from "./expiries.ts";
 import { FiledBelow } from "./filed-below.ts";
@@ -238,6 +247,8 @@ type TargetNamesChanges = {
 	readonly roles: readonly CachedChange<RoleLine>[];
 	readonly places: readonly CachedChange<PlaceLine>[];
 	readonly things: readonly CachedChange<ThingLine>[];
+	/** A thing's switches (hidden or shown at a workspace): a things side's `at` reads them. */
+	readonly switches: readonly CachedChange<SwitchLine>[];
 };
 
 const NO_ANSWERS: Answers = {};
@@ -990,7 +1001,7 @@ export class World {
 		}
 		this.#askRolePlaces(lines, pending);
 		if (!this.#watches.empty) this.#askWatched(lines, roles, places, pending);
-		this.#askTargetNames({ lines, roles, places, things }, pending);
+		this.#askTargetNames({ lines, roles, places, things, switches }, pending);
 		const marks = commit.changes(c.marks);
 		this.views.apply({ lines, things, places, roles, marks, groups, persons: pending.persons });
 		// The ticks recorded for a kind no plugin registers now (its record's commit landing after its plugin went):
@@ -1579,7 +1590,8 @@ export class World {
 
 	/**
 	 * Files `view` at its anchors now, each filed below its ancestors: the workspaces it asks about (one not there yet
-	 * too: its line's making reaches it), the places of the things it asks about that have one.
+	 * too: its line's making reaches it), the places of the things it asks about that have one, and a things side's `at`
+	 * for every thing (a change there, or above it, may let its asker in on one coming down).
 	 */
 	#fileTargetNames(view: AnyTargetNamesView): void {
 		const anchors = new Map<WorkspaceId, RowKey[]>();
@@ -1593,6 +1605,7 @@ export class World {
 				if (anchored === undefined) anchors.set(place, [thing]);
 				else anchored.push(thing);
 			}
+		if (view.at !== undefined) anchors.set(view.at, [...new Set([...(anchors.get(view.at) ?? []), ...view.ids])]);
 		for (const workspace of anchors.keys()) {
 			addTo(this.#targetNamesAt, workspace, view);
 			this.#targetNamesBelow.file(workspace, this.c);
@@ -1716,6 +1729,8 @@ export class World {
 		for (const { before, after } of changes.things)
 			if (before === undefined || after === undefined || before.name !== after.name)
 				things.add((after ?? before)!.thing);
+		// A switch decides whether a thing is hidden where a side's `at` names it.
+		for (const { before, after } of changes.switches) things.add(thingOfItemKey((after ?? before)!.itemKey));
 		for (const { before, after } of changes.places) {
 			if (before?.workspace === after?.workspace) continue;
 			const { thing } = (after ?? before)!;

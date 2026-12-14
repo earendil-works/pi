@@ -39,6 +39,7 @@ import { probe } from "./world-probe.ts";
 const ADA = { kind: "person", person: ids.person("ada") } as const;
 const BO = { kind: "person", person: ids.person("bo") } as const;
 const id = (text: string) => ids.workspace(text);
+const NO_AT = ids.workspace("");
 
 /** An observer keeping what it was told last. */
 function keeper<T>(): { observer: FollowObserver<unknown>; last: () => T | undefined; set: (value: T) => void } {
@@ -91,7 +92,7 @@ async function names(t: TestContext, tree: readonly [string, string][]) {
 	async function heldThings(things: readonly string[], asker: PathAsker = ADA) {
 		const kept = keeper<readonly TargetThing[]>();
 		const attached = (await p.world.attachTargetThings(
-			{ asker, ids: things.map((thing) => ids.thing(thing)) },
+			{ asker, ids: things.map((thing) => ids.thing(thing)), at: undefined },
 			kept.observer,
 		))!;
 		kept.set(attached.value as readonly TargetThing[]);
@@ -457,7 +458,7 @@ describe("TargetNames, the object", () => {
 		);
 		const asked = [pi, p, q, x];
 		// A text naming an id twice, unsorted: one row per id all the same (the ids are read once each).
-		const params = { workspaces: [...asked, q].join(","), things: "" };
+		const params = { workspaces: [...asked, q].join(","), things: "", at: NO_AT };
 		await w.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(TargetNames, params);
@@ -489,7 +490,7 @@ describe("TargetNames, the object", () => {
 			context,
 			{ principal },
 		);
-		const tooMany = { workspaces: Array.from({ length: 51 }, (_, n) => `w${n}`).join(","), things: "" };
+		const tooMany = { workspaces: Array.from({ length: 51 }, (_, n) => `w${n}`).join(","), things: "", at: NO_AT };
 		await w.host.root(
 			async (ctx) => {
 				// A chunk past its bound refused, with its own words.
@@ -523,7 +524,7 @@ describe("TargetNames, the object", () => {
 				async (ctx) => {
 					const place = await ctx.get(Workspace, { workspace: team });
 					const board = await ctx.get(ThingPlace, { thing });
-					const names = await ctx.get(TargetNames, { workspaces: team, things: thing });
+					const names = await ctx.get(TargetNames, { workspaces: team, things: thing, at: NO_AT });
 					const rows = await until(
 						names.workspaces,
 						(list) => list !== undefined,
@@ -544,6 +545,52 @@ describe("TargetNames, the object", () => {
 				context,
 				{ principal },
 			);
+	});
+
+	// Page audit round 2 (D1112's rule, fix2-harness): a guest of a session only gets no name for a thing coming down
+	// there from where they have no role, unless asked with the session as `at`; never one hidden there.
+	it("names a thing coming down to a guest's session at the session with `at`, live as it is hidden there", async () => {
+		const p3 = await plain(pi, "P3");
+		const p4 = await plain(pi, "P4");
+		const session = await plain(p3, "Deploy fix");
+		const notebook = await store.make({ kind: Board.name, workspace: p3, name: "N", input: {}, by: BY }, context);
+		const kim = await store.createPerson({ name: "Kim", madeBy: BY }, context);
+		await store.setRole(
+			{ workspace: session, party: { kind: "person", person: kim }, role: "editor", source: BY, by: BY },
+			context,
+		);
+		await w.host.root(
+			async (ctx) => {
+				const without = await ctx.get(TargetNames, { workspaces: "", things: notebook, at: NO_AT });
+				const at = await ctx.get(TargetNames, { workspaces: "", things: notebook, at: session });
+				// Followed throughout: an unfollowed list detaches between waits, and each wait would read it afresh.
+				(await at.things.watch(ctx)).start(async () => {});
+				const rowsOf = async (names: typeof at) =>
+					(await until(names.things, (list) => list !== undefined, within("the thing rows", ctx)))!.rows;
+				assert.deepEqual(await rowsOf(without), [], "Kim has no role where N lives");
+				assert.deepEqual(
+					(await rowsOf(at)).map((row) => [row.thing, row.workspace, row.name]),
+					[[notebook, session, "N"]],
+					"named at the session it comes down to",
+				);
+				await store.setSwitch(
+					{ workspace: session, item: { kind: "thing", thing: notebook }, shown: false },
+					context,
+				);
+				await until(
+					at.things,
+					(list) => list?.rows.length === 0,
+					within("N hidden in the session: no name there", ctx),
+				);
+				await store.setSwitch({ workspace: session, item: { kind: "thing", thing: notebook } }, context);
+				await until(at.things, (list) => list?.rows.length === 1, within("N shown again", ctx));
+				// The session moved where N doesn't come down: its own line changed, nothing of N's.
+				await store.moveWorkspace({ parent: p3, workspace: session, to: p4 }, context);
+				await until(at.things, (list) => list?.rows.length === 0, within("the session moved away from N", ctx));
+			},
+			context,
+			{ principal: { kind: "person", person: kim, name: "Kim" } },
+		);
 	});
 });
 

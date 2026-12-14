@@ -4030,7 +4030,7 @@ code asks only the few questions it has (a caller's things of a kind or interfac
 | where one target sits, by id (a deep link) | | `useLocate(target)` (a `Target`) | |
 | where one thing lives, for a caller let in on it there | `ThingPlace { thing }` | | `getThing`'s second step (section 6) |
 | the workspaces where the caller has a role, each with its role and path | `RolePlaces { under, kinds, makes }` | | `pi__things__workspace__workspaces` (section 6) |
-| the workspaces and things of ids a page keeps in its own rows, named (a backup's sessions, a sidebar's places) | | `useTargetNames({ workspaces?, things? })` (`TargetNames`, a chunk of up to 50 ids each, stable membership) | |
+| the workspaces and things of ids a page keeps in its own rows, named (a backup's sessions, a sidebar's places) | | `useTargetNames({ workspaces?, things?, at? })` (`TargetNames`, a chunk of up to 50 ids each, stable membership) | |
 | the nearest of a kind at or above, the one here | `ThingsList`'s last row not hidden (below) | `useThings(workspace, { kind })`'s last row not hidden (below) | the held list, nearest last |
 | one thing's reference | `self.get(Kind.contract, { workspace, thing })` (a workspace: `self.get(Workspace, { workspace })`) | `useThing(Kind, workspace, thing, read)` (a `Hold`, section 5), `useWorkspace(workspace, read)` (the same) | `HeldThing.ref`; a tool: `getThing(Kind, thing, ctx)`, with a tick `getThingWith(Kind, thing, tick, ctx)` (section 6) |
 | what a workspace offers to make | `Workspace.makes` | `useWorkspace(workspace, ["makes"])`'s `held.data.makes` | `here.makes` (the session's), a make tool through `makeAsAgents` (section 6) |
@@ -4057,10 +4057,10 @@ other page hooks above are `/v1/web`'s.
   strictly below it; each root's subtree from the cached lines. Its cost is counted in three parts (grants read, subtree
   lines, path elements); rebuilding only a changed subtree inside a kept root is [ERNDL-1563 RolePlaces: rebuild only
   the changed subtree, reach only the views a change touches](https://linear.app/earendil/issue/ERNDL-1563) (planned).
-- **Names by id: `useTargetNames({ workspaces?, things? })`.** Problem: a page that keeps ids in its own rows (a
+- **Names by id: `useTargetNames({ workspaces?, things?, at? })`.** Problem: a page that keeps ids in its own rows (a
   backup's sessions, a sidebar's places it doesn't list, a plugin's stored thing ids) needs each one's name, icon and
   link, and a `Workspace` hold or a `Locate` per row only for that costs an object, its admission and its frames per
-  row. Rule: one remote, `TargetNames { workspaces, things }`, names exactly the ids asked, as the caller may hold them,
+  row. Rule: one remote, `TargetNames { workspaces, things, at }`, names exactly the ids asked, as the caller may hold them,
   whole and live (a rename, a role given or taken, a move, an archive or a restore changes the rows of the ids it
   touches, patched by key; a commit that reaches none of them asks nothing):
   - `TargetWorkspace { workspace, kind, name, present }` where an ordinary `Workspace` hold admits the caller, by the
@@ -4069,7 +4069,10 @@ other page hooks above are `/v1/web`'s.
     and the root's word (`useNames().place(kind, name)`);
   - `TargetThing { thing, workspace, kind, name }` where `ThingPlace` admits the caller (section above): at the place it
     lives now, so a link to it (`{ kind: "thing", workspace, thing }`) follows a move; a thing that only comes down to
-    where the caller is, from a home they aren't let in at, has none (as `ThingPlace`);
+    where the caller is, from a home they aren't let in at, has none (as `ThingPlace`), unless asked with that place as
+    `at` (`""`: none): then it is named at `at` where the caller's `Locate` there lets them in on it, not hidden (a
+    session guest's things: the home first, the session only as the fallback, the open card's rule), its `workspace`
+    `at`;
   - every other id has no row, one way for every case (missing, archived, below a cut line, not let in): no existence
     oracle. No path (one target's breadcrumb is `Locate`'s), no ticks (they come with the target's own hold).
   Chord's params are flat values, so each side's ids travel as one text: sorted, deduped, joined by `,`. The hook holds

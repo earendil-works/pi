@@ -170,8 +170,9 @@ const RolePlaceRows = thingsPlugin.local("role-place-rows", {
 
 /** The workspaces and things of one `TargetNames` chunk one caller may hold, by id (`TargetNames`). */
 const TargetNameRows = thingsPlugin.local("target-name-rows", {
-	version: 1,
-	params: { callerKey: CallerKey, workspaces: str(), things: str() },
+	// 2: `at`.
+	version: 2,
+	params: { callerKey: CallerKey, workspaces: str(), things: str(), at: WorkspaceId },
 	members: { workspaces: TargetWorkspaceOrder, things: TargetThingOrder },
 });
 
@@ -469,7 +470,7 @@ function serveLocate(host: FacetHost<P4Principal>): void {
  * nothing. For a person or a session's agents; a chunk of more than `TARGET_NAMES_CHUNK` ids is refused.
  */
 function serveTargetNames(host: FacetHost<P4Principal>): void {
-	host.serve(TargetNameRows, ({ callerKey: caller, workspaces, things }, self) => {
+	host.serve(TargetNameRows, ({ callerKey: caller, workspaces, things, at }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
 		self.retryOn(handles);
@@ -502,14 +503,14 @@ function serveTargetNames(host: FacetHost<P4Principal>): void {
 				handle.targetWorkspaces({ asker, ids: workspaceIds }, observer, ctx),
 			),
 			things: side(thingIds, (handle, observer, ctx) =>
-				handle.targetThings({ asker, ids: thingIds }, observer, ctx),
+				handle.targetThings({ asker, ids: thingIds, at: at === "" ? undefined : at }, observer, ctx),
 			),
 		};
 	});
 	host.serve(
 		TargetNames,
-		({ workspaces, things }, principal, _admitted, self) => {
-			const source = self.get(TargetNameRows, { callerKey: callerKey(principal), workspaces, things });
+		({ workspaces, things, at }, principal, _admitted, self) => {
+			const source = self.get(TargetNameRows, { callerKey: callerKey(principal), workspaces, things, at });
 			return {
 				workspaces: self.list("workspaces", source.workspaces).value,
 				things: self.list("things", source.things).value,

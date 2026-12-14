@@ -601,6 +601,10 @@ describe("a refused hold", () => {
 
 /** A reader of a `TargetNames` the host refuses (its text past the bound), showing `name` and its hold's kind. */
 function Refused({ name }: { readonly name: string }) {
-	const hold = useHeld(TargetNames, { workspaces: "x".repeat(TARGET_NAMES_TEXT + 1), things: "" }, ["workspaces"]);
+	const hold = useHeld(
+		TargetNames,
+		{ workspaces: "x".repeat(TARGET_NAMES_TEXT + 1), things: "", at: ids.workspace("") },
+		["workspaces"],
+	);
 	return <p>{`${name} ${hold.kind}`}</p>;
 }

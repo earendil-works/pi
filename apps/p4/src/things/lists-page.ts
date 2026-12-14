@@ -283,7 +283,8 @@ export type TargetNamesAnswer = {
 /**
  * The workspaces of `asked.workspaces` and the things of `asked.things` the caller may hold, by id (`TargetNames`):
  * each workspace's kind, name and whether they are present there (else inert: named, never opened); each thing's place,
- * kind and name. Live and whole. The ids are held in chunks of up to `TARGET_NAMES_CHUNK`, one object each
+ * kind and name, or, for a thing the caller isn't let in on at home, `asked.at` where they are let in on it (a session a
+ * guest's things come down to; changing `at` asks the things again). Live and whole. The ids are held in chunks of up to `TARGET_NAMES_CHUNK`, one object each
  * (`target-chunks.ts`): an id keeps its chunk until it leaves, new ids fill free room first, order means nothing, the
  * count stays near `ceil(n / 50)`; the chunks a commit showed are React state of this page's host (an abandoned render
  * leaves nothing, another host starts from none). A chunk whose ids change is a new object, and its old one is kept
@@ -294,10 +295,13 @@ export type TargetNamesAnswer = {
 export function useTargetNames(asked: {
 	readonly workspaces?: readonly WorkspaceId[];
 	readonly things?: readonly ThingId[];
+	readonly at?: WorkspaceId;
 }): TargetNamesAnswer {
 	const host = useHost();
 	const workspaceIds = asked.workspaces ?? NO_IDS;
 	const thingIds = asked.things ?? NO_IDS;
+	const at = asked.at ?? NO_PLACE;
+	const thingsSide = useMemo(() => thingsAt(at), [at]);
 	// The chunks this page committed are state; each render derives the chunks of the ids asked now from them (a pure
 	// step, `nextChunks`), and a commit stores what it showed. A render React abandons stores nothing, so no hold is
 	// ever taken for its ids. Another host starts from none: its params are never another host's.
@@ -307,7 +311,7 @@ export function useTargetNames(asked: {
 		if (sides !== committed) commit(sides);
 	}, [sides, committed]);
 	const workspaceHolds = useChunkHolds(sides.workspaces, WORKSPACES);
-	const thingHolds = useChunkHolds(sides.things, THINGS);
+	const thingHolds = useChunkHolds(sides.things, thingsSide);
 	// Once a replacement has settled, the object it replaced goes: its key leaves the holds, and `useHeldEach` gives
 	// back only that one.
 	useEffect(() => {
@@ -388,11 +392,18 @@ type Side<S extends SideRead> = {
 	readonly read: S;
 };
 
+/** No `at` (`TargetNames`' `""`). */
+const NO_PLACE = "" as WorkspaceId;
+
 const WORKSPACES: Side<readonly ["workspaces"]> = {
-	params: (text) => ({ workspaces: text, things: "" }),
+	params: (text) => ({ workspaces: text, things: "", at: NO_PLACE }),
 	read: ["workspaces"],
 };
-const THINGS: Side<readonly ["things"]> = { params: (text) => ({ workspaces: "", things: text }), read: ["things"] };
+
+/** The things side asked with `at` (`NO_PLACE`: none). */
+function thingsAt(at: WorkspaceId): Side<readonly ["things"]> {
+	return { params: (text) => ({ workspaces: "", things: text, at }), read: ["things"] };
+}
 
 /** A `TargetNames` chunk's hold of side `S`, as `useTargetNames` reads it. */
 type NamesHold<S extends SideRead> = Hold<typeof TargetNames, S>;
