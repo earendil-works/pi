@@ -1,7 +1,11 @@
 // The files plugin's texts people see: the side panes' (the Files pane's uploads too, the File pane's), the viewers',
 // what a refused path or a failing machine says, and what a file mention is. Imported by the server's refusals and by every facet that renders.
 
+import { formatNumber } from "@earendil-works/p4/v1";
 import { filesPlugin } from "./plugin.ts";
+
+/** A size's number: at most one decimal. */
+const ONE_DECIMAL: Intl.NumberFormatOptions = { maximumFractionDigits: 1 };
 
 /** The files plugin's texts, by key. */
 export const messages = filesPlugin.messages({
@@ -25,6 +29,8 @@ export const messages = filesPlugin.messages({
 		replaceYes: "Replace",
 		/** An upload under way: how much of it went. */
 		sentOf: (sent: string, size: string) => `${sent} of ${size}`,
+		/** A size: its number (at most one decimal) and its unit (`B`, `KB`, ...). */
+		size: (value: number, unit: string) => `${formatNumber(value, ONE_DECIMAL)} ${unit}`,
 		uploadProgress: (name: string) => `Uploading ${name}`,
 		cancelUpload: (name: string) => `Cancel the upload of ${name}`,
 		dismissUpload: (name: string) => `Dismiss the upload of ${name}`,

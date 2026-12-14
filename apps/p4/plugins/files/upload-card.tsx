@@ -5,7 +5,7 @@
 import { Button, FileCard, IconButton, Meter } from "@earendil-works/elanor-react";
 import { CloseIcon, RefreshIcon, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
-import { formatSize } from "./size.ts";
+import { useSizeText } from "./size.ts";
 import styles from "./upload-card.module.css";
 import type { Upload, UploadState } from "./uploads.ts";
 
@@ -25,6 +25,7 @@ export function UploadCard({
 	onCancel,
 }: { readonly upload: Upload; readonly state: UploadState } & UploadActions) {
 	const { t } = useMessages(messages);
+	const formatSize = useSizeText();
 	const { id, name, size } = upload;
 	const sent = state.kind === "sending" ? Math.min(state.sent, size) : 0;
 	return (

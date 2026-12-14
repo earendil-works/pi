@@ -1,7 +1,10 @@
 // German catalog for pi.files.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/files";
+
+/** A size's number: at most one decimal. */
+const ONE_DECIMAL: Intl.NumberFormatOptions = { maximumFractionDigits: 1 };
 
 export const catalog = {
 	namespace: "pi.files",
@@ -20,6 +23,7 @@ export const catalog = {
 		replaceShort: "Bereits vorhanden",
 		replaceYes: "Ersetzen",
 		sentOf: (sent: string, size: string) => `${sent} von ${size}`,
+		size: (value: number, unit: string) => `${formatNumber(value, ONE_DECIMAL)} ${unit}`,
 		uploadProgress: (name: string) => `${name} wird hochgeladen`,
 		cancelUpload: (name: string) => `Upload von ${name} abbrechen`,
 		dismissUpload: (name: string) => `Upload von ${name} ausblenden`,

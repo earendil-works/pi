@@ -3,7 +3,8 @@
 // `viewer-pick.ts`: the first at the start), whose status the card shows: its placeholder while loading, the
 // viewer's text in place of the media when it fails. In the File pane (`pane`) the media starts whole; in place
 // (`inline`) it is cut to the card's height with Show more. Download asks `Files.download` for its single-use address
-// and lets the browser save it.
+// and lets the browser save it through a download link, only while the card that asked still shows: a card gone
+// meanwhile saves nothing, and an address that fails (the file gone since) never navigates Pi away.
 
 import { FileCard, IconButton, SegmentedControl, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
@@ -15,13 +16,13 @@ import {
 	useMessageText,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FileEntry } from "./contract.ts";
 import { type FilePlace, FileViewers, type ViewedFile, type ViewerStatus } from "./contract.web.ts";
 import styles from "./files.module.css";
 import type { FilesAccess } from "./machine-files.ts";
 import { messages } from "./messages.ts";
-import { formatSize } from "./size.ts";
+import { useSizeText } from "./size.ts";
 import { TEXT_VIEWER } from "./text-viewer.tsx";
 import { viewersOf } from "./viewer-pick.ts";
 
@@ -48,12 +49,25 @@ export function FileView({
 	const [reported, setReported] = useState<{ readonly shown: string; readonly status: ViewerStatus }>();
 	const status = reported?.shown === shown ? reported.status : LOADING;
 	const onStatus = useCallback((next: ViewerStatus) => setReported({ shown, status: next }), [shown]);
+	const formatSize = useSizeText();
 	const action = useAction();
+	// Whether the card still shows: a Download answered after it went saves nothing.
+	const shownNow = useRef(true);
+	useEffect(() => {
+		shownNow.current = true;
+		return () => {
+			shownNow.current = false;
+		};
+	}, []);
 	const download = () =>
 		action.run(async (ctx: Context) => {
 			const { url } = await files.download({ path: entry.path }, ctx);
-			// An attachment: the browser saves it and stays on the page.
-			window.location.assign(url);
+			if (!shownNow.current) return;
+			// A download link: the browser saves the answer and the page stays, whatever the address answers.
+			const link = document.createElement("a");
+			link.href = url;
+			link.download = entry.name;
+			link.click();
 		});
 	const { component: Viewer } = viewer;
 	return (
