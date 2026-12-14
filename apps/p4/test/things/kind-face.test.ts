@@ -1,8 +1,8 @@
 // What a Settings face shows around a kind's parts, and how a place's things group (`thing-page.ts`'s `thingFaceOf`
 // and `workspaceFaceOf`, `kind-groups.ts`; target §5, §8, §18, §20), as pure functions: a kind with a view shows
-// Share, one without none; an `override` kind offers Delete alone, any other Move and Delete; an interface's face is
-// its kinds' default, a kind's own wins, each part on its own; a workspace kind shows everything unless it says
-// otherwise. Groups: a kind each, the kinds of one interface under its heading; `override` kinds first, then
+// Share, one without none, being configuration (`isConfiguration`); an `override` kind offers Delete alone, any other
+// Move and Delete; an interface's face is its kinds' default, a kind's own wins, each part on its own; a workspace kind
+// shows everything unless it says otherwise. Groups: a kind each, the kinds of one interface under its heading; `override` kinds first, then
 // `onePerPlace`, then by title; a group's rows in their given order; one group object per key.
 
 import assert from "node:assert/strict";
@@ -13,6 +13,7 @@ import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import {
 	groupRows,
 	type InterfaceHeading,
+	isConfiguration,
 	kindGrouping,
 	thingFaceOf,
 	workspaceFaceOf,
@@ -58,6 +59,11 @@ describe("a thing kind's Settings face", () => {
 		assert.deepEqual(thingFaceOf(pageOf(CodingToolsKind), undefined), { share: false, manage: ["delete"] });
 		// A kind no plugin registers on the page: nothing to share it through, Move and Delete.
 		assert.deepEqual(thingFaceOf(undefined, undefined), { share: false, manage: ["move", "delete"] });
+	});
+
+	it("is configuration without a view of its own, also unregistered: what Share derives from", () => {
+		assert.equal(isConfiguration(pageOf(NotesKind)), false, "Notes, with a view, is content");
+		assert.deepEqual([isConfiguration(pageOf(CodingToolsKind)), isConfiguration(undefined)], [true, true]);
 	});
 
 	it("takes its interface's face as the default, its own winning, part by part", () => {

@@ -2,7 +2,8 @@
 // `workspacePage` workspaces of a workspace kind (target §8), `pluginTitle` how to head a plugin's kinds in the add
 // dialog, and `useThing`/`useWorkspace` hold one thing or workspace by id. What a Settings face shows around a kind's
 // own parts (Share, the Manage rows) is the kind's `face` (`ThingFace`, `WorkspaceFace`), an interface's owner's for
-// the kinds implementing it (`interfaceHeading`), else derived from the kind (`thingFaceOf`, `workspaceFaceOf`). A
+// the kinds implementing it (`interfaceHeading`), else derived from the kind (`thingFaceOf`, `workspaceFaceOf`); a
+// kind with no view of its own is configuration (`isConfiguration`), which a workspace kind's "+ New" may fold. A
 // kind's views and its Settings parts get the thing as the person reads it (`ThingViewProps.held`, a `Held` snapshot
 // with the members the registration names in `read`): `thingPage` holds it and draws loading, unavailable and failed
 // itself, so a view renders only once its hold is ready; its hosts key it by its target (another thing is another mount:
@@ -189,7 +190,7 @@ export type WorkspaceFaceShown = { readonly share: boolean; readonly manage: rea
  */
 export function thingFaceOf(page: ThingPage | undefined, heading: InterfaceHeading | undefined): ThingFaceShown {
 	return {
-		share: page?.face?.share ?? heading?.face?.share ?? (page?.views.length ?? 0) > 0,
+		share: page?.face?.share ?? heading?.face?.share ?? !isConfiguration(page),
 		manage:
 			page?.face?.manage ?? heading?.face?.manage ?? (page?.info.override === true ? DELETE_ONLY : MOVE_AND_DELETE),
 	};
@@ -198,6 +199,15 @@ export function thingFaceOf(page: ThingPage | undefined, heading: InterfaceHeadi
 const DELETE_ONLY: readonly ThingManage[] = ["delete"];
 
 const MOVE_AND_DELETE: readonly ThingManage[] = ["move", "delete"];
+
+/**
+ * Whether a thing kind registered as `page` (none: a kind no plugin registers on the page) is configuration: it has no
+ * view of its own (coding tools, instructions), against content (a notebook). What Share derives from (`thingFaceOf`)
+ * and what a place's "+ New" folds where its workspace kind asks (`workspacePage`'s `configuration`).
+ */
+export function isConfiguration(page: ThingPage | undefined): boolean {
+	return (page?.views.length ?? 0) === 0;
+}
 
 /** The face of a workspace kind registered as `page`: its own `face`, each part left out every one. */
 export function workspaceFaceOf(page: WorkspacePage | undefined): WorkspaceFaceShown {
@@ -459,8 +469,16 @@ export type WorkspacePageParts<W extends WorkspaceKind, Rs extends readonly unkn
 	readonly fixedLine?: MessageData;
 	/** What its Settings face shows (see `WorkspaceFace`); left out, everything. */
 	readonly face?: WorkspaceFace;
+	/**
+	 * How its "+ New" lists configuration kinds (`isConfiguration`): `"folded"`, under one row folded shut, where they
+	 * rarely belong (a session: they apply to it from the places above); left out, with the other kinds.
+	 */
+	readonly configuration?: WorkspaceConfiguration;
 	readonly views?: WorkspaceKindViews<Rs>;
 };
+
+/** How a workspace kind's "+ New" lists configuration kinds (`WorkspacePageParts`' `configuration`). */
+export type WorkspaceConfiguration = "folded";
 
 /** A workspace kind's own view as its page entry keeps it: its own, or an all-workspace view named by id. */
 export type OwnView =
@@ -475,6 +493,7 @@ export type WorkspacePage = {
 	readonly make?: ComponentType<MakeProps<unknown>>;
 	readonly fixedLine?: MessageData;
 	readonly face?: WorkspaceFace;
+	readonly configuration?: WorkspaceConfiguration;
 	readonly views: readonly OwnView[];
 };
 
@@ -486,14 +505,15 @@ export const WorkspacePages = thingsPlugin.registry<
 
 /**
  * Tells the page how to name, make and show workspaces of workspace kind `Kind` (target §8), how its fixed things'
- * Settings word why they stay (`fixedLine`) and what its Settings face shows (`face`).
+ * Settings word why they stay (`fixedLine`), what its Settings face shows (`face`) and how its "+ New" lists
+ * configuration kinds (`configuration`).
  */
 export function workspacePage<W extends WorkspaceKind, const Rs extends readonly unknown[]>(
 	self: FacetSelf,
 	Kind: W,
 	parts: WorkspacePageParts<W, Rs>,
 ): void {
-	const { title, icon, make, fixedLine, face } = parts;
+	const { title, icon, make, fixedLine, face, configuration } = parts;
 	const views = ((parts.views ?? []) as readonly WorkspaceKindView<unknown>[]).map(ownView);
 	// The page hands a workspace kind's make step only input of the kind's own schema.
 	const entry: WorkspacePage = {
@@ -503,6 +523,7 @@ export function workspacePage<W extends WorkspaceKind, const Rs extends readonly
 		...(make === undefined ? {} : { make: make.component as ComponentType<MakeProps<unknown>> }),
 		...(fixedLine === undefined ? {} : { fixedLine }),
 		...(face === undefined ? {} : { face }),
+		...(configuration === undefined ? {} : { configuration }),
 		views,
 	};
 	collect(self, WorkspacePages, [entry]);

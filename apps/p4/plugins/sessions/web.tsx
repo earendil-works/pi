@@ -1,8 +1,8 @@
 // The sessions plugin's web facet (target §5, §8, §20): the agent thing's page entry (its title and icon), the session
 // defaults' (title, icon, their form as the make step and the Settings part: `defaults-form.tsx`), the session workspace
-// kind's title, icon (a new one starts on the coding app's start screen: no make form here) and the line its agent
-// thing's Settings shows (`fixedLine`: why it
-// can't be removed or moved), its line in a move's dialog (a moved session works in its new place's folder:
+// kind's title, icon (a new one starts on the coding app's start screen: no make form here), the line its agent
+// thing's Settings shows (`fixedLine`: why it can't be removed or moved) and its "+ New" folding configuration kinds
+// (`configuration`), its line in a move's dialog (a moved session works in its new place's folder:
 // `follow-folder.ts`), the card of the agents' edit of their session, the plugin's heading in the add dialog, the
 // components of a session row's status mark, of the first-login ask, of the folder picker with the start screen's pill
 // over it and of where a session runs (their tokens, and `markOf`, are `contract.web.ts`'s, `/v1/web`), and its texts.
@@ -46,6 +46,8 @@ export default defineFacet((_host, self) => {
 		title: messages.message("sessionTitle"),
 		icon: ChatBubbleIcon,
 		fixedLine: messages.message("fixedLine"),
+		// Coding tools, instructions, a model provider work in a session too, but belong on the places above it.
+		configuration: "folded",
 	});
 	self.contribute(Components, [
 		componentOf(SessionMark, SessionMarkView),

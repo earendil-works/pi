@@ -7,7 +7,10 @@
 // Places and Things apart, one search over both kept across the steps, the make step's All kinds back to the list; on
 // a phone a drawer; a blank name holds Make with its line and the name stops at its bound; the form kept, its refusal
 // shown, when its kind leaves `makes` meanwhile; `opens`: what was made opens in the sheet's entry (Back lands where the
-// person was), a make answered after Back opens nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// person was), a make answered after Back opens nothing. In a session (its workspace kind folds configuration): Notes
+// recommended, the configuration kinds under one folded row with its line, opened in place and kept open across a make
+// step, a search showing a folded kind in Things marked "Configuration"; in Team nothing folded. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -159,6 +162,7 @@ const PLACE = "pi.test-places.place";
 const DEFAULTS = "pi.sessions.defaults";
 const PROVIDER = "pi.providers.model-provider";
 const ANTHROPIC = "pi.providers.anthropic";
+const TOOLS = "pi.tools.coding";
 
 /** The kinds a part of the open sheet or menu lists, in order (`part`: its selector). */
 function listed(w: PageWorld, part: string, attribute: string): Promise<readonly string[]> {
@@ -374,6 +378,67 @@ describe("the add sheet's steps", { skip: BROWSER_SKIP }, () => {
 			// The answer came after the sheet ended: the page stays where Back took it.
 			await browser.wait(`document.querySelector("[data-added]") !== null`);
 			assert.equal(await browser.evaluate<string>("location.href"), start);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("the add sheet in a session", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [undefined, PHONE]) {
+		const form = viewport === undefined ? "desktop" : "phone";
+		it(`recommends Notes and folds the configuration kinds under one row, kept across the steps; a search shows them marked (${form})`, async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], ...(viewport === undefined ? {} : { viewport }) });
+			try {
+				const { browser } = w.page;
+				const session = await w.workspace("S", w.team, ids.kind(SESSION));
+				await w.probe("add", { w: session });
+				const sheet = `[data-things-add-thing="${session}"][data-things-held]`;
+				await w.shows(`${sheet} [data-things-recommended] [data-things-make="${NOTES}"]`);
+				// Folded: one row, its count, none of its kinds drawn; nothing but configuration left for Things here.
+				const fold = `${sheet} [data-things-configuration-fold]`;
+				await w.shows(`${fold}[data-things-configuration-fold="folded"][aria-expanded="false"]`);
+				assert.ok(await w.gone(`${sheet} [data-things-make="${TOOLS}"]`), "coding tools folded away");
+				assert.ok(await w.gone(`${sheet} [data-things-things]`), "no Things heading over nothing");
+				const text = await browser.text(fold);
+				assert.match(text, /^Configuration/);
+				assert.match(text, /Usually set on a place above/);
+				const count = await browser.evaluate<number>(
+					`document.querySelectorAll(${JSON.stringify(`${sheet} [data-things-make], ${sheet} [data-things-interface]`)}).length`,
+				);
+				assert.equal(count, 1, "Notes alone drawn");
+				await browser.click(fold);
+				const tools = `${sheet} [data-things-configuration] [data-things-make="${TOOLS}"]`;
+				await w.shows(tools);
+				await w.shows(`${fold}[data-things-configuration-fold="open"][aria-expanded="true"]`);
+				assert.ok(await w.gone(`${tools}[data-things-configuration-mark]`), "no mark inside the fold");
+				// A kind's make step and back: the fold still open.
+				await browser.click(tools);
+				await w.shows(`[data-things-make-step="${TOOLS}"]`);
+				await browser.settled("[data-things-make-back]");
+				await browser.click("[data-things-make-back]");
+				await w.shows(tools);
+				// The search ignores the fold: the matching kind in Things, marked; the fold's row gone.
+				await browser.type("[data-things-add-query]", "coding");
+				const found = `${sheet} [data-things-things] [data-things-make="${TOOLS}"][data-things-configuration-mark]`;
+				await w.shows(found);
+				assert.match(await browser.text(found), /Configuration · /);
+				assert.ok(await w.gone(fold), "no fold while searching");
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
+	it("folds nothing in Team, which lists configuration with the rest", async () => {
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
+		try {
+			await w.probe("add");
+			await w.shows(`[data-things-things] [data-things-make="${TOOLS}"]`);
+			assert.ok(await w.gone("[data-things-configuration-fold]"));
+			assert.ok(await w.gone("[data-things-configuration-mark]"));
 		} finally {
 			await w.close();
 		}

@@ -1,6 +1,6 @@
 // The rows a settings list is made of: what the tokens of `row-tokens.ts` (`/v1/web`) draw, on one grid (the icon
 // column, the label at the start, the end); the file's head there says what each row is. The things plugin's own
-// views draw these directly.
+// views draw these directly, and `FoldRow`, which has no token: a row folding the rows below it open in place.
 
 import { Checkbox, IconButton, Input, Menu, Switch } from "@earendil-works/elanor-react";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
@@ -10,6 +10,8 @@ import {
 	type CheckRowProps,
 	ChevronRightIcon,
 	type ChoiceRowProps,
+	ExpandLessIcon,
+	ExpandMoreIcon,
 	type InputRowProps,
 	type More,
 	MoreHorizIcon,
@@ -67,6 +69,7 @@ function Item({
 	onClick,
 	disabled,
 	tone,
+	expanded,
 	data,
 	more,
 }: {
@@ -78,6 +81,8 @@ function Item({
 	readonly onClick?: () => void;
 	readonly disabled?: boolean;
 	readonly tone?: "action" | "plain" | "danger";
+	/** A button folding rows open: whether they are (`aria-expanded`). */
+	readonly expanded?: boolean;
 	readonly data?: RowData;
 	readonly more?: More;
 }) {
@@ -103,7 +108,7 @@ function Item({
 	return (
 		<li className={styles.item}>
 			{as === "button" ? (
-				<button {...shared} disabled={disabled} onClick={onClick} type="button">
+				<button {...shared} aria-expanded={expanded} disabled={disabled} onClick={onClick} type="button">
 					{content}
 				</button>
 			) : as === "link" ? (
@@ -393,6 +398,39 @@ export function ActionRow({ label, Icon, onChoose, href, danger, plain, disabled
 		>
 			<span className={styles.label}>{label}</span>
 			<span />
+		</Item>
+	);
+}
+
+/**
+ * A row folding the rows below it open in place, the whole row its button: its label (a muted line under it with
+ * `description`), then at its end their count while folded and ▾, or ▴ while open. The things plugin's own views draw
+ * it (the add sheet's Configuration); the rows it folds are the caller's, drawn below it while `open`.
+ */
+export function FoldRow({
+	label,
+	description,
+	count,
+	open,
+	onToggle,
+	Icon,
+	data,
+}: {
+	readonly label: ReactNode;
+	readonly description?: ReactNode;
+	readonly count: number;
+	readonly open: boolean;
+	readonly onToggle: () => void;
+	readonly Icon?: ComponentType;
+	readonly data?: RowData;
+}) {
+	return (
+		<Item as="button" data={data} expanded={open} Icon={Icon} onClick={onToggle}>
+			<Label description={description} label={label} />
+			<span className={styles.end}>
+				{open ? null : <span className={styles.value}>{count}</span>}
+				{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+			</span>
 		</Item>
 	);
 }

@@ -145,6 +145,7 @@ export {
 	thingPage,
 	useThing,
 	useWorkspace,
+	type WorkspaceConfiguration,
 	type WorkspaceFace,
 	type WorkspaceKindView,
 	type WorkspacePage,

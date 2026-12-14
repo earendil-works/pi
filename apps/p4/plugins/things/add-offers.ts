@@ -3,9 +3,12 @@
 // (each kind once). In Things an interface implemented by more than one offered kind is one row, named by its heading
 // ("Model provider"), its kinds picked in a second step; every other kind is its own row, naming its plugin. An
 // `override` kind reads "Override here" where one from above applies here, and carries that one for its make form's
-// prefill. Filtered on the page by the search field's words (each starting a word of the folded title), Recommended and
-// More alike: with words, a kind matching by its own title is its own row, an interface's row shows where its heading
-// matches. Pure: the sheet hands it titles already in the reader's language.
+// prefill. Where the place's workspace kind folds configuration (`workspacePage`'s `configuration`), the folded kinds
+// the sheet names leave Things for Configuration, a part of their own after it (an interface's row there where every
+// kind of it is folded); Recommended wins over the fold, and a search ignores it: a folded kind matching shows in
+// Things, marked (`isFolded`). Filtered on the page by the search field's words (each starting a word of the folded
+// title), Recommended and More alike: with words, a kind matching by its own title is its own row, an interface's row
+// shows where its heading matches. Pure: the sheet hands it titles already in the reader's language.
 
 import type { KindName, PluginName, ThingId } from "@earendil-works/p4/v1";
 import {
@@ -43,11 +46,12 @@ export type ThingChoice =
 	| { readonly kind: "offer"; readonly offer: Offer }
 	| { readonly kind: "interface"; readonly name: KindName; readonly title: string; readonly offers: readonly Offer[] };
 
-/** What the sheet lists: Recommended here, then More's places and things. */
+/** What the sheet lists: Recommended here, then More's places and things, then the folded configuration kinds. */
 export type Offered = {
 	readonly recommended: readonly Offer[];
 	readonly places: readonly Offer[];
 	readonly things: readonly ThingChoice[];
+	readonly configuration: readonly ThingChoice[];
 };
 
 /** The kinds view's records the offers read: each kind's and workspace kind's data, by name. */
@@ -103,12 +107,14 @@ const NO_ACTIONS = { move: false, hide: false };
 
 /**
  * What the sheet shows for `query`: the offers `recommended` names, in its order, then More: the places, then the
- * things (see the file's head), each part by title; `interfaceTitle` names an interface's row (its heading), and without
- * it (a sheet narrowed to one kind or interface) every kind is its own row.
+ * things, then the configuration kinds `folded` names (see the file's head), each part by title; `interfaceTitle` names
+ * an interface's row (its heading), and without it (a sheet narrowed to one kind or interface) every kind is its own
+ * row.
  */
 export function offersOf(
 	offers: readonly Offer[],
 	recommended: readonly KindName[],
+	folded: ReadonlySet<KindName>,
 	query: string,
 	interfaceTitle: ((name: KindName) => string) | undefined,
 ): Offered {
@@ -140,12 +146,19 @@ export function offersOf(
 	for (const offer of shown)
 		if (offer.makes === "thing" && (words.length > 0 || !grouped(offer)))
 			things.push({ choice: { kind: "offer", offer }, key: foldName(offer.title) });
+	const choices = things.sort((a, b) => compare(a.key, b.key)).map(({ choice }) => choice);
+	// A search shows every match in Things: a folded kind found by name is no longer out of the way.
+	const folding = words.length === 0 && folded.size > 0;
 	return {
 		recommended: recommended.flatMap((kind) => byKind.get(kind) ?? []),
 		places: shown.filter((offer) => offer.makes === "workspace"),
-		things: things.sort((a, b) => compare(a.key, b.key)).map(({ choice }) => choice),
+		things: folding ? choices.filter((choice) => !isFolded(choice, folded)) : choices,
+		configuration: folding ? choices.filter((choice) => isFolded(choice, folded)) : NO_CHOICES,
 	};
 }
+
+/** No Configuration part: nothing folded here, or a search. */
+const NO_CHOICES: readonly ThingChoice[] = [];
 
 /** Appends `offer` to `groups`' own array for `key` (made at its first offer): one push, no copy per insertion. */
 function appended(groups: Map<KindName, Offer[]>, key: KindName, offer: Offer): void {
@@ -157,4 +170,11 @@ function appended(groups: Map<KindName, Offer[]>, key: KindName, offer: Offer): 
 /** Code-unit order (names). */
 function compare(a: string, b: string): number {
 	return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** Whether `choice` is folded configuration: its kind in `folded`, or, for an interface's row, every kind of it. */
+export function isFolded(choice: ThingChoice, folded: ReadonlySet<KindName>): boolean {
+	return choice.kind === "offer"
+		? folded.has(choice.offer.kind)
+		: choice.offers.every((offer) => folded.has(offer.kind));
 }

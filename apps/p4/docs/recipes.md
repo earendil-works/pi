@@ -1232,7 +1232,9 @@ export function NewNotebook({ workspace }: { readonly workspace: WorkspaceId }) 
   its kind's `making`'s.
 - The built-in "+ New" is the add sheet, `AddThing { workspace, kind?, start?, opens?, onAdded, onClose }` (`opens`:
   what it made opens; `start: { kind, overrides? }` opens on one kind's make form): Recommended here first
-  (`Recommended`), then everything `makes` offers. A button of yours opens it; a place's Settings face has + New here.
+  (`Recommended`), then everything `makes` offers (in a session the kinds with no view of their own folded under
+  "Configuration": `workspacePage`'s `configuration`). A button of yours opens it; a place's Settings face has + New
+  here.
 
 See: target [§8](target-api.md#makes-and-make), [§18](target-api.md#18-reusing-built-ins).
 

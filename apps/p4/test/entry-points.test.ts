@@ -472,6 +472,7 @@ describe("the entry points", () => {
 				"homePath",
 				"interfaceHeading",
 				"interfaceViews",
+				"isConfiguration",
 				"kindGrouping",
 				"locatedThing",
 				"messageOf",
